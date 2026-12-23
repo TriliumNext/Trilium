@@ -41,6 +41,7 @@ describe("Changing one's own password", () => {
             expect.soft(res.status, `${currentPassword} ${newPassword}`).toBe(400);
             expect.soft(res.body.message).toBeTruthy();
         }
+        expect((await member.changePassword()).status).toBe(400);
 
         await supertest(app).post("/api/users/me/password")
             .send({ currentPassword: MEMBER.password, newPassword: NEW_PASSWORD }).expect(401);
@@ -77,7 +78,7 @@ async function signIn(credentials: { username?: string; password: string }) {
     await agent.post("/login").send(credentials).expect(302);
     const csrfToken: string = (await agent.get("/bootstrap").expect(200)).body.csrfToken;
     return {
-        changePassword: (body: Record<string, unknown>) =>
+        changePassword: (body?: Record<string, unknown>) =>
             agent.post("/api/users/me/password").set("x-csrf-token", csrfToken).send(body),
         getStatus: async () => (await agent.get("/api/options")).status
     };

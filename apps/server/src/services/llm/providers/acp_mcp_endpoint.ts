@@ -37,7 +37,7 @@ type Actor = ReturnType<typeof cls.captureActor>;
 
 let endpoint: Promise<{ origin: string; hookUrl: string }> | undefined;
 /** The secret MCP path of each user, by their `userId`, or `system` for the instance. */
-const mcpPaths = new Map<string, string>();
+const mcpPaths = new Map<string | undefined, string>();
 /** Whom the note tools behind each MCP path act for. */
 const mcpActors = new Map<string, Actor>();
 /** Each provider's hook handler, by the name its URL ends in. */
@@ -50,7 +50,7 @@ const hookHandlers = new Map<string, AcpHookHandler>();
  * turn retries.
  */
 export async function getAcpMcpEndpointUrl(): Promise<string> {
-    const actorId = cls.isSystem() ? "system" : cls.getUserId() ?? "";
+    const actorId = cls.isSystem() ? "system" : cls.getUserId();
     const actor = cls.captureActor();
     const { origin } = await startOnce();
 
@@ -176,6 +176,7 @@ async function handleRequest(
     boundHost: string
 ): Promise<void> {
     try {
+        /* v8 ignore next -- a request that a server receives has a URL */
         const runAsCaller = mcpActors.get(req.url ?? "");
         if (!runAsCaller) {
             res.writeHead(404).end();

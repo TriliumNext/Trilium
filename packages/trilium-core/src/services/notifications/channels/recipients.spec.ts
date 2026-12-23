@@ -162,6 +162,20 @@ describe.skipIf(isBrowserRuntime)("the users of notification channels", () => {
         expect(sentBy(ofAdmin)).toEqual([ "Admin's", "The instance's" ]);
     });
 
+    it("sends after a pause only what is for the user of the channel", async () => {
+        const channelId = await createBuiltIn("primary", "Of the primary admin");
+        await enable("primary", channelId);
+        await getNotificationForwarder().pauseFor("restore");
+        await raise("Alice's", "alice");
+        await raise("Primary's", "primary");
+        expect(sends).toEqual([]);
+
+        await cls.initAsSystem(() => getNotificationForwarder().resume(true));
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(sentBy(channelId)).toEqual([ "Primary's" ]);
+        expect(getSql().getColumn("SELECT status FROM notification_deliveries")).toEqual([ "sent" ]);
+    });
+
     it("forwards nothing for a user who was deleted", async () => {
         const memberId = userIds.admin;
         userIds.admin = cls.initAsSystem(() =>

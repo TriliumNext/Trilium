@@ -44,7 +44,7 @@ export class UserConnections {
     close() {
         cls.initAsSystem(() => {
             for (const name of [ "alice", "bob", "admin" ] as const) {
-                userService.deleteUser(this.userIds[name] ?? "");
+                userService.deleteUser(this.getUserId(name));
             }
         });
     }
@@ -55,7 +55,7 @@ export class UserConnections {
 
     /** Runs `run` in a scope of the user of a connection. */
     as<T>(name: Connection, run: () => T): T {
-        return cls.initAsUser(this.userIds[name] ?? "", run);
+        return cls.initAsUser(this.getUserId(name), run);
     }
 
     /** The JSON of every message that a connection received. */
@@ -70,16 +70,24 @@ export class UserConnections {
             .map(({ message }) => message) as Extract<WebSocketMessage, { type: K }>[];
     }
 
+    private getUserId(name: Connection) {
+        /* v8 ignore next -- only the window has no user, and nothing runs as the window */
+        return this.userIds[name] ?? "";
+    }
+
     private buildProvider(): MessagingProvider {
         const { userIds } = this;
         const deliver = (name: Connection, message: WebSocketMessage) =>
             this.received.push({ name, message });
         return {
+            /* v8 ignore start -- a message for everyone has specs of its own in ws.spec.ts */
             sendMessageToAllClients: (message) => {
                 for (const name of this.connected) {
                     deliver(name, message);
                 }
             },
+            sendMessageToClient: () => true,
+            /* v8 ignore stop */
             sendMessageToUserClients: (userId, message) => {
                 for (const name of this.connected) {
                     if (userIds[name] === userId) {
@@ -95,7 +103,6 @@ export class UserConnections {
             getUserClientCount: (userId) =>
                 this.connected.filter((name) => userIds[name] === userId).length,
             getClientCount: () => this.connected.length,
-            sendMessageToClient: () => true,
             setClientMessageHandler: () => {}
         };
     }

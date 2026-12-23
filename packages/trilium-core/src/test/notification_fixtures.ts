@@ -45,9 +45,9 @@ export function codeOf(run: () => unknown) {
 
 /**
  * Stores persistent notifications of a script, raised an hour before `nowMs`, which the history
- * never trims.
+ * never trims. They are for the user `userId`, or for the instance without one.
  */
-export function fillNotificationStore(count: number, nowMs: number) {
+export function fillNotificationStore(count: number, nowMs: number, userId: string | null = null) {
     getContext().init(() => getSql().transactional(() => {
         for (let index = 0; index < count; index++) {
             const timeMs = nowMs - HOUR_MS - index;
@@ -56,7 +56,7 @@ export function fillNotificationStore(count: number, nowMs: number) {
                 notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
                 raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
                 attentionLevel: "low", isSensitive: false, producer: "script:filler",
-                content: JSON.stringify({ v: 1, title: "Filler" }), userId: null,
+                content: JSON.stringify({ v: 1, title: "Filler" }), userId,
                 utcDateCreated: raisedAt,
                 utcDateModified: raisedAt
             }).save();

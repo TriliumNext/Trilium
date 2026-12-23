@@ -1190,6 +1190,7 @@ describe("budgets, frontend channels and notices", () => {
         cls.init(() => forwarder.reportResult(deliveryKey, "profileA"));
         expect(deliveries()[0]).toMatchObject({ status: "sent" });
         expect(() => forwarder.reportResult(deliveryKey, "stranger")).toThrow("not-found");
+        expect(() => forwarder.reportResult("unknown", "profileA")).toThrow("not-found");
 
         clients = 0;
         const unseen = raise({ id: "nobody" });

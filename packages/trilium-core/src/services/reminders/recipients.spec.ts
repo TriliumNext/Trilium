@@ -1,10 +1,13 @@
+import { NOTIFICATION_LIVE_LIMIT } from "@triliumnext/commons";
 import type { ReminderListPage } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { CoreApiTester } from "../../test/api_tester.js";
-import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures.js";
+import {
+    clearTables, deleteReminderNotes, fillNotificationStore
+} from "../../test/notification_fixtures.js";
 import {
     type Connection, CONNECTIONS, UserConnections
 } from "../../test/user_connections.js";
@@ -109,6 +112,21 @@ describe.skipIf(isBrowserRuntime)("the recipients of reminders", () => {
         expect(titlesOf("bob")).toEqual([ "Of Bob" ]);
         expect(titlesOf("primary")).toEqual([ "Of the primary admin" ]);
         expect(titlesOf("admin")).toEqual([]);
+    });
+
+    it("holds back the reminders of a user whose store is full, and of nobody else", () => {
+        fillNotificationStore(NOTIFICATION_LIVE_LIMIT, WRITTEN, userIds.alice);
+        const ofAlice = createNote("alice", "Of Alice");
+        createNote("bob", "Of Bob");
+        runDue();
+        const hasCard = () => cardsOf("alice").some(({ noteId }) => noteId === ofAlice.noteId);
+        expect(hasCard()).toBe(false);
+        expect(titlesOf("bob")).toEqual([ "Of Bob" ]);
+
+        as("alice", () => getNotificationService().dismissById("filler0"));
+        cls.initAsSystem(() => getNotificationService().notifyChanged());
+        runDue(DUE + 10_000);
+        expect(hasCard()).toBe(true);
     });
 
     it("lets only the owner answer, and keeps the entry of the answer theirs", async () => {

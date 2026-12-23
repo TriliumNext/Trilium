@@ -101,6 +101,17 @@ describe.skipIf(isBrowserRuntime)("the recipients of notifications", () => {
         expect(cls.initAsSystem(() => service().list())).toHaveLength(5);
     });
 
+    it("counts the stored notifications of a user, and the more numerous of an admin's two", () => {
+        raise("alice", { title: "Of Alice" });
+        raise("primary", { title: "Of the primary admin" });
+        raiseBuiltIn("trilium:spec:first");
+        raiseBuiltIn("trilium:spec:second");
+        const countFor = (name: Connection) => as(name, () => service().getStoredCount());
+        expect([ "alice", "bob", "primary" ].map((name) => countFor(name as Connection)))
+            .toEqual([ 1, 0, 2 ]);
+        expect(cls.initAsSystem(() => service().getStoredCount())).toBe(4);
+    });
+
     it("keeps the same ID of two users apart", () => {
         const first = raise("alice", { id: "backup", title: "Alice 1" });
         const raisedAt = first.raisedAt;

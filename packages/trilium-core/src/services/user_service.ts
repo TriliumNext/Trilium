@@ -144,7 +144,7 @@ function listUsers(): User[] {
 }
 
 function hasSeveralUsers(): boolean {
-    return (getSql().getValue<number>("SELECT COUNT(*) FROM users WHERE isDeleted = 0") ?? 0) > 1;
+    return !!getSql().getValue<number>("SELECT COUNT(*) > 1 FROM users WHERE isDeleted = 0");
 }
 
 function createUser(username: string, email: string | null, isAdmin: boolean): string {

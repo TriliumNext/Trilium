@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import becca from "../becca/becca.js";
 import BEtapiToken from "../becca/entities/betapi_token.js";
 import * as cls from "./context.js";
+import { filterEntityChanges } from "./frontend_update_filter.js";
 import { initMessaging, type MessagingProvider } from "./messaging/index.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
@@ -243,5 +244,63 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
         }
         expect(JSON.stringify(received.member)).not.toContain("Unchecked");
         expect(received.member.map(({ id }) => id)).toEqual(received.admin.map(({ id }) => id));
+    });
+
+    describe("filterEntityChanges()", () => {
+        const change = (entityName: EntityChange["entityName"], entityId: string, rest: Partial<EntityChange> = {}): EntityChange =>
+            ({ id: 1, entityName, entityId, hash: "hash", isErased: false, isSynced: true, ...rest });
+        const filterFor = (client: Client, input: EntityChange) =>
+            cls.initAsUser(userIds[client] ?? "", () => filterEntityChanges([ input ])[0]);
+
+        it("tells everyone that a notification is erased, and of the records of channels", () => {
+            const erased = change("notifications", "gone", { isErased: true, entity: { title: "secret" } });
+            const record = change("notification_channel_records", "channel");
+            for (const client of [ "member", "admin" ] as const) {
+                const result = filterFor(client, erased);
+                expect(result, client).toMatchObject({ entityName: "notifications", entityId: "gone", isErased: true, hash: "" });
+                expect(result, client).not.toHaveProperty("entity");
+                expect(filterFor(client, record), client).toBe(record);
+            }
+        });
+
+        it("passes an admin the other changes that come with one of a notification", () => {
+            const note = change("notes", noteIds.hidden, { entity: { title: "Hidden" } });
+            const erased = change("notifications", "gone", { isErased: true });
+            expect(cls.initAsUser(userIds.admin ?? "", () => filterEntityChanges([ erased, note ]))[1]).toBe(note);
+        });
+
+        it("tells a member nothing of a change whose entity is gone", () => {
+            for (const entityName of [ "notes", "branches", "attributes", "attachments" ] as const) {
+                const result = filterFor("member", change(entityName, "gone"));
+                expect(result, entityName).toMatchObject({ entityName, entityId: "gone", isErased: true, hash: "" });
+            }
+            for (const entityName of [ "revisions", "options" ] as const) {
+                expect(filterFor("member", change(entityName, "gone")), entityName)
+                    .toMatchObject({ entityName: "blobs", entityId: "", isErased: false, hash: "" });
+            }
+            expect(filterFor("member", change("note_reordering", noteIds.own)).positions).toEqual({});
+        });
+
+        it("passes a member the attachments, revisions and order of only the notes they see", () => {
+            for (const [ noteId, isVisible ] of [ [ noteIds.own, true ], [ noteIds.hidden, false ] ] as const) {
+                const attachment = change("attachments", "file", { entity: { ownerId: noteId } });
+                const revision = change("revisions", "old", { noteId });
+                expect(filterFor("member", attachment) === attachment).toBe(isVisible);
+                expect(filterFor("member", revision) === revision).toBe(isVisible);
+                expect(filterFor("member", change("note_reordering", noteId, { positions: {} })).entityName)
+                    .toBe(isVisible ? "note_reordering" : "blobs");
+            }
+        });
+
+        it("names the notes of a deleted branch only to a member who can see one of them", () => {
+            const branch = (noteId: string, parentNoteId: string) => ({ branchId: "gone", noteId, parentNoteId, isDeleted: true });
+            const filter = (entity: ReturnType<typeof branch>) => filterFor("member", change("branches", "gone", { entity }));
+            for (const visible of [ branch(noteIds.own, noteIds.hidden), branch(noteIds.hidden, noteIds.own) ]) {
+                expect(filter(visible)).toMatchObject({ isErased: false, entity: visible });
+            }
+            const hidden = filter(branch(noteIds.hidden, noteIds.hidden));
+            expect(hidden).toMatchObject({ entityId: "gone", isErased: true });
+            expect(hidden).not.toHaveProperty("entity");
+        });
     });
 });

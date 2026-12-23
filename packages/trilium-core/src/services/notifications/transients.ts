@@ -274,6 +274,7 @@ export default class TransientNotifications {
         this.lastBroadcastMs = Date.now();
         this.seq++;
         const isSessionOpen = this.dependencies.isProtectedSessionOpen();
+        /* v8 ignore next -- the key of a removed entry leaves changedKeys */
         const changed = [ ...this.changedKeys ].flatMap((key) => this.entries.get(key) ?? []);
         const removed = [ ...this.removed.values() ];
         this.changedKeys.clear();

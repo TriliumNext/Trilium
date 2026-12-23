@@ -94,6 +94,7 @@ function withoutCardsOfOthers(entries: ReminderListEntry[], reader: Reader | nul
 }
 
 function findNotificationId({ id, raisedAt }: NonNullable<ReminderListEntry["card"]>) {
+    /* v8 ignore next -- a card has the date of its stored notification */
     return getNotificationId(id, parseUtcDateTime(raisedAt) ?? 0);
 }
 

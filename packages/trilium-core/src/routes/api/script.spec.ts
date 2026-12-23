@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 
 import becca from "../../becca/becca";
 import type BNote from "../../becca/entities/bnote";
+import { ForbiddenError } from "../../errors";
 import attributeService from "../../services/attributes";
 import config from "../../services/config";
 import { initAsSystem } from "../../services/context";
@@ -189,6 +190,17 @@ describe("Script API (core)", () => {
             expect(res.body).toEqual([{ script: "a" }]);
         });
 
+        it("reports an error other than an untrusted script", async () => {
+            vi.spyOn(attributeService, "getNotesWithLabel").mockReturnValue([{ noteId: "broken" } as any]);
+            const bundle = vi.spyOn(scriptService, "getScriptBundleForFrontend");
+            for (const [ error, status ] of [ [ new Error("bundle failed"), 500 ], [ new ForbiddenError("refused"), 403 ] ] as const) {
+                bundle.mockImplementation(() => {
+                    throw error;
+                });
+                expect(await api.get("/api/script/startup")).toMatchObject({ status, body: { message: error.message } });
+            }
+        });
+
         it("returns no bundles in safe mode", async () => {
             // Seeded with a bundle the route would otherwise return, so an empty answer can only
             // have come from the safe-mode branch.
@@ -353,6 +365,13 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
                 expect.soft(titles, `${url} ${userId}`).toEqual(runnable.map((note) => note.title));
             }
         }
+
+        initAsSystem(() => {
+            provided.setRelation("runOnSpec", provided.noteId);
+            provided.addRelation("runOnSpec", editable.noteId);
+        });
+        const related = await api.get<{ noteId: string }[]>(`/api/script/relation/${provided.noteId}/runOnSpec`, as(adminId));
+        expect(related.body.map(({ noteId }) => noteId)).toEqual([ provided.noteId ]);
 
         // An explicit run, a render note and `api.runOnFrontend()` all ask for the bundle of one note.
         expect((await api.post(`/api/script/bundle/${own.noteId}`, as(memberId))).status).toBe(200);

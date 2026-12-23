@@ -437,6 +437,8 @@ describe("WebSocketMessagingProvider", () => {
 
         it("sendMessageByUser asks once per user for the message of their open connections", () => {
             const sockets = connectUsers();
+            const { server } = init();
+            const bobElsewhere = admit(server, makeSocket(OPEN), { session: { userId: "bob" } });
             const shared = { type: "ping" } as WebSocketMessage;
             const getMessage = vi.fn((userId: string | undefined) => userId === "bob"
                 ? { type: "sync-finished" } as WebSocketMessage
@@ -448,8 +450,15 @@ describe("WebSocketMessagingProvider", () => {
             expect(sent("alice")).toEqual([ { type: "ping" } ]);
             expect(sent("anonymous")).toEqual([ { type: "ping" } ]);
             expect(sent("bob")).toEqual([ { type: "sync-finished" } ]);
+            expect(bobElsewhere.sent).toEqual(sockets.bob.sent);
             expect(sockets.aliceClosed.sent).toEqual([]);
             expect(getMessage.mock.calls).toEqual([ [ "alice" ], [ "bob" ], [ undefined ] ]);
+        });
+
+        it("getUserClientCount counts the connections of one user, or those without a user", () => {
+            connectUsers();
+            expect([ "alice", "bob", "carol", undefined ].map((userId) => provider.getUserClientCount(userId)))
+                .toEqual([ 2, 1, 0, 1 ]);
         });
 
         it("disconnectUserClients asks the user's open connections to reload and closes all of theirs", () => {

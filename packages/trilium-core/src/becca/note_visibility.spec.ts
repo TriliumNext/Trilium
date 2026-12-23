@@ -21,6 +21,7 @@ import becca from "./becca.js";
 import { load } from "./becca_loader.js";
 import type BBranch from "./entities/bbranch.js";
 import BNote from "./entities/bnote.js";
+import { canPlaceNote } from "./note_visibility.js";
 
 /** Standalone has no users, so every scope there acts for the instance and nothing is filtered. */
 const isBrowserRuntime = typeof self !== "undefined";
@@ -621,6 +622,11 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         expect.soft(() => run(aliceId, () => unpublish(publicPage.noteId))).toThrow(refusal(publicPage));
         expect.soft(isPublic(publicPage)).toBe(true);
 
+        // The refusal does not name a note that she cannot see.
+        const hidden = cls.initAsSystem(() => createNote(getHomeNoteId(bobId), bobId, "share hidden note"));
+        expect.soft(() => run(aliceId, () => becca.ensureCanShareNote(hidden.noteId)))
+            .toThrow(expect.objectContaining({ refusal: { reason: "owner-only-sharing", noteId: undefined } }));
+
         // Rearranging what is public already, and placing a note where it stays private, shares nothing new.
         expect(run(aliceId, () => move(below, publicPage, inside))).toMatchObject({ success: true });
         expect(run(aliceId, () => cloningService.cloneNoteToParentNote(bobNote.noteId, bobFolder.noteId))).toMatchObject({ success: true });
@@ -640,6 +646,26 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         // Deleting a public note takes write access alone.
         run(aliceId, () => becca.getBranchFromChildAndParent(publicPage.noteId, writeProject.noteId)?.deleteBranch());
         expect(cls.initAsSystem(() => becca.getNote(publicPage.noteId))).toBeNull();
+    });
+
+    it("finds the owners above a note that is reached twice, and none for a note that is gone", () => {
+        const { aliceId, bobId, writeProject } = w;
+        const { left, both } = cls.initAsSystem(() => {
+            const left = createNote(writeProject.noteId, bobId, "place left");
+            const right = createNote(writeProject.noteId, bobId, "place right");
+            const both = createNote(left.noteId, bobId, "place both");
+            cloningService.cloneNoteToParentNote(both.noteId, right.noteId);
+            return { left, both };
+        });
+        cls.initAsSystem(() => {
+            userHomes.ensureUserNotes(aliceId, "write-alice-placing");
+            cloningService.cloneNoteToParentNote(left.noteId, getPersonalLaunchBarNoteId("_lbBookmarks", aliceId));
+        });
+        expect(canPlaceNote(becca, aliceId, both.noteId, left.noteId)).toBe(true);
+        // The bookmark of Alice does not make her an owner, so she cannot take the note home.
+        expect(canPlaceNote(becca, aliceId, left.noteId, getHomeNoteId(aliceId))).toBe(false);
+        expect(canPlaceNote(becca, aliceId, "goneNote", both.noteId)).toBe(false);
+        expect(canPlaceNote(becca, aliceId, both.noteId, "goneNote")).toBe(true);
     });
 
     it("lets a member delete a note that another user has bookmarked", () => {

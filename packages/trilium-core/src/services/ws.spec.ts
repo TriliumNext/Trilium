@@ -123,6 +123,9 @@ describe("ws service (real DB)", () => {
         const lengthBefore = sentAll.length;
         ws.syncFinished();
         cls.init(() => ws.sendTransactionEntityChangesToAllClients());
+        const getMessage = vi.fn((): WebSocketMessage => ({ type: "toast", message: "nobody" }));
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).not.toHaveBeenCalled();
         expect(sentAll.length).toBe(lengthBefore);
     });
 
@@ -410,6 +413,17 @@ describe("ws service (real DB)", () => {
         Reflect.deleteProperty(provider, "sendMessageToUserClients");
         ws.sendMessageToAdmins(message);
         expect(sentAll).toContain(message);
+    });
+
+    it("builds one message for everyone, in a system scope, while there is a single user", () => {
+        const message: WebSocketMessage = { type: "toast", message: "for each user" };
+        const getMessage = vi.fn(() => {
+            expect(cls.isSystem()).toBe(true);
+            return message;
+        });
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).toHaveBeenCalledTimes(1);
+        expect(sentAll.filter((sent) => sent === message)).toHaveLength(1);
     });
 
     it("sends a message meant for one user to everyone only while there is a single user", () => {
