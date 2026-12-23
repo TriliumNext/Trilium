@@ -397,6 +397,19 @@ describe("WebSocketMessagingProvider", () => {
             ]);
             expect(elsewhere.sent).toEqual([]);
         });
+
+        it("closes a connection that has not sent its CSRF token, and never admits it", () => {
+            const { server } = init();
+            const pending = makeSocket(OPEN);
+            server.clients.add(pending);
+            server.emit("connection", pending, { sessionID: "this-browser" });
+
+            provider.disconnectSessionClients("this-browser", "logged out");
+            expect(pending.closed).toBe(true);
+            // A message that was on its way when the session ended.
+            pending.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
+            expect(provider.getClientCount()).toBe(0);
+        });
     });
 
     describe("sendMessageToClient", () => {
