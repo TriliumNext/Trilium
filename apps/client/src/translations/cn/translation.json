@@ -986,7 +986,14 @@
       "period": "上午或下午",
       "clear": "清除时间",
       "not_set": "未设置"
-    }
+    },
+    "edited_notes_month": "本月编辑的笔记",
+    "edited_notes_year": "本年编辑的笔记",
+    "reminders_day": "本日的提醒",
+    "reminders_month": "本月的提醒",
+    "reminders_year": "本年的提醒",
+    "select_today": "选择今天",
+    "jump_to_selected_date": "跳到选中的日期"
   },
   "close_pane_button": {
     "close_this_pane": "关闭此面板"
@@ -5128,7 +5135,7 @@
     "command_table": "转换为表格",
     "command_diagram": "转换为图表",
     "command_callout": "转换为提示块",
-    "command_collapsible": "转换为可折叠区块",
+    "command_collapsible": "转换为可折叠块",
     "command_action_items": "提取行动项",
     "command_translate": "翻译为 {{language}}",
     "action_fix_typos": "修复错别字",
@@ -5148,7 +5155,7 @@
     "reformat_table": "表格",
     "reformat_diagram": "图表",
     "reformat_callout": "提示块",
-    "reformat_collapsible": "可折叠区块",
+    "reformat_collapsible": "可折叠块",
     "reformat_action_items": "行动项"
   },
   "note_picker": {
@@ -5221,7 +5228,8 @@
     "text_needs_contains": "note.text 会同时搜索标题和内容，因此只能用 *=* 匹配。",
     "content_not_ordered": "笔记内容为文本，无法排序。请改用 *=* 匹配。",
     "compare_the_title": "比较标题",
-    "use_operator": "请使用 {{operator}}"
+    "use_operator": "请使用 {{operator}}",
+    "function_needs_parentheses": "搜索函数的取值写在括号里，例如 note.isEditedOn(TODAY)。"
   },
   "search_completion": {
     "note": "笔记标题、属性及相关笔记",
@@ -5273,7 +5281,8 @@
     "property_reminder": "某个日期或某个日期范围内的提醒",
     "date_today_ahead": "今天之后任意天数",
     "date_month_ahead": "本月之后任意月数",
-    "reminder_range": "一个范围，从一个日期到另一个日期"
+    "reminder_range": "一个范围，从一个日期到另一个日期",
+    "function_is_edited_on": "在某个日期或日期范围内编辑过"
   },
   "lightbox": {
     "image": "图片",
@@ -5544,7 +5553,7 @@
       "horizontal_line": "水平分割线",
       "page_break": "分页符",
       "admonition": "提示块",
-      "collapsible": "可折叠区块",
+      "collapsible": "可折叠块",
       "tabs": "标签页",
       "columns": "分栏布局",
       "math": "公式",
@@ -5797,7 +5806,8 @@
     "handler-failed": "通知的操作失败。浏览器控制台中有详情。",
     "category-tooltip": "通知类别",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} 条提醒正在等待"
+    "reminder-summary_other": "{{count}} 条提醒正在等待",
+    "settings": "通知设置"
   },
   "notification_settings": {
     "alerts_title": "提示",
@@ -6316,7 +6326,8 @@
     "snooze_for": "延后时长",
     "off_elsewhere": "此提醒已被集合继承的某个标签关闭。",
     "inherited_hint": "此时间由集合继承的某个标签设置。",
-    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。"
+    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。",
+    "title_prefix_placeholder": "例如：生日、预约"
   },
   "reminder_dialog": {
     "set_reminder": "设置提醒…",
@@ -6347,7 +6358,8 @@
     "create": "创建",
     "save": "保存",
     "notify_at_end": "结束时通知",
-    "renew_schedule": "续订此提醒的周期"
+    "renew_schedule": "续订此提醒的周期",
+    "end_date_optional": "结束日期（可选）"
   },
   "date_input": {
     "open_calendar": "打开日历",
@@ -6400,7 +6412,9 @@
     "group_by": "分组依据",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "折叠所有分组",
+    "expand_groups": "展开所有分组"
   },
   "reminder_list": {
     "search_placeholder": "搜索提醒",
