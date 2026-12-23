@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import math, { renderFormulas, renderMathInElement } from "./math";
+import math, { isTrustedCommand, renderFormulas, renderMathInElement } from "./math";
 
 // KaTeX checks for standards mode when it loads, and happy-dom has no `document.compatMode`.
 vi.hoisted(() => {
@@ -47,11 +47,12 @@ describe("math", () => {
 
     it("keeps the styling and links of a formula, but nothing that runs script or acts on the app", () => {
         const kept = renderTex(
-            "\\htmlClass{a}{x} \\htmlStyle{color: red}{y} \\htmlData{note=1}{z}"
+            "\\htmlClass{a}{x} \\htmlStyle{color: red}{y} \\htmlData{note=1}{z} \\htmlId{b}{w}"
             + " \\href{https://example.com/}{l} \\includegraphics{https://example.com/a.png}");
         expect(kept.querySelector(".a")).not.toBeNull();
         expect(kept.querySelector<HTMLElement>("[style*=red]")).not.toBeNull();
         expect(kept.querySelector("[data-note='1']")).not.toBeNull();
+        expect(kept.querySelector("#b")).not.toBeNull();
         expect(kept.querySelector("a")?.getAttribute("href")).toBe("https://example.com/");
         expect(kept.querySelector("img")?.getAttribute("src")).toBe("https://example.com/a.png");
 
@@ -61,6 +62,8 @@ describe("math", () => {
             + " \\htmlStyle{position: fixed; inset: 0}{y} \\htmlData{trigger-command=logout}{z}");
         expect(refused.querySelector(".katex")).not.toBeNull();
         expect(refused.querySelector("a, img, [data-trigger-command], [style*=fixed]")).toBeNull();
+        // A command that a later version of KaTeX adds.
+        expect(isTrustedCommand({ command: "\\unknown" } as never)).toBe(false);
     });
 });
 
