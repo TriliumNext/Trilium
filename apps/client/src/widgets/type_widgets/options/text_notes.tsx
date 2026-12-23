@@ -1,33 +1,27 @@
 import "./text_notes.css";
 
-import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
-import { getThemeVariant, Themes } from "@triliumnext/highlightjs";
-import type { CSSProperties } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { formatCustomDateTime } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
-import {
-    ensureMimeTypesForHighlighting, loadHighlightingTheme
-} from "../../../services/syntax_highlight";
 import { toggleBodyClass } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
 import Dropdown from "../../react/Dropdown";
 import { FormListItem } from "../../react/FormList";
-import FormSelect, { FormSelectGroup, FormSelectWithGroups } from "../../react/FormSelect";
+import FormSelect from "../../react/FormSelect";
 import FormTextArea from "../../react/FormTextArea";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
-import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
-import { getHtml } from "../../react/RawHtml";
+import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { CODE_BLOCK_OPTIONS } from "../constants";
 import { QUOTE_MARK_PRESETS } from "../text/quotes";
 import { type CustomReplacement, parseCustomReplacements } from "../text/replacements";
 import { showVimModeNotice } from "../text/vim_mode";
+import CodeAppearanceCard from "./components/CodeAppearanceCard";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 import RadioWithIllustration from "./components/RadioWithIllustration";
 import RelatedSettings from "./components/RelatedSettings";
-import ThemeModeSelector from "./components/ThemeModeSelector";
 import { HighlightsListOptions } from "./highlights_list_options";
 import HelpButton from "../../react/HelpButton";
 
@@ -40,7 +34,7 @@ export default function TextNoteSettings() {
             <EditorFeatures />
             <AutomaticReplacements />
             <Editor />
-            <CodeBlockStyle />
+            <CodeBlocks />
             <HighlightsList />
             <RelatedSettings items={[
                 {
@@ -637,99 +631,29 @@ function HeadingPreview({ style }: { style: string }) {
     );
 }
 
-function useCodeBlockThemes() {
-    const allThemes = useMemo(() => {
-        const darkThemes: ThemeData[] = [];
-        const lightThemes: ThemeData[] = [];
-
-        for (const [ id, theme ] of Object.entries(Themes)) {
-            const data: ThemeData = {
-                val: `default:${id}`,
-                title: theme.name
-            };
-
-            if (getThemeVariant(theme) === "dark") {
-                darkThemes.push(data);
-            } else {
-                lightThemes.push(data);
-            }
-        }
-
-        return { lightThemes, darkThemes };
-    }, []);
-
-    const groupedThemes = useMemo((): FormSelectGroup<ThemeData>[] => [
-        {
-            title: "",
-            items: [{
-                val: "none",
-                title: t("code_block.theme_none")
-            }]
-        },
-        {
-            title: t("code_block.theme_group_light"),
-            items: allThemes.lightThemes
-        },
-        {
-            title: t("code_block.theme_group_dark"),
-            items: allThemes.darkThemes
-        }
-    ], [allThemes]);
-
-    return { groupedThemes, lightThemes: allThemes.lightThemes, darkThemes: allThemes.darkThemes };
-}
-
-function CodeBlockStyle() {
-    const { groupedThemes, lightThemes, darkThemes } = useCodeBlockThemes();
-    const [ codeBlockTheme, setCodeBlockTheme ] = useTriliumOption("codeBlockTheme");
-    const [ matchesApp, setMatchesApp ] = useTriliumOptionBool("codeBlockThemeMatchesApp");
-    const [ lightTheme, setLightTheme ] = useTriliumOption("codeBlockThemeLight");
-    const [ darkTheme, setDarkTheme ] = useTriliumOption("codeBlockThemeDark");
-    const [ codeBlockWordWrap, setCodeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth, setCodeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
-    const colorScheme = useColorScheme();
-
-    const effectiveTheme = matchesApp
-        ? (colorScheme === "dark" ? darkTheme : lightTheme)
-        : codeBlockTheme;
-
-    useEffect(() => {
-        loadHighlightingTheme(effectiveTheme);
-    }, [effectiveTheme]);
+/** How code blocks show, with a live sample. */
+function CodeBlocks() {
+    const [ wordWrapping, setWordWrapping ] = useTriliumOptionBool(CODE_BLOCK_OPTIONS.wrapLines);
+    const [ lineNumbers, setLineNumbers ] = useTriliumOptionBool(CODE_BLOCK_OPTIONS.lineNumbers);
+    const [ tabWidth, setTabWidth ] = useTriliumOption(CODE_BLOCK_OPTIONS.tabWidth);
 
     return (
-        <Card heading={t("highlighting.title")}>
-            <ThemeModeSelector matchesApp={matchesApp} onMatchesAppChange={setMatchesApp} />
-
-            {matchesApp ? (
-                <>
-                    <OptionCardSection name="light-theme" label={t("code_theme.light_theme")}>
-                        <FormSelect
-                            values={lightThemes}
-                            keyProperty="val" titleProperty="title"
-                            currentValue={lightTheme} onChange={setLightTheme}
-                        />
-                    </OptionCardSection>
-                    <OptionCardSection name="dark-theme" label={t("code_theme.dark_theme")}>
-                        <FormSelect
-                            values={darkThemes}
-                            keyProperty="val" titleProperty="title"
-                            currentValue={darkTheme} onChange={setDarkTheme}
-                        />
-                    </OptionCardSection>
-                </>
-            ) : (
-                <OptionCardSection name="code-block-theme" label={t("highlighting.color-scheme")}>
-                    <FormSelectWithGroups
-                        values={groupedThemes}
-                        keyProperty="val" titleProperty="title"
-                        currentValue={codeBlockTheme} onChange={setCodeBlockTheme}
-                    />
-                </OptionCardSection>
-            )}
-
+        <CodeAppearanceCard
+            heading={t("highlighting.title")}
+            codeOptions={CODE_BLOCK_OPTIONS}
+            wordWrapping={wordWrapping}
+            lineNumbers={lineNumbers}
+            indentSize={parseInt(tabWidth) || 4}
+        >
             <OptionCardSection name="code-block-word-wrap" label={t("code_block.word_wrapping")}>
-                <FormToggle currentValue={codeBlockWordWrap} onChange={setCodeBlockWordWrap} />
+                <FormToggle currentValue={wordWrapping} onChange={setWordWrapping} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="code-block-line-numbers"
+                label={t("code-editor-options.line_numbers")}
+            >
+                <FormToggle currentValue={lineNumbers} onChange={setLineNumbers} />
             </OptionCardSection>
 
             {/* Avoid using "code" in the name of numeric inputs to prevent KeepassXC from triggering. */}
@@ -737,74 +661,13 @@ function CodeBlockStyle() {
                 <FormTextBoxWithUnit
                     type="number" min={1} max={16} step={1}
                     unit={t("code_block.tab_width_unit")}
-                    currentValue={codeBlockTabWidth}
-                    onChange={setCodeBlockTabWidth}
-                    onBlur={setCodeBlockTabWidth}
+                    currentValue={tabWidth}
+                    onChange={setTabWidth}
+                    onBlur={setTabWidth}
                 />
             </OptionCardSection>
-
-            <CardSection className="code-block-preview" filterRole="companion">
-                <CodeBlockPreview theme={effectiveTheme} wordWrap={codeBlockWordWrap} tabWidth={codeBlockTabWidth} />
-            </CardSection>
-        </Card>
+        </CodeAppearanceCard>
     );
-}
-
-const SAMPLE_LANGUAGE = normalizeMimeTypeForCKEditor("application/javascript;env=frontend");
-const SAMPLE_CODE = `\
-const n = 10;
-greet(n); // Print "Hello World" for n times
-
-/**
- * Displays a "Hello World!" message for a given amount of times, on the standard console. The "Hello World!" text will be displayed once per line.
- *
- * @param {number} times    The number of times to print the \`Hello World!\` message.
- */
-function greet(times) {
-\tfor (let i = 0; i++; i < times) {
-\t\tconsole.log("Hello World!");
-\t}
-}
-`;
-
-function CodeBlockPreview({ theme, wordWrap, tabWidth }: { theme: string, wordWrap: boolean, tabWidth: string }) {
-    const [ code, setCode ] = useState<string>(SAMPLE_CODE);
-
-    useEffect(() => {
-        if (theme !== "none") {
-            import("@triliumnext/highlightjs").then(async (hljs) => {
-                await ensureMimeTypesForHighlighting();
-                const highlightedText = hljs.highlight(SAMPLE_CODE, {
-                    language: SAMPLE_LANGUAGE
-                });
-                if (highlightedText) {
-                    setCode(highlightedText.value);
-                }
-            });
-        } else {
-            setCode(SAMPLE_CODE);
-        }
-    }, [theme]);
-
-    const codeStyle: CSSProperties = useMemo(() => {
-        return {
-            whiteSpace: wordWrap ? "pre-wrap" : "pre",
-            tabSize: tabWidth || "4"
-        };
-    }, [ wordWrap, tabWidth ]);
-
-    return (
-        <div className="note-detail-readonly-text-content ck-content code-sample-wrapper">
-            <pre className="hljs selectable-text" style={{ marginBottom: 0 }}>
-                <code className="code-sample" style={codeStyle} dangerouslySetInnerHTML={getHtml(code)} />
-            </pre>
-        </div>
-    );
-}
-
-interface ThemeData {
-    val: string;
-    title: string;
 }
 
 function HighlightsList() {

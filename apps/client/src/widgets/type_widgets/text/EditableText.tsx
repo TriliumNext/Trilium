@@ -38,7 +38,7 @@ import { ContentEmbedBalloon, type ContentEmbedOpts } from "../../dialogs/conten
 import { EditLinkBalloon, type EditLinkOpts } from "../../dialogs/edit_link";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
-import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useTriliumOption } from "../../react/hooks/options";
 import { useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
@@ -98,8 +98,6 @@ export default function EditableText({
     const editorApiRef = useRef<CKEditorApi>(null);
     const [ language ] = useNoteLabel(note, "language");
     const [ textNoteEditorType ] = useTriliumOption("textNoteEditorType");
-    const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
     const isClassicEditor = usesClassicToolbar({
         floatingToolbarRequested: noteContext?.viewScope?.floatingToolbar,
         isMobile: isMobile(),
@@ -430,10 +428,6 @@ export default function EditableText({
         addTextToEditor(text);
     });
 
-    useEffect(() => {
-        document.body.style.setProperty("--code-block-tab-width", codeBlockTabWidth || "4");
-    }, [codeBlockTabWidth]);
-
     // Mobile-only: when the keyboard opens, scroll the caret into view.
     //
     // Under iOS WKWebView the outer scroll view is pinned to zero (see
@@ -536,7 +530,7 @@ export default function EditableText({
         <>
             {note && !!templates && <CKEditor
                 containerRef={containerRef}
-                className={`note-detail-editable-text-editor use-tn-links ${codeBlockWordWrap ? "word-wrap" : ""}`}
+                className="note-detail-editable-text-editor use-tn-links"
                 tabIndex={300}
                 contentLanguage={language}
                 isClassicEditor={isClassicEditor}

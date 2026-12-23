@@ -104,6 +104,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * An empty value means "follow the application's language" rather than "no language".
      */
     defaultContentLanguage: string;
+    /** The CodeMirror theme of code blocks, unless {@link codeBlockThemeMatchesApp}. */
     codeBlockTheme: string;
     codeBlockThemeMatchesApp: boolean;
     codeBlockThemeLight: string;
@@ -320,6 +321,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     hideOnAutoStart: boolean;
     editedNotesOpenInRibbon: boolean;
     codeBlockWordWrap: boolean;
+    /** Whether code blocks show line numbers where a block does not set them. Synced. */
+    codeBlockLineNumbers: boolean;
     codeBlockTabWidth: number;
     codeNoteTabWidth: number;
     codeNoteIndentWithTabs: boolean;

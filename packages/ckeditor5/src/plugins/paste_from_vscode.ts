@@ -14,15 +14,12 @@ export const VSCODE_EDITOR_DATA = "vscode-editor-data";
  * VS Code puts the syntax-highlighted HTML on the clipboard together with
  * {@link VSCODE_EDITOR_DATA}, a JSON object whose `mode` is the language ID. When that object is
  * present, the plugin replaces the HTML with code built from the plain text, so the indentation is
- * exact and the theme colors are dropped. A language that the editor does not offer falls back to
- * the code block's default language.
+ * exact and the theme colors are dropped. Code in a language that Trilium has no MIME type for is
+ * pasted without one, for the code block to detect it.
  *
  * Firefox cannot read {@link VSCODE_EDITOR_DATA}, which VS Code writes in Chromium's own clipboard
  * format. There the plugin recognizes VS Code's HTML instead (see {@link isVsCodeHtml}) and leaves
- * the language to the default.
- *
- * Pasting into an existing code block is left to `CodeBlockEditing`, whose normal-priority
- * listener inserts the plain text.
+ * the language to be detected.
  */
 export default class PasteFromVsCode extends Plugin {
 

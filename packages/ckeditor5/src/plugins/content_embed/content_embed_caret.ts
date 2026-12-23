@@ -120,8 +120,8 @@ export default class ContentEmbedCaret extends Plugin {
 
     /**
      * Focuses this editor with the caret in an empty paragraph that replaces the embed that
-     * contains `domElement`, in one undo step, as Backspace turns an empty code block into one.
-     * Returns `false` when `domElement` is not in an embed of this editor.
+     * contains `domElement`, in one undo step. Returns `false` when `domElement` is not in an embed
+     * of this editor.
      */
     replaceWithParagraph(domElement: Element): boolean {
         const editor = this.editor;

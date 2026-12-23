@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca.js";
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
 
 type PreviewModule = typeof import("./code_note_preview.js");
 type CodeMirrorPreviewModule = typeof import("@triliumnext/codemirror/src/code_preview.js");
@@ -57,6 +58,32 @@ describe("renderCodeNotePreview", () => {
 
         const single = await freshModule({ codeNoteThemeMatchesApp: "false" });
         expect(await single.getCodePreviewThemeCss(true)).toMatch(/^\.code-preview\[data-code-theme-t="monokai"\]/);
+    });
+
+    it("follows the options of code blocks for one, and colors both kinds on a slide", async () => {
+        const { getCodePreviewThemeCss, renderCodeNotePreview } = await freshModule({
+            codeBlockThemeMatchesApp: "true",
+            codeBlockThemeLight: "default:github-light",
+            codeBlockThemeDark: "default:vs-code-dark",
+            codeBlockWordWrap: "true",
+            codeBlockLineNumbers: "false"
+        });
+        const block = await renderCodeNotePreview(
+            CODE, "text/javascript", null, {}, CODE_BLOCK_OPTIONS);
+        expect({ ...block.dataset })
+            .toEqual({ codeThemeL: "github-light", codeThemeD: "vs-code-dark" });
+        expect(block.className)
+            .toBe("code-preview code-preview-wrap code-preview-no-line-numbers");
+
+        const themesOf = (css: string) => new Set(
+            [ ...css.matchAll(/data-code-theme-\w="([^"]+)"/g) ].map(([ , id ]) => id));
+        expect(themesOf(await getCodePreviewThemeCss(false)))
+            .toEqual(new Set([ "vs-code-light", "github-light" ]));
+        // The CSS of a theme that both use is there once.
+        const dark = await getCodePreviewThemeCss(true);
+        expect(themesOf(dark)).toEqual(new Set([ "vs-code-dark" ]));
+        expect(dark.split("\n").filter((rule) => rule.includes("--code-preview-background")))
+            .toHaveLength(1);
     });
 
     it("falls back to the default style for a theme that is not a built-in one", async () => {

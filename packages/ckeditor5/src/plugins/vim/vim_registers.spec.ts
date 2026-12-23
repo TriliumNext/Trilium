@@ -11,13 +11,11 @@ import { forgetRichContents } from "./vim_registers.js";
 const BODY = paragraphs("body");
 const HEADING = "<heading2>Heading</heading2>";
 const HR = "<horizontalLine></horizontalLine>";
+const CODE = `<contentEmbed boxSize="full" editable="true" hideTitle="true" language="text-plain"`
+    + ` source="code"></contentEmbed>`;
 
 function quote(...texts: string[]) {
     return `<blockQuote>${paragraphs(...texts)}</blockQuote>`;
-}
-
-function code(...lines: string[]) {
-    return `<codeBlock language="plaintext">${lines.join("<softBreak></softBreak>")}</codeBlock>`;
 }
 
 describe("Vim mode registers", () => {
@@ -26,9 +24,8 @@ describe("Vim mode registers", () => {
     });
 
     describe("putting lines", () => {
-        const CODE2 = code("code", "code2");
-        const DOCUMENT = BODY + item("item", "x") + CODE2 + quote("quote") + HEADING + HR;
-        const SOURCES = { body: 1, item: 2, code: 3, heading: 6, widget: 7 };
+        const DOCUMENT = BODY + item("item", "x") + CODE + quote("quote") + HEADING + HR;
+        const SOURCES = { body: 1, item: 2, code: 3, heading: 5, widget: 6 };
         const ITEM_A = item("item", "a");
 
         async function put(source: keyof typeof SOURCES, destination: number) {
@@ -39,24 +36,23 @@ describe("Vim mode registers", () => {
         }
 
         it("puts into body text", async () => {
-            const after = CODE2 + quote("quote") + HEADING + HR;
+            const after = CODE + quote("quote") + HEADING + HR;
             expect(getContent(await put("body", 1))).toBe(BODY + BODY + ITEM_A + after);
             expect(getContent(await put("item", 1))).toBe(BODY + ITEM_A + item("item", "b")
                 + after);
-            expect(getContent(await put("code", 1))).toBe(BODY + paragraphs("code") + ITEM_A
-                + after);
+            expect(getContent(await put("code", 1))).toBe(BODY + CODE + ITEM_A + after);
             expect(getContent(await put("heading", 1))).toBe(BODY + HEADING + ITEM_A + after);
             expect(getContent(await put("widget", 1))).toBe(BODY + HR + ITEM_A + after);
         });
 
         it("puts into a list", async () => {
-            const after = CODE2 + quote("quote") + HEADING + HR;
+            const after = CODE + quote("quote") + HEADING + HR;
             expect(getContent(await put("body", 2))).toBe(BODY + ITEM_A + item("body", "b")
                 + after);
             expect(getContent(await put("item", 2))).toBe(BODY + ITEM_A + item("item", "b")
                 + after);
-            expect(getContent(await put("code", 2))).toBe(BODY + ITEM_A + item("code", "b")
-                + after);
+            expect(getContent(await put("code", 2))).toBe(BODY + ITEM_A + CODE.replace(" source",
+                " listIndent=\"0\" listItemId=\"a\" listType=\"bulleted\" source") + after);
             expect(getContent(await put("heading", 2))).toBe(BODY + ITEM_A + item("Heading", "b")
                 + after);
             expect(getContent(await put("widget", 2))).toBe(BODY + ITEM_A
@@ -64,46 +60,17 @@ describe("Vim mode registers", () => {
                 + "</horizontalLine>" + after);
         });
 
-        it("puts into a code block", async () => {
-            const before = BODY + ITEM_A;
-            const after = quote("quote") + HEADING + HR;
-            expect(getContent(await put("body", 3))).toBe(before + code("code", "body", "code2")
-                + after);
-            expect(getContent(await put("item", 3))).toBe(before + code("code", "item", "code2")
-                + after);
-            expect(getContent(await put("heading", 3))).toBe(before
-                + code("code", "Heading", "code2") + after);
-            const editor = await put("widget", 3);
-            expect(getContent(editor)).toBe(before + CODE2 + after);
-            expect(getStatus(editor).message?.text).toBe(
-                "A widget cannot be put into a code block");
-        });
-
         it("puts into a quote", async () => {
-            const before = BODY + ITEM_A + CODE2;
+            const before = BODY + ITEM_A + CODE;
             const after = HEADING + HR;
-            expect(getContent(await put("body", 5))).toBe(before + quote("quote", "body") + after);
-            expect(getContent(await put("item", 5))).toBe(before + quote("quote", "item") + after);
-            expect(getContent(await put("code", 5))).toBe(before + quote("quote", "code") + after);
-            expect(getContent(await put("heading", 5))).toBe(before + quote("quote", "Heading")
+            expect(getContent(await put("body", 4))).toBe(before + quote("quote", "body") + after);
+            expect(getContent(await put("item", 4))).toBe(before + quote("quote", "item") + after);
+            expect(getContent(await put("heading", 4))).toBe(before + quote("quote", "Heading")
                 + after);
-            expect(getContent(await put("widget", 5))).toBe(before
-                + `<blockQuote>${paragraphs("quote")}${HR}</blockQuote>` + after);
-        });
-
-        it("puts the lines of a whole code block as paragraphs outside a code block", async () => {
-            const single = await createVimEditor(code("[]c1") + BODY);
-            press(single, "yyjp");
-            expect(getContent(single)).toBe(code("c1") + BODY + paragraphs("c1"));
-
-            const editor = await createVimEditor(
-                `${code("[]one", "two")}${item("item", "x")}${BODY}`);
-            press(editor, "2yyGp");
-            expect(getContent(editor)).toBe(
-                code("one", "two") + item("item", "a") + BODY + paragraphs("one", "two"));
-            press(editor, "u3Gp");
-            expect(getContent(editor)).toBe(code("one", "two") + item("item", "a")
-                + item("one", "b") + item("two", "c") + BODY);
+            for (const [ source, block ] of [ [ "code", CODE ], [ "widget", HR ] ] as const) {
+                expect(getContent(await put(source, 4))).toBe(before
+                    + `<blockQuote>${paragraphs("quote")}${block}</blockQuote>` + after);
+            }
         });
 
         it("puts each copy of a list item as an item of its own, with all its blocks", async () => {
@@ -126,7 +93,6 @@ describe("Vim mode registers", () => {
                     : undefined);
             press(editor, "yyjp");
             expect(getContent(editor)).toBe(HR + quote("q"));
-            expect(getStatus(editor).message?.text).not.toContain("code block");
 
             editor.model.schema.extend("heading2", { allowAttributes: "headingOnly" });
             setVimData(editor, "<heading2 headingOnly=\"x\">[]H</heading2>" + item("i", "a"));
@@ -203,12 +169,10 @@ describe("Vim mode registers", () => {
         it("reads parts of soft-broken blocks as blocks of their own", async () => {
             const editor = await createVimEditor(
                 "<paragraph>[]a<softBreak></softBreak><$text bold=\"true\">b</$text></paragraph>"
-                + code("c1", "c2") + BODY);
+                + BODY);
             press(editor, "jyyGp");
             expect(getContent(editor)).toContain(
                 `${BODY}<paragraph><$text bold="true">b</$text></paragraph>`);
-            press(editor, "u3GyyGp");
-            expect(getContent(editor)).toContain(`${BODY}${paragraphs("c1")}`);
         });
 
         it("yanks the empty line before a widget with the lines above it", async () => {
@@ -448,11 +412,14 @@ describe("Vim mode registers", () => {
             press(editor, "p");
             expect(getLines(editor)).toBe("word x|word x|y|z");
 
-            setVimData(editor, `[${HR}]${code("c")}`);
+            // A place that refuses the block keeps the lines that were selected.
+            editor.model.schema.addChildCheck((context, definition) =>
+                definition.name === "horizontalLine" && context.endsWith("blockQuote")
+                    ? false
+                    : undefined);
+            setVimData(editor, `[${HR}]${quote("q")}`);
             press(editor, "yyjVp");
-            expect(getLines(editor)).toBe("\u{FFFC}|c");
-            expect(getStatus(editor).message?.text)
-                .toBe("A widget cannot be put into a code block");
+            expect(getLines(editor)).toBe("\u{FFFC}|q");
             expect(getStatus(editor).mode).toBe("normal");
         });
 

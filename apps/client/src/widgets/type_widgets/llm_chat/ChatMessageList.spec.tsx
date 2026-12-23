@@ -6,7 +6,9 @@ vi.mock("../../../services/i18n.js", () => ({
     t: (key: string) => key
 }));
 vi.mock("../text/ReadOnlyText.js", () => ({
-    ReadOnlyTextContent: ({ html }: { html: string }) => <div className="markdown-stub">{html}</div>
+    // The specs find the text only while its code blocks are static.
+    ReadOnlyTextContent: ({ html, hasStaticCode }: { html: string; hasStaticCode?: boolean }) =>
+        <div className={hasStaticCode ? "markdown-stub" : ""}>{html}</div>
 }));
 
 import ChatMessageList from "./ChatMessageList.js";

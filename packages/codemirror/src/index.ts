@@ -1,4 +1,6 @@
-import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
+import {
+    defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
+} from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
 import {
     defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
@@ -12,6 +14,7 @@ import { autocompletion, completionStatus, type CompletionSource } from "@codemi
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import { loadLanguageExtension } from "./syntax_highlighting.js";
 import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
+import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
@@ -87,6 +90,11 @@ export interface EditorConfig {
     lineNumbers?: boolean;
     vimKeybindings?: boolean;
     readOnly?: boolean;
+    /**
+     * Whether the arrow keys scroll the code while the editor is read-only, instead of moving its
+     * hidden cursor. Defaults to false.
+     */
+    hasArrowKeyScrolling?: boolean;
     /** Disables some of the nice-to-have features (bracket matching, syntax highlighting, indentation markers) in order to improve performance. */
     preferPerformance?: boolean;
     tabIndex?: number;
@@ -215,7 +223,7 @@ export default class CodeMirror extends EditorView {
 
         extensions.push(
             EditorView.updateListener.of((v) => this.#onDocumentUpdated(v)),
-            editabilityCompartment.of(buildEditability(!!config.readOnly, config.placeholder)),
+            editabilityCompartment.of(buildEditability(!!config.readOnly, config)),
             historyCompartment.of(config.readOnly ? [] : history())
         );
 
@@ -427,7 +435,7 @@ export default class CodeMirror extends EditorView {
         this.dispatch({
             effects: [
                 this.editabilityCompartment.reconfigure(
-                    buildEditability(isReadOnly, this.config.placeholder)
+                    buildEditability(isReadOnly, this.config)
                 ),
                 this.historyCompartment.reconfigure(this.buildHistory(isReadOnly))
             ]
@@ -501,6 +509,12 @@ export default class CodeMirror extends EditorView {
 
     setUseTabs(useTabs: boolean) {
         this.setIndent(this.config.indentSize ?? 4, useTabs);
+    }
+
+    /** Indents the selected lines by one level more, or by one level less. */
+    changeIndent(change: "more" | "less") {
+        const command = change === "more" ? indentMore : indentLess;
+        command(this);
     }
 
     /**
@@ -954,9 +968,15 @@ function getTooltipHost() {
 }
 
 /** The read-only facet with a hidden caret, or the placeholder of an editable editor. */
-function buildEditability(isReadOnly: boolean, placeholderText: string | undefined): Extension {
-    if (isReadOnly) return [ EditorState.readOnly.of(true), hiddenCaretTheme ];
-    return placeholderText ? placeholder(placeholderText) : [];
+function buildEditability(isReadOnly: boolean, config: EditorConfig): Extension {
+    if (isReadOnly) {
+        return [
+            EditorState.readOnly.of(true),
+            hiddenCaretTheme,
+            config.hasArrowKeyScrolling ? arrowKeyScrolling : []
+        ];
+    }
+    return config.placeholder ? placeholder(config.placeholder) : [];
 }
 
 /**

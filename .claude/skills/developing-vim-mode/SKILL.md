@@ -75,8 +75,8 @@ list of names, so most new structures get lines without code:
 
 | Model | Lines |
 | --- | --- |
-| A block that takes text (`schema.checkChild(block, "$text")`): paragraph, heading, list item block, code block, caption, `summary` | One line, or one per part between `softBreak` elements. A code block is one block with a line per code line |
-| An object with no block to write in (`schema.isObject()` and not `isContainerObject()`): image with its caption, horizontal line, embed | One line of one character, `OBJECT_CHARACTER` |
+| A block that takes text (`schema.checkChild(block, "$text")`): paragraph, heading, list item block, caption, `summary` | One line, or one per part between `softBreak` elements |
+| An object with no block to write in (`schema.isObject()` and not `isContainerObject()`): image with its caption, horizontal line, embed, code block (an embed too) | One line of one character, `OBJECT_CHARACTER` |
 | Anything else: quote, admonition, table, row, cell, column layout, tabs, collapsible block, aside | No line of its own. Its blocks add theirs in document order |
 | An inline object in a text line: note reference, inline image | One `OBJECT_CHARACTER` in the text, so `ch` equals the model offset |
 | Hidden content: the section of a collapsed heading, the nested items of a collapsed list item, the body of a closed collapsible block | No lines in `index()`. A closed `details` shows its `summary` |

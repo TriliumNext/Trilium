@@ -519,7 +519,6 @@ function getEmbedType(embed: ModelElement): BlockType {
 const BLOCK_TYPES: Record<string, BlockType> = {
     paragraph: "paragraph",
     blockQuote: "block_quote",
-    codeBlock: "code_block",
     table: "table",
     imageBlock: "image",
     horizontalLine: "horizontal_line",

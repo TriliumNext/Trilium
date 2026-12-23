@@ -131,12 +131,12 @@ export interface NestedEmbedOptions {
 }
 
 /**
- * The class of the `<pre>` of an extended code block: a code block of the text note shown in an
- * embed with the code editor, saved as `<pre><code class="language-…">`.
+ * The class of the box of an extended code block: a code block of a text note, which the editor
+ * and read-only views show in an embed with the code editor.
  */
 export const EXTENDED_CODE_BLOCK_CLASS = "extended-code-block";
 
-/** The language of an extended code block that names none, as a CKEditor code block language. */
+/** The language of a new extended code block, and of one whose code reads as no language. */
 export const EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE = "text-plain";
 
 /** The class of the embed box of media from a URL, in the editor and in read-only views. */

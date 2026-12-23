@@ -1,5 +1,6 @@
 import {
-    type Language, LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser
+    type Language, LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser,
+    type StringStream
 } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { SupportedMimeTypes } from "@triliumnext/commons";
@@ -18,9 +19,29 @@ async function buildMermaid() {
     return [ mermaid(), foldByIndent() ];
 }
 
+/** XQuery, whose mode never returns from a quoted name such as `$"a` that its line does not end. */
+async function buildXQuery(): Promise<StreamParser<unknown>> {
+    const { xQuery } = await import("@codemirror/legacy-modes/mode/xquery");
+    type State = { tokenize: unknown; stack: { type: string }[] };
+    const { tokenize: baseTokenizer } = xQuery.startState?.(0) as State;
+    return {
+        ...xQuery,
+        token(stream: StringStream, state: unknown) {
+            const { tokenize, stack } = state as State;
+            // In the text of an element, `$` starts no name.
+            const isInText = stack[stack.length - 1]?.type === "tag";
+            if (tokenize === baseTokenizer && !isInText && stream.match(/^\$"[^"]*$/)) {
+                return "variable";
+            }
+            return xQuery.token(stream, state);
+        }
+    };
+}
+
 /**
  * Markdown with highlighted fenced code blocks. `@codemirror/language-data` has no Mermaid entry,
- * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block.
+ * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block. Its XQuery
+ * entry has the plain mode, so {@link buildXQuery} comes before it.
  */
 async function buildMarkdown() {
     const { markdown, markdownLanguage } = await import("@codemirror/lang-markdown");
@@ -31,9 +52,13 @@ async function buildMarkdown() {
         extensions: [ "mmd", "mermaid" ],
         load: async () => (await import("./languages/mermaid/index.js")).mermaid()
     });
+    const xQueryDescription = LanguageDescription.of({
+        name: "XQuery",
+        load: async () => new LanguageSupport(StreamLanguage.define(await buildXQuery()))
+    });
     return markdown({
         base: markdownLanguage,
-        codeLanguages: [ mermaidDescription, ...languages ]
+        codeLanguages: [ mermaidDescription, xQueryDescription, ...languages ]
     });
 }
 
@@ -79,7 +104,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "application/x-jsp": null,
     "application/x-powershell": async () => (await import('@codemirror/legacy-modes/mode/powershell')).powerShell,
     "application/xml-dtd": async () => (await import('@codemirror/legacy-modes/mode/xml')).xml,
-    "application/xquery": async () => (await import('@codemirror/legacy-modes/mode/xquery')).xQuery,
+    "application/xquery": buildXQuery,
     "message/http": async () => (await import('@codemirror/legacy-modes/mode/http')).http,
     "text/apl": async () => (await import('@codemirror/legacy-modes/mode/apl')).apl,
     "text/coffeescript": async () => (await import('@codemirror/legacy-modes/mode/coffeescript')).coffeeScript,

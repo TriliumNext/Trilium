@@ -1324,9 +1324,6 @@ importers:
 
   packages/highlightjs:
     dependencies:
-      '@catppuccin/highlightjs':
-        specifier: 1.0.1
-        version: 1.0.1
       '@exercism/highlightjs-gdscript':
         specifier: 1.0.1
         version: 1.0.1
@@ -1873,9 +1870,6 @@ packages:
 
   '@catppuccin/codemirror@1.0.3':
     resolution: {integrity: sha512-P1ZCj4DZVLqr/TNz28m3aaF2Elrikpb8OOnzN0Vyf95Un4pTWTkCSvhbskbnJbnNJ87Rfvt3fXoaUj4o55X30Q==}
-
-  '@catppuccin/highlightjs@1.0.1':
-    resolution: {integrity: sha512-wnagsNQbJroHQMalkprwRoapfGV1hHRx46d7GXp4kf6rlShImBlgpqPCt9OD471Gq4qpHdfFH/GJFIvY1CLqHA==}
 
   '@catppuccin/palette@1.8.0':
     resolution: {integrity: sha512-qXhwKiLzQomUygUJYB36YAFgs+dET5bIocfkiaFIatQF5Pwc7L112TlF9P8J5Oqs3x3XTjYSucG0ncHXSCuk7Q==}
@@ -11924,8 +11918,6 @@ snapshots:
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.3
       '@lezer/highlight': 1.2.5
-
-  '@catppuccin/highlightjs@1.0.1': {}
 
   '@catppuccin/palette@1.8.0': {}
 

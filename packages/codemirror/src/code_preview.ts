@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, type Language } from "@codemirror/language";
+import { ensureSyntaxTree, type Language, type TagStyle } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { highlightCode, type Highlighter, tagHighlighter } from "@lezer/highlight";
 import { getSyntaxHighlightEnd } from "@triliumnext/commons/src/lib/mime_type.js";
@@ -36,7 +36,6 @@ const HTML_ESCAPES: Record<string, string> = {
 
 const themes = new Map<string, Promise<PreviewTheme>>();
 const languages = new Map<string, Promise<Language | null>>();
-const loadedLanguages = new Map<string, Language | null>();
 
 /**
  * Renders `code` as the HTML of a code preview: a `<pre>` with an element per line, which the
@@ -66,7 +65,10 @@ export function renderCodePreview(
         + `<code class="code-preview-content">${content}</code></pre>`;
 }
 
-/** Loads the theme of `ColorThemes` with the ID `id`, or `defaultHighlightStyle` for another ID. */
+/**
+ * Loads the theme of `ColorThemes` with the ID `id`, or `defaultHighlightStyle` for another ID. A
+ * load that failed starts again on the next call.
+ */
 export function loadPreviewTheme(id: string) {
     let theme = themes.get(id);
     if (!theme) {
@@ -74,44 +76,42 @@ export function loadPreviewTheme(id: string) {
         theme = definition
             ? definition.load().then((extension) => readPreviewTheme(id, extension))
             : Promise.resolve(readPreviewTheme(DEFAULT_THEME_ID, []));
+        theme.catch(() => themes.delete(id));
         themes.set(id, theme);
     }
     return theme;
 }
 
-/** Loads the language that highlights `mime` in a code note, or `null` if it has none. */
+/**
+ * Loads the language that highlights `mime` in a code note, or `null` if it has none. A load that
+ * failed starts again on the next call.
+ */
 export function loadPreviewLanguage(mime: string) {
     let language = languages.get(mime);
     if (!language) {
-        language = loadLanguage(mime).then((result) => {
-            loadedLanguages.set(mime, result);
-            return result;
-        });
+        language = loadLanguage(mime);
+        language.catch(() => languages.delete(mime));
         languages.set(mime, language);
     }
     return language;
 }
 
-/** Returns the language of `mime` once `loadPreviewLanguage()` has loaded it, else `undefined`. */
-export function getLoadedPreviewLanguage(mime: string) {
-    return loadedLanguages.get(mime);
-}
-
 /**
  * Splits `text` into lines and highlights the head of it that `getSyntaxHighlightEnd()` allows,
- * leaving the rest plain, or returns `null` if the parser runs out of time.
+ * leaving the rest plain, or returns `null` if that head does not parse.
  */
 function highlightLines(text: string, language: Language, slots: readonly PreviewThemeSlot[]) {
     const end = getSyntaxHighlightEnd(text);
-    const state = EditorState.create({ doc: text, extensions: language });
-    const tree = ensureSyntaxTree(state, end, PARSE_TIMEOUT);
+    const tree = parseCode(text, language, end);
     if (!tree) return null;
 
     const lines: string[] = [];
     let line = "";
+    const getVisibleClasses = createClassFilter(slots);
     highlightCode(text, tree, slots.map(getHighlighter), (piece, classes) => {
         const escaped = escapeHtml(piece);
-        line += classes ? `<span class="${classes}">${escaped}</span>` : escaped;
+        const visible = getVisibleClasses(classes);
+        line += visible ? `<span class="${visible}">${escaped}</span>` : escaped;
     }, () => {
         lines.push(line);
         line = "";
@@ -125,12 +125,53 @@ function highlightLines(text: string, language: Language, slots: readonly Previe
     return lines;
 }
 
+/** Parses `text` up to `end`, or returns `null` if the parser fails on it or runs out of time. */
+function parseCode(text: string, language: Language, end: number) {
+    try {
+        // Creating the state parses the start of the text.
+        const state = EditorState.create({ doc: text, extensions: language });
+        return ensureSyntaxTree(state, end, PARSE_TIMEOUT);
+    } catch {
+        return null;
+    }
+}
+
 /** Classes each token with the index of its style in the theme, after `key`. */
 function getHighlighter({ theme, key }: PreviewThemeSlot): Highlighter {
     return tagHighlighter(theme.styles.map((style, index) => ({
         tag: style.tag,
         class: `${key}${index}`
     })));
+}
+
+/**
+ * Returns a function that takes the classes of a token and leaves out those of each theme that
+ * shows the token as plain text, as themes do with most punctuation. A token without classes
+ * needs no element, which about halves the elements of a script.
+ */
+function createClassFilter(slots: readonly PreviewThemeSlot[]) {
+    const plain = new Set(slots.flatMap(({ theme, key }) => theme.styles.flatMap(
+        (style, index) => (isPlainStyle(style, theme) ? [ `${key}${index}` ] : []))));
+    const visibleClasses = new Map<string, string>([ [ "", "" ] ]);
+    return (classes: string) => {
+        let visible = visibleClasses.get(classes);
+        if (visible === undefined) {
+            const names = classes.split(" ");
+            // A plain style still overrides another style of the same token.
+            visible = slots.map(({ key }) => names.filter((name) => name.startsWith(key)))
+                .filter((own) => !own.every((name) => plain.has(name)))
+                .flat()
+                .join(" ");
+            visibleClasses.set(classes, visible);
+        }
+        return visible;
+    };
+}
+
+/** Whether `style` shows a token in the text color of `theme`, and changes nothing else. */
+function isPlainStyle(style: TagStyle, { colors }: PreviewTheme) {
+    return Object.entries(style).every(([ name, value ]) =>
+        name === "tag" || name === "class" || (name === "color" && value === colors.foreground));
 }
 
 function escapeHtml(text: string) {

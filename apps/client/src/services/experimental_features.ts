@@ -15,12 +15,6 @@ export const experimentalFeatures = [
             + "models."
     },
     {
-        id: "extendedCodeBlocks",
-        name: "Extended code blocks",
-        description: "Replaces the code blocks of text notes with a faster code block, which has "
-            + "a more advanced syntax highlighting engine and code folding."
-    },
-    {
         id: "sortSelection",
         name: "Sort selection in text editor",
         description: "Sort the selected paragraphs, list items or table rows of a text note from "

@@ -7,7 +7,7 @@ import CheckboxList from "./components/CheckboxList";
  * Lives in its own module (rather than in `text_notes.tsx`) because the always-loaded highlights list
  * sidebar reads {@link HIGHLIGHT_FORMATS} from here — and used to render this page itself, before it
  * grew a menu of its own — while the rest of the text note options pull in heavy dependencies such as
- * highlight.js.
+ * CodeMirror.
  */
 export function HighlightsListOptions() {
     const [ highlightsList, setHighlightsList ] = useTriliumOptionJson<HighlightFormat[]>("highlightsList");

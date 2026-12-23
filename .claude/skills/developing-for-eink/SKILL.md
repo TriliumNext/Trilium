@@ -147,7 +147,8 @@ Two blocks, and the split matters:
 - **Code blocks and admonitions are framed in black on white.** A code block's edge is
   `--code-block-box-shadow`, which `shadows-disabled` strips, over the code block theme's light
   gray; an admonition is a 15% tint of a pale accent with a border in that accent. `body.eink`
-  gives `pre` a black border and white background (its `code.hljs` too). An admonition keeps
+  gives `pre` a black border, also inside the box of a live code block, and
+  `--code-block-background-vs-code-light` makes the default theme white. An admonition keeps
   its type's color, darkened (`--admonition-*-accent-color` on `body.eink`), with a 2px border
   on white; black for every type was tried and lost the color a Kaleido panel can show.
 - **A text note's table lines are black**, like the app's separators.

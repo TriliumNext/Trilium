@@ -11,10 +11,11 @@ import type FNote from "../../../entities/fnote";
 import type { ContentEditor } from "../../../services/content_renderer";
 import { getEmbedCodeView } from "../../../services/content_renderer_text";
 import options from "../../../services/options";
-import { getEffectiveThemeStyle } from "../../../services/theme";
+import { getEffectiveCodeBlockTheme } from "../../../services/syntax_highlight";
 import { CodeMirrorFindTarget } from "../../find_in_code";
 import { useNoteLabelOptionalBool } from "../../react/hooks/note";
 import { useTriliumOptionBool } from "../../react/hooks/options";
+import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
 import { MountedEmbedContext, registerEmbedFindTarget } from "../text/content_embed_tools";
 import {
     CaretNavigationContext, useEmbedCaretNavigation, useTextNoteVimMode
@@ -32,6 +33,8 @@ export interface CodeEmbedEditorProps {
     history?: ContentHistory;
     content: string;
     mime: string;
+    /** The options that set what the props leave out. Defaults to those of code notes. */
+    codeOptions?: CodeOptions;
     /** The tab width, or `undefined` to follow the global option. */
     tabWidth: number | undefined;
     /** Whether to indent with tabs, or `undefined` to follow the global option. */
@@ -55,7 +58,7 @@ export interface CodeEmbedEditorProps {
     /**
      * Whether Enter and Backspace act as in a code block: Enter past blank lines at the start or
      * the end of the content starts a paragraph beside the embed, and Backspace in empty content
-     * turns the embed into a paragraph.
+     * turns the embed into a paragraph. Without an `editor`, the arrow keys scroll the code.
      */
     hasCodeBlockKeys?: boolean;
     /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
@@ -67,9 +70,9 @@ export interface CodeEmbedEditorProps {
  * `editor`, the content is read-only.
  */
 export default function CodeEmbedEditor({
-    note, ownerNote, editor, history, content, mime, tabWidth, useTabs, wrapLines, hasLineNumbers,
-    languageLabel, viewRef, isShown = true, onClose, onChange, onReady, hasCodeBlockKeys,
-    hasLanguageService
+    note, ownerNote, editor, history, content, mime, codeOptions, tabWidth, useTabs, wrapLines,
+    hasLineNumbers, languageLabel, viewRef, isShown = true, onClose, onChange, onReady,
+    hasCodeBlockKeys, hasLanguageService
 }: CodeEmbedEditorProps) {
     const isLoadingRef = useRef(false);
     const containerRef = useRef<HTMLPreElement>(null);
@@ -159,9 +162,11 @@ export default function CodeEmbedEditor({
             isCreatedOnMount={isCreatedOnMount}
             doc={content}
             mime={mime}
+            codeOptions={codeOptions}
             completions={editor && { note, ownerNote }}
             vimKeybindings={textNoteVimMode ?? vimKeymapEnabled}
             readOnly={!editor}
+            hasArrowKeyScrolling={hasCodeBlockKeys}
             lineNumbers={hasLineNumbers}
             languageLabel={languageLabel}
             hasLanguageService={hasLanguageService}
@@ -181,29 +186,21 @@ export default function CodeEmbedEditor({
 export async function renderCodeEmbedPlaceholder(source: InlineEmbedSource, embed: HTMLElement) {
     const isEditing = !source.isReadOnly() && embed.dataset.editable === "true";
     const { isCodeWrapped, hasCodeLineNumbers } = getEmbedCodeView(embed);
-    const tabWidth = embed.dataset.codeTabWidth || options.get("codeNoteTabWidth");
+    const tabWidth = embed.dataset.codeTabWidth || options.get(CODE_BLOCK_OPTIONS.tabWidth);
 
     const editor = document.createElement("pre");
     editor.className = clsx("code-embed-editor", !isEditing && "read-only");
     editor.append(await renderStaticEditor(source.getSource(), {
-        theme: getShownTheme(),
+        theme: getCodeTheme(getEffectiveCodeBlockTheme()),
         mime: getMimeTypeFromCKEditorLanguage(source.language),
-        lineWrapping: isCodeWrapped ?? options.is("codeLineWrapEnabled"),
-        lineNumbers: hasCodeLineNumbers ?? options.is("codeLineNumbersEnabled"),
+        lineWrapping: isCodeWrapped ?? options.is(CODE_BLOCK_OPTIONS.wrapLines),
+        lineNumbers: hasCodeLineNumbers ?? options.is(CODE_BLOCK_OPTIONS.lineNumbers),
         indentSize: parseInt(tabWidth, 10) || 4
     }));
     const content = document.createElement("div");
     content.className = clsx("code-embed-content", !isEditing && "has-copy-button");
     content.append(editor);
     return content;
-}
-
-/** The theme that `CodeEditor` shows, or `null`. */
-function getShownTheme() {
-    if (!options.is("codeNoteThemeMatchesApp")) return getCodeTheme(options.get("codeNoteTheme"));
-
-    const isDark = getEffectiveThemeStyle() === "dark";
-    return getCodeTheme(options.get(isDark ? "codeNoteThemeDark" : "codeNoteThemeLight"));
 }
 
 export interface EmbedSourcePaneProps

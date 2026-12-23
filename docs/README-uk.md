@@ -368,8 +368,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
   програми.
 * [nriver](https://github.com/nriver) за його роботу з інтернаціоналізації.
 * [Thomas Frei](https://github.com/thfrei) за його оригінальну роботу на Canvas.
-* [antoniotejada](https://github.com/nriver) для оригінального віджета
-  підсвічування синтаксису.
 * [Tabler Icons](https://tabler.io/icons) для значків у системному треї.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

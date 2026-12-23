@@ -422,7 +422,7 @@ describe("ContextToolbar", () => {
         editor.ui.focusTracker.isFocused = true;
         const plugin = editor.plugins.get(ContextToolbar);
         const names: Record<string, string | undefined> = {
-            codeblock: "Code block", inlineCode: "Code", admonition: "Admonition", tabs: "Tabs",
+            inlineCode: "Code", admonition: "Admonition", tabs: "Tabs",
             multicolumnLayout: "Columns", aside: "Aside", contentEmbed: "Embed", other: undefined
         };
         // Stand-ins for the toolbars of those widgets, each for the paragraph while it is the current one.

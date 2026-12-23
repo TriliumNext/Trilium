@@ -33,6 +33,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "codeBlockThemeLight",
     "codeBlockThemeDark",
     "codeBlockWordWrap",
+    "codeBlockLineNumbers",
     "codeBlockTabWidth",
     "codeNoteTheme",
     "codeNoteThemeMatchesApp",
