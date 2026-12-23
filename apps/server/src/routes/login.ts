@@ -1,5 +1,5 @@
 import { ForbiddenError, password as passwordService, ValidationError } from "@triliumnext/core";
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from "express-rate-limit";
 
 import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
@@ -121,6 +121,21 @@ function logout(req: Request, res: Response) {
 
         res.redirect('login');
     });
+}
+
+/**
+ * Refuses a credential sent by the page of another site, which could otherwise sign the browser in to
+ * an account of its own choosing. There is no session yet to bind a CSRF token to. Clients other than
+ * browsers don't send the header.
+ */
+export function rejectOtherSites(req: Request, res: Response, next: NextFunction) {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "same-site" || site === "cross-site") {
+        getLog().warn(`Refused ${req.path} from the page of another site.`);
+        res.status(403).json({ message: "This request must come from Trilium itself." });
+        return;
+    }
+    next();
 }
 
 /**

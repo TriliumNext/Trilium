@@ -188,6 +188,18 @@ describe("Login Route test", () => {
         expect(res.headers.location).toBe("./?login");
     });
 
+    it("refuses a login or a password sent by the page of another site, which would choose the account", async () => {
+        const body = { password: "demo1234", password1: "demo1234", password2: "demo1234" };
+        for (const url of [ "/login", "/set-password" ]) {
+            for (const site of [ "cross-site", "same-site" ]) {
+                const res = await supertest(app).post(url).set("Sec-Fetch-Site", site).send(body);
+                expect.soft(res.status, `${url} ${site}`).toBe(403);
+                expect.soft(res.headers["set-cookie"], url).toBeUndefined();
+            }
+        }
+        await supertest(app).post("/login").set("Sec-Fetch-Site", "same-origin").send(body).expect(302);
+    });
+
     it("returns a 401 status, when login fails with wrong password", async () => {
 
         await supertest(app)
