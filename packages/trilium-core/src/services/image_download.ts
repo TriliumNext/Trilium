@@ -117,9 +117,31 @@ export async function downloadPictureToAttachment(
     }
 }
 
-const imageUrlToAttachmentIdMapping: Record<string, string> = {};
+/** The pictures that one user's notes name. */
+interface UserDownloads {
+    /** The attachment that holds the picture of a URL. */
+    attachmentIds: Map<string, string>;
+    /** The download of each URL asked for so far, settled ones included. */
+    downloads: Map<string, Promise<void>>;
+}
 
-async function downloadImage(noteId: string, imageUrl: string) {
+/**
+ * The downloads of each user, by user ID, and under an empty ID those of nobody in particular. They
+ * are kept apart because the attachment of a picture belongs to a note that others might not see.
+ */
+const downloadsByUser = new Map<string, UserDownloads>();
+
+function getUserDownloads(): UserDownloads {
+    const userId = cls.getUserId() ?? "";
+    let userDownloads = downloadsByUser.get(userId);
+    if (!userDownloads) {
+        userDownloads = { attachmentIds: new Map(), downloads: new Map() };
+        downloadsByUser.set(userId, userDownloads);
+    }
+    return userDownloads;
+}
+
+async function downloadImage(noteId: string, imageUrl: string, attachmentIds: Map<string, string>) {
     const unescapedUrl = unescapeHtml(imageUrl);
 
     // SSRF protection: only allow http(s) URLs and block file:// and other schemes.
@@ -149,7 +171,7 @@ async function downloadImage(noteId: string, imageUrl: string) {
         );
 
         if (attachment.attachmentId) {
-            imageUrlToAttachmentIdMapping[imageUrl] = attachment.attachmentId;
+            attachmentIds.set(imageUrl, attachment.attachmentId);
         } else {
             getLog().error(`Download of '${imageUrl}' for note '${noteId}' failed due to no attachment ID.`);
         }
@@ -159,9 +181,6 @@ async function downloadImage(noteId: string, imageUrl: string) {
         getLog().error(`Download of '${imageUrl}' for note '${noteId}' failed with error: ${e.message} ${e.stack}`);
     }
 }
-
-/** url => download promise */
-const downloadImagePromises: Record<string, Promise<void>> = {};
 
 /**
  * How far into an `<img>` tag to look for its `src`.
@@ -183,6 +202,9 @@ function replaceUrl(content: string, url: string, attachment: { attachmentId?: s
 export function downloadImages(noteId: string, content: string) {
     const imageRe = new RegExp(`<img[^>]{0,${MAX_ATTRIBUTES_BEFORE_SRC}}?\\ssrc=['"]([^'">]+)['"]`, "gi");
     let imageMatch;
+    const { attachmentIds, downloads } = getUserDownloads();
+    /** The downloads that this content waits for, by URL. */
+    const awaited = new Map<string, Promise<void>>();
 
     while ((imageMatch = imageRe.exec(content))) {
         const url = imageMatch[1];
@@ -210,29 +232,31 @@ export function downloadImages(noteId: string, content: string) {
                 continue;
             }
 
-            if (url in imageUrlToAttachmentIdMapping) {
-                const attachment = becca.getAttachment(imageUrlToAttachmentIdMapping[url]);
+            const attachmentId = attachmentIds.get(url);
+            if (attachmentId) {
+                const attachment = becca.getAttachment(attachmentId);
 
                 if (!attachment) {
-                    delete imageUrlToAttachmentIdMapping[url];
+                    attachmentIds.delete(url);
                 } else {
                     content = replaceUrl(content, url, attachment);
                     continue;
                 }
             }
 
-            if (url in downloadImagePromises) {
-                // download is already in progress
-                continue;
-            }
-
             // this is done asynchronously, it would be too slow to wait for the download
             // given that save can be triggered very often
-            downloadImagePromises[url] = downloadImage(noteId, url);
+            const download = downloads.get(url) ?? downloadImage(noteId, url, attachmentIds);
+            downloads.set(url, download);
+            awaited.set(url, download);
         }
     }
 
-    Promise.all(Object.values(downloadImagePromises)).then(() => {
+    if (awaited.size === 0) {
+        return content;
+    }
+
+    void Promise.all(awaited.values()).then(() => {
         setTimeout(() => {
             // the normal expected flow of the offline image saving is that users will paste the image(s)
             // which will get asynchronously downloaded, during that time they keep editing the note
@@ -261,8 +285,9 @@ export function downloadImages(noteId: string, content: string) {
                     return;
                 }
 
-                    for (const [ url, attachmentId ] of Object.entries(imageUrlToAttachmentIdMapping)) {
-                        const attachment = becca.getAttachment(attachmentId);
+                    for (const url of awaited.keys()) {
+                        const attachmentId = attachmentIds.get(url);
+                        const attachment = attachmentId ? becca.getAttachment(attachmentId) : null;
 
                         if (attachment) {
                             updatedContent = replaceUrl(updatedContent, url, attachment);

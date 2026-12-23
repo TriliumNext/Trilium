@@ -32,6 +32,12 @@ export interface ClientOpts {
     cache?: "default" | "no-store";
 }
 
+/** The most bytes that `getImage()` reads into memory for one picture. */
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+
+/** How long `getImage()` waits for one whole picture. */
+export const IMAGE_TIMEOUT_MS = 2 * 60_000;
+
 type RequestEvent = "error" | "response" | "abort" | "finish";
 
 interface NetRequest {
@@ -334,6 +340,8 @@ export default class NodeRequestProvider implements RequestProvider {
      * connection is pinned to the addresses that were actually checked. The pin is honoured by the
      * node clients; `electron.net` and a proxy each resolve the host themselves, and there it is
      * the check above that stands alone.
+     *
+     * Rejects a picture larger than {@link MAX_IMAGE_BYTES} or slower than {@link IMAGE_TIMEOUT_MS}.
      */
     async getImage(imageUrl: string): Promise<ArrayBuffer> {
         const parsedTargetUrl = validateUrl(imageUrl);
@@ -349,7 +357,8 @@ export default class NodeRequestProvider implements RequestProvider {
         const client = await this.getClient(opts);
         const proxyAgent = await getProxyAgent(opts);
 
-        return new Promise<ArrayBuffer>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const image = new Promise<ArrayBuffer>((resolve, reject) => {
             try {
                 const request = client.request({
                     method: opts.method,
@@ -366,6 +375,12 @@ export default class NodeRequestProvider implements RequestProvider {
                     lookup: createPinnedLookup(validatedAddresses)
                 });
 
+                const refuse = (reason: string) => {
+                    reject(generateError(opts, reason));
+                    cancelRequest(request);
+                };
+                timer = setTimeout(() => refuse(`it took longer than ${IMAGE_TIMEOUT_MS / 1000} seconds`), IMAGE_TIMEOUT_MS);
+
                 request.on("error", (err) => reject(generateError(opts, err)));
 
                 request.on("abort", (err) => reject(generateError(opts, err)));
@@ -376,12 +391,26 @@ export default class NodeRequestProvider implements RequestProvider {
                     response.on("error", (err: unknown) => reject(generateError(opts, String(err))));
 
                     if (![200, 201, 204].includes(response.statusCode)) {
-                        reject(generateError(opts, `${response.statusCode} ${response.statusMessage}`));
+                        refuse(`${response.statusCode} ${response.statusMessage}`);
+                        return;
+                    }
+                    if (Number(response.headers["content-length"]) > MAX_IMAGE_BYTES) {
+                        refuse("the picture is too large");
+                        return;
                     }
 
-                    const chunks: Buffer[] = [];
+                    let chunks: Buffer[] = [];
+                    let receivedBytes = 0;
 
-                    response.on("data", (chunk: Buffer) => chunks.push(chunk));
+                    response.on("data", (chunk: Buffer) => {
+                        receivedBytes += chunk.length;
+                        if (receivedBytes > MAX_IMAGE_BYTES) {
+                            chunks = [];
+                            refuse("the picture is too large");
+                            return;
+                        }
+                        chunks.push(chunk);
+                    });
                     response.on("end", () => {
                         const buf = Buffer.concat(chunks);
                         resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
@@ -393,6 +422,7 @@ export default class NodeRequestProvider implements RequestProvider {
                 reject(generateError(opts, e.message));
             }
         });
+        return image.finally(() => clearTimeout(timer));
     }
 }
 
