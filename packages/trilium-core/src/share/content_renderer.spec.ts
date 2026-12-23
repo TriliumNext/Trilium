@@ -2608,6 +2608,38 @@ describe("content_renderer pages", () => {
             .toBe(`console.log("Protected note cannot be exported.");`);
     });
 
+    it("exports an embed behind credentials only with the notes that have them", () => {
+        const embed = (noteId: string) => `<section class="include-note" data-note-id="${noteId}">&nbsp;</section>`;
+        const site = buildNote({
+            id: "credSite",
+            title: "Site",
+            content: "",
+            "#shareCredentials": "site:password",
+            children: [ {
+                id: "credPage", title: "Page",
+                content: [ "credOpen", "credSame", "credOther", "credExported" ].map(embed).join("")
+            } ]
+        });
+        buildNote({ id: "credOther", title: "Other", content: "", "#shareCredentials": "other:password" });
+        buildShareNotes([
+            { id: "credOpen", content: "<p>Open body</p>" },
+            { id: "credSame", content: "<p>Same body</p>", "#shareCredentials": "site:password" },
+            { id: "credOther", title: "Other", content: "<p>Other body</p>", "#shareCredentials": "other:password" },
+            { id: "credExported", content: "<p>Exported body</p>", "#shareCredentials": "other:password" }
+        ]);
+
+        const [ page ] = site.getChildNotes();
+        const getLink = (noteId: string) => (noteId === "credExported" ? "./exported.html" : null);
+        const content = parse(String(renderNoteForExport(page, page.getParentBranches()[0], "../",
+            [ "credSite" ], [], getLink))).querySelector("#content");
+
+        expect(content?.text).toContain("Open body");
+        expect(content?.text).toContain("Same body");
+        expect(content?.text).toContain("Exported body");
+        expect(content?.text).not.toContain("Other");
+        expect(content?.querySelectorAll(".include-note-forbidden").length).toBe(1);
+    });
+
     it("hosts an exported collection with the app's view, linking the exported notes", () => {
         const site = buildNote({
             id: "hostSite",
