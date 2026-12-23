@@ -61,8 +61,8 @@ interface ShownWrapper {
 	wrapper: HTMLElement;
 	/** The box size that the content was rendered for. */
 	boxSize: string | undefined;
-	/** Where the elements in the wrapper are scrolled to. */
-	scrollPositions: Map<Element, ScrollToOptions>;
+	/** Where the elements in the wrapper are scrolled to. Does not keep removed ones in memory. */
+	scrollPositions: WeakMap<Element, ScrollToOptions>;
 }
 
 /** The flags of an embed and the `data-*` attributes they are saved as on the `<pre>`. */
@@ -122,21 +122,18 @@ export default class ContentEmbedInlineSource extends Plugin {
 
 		this.listenTo( editor.editing.view, 'render', () => {
 			// The model keeps removed embeds, whose content the host disposes of.
-			for ( const [ embed, { wrapper, scrollPositions } ] of this.shownWrappers ) {
+			for ( const [ embed, { wrapper } ] of this.shownWrappers ) {
 				if ( !wrapper.isConnected ) {
 					this.shownWrappers.delete( embed );
 				}
-				// The host can remove a part of the content, such as an editor that it closes.
-				for ( const element of scrollPositions.keys() ) {
-					if ( !wrapper.contains( element ) ) {
-						scrollPositions.delete( element );
-					}
-				}
 			}
 			// Moving in the page resets the scroll positions in a wrapper.
-			for ( const { scrollPositions } of this.reusedWrappers ) {
-				for ( const [ element, position ] of scrollPositions ) {
-					element.scrollTo( position );
+			for ( const { wrapper, scrollPositions } of this.reusedWrappers ) {
+				for ( const element of wrapper.querySelectorAll( '*' ) ) {
+					const position = scrollPositions.get( element );
+					if ( position ) {
+						element.scrollTo( position );
+					}
 				}
 			}
 			this.reusedWrappers.clear();
@@ -184,7 +181,6 @@ export default class ContentEmbedInlineSource extends Plugin {
 		const scrollPositions = shown?.wrapper === wrapper
 			? shown.scrollPositions
 			: watchScrollPositions( wrapper );
-		scrollPositions.clear();
 		this.shownWrappers.set( embed, { wrapper, boxSize, scrollPositions } );
 		editor.config.get( 'contentEmbed' )?.loadInline?.( this.getSource( embed ), wrapper, boxSize, { isFocused } );
 	}
@@ -330,7 +326,7 @@ class InsertInlineEmbedCommand extends Command {
 
 /** The scroll positions of the elements in `wrapper` that scroll from now on, kept up to date. */
 function watchScrollPositions( wrapper: HTMLElement ) {
-	const positions = new Map<Element, ScrollToOptions>();
+	const positions = new WeakMap<Element, ScrollToOptions>();
 	wrapper.addEventListener( 'scroll', event => {
 		const element = event.target as Element;
 		positions.set( element, {

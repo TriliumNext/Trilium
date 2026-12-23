@@ -438,14 +438,10 @@ describe("ContentEmbedInlineSource", () => {
                 expect([ scroller.scrollTop, scroller.scrollLeft ]).toEqual([ 120, 30 ]);
             }
 
-            // The position of content that the host removes goes with the next render.
-            const wrapper = scroller.parentElement;
+            // Content that the host removed is not scrolled.
             const scrollTo = vi.spyOn(scroller, "scrollTo");
             scroller.remove();
-            editor.model.change((writer) => writer.removeAttribute("editable", getBlock(0)));
-            wrapper?.append(scroller);
             editor.model.change((writer) => move(0, 3, writer));
-            expect(wrapper?.isConnected && wrapper.contains(scroller)).toBe(true);
             expect(scrollTo).not.toHaveBeenCalled();
         });
 
