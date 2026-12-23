@@ -142,6 +142,25 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
         }
     });
 
+    it("marks a changed note that the member cannot write, for them alone", () => {
+        update(() => {
+            for (const noteId of [ "root", noteIds.own ]) {
+                const note = becca.getNoteOrThrow(noteId);
+                note.title = `${note.title}, renamed`;
+                note.save();
+            }
+        });
+
+        for (const client of CLIENTS) {
+            const root = find(client, "notes", "root")?.entity;
+            const own = find(client, "notes", noteIds.own)?.entity;
+            expect(root, client).toBeTruthy();
+            expect(own, client).toBeTruthy();
+            expect(root.isContentWritable, client).toBe(client === "member" ? false : undefined);
+            expect(own.isContentWritable, client).toBeUndefined();
+        }
+    });
+
     it("tells the member of the notes that leave their view, and orders only what they see", () => {
         let childId = "";
         update(() => {

@@ -340,9 +340,14 @@ class BNote extends AbstractBeccaEntity<BNote> {
         eventService.emit(eventService.NOTE_CONTENT_CHANGE, { entity: this });
     }
 
-    /** Whether the content can be saved: always for a persisted note, per provider for a virtual one. */
+    /**
+     * Whether the current scope can save the content: for a persisted note, whether it can write the
+     * note, and for a virtual one, whether the provider saves content.
+     */
     isContentWritable() {
-        return !this.isVirtual || isVirtualNoteContentWritable(this.noteId);
+        return this.isVirtual
+            ? isVirtualNoteContentWritable(this.noteId)
+            : this.becca.canWriteNote(this.noteId);
     }
 
     setJsonContent(content: {}) {

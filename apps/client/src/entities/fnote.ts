@@ -34,7 +34,10 @@ export interface FNoteRow {
     type: NoteType;
     mime: string;
     blobId: string;
-    /** Sent only as `false`, for a virtual note whose provider cannot save content. */
+    /**
+     * Sent only as `false`, for a note that the user cannot write and for a virtual note whose
+     * provider cannot save content.
+     */
     isContentWritable?: boolean;
     /** Sent only as `true`, for a note that exists only in the server's cache. */
     isVirtual?: boolean;
@@ -312,7 +315,8 @@ export default class FNote {
     }
 
     get isMetadataReadOnly() {
-        return this.isReadOnlySystemNote
+        return !this.isContentWritable
+            || this.isReadOnlySystemNote
             || utils.isLaunchBarConfig(this.noteId)
             || this.noteId.startsWith("_help_")
             || this.noteId.startsWith("_options");

@@ -39,7 +39,13 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
         case "notes": {
             const isVisible = becca.canSeeNote(entityId)
                 || (entity?.isDeleted && becca.canSeeDeletedNote(entity.ownerId));
-            return entity && isVisible ? change : asErased(change);
+            if (!entity || !isVisible) {
+                return asErased(change);
+            }
+            // As in the tree load: the client takes a note without the mark as writable.
+            return entity.isDeleted || view.canWriteNote(entityId)
+                ? change
+                : { ...change, entity: { ...entity, isContentWritable: false } };
         }
         case "branches":
             return filterBranchChange(change, view);

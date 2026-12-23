@@ -158,6 +158,24 @@ describe("useEffectiveReadOnly", () => {
         expect(results.slice(-2)).toEqual([ true, false ]);
         vi.restoreAllMocks();
     });
+
+    it("keeps a note that cannot be saved read-only", async () => {
+        const note = buildNote({ title: "Shared canvas", type: "canvas" });
+        let isReadOnly: boolean | undefined;
+        function Probe() {
+            isReadOnly = useEffectiveReadOnly(note, undefined);
+            return null;
+        }
+        const show = () => act(async () => {
+            render(<ParentComponent.Provider value={new Component()}><Probe /></ParentComponent.Provider>, renderInto(null));
+        });
+
+        await show();
+        expect(isReadOnly).toBe(false);
+        note.isContentWritable = false;
+        await show();
+        expect(isReadOnly).toBe(true);
+    });
 });
 
 interface FakeNoteContextOptions {

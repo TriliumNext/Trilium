@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import becca from "../../becca/becca";
 import { load } from "../../becca/becca_loader";
 import { getContext, initAsSystem } from "../../services/context";
+import noteService from "../../services/notes";
 import optionService from "../../services/options";
 import permissionService from "../../services/permission_service";
 import { getSql } from "../../services/sql/index";
@@ -329,6 +330,29 @@ describe.skipIf(isBrowserRuntime)("Tree API (core) for a member", () => {
 
         expect((await api.get(`/api/notes/${secretId}`, { session })).status).toBe(404);
         expect((await api.get(`/api/notes/${sharedId}`, { session })).status).toBe(200);
+    });
+
+    it("marks the notes that the member cannot write, such as root", async () => {
+        const { writableId, ownId, adminId } = initAsSystem(() => {
+            const adminId = userService.getAdminUserId();
+            const create = (title: string, ownerId: string) => noteService.createNewNote({
+                parentNoteId: "root", title, type: "text", content: "", ownerId
+            }).note.noteId;
+            const writableId = create("tree member writable", adminId);
+            permissionService.setUserAccess(writableId, memberId, true);
+            return { writableId, ownId: create("tree member own", memberId), adminId };
+        });
+        const noteIds = [ "root", sharedId, writableId, ownId ];
+        const areMarked = async (userId: string) => {
+            const res = await api.post<{ notes: { noteId: string; isContentWritable?: boolean }[] }>(
+                "/api/tree/load", { body: { noteIds }, session: { userId } });
+            const byId = new Map(res.body.notes.map((note) => [ note.noteId, note ]));
+            return noteIds.map((noteId) => byId.has(noteId)
+                && byId.get(noteId)?.isContentWritable === false);
+        };
+
+        expect(await areMarked(memberId)).toEqual([ true, true, false, false ]);
+        expect(await areMarked(adminId)).toEqual([ false, false, false, false ]);
     });
 
     it("leaves the parent of a shared note and its other children to a member who deletes what they see", async () => {

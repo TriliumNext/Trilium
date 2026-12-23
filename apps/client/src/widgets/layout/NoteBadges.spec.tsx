@@ -103,6 +103,12 @@ describe("ReadOnlyBadge", () => {
         const badge = renderInto(<ReadOnlyBadge />).querySelector(".read-only-badge");
         expect(badge).toBeTruthy();
         expect(badge?.textContent).toBe("breadcrumb_badges.read_only_locked");
+
+        // An options page has no content to edit.
+        const page = buildNote({ title: "Options page", type: "contentWidget" });
+        page.isContentWritable = false;
+        shownNote.current = page;
+        expect(renderInto(<ReadOnlyBadge />).querySelector(".read-only-badge")).toBeNull();
     });
 });
 

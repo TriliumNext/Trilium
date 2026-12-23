@@ -80,10 +80,17 @@ export function ReadOnlyBadge() {
     const isExplicitReadOnly = note?.isLabelTruthy("readOnly");
 
     if (isLocked) {
+        // Options pages are system notes, which members cannot write, but have no content to edit.
+        if (note?.type === "contentWidget") {
+            return;
+        }
+
         return <Badge
             icon="bx bx-lock-alt"
             text={t("breadcrumb_badges.read_only_locked")}
-            tooltip={t("breadcrumb_badges.read_only_locked_description")}
+            tooltip={note?.isVirtual
+                ? t("breadcrumb_badges.read_only_locked_description")
+                : t("breadcrumb_badges.read_only_no_access_description")}
             className="read-only-badge"
         />;
     } else if (temporarilyEditable) {

@@ -1325,6 +1325,14 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(false);
     });
 
+    it("keeps the title and icon of a note that the user cannot write read-only", () => {
+        const root = makeNote({ noteId: "root" });
+        expect(root.isTitleReadOnly).toBe(false);
+        root.isContentWritable = false;
+        expect(root.isMetadataReadOnly).toBe(true);
+        expect(root.isTitleReadOnly).toBe(true);
+    });
+
     it("mime/type predicates: js, jsx, html, markdown, sqlite, trilium script", () => {
         expect(makeNote({ type: "code", mime: "application/javascript" }).isJavaScript()).toBe(true);
         expect(makeNote({ type: "file", mime: "application/x-javascript" }).isJavaScript()).toBe(true);
