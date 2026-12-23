@@ -725,7 +725,13 @@
     "always_light": "即使在深色主題下，筆記內容仍維持淺色，視窗其餘部分則保持深色。適用於畫布、試算表與手寫筆記。",
     "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。",
     "task_state": "任務清單中任務狀態的識別碼，例如 <code>已完成</code> 或自訂狀態。未完成的任務沒有狀態。",
-    "task_completed_date": "當任務清單中的某項任務進入「已完成」狀態時，會顯示相對於 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。當任務恢復為「待辦」狀態時，此標記將被移除。"
+    "task_completed_date": "當任務清單中的某項任務進入「已完成」狀態時，會顯示相對於 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。當任務恢復為「待辦」狀態時，此標記將被移除。",
+    "due_date": "任務清單中的任務截止日期，例如 <code>2026-12-28</code>。任務清單會將其顯示在任務上。",
+    "due_time": "任務清單中的任務截止時間，例如 <code>14:00</code>，需搭配 <code>#dueDate</code> 使用。",
+    "task_recurrence": "任務清單中的任務重複規則（iCalendar 格式），例如 <code>RRULE:FREQ=WEEKLY</code>。將任務標記為完成時，<code>#dueDate</code> 會自動移至下一個日期。",
+    "task_priority": "任務清單中的任務優先級：<code>low</code>、<code>medium</code> 或 <code>high</code>。任何其他值皆視為無優先級。",
+    "tasks_group_by": "任務清單如何將未完成的任務分組：<code>priority</code> 或 <code>none</code>。若未設定，則依截止日期分組。",
+    "tasks_sort_by": "任務清單如何排序各組中未完成的任務：<code>priority</code>、<code>title</code>、<code>dateCreated</code> 或 <code>manual</code>。若未設定，則依截止日期排序。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -964,7 +970,14 @@
       "period": "上午或下午",
       "clear": "清除時間",
       "not_set": "未設定"
-    }
+    },
+    "edited_notes_month": "本月編輯的筆記",
+    "edited_notes_year": "今年編輯的筆記",
+    "reminders_day": "當天的提醒",
+    "reminders_month": "本月的提醒",
+    "reminders_year": "今年的提醒",
+    "select_today": "選擇今天",
+    "jump_to_selected_date": "跳至所選日期"
   },
   "close_pane_button": {
     "close_this_pane": "關閉此面板"
@@ -2727,11 +2740,13 @@
     "hide-routine-events": "隱藏例行事件",
     "hide-routine-events-help": "在月、年與清單檢視中，隱藏每週重複 {{days}} 天以上的定時事件。日與週檢視仍會顯示。",
     "remind-for": "提醒時機",
-    "remind-for-start": "事件開始時",
-    "remind-for-end": "事件結束時",
+    "remind-for-start": "活動開始",
+    "remind-for-end": "事件結束",
     "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。",
     "tasks-group-by": "分組方式",
-    "tasks-group-none": "沒有"
+    "tasks-group-none": "沒有",
+    "tasks-sort-by": "排序方式",
+    "tasks-sort-manual": "手動"
   },
   "table_context_menu": {
     "delete_row": "刪除列...",
@@ -5380,7 +5395,8 @@
     "text_needs_contains": "note.text 會同時搜尋標題與內容，因此只能用 *=* 比對。",
     "content_not_ordered": "筆記內容是文字，因此無法排序。請改用 *=* 來比對。",
     "compare_the_title": "比較標題",
-    "use_operator": "使用 {{operator}}"
+    "use_operator": "使用 {{operator}}",
+    "function_needs_parentheses": "搜尋函式需要將參數值放在括號內，例如 note.isEditedOn(TODAY)。"
   },
   "search_completion": {
     "note": "筆記標題、屬性與相關筆記",
@@ -5432,7 +5448,8 @@
     "label_marker": "指向標籤。按 Enter 可查看標籤清單",
     "label_marker_negated": "排除標籤。按 Enter 可查看標籤清單",
     "relation_marker": "指向關係。按 Enter 可查看關係清單",
-    "relation_marker_negated": "排除關係。按 Enter 可查看關係清單"
+    "relation_marker_negated": "排除關係。按 Enter 可查看關係清單",
+    "function_is_edited_on": "在特定日期或日期範圍內編輯"
   },
   "split_button": {
     "more_actions": "更多動作"
@@ -5780,7 +5797,8 @@
     "handler-failed": "通知的動作失敗。詳細資料請見瀏覽器主控台。",
     "category-tooltip": "通知類別",
     "bell-label-pending_one": "通知：{{count}} 則新通知",
-    "reminder-summary_one": "有 {{count}} 個提醒正在等待"
+    "reminder-summary_one": "有 {{count}} 個提醒正在等待",
+    "settings": "通知設定"
   },
   "notification_settings": {
     "alerts_title": "提醒通知",
@@ -6305,15 +6323,16 @@
   "reminder_default_options": {
     "title": "預設提醒設定",
     "title_prefix": "通知標題前綴",
-    "remind_at_start": "在事件開始時提醒",
-    "remind_at_end": "在事件結束時提醒",
+    "remind_at_start": "於每個活動開始時提醒",
+    "remind_at_end": "於每場活動結束時提醒",
     "notify": "通知",
     "snooze": "延後提醒時間",
     "snooze_default": "預設",
     "snooze_for": "延後",
     "off_elsewhere": "此提醒已被集合繼承的標籤關閉。",
     "inherited_hint": "此時間是由集合繼承的標籤所設定。",
-    "several_hint": "此集合有多個提醒時間。若要變更，請編輯筆記的屬性。"
+    "several_hint": "此集合有多個提醒時間。若要變更，請編輯筆記的屬性。",
+    "title_prefix_placeholder": "例如：生日、預約"
   },
   "reminder_dialog": {
     "set_reminder": "設定提醒...",
@@ -6344,7 +6363,8 @@
     "create": "建立",
     "save": "儲存",
     "notify_at_end": "結束時通知",
-    "renew_schedule": "更新此提醒的排程"
+    "renew_schedule": "更新此提醒的排程",
+    "end_date_optional": "結束日期（選填）"
   },
   "app_links": {
     "note_not_found": "此連結指向的筆記不在此資料庫中。",
@@ -6392,7 +6412,9 @@
     "group_by": "分組方式",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "摺疊所有群組",
+    "expand_groups": "展開所有群組"
   },
   "reminder_list": {
     "search_placeholder": "搜尋提醒",
@@ -6430,5 +6452,66 @@
     "empty_search": "沒有符合搜尋條件的提醒。",
     "search_too_long": "搜尋最多請勿超過 10 個字詞及 1,000 個字元。",
     "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。"
+  },
+  "tasks_view": {
+    "no-tasks": "此集合沒有任務。",
+    "new-task-placeholder": "新增任務",
+    "add-task": "新增任務",
+    "due-today": "今天",
+    "due-tomorrow": "明天",
+    "due-yesterday": "昨天",
+    "due-with-time": "{{date}} {{time}}",
+    "due-tooltip": "截止日期：{{date}}",
+    "completed-date": "已完成",
+    "completed-tooltip": "完成於 {{date}}",
+    "due-date": "截止日期",
+    "set-due-date": "設定截止日期",
+    "group-overdue": "已逾期",
+    "group-today": "今天",
+    "group-tomorrow": "明天",
+    "group-upcoming": "即將到期",
+    "group-undated": "無截止日期",
+    "group-high": "高優先級",
+    "group-medium": "中優先級",
+    "group-low": "低優先級",
+    "group-no-priority": "無優先級",
+    "group-completed": "已完成",
+    "completed-tasks-menu": "已完成任務",
+    "archive-completed": "封存已完成任務",
+    "delete-completed": "刪除已完成任務...",
+    "close-details": "關閉任務詳細資訊",
+    "expand-details": "展開任務以填滿檢視",
+    "restore-details": "將任務放回清單旁",
+    "reminder": "提醒",
+    "set-reminder": "提醒我",
+    "reminder-tooltip": "提醒時間：{{date}}",
+    "next-occurrence": "下一次：{{date}}",
+    "undo": "復原",
+    "recurrence-custom-hint": "任務無法依此規則重複，因此標記為完成時只會單純完成任務。清除此規則即可選擇其他規則。",
+    "task-color": "任務顏色",
+    "status": "狀態",
+    "edit-task-states": "編輯任務狀態",
+    "duplicate": "複製",
+    "delete": "刪除...",
+    "move-up": "上移",
+    "move-down": "下移",
+    "priority": "優先級",
+    "set-priority": "設定優先級",
+    "priority-none": "無",
+    "priority-low": "低",
+    "priority-medium": "中",
+    "priority-high": "高",
+    "priority-tooltip-low": "低優先級",
+    "priority-tooltip-medium": "中優先級",
+    "priority-tooltip-high": "高優先級",
+    "hints": {
+      "title": "任務清單",
+      "navigate": "上一個 / 下一個任務",
+      "first_last": "第一個 / 最後一個任務",
+      "open": "顯示任務詳細資訊",
+      "toggle": "將任務標記為完成或重新開啟",
+      "move": "上移 / 下移任務",
+      "delete": "刪除任務"
+    }
   }
 }
