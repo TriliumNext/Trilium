@@ -26,7 +26,7 @@ Agreed deferrals from #4956: attributes inherit their note's visibility (no per-
 
 **What the script check does not see.** `ensureScriptTrusted()` asks who can edit a script now. Code planted by an editor whose access was later revoked is trusted again, and an unknown `ownerId` counts as no editor. A desktop app or another server that syncs with a multi-user one receives members' scripts without the `users` rows, so it runs them. What a demoted or deleted user owns stays untrusted, and there is no way yet to approve it other than copying the code. With `noAuthentication`, every request is a system scope and runs only scripts that admins alone can edit. Shared pages (`~shareJs`, `~shareHtml`, `~shareTemplate`, `#shareRaw`) and `#customResourceProvider` serve a member's code as it is.
 
-**No admin gate on dangerous routes.** Backup download, options, password change, ETAPI token management, and similar are reachable by any authenticated user. The SQL console, the backend log and backend scripting are for admins only. Planned fix: a non-admin route allowlist in `route_api.ts` rather than per-handler checks.
+**No admin gate on dangerous routes.** Backup download, password change, the keyring, database maintenance, sync actions, ETAPI token management and similar are reachable by any authenticated user. The SQL console, the backend log, backend scripting and the options in `SERVER_OPTIONS` are for admins only; the other options are preferences that all users still share. Planned fix: a non-admin route allowlist in `route_api.ts` rather than per-handler checks.
 
 **Not synced.** `note_permissions`, `users`, `user_groups` are plain tables, not Becca entities, so they produce no `EntityChange` and don't replicate to sync peers/desktop clients.
 

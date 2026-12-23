@@ -1,4 +1,4 @@
-import type { ActionKeyboardShortcut } from "@triliumnext/commons";
+import type { ActionKeyboardShortcut, OptionNames } from "@triliumnext/commons";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
@@ -7,6 +7,7 @@ import config from "../../services/config";
 import * as cls from "../../services/context";
 import hiddenSubtreeService from "../../services/hidden_subtree";
 import noteService from "../../services/notes";
+import optionService from "../../services/options";
 import userHomes, { getHomeNoteId } from "../../services/user_homes";
 import userService from "../../services/user_service";
 import ws from "../../services/ws";
@@ -70,6 +71,60 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
     it("refuses a member the backend log, but no admin", async () => {
         expect((await api.get("/api/backend-log", { session: member })).status).toBe(403);
         expect((await api.get("/api/backend-log", { session: otherAdmin })).status).toBe(200);
+    });
+
+    it("lets only admins change the settings of the server, and everyone the preferences", async () => {
+        const save = (session: { userId: string }, body: Record<string, string>) => api.put("/api/options", { session, body });
+        const valueOf = (name: OptionNames) => cls.initAsSystem(() => optionService.getOption(name));
+        const original = { erase: valueOf("eraseEntitiesAfterTimeInSeconds"), theme: valueOf("theme") };
+
+        // One refused option refuses the whole request.
+        const refused = await save(member, { theme: "next-dark", eraseEntitiesAfterTimeInSeconds: "1" });
+        expect(refused.status).toBe(403);
+        expect(refused.body).toMatchObject({ reason: "admin-only" });
+        expect(valueOf("eraseEntitiesAfterTimeInSeconds")).toBe(original.erase);
+        expect(valueOf("theme")).toBe(original.theme);
+
+        for (const name of [ "syncServerHost", "llmProviders", "allowedHtmlTags", "locale", "mcpEnabled", "openaiApiKey" ]) {
+            expect.soft((await api.put(`/api/options/${name}/value`, { session: member })).status, name).toBe(403);
+        }
+        for (const name of [ "theme", "leftPaneWidth", "openNoteContexts", "treeCollapsed", "keyboardShortcutsJumpToNote" ]) {
+            expect.soft((await save(member, { [name]: "1" })).status, name).toBe(204);
+        }
+        expect((await save(otherAdmin, { eraseEntitiesAfterTimeInSeconds: original.erase, theme: original.theme })).status).toBe(204);
+    });
+
+    it("hides the credentials among the options from members", async () => {
+        const provider = { id: "p", name: "Provider", provider: "openai", apiKey: "secret-key", baseURL: "https://user:secret-key@llm", selectedModels: [] };
+        await api.put("/api/options", { session: otherAdmin, body: {
+            llmProviders: JSON.stringify([ provider ]),
+            syncServerHost: "https://user:secret-key@sync",
+            syncProxy: "http://user:secret-key@proxy"
+        } });
+        try {
+            const optionsOf = async (session: { userId: string }) =>
+                (await api.get<Record<string, string>>("/api/options", { session })).body;
+
+            const memberOptions = await optionsOf(member);
+            expect(JSON.stringify(memberOptions)).not.toContain("secret-key");
+            expect(JSON.parse(memberOptions.llmProviders)).toEqual([
+                { id: "p", name: "Provider", provider: "openai", apiKey: "", selectedModels: [] }
+            ]);
+            expect(JSON.parse((await optionsOf(otherAdmin)).llmProviders)).toEqual([ provider ]);
+
+            await api.put("/api/options", { session: otherAdmin, body: { llmProviders: "not JSON secret-key" } });
+            expect((await optionsOf(member)).llmProviders).toBe("[]");
+        } finally {
+            await api.put("/api/options", { session: otherAdmin, body: { llmProviders: "[]", syncServerHost: "", syncProxy: "" } });
+        }
+    });
+
+    it("refuses a member the requests that set up an AI provider", async () => {
+        for (const url of [ "/api/llm-chat/provider-models", "/api/llm-chat/test-search-provider" ]) {
+            expect((await api.post(url, { session: member, body: {} })).status).toBe(403);
+            // An admin gets to the check of the request.
+            expect((await api.post(url, { session: otherAdmin, body: {} })).status).toBe(400);
+        }
     });
 
     it("refuses a member the upload of the notification sound, which everyone hears", async () => {

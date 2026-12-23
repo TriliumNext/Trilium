@@ -52,6 +52,7 @@ import { getLog } from "../../services/log.js";
 import ws from "../../services/ws.js";
 
 import { abortChatStream, answerToolCall, getProviderModels, startChatStream, testSearchProvider } from "./llm.js";
+import { initAsSystem } from "../../services/context.js";
 
 /**
  * Poll until the completion — which runs detached from the request that started
@@ -105,30 +106,33 @@ afterEach(() => {
     });
 });
 
+/** Calls a handler that is for admins only as the instance itself. */
+const asSystem = <T, R>(handler: (req: T) => Promise<R>, req: T) => initAsSystem(() => handler(req));
+
 describe("getProviderModels", () => {
 
     it("lists models for the credentials in the request body, defaulting a missing key to an empty string", async () => {
         state.models = [{ id: "m1" }];
-        await expect(getProviderModels({ body: { provider: "openai", apiKey: "sk-test", baseURL: "http://localhost:11434/v1" } }))
+        await expect(asSystem(getProviderModels, { body: { provider: "openai", apiKey: "sk-test", baseURL: "http://localhost:11434/v1" } }))
             .resolves.toEqual({ models: [{ id: "m1" }] });
         expect(state.args).toEqual(["openai", "sk-test", "http://localhost:11434/v1"]);
 
         // The subscription provider carries no key of its own — auth is Claude Code's.
-        await getProviderModels({ body: { provider: "claude-agent" } });
+        await asSystem(getProviderModels, { body: { provider: "claude-agent" } });
         expect(state.args).toEqual(["claude-agent", "", undefined]);
     });
 
     it("throws when no provider is given", async () => {
-        await expect(getProviderModels({ body: {} as never })).rejects.toThrow(/provider is required/);
+        await expect(asSystem(getProviderModels, { body: {} as never })).rejects.toThrow(/provider is required/);
     });
 
     it("surfaces a listing failure instead of masking it, whether or not it is an Error", async () => {
         state.throws = new Error("Authentication failed (HTTP 401) — check the API key.");
-        await expect(getProviderModels({ body: { provider: "openai", apiKey: "bad-key" } }))
+        await expect(asSystem(getProviderModels, { body: { provider: "openai", apiKey: "bad-key" } }))
             .rejects.toThrow(/Authentication failed \(HTTP 401\)/);
 
         state.throws = "socket hang up";
-        await expect(getProviderModels({ body: { provider: "openai", apiKey: "k" } }))
+        await expect(asSystem(getProviderModels, { body: { provider: "openai", apiKey: "k" } }))
             .rejects.toThrow("socket hang up");
     });
 });
@@ -138,22 +142,22 @@ describe("testSearchProvider", () => {
 
     it("runs the test query with the credentials in the body and returns the first three results", async () => {
         searchWeb.mockResolvedValueOnce([ result(1), result(2), result(3), result(4) ]);
-        await expect(testSearchProvider({ body: { provider: "searxng", baseURL: "http://localhost:8888" } }))
+        await expect(asSystem(testSearchProvider, { body: { provider: "searxng", baseURL: "http://localhost:8888" } }))
             .resolves.toEqual({ results: [ result(1), result(2), result(3) ] });
         expect(searchWeb).toHaveBeenCalledWith(
             { provider: "searxng", apiKey: "", baseURL: "http://localhost:8888" }, "Trilium Notes");
     });
 
     it("rejects a missing provider and reports a search failure as a validation error", async () => {
-        await expect(testSearchProvider({ body: {} as never })).rejects.toThrow(/provider is required/);
-        await expect(testSearchProvider({} as never)).rejects.toThrow(/provider is required/);
+        await expect(asSystem(testSearchProvider, { body: {} as never })).rejects.toThrow(/provider is required/);
+        await expect(asSystem(testSearchProvider, {} as never)).rejects.toThrow(/provider is required/);
 
         searchWeb.mockRejectedValueOnce(new Error("Could not reach the search provider: connect ECONNREFUSED 127.0.0.1:8888"));
-        await expect(testSearchProvider({ body: { provider: "searxng", baseURL: "http://localhost:8888" } }))
+        await expect(asSystem(testSearchProvider, { body: { provider: "searxng", baseURL: "http://localhost:8888" } }))
             .rejects.toMatchObject({ name: "ValidationError", message: "Could not reach the search provider: connect ECONNREFUSED 127.0.0.1:8888" });
 
         searchWeb.mockRejectedValueOnce("socket hang up");
-        await expect(testSearchProvider({ body: { provider: "searxng" } }))
+        await expect(asSystem(testSearchProvider, { body: { provider: "searxng" } }))
             .rejects.toMatchObject({ name: "ValidationError", message: "socket hang up" });
     });
 });

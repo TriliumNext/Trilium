@@ -38,7 +38,7 @@ export default function NotificationSettings() {
             <OptionsPageHeader helpUrl="Q2MCMjHbxohz" />
             <CategorySettings />
             <AlertSettings />
-            <ReminderSettings />
+            {window.glob.currentUser?.isAdmin !== false && <ReminderSettings />}
             <WithLazyModule load={loadChannelsCard}>
                 {({ default: ChannelsCard }) => <ChannelsCard />}
             </WithLazyModule>
@@ -227,13 +227,15 @@ function CategorySettings() {
                     />
                 </OptionCardSection>
             ))}
-            <OptionCardSection
-                name="check-for-updates"
-                label={t("notification_settings.categories.softwareUpdate")}
-                description={t("notification_settings.software_updates_description")}
-            >
-                <FormToggle currentValue={checkForUpdates} onChange={setCheckForUpdates} />
-            </OptionCardSection>
+            {window.glob.currentUser?.isAdmin !== false && (
+                <OptionCardSection
+                    name="check-for-updates"
+                    label={t("notification_settings.categories.softwareUpdate")}
+                    description={t("notification_settings.software_updates_description")}
+                >
+                    <FormToggle currentValue={checkForUpdates} onChange={setCheckForUpdates} />
+                </OptionCardSection>
+            )}
         </Card>
     );
 }

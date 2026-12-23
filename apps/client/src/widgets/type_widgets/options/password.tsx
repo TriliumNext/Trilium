@@ -41,7 +41,7 @@ export default function PasswordSettings() {
                 differently, and the standalone build has no routes for them. */}
             {!isElectron() && !isStandalone && <SignInMethod />}
             <ChangePassword />
-            <ProtectedSessionTimeout />
+            {window.glob.currentUser?.isAdmin !== false && <ProtectedSessionTimeout />}
             {!isStandalone && <SecurityRecordsCard />}
         </>
     );

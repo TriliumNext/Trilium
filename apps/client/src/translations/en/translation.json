@@ -2897,6 +2897,7 @@
     "note_context_enabled": "Click to disable note context: {{title}}",
     "note_context_disabled": "Click to include the current note in context: {{title}}",
     "no_provider_message": "No AI provider configured. Add one to start chatting.",
+    "no_provider_message_member": "No AI provider is set up. An admin can add one.",
     "add_provider": "Add AI Provider",
     "free": "Free",
     "stop": "Stop",

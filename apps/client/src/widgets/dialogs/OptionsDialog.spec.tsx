@@ -18,8 +18,9 @@ vi.mock("../../services/utils", async (importActual) => ({
     }
 }));
 
-function fakePage(label?: "electronOnly" | "serverOnly" | "notInStandalone" | "adminOnly") {
+function fakePage(label?: "electronOnly" | "serverOnly" | "notInStandalone" | "adminOnly", noteId = "_optionsSpec") {
     return {
+        noteId,
         isLabelTruthy: (name: string) => name === label
     } as unknown as FNote;
 }
@@ -70,12 +71,14 @@ describe("isOptionPageVisibleOnPlatform", () => {
     it("hides an #adminOnly page from a member, and only from a member", () => {
         window.glob = { ...window.glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
         expect(isOptionPageVisibleOnPlatform(fakePage("adminOnly"))).toBe(false);
+        expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsSync"))).toBe(false);
         expect(isOptionPageVisibleOnPlatform(fakePage())).toBe(true);
 
         // Desktop, standalone and a single-user server send no user; their only user is the admin.
         for (const currentUser of [ { userId: "admin", username: "admin", isAdmin: true, avatarHue: 0 }, undefined ]) {
             window.glob = { ...window.glob, currentUser };
             expect(isOptionPageVisibleOnPlatform(fakePage("adminOnly"))).toBe(true);
+            expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsSync"))).toBe(true);
         }
     });
 });
