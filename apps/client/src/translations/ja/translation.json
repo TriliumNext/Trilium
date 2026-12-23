@@ -308,7 +308,14 @@
       "period": "午前 / 午後",
       "clear": "時刻をクリア",
       "not_set": "未設定"
-    }
+    },
+    "edited_notes_month": "今月編集されたノート",
+    "edited_notes_year": "今年編集されたノート",
+    "reminders_day": "今日のリマインダー",
+    "reminders_month": "今月のリマインダー",
+    "reminders_year": "今年のリマインダー",
+    "select_today": "今日を選択",
+    "jump_to_selected_date": "選択した日付に移動"
   },
   "note_icon": {
     "change_note_icon": "ノートアイコンの変更",
@@ -2813,8 +2820,8 @@
     "hide-routine-events": "定期的な予定を非表示",
     "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。",
     "remind-for": "通知のタイミング",
-    "remind-for-start": "予定の開始時",
-    "remind-for-end": "予定の終了時",
+    "remind-for-start": "各予定の開始時",
+    "remind-for-end": "各予定の終了時",
     "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによってオフになっています。",
     "tasks-group-by": "グループ化",
     "tasks-group-none": "なし",
@@ -5205,7 +5212,8 @@
     "text_needs_contains": "note.text はタイトルと本文を合わせて検索するため、*=（部分一致）でのみマッチング可能です。",
     "content_not_ordered": "ノートの内容はテキストであるため、順序（大小）による比較はできません。代わりに *=* を使用して一致させてください。",
     "compare_the_title": "タイトルを比較",
-    "use_operator": "{{operator}} を使用"
+    "use_operator": "{{operator}} を使用",
+    "function_needs_parentheses": "検索関数は括弧内に値を指定します（例: note.isEditedOn(TODAY)）。"
   },
   "search_completion": {
     "note": "ノートのタイトル、プロパティ、およびリレーション先のノート",
@@ -5257,7 +5265,8 @@
     "property_reminder": "指定した日付または指定期間内のリマインダー",
     "date_today_ahead": "今日から指定日数後",
     "date_month_ahead": "今月から指定ヶ月後",
-    "reminder_range": "開始日から終了日までの範囲"
+    "reminder_range": "開始日から終了日までの範囲",
+    "function_is_edited_on": "指定した日付または期間内に編集"
   },
   "lightbox": {
     "image": "画像",
@@ -5797,7 +5806,8 @@
     "handler-failed": "通知アクションの実行に失敗しました。詳細はブラウザのコンソールを確認してください。",
     "category-tooltip": "通知カテゴリー",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} 件のリマインダーが待機中"
+    "reminder-summary_other": "{{count}} 件のリマインダーが待機中",
+    "settings": "通知設定"
   },
   "notification_settings": {
     "alerts_title": "アラート",
@@ -6308,15 +6318,16 @@
   "reminder_default_options": {
     "title": "リマインダーのデフォルト設定",
     "title_prefix": "通知タイトルの接頭辞",
-    "remind_at_start": "予定の開始時に通知",
-    "remind_at_end": "予定の終了時に通知",
+    "remind_at_start": "各予定の開始時に通知",
+    "remind_at_end": "各予定の終了時に通知",
     "notify": "通知",
     "snooze": "スヌーズ間隔",
     "snooze_default": "デフォルト",
     "snooze_for": "スヌーズ間隔",
     "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによってオフになっています。",
     "inherited_hint": "この時刻は、コレクションが継承したラベルによって設定されています。",
-    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。",
+    "title_prefix_placeholder": "例: 誕生日,予約"
   },
   "reminder_dialog": {
     "set_reminder": "リマインダーを設定...",
@@ -6347,7 +6358,8 @@
     "create": "作成",
     "save": "保存",
     "notify_at_end": "終了時に通知",
-    "renew_schedule": "このリマインダーのスケジュールを更新"
+    "renew_schedule": "このリマインダーのスケジュールを更新",
+    "end_date_optional": "終了日（任意）"
   },
   "date_input": {
     "open_calendar": "カレンダーを開く",
@@ -6400,7 +6412,9 @@
     "group_by": "グループ化",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "すべてのグループを折りたたむ",
+    "expand_groups": "すべてのグループを展開"
   },
   "reminder_list": {
     "search_placeholder": "リマインダーを検索",
