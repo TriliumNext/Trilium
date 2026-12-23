@@ -10,6 +10,7 @@ import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
 import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
+import { canRunBackendCode } from "../../services/script_trust.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
@@ -240,7 +241,7 @@ function getOptions() {
             optionMap[secretOption] ? "true" : "false";
     }
     // Expose scripting config (read-only, from config.ini / env vars)
-    resultMap["backendScriptingEnabled"] = config.Security.backendScriptingEnabled ? "true" : "false";
+    resultMap["backendScriptingEnabled"] = config.Security.backendScriptingEnabled && canRunBackendCode() ? "true" : "false";
     resultMap["sqlConsoleEnabled"] = config.Security.sqlConsoleEnabled ? "true" : "false";
     // Desktop LAN-access override (read-only; toggled via the Electron security bridge)
     resultMap["allowLanAccess"] = config.Security.allowLanAccess ? "true" : "false";

@@ -33,17 +33,20 @@ const attempts = new Set<string>();
  */
 export function showBackendScriptingDisabledToast(noteId: string) {
     attempts.add(noteId);
+    const isMember = window.glob.currentUser?.isAdmin === false;
     toastService.showPersistent({
         id: "backend-scripting-disabled",
         icon: "bx bx-code-block",
         title: t("frontend_script_api.backend_scripting_disabled_title"),
-        message: t("frontend_script_api.backend_scripting_disabled_message"),
+        message: isMember
+            ? t("frontend_script_api.backend_scripting_admin_only_message")
+            : t("frontend_script_api.backend_scripting_disabled_message"),
         notesHeading: t("frontend_script_api.backend_scripting_disabled_notes_heading"),
         notes: [ ...attempts ],
         wide: true,
         timeout: 60_000,
         onRemove: () => attempts.clear(),
-        buttons: [
+        buttons: isMember ? [] : [
             {
                 text: t("frontend_script_api.backend_scripting_disabled_open_settings"),
                 onClick: ({ dismissToast }) => {

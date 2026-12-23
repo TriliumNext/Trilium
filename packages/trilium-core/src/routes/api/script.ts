@@ -2,15 +2,22 @@
 
 import type { Request } from "../../http_interface";
 
+import { t } from "i18next";
+
 import becca from "../../becca/becca.js";
+import type BNote from "../../becca/entities/bnote.js";
+import { ForbiddenError } from "../../errors.js";
 import attributeService from "../../services/attributes.js";
+import { getUserId } from "../../services/context.js";
 import { getLog } from "../../services/log.js";
 import { getPlatform } from "../../services/platform.js";
 import scriptService, { type Bundle, describeScriptFailure } from "../../services/script.js";
+import { ensureCanRunBackendCode } from "../../services/script_trust.js";
 import syncService from "../../services/sync.js";
 import { assertScriptingEnabled } from "../../services/scripting_guard.js";
 import { getSql } from "../../services/sql/index.js";
 import { safeExtractMessageAndStackFromError } from "../../services/utils/index.js";
+import ws from "../../services/ws.js";
 
 interface ScriptBody {
     script: string;
@@ -27,6 +34,7 @@ interface ScriptBody {
 // this and does result.then().
 async function exec(req: Request) {
     assertScriptingEnabled();
+    ensureCanRunBackendCode();
     try {
         const body = req.body as ScriptBody;
 
@@ -50,6 +58,7 @@ async function exec(req: Request) {
 
 function run(req: Request<{ noteId: string }>) {
     const note = becca.getNoteOrThrow(req.params.noteId);
+    ensureCanRunBackendCode();
 
     try {
         assertScriptingEnabled();
@@ -59,6 +68,10 @@ function run(req: Request<{ noteId: string }>) {
             () => scriptService.executeNote(note, { originEntity: note }));
         return { executionResult };
     } catch (e) {
+        if (e instanceof ForbiddenError) {
+            throw e;
+        }
+
         const [ message, stack ] = safeExtractMessageAndStackFromError(e);
         getLog().error(`Script note ${note.noteId} failed: '${message}', stack: ${stack}`);
 
@@ -74,9 +87,8 @@ function getBundlesWithLabel(label: string, value?: string) {
     const bundles: Bundle[] = [];
 
     for (const note of notes) {
-        const bundle = scriptService.getScriptBundleForFrontend(note);
+        const bundle = getTrustedBundle(note);
 
-        /* v8 ignore next -- a root frontend script note always yields a bundle */
         if (bundle) {
             bundles.push(bundle);
         }
@@ -122,9 +134,8 @@ function getRelationBundles(req: Request<{ noteId: string, relationName: string 
             continue;
         }
 
-        const bundle = scriptService.getScriptBundleForFrontend(note);
+        const bundle = getTrustedBundle(note);
 
-        /* v8 ignore next -- a root frontend script note always yields a bundle */
         if (bundle) {
             bundles.push(bundle);
         }
@@ -138,6 +149,28 @@ function getBundle(req: Request<{ noteId: string }>) {
     const { script, params } = req.body ?? {};
 
     return scriptService.getScriptBundleForFrontend(note, script, params);
+}
+
+/**
+ * The bundle of a script that starts on its own, or `undefined` for one that must not run in the
+ * user's browser. The owner of a script is told, since giving someone else edit access turns it off.
+ */
+function getTrustedBundle(note: BNote) {
+    try {
+        return scriptService.getScriptBundleForFrontend(note);
+    } catch (e) {
+        if (!(e instanceof ForbiddenError) || e.refusal?.reason !== "untrusted-script") {
+            throw e;
+        }
+
+        const userId = getUserId();
+        if (userId && note.ownerId === userId) {
+            ws.sendMessageToUser(userId, {
+                type: "toast", message: t("script.untrusted", { noteTitle: note.getTitleOrProtected() }), timeout: 10000
+            });
+        }
+        return undefined;
+    }
 }
 
 export default {

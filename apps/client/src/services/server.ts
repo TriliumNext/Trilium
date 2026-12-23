@@ -634,6 +634,7 @@ function getRefusalMessage(reason: AccessRefusal["reason"]) {
     switch (reason) {
         case "admin-only": return t("server.refused_admin_only");
         case "foreign-note-placement": return t("server.refused_foreign_note_placement");
+        case "untrusted-script": return t("server.refused_untrusted_script");
         default: return t("server.refused_read_only_note");
     }
 }

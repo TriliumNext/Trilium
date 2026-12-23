@@ -10,6 +10,7 @@ import cloningService from "./cloning.js";
 import { getLog } from "./log";
 import noteFormatConversionService from "./note_format_conversion.js";
 import { executeBundle } from "./script.js";
+import { ensureCanRunBackendCode, ensureScriptTrusted } from "./script_trust.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { randomString } from "./utils/index.js";
 
@@ -185,10 +186,17 @@ function getActions(note: BNote) {
  */
 function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
     const actions = getActions(note);
+    if (actions.some((action) => action.name === "executeScript")) {
+        ensureScriptTrusted(note, "backend");
+    }
     return executeActions(actions, noteIds);
 }
 
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
+    if (actions.some((action) => action.name === "executeScript")) {
+        ensureCanRunBackendCode();
+    }
+
     for (const resultNoteId of noteIds) {
         const resultNote = becca.getNote(resultNoteId);
 

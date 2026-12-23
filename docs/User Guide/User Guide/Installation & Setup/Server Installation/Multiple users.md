@@ -5,7 +5,7 @@ A Trilium server can be used by several people, each signing in with their own u
 > Support for multiple users is under development. Read [Limitations](#limitations) before adding anyone to a server that holds notes you care about.
 
 > [!WARNING]
-> Every user can still reach features that affect the whole server, such as [scripts](../../Scripting.md), backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
+> Every user can still reach features that affect the whole server, such as backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
 
 Multiple users are available on a server installation only. The desktop application and the in-browser version have a single user.
 
@@ -29,6 +29,17 @@ For administrators, the tree keeps its usual shape. Every user's _My notes_ is i
 ## Editing a note together
 
 When several users have the same [text](../../Note%20Types/Text.md), [code](../../Note%20Types/Code.md), [Markdown](../../Note%20Types/Markdown.md) or [Mermaid](../../Note%20Types/Mermaid%20Diagrams.md) note open, they edit it together: what one of them types appears for the others as they type, with a cursor showing where each of them is. The other note types are not edited together yet. See <a class="reference-link" href="Multiple%20users/Editing%20notes%20together.md">Editing notes together</a> for the status of each note type.
+
+## Scripts
+
+[Scripts](../../Scripting.md) are limited once a server has users who aren't administrators, so that nobody can run code with the rights of someone else:
+
+*   A [backend script](../../Scripting/Backend%20scripts.md) runs only if nobody but administrators can edit it, whoever or whatever starts it. Users can't run backend scripts, nor use a widget that calls `api.runOnBackend()`. A script that an administrator set to run on an event still does when a user triggers that event.
+*   A [frontend script](../../Scripting/Frontend%20Basics.md), such as a widget, runs for a user only if nobody but that user and administrators can edit it. Users can write widgets for themselves, and these don't run for administrators.
+
+To offer a widget to others, an administrator shares it with _Can view_. Giving someone _Can edit_ on a script, or on a note above it, stops it for everyone else. The same applies to the notes a script includes. What a deleted user wrote doesn't run either: an administrator can copy the code into a note of their own after reading it.
+
+Trilium shows a message that names the note when it refuses to run a script. For a script that starts on its own, only its owner sees one.
 
 ## Limitations
 

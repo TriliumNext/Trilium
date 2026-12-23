@@ -3256,6 +3256,7 @@
     "sync_warning": "You're passing a synchronous function to `api.runAsyncOnBackendWithManualTransactionHandling()`,\\nwhile you should likely use `api.runOnBackend()` instead.",
     "backend_scripting_disabled_title": "Backend scripting is disabled",
     "backend_scripting_disabled_message": "A script tried to run code on the server, but backend scripting is turned off for security reasons. Enable it in Options → Security if you trust this script.",
+    "backend_scripting_admin_only_message": "A script tried to run code on the server, which only admins can do.",
     "backend_scripting_disabled_notes_heading": "Scripts that tried to run backend code:",
     "backend_scripting_disabled_open_settings": "Open security settings",
     "backend_scripting_disabled_more_info": "More info"
@@ -4366,7 +4367,8 @@
     "unknown_http_error_content": "Status code: {{statusCode}}\nURL: {{method}} {{url}}\nMessage: {{message}}",
     "refused_read_only_note": "This note is read-only.",
     "refused_admin_only": "Only admins can do this.",
-    "refused_foreign_note_placement": "This note belongs to someone else, so it can only be placed among its owner's notes."
+    "refused_foreign_note_placement": "This note belongs to someone else, so it can only be placed among its owner's notes.",
+    "refused_untrusted_script": "This script is blocked, because someone other than you or an admin can edit it or a script it includes."
   },
   "tab_history_navigation_buttons": {
     "go-back": "Go back to previous note",
