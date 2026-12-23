@@ -3057,7 +3057,9 @@
     "copy_title": "클립보드에 복사",
     "click_to_copy": "복사하려면 클릭",
     "tab_width": "탭 폭",
-    "tab_width_unit": "칸"
+    "tab_width_unit": "칸",
+    "decrease_indent": "들여쓰기 줄이기",
+    "increase_indent": "들여쓰기 늘리기"
   },
   "editor": {
     "title": "편집기"
