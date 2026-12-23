@@ -2,6 +2,7 @@ import { getLog, options } from "@triliumnext/core";
 import fs from "fs";
 import { join } from "path";
 import Tesseract from "tesseract.js";
+import type { Worker as WorkerThread } from "worker_threads";
 
 import dataDirs from "../data_dir.js";
 
@@ -10,6 +11,9 @@ import dataDirs from "../data_dir.js";
  * source, it does not exist and tesseract.js spawns the worker script inside its own package.
  */
 const BUNDLED_WORKER_PATH = join(__dirname, "tesseract_worker.cjs");
+
+/** How long a new worker can take, which includes the download of its languages. */
+const WORKER_START_TIMEOUT_MS = 5 * 60_000;
 
 export interface RecognitionResult {
     /** Recognized text after per-word confidence filtering. */
@@ -70,7 +74,7 @@ class TesseractRecognizer {
         fs.mkdirSync(dataDirs.OCR_CACHE_DIR, { recursive: true });
 
         getLog().info(`Initializing Tesseract worker for language(s): ${language}`);
-        const worker = await Tesseract.createWorker(language, 1, {
+        const worker = await startWorker(language, {
             cachePath: dataDirs.OCR_CACHE_DIR,
             // Spread rather than passed as `undefined`, which would override the default path.
             ...(fs.existsSync(BUNDLED_WORKER_PATH) && { workerPath: BUNDLED_WORKER_PATH }),
@@ -178,6 +182,40 @@ class TesseractRecognizer {
 }
 
 export default new TesseractRecognizer();
+
+/**
+ * Creates a worker, and rejects when it cannot load its languages. The promise of
+ * `Tesseract.createWorker()` never settles then: only `errorHandler` is told.
+ */
+async function startWorker(language: string, config: Partial<Tesseract.WorkerOptions>): Promise<Tesseract.Worker> {
+    let failStart: (error: Error) => void = () => undefined;
+    const failure = new Promise<never>((_, reject) => { failStart = reject; });
+    const timer = setTimeout(() => failStart(new Error(`The OCR worker for '${language}' did not start in time.`)), WORKER_START_TIMEOUT_MS);
+
+    // Node emits "worker" on the next tick, so this sees the thread that `createWorker()` starts and no other.
+    const threads: WorkerThread[] = [];
+    const onThread = (thread: WorkerThread) => threads.push(thread);
+    process.on("worker", onThread);
+    try {
+        const creation = Tesseract.createWorker(language, 1, {
+            ...config,
+            errorHandler: (error: unknown) => {
+                config.errorHandler?.(error);
+                failStart(new Error(`The OCR worker for '${language}' could not start: ${error}`));
+            }
+        });
+        process.nextTick(() => process.off("worker", onThread));
+        return await Promise.race([ creation, failure ]);
+    } catch (error) {
+        for (const thread of threads) {
+            void thread.terminate();
+        }
+        throw error;
+    } finally {
+        clearTimeout(timer);
+        process.off("worker", onThread);
+    }
+}
 
 /**
  * The words Tesseract read, in the lines it read them on.
