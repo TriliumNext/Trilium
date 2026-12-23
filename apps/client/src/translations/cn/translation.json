@@ -2370,7 +2370,9 @@
     "copy_title": "复制到剪贴板",
     "click_to_copy": "点击以复制",
     "tab_width": "Tab 宽度",
-    "tab_width_unit": "空格"
+    "tab_width_unit": "空格",
+    "decrease_indent": "减少缩进",
+    "increase_indent": "增加缩进"
   },
   "editor": {
     "title": "编辑器"
