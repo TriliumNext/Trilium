@@ -188,7 +188,7 @@ interface BuildColumnArgs {
     currentSelectOptions?: (columnName: string) => string[] | undefined;
 }
 
-export function buildColumnDefinitions({ info, movableRows, existingColumnData, rowNumberHint, position, onCreateSelectOption, currentSelectOptions }: BuildColumnArgs) {
+export function buildColumnDefinitions({ info, movableRows, existingColumnData, rowNumberHint, position, onCreateSelectOption, currentSelectOptions }: BuildColumnArgs): ColumnDefinition[] {
     let columnDefs: ColumnDefinition[] = [
         {
             title: "#",
@@ -238,7 +238,7 @@ export function buildColumnDefinitions({ info, movableRows, existingColumnData, 
 
         columnDefs.push({
             field,
-            title: title ?? name,
+            title: title || name,
             editor: "input",
             rowHandle: false,
             ...labelTypeMappings[type ?? "text"],
@@ -276,7 +276,12 @@ export function buildColumnDefinitions({ info, movableRows, existingColumnData, 
         columnDefs = restoreExistingData(columnDefs, existingColumnData, position);
     }
 
-    return columnDefs;
+    // Tabulator writes a title as HTML, both in the header and in `getHtml()`, which prints.
+    return columnDefs.map((column) => ({
+        ...column,
+        titleFormatter: "plaintext",
+        titleHtmlOutput: escapeHtml(column.title)
+    }));
 }
 
 export function restoreExistingData(newDefs: ColumnDefinition[], oldDefs: ColumnDefinition[], position?: number) {
