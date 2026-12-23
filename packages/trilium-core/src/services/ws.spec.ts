@@ -1,5 +1,5 @@
 import type { WebSocketMessage } from "@triliumnext/commons";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
@@ -11,6 +11,7 @@ import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
+import userService from "./user_service.js";
 import dateUtils from "./utils/date.js";
 import { randomString } from "./utils/index.js";
 import ws from "./ws.js";
@@ -377,5 +378,32 @@ describe("ws service (real DB)", () => {
             ws.sendTransactionEntityChangesToAllClients();
         });
         expect(sentAll.length).toBe(before);
+    });
+
+    it("sends a message meant for one user to everyone only while there is a single user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for one user" };
+        const isBroadcast = () => sentAll.includes(message);
+
+        ws.sendMessageToUser("someone", message);
+        expect(isBroadcast()).toBe(true);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const memberId = cls.initAsSystem(() => userService.createUser("ws-recipient-spec", null, false));
+        onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(memberId)));
+        sentAll.length = 0;
+        ws.sendMessageToUser(memberId, message);
+        // Without a user, it goes to the primary admin.
+        ws.sendMessageToUser(undefined, message);
+        expect(isBroadcast()).toBe(false);
+        expect(sendMessageToUserClients.mock.calls)
+            .toEqual([ [ memberId, message ], [ cls.initAsSystem(() => userService.getAdminUserId()), message ] ]);
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToUser(memberId, message);
+        expect(isBroadcast()).toBe(true);
     });
 });

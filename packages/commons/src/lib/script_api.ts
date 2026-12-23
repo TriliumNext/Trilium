@@ -3731,6 +3731,10 @@ export interface BackendApi {
      * Note that there can be multiple connected frontend instances (e.g. in different tabs). In such case, all
      * instances execute the given function.
      *
+     * On a server with several users, only the frontends of the user whose action ran the script execute the
+     * function. When the script ran on its own, for example on a schedule, those of the owner of the script
+     * note do.
+     *
      * @param script - script to be executed on the frontend
      * @param params - list of parameters to the anonymous function to be sent to frontend
      * @returns no return value is provided.

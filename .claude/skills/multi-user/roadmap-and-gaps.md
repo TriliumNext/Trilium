@@ -22,6 +22,10 @@ Agreed deferrals from #4956: attributes inherit their note's visibility (no per-
 
 **Shared notes cannot be cloned among one's own.** For v1, `canPlaceNote()` refuses it (#12822). The planned replacement is a clone that acts as a shortcut: it shows the note to who can already see it and gives no access, as `isPersonalShortcutContainer()` does for launch bars. It needs a synced column on `branches`, since ownership alone cannot tell a shortcut from a note its owner created inside a shared folder, and rules for a shortcut whose note is deleted or moved. Clones made before the check keep giving access. Publishing below `_share` needs only write access, so an editor can still publish a note that is not theirs.
 
+**Most messages reach every client.** `ws.sendMessageToUser()` sends to one user, and to every client while there is a single user; only `api.runOnFrontend()` and the froca reloads are targeted so far. AI chat chunks (`llm-stream`), backend script logs, task progress and the "wrong environment" toast still go through `sendMessageToAllClients()`: other clients drop most of them, but receive the content.
+
+**Frontend scripts run for everyone who sees them.** `getStartupBundles()` and `getWidgetBundles()` return every labeled script note in the caller's view, so a member's `#run=frontendStartup` or `#widget` note runs in the browsers of admins, who see all notes, and of the users it is shared with. A member's backend script on an event of a shared note also acts as whoever triggers it.
+
 **No admin gate on dangerous routes.** Script exec/run (a backend script reads any note through raw SQL), backup download, options, password change, ETAPI token management, and similar are reachable by any authenticated user. The SQL console and the backend log are for admins only. Planned fix: a non-admin route allowlist in `route_api.ts` rather than per-handler checks.
 
 **Not synced.** `note_permissions`, `users`, `user_groups` are plain tables, not Becca entities, so they produce no `EntityChange` and don't replicate to sync peers/desktop clients.

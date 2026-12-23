@@ -124,6 +124,10 @@ function listUsers(): User[] {
     );
 }
 
+function hasSeveralUsers(): boolean {
+    return (getSql().getValue<number>("SELECT COUNT(*) FROM users WHERE isDeleted = 0") ?? 0) > 1;
+}
+
 function createUser(username: string, email: string | null, isAdmin: boolean): string {
     const userId = newEntityId();
     const now = dateUtils.utcNowDateTime();
@@ -286,7 +290,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

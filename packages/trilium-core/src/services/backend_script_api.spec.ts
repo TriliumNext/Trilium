@@ -8,7 +8,7 @@ import appInfo from "./app_info.js";
 import BackendScriptApi, { type Api } from "./backend_script_api.js";
 import { getBackup } from "./backup.js";
 import config from "./config.js";
-import { getContext } from "./context.js";
+import { getContext, initAsSystem } from "./context.js";
 import zipExportService from "./export/zip.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getNotificationService } from "./notifications/index.js";
@@ -243,15 +243,34 @@ describe("BackendScriptApi against the database", () => {
         expect(api.logMessages).toEqual({});
     });
 
+    it("runs a frontend script only for the user who ran the script, or for the owner of its note", async () => {
+        const sendToAll = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+        const api = makeApi();
+        api.currentNote.ownerId = "scriptOwner";
+
+        await getContext().init(() => {
+            getContext().set("userId", "actingUser");
+            return asScript(api).runOnFrontend("() => 1", null);
+        });
+        await initAsSystem(() => asScript(api).runOnFrontend("() => 2", null));
+
+        expect(send.mock.calls.map(([ userId, message ]) => [ userId, message ])).toEqual([
+            [ "actingUser", expect.objectContaining({ type: "execute-script", script: "() => 1" }) ],
+            [ "scriptOwner", expect.objectContaining({ type: "execute-script", script: "() => 2" }) ]
+        ]);
+        expect(sendToAll).not.toHaveBeenCalled();
+    });
+
     it("sends frontend scripts with their parameters and origin", async () => {
-        const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
 
         await makeApi(becca.getNoteOrThrow("root")).runOnFrontend(function (x: number) {
             return x;
         } as unknown as () => void, [ 1, (y: number) => y ] as unknown as []);
         await asScript(makeApi()).runOnFrontend("() => 1", null);
 
-        expect(send.mock.calls[0][0]).toMatchObject({
+        expect(send.mock.calls[0][1]).toMatchObject({
             type: "execute-script",
             script: expect.stringContaining("return x;"),
             params: [ 1, "!@#Function: (y) => y" ],
@@ -259,7 +278,7 @@ describe("BackendScriptApi against the database", () => {
             currentNoteId: "root",
             originEntityId: "root"
         });
-        expect(send.mock.calls[1][0]).toMatchObject({ script: "() => 1", params: null, originEntityId: null });
+        expect(send.mock.calls[1][1]).toMatchObject({ script: "() => 1", params: null, originEntityId: null });
     });
 
     it("raises, changes and dismisses notifications, naming the script's note", async () => {

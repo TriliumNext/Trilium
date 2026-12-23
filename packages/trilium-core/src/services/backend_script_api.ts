@@ -39,6 +39,7 @@ import type { ApiParams } from "./backend_script_api_interface.js";
 import { getBackup } from "./backup.js";
 import cloningService from "./cloning.js";
 import config from "./config.js";
+import { getUserId } from "./context.js";
 import dateNoteService from "./date_notes.js";
 import {
     createScriptSecretsApi, type ScriptSecretRun, type ScriptSecretsApi, type SecretBinding,
@@ -572,7 +573,8 @@ function BackendScriptApi(
             script = _script.toString();
         }
 
-        ws.sendMessageToAllClients({
+        // Every client that gets the script runs it with the rights of its user.
+        ws.sendMessageToUser(getUserId() ?? this.currentNote.ownerId, {
             type: "execute-script",
             script,
             params: prepareParams(params),

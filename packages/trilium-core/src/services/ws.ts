@@ -11,6 +11,7 @@ import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
+import userService from "./user_service.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
 let messagingProvider!: MessagingProvider;
@@ -44,6 +45,18 @@ function init() {
 function sendMessageToAllClients(message: WebSocketMessage) {
     if (messagingProvider) {
         messagingProvider.sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends a message to the open clients of one user, or of the primary admin without a `userId`. While
+ * there is a single user, and on a transport without users, it goes to every client.
+ */
+function sendMessageToUser(userId: string | null | undefined, message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        messagingProvider.sendMessageToUserClients(userId ?? userService.getAdminUserId(), message);
+    } else {
+        sendMessageToAllClients(message);
     }
 }
 
@@ -288,6 +301,7 @@ function setLastSyncedPush(entityChangeId: number) {
 export default {
     init,
     sendMessageToAllClients,
+    sendMessageToUser,
     syncPushInProgress,
     syncPullInProgress,
     syncFinished,

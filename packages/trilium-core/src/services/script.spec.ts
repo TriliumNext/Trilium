@@ -70,6 +70,7 @@ describe("Script", () => {
     });
 
     it("executes runOnFrontend from a backend script", () => {
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
         const note = buildNote({
             type: "code",
             mime: "application/javascript;env=backend",
@@ -85,8 +86,9 @@ describe("Script", () => {
             expect(bundle).toBeDefined();
             executeBundle(bundle!);
 
-            expect(ws.sendMessageToAllClients).toHaveBeenCalledOnce();
-            expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+            expect(send).toHaveBeenCalledOnce();
+            expect(send).toHaveBeenCalledWith(
+                note.ownerId,
                 expect.objectContaining({
                     type: "execute-script",
                     script: expect.stringContaining("Hello frontend")
