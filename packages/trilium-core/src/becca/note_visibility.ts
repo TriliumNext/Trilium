@@ -212,6 +212,26 @@ export function isOpenContainer(noteId: string) {
 }
 
 /**
+ * Whether the user can place the note below `parentNoteId`. The owner of a note has access to all
+ * that is below it, so a user who does not own the note can only place it where nobody becomes an
+ * owner of it or of a note above it. A user's launch bar and bookmarks give no access.
+ */
+export function canPlaceNote(becca: Becca, userId: string, noteId: string, parentNoteId: string) {
+    if (becca.allNotes[noteId]?.ownerId === userId || isPersonalShortcutContainer(parentNoteId)) {
+        return true;
+    }
+
+    const currentOwnerIds = collectOwnerIds(becca, noteId);
+    for (const ownerId of collectOwnerIds(becca, parentNoteId)) {
+        if (!currentOwnerIds.has(ownerId)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
  * Whether the branch shows the note in the tree, unlike a bookmark or a public share
  * (`BBranch.isWeak`) and a note dropped onto the user's launch bar.
  */
@@ -309,6 +329,33 @@ function collectSubtrees(becca: Becca, noteIds: string[]) {
     }
 
     return collected;
+}
+
+/** The owners of the note and of every note above it, leaving out the parents that give no access. */
+function collectOwnerIds(becca: Becca, noteId: string) {
+    const pending = [ noteId ];
+    const collected = new Set<string>();
+    const ownerIds = new Set<string>();
+    while (pending.length) {
+        const currentNoteId = pending.pop() as string;
+        if (collected.has(currentNoteId)) {
+            continue;
+        }
+
+        collected.add(currentNoteId);
+        const note = becca.allNotes[currentNoteId];
+        if (note?.ownerId) {
+            ownerIds.add(note.ownerId);
+        }
+
+        for (const parent of note?.allParents ?? []) {
+            if (!isPersonalShortcutContainer(parent.noteId)) {
+                pending.push(parent.noteId);
+            }
+        }
+    }
+
+    return ownerIds;
 }
 
 /** Reads the role directly: `user_service` goes through options, which would close an import cycle with the Becca. */

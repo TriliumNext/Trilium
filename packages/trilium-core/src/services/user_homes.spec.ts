@@ -540,9 +540,10 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         const aliceHome = cls.initAsSystem(() => userHomes.ensureUserHome(aliceId, "paste-alice-spec"));
         const bobHome = cls.initAsSystem(() => userHomes.ensureUserNotes(bobId, "paste-bob-spec"));
         const project = createOwnedNote(bobHome.noteId, bobId, "pasted project");
-        // The owner's bookmark is no place in Alice's tree, so it does not stop the reload below.
-        await asUser(bobId, () => cloningService.cloneNoteToParentNote(project.noteId, getPersonalLaunchBarNoteId("_lbBookmarks", bobId)));
-        cls.initAsSystem(() => permissionService.setUserAccess(project.noteId, aliceId, true));
+        // Alice's own note stays under Shared with me, as she has no access to the project around it.
+        const contribution = createOwnedNote(project.noteId, aliceId, "pasted contribution");
+        // Bob's bookmark is no place in Alice's tree, so it does not stop the reload below.
+        await asUser(bobId, () => cloningService.cloneNoteToParentNote(contribution.noteId, getPersonalLaunchBarNoteId("_lbBookmarks", bobId)));
 
         const reload = vi.spyOn(ws, "reloadFrocaForUser");
         onTestFinished(() => reload.mockRestore());
@@ -552,15 +553,15 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
 
         const result = await asUser(aliceId, () => {
             expect(becca.getNote(SHARED_WITH_ME_NOTE_ID)?.getChildNotes().map((child) => child.noteId))
-                .toEqual([ project.noteId ]);
-            return cloningService.cloneNoteToParentNote(project.noteId, aliceHome.noteId);
+                .toEqual([ contribution.noteId ]);
+            return cloningService.cloneNoteToParentNote(contribution.noteId, aliceHome.noteId);
         });
         expect(result.success).toBe(true);
         expect(reload.mock.calls.map(([ userId ]) => userId)).toEqual([ aliceId ]);
 
         const [ sharedWithMe, parentNoteIds ] = await asUser(aliceId, () => [
             becca.getNote(SHARED_WITH_ME_NOTE_ID),
-            project.getParentNotes().map((parent) => parent.noteId)
+            contribution.getParentNotes().map((parent) => parent.noteId)
         ]);
         expect(sharedWithMe).toBeNull();
         expect(parentNoteIds).toEqual([ aliceHome.noteId ]);

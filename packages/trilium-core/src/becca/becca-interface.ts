@@ -21,7 +21,7 @@ import type BNotificationPrivateText from "./entities/bnotification_private_text
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
 import { getMarkIds } from "../services/notifications/model.js";
-import { getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
+import { canPlaceNote, getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -483,6 +483,21 @@ export default class Becca {
             throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`, {
                 reason: "read-only-note",
                 noteId: this.canSeeNote(noteId) ? noteId : undefined
+            });
+        }
+    }
+
+    /**
+     * Throws a `ForbiddenError` when the current scope places the note where someone else would own
+     * it through the parent (`canPlaceNote()`), which an admin or a system scope always can.
+     */
+    ensureCanPlaceNote(noteId: string, parentNoteId: string) {
+        const userId = getUserId();
+        if (getNoteView(this) && userId && !canPlaceNote(this, userId, noteId, parentNoteId)) {
+            eventService.emit(eventService.WRITE_REFUSED);
+            throw new ForbiddenError(`Note '${noteId}' belongs to another user and cannot be placed under '${parentNoteId}'.`, {
+                reason: "foreign-note-placement",
+                noteId
             });
         }
     }

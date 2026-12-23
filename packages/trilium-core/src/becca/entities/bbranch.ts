@@ -75,6 +75,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
             && this.noteId in this.becca.notes;
         if (!this.branchId && this.noteId in this.becca.allNotes && !isVisibleBookmark) {
             this.becca.ensureCanWriteNote(this.noteId);
+            this.becca.ensureCanPlaceNote(this.noteId, this.parentNoteId);
         }
 
         if (this.branchId) {

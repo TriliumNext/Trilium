@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { ForbiddenError, NotFoundError } from "../errors.js";
 import cloningService from "../services/cloning.js";
+import branchService from "../services/branches.js";
 import * as cls from "../services/context.js";
 import hiddenSubtreeService from "../services/hidden_subtree.js";
 import noteService from "../services/notes.js";
@@ -557,6 +558,60 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
             expect(asUser(aliceId, () => becca.getNoteOrThrow(readSpec.noteId).getParentNotes().map((note) => note.noteId)), target)
                 .toEqual([ w.readProject.noteId ]);
         }
+    });
+
+    it("refuses a member to place another user's note where someone else would own it through the parent", () => {
+        const { aliceId, bobId, aliceHome, aliceNote, writeProject } = w;
+        const { moved, target, aliceFolder, aliceInside, bobFolder } = cls.initAsSystem(() => ({
+            moved: createNote(writeProject.noteId, bobId, "write placed note"),
+            target: createNote(writeProject.noteId, bobId, "write placed target"),
+            aliceFolder: createNote(writeProject.noteId, aliceId, "write alice folder in project"),
+            aliceInside: createNote(writeProject.noteId, aliceId, "write alice note in project"),
+            bobFolder: createNote(w.bobSecret.noteId, bobId, "write bob folder")
+        }));
+        const parentsOf = (note: BNote) => cls.initAsSystem(() =>
+            becca.getNoteOrThrow(note.noteId).getParentNotes().map((parent) => parent.noteId).sort());
+        const place = (userId: string, note: BNote, parent: BNote, action: "clone" | "move") => asUser(userId, () =>
+            getSql().transactional(() => {
+                if (action === "clone") {
+                    return cloningService.cloneNoteToParentNote(note.noteId, parent.noteId);
+                }
+                return branchService.moveBranchToNote(becca.getNoteOrThrow(note.noteId).getParentBranches()[0], parent.noteId);
+            }));
+
+        // Alice's home, and a folder of hers inside Bob's project, would each make Bob's note hers.
+        for (const parent of [ aliceHome, aliceNote, aliceFolder ]) {
+            for (const action of [ "clone", "move" ] as const) {
+                expect.soft(() => place(aliceId, moved, parent, action), `${action} into ${parent.title}`)
+                    .toThrow(expect.objectContaining({ refusal: { reason: "foreign-note-placement", noteId: moved.noteId } }));
+                expect.soft(parentsOf(moved), `${action} into ${parent.title}`).toEqual([ writeProject.noteId ]);
+            }
+        }
+
+        // Among Bob's own notes, Alice rearranges his note, and he does the same with hers.
+        expect(place(aliceId, moved, target, "clone")).toMatchObject({ success: true });
+        expect(parentsOf(moved)).toEqual([ writeProject.noteId, target.noteId ].sort());
+        expect(place(bobId, aliceInside, bobFolder, "move")).toMatchObject({ success: true });
+        expect(parentsOf(aliceInside)).toEqual([ bobFolder.noteId ]);
+
+        // An owner places their note anywhere they can write.
+        expect(place(aliceId, aliceNote, writeProject, "clone")).toMatchObject({ success: true });
+        expect(asUser(bobId, () => becca.getNote(aliceNote.noteId))).toBeTruthy();
+    });
+
+    it("takes a note away from an editor for good once their access is revoked", () => {
+        const { aliceId, bobId, aliceHome } = w;
+        const shared = cls.initAsSystem(() => {
+            const note = createNote(w.bobSecret.noteId, bobId, "write revoked note");
+            permissionService.setUserAccess(note.noteId, aliceId, true);
+            return note;
+        });
+        expect(() => asUser(aliceId, () => cloningService.cloneNoteToParentNote(shared.noteId, aliceHome.noteId)))
+            .toThrow(ForbiddenError);
+
+        cls.initAsSystem(() => permissionService.revokeUserAccess(shared.noteId, aliceId));
+        expect(asUser(aliceId, () => becca.getNote(shared.noteId))).toBeNull();
+        expect(cls.initAsSystem(() => permissionService.canUserWriteNote(shared.noteId, aliceId))).toBe(false);
     });
 
     it("keeps nothing of a refused change in the Becca, in a transaction or not", () => {
