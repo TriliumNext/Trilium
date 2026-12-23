@@ -2004,15 +2004,10 @@
     "reset_launcher_confirm": "本当に「{{title}}」をリセットしますか？ このノート（およびその子ノート）のすべてのデータと設定が失われ、ランチャーは元の場所に戻ります。"
   },
   "highlighting": {
-    "title": "コードブロック",
-    "description": "テキストノート内のコードブロックの構文ハイライトを制御します。コードノートには影響しません。",
-    "color-scheme": "カラースキーム"
+    "title": "コードブロック"
   },
   "code_block": {
     "word_wrapping": "単語の折り返し",
-    "theme_none": "構文ハイライトなし",
-    "theme_group_light": "ライトテーマ",
-    "theme_group_dark": "ダークテーマ",
     "copy_title": "クリップボードにコピー",
     "click_to_copy": "クリックしてコピー",
     "tab_width": "タブ幅",
@@ -2468,7 +2463,6 @@
   },
   "editable_text": {
     "placeholder": "ここにノートの内容を入力...",
-    "auto-detect-language": "自動検出",
     "editor_crashed_details_button": "詳細を見る...",
     "editor_crashed_details_intro": "このエラーが何度も発生する場合は、以下の情報を貼り付けて GitHub に報告することを検討してください。",
     "editor_crashed_details_title": "技術情報",
@@ -2529,16 +2523,10 @@
   "code_mime_types": {
     "title": "ドロップダウンで利用可能なMIMEタイプ",
     "tooltip_syntax_highlighting": "構文ハイライト表示",
-    "tooltip_code_block_syntax": "テキストノート内のコードブロック",
-    "tooltip_code_note_syntax": "コードノート",
     "trilium_log": "Trilium ログ",
     "description": "コードノートまたはコードブロックの言語を選択する際に表示される言語。",
     "sort_alphabetically": "アルファベット順に並べ替え",
-    "badge_code_blocks": "コードブロック",
-    "badge_code_notes": "コードノート",
     "remove": "リストから削除",
-    "badge_code_blocks_tooltip": "テキストノート内のコードブロックで構文ハイライトが利用可能",
-    "badge_code_notes_tooltip": "コードノートで構文ハイライトが利用可能",
     "add_title": "言語を追加",
     "add_another_other": "別の言語を追加（{{count}} 件利用可能）",
     "trilium_search_query": "Trilium 検索クエリ"
@@ -4061,8 +4049,6 @@
       "insert-a-table": "表を挿入。",
       "insert-date-time": "日付 / 時刻を挿入",
       "insert-footnote-0": "脚注を挿入 %0",
-      "insert-paragraph-after-code-block": "コードブロックの後に段落を挿入",
-      "insert-paragraph-before-code-block": "コードブロックの前に段落を挿入",
       "insert-text-snippet": "テキストスニペットを挿入",
       "internal-link": "内部リンク",
       "keyboard-shortcut": "キーボードショートカット",
@@ -4266,7 +4252,6 @@
       "collapse-or-expand-the-section-of-a-heading": "見出しセクションを折りたたむ、または展開",
       "section-collapsed": "セクションは折りたたまれています",
       "section-expanded": "セクションは展開されています",
-      "a-widget-cannot-be-put-into-a-code-block": "ウィジェットをコードブロック内に配置することはできません",
       "0-lines-yanked": "%0 行をヤンクしました",
       "0-lines-yanked-into-1": "%0 行を \"%1 にヤンクしました",
       "the-count-stopped-at-a-heading": "見出しの位置でカウントが停止しました",
@@ -4327,8 +4312,6 @@
       "its-paragraphs": "その段落",
       "the-whole-quote": "引用全体",
       "the-whole-admonition": "注釈全体",
-      "its-lines": "その行",
-      "the-code-block": "コードブロック",
       "its-content": "その内容",
       "the-title": "タイトル",
       "the-whole-block": "ブロック全体",

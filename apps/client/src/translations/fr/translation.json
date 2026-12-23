@@ -981,7 +981,6 @@
   },
   "editable_text": {
     "placeholder": "Saisir le contenu de votre note ici...",
-    "auto-detect-language": "Détecté automatiquement",
     "editor_crashed_details_button": "Afficher plus de détails...",
     "editor_crashed_details_intro": "Si cette erreur se produit plusieurs fois, pensez à la signaler sur GitHub en collant les informations ci-dessous.",
     "editor_crashed_details_title": "Informations techniques"
@@ -1158,9 +1157,7 @@
   },
   "code_mime_types": {
     "title": "Types MIME disponibles dans la liste déroulante",
-    "tooltip_syntax_highlighting": "Coloration syntaxique",
-    "tooltip_code_block_syntax": "Blocs de code dans les notes textuelles",
-    "tooltip_code_note_syntax": "Notes de code"
+    "tooltip_syntax_highlighting": "Coloration syntaxique"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Raccourcis clavier Vim",
@@ -1692,15 +1689,10 @@
     "duplicate-launcher": "Dupliquer le raccourci <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "description": "Contrôle la coloration syntaxique des blocs de code à l'intérieur des notes texte, les notes de code ne seront pas affectées.",
-    "color-scheme": "Schéma de couleurs",
     "title": "Blocs de code"
   },
   "code_block": {
     "word_wrapping": "Retour à la ligne",
-    "theme_none": "Pas de coloration syntaxique",
-    "theme_group_light": "Thèmes clairs",
-    "theme_group_dark": "Thèmes sombres",
     "copy_title": "Copier dans le presse-papiers",
     "click_to_copy": "Cliquer pour copier",
     "tab_width": "Largeur de tabulation",

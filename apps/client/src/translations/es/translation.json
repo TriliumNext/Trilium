@@ -1418,7 +1418,6 @@
   },
   "editable_text": {
     "placeholder": "Escriba aquí el contenido de su nota...",
-    "auto-detect-language": "Detectado automáticamente",
     "editor_crashed_details_button": "Ver más detalles...",
     "editor_crashed_details_intro": "Si experimenta este error varias veces, considere informarlo en GitHub adjuntando la siguiente información.",
     "editor_crashed_details_title": "Información técnica",
@@ -1651,16 +1650,10 @@
   "code_mime_types": {
     "title": "Tipos MIME disponibles en el menú desplegable",
     "tooltip_syntax_highlighting": "Resaltado de sintaxis",
-    "tooltip_code_block_syntax": "Bloques de código en Notas de texto",
-    "tooltip_code_note_syntax": "Notas de código",
     "trilium_log": "Registro de Trilium",
     "description": "Los idiomas que se ofrecen al elegir el idioma de una nota de código o de un bloque de código.",
     "sort_alphabetically": "Ordenar alfabéticamente",
-    "badge_code_blocks": "Bloques de código",
-    "badge_code_notes": "Notas de código",
     "remove": "Quitar de la lista",
-    "badge_code_blocks_tooltip": "Resaltado de sintaxis disponible para los bloques de código de las notas de texto",
-    "badge_code_notes_tooltip": "Resaltado de sintaxis disponible para las notas de código",
     "add_title": "Añadir un idioma",
     "add_another_one": "Añadir otro idioma ({{count}} disponible)",
     "add_another_many": "Añadir otro idioma ({{count}} disponibles)",
@@ -2413,15 +2406,10 @@
     "duplicate-launcher": "Duplicar lanzador <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Bloques de código",
-    "description": "Controla el resaltado de sintaxis para bloques de código dentro de las notas de texto, las notas de código no serán afectadas.",
-    "color-scheme": "Esquema de color"
+    "title": "Bloques de código"
   },
   "code_block": {
     "word_wrapping": "Ajuste de palabras",
-    "theme_none": "Sin resaltado de sintaxis",
-    "theme_group_light": "Temas claros",
-    "theme_group_dark": "Temas oscuros",
     "copy_title": "Copiar al portapapeles",
     "tab_width": "Ancho de tabulador",
     "tab_width_unit": "espacios",
@@ -4478,8 +4466,6 @@
       "insert-a-table": "Insertar una tabla.",
       "insert-date-time": "Insertar fecha y hora",
       "insert-footnote-0": "Insertar nota al pie %0",
-      "insert-paragraph-after-code-block": "Insertar párrafo después del bloque de código",
-      "insert-paragraph-before-code-block": "Insertar párrafo antes del bloque de código",
       "insert-text-snippet": "Insertar fragmento de texto",
       "internal-link": "Enlace interno",
       "keyboard-shortcut": "Atajo de teclado",
@@ -4683,7 +4669,6 @@
       "collapse-or-expand-the-section-of-a-heading": "Contraer o expandir la sección de un encabezado",
       "section-collapsed": "Sección contraída",
       "section-expanded": "Sección expandida",
-      "a-widget-cannot-be-put-into-a-code-block": "No se puede colocar un widget en un bloque de código",
       "0-lines-yanked": "%0 líneas copiadas",
       "0-lines-yanked-into-1": "%0 líneas copiadas en \"%1",
       "the-count-stopped-at-a-heading": "El número se detuvo en un encabezado",
@@ -4744,8 +4729,6 @@
       "its-paragraphs": "sus párrafos",
       "the-whole-quote": "toda la cita",
       "the-whole-admonition": "toda la admonición",
-      "its-lines": "sus líneas",
-      "the-code-block": "el bloque de código",
       "its-content": "su contenido",
       "the-title": "el título",
       "the-whole-block": "todo el bloque",

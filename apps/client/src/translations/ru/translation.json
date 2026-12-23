@@ -1363,18 +1363,13 @@
   },
   "code_block": {
     "copy_title": "Копировать в буфер обмена",
-    "theme_group_dark": "Темные темы",
-    "theme_group_light": "Светлые темы",
-    "theme_none": "Нет подсветки синтаксиса",
     "word_wrapping": "Перенос слов",
     "click_to_copy": "Нажмите, чтобы скопировать",
     "tab_width": "Ширина табуляции",
     "tab_width_unit": "пробелов"
   },
   "highlighting": {
-    "color-scheme": "Цветовая схема",
-    "title": "Блоки кода",
-    "description": "Управляет подсветкой синтаксиса для блоков кода внутри текстовых заметок. Заметки с кодом не будут затронуты."
+    "title": "Блоки кода"
   },
   "launcher_context_menu": {
     "reset": "Сбросить...",
@@ -2726,17 +2721,11 @@
   "code_mime_types": {
     "title": "Доступные MIME-типы в списке",
     "tooltip_syntax_highlighting": "Подсветка синтаксиса",
-    "tooltip_code_note_syntax": "Заметки с кодом",
-    "tooltip_code_block_syntax": "Блоки кода в текстовых заметках",
     "trilium_log": "Журнал Trilium",
     "add_title": "Добавить язык",
     "description": "Языки, предлагаемые при выборе языка заметки или блока кода.",
     "sort_alphabetically": "По алфавиту",
-    "badge_code_blocks": "Блоки кода",
-    "badge_code_notes": "Заметки с кодом",
     "remove": "Удалить из списка",
-    "badge_code_blocks_tooltip": "Подсветка синтаксиса доступна для блоков кода в текстовых заметках",
-    "badge_code_notes_tooltip": "Подсветка синтаксиса доступна для заметок с кодом",
     "add_another_one": "Добавить ещё один язык ({{count}} доступен)",
     "add_another_few": "Добавить ещё один язык ({{count}} доступно)",
     "add_another_many": "Добавить ещё один язык ({{count}} доступно)",
@@ -2931,7 +2920,6 @@
   },
   "editable_text": {
     "placeholder": "Введите содержимое для заметки...",
-    "auto-detect-language": "Авто-определение",
     "editor_crashed_details_title": "Техническая информация",
     "editor_crashed_details_intro": "Если эта ошибка возникает несколько раз, пожалуйста, сообщите о ней на GitHub, сопроводив информаций ниже.",
     "editor_crashed_details_button": "Подробнее...",
@@ -4098,8 +4086,6 @@
       "insert-an-empty-mermaid-diagram": "Вставить пустую диаграмму Mermaid",
       "insert-date-time": "Вставить дату/время",
       "insert-footnote-0": "Вставить сноску %0",
-      "insert-paragraph-after-code-block": "Вставить параграф после блока кода",
-      "insert-paragraph-before-code-block": "Вставить параграф перед блоком кода",
       "internal-link": "Внутренняя ссылка",
       "keyboard-shortcut": "Сочетания клавиш",
       "latex": "LaTeX",
@@ -4294,7 +4280,6 @@
       "section-collapsed": "Раздел свёрнут",
       "section-expanded": "Раздел развёрнут",
       "0-lines-yanked": "Скопировано строк: %0",
-      "a-widget-cannot-be-put-into-a-code-block": "Виджет нельзя поместить в блок кода",
       "0-lines-yanked-into-1": "Скопировано строк: %0 в \"%1",
       "the-count-stopped-at-a-heading": "Подсчёт остановлен на заголовке",
       "not-an-editor-command-0": "Не является командой редактора: %0",
@@ -4348,8 +4333,6 @@
       "the-item-s-paragraphs": "абзацы элемента",
       "the-heading-and-its-section": "заголовок и его секция",
       "its-content": "его содержимое",
-      "its-lines": "его строки",
-      "the-code-block": "блок кода",
       "the-whole-quote": "вся цитата",
       "the-whole-admonition": "вся врезка",
       "the-body": "тело",

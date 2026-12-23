@@ -1194,7 +1194,6 @@
     "reset_launcher_confirm": "هل تريد حقًا إعادة تعيين \"{{title}}\"؟ سيتم فقدان جميع البيانات/الإعدادات داخل هذه الملاحظة (وملاحظاتها الفرعية)، وسيتم إعادة المُشغّل إلى موقعه الأصلي."
   },
   "editable_text": {
-    "auto-detect-language": "تم اكتشافه تلقائيا",
     "placeholder": "اكتب محتوى ملاحظة الكود الخاصة بك هنا...",
     "editor_crashed_details_button": "عرض المزيد من التفاصيل...",
     "editor_crashed_details_intro": "إذا واجهت هذا الخطأ عدة مرات، يُرجى التفكير في الإبلاغ عنه على GitHub عبر لصق المعلومات أدناه.",
@@ -1517,16 +1516,11 @@
     "undeleting-notes-in-progress": "جارٍ استعادة الملاحظات: {{count}}"
   },
   "highlighting": {
-    "title": "كتل الكود",
-    "color-scheme": "نظام الالوان",
-    "description": "يتحكم في تلوين الصياغة (Syntax Highlighting) لمقاطع الكود داخل الملاحظات النصية، أما ملاحظات الكود فلن تتأثر بهذا الإعداد."
+    "title": "كتل الكود"
   },
   "code_block": {
     "word_wrapping": "التفاف النص",
-    "theme_group_light": "الثيمات الفاتحة",
-    "theme_group_dark": "الثيمات الغامقة",
     "copy_title": "نسخ الى الحافظة",
-    "theme_none": "بدون تمييز الصياغة",
     "tab_width_unit": "المسافات",
     "click_to_copy": "انقر للنسخ",
     "tab_width": "عرض التبويب"
@@ -2268,8 +2262,6 @@
   },
   "code_mime_types": {
     "tooltip_syntax_highlighting": "تلوين بناء الجمل",
-    "tooltip_code_note_syntax": "ملاحظات الكود",
-    "tooltip_code_block_syntax": "كتل الكود في الملاحظات النصية",
     "title": "أنواع MIME المتاحة في القائمة المنسدلة"
   },
   "experimental_features": {
