@@ -288,6 +288,7 @@ export default {
     sendError,
     route,
     getAccess,
+    openScope,
     resolveAccess,
     createPermissionError,
     wrapError,

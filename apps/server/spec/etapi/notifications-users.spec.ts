@@ -6,12 +6,14 @@ import {
 import { deleteReminderNotes } from "@triliumnext/core/src/test/notification_fixtures.js";
 import type { Application } from "express";
 import supertest from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi
+} from "vitest";
 
 import config from "../../src/services/config.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
 import sql from "../../src/services/sql.js";
-import { clearNotifications, raiseReminderCard } from "./notification_utils.js";
+import { BUILT_IN, clearNotifications, raiseReminderCard } from "./notification_utils.js";
 import { login } from "./utils.js";
 
 const WRITTEN = Date.UTC(2026, 11, 14, 4);
@@ -109,6 +111,35 @@ describe("etapi/notifications of several users", () => {
         expect(idsOf(await waiting)).toEqual([ "of-member" ]);
         expect(performance.now() - raisedAt).toBeLessThan(5000);
         commitHook.mockRestore();
+    });
+
+    it("answers a request that waits with the rights that its user has by then", async () => {
+        const { params } = getSql() as unknown as { params: { onTransactionCommit(): void } };
+        const commitHook = vi.spyOn(params, "onTransactionCommit").mockImplementation(() => {
+            setImmediate(() => ws.sendTransactionEntityChangesToAllClients());
+        });
+        const formerId = cls.initAsSystem(() => user_service.createUser("etapi-former", null, true));
+        onTestFinished(() => {
+            commitHook.mockRestore();
+            cls.initAsSystem(() => user_service.deleteUser(formerId));
+        });
+        const formerToken = cls.initAsUser(formerId, () =>
+            etapiTokenService.createToken("Of the former admin").authToken);
+        const raiseForAdmins = (id: string) => cls.initAsSystem(() => sql.transactional(() =>
+            notifications.getNotificationService().create({ id, title: id }, BUILT_IN)));
+
+        raiseForAdmins("trilium:before");
+        const { body } = await list(formerToken).expect(200);
+        expect(idsOf({ body })).toEqual([ "trilium:before" ]);
+
+        const waiting = list(formerToken, `?version=${encodeURIComponent(body.version)}&wait=20`)
+            .then((response) => response);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        cls.initAsSystem(() => user_service.updateUser(formerId, { isAdmin: false }));
+        raiseForAdmins("trilium:after");
+        expect(idsOf(await waiting)).toEqual([]);
+        expect(idsOf(await list(adminToken).expect(200)))
+            .toEqual([ "trilium:after", "trilium:before" ]);
     });
 
     it("answers a reminder only for the owner of its note", async () => {

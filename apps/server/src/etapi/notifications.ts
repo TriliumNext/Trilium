@@ -223,12 +223,11 @@ function raiseNotification(req: Request, res: Response, nowMs: number) {
 function listNotifications(req: Request, res: Response, nowMs: number) {
     const { version, wait, ...parameters } = checkProperties(req.query, LIST_VALIDATORS);
     const filter = checkFilter(parameters);
-    const reader = getReader();
     if (typeof version === "string" && typeof wait === "string") {
         notificationWaits.wait({
             res,
             filter,
-            reader,
+            getReader: () => eu.openScope(res, getReader),
             version,
             waitMs: Number(wait) * 1000,
             tokenId: eu.getAccess(res).token?.etapiTokenId ?? null,
@@ -237,6 +236,7 @@ function listNotifications(req: Request, res: Response, nowMs: number) {
         return;
     }
 
+    const reader = getReader();
     const entries = getPort().getView({ nowMs })
         .filter((notification) => matchesNotificationFilter(notification, filter)
             && canReadNotification(notification.notificationId, reader))

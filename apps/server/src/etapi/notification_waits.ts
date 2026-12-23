@@ -36,8 +36,8 @@ export interface ListEntry {
 export interface WaitRequest {
     res: Response;
     filter: NotificationFilter;
-    /** The user of the token, whose notifications the selection takes. */
-    reader: Reader | null;
+    /** The user of the token with their current rights, whose notifications the selection takes. */
+    getReader(): Reader | null;
     /** The version of the selection that the caller has. */
     version: string;
     waitMs: number;
@@ -296,10 +296,11 @@ export function sendUnchanged(res: Response) {
  * is read at the first selection that needs it.
  */
 function select(
-    { filter, reader }: Pick<WaitRequest, "filter" | "reader">,
+    { filter, getReader }: Pick<WaitRequest, "filter" | "getReader">,
     readView: () => readonly TriliumNotification[],
     selections: Map<string, Selection>
 ) {
+    const reader = getReader();
     const key = JSON.stringify([ reader?.userId, filter.tag, filter.category, filter.state ]);
     let selection = selections.get(key);
     if (!selection) {
