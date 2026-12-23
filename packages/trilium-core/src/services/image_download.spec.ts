@@ -65,11 +65,16 @@ const card = (url: string, favicon: string, image?: string) =>
  */
 let asked: string[] = [];
 let answerWith: (url: string) => Buffer | undefined = () => PIXEL_PNG;
+/** Whether the address is left without an answer. */
+let holdBack: (url: string) => boolean = () => false;
 
 beforeAll(() => {
     initRequest(fakeRequestProvider({
         getImage: async (url: string) => {
             asked.push(url);
+            if (holdBack(url)) {
+                return new Promise<ArrayBuffer>(() => undefined);
+            }
             const bytes = answerWith(url);
 
             if (!bytes) {
@@ -334,6 +339,30 @@ describe("downloadImages (real DB)", () => {
         } finally {
             vi.useRealTimers();
             vi.restoreAllMocks();
+        }
+    });
+
+    it("updates a note that shares a picture while another download gets no answer", async () => {
+        const [ stuck, owner, note ] = [ createNote("<p>x</p>"), createNote("<p>x</p>"), createNote("<p>x</p>") ];
+        const [ stuckUrl, url ] = [ freshUrl(), freshUrl() ];
+        const content = `<p><img src="${url}"></p>`;
+        vi.useFakeTimers();
+
+        try {
+            holdBack = (asking) => asking === stuckUrl;
+            getContext().init(() => note.setContent(content));
+            withDownloads(true, () => {
+                downloadImages(stuck.noteId, `<p><img src="${stuckUrl}"></p>`);
+                downloadImages(owner.noteId, content);
+                downloadImages(note.noteId, content);
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(asked).toEqual([ stuckUrl, url ]);
+            expect(String(note.getContent())).toContain('src="api/attachments/');
+        } finally {
+            vi.useRealTimers();
+            holdBack = () => false;
         }
     });
 
