@@ -395,6 +395,27 @@ describe("attribute_tools", () => {
                 .toEqual([ "backendStartup", "hourly" ]);
         });
 
+        it("does not apply a template that would give the note an attribute that runs code", () => {
+            const note = createNote("Template host");
+            const armed = createNote("Armed template");
+            const nested = createNote("Nested template");
+            const plain = createNote("Plain template");
+            cls.init(() => {
+                armed.addLabel("run", "hourly");
+                nested.addRelation("inherit", armed.noteId);
+                plain.addLabel("disabled:run", "hourly");
+                note.addRelation("template", plain.noteId);
+            });
+
+            for (const [ name, value ] of [ [ "template", armed.noteId ], [ " Inherit ", armed.noteId ], [ "child:template", nested.noteId ] ]) {
+                const result = cls.init(() => getTool("set_attribute").execute({ noteId: note.noteId, type: "relation", name, value }));
+                expect(result, name).toEqual({ error: expect.stringContaining("run code") });
+            }
+            expect(note.getOwnedAttributes().map(({ name, value }) => [ name, value ])).toEqual([ [ "template", plain.noteId ] ]);
+            expect(cls.init(() => getTool("set_attribute").execute({ noteId: note.noteId, type: "relation", name: "inherit", value: plain.noteId })))
+                .toMatchObject({ success: true });
+        });
+
         it("creates a relation to an existing target note", () => {
             const note = createNote("Relation ok host");
             const result = cls.init(() => getTool("set_attribute").execute({
