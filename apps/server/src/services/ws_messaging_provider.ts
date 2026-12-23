@@ -34,10 +34,17 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
+    /** The same, for the connections of one session. */
+    disconnectSessionClients(sessionId: string, reason: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
     return typeof (provider as Partial<HttpAttachableMessagingProvider>).attachToHttpServer === "function";
+}
+
+interface ClientEntry {
+    ws: WebSocket;
+    sessionId?: string;
 }
 
 /**
@@ -54,7 +61,7 @@ export function isHttpAttachableMessagingProvider(provider: MessagingProvider): 
  */
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
     private webSocketServer!: WebSocketServer;
-    private clientMap = new Map<string, WebSocket>();
+    private clientMap = new Map<string, ClientEntry>();
     private clientMessageHandler?: ClientMessageHandler;
 
     attachToHttpServer(
@@ -113,7 +120,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                     clearTimeout(deadline);
                     if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
                         admission = "admitted";
-                        this.clientMap.set(id, ws);
+                        this.clientMap.set(id, { ws, sessionId: (req as express.Request).sessionID });
                     } else {
                         refuse("wrong CSRF token");
                     }
@@ -162,9 +169,9 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 getLog().info(`Sending message to all clients: ${jsonStr}`);
             }
 
-            for (const client of this.clientMap.values()) {
-                if (client.readyState === WebSocket.OPEN) {
-                    client.send(jsonStr);
+            for (const { ws } of this.clientMap.values()) {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(jsonStr);
                 }
             }
         }
@@ -175,23 +182,33 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
     disconnectAllClients(reason: string): void {
-        const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
-
         for (const client of this.webSocketServer?.clients ?? []) {
-            if (client.readyState === WebSocket.OPEN) {
-                client.send(jsonStr);
-            }
-            client.close();
+            this.disconnect(client, reason);
         }
     }
 
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        for (const entry of this.clientMap.values()) {
+            if (entry.sessionId === sessionId) {
+                this.disconnect(entry.ws, reason);
+            }
+        }
+    }
+
+    private disconnect(ws: WebSocket, reason: string) {
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage));
+        }
+        ws.close();
+    }
+
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {
-        const client = this.clientMap.get(clientId);
-        if (!client || client.readyState !== WebSocket.OPEN) {
+        const entry = this.clientMap.get(clientId);
+        if (!entry || entry.ws.readyState !== WebSocket.OPEN) {
             return false;
         }
 
-        client.send(JSON.stringify(message));
+        entry.ws.send(JSON.stringify(message));
         return true;
     }
 

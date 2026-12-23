@@ -280,4 +280,12 @@ function revokeAllSessions() {
     }
 }
 
+/** Drops the WebSocket connections of a session that ended, and has its pages reload. */
+export function disconnectSession(sessionId: string, reason: string) {
+    const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
+    if (messaging && isHttpAttachableMessagingProvider(messaging)) {
+        messaging.disconnectSessionClients(sessionId, reason);
+    }
+}
+
 export default sessionParser;

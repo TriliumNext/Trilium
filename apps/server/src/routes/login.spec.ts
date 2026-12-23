@@ -464,12 +464,14 @@ describe("Login Route test", () => {
     describe("Password change revokes sessions", () => {
         let originalHash: string;
         const disconnectAllClients = vi.fn();
+        const disconnectSessionClients = vi.fn();
 
         beforeAll(() => {
             originalHash = cls.init(() => options.getOption("passwordVerificationHash"));
             initMessaging({
                 attachToHttpServer() {},
                 disconnectAllClients,
+                disconnectSessionClients,
                 sendMessageToAllClients() {},
                 sendMessageToClient: () => false,
                 setClientMessageHandler() {}
@@ -490,6 +492,18 @@ describe("Login Route test", () => {
             expect((await getSessionFromCookie(cookie)).session?.loggedIn).toBe(true);
             return cookie;
         }
+
+        it("closes the WebSocket connections of a session that logs out", async () => {
+            const agent = supertest.agent(app);
+            const res = await agent.post("/login").send({ password: "demo1234" }).expect(302);
+            const sessionId = decodeURIComponent(res.headers["set-cookie"][0].split(";")[0].split("=")[1]).slice(2).split(".")[0];
+            const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+            expect(disconnectSessionClients).not.toHaveBeenCalled();
+
+            await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
+
+            expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
+        });
 
         it("keeps sessions when an unrelated option changes", async () => {
             const cookie = await logIn();

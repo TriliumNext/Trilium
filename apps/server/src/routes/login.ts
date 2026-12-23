@@ -10,6 +10,7 @@ import { markLoggedIn, markLoggedOut } from "../services/login_session.js";
 import openID from '../services/open_id.js';
 import totp from '../services/totp.js';
 import { isElectron } from "../services/utils.js";
+import { disconnectSession } from "./session_parser.js";
 
 function loginPage(req: Request, res: Response) {
     // The login screen is served by the SPA at the root now (driven by the bootstrap
@@ -107,8 +108,10 @@ function sendLoginError(req: Request, res: Response, { factor, reason, waitUntil
 }
 
 function logout(req: Request, res: Response) {
+    const endedSessionId = req.sessionID;
     req.session.regenerate(() => {
         markLoggedOut(req.session);
+        disconnectSession(endedSessionId, "logged out");
 
         if (openID.isOpenIDEnabled() && openIDEncryption.isSubjectIdentifierSaved() && res.oidc) {
             // oidc.logout() already issues the redirect (to the provider's end-session
