@@ -48,7 +48,7 @@ import totp from './api/totp.js';
 import usersApiRoute from "./api/users.js";
 import { doubleCsrfProtection as csrfMiddleware } from "./csrf_protection.js";
 import * as indexRoute from "./index.js";
-import loginRoute, { createLoginRateLimiter } from "./login.js";
+import loginRoute, { createLoginRateLimiter, rejectOtherSites } from "./login.js";
 import {
     apiResultHandler, apiRoute, asyncApiRoute, asyncRoute, importMiddlewareWithErrorHandling, route,
     router, shareTargetMiddlewareWithErrorHandling, soundUploadMiddleware,
@@ -70,16 +70,16 @@ function register(app: express.Application) {
     const loginRateLimiter = createLoginRateLimiter();
 
     route(GET, "/bootstrap", [ auth.checkAuth ], indexRoute.bootstrap);
-    asyncRoute(PST, "/login", [loginRateLimiter], loginRoute.login, null);
+    asyncRoute(PST, "/login", [rejectOtherSites, loginRateLimiter], loginRoute.login, null);
     route(PST, "/logout", [csrfMiddleware, auth.checkAuth], loginRoute.logout);
     asyncRoute(PST, "/set-password",
-        [auth.checkAppInitialized, auth.checkPasswordNotSet, loginRateLimiter],
+        [rejectOtherSites, auth.checkAppInitialized, auth.checkPasswordNotSet, loginRateLimiter],
         loginRoute.setPassword, null);
 
     // A user's setup link, opened before they have a password and so without a session. Both take
     // the token in the body, which, unlike the URL, stays out of the request log.
-    asyncRoute(PST, "/api/setup-account/check", [loginRateLimiter], setupAccountRoute.getSetupAccount, apiResultHandler);
-    asyncRoute(PST, "/api/setup-account", [loginRateLimiter], setupAccountRoute.completeSetupAccount, apiResultHandler);
+    asyncRoute(PST, "/api/setup-account/check", [rejectOtherSites, loginRateLimiter], setupAccountRoute.getSetupAccount, apiResultHandler);
+    asyncRoute(PST, "/api/setup-account", [rejectOtherSites, loginRateLimiter], setupAccountRoute.completeSetupAccount, apiResultHandler);
 
     // Restoring a backup, which only the setup screen offers: `checkAppNotInitialized` is what keeps
     // it from ever running against a live database, since before the database exists there is no
