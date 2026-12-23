@@ -71,7 +71,9 @@ export default function SyncStatus({ launcherNote }: LauncherNoteProps) {
         ? !!effectiveSyncServerHost
         : !!storedSyncServerHost && storedSyncServerHost !== "disabled";
 
-    return (showSyncStatus && window.glob.currentUser?.isAdmin !== false &&
+    const [ isOffForSeveralUsers ] = useTriliumOptionBool("isSyncOffForSeveralUsers");
+
+    return (showSyncStatus && !isOffForSeveralUsers && window.glob.currentUser?.isAdmin !== false &&
         <div
             class="sync-status-widget launcher-button"
             onContextMenu={launcherContextMenuHandler(launcherNote)}

@@ -57,6 +57,7 @@ function getOptions() {
     const syncServerHost = syncOptions.isSyncSetup() ? syncOptions.getSyncServerHost() : null;
     resultMap["effectiveSyncServerHost"] = syncServerHost ? stripSyncCredentials(syncServerHost) : "";
     resultMap["syncServerHostOverridden"] = config.Sync.syncServerHost ? "true" : "false";
+    resultMap["isSyncOffForSeveralUsers"] = syncOptions.isOffForSeveralUsers() ? "true" : "false";
     resultMap["isLastSyncUnfinished"] =
         !syncServerHost && optionMap.syncIncomplete === "true" ? "true" : "false";
     resultMap["isSecondFactorLegacy"] = optionMap.secondFactorState === "legacy" ? "true" : "false";

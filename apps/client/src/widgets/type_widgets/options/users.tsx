@@ -11,6 +11,7 @@ import server from "../../../services/server";
 import toast from "../../../services/toast";
 import { reloadFrontendApp } from "../../../services/utils";
 import { formatDateTime } from "../../../utils/formatters";
+import Admonition from "../../react/Admonition";
 import { Badge } from "../../react/Badge";
 import Button from "../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
@@ -362,6 +363,10 @@ function UserDialog({ target, users, onSaved, onClose, onHidden }: UserDialogPro
                 </>
             }
         >
+            {!editedUser && users.length === 1 && (
+                <Admonition type="warning">{t("users.sync_off_warning")}</Admonition>
+            )}
+
             <Card heading={t("users.account")}>
                 <CardSection>
                     <OptionsRow

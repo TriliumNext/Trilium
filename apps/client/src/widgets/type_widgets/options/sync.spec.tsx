@@ -159,6 +159,21 @@ describe("the sync settings", () => {
     });
 });
 
+describe("a server with several users", () => {
+    it("says that sync is off instead of offering its settings", () => {
+        mocks.stored = {
+            ...mocks.stored, isSyncOffForSeveralUsers: "true", isLastSyncUnfinished: "true",
+            syncServerHost: "https://sync.example"
+        };
+        open();
+        expect(host.querySelector(".admonition")?.textContent).toBe("sync_2.off_for_several_users");
+        expect(testButton()).toBeNull();
+        expect(host.querySelectorAll("input")).toHaveLength(0);
+        // The consistency checks wait for a sync that cannot come.
+        expect(host.querySelector("button[name='confirm-alone-button']")).not.toBeNull();
+    });
+});
+
 describe("an unfinished sync", () => {
     const confirmButton = () =>
         host.querySelector<HTMLButtonElement>("button[name='confirm-alone-button']");

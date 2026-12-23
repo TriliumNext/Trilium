@@ -114,6 +114,13 @@ describe("SyncStatus", () => {
         }
     });
 
+    it("is left out while the server has several users, which turns sync off", () => {
+        mocks.options.isSyncOffForSeveralUsers = "true";
+        mocks.options.syncServerHostOverridden = "false";
+        mount();
+        expect(icon()).toBeNull();
+    });
+
     it("names the sync state without naming the server", () => {
         mount();
 

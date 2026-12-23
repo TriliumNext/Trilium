@@ -5,7 +5,9 @@ import {
     isSetupAuthorized,
     options,
     password as passwordService,
-    password_encryption as passwordEncryptionService
+    password_encryption as passwordEncryptionService,
+    SEVERAL_USERS_MESSAGE,
+    sync_options as syncOptions
 } from "@triliumnext/core";
 import type { NextFunction, Request, Response } from "express";
 import { t } from "i18next";
@@ -218,7 +220,17 @@ function checkApiAuth(req: Request, res: Response, next: NextFunction) {
  * initialized.
  */
 function checkSyncAuth(req: Request, res: Response, next: NextFunction) {
-    if (mayPassAsUninitialized(req) || isInternalElectronRequest(req) || noAuthentication) {
+    if (mayPassAsUninitialized(req)) {
+        return next();
+    }
+
+    // Also ends the session of a sync client that logged in before the second user was added.
+    if (syncOptions.isOffForSeveralUsers()) {
+        res.setHeader("Content-Type", "text/plain").status(403).send(SEVERAL_USERS_MESSAGE);
+        return;
+    }
+
+    if (isInternalElectronRequest(req) || noAuthentication) {
         return next();
     }
 

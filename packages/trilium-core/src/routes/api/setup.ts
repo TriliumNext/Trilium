@@ -14,6 +14,7 @@ import { asSetupTargetScreen, getSetupPlatform, hasExistingData } from "../../se
 import { getLog } from "../../services/log.js";
 import appInfo from "../../services/app_info.js";
 import optionService from "../../services/options.js";
+import syncOptions, { SEVERAL_USERS_MESSAGE } from "../../services/sync_options.js";
 import type { Request } from "../../http_interface";
 import { SetupSyncFromServerResponse } from "@triliumnext/commons";
 
@@ -236,6 +237,10 @@ async function saveSyncSeed(req: Request) {
 }
 
 function getSyncSeed() {
+    if (syncOptions.isOffForSeveralUsers()) {
+        return [ 403, { message: SEVERAL_USERS_MESSAGE } ];
+    }
+
     getLog().info("Serving sync seed.");
 
     return {

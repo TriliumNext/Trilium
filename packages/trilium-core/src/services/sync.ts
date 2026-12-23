@@ -16,7 +16,7 @@ import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import syncMutexService from "./sync_mutex.js";
-import syncOptions from "./sync_options.js";
+import syncOptions, { SEVERAL_USERS_MESSAGE } from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
@@ -131,6 +131,9 @@ async function sync() {
     try {
         let lastSyncContext: SyncContext | null = null;
         const result = await syncMutexService.doExclusively(async () => {
+            if (syncOptions.isOffForSeveralUsers()) {
+                return { success: false, errorCode: "NOT_CONFIGURED", message: SEVERAL_USERS_MESSAGE };
+            }
             if (!syncOptions.isSyncSetup()) {
                 return { success: false, errorCode: "NOT_CONFIGURED", message: "Sync not configured" };
             }

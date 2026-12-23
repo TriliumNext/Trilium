@@ -89,4 +89,4 @@ Merge, never rebase. Render conflicts with `git checkout --conflict=zdiff3` and 
 
 ## Phases and what is still open
 
-See [roadmap-and-gaps.md](roadmap-and-gaps.md) for the per-phase scope and the list of **known, deliberate-or-deferred gaps** (raw SQL writes that skip the write check, unfiltered sync and WebSocket pushes, no admin gate on dangerous routes, ...). Check it before reporting any of those as a new bug.
+See [roadmap-and-gaps.md](roadmap-and-gaps.md) for the per-phase scope and the list of **known, deliberate-or-deferred gaps** (raw SQL writes that skip the write check, sync turned off, shared notifications, ...). Check it before reporting any of those as a new bug.

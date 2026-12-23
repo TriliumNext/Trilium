@@ -10,6 +10,9 @@ flowchart LR
 
 In this setup, a central server (referred to as the _sync server_) and multiple _client_ (or _desktop_) instances synchronize with the sync server. Once configured, synchronization is automatic and ongoing, requiring no manual intervention.
 
+> [!NOTE]
+> A server with [multiple users](Server%20Installation/Multiple%20users.md) can't be synchronized.
+
 ## Setting Up Synchronization
 
 ### Security Considerations

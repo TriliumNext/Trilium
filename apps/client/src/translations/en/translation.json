@@ -2689,6 +2689,7 @@
   },
   "sync_2": {
     "config_title": "Sync Server",
+    "off_for_several_users": "Sync is turned off while this server has several users. The sync settings are kept, and apply again once there is a single user.",
     "server_address": "Server address",
     "server_address_description": "URL of the Trilium server to sync with.",
     "timeout": "Connection timeout",
@@ -5888,6 +5889,7 @@
     "updated": "Saved user \"{{username}}\".",
     "created_toast": "Added user \"{{username}}\".",
     "create_title": "Add user",
+    "sync_off_warning": "Adding a second user turns sync off: desktop and mobile apps can no longer sync with this server, nor this server with another one.",
     "edit_title": "Edit \"{{username}}\"",
     "username": "Username",
     "email": "Email",

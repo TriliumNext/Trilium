@@ -5,6 +5,9 @@ The users are listed in two groups, _Administrators_ and _Users_, each with thei
 
 ## Adding a user
 
+> [!WARNING]
+> Adding a second user turns off the [synchronization](../../Synchronization.md) of the server with desktop and mobile applications and with other servers. Let them finish synchronizing first.
+
 1.  Select _Add user_.
 2.  Enter a _Username_, and optionally an _Email_, which only administrators see.
 3.  Turn on _Administrator_ under _Role_ to let the user see every note and manage users.

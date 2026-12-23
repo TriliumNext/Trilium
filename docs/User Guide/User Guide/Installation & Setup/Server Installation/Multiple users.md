@@ -12,7 +12,7 @@ Multiple users are available on a server installation only. The desktop applicat
 ## Users and roles
 
 *   The **primary admin** is the account the server creates on its own, named `admin`. It signs in with the instance password, together with the [second factor](Multi-factor%20authentication%20with%20TOTP.md) or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md) if those are set up. It can't be deleted or lose its admin rights.
-*   An **administrator** sees every note on the server and manages the users. Only administrators can open the <a class="reference-link" href="../../Advanced%20Usage/Database/Manually%20altering%20the%20database/SQL%20Console.md">SQL Console</a> and the [backend log](../../Troubleshooting/Error%20logs/Backend%20\(server\)%20logs.md), change the instance password or the second factor, create and download [backups](../Backup.md), maintain the [database](../../Advanced%20Usage/Database.md), start a [synchronization](../Synchronization.md), and erase deleted notes before their time.
+*   An **administrator** sees every note on the server and manages the users. Only administrators can open the <a class="reference-link" href="../../Advanced%20Usage/Database/Manually%20altering%20the%20database/SQL%20Console.md">SQL Console</a> and the [backend log](../../Troubleshooting/Error%20logs/Backend%20\(server\)%20logs.md), change the instance password or the second factor, create and download [backups](../Backup.md), maintain the [database](../../Advanced%20Usage/Database.md), and erase deleted notes before their time.
 *   A **user** sees their own notes (including what others add inside them) and the notes others have given them access to.
 
 A server that has never had a second user behaves as before: the login screen asks for the password alone, and the note tree is unchanged. To add users, see <a class="reference-link" href="Multiple%20users/Managing%20users.md">Managing users</a>; for what they do next, see <a class="reference-link" href="Multiple%20users/Signing%20in%20as%20a%20user.md">Signing in as a user</a>.
@@ -57,6 +57,6 @@ Every user can create [ETAPI](../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) 
 *   On a note shared with them, a user doesn't get the labels the owner set on the notes above it, such as an icon or a sort order, nor the definitions from a template they can't see.
 *   Changes made by one user don't always show for others right away.
 *   Only the primary admin can use a second factor or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md).
-*   [Synchronization](../Synchronization.md) is not aware of users: a desktop application or another server synchronizing with this one receives every user's notes.
+*   [Synchronization](../Synchronization.md) is turned off while the server has more than one user, as it is not aware of users yet: a desktop application, a mobile application or another server can't synchronize with it, nor can it synchronize with another server. The settings are kept, and synchronization works again once a single user is left.
 
 To keep the notes of several people fully apart, run <a class="reference-link" href="1.%20Installing%20the%20server/Multiple%20server%20instances.md">Multiple server instances</a> instead.

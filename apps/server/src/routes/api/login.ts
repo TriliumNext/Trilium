@@ -5,7 +5,8 @@
  * touchProtectedSession) are now in core and registered via buildSharedApiRoutes.
  */
 import {
-    app_info as appInfo, date_utils as dateUtils, getInstanceId, notifications, options
+    app_info as appInfo, date_utils as dateUtils, getInstanceId, notifications, options,
+    SEVERAL_USERS_MESSAGE, sync_options as syncOptions
 } from "@triliumnext/core";
 import type { Request } from "express";
 
@@ -48,6 +49,10 @@ async function loginSync(req: Request) {
 
     if (!utils.constantTimeCompare(expectedHash, givenHash)) {
         return [400, { message: "Sync login credentials are incorrect. It looks like you're trying to sync two different initialized documents which is not possible." }];
+    }
+
+    if (syncOptions.isOffForSeveralUsers()) {
+        return [403, { message: SEVERAL_USERS_MESSAGE }];
     }
 
     // Regenerate session to prevent session fixation attacks.
