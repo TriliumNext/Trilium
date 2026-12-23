@@ -19,6 +19,7 @@ import {
     assetUrlFragment, ensureShareHighlighting, getContent, preparePageContent, renderCode,
     renderNoteContent, renderNoteForExport, renderShareTemplate, type Result
 } from "./content_renderer.js";
+import SBranch from "./shaca/entities/sbranch.js";
 import type SNote from "./shaca/entities/snote.js";
 import shaca from "./shaca/shaca.js";
 import { getShareProvider } from "./share_provider.js";
@@ -2638,6 +2639,29 @@ describe("content_renderer pages", () => {
         expect(content?.text).toContain("Exported body");
         expect(content?.text).not.toContain("Other");
         expect(content?.querySelectorAll(".include-note-forbidden").length).toBe(1);
+    });
+
+    it("finds the site of a page whose first parent is below the page itself", () => {
+        buildShareNote({
+            id: shareRoot.SHARE_ROOT_NOTE_ID,
+            children: [ { id: "cycleSite", title: "Cycle site", children: [
+                { id: "cycleChild", title: "Cycle child", content: "", children: [ { id: "cycleInner", content: "" } ] }
+            ] } ]
+        });
+        const child = shaca.getNote("cycleChild");
+        new SBranch([ "cycle", "cycleChild", "cycleInner", "", "", false ]);
+        child.parentBranches.reverse();
+
+        // The page model follows parents on its own, so the cycle ends before it reads them.
+        const getParentNotes = vi.spyOn(child, "getParentNotes")
+            .mockReturnValue([ shaca.getNote("cycleSite") ]);
+        const page = parse(String(renderNoteContent(child)));
+        expect(page.querySelector("body")?.getAttribute("data-ancestor-note-id")).toBe("cycleSite");
+        getParentNotes.mockRestore();
+
+        // A note without a way to the share root is a site of its own.
+        const lone = String(renderNoteContent(buildShareNote({ id: "loneNote", content: "" })));
+        expect(lone).toContain(`data-ancestor-note-id="loneNote"`);
     });
 
     it("hosts an exported collection with the app's view, linking the exported notes", () => {
