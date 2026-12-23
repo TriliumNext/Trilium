@@ -1,19 +1,21 @@
 import { t } from "i18next";
 
+import { ValidationError } from "../../errors.js";
 import type { Request } from "../../http_interface";
+import * as cls from "../../services/context.js";
 import events from "../../services/events.js";
 import passwordEncryptionService from "../../services/encryption/password_encryption.js";
 import protectedSession from "../../services/protected_session.js";
+import { getLog } from "../../services/log.js";
 import ws from "../../services/ws.js";
 
+/** Answers a wrong password with 400, since the login rate limiter counts no status below that. */
 async function loginToProtectedSession(req: Request) {
     const password = req.body.password;
 
     if (!(await passwordEncryptionService.verifyPassword(password))) {
-        return {
-            success: false,
-            message: "Given current password doesn't match hash"
-        };
+        getLog().warn(`Wrong password for the protected session from ${describeActor()}.`);
+        throw new ValidationError(t("password.incorrect"));
     }
 
     const decryptedDataKey = await passwordEncryptionService.getDataKey(password);
@@ -55,3 +57,8 @@ export default {
     logoutFromProtectedSession,
     touchProtectedSession
 };
+
+function describeActor() {
+    const userId = cls.getUserId();
+    return userId ? `user ${userId}` : "the instance";
+}

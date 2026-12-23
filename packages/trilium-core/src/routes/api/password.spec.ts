@@ -43,6 +43,15 @@ describe("Password API (core)", () => {
         expect(res.body.success).toBe(true);
     });
 
+    it("answers a wrong current password with a status that the rate limiter counts", async () => {
+        const before = getPasswordHash();
+        const res = await api.post("/api/password/change", {
+            body: { current_password: "not-the-password", new_password: "other5678" }
+        });
+        expect(res.status).toBe(400);
+        expect(getPasswordHash()).toBe(before);
+    });
+
     it("sets the password via setPassword when none is set yet", async () => {
         const setPassword = vi.spyOn(passwordService, "setPassword").mockResolvedValue({ success: true });
         vi.spyOn(passwordService, "isPasswordSet").mockReturnValue(false);

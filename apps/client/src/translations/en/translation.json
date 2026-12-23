@@ -1895,7 +1895,6 @@
     "enter_password_instruction": "Showing protected note requires entering your password:",
     "start_session_button": "Start protected session",
     "started": "Protected session has been started.",
-    "wrong_password": "Wrong password.",
     "data_key_unreadable": "The password is right, but the key of the protected notes cannot be read. Do not reset the password, which would lose them on every device: the User Guide says how to bring the key back.",
     "protecting-finished-successfully": "Protecting finished successfully.",
     "unprotecting-finished-successfully": "Unprotecting finished successfully.",

@@ -117,6 +117,28 @@ describe("Admin-only routes (server)", () => {
             expect.soft((await member.ask("get", url)).status, url).toBe(200);
         }
     });
+
+    // Runs last: it spends the budget of failed logins of the whole app.
+    it("limit how often the instance password can be guessed once signed in", async () => {
+        const guesses: [ Client, string, object ][] = [
+            [ member, "/api/login/protected", { password: "a guess" } ],
+            [ admin, "/api/password/change", { current_password: "a guess", new_password: "new12345" } ]
+        ];
+        const guess = async () => {
+            const statuses: number[] = [];
+            for (const [ client, url, body ] of guesses) {
+                statuses.push((await client.ask("post", url, body)).status);
+            }
+            return statuses;
+        };
+
+        // The requests refused by the specs above count too, so only the end is certain.
+        expect(await guess()).toEqual([ 400, 400 ]);
+        for (let i = 0; i < 5; i++) {
+            await guess();
+        }
+        expect(await guess()).toEqual([ 429, 429 ]);
+    });
 });
 
 async function signIn(credentials: { username?: string, password: string }) {
@@ -125,7 +147,7 @@ async function signIn(credentials: { username?: string, password: string }) {
     const csrfToken: string = (await agent.get("/bootstrap").expect(200)).body.csrfToken;
     const instanceCredentials = Buffer.from(`:${INSTANCE_PASSWORD}`).toString("base64");
     return {
-        ask: (method: Method, url: string) => agent[method](url)
-            .set("x-csrf-token", csrfToken).set("trilium-cred", instanceCredentials).send({})
+        ask: (method: Method, url: string, body: object = {}) => agent[method](url)
+            .set("x-csrf-token", csrfToken).set("trilium-cred", instanceCredentials).send(body)
     };
 }

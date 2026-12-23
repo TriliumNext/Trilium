@@ -93,10 +93,16 @@ function ChangePassword() {
 }
 
 async function changeInstancePassword(currentPassword: string, newPassword: string) {
-    const result = await server.post<ChangePasswordResponse>("password/change", {
-        current_password: currentPassword,
-        new_password: newPassword
-    });
+    let result: ChangePasswordResponse;
+    try {
+        result = await server.post<ChangePasswordResponse>("password/change", {
+            current_password: currentPassword,
+            new_password: newPassword
+        });
+    } catch {
+        // The server's message, such as that of a wrong password, is already shown as a toast.
+        return false;
+    }
 
     if (result.success) {
         toast.showMessage(t("password.password_changed_success"));

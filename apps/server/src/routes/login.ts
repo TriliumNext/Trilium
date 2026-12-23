@@ -145,7 +145,8 @@ export function rejectOtherSites(req: Request, res: Response, next: NextFunction
 
 /**
  * Caps password guessing per IP across every route that checks a credential: `/login`,
- * `/api/login/*`, `/api/setup/auth` and the ETAPI login.
+ * `/api/login/*`, `/api/password/change`, `/api/users/me/password`, `/api/setup/auth` and the ETAPI
+ * login.
  *
  * `skipSuccessfulRequests` refunds the hit from a `res.on("finish")` handler, and
  * express-rate-limit decides what to refund with `requestWasSuccessful`, which defaults to
