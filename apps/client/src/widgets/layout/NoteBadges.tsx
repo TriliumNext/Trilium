@@ -19,6 +19,7 @@ import {
 } from "../../services/share_link";
 import sync from "../../services/sync";
 import { isElectron, isMobileApp, isStandalone } from "../../services/utils";
+import { safeUrlHref } from "../../utils/url";
 import { Badge, BadgeWithDropdown } from "../react/Badge";
 import { FormDropdownDivider, FormListItem } from "../react/FormList";
 import { useTriliumEvent } from "../react/hooks/events";
@@ -238,7 +239,7 @@ export function ClippedNoteBadge() {
             <div className="clipped-note-details">
                 <div className="clipped-note-source">
                     <Icon icon="bx bx-globe" />
-                    <a className="tn-link external" href={url} target="_blank" rel="noopener noreferrer">
+                    <a className="tn-link external" href={safeUrlHref(url)} target="_blank" rel="noopener noreferrer">
                         {safeHostname(url)}
                     </a>
                 </div>

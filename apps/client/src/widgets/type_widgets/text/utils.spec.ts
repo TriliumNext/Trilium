@@ -73,6 +73,7 @@ import {
     loadMediaEmbed,
     openContentEmbedMenu,
     refreshEmbeddedNote,
+    setupImageOpening,
     setupTodoCheckboxTaps,
     showsAttachmentSave,
     watchContentEmbeds
@@ -953,5 +954,27 @@ describe("setupTodoCheckboxTaps", () => {
         first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
         touch(first, "touchend", 23, 108);
         expect(first.checked).toBe(false);
+    });
+});
+
+describe("setupImageOpening", () => {
+    it("opens the file of an image, unless its address would run script", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const container = inPage(document.createElement("div"));
+        setupImageOpening(container, true);
+
+        for (const src of [ "javascript:alert(1)", "https://example.com/a.png" ]) {
+            const image = document.createElement("img");
+            image.src = src;
+            container.append(image);
+            // A click opens it in place, and a middle click in a new tab.
+            for (const which of [ 1, 2 ]) $(image).trigger($.Event("click", { which }));
+            $(image).trigger("dblclick");
+        }
+
+        await vi.waitFor(() => expect(open.mock.calls.length).toBeGreaterThanOrEqual(3));
+        expect(open.mock.calls).toEqual(
+            Array(3).fill([ "https://example.com/a.png", "_blank", "noopener,noreferrer" ]));
+        open.mockRestore();
     });
 });

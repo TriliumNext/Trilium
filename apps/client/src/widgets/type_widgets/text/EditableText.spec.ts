@@ -417,11 +417,14 @@ describe("followLink", () => {
             await followLink({ href: "#root/abcd?viewMode=attachments", isReference: true });
             await followLink({ href: "#root/efgh", isReference: false });
             await followLink({ href: "https://example.com/", isReference: false });
+            await followLink({ href: "javascript:alert(1)", isReference: false });
             await followLink({ href: "https://example.com/", isReference: true });
             await followLink({ href: undefined, isReference: true });
             await followLink(null);
             expect(setNote.mock.calls).toEqual([ [ "root/abcd" ], [ "root/efgh" ] ]);
-            expect(open.mock.calls).toEqual([ [ "https://example.com/", "_blank" ] ]);
+            expect(open.mock.calls).toEqual([
+                [ "https://example.com/", "_blank", "noopener,noreferrer" ]
+            ]);
         } finally {
             appContext.tabManager = tabManager;
             open.mockRestore();

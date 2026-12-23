@@ -34,6 +34,7 @@ import {
 import type LoadResults from "../../../services/load_results";
 import { getNoteIdFromUrl } from "../../../services/navigation_state";
 import note_create from "../../../services/note_create";
+import { openUrlExternally } from "../../../services/open";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import toast from "../../../services/toast";
 import utils, { isMobile } from "../../../services/utils";
@@ -765,7 +766,7 @@ export async function followLink(target: LinkUnderCursor | null) {
     if (notePath) {
         await appContext.tabManager.getActiveContext()?.setNote(notePath);
     } else if (!target.isReference) {
-        window.open(target.href, "_blank");
+        openUrlExternally(target.href);
     }
 }
 

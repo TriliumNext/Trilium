@@ -19,6 +19,7 @@ import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import link, { ViewScope } from "../../../services/link";
 import { renderEmbedPreview } from "../../../services/link_embed";
+import { openUrlExternally } from "../../../services/open";
 import { getInlineEmbedType } from "../../../services/source_embeds";
 import utils from "../../../services/utils";
 import { getExternalMediaSource } from "../file/media_source";
@@ -638,7 +639,7 @@ async function openImageInCurrentTab($img: JQuery<HTMLElement>) {
     if (parsedImage) {
         appContext.tabManager.getActiveContext()?.setNote(parsedImage.noteId, { viewScope: parsedImage.viewScope });
     } else {
-        window.open($img.prop("src"), "_blank");
+        openUrlExternally($img.prop("src"));
     }
 }
 
@@ -648,7 +649,7 @@ async function openImageInNewTab($img: JQuery<HTMLElement>, activate: boolean = 
     if (parsedImage) {
         appContext.tabManager.openTabWithNoteWithHoisting(parsedImage.noteId, { activate, viewScope: parsedImage.viewScope });
     } else {
-        window.open($img.prop("src"), "_blank");
+        openUrlExternally($img.prop("src"));
     }
 }
 
