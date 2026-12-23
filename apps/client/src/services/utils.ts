@@ -495,8 +495,8 @@ export function isHtmlEmpty(html: string) {
         !html.includes("link-mention") &&
         // A block with an id is content: references point at it.
         !html.includes(BLOCK_ID_ATTRIBUTE) &&
-        // the line below will actually attempt to load images so better to check for images first
-        $("<div>").html(html).text().trim().length === 0
+        // An inert document loads no media and runs no handlers of the unsanitized markup.
+        !new DOMParser().parseFromString(html, "text/html").documentElement.textContent?.trim()
     );
 }
 
