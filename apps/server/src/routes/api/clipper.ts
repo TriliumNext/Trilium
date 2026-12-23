@@ -1,5 +1,9 @@
 import { escapeHtml, extractYouTubeVideoId, type LinkEmbedMetadata } from "@triliumnext/commons";
-import { app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote, date_notes as dateNoteService, date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize, search as searchService, storeFavicon, ValidationError, ws } from "@triliumnext/core";
+import {
+    app_info as appInfo, attribute_formatter as attributeFormatter, becca, type BNote, date_notes as dateNoteService,
+    date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize,
+    search as searchService, storeFavicon, user_service as userService, ValidationError, ws
+} from "@triliumnext/core";
 import type { Request } from "express";
 import { parse } from "node-html-parser";
 import path from "path";
@@ -76,22 +80,31 @@ function findClippingNote(pageUrl: string, clipType: string | null) {
         )
     );
 
-    return clipType ? notes.find((note) => note.getOwnedLabelValue("clipType") === clipType) : notes[0];
+    return notes.find((note) => userService.isOwnedByActingUser(note.ownerId)
+        && (!clipType || note.getOwnedLabelValue("clipType") === clipType));
 }
 
 async function getClipperInboxNote() {
-    const clipperInbox = attributeService.getNoteWithLabel("clipperInbox");
+    const clipperInbox = findOwnNoteWithLabel("clipperInbox");
     if (clipperInbox) {
         return clipperInbox;
     }
 
     // Clipping a page is not a request for a journal, so a database without one keeps the
     // clipping at the top level rather than having a calendar built around it (#11034).
-    if (!dateNoteService.hasCalendarRoot()) {
+    const calendarRoot = findOwnNoteWithLabel("calendarRoot");
+    if (!calendarRoot) {
         return becca.getNoteOrThrow("root");
     }
 
-    return await dateNoteService.getDayNote(dateUtils.localNowDate());
+    return await dateNoteService.getDayNote(dateUtils.localNowDate(), calendarRoot);
+}
+
+/** Leaves out the notes of other users, which a user can see when they are shared or as an admin. */
+function findOwnNoteWithLabel(name: string) {
+    return becca.findAttributes("label", name)
+        .map((label) => label.getNote())
+        .find((note) => userService.isOwnedByActingUser(note.ownerId));
 }
 
 async function createNote(req: Request) {

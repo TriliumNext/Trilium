@@ -79,6 +79,21 @@ function isDeletedUser(userId: string): boolean {
 }
 
 /**
+ * Whether a note with this `ownerId` belongs to the acting user, who is the primary admin where a
+ * scope has no user. Notes without an owner that this instance knows, such as those synchronized from
+ * another one, are the primary admin's.
+ */
+function isOwnedByActingUser(ownerId: string | null | undefined): boolean {
+    const adminUserId = getAdminUserId();
+    const userId = cls.getUserId() ?? adminUserId;
+    if (ownerId === userId) {
+        return true;
+    }
+
+    return userId === adminUserId && (!ownerId || (!getUserById(ownerId) && !isDeletedUser(ownerId)));
+}
+
+/**
  * The user whose `userId` is in CLS, looked up once per context and kept there. Throws a
  * `ForbiddenError` without a user in CLS (ETAPI, the desktop app without sign-in, a timer started at
  * boot) and for a deleted user.
@@ -319,7 +334,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, isDeletedUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

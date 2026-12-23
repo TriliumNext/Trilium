@@ -73,7 +73,8 @@ pages or the extension stores, where no content script runs.
   reports `version-mismatch`.
 - **Desktop needs no auth**; the routes rely on the loopback bind and the Host-header check in
   `apps/server/src/services/desktop_network_gate.ts`. **A server needs an ETAPI token**: the options
-  page posts the password and the optional TOTP code to `POST /api/login/token`, which creates a
+  page posts the optional username (left out when empty, for the primary admin; older servers ignore
+  it), the password and the optional TOTP code to `POST /api/login/token`, which creates a
   token named "Trilium Sender / Web Clipper", stored in `browser.storage.sync`.
 - **Server routes** are in `apps/server/src/routes/routes.ts` (`/api/clipper/*`) with the handlers
   in `apps/server/src/routes/api/clipper.ts` (spec: `clipper.spec.ts`). They are **server-only**, not

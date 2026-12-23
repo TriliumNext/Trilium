@@ -1,6 +1,10 @@
-import { BBranch, becca, becca_easy_mocking, BNote, branches, cls, note_service as noteService, options, ws } from "@triliumnext/core";
+import {
+    BBranch, becca, becca_easy_mocking, BNote, branches, cls, note_service as noteService, options, user_homes, user_service, ws
+} from "@triliumnext/core";
+import permission_service from "@triliumnext/core/src/services/permission_service.js";
+import { getHomeNoteId } from "@triliumnext/core/src/services/user_homes.js";
 import type { Request } from "express";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import clipperRoute, { processContent } from "./clipper";
 
@@ -473,5 +477,85 @@ describe("clipper route handlers", () => {
         } finally {
             cls.init(() => inbox.removeLabel("clipperInbox"));
         }
+    });
+
+    describe("with several users", () => {
+        const pageUrl = "https://example.com/shared";
+        let memberId = "";
+        let adminId = "";
+
+        beforeAll(() => {
+            cls.initAsSystem(() => {
+                adminId = user_service.getAdminUserId();
+                memberId = user_service.createUser("clipper-routes", null, false);
+                user_homes.ensureUserNotes(memberId, "clipper-routes");
+            });
+        });
+
+        afterAll(() => cls.initAsSystem(() => user_service.deleteUser(memberId)));
+
+        function createNote(ownerId: string, parentNoteId: string, label: string, value = "") {
+            return cls.initAsSystem(() => {
+                const { note } = noteService.createNewNote({ parentNoteId, ownerId, title: label, type: "text", content: "" });
+                note.setLabel(label, value);
+                return note;
+            });
+        }
+
+        async function clip(userId: string, route: "addClipping" | "createNote", url = pageUrl) {
+            const { noteId } = await cls.initAsUser(userId, () => clipperRoute[route]({
+                body: { title: "Clip", content: "<p>x</p>", images: [], clipType: "clippings", pageUrl: url }
+            } as unknown as Request));
+            return cls.initAsSystem(() => becca.getNoteOrThrow(noteId));
+        }
+
+        const parentIds = (note: BNote) => cls.initAsSystem(() => note.getParentNotes().map(({ noteId }) => noteId));
+        const findByUrl = (userId: string) => cls.initAsUser(userId, () =>
+            clipperRoute.findNotesByUrl({ params: { noteUrl: pageUrl } } as unknown as Request<{ noteUrl: string }>));
+
+        it("keeps the clippings of each user in their own notes", async () => {
+            const homeId = getHomeNoteId(memberId);
+            const inbox = createNote(adminId, "root", "clipperInbox");
+            const journal = createNote(adminId, "root", "calendarRoot");
+            cls.initAsSystem(() => {
+                permission_service.setUserAccess(inbox.noteId, memberId, false);
+                permission_service.setUserAccess(journal.noteId, memberId, true);
+            });
+            const created = [ inbox, journal ];
+            try {
+                const adminClip = await clip(adminId, "addClipping");
+                expect(parentIds(adminClip)).toEqual([ inbox.noteId ]);
+
+                // The member sees the clipping, the inbox and the journal, all of the admin.
+                expect(await findByUrl(memberId)).toEqual({ noteId: null });
+                const memberClip = await clip(memberId, "addClipping");
+                expect(memberClip.noteId).not.toBe(adminClip.noteId);
+                expect(memberClip.ownerId).toBe(memberId);
+                expect(parentIds(memberClip)).toEqual([ homeId ]);
+
+                // The admin sees every note, those of the member included.
+                expect((await clip(memberId, "createNote")).noteId).toBe(memberClip.noteId);
+                expect((await clip(adminId, "createNote")).noteId).toBe(adminClip.noteId);
+                expect(await findByUrl(adminId)).toEqual({ noteId: adminClip.noteId });
+            } finally {
+                cls.initAsSystem(() => {
+                    for (const note of created) {
+                        note.deleteNote();
+                    }
+                });
+            }
+        });
+
+        it("uses the inbox and the journal of the user who clips", async () => {
+            const homeId = getHomeNoteId(memberId);
+            const journal = createNote(memberId, homeId, "calendarRoot");
+            const dayClip = await clip(memberId, "createNote", "https://example.com/day");
+            expect(cls.initAsSystem(() => dayClip.hasAncestor(journal.noteId))).toBe(true);
+
+            const inbox = createNote(memberId, homeId, "clipperInbox");
+            expect(parentIds(await clip(memberId, "createNote", "https://example.com/inbox-1"))).toEqual([ inbox.noteId ]);
+            const adminClip = await clip(adminId, "createNote", "https://example.com/inbox-2");
+            expect(cls.initAsSystem(() => adminClip.hasAncestor(homeId))).toBe(false);
+        });
     });
 });

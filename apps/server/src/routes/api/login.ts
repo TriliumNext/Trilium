@@ -5,12 +5,12 @@
  * touchProtectedSession) are now in core and registered via buildSharedApiRoutes.
  */
 import {
-    app_info as appInfo, date_utils as dateUtils, getInstanceId, notifications, options,
+    app_info as appInfo, cls, date_utils as dateUtils, getInstanceId, notifications, options,
     SEVERAL_USERS_MESSAGE, sync_options as syncOptions
 } from "@triliumnext/core";
 import type { Request } from "express";
 
-import { verifyLoginCredentials } from "../../services/auth.js";
+import { verifyUserLogin } from "../../services/auth.js";
 import etapiTokenService from "../../services/etapi_tokens.js";
 import { markLoggedIn } from "../../services/login_session.js";
 import sql from "../../services/sql.js";
@@ -78,19 +78,21 @@ async function loginSync(req: Request) {
     };
 }
 
+/**
+ * Creates an ETAPI token of the user who signs in. Trilium Sender and earlier versions of the Web
+ * Clipper send no username and sign in as the primary admin, even while the login screen asks for one.
+ */
 async function token(req: Request) {
-    const password = req.body.password;
-    const submittedTotpToken = req.body.totpToken;
-
-    const refusal = await verifyLoginCredentials(password, submittedTotpToken);
-    if (refusal) {
-        return [401, { message: "Incorrect credential", ...refusal }];
+    const username = typeof req.body.username === "string" ? req.body.username.trim() : "";
+    const result = await verifyUserLogin(username, req.body.password, req.body.totpToken);
+    if ("refusal" in result) {
+        return [401, { message: "Incorrect credential", ...result.refusal }];
     }
 
     // for backwards compatibility with Sender which does not send the name
     const tokenName = req.body.tokenName || "Trilium Sender / Web Clipper";
 
-    const { authToken } = etapiTokenService.createToken(tokenName);
+    const { authToken } = cls.initAsUser(result.userId, () => etapiTokenService.createToken(tokenName));
 
     return { token: authToken };
 }

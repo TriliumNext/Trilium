@@ -7,7 +7,8 @@ import {
     password as passwordService,
     password_encryption as passwordEncryptionService,
     SEVERAL_USERS_MESSAGE,
-    sync_options as syncOptions
+    sync_options as syncOptions,
+    user_service
 } from "@triliumnext/core";
 import type { NextFunction, Request, Response } from "express";
 import { t } from "i18next";
@@ -423,6 +424,28 @@ export async function verifyLoginCredentials(
             : RECOVERY_CODE_SHAPE.test(answer) ? "wrong-recovery-code" : "wrong-code");
     }
     return refusal;
+}
+
+/**
+ * Verifies the login of the user with `username`, or of the primary admin without one. Users other
+ * than the primary admin have a password of their own and no second factor, since the TOTP of the
+ * instance is on the admin's device.
+ */
+export async function verifyUserLogin(
+    username: string,
+    password: unknown,
+    totpToken: unknown
+): Promise<{ userId: string } | { refusal: LoginRefusal }> {
+    const adminUserId = user_service.getAdminUserId();
+    if (!username || user_service.getUserById(adminUserId)?.username === username) {
+        const refusal = await verifyLoginCredentials(password, totpToken);
+        return refusal ? { refusal } : { userId: adminUserId };
+    }
+
+    const user = typeof password === "string"
+        ? await user_service.verifyUserPassword(username, password)
+        : null;
+    return user ? { userId: user.userId } : { refusal: { factor: "password" } };
 }
 
 /**

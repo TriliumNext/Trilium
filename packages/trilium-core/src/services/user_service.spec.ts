@@ -80,6 +80,22 @@ describe("updateUser", () => {
     });
 });
 
+describe("isOwnedByActingUser", () => {
+    it("tells the notes of the user from those of others, and leaves unclaimed ones to the primary admin", () => {
+        const adminId = cls.init(() => userService.getAdminUserId());
+        const memberId = cls.init(() => userService.createUser("owned-by-spec", null, false));
+        const formerId = cls.init(() => userService.createUser("owned-by-former-spec", null, false));
+        cls.init(() => userService.deleteUser(formerId));
+        const ownedBy = (userId: string) => cls.initAsUser(userId, () =>
+            [ memberId, adminId, formerId, "from-another-instance", undefined ].map(userService.isOwnedByActingUser));
+
+        expect(ownedBy(memberId)).toEqual([ true, false, false, false, false ]);
+        expect(ownedBy(adminId)).toEqual([ false, true, false, true, true ]);
+        expect(cls.initAsSystem(() => userService.isOwnedByActingUser(adminId))).toBe(true);
+        cls.init(() => userService.deleteUser(memberId));
+    });
+});
+
 describe("setup links and passwords", () => {
     it("refuses an empty or spent link and accepts only a member's own password", async () => {
         const memberId = cls.init(() => userService.createUser("verify-password-spec", null, false));

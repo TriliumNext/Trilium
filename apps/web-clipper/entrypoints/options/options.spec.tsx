@@ -57,6 +57,7 @@ describe("options page", () => {
             method: "POST",
             body: JSON.stringify({ password: "secret", totpToken: "" })
         }));
+        expect(container.textContent).toContain("(only if the server has several users)");
         expect(message()?.text).toMatch(/^Two-factor authentication is enabled/);
         expect(document.activeElement).toBe(input("input[autocomplete=one-time-code]"));
 
@@ -86,6 +87,19 @@ describe("options page", () => {
         expect(await stored("authToken")).toBe("");
         expect(message()).toBeNull();
         expect(container.querySelector("input[type=password]")).not.toBeNull();
+    });
+
+    it("sends the username of a server with several users", async () => {
+        await renderOptions();
+        await type("input[type=text]:not(#trilium-desktop-port)", "https://trilium.example");
+        await type("input[autocomplete=username]", " alice ");
+        await type("input[type=password]", "secret");
+        fetchMock.mockResolvedValueOnce(Response.json({ token: "etapi-token" }));
+        await submit(1);
+
+        expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)))
+            .toEqual({ username: "alice", password: "secret", totpToken: "" });
+        expect(await stored("authToken")).toBe("etapi-token");
     });
 
     it("explains why the login failed", async () => {
@@ -140,23 +154,23 @@ describe("requestToken", () => {
 
     it("tells each way the login can end apart", async () => {
         fetchMock.mockResolvedValueOnce(Response.json({ token: "t" }));
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "token", token: "t" });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "token", token: "t" });
 
         fetchMock.mockResolvedValueOnce(Response.json({ message: "Incorrect credential", factor: "password" }, { status: 401 }));
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "rejected" });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "rejected" });
 
         // Servers that do not report the failed factor answer with a plain string.
         fetchMock.mockResolvedValueOnce(new Response("Incorrect credential", { status: 401 }));
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "rejected" });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "rejected" });
 
         fetchMock.mockResolvedValueOnce(new Response("", { status: 502 }));
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "unexpected-status", status: 502 });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "unexpected-status", status: 502 });
 
         fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "network-error", message: "Failed to fetch" });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "network-error", message: "Failed to fetch" });
 
         fetchMock.mockRejectedValueOnce("offline");
-        expect(await requestToken("https://s", "p", "")).toEqual({ kind: "network-error", message: "offline" });
+        expect(await requestToken("https://s", { username: "", password: "p", totpToken: "" })).toEqual({ kind: "network-error", message: "offline" });
     });
 });
 

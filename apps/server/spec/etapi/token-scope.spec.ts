@@ -67,6 +67,21 @@ describe("etapi/token-scope", () => {
         expect(foundIds.sort()).toEqual([ notes.own, notes.shared ].sort());
     });
 
+    it("connects the web clipper as the user who signs in", async () => {
+        const link = cls.initAsSystem(() => user_service.createSetupLink(users.member));
+        await cls.initAsSystem(() => user_service.completeSetup(link.token, "member1234"));
+
+        const { body: { token } } = await supertest(app).post("/api/login/token")
+            .send({ username: "token-member", password: "member1234" }).expect(200);
+        const { body: { noteId } } = await request("post", "/api/clipper/clippings", token)
+            .send({ title: "Clip", content: "<p>x</p>", pageUrl: "https://example.com/token-scope" }).expect(200);
+
+        const clipping = cls.initAsSystem(() => becca.getNoteOrThrow(noteId));
+        expect(clipping.ownerId).toBe(users.member);
+        expect(cls.initAsSystem(() => clipping.getParentNotes().map((parent) => parent.noteId)))
+            .toEqual([ getHomeNoteId(users.member) ]);
+    });
+
     it("leaves the notes of others out of the history, deleted ones included", async () => {
         const historyOf = async (token: string, query = "") => {
             const { body } = await request("get", `/etapi/notes/history${query}`, token).expect(200);

@@ -175,6 +175,39 @@ describe("Login (token) API", () => {
         expect(token?.name).toBe("Trilium Sender / Web Clipper");
     });
 
+    it("signs in the user whose username is sent, and the primary admin without one", async () => {
+        const createToken = (body: object) =>
+            cls.init(() => loginApiRoute.token({ body } as unknown as Request)) as Promise<{ token: string }>;
+        const ownerOf = ({ token }: { token: string }) => cls.initAsSystem(() => {
+            const etapiToken = etapiTokenService.getTokenByAuthHeader(token);
+            return etapiToken && etapiTokenService.getOwner(etapiToken)?.userId;
+        });
+        const refused = [ 401, { message: "Incorrect credential", factor: "password" } ];
+
+        const adminId = cls.init(() => user_service.getAdminUserId());
+        const adminUsername = cls.init(() => user_service.getUserById(adminId)?.username);
+        const memberId = cls.initAsSystem(() => user_service.createUser("clipper-member", null, false));
+        try {
+            const link = cls.initAsSystem(() => user_service.createSetupLink(memberId));
+            await cls.initAsSystem(() => user_service.completeSetup(link.token, "member1234"));
+
+            const username = " clipper-member ";
+            expect(ownerOf(await createToken({ username, password: "member1234" }))).toBe(memberId);
+            // Trilium Sender and earlier versions of the clipper send no username.
+            expect(ownerOf(await createToken({ password: "demo1234" }))).toBe(adminId);
+            expect(ownerOf(await createToken({ username: adminUsername, password: "demo1234" }))).toBe(adminId);
+
+            for (const body of [
+                { username, password: "demo1234" }, { username, password: [ "member1234" ] },
+                { password: "member1234" }, { username: "nobody", password: "demo1234" }
+            ]) {
+                expect(await createToken(body)).toEqual(refused);
+            }
+        } finally {
+            cls.initAsSystem(() => user_service.deleteUser(memberId));
+        }
+    });
+
     it("rejects login when TOTP is enabled and the submitted token is wrong", async () => {
         cls.init(() => {
             totpService.setSecret("JBSWY3DPEHPK3PXP"); // stores a secret so TOTP counts as enabled
