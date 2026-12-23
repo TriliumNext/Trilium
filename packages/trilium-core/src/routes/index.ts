@@ -407,6 +407,7 @@ export function buildSharedApiRoutes({
     asyncApiRoute(GET, "/api/special-notes/quarters/:quarter", specialNotesRoute.getQuarterNote);
     apiRoute(GET, "/api/special-notes/years/:year", specialNotesRoute.getYearNote);
     apiRoute(GET, "/api/special-notes/notes-for-month/:month", specialNotesRoute.getDayNotesForMonth);
+    apiRoute(GET, "/api/special-notes/journal-weeks", specialNotesRoute.getJournalWeeks);
     apiRoute(PST, "/api/special-notes/sql-console", specialNotesRoute.createSqlConsole);
     asyncApiRoute(PST, "/api/special-notes/save-sql-console", specialNotesRoute.saveSqlConsole);
     apiRoute(PST, "/api/special-notes/search-note", specialNotesRoute.createSearchNote);

@@ -1,7 +1,7 @@
 import { escapeHtml, extractYouTubeVideoId, type LinkEmbedMetadata } from "@triliumnext/commons";
 import {
-    app_info as appInfo, attribute_formatter as attributeFormatter, becca, type BNote, date_notes as dateNoteService,
-    date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize,
+    app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote,
+    date_notes as dateNoteService, date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize,
     search as searchService, storeFavicon, user_service as userService, ValidationError, ws
 } from "@triliumnext/core";
 import type { Request } from "express";
@@ -85,26 +85,18 @@ function findClippingNote(pageUrl: string, clipType: string | null) {
 }
 
 async function getClipperInboxNote() {
-    const clipperInbox = findOwnNoteWithLabel("clipperInbox");
+    const clipperInbox = attributeService.getOwnNoteWithLabel("clipperInbox");
     if (clipperInbox) {
         return clipperInbox;
     }
 
     // Clipping a page is not a request for a journal, so a database without one keeps the
     // clipping at the top level rather than having a calendar built around it (#11034).
-    const calendarRoot = findOwnNoteWithLabel("calendarRoot");
-    if (!calendarRoot) {
+    if (!dateNoteService.hasCalendarRoot()) {
         return becca.getNoteOrThrow("root");
     }
 
-    return await dateNoteService.getDayNote(dateUtils.localNowDate(), calendarRoot);
-}
-
-/** Leaves out the notes of other users, which a user can see when they are shared or as an admin. */
-function findOwnNoteWithLabel(name: string) {
-    return becca.findAttributes("label", name)
-        .map((label) => label.getNote())
-        .find((note) => userService.isOwnedByActingUser(note.ownerId));
+    return await dateNoteService.getDayNote(dateUtils.localNowDate());
 }
 
 async function createNote(req: Request) {

@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import becca from "../../becca/becca";
+import { initAsSystem, initAsUser } from "../../services/context";
+import dateNoteService from "../../services/date_notes";
+import userHomes from "../../services/user_homes";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -117,6 +121,39 @@ describe("Special notes API (core)", () => {
             expect(res.status).toBe(200);
             expect(typeof res.body).toBe("object");
             expect(res.body["2025-01-01"]).toBeTruthy();
+        });
+
+        it("lists the day and week notes of the user's own journal only", async () => {
+            const [ owner, admin ] = initAsSystem(() => {
+                const memberId = userService.createUser("journal-owner", null, false);
+                userHomes.ensureUserNotes(memberId, "journal-owner");
+                return [ { userId: memberId }, { userId: userService.getAdminUserId() } ];
+            });
+            const listDays = async (session: { userId: string }) =>
+                (await api.get<Record<string, string>>("/api/special-notes/notes-for-month/2031-05", { session })).body;
+            const listWeeks = async (session: { userId: string }) =>
+                (await api.get("/api/special-notes/journal-weeks", { session })).body;
+            try {
+                expect(await listDays(owner)).toEqual({});
+                expect(await listWeeks(owner)).toEqual({ enabled: false, weeks: [] });
+
+                const journalId = initAsUser(owner.userId, () => {
+                    const journal = dateNoteService.getRootCalendarNote();
+                    journal.setLabel("enableWeekNote");
+                    return journal.noteId;
+                });
+                const { body: day } = await api.get<NotePojo>("/api/special-notes/days/2031-05-06", { session: owner });
+                const week = initAsSystem(() => becca.getNoteOrThrow(day.noteId).getParentNotes()[0]);
+
+                expect(await listDays(owner)).toEqual({ "2031-05-06": day.noteId });
+                expect(await listWeeks(owner)).toEqual({ enabled: true, weeks: [ week.getLabelValue("weekNote") ] });
+                // The admin sees these notes, but clicking a day opens the admin's own journal.
+                expect(await listDays(admin)).toEqual({});
+                expect(await listWeeks(admin)).toEqual({ enabled: false, weeks: [] });
+                initAsSystem(() => becca.getNoteOrThrow(journalId).deleteNote());
+            } finally {
+                initAsSystem(() => userService.deleteUser(owner.userId));
+            }
         });
 
         it("404s for the day note when the calendar root does not exist", async () => {

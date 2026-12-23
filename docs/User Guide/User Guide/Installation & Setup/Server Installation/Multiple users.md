@@ -24,6 +24,8 @@ The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%
 *   _My notes_ holds the user's own notes. A note created at the top of the tree goes in here, and notes can't be moved or cloned next to it.
 *   _Shared with me_ lists the notes others have given the user access to, as long as the user can't reach them otherwise. It appears only when there is something in it. See <a class="reference-link" href="Multiple%20users/Giving%20access%20to%20notes.md">Giving access to notes</a>.
 
+Every user has their own journal of <a class="reference-link" href="../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md">Day Notes</a> and their own <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Note%20Inbox.md">Note Inbox</a>. Today's note, new notes, and saved searches and AI chats go to the notes of the user who creates them. To write in a journal that someone shared with you, open it in the tree.
+
 For administrators, the tree keeps its usual shape. Every user's _My notes_ is in a _Users_ note at the top of the tree, under the user's name. The primary admin's own notes stay directly in the tree, as on a single-user server.
 
 ## Editing a note together

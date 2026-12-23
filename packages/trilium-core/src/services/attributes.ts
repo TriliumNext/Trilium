@@ -8,6 +8,7 @@ import BAttribute from "../becca/entities/battribute.js";
 import type BNote from "../becca/entities/bnote.js";
 import { getSql } from "./sql/index.js";
 import attribute_formatter from "./attribute_formatter.js";
+import userService from "./user_service.js";
 
 const ATTRIBUTE_TYPES = new Set(["label", "relation"]);
 
@@ -33,6 +34,21 @@ function getNoteWithLabel(name: string, value?: string): BNote | null {
     for (const attr of attrs) {
         if (attr.value.toLowerCase() === value) {
             return attr.getNote();
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The note that the acting user labeled for a purpose, such as `#inbox`. Notes of other users are left
+ * out, which the user can see when they are shared or as an admin.
+ */
+function getOwnNoteWithLabel(name: string): BNote | null {
+    for (const label of becca.findAttributes("label", name)) {
+        const note = label.getNote();
+        if (userService.isOwnedByActingUser(note.ownerId)) {
+            return note;
         }
     }
 
@@ -121,6 +137,7 @@ function isAttributeDangerous(type: string, name: string): boolean {
 export default {
     getNotesWithLabel,
     getNoteWithLabel,
+    getOwnNoteWithLabel,
     createLabel,
     createRelation,
     createAttribute,

@@ -4432,6 +4432,27 @@ paths:
                 items:
                   $ref: '#/components/schemas/Note'
                   
+  /api/special-notes/journal-weeks:
+    get:
+      tags: [Special Notes]
+      summary: List the weeks of the user's journal that have a week note
+      operationId: getJournalWeeks
+      responses:
+        '200':
+          description: Whether the journal has week notes, and the weeks that have one
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  weeks:
+                    type: array
+                    items:
+                      type: string
+                      example: "2024-W11"
+
   /api/special-notes/quarters/{quarter}:
     get:
       tags: [Special Notes]

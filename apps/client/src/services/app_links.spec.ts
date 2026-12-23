@@ -3,16 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     getTodayNote: vi.fn(),
     getDayNote: vi.fn(),
-    searchForNotes: vi.fn(),
+    findDayNoteId: vi.fn(),
     showError: vi.fn(),
     showPersistent: vi.fn()
 }));
 
 vi.mock("./date_notes.js", () => ({
-    default: { getTodayNote: mocks.getTodayNote, getDayNote: mocks.getDayNote }
+    default: { getTodayNote: mocks.getTodayNote, getDayNote: mocks.getDayNote, findDayNoteId: mocks.findDayNoteId }
 }));
 vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
-vi.mock("./search.js", () => ({ default: { searchForNotes: mocks.searchForNotes } }));
 vi.mock("./toast.js", () => ({
     default: { showPersistent: mocks.showPersistent },
     showError: mocks.showError
@@ -72,9 +71,9 @@ describe("openAppLink", () => {
         await openAppLink({ kind: "day", date: "today" });
         expect(activateOrOpenNote).toHaveBeenLastCalledWith("today01");
 
-        mocks.searchForNotes.mockResolvedValueOnce([ { noteId: "day0101" } ]);
+        mocks.findDayNoteId.mockResolvedValueOnce("day0101");
         await openAppLink({ kind: "day", date: "2026-01-01" });
-        expect(mocks.searchForNotes).toHaveBeenLastCalledWith("#dateNote=\"2026-01-01\"");
+        expect(mocks.findDayNoteId).toHaveBeenLastCalledWith("2026-01-01");
         expect(activateOrOpenNote).toHaveBeenLastCalledWith("day0101");
         expect(mocks.getDayNote).not.toHaveBeenCalled();
 
@@ -85,7 +84,7 @@ describe("openAppLink", () => {
     });
 
     it("offers to create the note of a day the journal does not have", async () => {
-        mocks.searchForNotes.mockResolvedValueOnce([]);
+        mocks.findDayNoteId.mockResolvedValueOnce(undefined);
         mocks.getDayNote.mockResolvedValue({ noteId: "day0202" });
 
         await openAppLink({ kind: "day", date: "2026-02-02" });

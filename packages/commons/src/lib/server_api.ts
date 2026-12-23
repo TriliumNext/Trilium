@@ -1291,6 +1291,14 @@ export interface InboxTargetResponse {
     title?: string;
 }
 
+/** The answer of `GET /api/special-notes/journal-weeks`. */
+export interface JournalWeeksResponse {
+    /** Whether the journal has week notes, through `#enableWeekNote`. */
+    enabled: boolean;
+    /** The weeks that have a note, such as `2026-W04`. */
+    weeks: string[];
+}
+
 /** A font file note carrying `#customFont`, as the font picker in the options lists it. */
 export interface UserFont {
     noteId: string;

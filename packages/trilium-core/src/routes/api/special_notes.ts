@@ -41,9 +41,16 @@ function getYearNote(req: Request<{ year: string }>) {
     return dateNoteService.getYearNote(req.params.year);
 }
 
+/** Lists the day notes of a month in the given calendar, or in the journal that a day opens from. */
 function getDayNotesForMonth(req: Request) {
     const month = req.params.month;
-    const calendarRoot = req.query.calendarRoot;
+    const calendarRootId = req.query.calendarRoot
+        ? String(req.query.calendarRoot)
+        : dateNoteService.findRootCalendarNote()?.noteId;
+    if (!calendarRootId) {
+        return {};
+    }
+
     const query = `\
         SELECT
             attr.value AS date,
@@ -56,20 +63,18 @@ function getDayNotesForMonth(req: Request) {
             AND attr.name = 'dateNote'
             AND attr.value LIKE ? || '%'`;
 
-    const sql = getSql();
-    if (calendarRoot) {
-        const rows = sql.getRows<{ date: string; noteId: string }>(query, [month]);
-        const result: Record<string, string> = {};
-        for (const { date, noteId } of rows) {
-            const note = becca.getNote(noteId);
-            if (note?.hasAncestor(String(calendarRoot))) {
-                result[date] = noteId;
-            }
+    const result: Record<string, string> = {};
+    for (const { date, noteId } of getSql().getRows<{ date: string; noteId: string }>(query, [ month ])) {
+        if (becca.getNote(noteId)?.hasAncestor(calendarRootId)) {
+            result[date] = noteId;
         }
-
-        return result;
     }
-    return sql.getMap(query, [month]);
+
+    return result;
+}
+
+function getJournalWeeks() {
+    return dateNoteService.getJournalWeeks();
 }
 
 async function saveSqlConsole(req: Request) {
@@ -149,6 +154,7 @@ export default {
     getQuarterNote,
     getYearNote,
     getDayNotesForMonth,
+    getJournalWeeks,
     createSqlConsole,
     saveSqlConsole,
     createSearchNote,

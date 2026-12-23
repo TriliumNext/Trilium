@@ -7439,6 +7439,41 @@ Reports the destination `/api/special-notes/inbox/{date}` would use, without cre
     ]
     ```
 
+### List the weeks of the user's journal that have a week note
+
+`GET /api/special-notes/journal-weeks` · `getJournalWeeks`
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Responses**
+
+=== "200: Whether the journal has week notes, and the weeks that have one"
+
+    *   `application/json`: `object`
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `enabled` | `boolean` |
+    | `weeks` | `array of string` |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "enabled": true,
+        "weeks": [
+            "2024-W11"
+        ]
+    }
+    ```
+
+    </div>
+    </div>
+
 ### Get quarter note
 
 `GET /api/special-notes/quarters/{quarter}` · `getQuarter`
