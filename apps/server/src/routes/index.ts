@@ -103,7 +103,7 @@ export function bootstrap(req: Request, res: Response) {
         // session data) carrying `passwordSet: false`; theme and icon-pack CSS still come
         // from commonItems so the screen matches the rest of the app.
         res.send({
-            ...commonItems,
+            ...withoutInstanceState(commonItems),
             passwordSet: false,
             setPasswordInDesktopApp: isElectron,
             passwordRemoved: !!optionService.getOptionOrNull("encryptedDataKey"),
@@ -138,7 +138,7 @@ export function bootstrap(req: Request, res: Response) {
         const ssoConnectionFailed = Boolean(req.session.ssoConnectionFailed);
         delete req.session.ssoConnectionFailed;
         res.send({
-            ...commonItems,
+            ...withoutInstanceState(commonItems),
             loggedIn: false,
             fontCss: undefined,
             login: {
@@ -251,4 +251,15 @@ export function getView(req: Request): View {
     }
 
     return "desktop";
+}
+
+/** The items for a browser without a session, which is not told what goes on in the instance. */
+function withoutInstanceState<T extends object>(items: T) {
+    return {
+        ...items,
+        isProtectedSessionAvailable: false,
+        maxEntityChangeIdAtLoad: undefined,
+        maxEntityChangeSyncIdAtLoad: undefined,
+        documentIdHash: undefined
+    };
 }
