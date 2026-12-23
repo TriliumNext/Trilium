@@ -145,14 +145,13 @@ function getShareRoot(req: ShareRequest): ShareReply {
 
 function getShareNote(req: ShareRequest): ShareReply {
     const shareId = req.params.shareId ?? "";
-    const aliasedNote = shaca.aliasToNote[shareId];
-    if (aliasedNote) {
-        return renderNote(aliasedNote, req);
+    if (!Object.hasOwn(shaca.notes, shareId)) {
+        return renderNote(shaca.aliasToNote[shareId], req);
     }
 
     // An app view links a note it knows only by ID to `./<noteId>`, which lands on its own link.
     const note = shaca.notes[shareId];
-    if (note && typeof req.query.raw === "undefined") {
+    if (typeof req.query.raw === "undefined") {
         checkNoteAccess(note.noteId, req);
         const link = getShareLink(note, sanitize.sanitizeUrl).href;
         if (link !== `./${note.noteId}`) {
