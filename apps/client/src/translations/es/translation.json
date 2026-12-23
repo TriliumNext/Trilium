@@ -717,7 +717,7 @@
     "secret": "Da nombre a un secreto que este script de backend usa mediante <code>api.secrets</code>. Su valor se establece en la tarjeta <i>Secretos de los scripts</i> de las opciones <i>Avanzado</i>.",
     "config_widget": "Una nota de frontend cuyo componente muestra la configuración de este canal de notificaciones. El cuadro de diálogo que habilita el canal solo la ejecuta cuando usted lo pide, después de revisar el canal.",
     "reminder": "Le avisa en una fecha. Si se deja vacío, usa <code>#startDate</code> y <code>#startTime</code> de la nota y, si se hace heredable en un calendario, lo hace para cada entrada. <code>off</code> desactiva un recordatorio que la nota hereda. Cualquier otro valor es un recordatorio propio, como <code>2026-12-16 09:00 | Llamar al dentista</code>.",
-    "reminder_snooze": "El intervalo que ofrece primero «Posponer», como <code>10m</code>. Sin él, «Posponer» ofrece el intervalo establecido en las opciones de Notificaciones.",
+    "reminder_snooze": "El intervalo del que parte un aplazamiento <i>Personalizado</i>, como <code>10m</code>. Sin él, el intervalo es de 10 minutos.",
     "reminder_ask_for_reschedule": "Pide una nueva fecha cuando usted descarta el recordatorio. No tiene efecto en un recordatorio que se repite, y <code>false</code> desactiva uno que la nota hereda.",
     "reminder_track_ongoing_progress": "Pensado para mostrar cuánto ha avanzado un evento. Todavía no tiene ningún efecto.",
     "reminder_description": "El texto del recordatorio. Sin él, el recordatorio muestra la fecha del evento.",
@@ -729,7 +729,15 @@
     "reminder_notify_before_start": "Cuándo llega la notificación sobre el comienzo: <code>on</code> para el propio comienzo, un tiempo antes, como <code>1d</code> o <code>1h30m</code>, u <code>off</code> para ninguna. Cada etiqueta con este nombre añade una notificación.",
     "reminder_notify_before_end": "Añade una notificación sobre el final del evento: <code>on</code> para el propio final, o un tiempo antes, como <code>10m</code>. <code>off</code> desactiva una que la nota hereda.",
     "reminder_priority": "Cuánta atención pide el recordatorio: <code>low</code>, <code>medium</code> o <code>high</code>. Sin esta etiqueta, la prioridad es <code>medium</code>.",
-    "recurrence_exception": "La fecha de una repetición que un evento periódico omite, p. ej. <code>2026-12-25</code>. Añada una etiqueta por cada fecha omitida. Los recordatorios también omiten esa fecha."
+    "recurrence_exception": "La fecha de una repetición que un evento periódico omite, p. ej. <code>2026-12-25</code>. Añada una etiqueta por cada fecha omitida. Los recordatorios también omiten esa fecha.",
+    "task_state": "El identificador del estado de una tarea en una lista de tareas, como <code>done</code> o un estado personalizado. Una tarea abierta no tiene ninguno.",
+    "due_date": "Cuándo vence una tarea de una lista de tareas, p. ej. <code>2026-12-28</code>. La lista de tareas lo muestra en la tarea.",
+    "task_priority": "La prioridad de una tarea en una lista de tareas: <code>low</code>, <code>medium</code> o <code>high</code>. Cualquier otro valor equivale a no tener prioridad.",
+    "tasks_group_by": "Cómo agrupa una lista de tareas sus tareas abiertas: <code>priority</code> o <code>none</code>. Sin él, se agrupan por fecha de vencimiento.",
+    "due_time": "La hora del día a la que vence una tarea de una lista de tareas, p. ej. <code>14:00</code>, junto con <code>#dueDate</code>.",
+    "task_completed_date": "Cuándo pasó a un estado completado una tarea de una lista de tareas, con el desfase respecto a UTC, p. ej. <code>2026-12-21T09:30:00+02:00</code>. Se elimina cuando la tarea vuelve a un estado abierto.",
+    "tasks_sort_by": "Cómo ordena una lista de tareas las tareas abiertas de cada grupo: <code>priority</code>, <code>title</code>, <code>dateCreated</code> o <code>manual</code>. Sin él, se ordenan por fecha de vencimiento.",
+    "task_recurrence": "Cómo se repite una tarea de una lista de tareas, expresado como regla de iCalendar, p. ej. <code>RRULE:FREQ=WEEKLY</code>. Al marcar la tarea como hecha, <code>#dueDate</code> pasa a la fecha siguiente."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -973,8 +981,17 @@
     "time_picker": {
       "hour": "Hora",
       "minute": "Minuto",
-      "period": "AM o PM"
-    }
+      "period": "AM o PM",
+      "clear": "Borrar la hora",
+      "not_set": "Sin establecer"
+    },
+    "edited_notes_year": "Notas editadas en este año",
+    "edited_notes_month": "Notas editadas en este mes",
+    "select_today": "Seleccionar el día de hoy",
+    "reminders_day": "Recordatorios de este día",
+    "jump_to_selected_date": "Ir a la fecha seleccionada",
+    "reminders_month": "Recordatorios de este mes",
+    "reminders_year": "Recordatorios de este año"
   },
   "close_pane_button": {
     "close_this_pane": "Cerrar este panel"
@@ -1013,7 +1030,8 @@
     "show_deleted_notes": "Notas eliminadas",
     "show_space_usage": "Uso del espacio",
     "theme": "Tema",
-    "fullscreen": "Pantalla completa"
+    "fullscreen": "Pantalla completa",
+    "reminders": "Recordatorios"
   },
   "zen_mode": {
     "button_exit": "Salir del modo Zen"
@@ -1170,7 +1188,8 @@
     "open_all_limit_exceeded": "Demasiadas notas para abrir a la vez ({{count}}). El máximo es {{max}}; intente acotar los resultados primero.",
     "dashboard": "Panel",
     "included_notes": "Notas incluidas",
-    "search-preview": "Vista previa de la búsqueda"
+    "search-preview": "Vista previa de la búsqueda",
+    "tasks": "Lista de tareas"
   },
   "edited_notes": {
     "no_edited_notes_found": "Aún no hay notas editadas en este día..."
@@ -2090,7 +2109,7 @@
     "sort-by": "Ordenar por...",
     "recent-changes-in-subtree": "Cambios recientes en subárbol",
     "convert-to-attachment": "Convertir en adjunto...",
-    "copy-note-path-to-clipboard": "Copiar la ruta de la nota al portapapeles",
+    "copy-note-path-to-clipboard": "Copiar la ruta de la nota",
     "protect-subtree": "Proteger subárbol",
     "unprotect-subtree": "Desproteger subárbol",
     "clone-to": "Clonar en...",
@@ -2122,7 +2141,10 @@
     "paste-after-tooltip_one": "Pegar después de esta nota\nLa nota se pegará como clon: es exactamente la misma nota (no un duplicado), pero en varios lugares a la vez.",
     "paste-after-tooltip_many": "Pegar después de esta nota\nLas notas se pegarán como clones: son exactamente las mismas notas (no duplicados), pero en varios lugares a la vez.",
     "paste-after-tooltip_other": "Pegar después de esta nota\nLas notas se pegarán como clones: son exactamente las mismas notas (no duplicados), pero en varios lugares a la vez.",
-    "open": "Abrir"
+    "open": "Abrir",
+    "reminders-in-subtree": "Recordatorios del subárbol",
+    "reminders": "Recordatorios",
+    "copy-link-to-note": "Copiar el enlace a la nota"
   },
   "note_types": {
     "text": "Texto",
@@ -2468,7 +2490,8 @@
     "display_as": "Mostrar como",
     "edit": "Editar...",
     "include_size_default": "Predeterminado",
-    "tab_width": "Ancho de tabulador"
+    "tab_width": "Ancho de tabulador",
+    "copy_link": "Copiar el enlace"
   },
   "electron_integration": {
     "desktop-application": "Aplicación de escritorio",
@@ -2708,9 +2731,13 @@
     "hide-routine-events": "Ocultar eventos rutinarios",
     "hide-routine-events-help": "Oculta de las vistas Mes, Año y Lista los eventos con hora que se repiten {{days}} días o más a la semana. Las vistas Día y Semana siguen mostrándolos.",
     "remind-for": "Recordar en",
-    "remind-for-start": "Comienzo de un evento",
-    "remind-for-end": "Final de un evento",
-    "remind-for-off-elsewhere": "Este recordatorio está desactivado por una etiqueta que el calendario hereda."
+    "remind-for-start": "Comienzo de cada evento",
+    "remind-for-end": "Final de cada evento",
+    "remind-for-off-elsewhere": "Este recordatorio está desactivado por una etiqueta que el calendario hereda.",
+    "tasks-group-by": "Agrupar por",
+    "tasks-sort-manual": "Manual",
+    "tasks-sort-by": "Ordenar por",
+    "tasks-group-none": "Ninguno"
   },
   "table_context_menu": {
     "delete_row": "Eliminar fila...",
@@ -2760,7 +2787,7 @@
     "duplicate-item": "Duplicar",
     "edit-title": "Editar título e icono",
     "insert-new": "Insertar nueva",
-    "move-to-top": "Mover arriba",
+    "move-to-top": "Mover al principio",
     "more-columns": "Más…",
     "archive-column": "Archivar columna",
     "unarchive-column": "Desarchivar columna",
@@ -2970,7 +2997,8 @@
   "modal": {
     "close": "Cerrar",
     "help_title": "Mostrar más información sobre esta pantalla",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "back": "Atrás"
   },
   "call_to_action": {
     "next_theme_title": "Pruebe el nuevo tema de Trilium",
@@ -5365,7 +5393,8 @@
     "text_needs_contains": "note.text busca el título y el contenido juntos, por lo que solo puede coincidir con *=*.",
     "content_not_ordered": "El contenido de la nota es texto, por lo que no puede ordenarse. Utilice *=* para buscarlo.",
     "compare_the_title": "Comparar el título",
-    "use_operator": "Utilice {{operator}}"
+    "use_operator": "Utilice {{operator}}",
+    "function_needs_parentheses": "Una función de búsqueda recibe su valor entre paréntesis, por ejemplo note.isEditedOn(TODAY)."
   },
   "search_completion": {
     "note": "Título de la nota, propiedades y notas relacionadas",
@@ -5417,7 +5446,8 @@
     "property_reminder": "Recordatorios en una fecha o en un intervalo de fechas",
     "date_today_ahead": "Cualquier número de días después de hoy",
     "date_month_ahead": "Cualquier número de meses después del actual",
-    "reminder_range": "Un intervalo, de una fecha a otra"
+    "reminder_range": "Un intervalo, de una fecha a otra",
+    "function_is_edited_on": "Editada en una fecha o en un intervalo de fechas"
   },
   "lightbox": {
     "pdf": "PDF",
@@ -6370,7 +6400,8 @@
     "category-tooltip": "Categoría de la notificación",
     "reminder-summary_one": "{{count}} recordatorio pendiente",
     "reminder-summary_other": "{{count}} recordatorios pendientes",
-    "reminder-summary_many": "{{count}} recordatorios pendientes"
+    "reminder-summary_many": "{{count}} recordatorios pendientes",
+    "settings": "Configuración de notificaciones"
   },
   "notification_settings": {
     "alerts_title": "Alertas",
@@ -6446,7 +6477,12 @@
     "priority_low": "Baja",
     "track_progress": "Seguir el progreso en curso",
     "request_reschedule": "Pedir una nueva fecha",
-    "off": "Desactivado"
+    "off": "Desactivado",
+    "snooze": "Posponer",
+    "snooze_next_week": "La próxima semana",
+    "delete_changed": "El recordatorio ha cambiado, por lo que no se ha eliminado.",
+    "delete_failed": "No se ha podido eliminar el recordatorio.",
+    "snooze_tomorrow": "Mañana"
   },
   "note-map": {
     "button-links": "Enlaces\n\nLos enlaces internos y las relaciones entre «{{title}}» y otras notas. El menú de tres puntos establece qué notas se incluyen.",
@@ -6482,15 +6518,16 @@
   "reminder_default_options": {
     "title": "Recordatorios predeterminados",
     "title_prefix": "Prefijo del título de la notificación",
-    "remind_at_start": "Recordar al comienzo de un evento",
-    "remind_at_end": "Recordar al final de un evento",
+    "remind_at_start": "Recordar al comienzo de cada evento",
+    "remind_at_end": "Recordar al final de cada evento",
     "notify": "Notificar",
     "snooze": "Duración del aplazamiento",
     "snooze_default": "Predeterminada",
     "snooze_for": "Posponer durante",
     "off_elsewhere": "Este recordatorio está desactivado por una etiqueta que la colección hereda.",
     "inherited_hint": "Este aviso lo establece una etiqueta que la colección hereda.",
-    "several_hint": "La colección tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota."
+    "several_hint": "La colección tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota.",
+    "title_prefix_placeholder": "P. ej.: Cumpleaños, Cita"
   },
   "reminder_dialog": {
     "set_reminder": "Programar un recordatorio...",
@@ -6503,7 +6540,7 @@
     "edit": "Editar",
     "delete": "Eliminar",
     "description": "Descripción del recordatorio (opcional)",
-    "notify": "Notificar",
+    "notify": "Notificar al comienzo",
     "more_options": "Más opciones",
     "next": "Próximo: {{time}}",
     "expired": "Caducado",
@@ -6514,10 +6551,15 @@
     "invalid_hint": "No se puede leer este recordatorio. Cambie su etiqueta #reminder en los atributos de la nota, o elimínelo.",
     "notifications_off": "Las dos notificaciones están desactivadas.",
     "longhand_notice": "Al cambiar la fecha y la hora, el evento del calendario también se moverá a la nueva fecha.",
-    "no_end_hint": "Establezca antes una fecha o una hora de finalización.",
+    "no_end_hint": "Establezca antes un final.",
     "unsupported_rule": "Los recordatorios solo admiten las reglas que pueden establecer los campos de «Se repite».",
     "too_long": "Este recordatorio es demasiado largo. Acorte su descripción.",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "Crear",
+    "save": "Guardar",
+    "notify_at_end": "Notificar al final",
+    "renew_schedule": "Renovar la programación de este recordatorio",
+    "end_date_optional": "Fecha de finalización (opcional)"
   },
   "date_input": {
     "open_calendar": "Abrir el calendario",
@@ -6543,5 +6585,138 @@
     "time_required": "Introduzca una hora.",
     "before_min": "Indique una hora igual o posterior a {{time}}.",
     "after_max": "Indique una hora igual o anterior a {{time}}."
+  },
+  "duration_picker": {
+    "amount": "Cantidad",
+    "unit": "Unidad",
+    "duration": "Duración",
+    "days_one": "día",
+    "days_other": "días",
+    "days_many": "días",
+    "minutes_one": "minuto",
+    "minutes_other": "minutos",
+    "minutes_many": "minutos",
+    "open_picker": "Abrir el selector de duración",
+    "months_one": "mes",
+    "months_other": "meses",
+    "months_many": "meses",
+    "choose_duration": "Elija una duración",
+    "hours_one": "hora",
+    "hours_other": "horas",
+    "hours_many": "horas"
+  },
+  "app_links": {
+    "note_not_found": "El enlace apunta a una nota que no está en esta base de datos.",
+    "create_day_note": "Crear",
+    "day_note_missing": "El diario no tiene ninguna nota para {{date}}."
+  },
+  "timeline": {
+    "group_by": "Agrupar por",
+    "group_by_day": "Día",
+    "group_by_month": "Mes",
+    "group_by_year": "Año",
+    "hidden_items_one": "Hay {{count}} elemento más demasiado abajo en la lista para poder mostrarse.",
+    "hidden_items_other": "Hay {{count}} elementos más demasiado abajo en la lista para poder mostrarse.",
+    "hidden_items_many": "Hay {{count}} elementos más demasiado abajo en la lista para poder mostrarse.",
+    "collapse_groups": "Contraer todos los grupos",
+    "expand_groups": "Expandir todos los grupos"
+  },
+  "reminder_list": {
+    "search_placeholder": "Buscar recordatorios",
+    "status_all": "Todos",
+    "status_overdue": "Vencidos",
+    "status_dismissed": "Descartados",
+    "status_upcoming": "Próximos",
+    "now": "Ahora",
+    "end": "Final",
+    "start": "Comienzo",
+    "notifies_start": "Notifica el comienzo el {{date}}",
+    "notified_end": "Notificó el final el {{date}}",
+    "priority_high": "Prioridad alta",
+    "dismiss": "Descartar",
+    "notifies_end": "Notifica el final el {{date}}",
+    "notified_start": "Notificó el comienzo el {{date}}",
+    "priority_low": "Prioridad baja",
+    "dismiss_with_date": "Descartar...",
+    "snooze": "Posponer...",
+    "edit": "Editar el recordatorio...",
+    "delete_repeating_confirm": "¿Desea eliminar este recordatorio periódico de «{{title}}», con todas sus repeticiones?",
+    "target_changed": "El otro extremo de este recordatorio ha cambiado.",
+    "delete": "Eliminar el recordatorio...",
+    "delete_position": "Recordatorio {{position}} de {{count}} de esta nota",
+    "go_to_now": "Ir al momento actual",
+    "show_all": "Mostrar todos los recordatorios",
+    "subtree_notice": "Se muestran los recordatorios del subárbol de <note />.",
+    "open_settings": "Abrir la configuración",
+    "no_zone": "Establezca una zona horaria para los recordatorios si desea ver la lista.",
+    "failed": "No se han podido leer los recordatorios.",
+    "empty": "No hay recordatorios",
+    "loading": "Leyendo los recordatorios...",
+    "empty_search": "Ningún recordatorio coincide con la búsqueda.",
+    "category_off": "Las notificaciones de recordatorios están desactivadas. La lista sigue mostrando los recordatorios.",
+    "delete_confirm": "¿Desea eliminar este recordatorio de «{{title}}»?",
+    "search_too_long": "Utilice en la búsqueda 10 palabras y 1000 caracteres como máximo.",
+    "retry": "Volver a intentarlo"
+  },
+  "tasks_view": {
+    "new-task-placeholder": "Añada una tarea",
+    "add-task": "Añadir tarea",
+    "due-today": "Hoy",
+    "due-tomorrow": "Mañana",
+    "due-yesterday": "Ayer",
+    "due-with-time": "{{date}}, {{time}}",
+    "no-tasks": "Esta colección no tiene tareas.",
+    "due-tooltip": "Vence: {{date}}",
+    "completed-date": "Completada",
+    "completed-tooltip": "Completada: {{date}}",
+    "set-due-date": "Establecer la fecha de vencimiento",
+    "group-overdue": "Vencidas",
+    "due-date": "Fecha de vencimiento",
+    "group-tomorrow": "Mañana",
+    "group-upcoming": "Próximas",
+    "group-today": "Hoy",
+    "group-undated": "Sin fecha de vencimiento",
+    "group-high": "Prioridad alta",
+    "group-medium": "Prioridad media",
+    "group-low": "Prioridad baja",
+    "group-no-priority": "Sin prioridad",
+    "group-completed": "Completadas",
+    "completed-tasks-menu": "Tareas completadas",
+    "delete-completed": "Eliminar las tareas completadas...",
+    "archive-completed": "Archivar las tareas completadas",
+    "expand-details": "Ampliar la tarea para que ocupe toda la vista",
+    "close-details": "Cerrar los detalles de la tarea",
+    "reminder": "Recordatorio",
+    "reminder-tooltip": "Recordatorio: {{date}}",
+    "set-reminder": "Recordármelo",
+    "task-color": "Color de la tarea",
+    "edit-task-states": "Editar estados de tarea",
+    "duplicate": "Duplicar",
+    "move-up": "Mover arriba",
+    "move-down": "Mover abajo",
+    "delete": "Eliminar...",
+    "priority": "Prioridad",
+    "status": "Estado",
+    "priority-medium": "Media",
+    "priority-none": "Ninguna",
+    "priority-tooltip-low": "Prioridad baja",
+    "priority-tooltip-medium": "Prioridad media",
+    "priority-tooltip-high": "Prioridad alta",
+    "priority-low": "Baja",
+    "next-occurrence": "Próxima: {{date}}",
+    "priority-high": "Alta",
+    "undo": "Deshacer",
+    "recurrence-custom-hint": "Las tareas no pueden repetirse según esta regla, por lo que la tarea simplemente se completa al marcarla como hecha. Borre la regla para elegir otra.",
+    "hints": {
+      "navigate": "Tarea anterior / siguiente",
+      "title": "Lista de tareas",
+      "first_last": "Primera / última tarea",
+      "open": "Mostrar los detalles de la tarea",
+      "toggle": "Marcar la tarea como hecha o volver a abrirla",
+      "delete": "Eliminar la tarea",
+      "move": "Mover la tarea arriba / abajo"
+    },
+    "set-priority": "Establecer la prioridad",
+    "restore-details": "Volver a colocar la tarea junto a la lista"
   }
 }
