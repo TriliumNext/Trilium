@@ -122,9 +122,15 @@ export default class ContentEmbedInlineSource extends Plugin {
 
 		this.listenTo( editor.editing.view, 'render', () => {
 			// The model keeps removed embeds, whose content the host disposes of.
-			for ( const [ embed, { wrapper } ] of this.shownWrappers ) {
+			for ( const [ embed, { wrapper, scrollPositions } ] of this.shownWrappers ) {
 				if ( !wrapper.isConnected ) {
 					this.shownWrappers.delete( embed );
+				}
+				// The host can remove a part of the content, such as an editor that it closes.
+				for ( const element of scrollPositions.keys() ) {
+					if ( !wrapper.contains( element ) ) {
+						scrollPositions.delete( element );
+					}
 				}
 			}
 			// Moving in the page resets the scroll positions in a wrapper.

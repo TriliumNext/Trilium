@@ -81,7 +81,10 @@ describe("renderStaticEditor", () => {
     it("loads a theme again after a load that failed", async () => {
         const theme: ThemeDefinition = { ...getTheme("abyss"), id: "spec" };
         const load = vi.spyOn(theme, "load").mockRejectedValueOnce(new Error("offline"));
+        const destroy = vi.spyOn(CodeMirror.prototype, "destroy");
         await expect(renderStaticEditor("a", { theme })).rejects.toThrow("offline");
+        expect(destroy).toHaveBeenCalledOnce();
+        destroy.mockRestore();
         expect((await renderStaticEditor("a", { theme })).dataset.themeName).toBe("spec");
         await renderStaticEditor("b", { theme });
         expect(load).toHaveBeenCalledTimes(2);

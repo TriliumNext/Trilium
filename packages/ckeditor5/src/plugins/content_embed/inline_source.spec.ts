@@ -438,9 +438,15 @@ describe("ContentEmbedInlineSource", () => {
                 expect([ scroller.scrollTop, scroller.scrollLeft ]).toEqual([ 120, 30 ]);
             }
 
-            // Content that is gone by then has no position to keep.
+            // The position of content that the host removes goes with the next render.
+            const wrapper = scroller.parentElement;
+            const scrollTo = vi.spyOn(scroller, "scrollTo");
             scroller.remove();
-            expect(() => editor.model.change((writer) => move(0, 3, writer))).not.toThrow();
+            editor.model.change((writer) => writer.removeAttribute("editable", getBlock(0)));
+            wrapper?.append(scroller);
+            editor.model.change((writer) => move(0, 3, writer));
+            expect(wrapper?.isConnected && wrapper.contains(scroller)).toBe(true);
+            expect(scrollTo).not.toHaveBeenCalled();
         });
 
         it("loads the content of an embed that changes its box size as it moves", () => {

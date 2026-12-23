@@ -50,11 +50,15 @@ async function buildTemplate({ theme, mime, ...config }: StaticEditorOptions) {
     const view = new CodeMirror({
         ...config, parent: document.createElement("div"), readOnly: true, hasLanguageService: false
     });
-    if (theme) await view.setTheme(theme);
-    if (mime) await view.setMimeType(mime);
-    // `destroy()` removes the gutters.
-    const editor = view.dom.cloneNode(true) as HTMLElement;
-    view.destroy();
+    let editor: HTMLElement;
+    try {
+        if (theme) await view.setTheme(theme);
+        if (mime) await view.setMimeType(mime);
+        // `destroy()` removes the gutters.
+        editor = view.dom.cloneNode(true) as HTMLElement;
+    } finally {
+        view.destroy();
+    }
 
     editor.querySelector(".cm-announced")?.remove();
     for (const element of [ editor, ...editor.querySelectorAll("*") ]) {
