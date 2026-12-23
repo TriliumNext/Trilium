@@ -238,6 +238,25 @@ describe("aside styles", () => {
         expect(getDisplays(render("wrap-left", "rtl"))).toEqual([ "block", "block" ]);
     });
 
+    it("keeps the markers of a list out of an image aligned at its start", () => {
+        const render = (align: string, dir: string) => {
+            const container = renderContent(`<figure class="image image-style-align-${align}" ` +
+                "style=\"width:200px;height:200px;\"></figure><ul><li>One</li></ul>");
+            container.dir = dir;
+            return container;
+        };
+
+        const left = render("left", "ltr");
+        expect(measure(left, "ul").left).toBeGreaterThanOrEqual(measure(left, "figure").right);
+        const right = render("right", "rtl");
+        expect(measure(right, "ul").right).toBeLessThanOrEqual(measure(right, "figure").left);
+
+        // The markers are at the other side of the text, so the lines wrap one by one.
+        for (const container of [ render("right", "ltr"), render("left", "rtl") ]) {
+            expect(getComputedStyle(measure(container, "ul").element).display).toBe("block");
+        }
+    });
+
     it("sets an aside on a line of its own at the side, or across the text without a position",
         () => {
             const left = measureAside(renderContent(
