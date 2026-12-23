@@ -61,7 +61,7 @@ export class NoteView {
             : null;
 
         const unreachable = this.findUnreachableNotes();
-        this.sharedWithMe = unreachable.length ? createSharedWithMeNote() : null;
+        this.sharedWithMe = unreachable.length ? createSharedWithMeNote(becca) : null;
         this.sharedWithMeRootBranch = this.sharedWithMe ? virtualBranch("root", SHARED_WITH_ME_NOTE_ID, 1, true) : null;
         for (const [ index, note ] of unreachable.entries()) {
             this.sharedWithMeBranches.set(note.noteId, virtualBranch(SHARED_WITH_ME_NOTE_ID, note.noteId, (index + 1) * 10, false));
@@ -132,7 +132,10 @@ export class NoteView {
 
     /** The note set search starts from, which holds only what the member can see. */
     getAllNoteSet(allNoteSet: NoteSet) {
-        this.noteSet ??= new NoteSet(allNoteSet.notes.filter((note) => this.canSeeNote(note.noteId)));
+        this.noteSet ??= new NoteSet([
+            ...allNoteSet.notes.filter((note) => this.canSeeNote(note.noteId)),
+            ...Object.values(this.overlayNotes())
+        ]);
         return this.noteSet;
     }
 
@@ -418,7 +421,7 @@ function virtualBranch(parentNoteId: string, noteId: string, notePosition: numbe
     return branch;
 }
 
-function createSharedWithMeNote() {
+function createSharedWithMeNote(becca: Becca) {
     const now = dateUtils.utcNowDateTime();
     const note = new BNote().update([
         SHARED_WITH_ME_NOTE_ID, t("user_homes.shared-with-me-title"), "book", "", false, null,
@@ -426,6 +429,8 @@ function createSharedWithMeNote() {
     ]);
     note.initRelations();
     note.isVirtual = true;
+    // `BNote.isHiddenCompletely()` reads the unfiltered parents, and search leaves out hidden notes.
+    note.allParents.push(becca.allNotes["root"]);
 
     const icon = new BAttribute().update([
         `v_${SHARED_WITH_ME_NOTE_ID}_liconClass`, SHARED_WITH_ME_NOTE_ID, "label", "iconClass", "bx bx-share-alt", false, 10, now

@@ -213,7 +213,9 @@ class NoteFlatTextExp extends Expression {
         const { notes: indexNotes, flatTexts } = becca.getFlatTextIndex();
 
         // Build a set for quick membership check when noteSet isn't the full set
-        const isFullSet = noteSet.notes.length === indexNotes.length;
+        // The set of a member never is: it can hold a virtual note that the index does not, so equal
+        // lengths do not show that the member can see every note.
+        const isFullSet = !becca.getView() && noteSet.notes.length === indexNotes.length;
 
         for (let i = 0; i < indexNotes.length; i++) {
             const note = indexNotes[i];

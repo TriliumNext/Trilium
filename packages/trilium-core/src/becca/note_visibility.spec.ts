@@ -8,6 +8,8 @@ import * as cls from "../services/context.js";
 import hiddenSubtreeService from "../services/hidden_subtree.js";
 import noteService from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
+import NoteFlatTextExp from "../services/search/expressions/note_flat_text.js";
+import NoteSet from "../services/search/note_set.js";
 import searchService from "../services/search/services/search.js";
 import { getSql } from "../services/sql/index.js";
 import TaskContext from "../services/task_context.js";
@@ -18,7 +20,7 @@ import dateUtils from "../services/utils/date.js";
 import becca from "./becca.js";
 import { load } from "./becca_loader.js";
 import type BBranch from "./entities/bbranch.js";
-import type BNote from "./entities/bnote.js";
+import BNote from "./entities/bnote.js";
 
 /** Standalone has no users, so every scope there acts for the instance and nothing is filtered. */
 const isBrowserRuntime = typeof self !== "undefined";
@@ -256,6 +258,39 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
         expect(SHARED_WITH_ME_NOTE_ID in becca.allNotes).toBe(false);
         // Nothing is shared with Bob, so he has no list.
         expect(asUser(f.bobId, () => becca.getNote(SHARED_WITH_ME_NOTE_ID))).toBeNull();
+    });
+
+    it("finds Shared with me in a search, which lists the children of root", () => {
+        // The query of `FNote.getChildNoteIdsWithArchiveFiltering()`.
+        const findRootChildren = (userId: string) => asUser(userId, () =>
+            searchService.searchNotes('note.parents.noteId="root" #!archived').map((note) => note.noteId));
+
+        const found = findRootChildren(f.aliceId);
+        expect(found).toContain(f.aliceHome.noteId);
+        expect(found).toContain(SHARED_WITH_ME_NOTE_ID);
+        expect(asUser(f.aliceId, () => becca.getNoteOrThrow(SHARED_WITH_ME_NOTE_ID).getParentNotes()))
+            .toHaveLength(1);
+
+        for (const userId of [ f.bobId, f.carolId ]) {
+            expect(findRootChildren(userId)).not.toContain(SHARED_WITH_ME_NOTE_ID);
+        }
+    });
+
+    it("matches only the notes of the member's set, even one as large as the whole index", () => {
+        asUser(f.aliceId, () => {
+            const { notes: indexNotes } = becca.getFlatTextIndex();
+            const noteSet = new NoteSet([ ...becca.getAllNoteSet().notes ]);
+            while (noteSet.notes.length < indexNotes.length) {
+                noteSet.add(new BNote().update([
+                    `filler${noteSet.notes.length}`, "Filler", "text", "text/html", false, null, "", "", "", "", null
+                ]));
+            }
+
+            const token = f.secret.title.toLowerCase();
+            const candidates = new NoteFlatTextExp([ token ]).getCandidateNotes(noteSet);
+            expect(indexNotes).toContain(f.secret);
+            expect(candidates).not.toContain(f.secret);
+        });
     });
 
     it("keeps a note under Shared with me when its owner bookmarks it or shares it publicly", () => {
