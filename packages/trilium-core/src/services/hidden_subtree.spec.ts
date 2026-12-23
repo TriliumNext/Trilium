@@ -162,6 +162,20 @@ describe("hidden_subtree (real DB)", () => {
         });
     });
 
+    it("labels the settings pages on which a member can change nothing", () => {
+        // A database from before the label gets it at the next start.
+        const label = becca.getNoteOrThrow("_optionsBackup").getOwnedLabel("adminOnly");
+        getContext().init(() => label?.markAsDeleted());
+        checkHiddenSubtree();
+
+        const labeled = becca.getNoteOrThrow("_options").getChildNotes()
+            .filter((page) => page.isLabelTruthy("adminOnly")).map((page) => page.noteId).sort();
+        expect(labeled).toEqual([
+            "_optionsAdvanced", "_optionsBackup", "_optionsDatabase", "_optionsLlm", "_optionsMedia",
+            "_optionsPassword", "_optionsResources", "_optionsSecurity", "_optionsSync", "_optionsUsers"
+        ]);
+    });
+
     describe("enforceAttributes", () => {
         it("removes attributes that are not part of the definition on an enforced note", () => {
             const hidden = becca.notes["_hidden"];

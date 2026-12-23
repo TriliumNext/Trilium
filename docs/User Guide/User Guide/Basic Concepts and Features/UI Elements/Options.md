@@ -12,7 +12,7 @@ The Options can be accessed via:
 *   Optionally, a keyboard shortcut can be defined, but it is not assigned by default.
 *   By clicking on this link: <a class="reference-link" href="#root/_hidden/_options">Options</a>.
 
-Once in the options section, simply select one of the option categories using the <a class="reference-link" href="Note%20Tree.md">Note Tree</a>.
+Once in the options section, simply select one of the option categories from the list on the left. On a server, the pages that affect the server for everyone, such as _Backup_ or _Sync_, are listed last under _Administration_. With [multiple users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), only administrators see them.
 
 ## Exiting options
 

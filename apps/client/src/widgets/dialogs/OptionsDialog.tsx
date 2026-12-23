@@ -196,8 +196,7 @@ export function useOptionPages() {
  * `hidden_subtree.ts`) can carry a boolean label restricting where it appears: `#electronOnly`
  * hides it on the server (web/mobile) clients, `#serverOnly` hides it on the desktop (Electron)
  * app, and `#notInStandalone` hides it in the standalone build. Pages without any of them apply
- * everywhere. Apart from the platform, `#adminOnly` hides a page from a signed-in member, and so
- * does `SERVER_SETTINGS_PAGES`, whose pages stay among the others for an admin. The page
+ * everywhere. Apart from the platform, `#adminOnly` hides a page from a signed-in member. The page
  * still exists in the note tree and stays reachable directly; only the modal's navigation hides it.
  *
  * The first two are one axis — where the stack is served from — and are written as `Only` labels
@@ -222,18 +221,12 @@ export function isOptionPageVisibleOnPlatform(page: FNote) {
     }
 
     if (window.glob.currentUser?.isAdmin === false
-        && (page.isLabelTruthy("adminOnly") || SERVER_SETTINGS_PAGES.has(page.noteId))) {
+        && page.isLabelTruthy("adminOnly")) {
         return false;
     }
 
     return true;
 }
-
-/** The pages with nothing on them that a member can change. */
-const SERVER_SETTINGS_PAGES = new Set([
-    "_optionsAdvanced", "_optionsBackup", "_optionsDatabase", "_optionsLlm", "_optionsMedia",
-    "_optionsPassword", "_optionsResources", "_optionsSecurity", "_optionsSync"
-]);
 
 /**
  * Settings pages navigate in place within a single note context, so the modal's scroll container is

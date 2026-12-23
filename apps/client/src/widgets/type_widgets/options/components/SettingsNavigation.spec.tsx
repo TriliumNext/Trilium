@@ -8,7 +8,15 @@ const mocks = vi.hoisted(() => ({
         title: string;
         getIcon: () => string;
         hasLabel: (name: string) => boolean;
-    }[]
+    }[],
+    electron: false,
+    standalone: false
+}));
+
+vi.mock("../../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../../services/utils")>()),
+    isElectron: () => mocks.electron,
+    get isStandalone() { return mocks.standalone; }
 }));
 
 vi.mock("../../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -79,6 +87,24 @@ describe("SettingsNavigation", () => {
         expect([ ...nav?.children ?? [] ].map((child) => child.textContent))
             .toEqual([ "Appearance", "Shortcuts", "settings.administration", "Users" ]);
         expect(nav?.querySelector(".settings-navigation-heading")?.textContent).toBe("settings.administration");
+    });
+
+    it("keeps #adminOnly pages among the others where there are no users", () => {
+        mocks.pages = [
+            PAGES[0],
+            { noteId: "_optionsSync", title: "Sync", getIcon: () => "bx bx-wifi", hasLabel: (name) => name === "adminOnly" },
+            PAGES[1]
+        ];
+        for (const platform of [ "electron", "standalone" ] as const) {
+            mocks[platform] = true;
+            try {
+                const nav = renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />).querySelector(".settings-navigation");
+                expect([ ...nav?.children ?? [] ].map((child) => child.textContent), platform)
+                    .toEqual([ "Appearance", "Sync", "Shortcuts" ]);
+            } finally {
+                mocks[platform] = false;
+            }
+        }
     });
 
     it("leaves the heading out when no page is admin-only", () => {
