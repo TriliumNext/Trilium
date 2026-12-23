@@ -1,9 +1,32 @@
 import type { RecentChangeRow } from "@triliumnext/commons";
+import { render } from "preact";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import options from "../../services/options";
 import { useTimeZone } from "../../test/time_zone";
-import { toTimelineGroups } from "./recent_changes";
+import { ErasureItems, toTimelineGroups } from "./recent_changes";
+
+describe("the erasure of deleted notes in the menu", () => {
+    it("is offered to everyone but members", () => {
+        const originalGlob = window.glob;
+        const container = document.createElement("div");
+        const countItems = (isAdmin?: boolean) => {
+            window.glob = { ...originalGlob, currentUser: isAdmin === undefined ? undefined
+                : { userId: "alice", username: "alice", isAdmin, avatarHue: 0 } };
+            render(<ErasureItems deletedOnly onErased={() => {}} />, container);
+            const count = container.querySelectorAll(".dropdown-item").length;
+            render(null, container);
+            return count;
+        };
+        try {
+            expect(countItems()).toBe(2);
+            expect(countItems(true)).toBe(2);
+            expect(countItems(false)).toBe(0);
+        } finally {
+            window.glob = originalGlob;
+        }
+    });
+});
 
 describe("the timeline of recent changes", () => {
     useTimeZone("America/New_York");

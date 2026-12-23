@@ -9,7 +9,10 @@ import type {
     NotificationChannelState
 } from "@triliumnext/commons";
 
-import type { ActivationRecord, ChannelDefinition } from "../model.js";
+import { runAsSystem } from "../../context.js";
+import userService from "../../user_service.js";
+import { type ActivationRecord, type ChannelDefinition, NotificationError } from "../model.js";
+import { getReader, isReadableBy, type RecipientId } from "../recipients.js";
 import { getActivation, getDefinition, getRecords, isRevoked } from "./records.js";
 import { getChannelType } from "./registry.js";
 import {
@@ -68,6 +71,34 @@ export function getChannel(channelId: string): Channel | null {
     return definition && !definition.isDeleted ? toBuiltInChannel(channelId, definition) : null;
 }
 
+/**
+ * The user whose notifications a channel forwards: the owner of a script's note, or the admin who
+ * created a built-in channel.
+ */
+export function getChannelUserId({ script, definition }: Channel): string {
+    return script?.note.ownerId ?? definition?.userId ?? userService.getAdminUserId();
+}
+
+/** Whether a channel forwards the notifications of a recipient: none once its user is deleted. */
+export function isForwardedBy(channel: Channel, recipientId: RecipientId) {
+    if (!userService.hasSeveralUsers()) {
+        return true;
+    }
+    const user = userService.getUserById(getChannelUserId(channel));
+    return !!user && isReadableBy({ userId: user.userId, isAdmin: !!user.isAdmin }, recipientId);
+}
+
+/**
+ * Whether the current scope can see and change a channel: that of the channel's user, or of the
+ * primary admin when that user was deleted.
+ */
+export function canManageChannel(channel: Channel) {
+    const reader = getReader();
+    const userId = getChannelUserId(channel);
+    return !reader || reader.userId === userId
+        || (reader.userId === userService.getAdminUserId() && !userService.getUserById(userId));
+}
+
 /** The revision of what a channel runs now. */
 export function getCurrentRevision(channel: Channel): CurrentRevision {
     if (channel.script) {
@@ -75,6 +106,14 @@ export function getCurrentRevision(channel: Channel): CurrentRevision {
         return { revision: collected?.revision ?? null, collected };
     }
     return { revision: channel.definition ? getBuiltInRevision(channel.definition) : null };
+}
+
+/** @throws NotificationError `not-found` for a channel that another user has. */
+export function checkManageable(channelId: string) {
+    const channel = runAsSystem(() => getChannel(channelId));
+    if (channel && !canManageChannel(channel)) {
+        throw new NotificationError("not-found");
+    }
 }
 
 /** The revision of a built-in channel: a hash of the part of its configuration not secret. */

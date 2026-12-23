@@ -187,6 +187,23 @@ describe("Overview", () => {
         expect(mocks.triggerCommand).not.toHaveBeenCalled();
     });
 
+    it("offers a member no erasure on the deleted and revisions buckets", () => {
+        const originalGlob = window.glob;
+        window.glob = { ...originalGlob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
+        try {
+            const probe = renderOverview();
+            for (const bucket of [ "deleted", "revisions" ]) {
+                const cell = probe.querySelector(`.treemap-cell-${bucket}`);
+                expect(cell).not.toBeNull();
+                cell?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+            }
+            expect(mocks.openDeletedNotesMenu).not.toHaveBeenCalled();
+            expect(mocks.openRevisionsMenu).not.toHaveBeenCalled();
+        } finally {
+            window.glob = originalGlob;
+        }
+    });
+
     it("names a tapped cell for the strip instead of opening it, offering the note's own actions", () => {
         const probe = renderSelectableOverview();
 

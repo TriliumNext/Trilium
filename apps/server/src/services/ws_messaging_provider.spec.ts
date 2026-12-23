@@ -429,6 +429,36 @@ describe("WebSocketMessagingProvider", () => {
 
             expect(sockets.alice.sent.map((data) => JSON.parse(data))).toEqual([ { type: "ping" } ]);
             expect([ sockets.aliceClosed.sent, sockets.bob.sent, sockets.anonymous.sent ]).toEqual([ [], [], [] ]);
+
+            provider.sendMessageToUserClients(undefined, { type: "ping" } as WebSocketMessage);
+            expect(sockets.anonymous.sent).toHaveLength(1);
+            expect([ sockets.alice.sent.length, sockets.bob.sent.length ]).toEqual([ 1, 0 ]);
+        });
+
+        it("sendMessageByUser asks once per user for the message of their open connections", () => {
+            const sockets = connectUsers();
+            const { server } = init();
+            const bobElsewhere = admit(server, makeSocket(OPEN), { session: { userId: "bob" } });
+            const shared = { type: "ping" } as WebSocketMessage;
+            const getMessage = vi.fn((userId: string | undefined) => userId === "bob"
+                ? { type: "sync-finished" } as WebSocketMessage
+                : shared);
+
+            provider.sendMessageByUser(getMessage);
+
+            const sent = (name: keyof typeof sockets) => sockets[name].sent.map((data) => JSON.parse(data));
+            expect(sent("alice")).toEqual([ { type: "ping" } ]);
+            expect(sent("anonymous")).toEqual([ { type: "ping" } ]);
+            expect(sent("bob")).toEqual([ { type: "sync-finished" } ]);
+            expect(bobElsewhere.sent).toEqual(sockets.bob.sent);
+            expect(sockets.aliceClosed.sent).toEqual([]);
+            expect(getMessage.mock.calls).toEqual([ [ "alice" ], [ "bob" ], [ undefined ] ]);
+        });
+
+        it("getUserClientCount counts the connections of one user, or those without a user", () => {
+            connectUsers();
+            expect([ "alice", "bob", "carol", undefined ].map((userId) => provider.getUserClientCount(userId)))
+                .toEqual([ 2, 1, 0, 1 ]);
         });
 
         it("disconnectUserClients asks the user's open connections to reload and closes all of theirs", () => {
@@ -442,6 +472,21 @@ describe("WebSocketMessagingProvider", () => {
             expect([ sockets.aliceClosed.sent, sockets.bob.sent, sockets.anonymous.sent ]).toEqual([ [], [], [] ]);
             expect([ sockets.alice.closed, sockets.aliceClosed.closed ]).toEqual([ true, true ]);
             expect([ sockets.bob.closed, sockets.anonymous.closed ]).toEqual([ false, false ]);
+        });
+
+        it("disconnectUserClients leaves the connections of the session to keep", () => {
+            const { server } = init();
+            const kept = makeSocket(OPEN);
+            const other = makeSocket(OPEN);
+            for (const [ sessionID, socket ] of [ [ "this-browser", kept ], [ "other-browser", other ] ] as const) {
+                randomStringMock.mockReturnValueOnce(sessionID);
+                admit(server, socket, { sessionID, session: { userId: "alice" } });
+            }
+
+            provider.disconnectUserClients("alice", "password changed", "this-browser");
+
+            expect([ kept.closed, other.closed ]).toEqual([ false, true ]);
+            expect(kept.sent).toEqual([]);
         });
     });
 

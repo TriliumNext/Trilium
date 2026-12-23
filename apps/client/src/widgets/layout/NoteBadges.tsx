@@ -80,10 +80,17 @@ export function ReadOnlyBadge() {
     const isExplicitReadOnly = note?.isLabelTruthy("readOnly");
 
     if (isLocked) {
+        // Options pages are system notes, which members cannot write, but have no content to edit.
+        if (note?.type === "contentWidget") {
+            return;
+        }
+
         return <Badge
             icon="bx bx-lock-alt"
             text={t("breadcrumb_badges.read_only_locked")}
-            tooltip={t("breadcrumb_badges.read_only_locked_description")}
+            tooltip={note?.isVirtual
+                ? t("breadcrumb_badges.read_only_locked_description")
+                : t("breadcrumb_badges.read_only_no_access_description")}
             className="read-only-badge"
         />;
     } else if (temporarilyEditable) {
@@ -130,11 +137,12 @@ export function OfficePreviewBadge() {
     );
 }
 
-function ShareBadge() {
+export function ShareBadge() {
     const { note } = useNoteContext();
     const [ , switchShareState ] = useShareState(note);
     const { scope, linkHref } = useShareInfo(note);
     const badge = SHARE_BADGES[scope];
+    const isSharingAllowed = !!note?.isPublicSharingAllowed();
 
     return (linkHref &&
         <BadgeWithDropdown
@@ -152,19 +160,19 @@ function ShareBadge() {
                     icon="bx bx-link-external"
                     onClick={(e) => goToLinkExt(e, linkHref)}
                 >{t("breadcrumb_badges.shared_open_in_browser")}</FormListItem>
-                <FormDropdownDivider />
             </>}
-            <FormListItem
+            {scope !== "export-only" && isSharingAllowed && <FormDropdownDivider />}
+            {isSharingAllowed && <FormListItem
                 icon="bx bx-unlink"
                 onClick={() => switchShareState(false)}
-            >{t("breadcrumb_badges.shared_unshare")}</FormListItem>
+            >{t("breadcrumb_badges.shared_unshare")}</FormListItem>}
         </BadgeWithDropdown>
     );
 }
 
 const SHARE_BADGES: Record<ShareScope, { icon: string; text: string; tooltip?: string }> = {
     public: { icon: "bx bx-world", text: "breadcrumb_badges.shared_publicly" },
-    local: { icon: "bx bx-share-alt", text: "breadcrumb_badges.shared_locally" },
+    local: { icon: "bx bx-world", text: "breadcrumb_badges.shared_locally" },
     preview: {
         icon: "bx bx-show",
         text: "breadcrumb_badges.shared_preview",

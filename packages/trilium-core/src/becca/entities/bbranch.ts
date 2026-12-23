@@ -75,6 +75,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
             && this.noteId in this.becca.notes;
         if (!this.branchId && this.noteId in this.becca.allNotes && !isVisibleBookmark) {
             this.becca.ensureCanWriteNote(this.noteId);
+            this.becca.ensureCanPlaceNote(this.noteId, this.parentNoteId);
         }
 
         if (this.branchId) {
@@ -237,6 +238,28 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
             return null;
         }
         return isOpenContainer(this.parentNoteId) ? this.noteId : this.parentNoteId;
+    }
+
+    /** A branch directly below `_share` makes its note public, which takes more than write access to the note. */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        if (this.parentNoteId === "_share" && this.getWriteAccessNoteId(action)) {
+            this.becca.ensureCanShareNote(this.noteId);
+        }
+    }
+
+    /**
+     * Expands the branch so that a note just placed below it shows up. Leaves alone a branch that the
+     * user cannot save, such as one that exists only in their view, so that the placement still succeeds.
+     */
+    expandIfWritable() {
+        const noteId = this.getWriteAccessNoteId("save");
+        if (this.isExpanded || this.isVirtual || (noteId && !this.becca.canWriteNote(noteId))) {
+            return;
+        }
+
+        this.isExpanded = true;
+        this.save();
     }
 
     override beforeSaving() {

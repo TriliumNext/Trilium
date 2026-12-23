@@ -106,7 +106,7 @@ function TextRepresentationModal({ textUrl, processUrl, onHidden }: TextRepresen
                             threshold: thresholdPercent
                         }),
                         timeout: 15000,
-                        buttons: [{
+                        buttons: window.glob.currentUser?.isAdmin === false ? [] : [{
                             text: t("ocr.open_media_settings"),
                             onClick: ({ dismissToast }) => {
                                 // Opening the settings modal auto-closes the OCR dialog if it is

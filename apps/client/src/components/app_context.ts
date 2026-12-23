@@ -277,6 +277,7 @@ export type CommandMappings = {
     replaceMisspelling: CommandData;
 
     showPasswordNotSet: CommandData;
+    showChangePasswordDialog: CommandData;
     showProtectedSessionPasswordDialog: CommandData;
     showProtectSubtreeDialog: CommandData & { noteId: string; protect: boolean };
     showUploadAttachmentsDialog: CommandData & { noteId: string };

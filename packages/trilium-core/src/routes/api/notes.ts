@@ -476,7 +476,12 @@ function getDeleteNotesPreview(req: Request) {
 
         const note = branch.getNote();
 
-        if (deleteAllClones || note.getStrongParentBranches().length <= strongBranchCountToDelete[branch.branchId]) {
+        // As in `BBranch.deleteBranch()`, a placement the current scope cannot see keeps the note.
+        const strongBranches = note.allParentBranches.filter((parentBranch) => !parentBranch.isWeak);
+        const isKeptElsewhere = strongBranches.some((parentBranch) => !becca.canSeeNote(parentBranch.parentNoteId));
+
+        if (!isKeptElsewhere
+            && (deleteAllClones || strongBranches.length <= strongBranchCountToDelete[branch.branchId])) {
             noteIdsToBeDeleted.add(note.noteId);
 
             for (const childBranch of note.getChildBranches()) {
@@ -513,7 +518,7 @@ function getDeleteNotesPreview(req: Request) {
             WHERE attr.isDeleted = 0
             AND attr.type = 'relation'`
             )
-            .filter((attr) => attr.noteId && !noteIdsToBeDeleted.has(attr.noteId));
+            .filter((attr) => attr.noteId && !noteIdsToBeDeleted.has(attr.noteId) && becca.canSeeNote(attr.noteId));
     }
 
     return {

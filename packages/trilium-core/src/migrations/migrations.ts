@@ -9,6 +9,14 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // The user that a notification is for, NULL for the admins of the instance.
+    {
+        version: 252,
+        ignoreErrors: true,
+        sql: /*sql*/`
+            ALTER TABLE notifications ADD COLUMN userId TEXT DEFAULT NULL;
+        `
+    },
     // One-time setup links for users: only a hash of the token is kept, with its expiry.
     {
         version: 251,

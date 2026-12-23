@@ -42,7 +42,9 @@ describe("migrations", () => {
 
         expect(migration && "sql" in migration).toBe(true);
         const statements = statementsOf(migration && "sql" in migration ? migration.sql : "");
-        expect(statements).toEqual(statementsOf(schema));
+        // Migration 252 adds the user to the table of an existing database.
+        expect(statements).toEqual(statementsOf(schema).map((statement) =>
+            statement.replace(", userId TEXT DEFAULT NULL )", " )")));
         expect(statements.filter((statement) => statement.startsWith("CREATE TABLE")))
             .toHaveLength(NOTIFICATION_TABLES.length);
 
@@ -52,6 +54,8 @@ describe("migrations", () => {
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [ table ]), table)
                 .toBe(1);
         }
+        expect(getSql().getColumn("SELECT name FROM pragma_table_info('notifications')"))
+            .toContain("userId");
     });
 
     it("creates the table of the keyring as schema.sql does for a new database", () => {

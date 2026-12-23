@@ -61,7 +61,7 @@ export class NoteView {
             : null;
 
         const unreachable = this.findUnreachableNotes();
-        this.sharedWithMe = unreachable.length ? createSharedWithMeNote() : null;
+        this.sharedWithMe = unreachable.length ? createSharedWithMeNote(becca) : null;
         this.sharedWithMeRootBranch = this.sharedWithMe ? virtualBranch("root", SHARED_WITH_ME_NOTE_ID, 1, true) : null;
         for (const [ index, note ] of unreachable.entries()) {
             this.sharedWithMeBranches.set(note.noteId, virtualBranch(SHARED_WITH_ME_NOTE_ID, note.noteId, (index + 1) * 10, false));
@@ -88,7 +88,7 @@ export class NoteView {
             || this.becca.allNotes[noteId]?.ownerId === this.userId;
     }
 
-    canSeeBranch(branch: BBranch) {
+    canSeeBranch(branch: Pick<BBranch, "noteId" | "parentNoteId">) {
         return this.canSeeNote(branch.noteId) && (branch.parentNoteId === "none" || this.canSeeNote(branch.parentNoteId));
     }
 
@@ -132,7 +132,10 @@ export class NoteView {
 
     /** The note set search starts from, which holds only what the member can see. */
     getAllNoteSet(allNoteSet: NoteSet) {
-        this.noteSet ??= new NoteSet(allNoteSet.notes.filter((note) => this.canSeeNote(note.noteId)));
+        this.noteSet ??= new NoteSet([
+            ...allNoteSet.notes.filter((note) => this.canSeeNote(note.noteId)),
+            ...Object.values(this.overlayNotes())
+        ]);
         return this.noteSet;
     }
 
@@ -176,7 +179,7 @@ export class NoteView {
  * Throws for a scope that acts for no user, once members exist.
  */
 export function getNoteView(becca: Becca): NoteView | null {
-    if (!hasMembers(version) || isSystem()) {
+    if (!hasMembers() || isSystem()) {
         return null;
     }
 
@@ -199,7 +202,7 @@ export function getNoteView(becca: Becca): NoteView | null {
  * session, so that a read of the Becca throws. A public page checks this to leave notes out.
  */
 export function isVisitorScope() {
-    return hasMembers(version) && !isSystem() && !getUserId();
+    return hasMembers() && !isSystem() && !getUserId();
 }
 
 /**
@@ -209,6 +212,39 @@ export function isVisitorScope() {
  */
 export function isOpenContainer(noteId: string) {
     return noteId === "_share" || noteId === "_userHidden";
+}
+
+/**
+ * Whether the user can place the note below `parentNoteId`. The owner of a note has access to all
+ * that is below it, so a user who does not own the note can only place it where nobody becomes an
+ * owner of it or of a note above it. A user's launch bar and bookmarks give no access.
+ */
+export function canPlaceNote(becca: Becca, userId: string, noteId: string, parentNoteId: string) {
+    if (becca.allNotes[noteId]?.ownerId === userId || isPersonalShortcutContainer(parentNoteId)) {
+        return true;
+    }
+
+    const currentOwnerIds = collectOwnerIds(becca, noteId);
+    for (const ownerId of collectOwnerIds(becca, parentNoteId)) {
+        if (!currentOwnerIds.has(ownerId)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/** Whether the note is `_share` or below it, through parents the current scope cannot see too. */
+export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set<string>()): boolean {
+    if (noteId === "_share") {
+        return true;
+    }
+    if (visited.has(noteId)) {
+        return false;
+    }
+
+    visited.add(noteId);
+    return !!becca.allNotes[noteId]?.allParents.some((parent) => isPubliclyShared(becca, parent.noteId, visited));
 }
 
 /**
@@ -236,7 +272,7 @@ let members: { version: number; exist: boolean } | null = null;
  * Whether any user is not an admin; without one, no scope reads a filtered Becca. A database from
  * before migration 249 has no `users` table, and so no members.
  */
-function hasMembers(version: number) {
+export function hasMembers() {
     if (members?.version !== version) {
         let exist = false;
         try {
@@ -311,6 +347,33 @@ function collectSubtrees(becca: Becca, noteIds: string[]) {
     return collected;
 }
 
+/** The owners of the note and of every note above it, leaving out the parents that give no access. */
+function collectOwnerIds(becca: Becca, noteId: string) {
+    const pending = [ noteId ];
+    const collected = new Set<string>();
+    const ownerIds = new Set<string>();
+    while (pending.length) {
+        const currentNoteId = pending.pop() as string;
+        if (collected.has(currentNoteId)) {
+            continue;
+        }
+
+        collected.add(currentNoteId);
+        const note = becca.allNotes[currentNoteId];
+        if (note?.ownerId) {
+            ownerIds.add(note.ownerId);
+        }
+
+        for (const parent of note?.allParents ?? []) {
+            if (!isPersonalShortcutContainer(parent.noteId)) {
+                pending.push(parent.noteId);
+            }
+        }
+    }
+
+    return ownerIds;
+}
+
 /** Reads the role directly: `user_service` goes through options, which would close an import cycle with the Becca. */
 function isUserAdmin(userId: string) {
     return !!getSql().getValue<number>("SELECT isAdmin FROM users WHERE userId = ? AND isDeleted = 0", [ userId ]);
@@ -358,7 +421,7 @@ function virtualBranch(parentNoteId: string, noteId: string, notePosition: numbe
     return branch;
 }
 
-function createSharedWithMeNote() {
+function createSharedWithMeNote(becca: Becca) {
     const now = dateUtils.utcNowDateTime();
     const note = new BNote().update([
         SHARED_WITH_ME_NOTE_ID, t("user_homes.shared-with-me-title"), "book", "", false, null,
@@ -366,9 +429,11 @@ function createSharedWithMeNote() {
     ]);
     note.initRelations();
     note.isVirtual = true;
+    // `BNote.isHiddenCompletely()` reads the unfiltered parents, and search leaves out hidden notes.
+    note.allParents.push(becca.allNotes["root"]);
 
     const icon = new BAttribute().update([
-        `v_${SHARED_WITH_ME_NOTE_ID}_liconClass`, SHARED_WITH_ME_NOTE_ID, "label", "iconClass", "bx bx-share-alt", false, 10, now
+        `v_${SHARED_WITH_ME_NOTE_ID}_liconClass`, SHARED_WITH_ME_NOTE_ID, "label", "iconClass", "bx bx-group", false, 10, now
     ]);
     icon.isVirtual = true;
     note.ownedAttributes.push(icon);

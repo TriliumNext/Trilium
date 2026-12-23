@@ -2,7 +2,7 @@ import { ForbiddenError, getLog, password as passwordService, user_service, Vali
 import type { Request, Response } from 'express';
 import { rateLimit } from "express-rate-limit";
 
-import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
+import { type LoginRefusal, verifyUserLogin } from "../services/auth.js";
 import { isInternalElectronRequest } from "../services/electron_request.js";
 import openIDEncryption from '../services/encryption/open_id_encryption.js';
 import { markLoggedIn, markLoggedOut } from "../services/login_session.js";
@@ -65,30 +65,20 @@ async function login(req: Request, res: Response) {
     }
 
     const submittedUsername = typeof req.body.username === "string" ? req.body.username.trim() : "";
-    const submittedPassword = req.body.password;
-    const submittedTotpToken = req.body.totpToken;
 
-    let userId: string;
-    if (isPrimaryAdminLogin(submittedUsername)) {
-        const refusal = await verifyLoginCredentials(submittedPassword, submittedTotpToken);
-        if (refusal) {
-            sendLoginError(req, res, refusal);
-            return;
-        }
-        userId = user_service.getAdminUserId();
-    } else {
-        // Users other than the primary admin have no second factor yet: the instance's TOTP is the
-        // admin's own device.
-        const user = typeof submittedPassword === "string"
-            ? await user_service.verifyUserPassword(submittedUsername, submittedPassword)
-            : null;
-        if (!user) {
-            sendLoginError(req, res, { factor: "password" });
-            return;
-        }
-        userId = user.userId;
+    // The screen asks for no username while only the primary admin can sign in.
+    if (!submittedUsername && user_service.hasUsersWithOwnPassword()) {
+        sendLoginError(req, res, { factor: "password" });
+        return;
     }
 
+    const result = await verifyUserLogin(submittedUsername, req.body.password, req.body.totpToken);
+    if ("refusal" in result) {
+        sendLoginError(req, res, result.refusal);
+        return;
+    }
+
+    const { userId } = result;
     const rememberMe = req.body.rememberMe;
 
     req.session.regenerate(() => {
@@ -110,18 +100,6 @@ async function login(req: Request, res: Response) {
         // rate limiter skipping successful attempts (it only counts >= 400 responses).
         res.redirect('.');
     });
-}
-
-/**
- * Whether a login is the primary admin's, who signs in with the instance password: their username,
- * or no username while no other user has a password and the screen asks for none.
- */
-function isPrimaryAdminLogin(username: string) {
-    if (!username) {
-        return !user_service.hasUsersWithOwnPassword();
-    }
-
-    return user_service.getUserById(user_service.getAdminUserId())?.username === username;
 }
 
 function sendLoginError(req: Request, res: Response, { factor, reason, waitUntil }: LoginRefusal) {

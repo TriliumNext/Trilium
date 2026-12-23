@@ -518,7 +518,7 @@ describe("Login Route test", () => {
 
                 expect((await getSessionFromCookie(memberCookie)).session).toBeFalsy();
                 expect((await getSessionFromCookie(adminCookie)).session?.loggedIn).toBe(true);
-                expect(disconnectUserClients).toHaveBeenCalledWith(userId, "spec");
+                expect(disconnectUserClients).toHaveBeenCalledWith(userId, "spec", undefined);
             } finally {
                 cls.init(() => user_service.deleteUser(userId));
             }

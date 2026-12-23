@@ -209,7 +209,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
  * (mermaid, canvas, mind map, spreadsheet). Combines the label with the temporary
  * "enable editing" toggle (driven by `readOnlyTemporarilyDisabled`) so clicking the
  * read-only badge unlocks the widget. A plugin note honours the label only where its manifest
- * marks the note type `readOnly`, as it shows no badge otherwise.
+ * marks the note type `readOnly`, as it shows no badge otherwise. A note whose content cannot be
+ * saved is always read-only.
  */
 export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext: NoteContext | undefined) {
     const [ readOnlyLabel ] = useNoteLabelBoolean(note, "readOnly");
@@ -225,6 +226,7 @@ export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext
         }
     });
 
+    if (note?.isContentWritable === false) return true;
     if (note?.type === "plugin" && !isPluginNoteTypeReadOnlyCapable(note.mime)) return false;
     return readOnlyLabel && !tempDisabled;
 }

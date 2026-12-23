@@ -291,7 +291,8 @@ describe("entity_changes service (real DB)", () => {
                     notificationId: "fillSpec0000000000001", id: "spec:fill", raisedAt: at,
                     tag: null, noteId: null, category: "general", type: "standard",
                     attentionLevel: "low", isSensitive: false, producer: "client",
-                    content: JSON.stringify({ v: 1 }), utcDateCreated: at, utcDateModified: later
+                    content: JSON.stringify({ v: 1 }), userId: null,
+                    utcDateCreated: at, utcDateModified: later
                 }).save(),
                 new BNotificationMark({
                     markId: "fillSpec0000000000001s", notificationId: "fillSpec0000000000001",

@@ -4,7 +4,6 @@ import appContext from "../components/app_context.js";
 import dateNoteService from "./date_notes.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
-import searchService from "./search.js";
 import toast, { showError } from "./toast.js";
 
 /**
@@ -55,9 +54,9 @@ async function openDayNote(date: string) {
     }
 
     // Not `getDayNote()`, which creates the note when there is none.
-    const [ existingNote ] = await searchService.searchForNotes(`#dateNote="${date}"`);
-    if (existingNote) {
-        await appContext.tabManager.activateOrOpenNote(existingNote.noteId);
+    const existingNoteId = await dateNoteService.findDayNoteId(date);
+    if (existingNoteId) {
+        await appContext.tabManager.activateOrOpenNote(existingNoteId);
         return;
     }
 

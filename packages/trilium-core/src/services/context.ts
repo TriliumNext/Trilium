@@ -86,22 +86,40 @@ export function initAsSystem<T>(callback: () => T): T {
     });
 }
 
+/** Runs `callback` in a new scope that acts for the user, as a request with their session does. */
+export function initAsUser<T>(userId: string, callback: () => T): T {
+    return getContext().init(() => {
+        getContext().set("isSystem", false);
+        getContext().set("userId", userId);
+        return callback();
+    });
+}
+
 /**
  * Runs the synchronous `callback` for the instance itself, without opening a scope: the entity
  * changes it writes stay in the current scope, which sends them to the clients. Use it for a side
  * effect of a user's write that reaches notes the user cannot see.
  */
 export function runAsSystem<T>(callback: () => T): T {
+    return runAs(true, undefined, callback);
+}
+
+/** Runs the synchronous `callback` for the user, on the same terms as {@link runAsSystem}. */
+export function runAsUser<T>(userId: string, callback: () => T): T {
+    return runAs(false, userId, callback);
+}
+
+function runAs<T>(isSystemActor: boolean, userId: string | undefined, callback: () => T): T {
     const context = getContext();
     const wasSystem = context.get("isSystem");
-    const userId = context.get("userId");
-    context.set("isSystem", true);
-    context.set("userId", undefined);
+    const previousUserId = context.get("userId");
+    context.set("isSystem", isSystemActor);
+    context.set("userId", userId);
     try {
         return callback();
     } finally {
         context.set("isSystem", wasSystem);
-        context.set("userId", userId);
+        context.set("userId", previousUserId);
     }
 }
 

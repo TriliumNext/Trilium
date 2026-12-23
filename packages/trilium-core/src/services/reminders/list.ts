@@ -23,7 +23,10 @@ import type BNote from "../../becca/entities/bnote.js";
 import { captureActor } from "../context.js";
 import hoistedNoteService from "../hoisted_note.js";
 import { getLog } from "../log.js";
-import { formatUtcDateTime } from "../notifications/model.js";
+import {
+    formatUtcDateTime, getNotificationId, parseUtcDateTime
+} from "../notifications/model.js";
+import { canReadNotification, getReader, type Reader } from "../notifications/recipients.js";
 import { ReminderApiError, toReminderInfo } from "./api.js";
 import { type ReminderDefinition, walkReminderNote } from "./definitions.js";
 import { isReminderCategoryOff } from "./index.js";
@@ -75,9 +78,24 @@ interface Selection {
 export async function queryReminderList(body: unknown): Promise<ReminderListPage> {
     const query = readListQuery(body, hoistedNoteService.getHoistedNoteId());
     const runAsCaller = captureActor();
-    // The turn reads the index for the instance, so the notes of the caller are read apart.
-    return await getReminderIndex().query((turn) =>
-        selectPage(turn, query, runAsCaller(() => becca.notes)));
+    // The turn reads the index for the instance, so what the caller can see is read apart.
+    return await getReminderIndex().query((turn) => {
+        const page = selectPage(turn, query, runAsCaller(() => becca.notes));
+        return { ...page, entries: withoutCardsOfOthers(page.entries, runAsCaller(getReader)) };
+    });
+}
+
+/** Leaves out the card of an entry that waits for the answer of another user. */
+function withoutCardsOfOthers(entries: ReminderListEntry[], reader: Reader | null) {
+    return entries.map((entry) => {
+        const { card, ...rest } = entry;
+        return card && !canReadNotification(findNotificationId(card), reader) ? rest : entry;
+    });
+}
+
+function findNotificationId({ id, raisedAt }: NonNullable<ReminderListEntry["card"]>) {
+    /* v8 ignore next -- a card has the date of its stored notification */
+    return getNotificationId(id, parseUtcDateTime(raisedAt) ?? 0);
 }
 
 /** A request of the list, checked; `invalid-input` for a field of another form. */

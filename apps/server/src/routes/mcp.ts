@@ -8,7 +8,7 @@
  * arrangement outright rather than layering on top of it.
  */
 
-import { getLog, options as optionService } from "@triliumnext/core";
+import { type BEtapiToken, getLog, options as optionService } from "@triliumnext/core";
 import type express from "express";
 import { rateLimit } from "express-rate-limit";
 
@@ -53,19 +53,21 @@ export function createMcpRateLimiter() {
         windowMs: 15 * 60 * 1000,
         max: 10,
         skip: (req) => {
-            const decision = readMcpAccess(req);
+            const { decision } = readMcpAccess(req);
             return decision.type !== "deny" || decision.status !== 401;
         }
     });
 }
 
-function readMcpAccess(req: express.Request): McpAccessDecision {
-    return resolveMcpAccess({
+function readMcpAccess(req: express.Request) {
+    // Only the Authorization header authenticates — never a session cookie. A cookie would
+    // make `/mcp` CSRF-able by any page the logged-in user visits, with full tool access.
+    const token = etapiTokenService.getTokenByAuthHeader(req.headers.authorization);
+    const decision = resolveMcpAccess({
         mcpEnabled: optionService.getOptionOrNull("mcpEnabled") === "true",
-        // Only the Authorization header authenticates — never a session cookie. A cookie would
-        // make `/mcp` CSRF-able by any page the logged-in user visits, with full tool access.
-        hasValidToken: etapiTokenService.isValidAuthHeader(req.headers.authorization)
+        hasValidToken: !!token
     });
+    return { token, decision };
 }
 
 export type McpAccessDecision =
@@ -110,13 +112,14 @@ export function resolveMcpAccess(opts: {
 }
 
 function mcpGuard(req: express.Request, res: express.Response, next: express.NextFunction) {
-    const decision = readMcpAccess(req);
+    const { token, decision } = readMcpAccess(req);
 
     if (decision.type === "deny") {
         res.status(decision.status).json({ error: decision.error });
         return;
     }
 
+    res.locals.mcpToken = token;
     next();
 }
 
@@ -130,7 +133,10 @@ async function handleMcpRequest(req: express.Request, res: express.Response) {
             import("@modelcontextprotocol/sdk/server/streamableHttp.js"),
             import("../services/mcp/mcp_server.js")
         ]);
-        const server = await createMcpServer();
+        const token = res.locals.mcpToken as BEtapiToken;
+        const server = await createMcpServer({
+            runAsCaller: (callback) => etapiTokenService.runAsOwner(token, callback)
+        });
         const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: undefined, // stateless
             // Off because the guard above has already required a bearer token, which the

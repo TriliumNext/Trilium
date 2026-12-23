@@ -5,10 +5,11 @@ import becca from "../../becca/becca";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
-import { getContext } from "../../services/context";
+import { getContext, initAsSystem } from "../../services/context";
 import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -207,6 +208,26 @@ describe("Options API (core)", () => {
         withSyncIncomplete("true");
         expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
             .toBe("false");
+    });
+
+    it.skipIf(typeof self !== "undefined")("turns sync off while there are several users", async () => {
+        const read = async () => {
+            const { body } = await api.get<Record<string, string>>("/api/options");
+            return [ body.isSyncOffForSeveralUsers, body.effectiveSyncServerHost ];
+        };
+        mockSyncServerHost("https://sync.example.com");
+        expect(await read()).toEqual([ "false", "https://sync.example.com" ]);
+
+        const userId = initAsSystem(() => userService.createUser("sync-off", null, false));
+        try {
+            expect(await read()).toEqual([ "true", "" ]);
+            const { body } = await api.post<{ success: boolean, message: string }>("/api/sync/now");
+            expect(body.success).toBe(false);
+            expect(body.message).toContain("several users");
+        } finally {
+            initAsSystem(() => userService.deleteUser(userId));
+        }
+        expect(await read()).toEqual([ "false", "https://sync.example.com" ]);
     });
 
     it("says whether the second factor is legacy", async () => {

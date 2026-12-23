@@ -1,4 +1,4 @@
-import { ValidationError } from "@triliumnext/core";
+import { ForbiddenError, user_service as userService, ValidationError } from "@triliumnext/core";
 import type { Request, Response } from "express";
 import { PassThrough, Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +30,7 @@ beforeEach(() => {
         mock.mockReset();
     }
     isPluginResourceRoot.mockClear();
+    vi.spyOn(userService, "ensureAdminAccess").mockImplementation(() => {});
 });
 
 describe("resources API", () => {
@@ -78,6 +79,22 @@ describe("resources API", () => {
         const [ closeBeforeDelete, closeBeforeDeleteForeign ] = pluginResources.closePluginResourceArchives.mock.invocationCallOrder;
         expect(closeBeforeDelete).toBeLessThan(resources.delete.mock.invocationCallOrder[0]);
         expect(closeBeforeDeleteForeign).toBeLessThan(resources.deleteForeign.mock.invocationCallOrder[0]);
+    });
+
+    it("lets only admins list, download, cancel and delete resources", async () => {
+        vi.mocked(userService.ensureAdminAccess).mockImplementation(() => {
+            throw new ForbiddenError("Admin access required.");
+        });
+        const params = { id: "ocr", name: "stray", downloadId: "d1" };
+        const request = req({ params, body: { ids: [ "ocr" ] } }) as Request<typeof params>;
+
+        const { getStatus, startDownload, cancelDownload, deleteResource, deleteForeign } = resourcesRoute;
+        for (const handler of [ getStatus, startDownload, cancelDownload, deleteResource, deleteForeign ]) {
+            await expect((async () => handler(request))()).rejects.toThrow(ForbiddenError);
+        }
+        for (const mock of Object.values(resources)) {
+            expect(mock).not.toHaveBeenCalled();
+        }
     });
 
     it("tells a logged-in client whether a plugin resource is installed, and the key of its files", () => {

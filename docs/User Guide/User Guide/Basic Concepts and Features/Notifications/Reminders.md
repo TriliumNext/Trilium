@@ -3,6 +3,8 @@ A reminder shows a notification at a date and time that you set on a note, for e
 
 The notification appears in the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, and a toast with a sound also displays it. It stays in the panel until you answer it. Each of your devices shows the reminders by itself, so they also work offline. For more information about notifications, see <a class="reference-link" href="../Notifications.md">Notifications</a>.
 
+On a server with [multiple users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), a reminder notifies only the owner of the note.
+
 ## Creating a reminder
 
 To set a reminder on a note, choose <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a>, under _Reminders_ in the <a class="reference-link" href="../UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, or in the menu that right-clicking a link to the note opens. The reminders dialog opens on a new reminder when the note has none, and on the list of its reminders otherwise. See [The reminders dialog](#the-reminders-dialog) below.
@@ -20,7 +22,7 @@ At 09:00 on 16 March 2027, Trilium shows a notification with the title of the no
 A note can have several reminders. Add a `#reminder` label for each of them.
 
 > [!WARNING]
-> A reminder is stored in labels, which are not encrypted, even on a [protected note](../Notes/Protected%20Notes.md). For a protected note, a notification channel set to _Send the public text_ also sends the date of the reminder and its `#notificationGroup`. The labels of a [shared note](../../Advanced%20Usage/Sharing.md) can be read by its visitors too. For these reasons, it is recommended not to write private information in a reminder.
+> A reminder is stored in labels, which are not encrypted, even on a [protected note](../Notes/Protected%20Notes.md). For a protected note, a notification channel set to _Send the public text_ also sends the date of the reminder and its `#notificationGroup`. The labels of a [published note](../../Advanced%20Usage/Publishing%20notes.md) can be read by its visitors too. For these reasons, it is recommended not to write private information in a reminder.
 
 ## The reminders dialog
 

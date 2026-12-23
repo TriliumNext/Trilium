@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     post: vi.fn<(url: string) => Promise<unknown>>(),
@@ -6,18 +6,23 @@ const mocks = vi.hoisted(() => ({
     // replacing the server module has to answer that too.
     get: vi.fn<(url: string) => Promise<unknown>>(
         async (url) => (url === "keyboard-actions" ? [] : {})),
-    showErrorForScriptNote: vi.fn()
+    showErrorForScriptNote: vi.fn(),
+    showPersistent: vi.fn()
 }));
 
 vi.mock("./server.js", () => ({
     default: { postWithSilentInternalServerError: mocks.post, get: mocks.get }
 }));
+vi.mock("./i18n.js", async (importOriginal) => ({
+    ...await importOriginal<object>(),
+    t: (key: string) => key
+}));
 vi.mock("./toast.js", () => ({
-    default: { showPersistent: vi.fn(), showMessage: vi.fn() },
+    default: { showPersistent: mocks.showPersistent, showMessage: vi.fn() },
     showErrorForScriptNote: mocks.showErrorForScriptNote
 }));
 
-import { readScriptFailure, runBackendScript } from "./backend_scripting.js";
+import { readScriptFailure, runBackendScript, showBackendScriptingDisabledToast } from "./backend_scripting.js";
 
 /** How the server's answer reaches the client: the response body, not an Error. */
 const responseBody = (failure: { message: string; noteId?: string }) => JSON.stringify(failure);
@@ -33,6 +38,29 @@ describe("readScriptFailure", () => {
         expect(readScriptFailure("not json at all")).toBeUndefined();
         expect(readScriptFailure(new Error("thrown"))).toBeUndefined();
         expect(readScriptFailure(undefined)).toBeUndefined();
+    });
+});
+
+describe("showBackendScriptingDisabledToast", () => {
+    it("offers the settings only to those who can change them", () => {
+        const originalUser = window.glob.currentUser;
+        onTestFinished(() => { window.glob.currentUser = originalUser; });
+        const buttonCounts: number[] = [];
+        const messages: string[] = [];
+
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            showBackendScriptingDisabledToast("note1");
+            const [ toast ] = mocks.showPersistent.mock.lastCall ?? [];
+            buttonCounts.push(toast.buttons.length);
+            messages.push(toast.message);
+        }
+
+        expect(buttonCounts).toEqual([ 2, 0 ]);
+        expect(messages).toEqual([
+            "frontend_script_api.backend_scripting_disabled_message",
+            "frontend_script_api.backend_scripting_admin_only_message"
+        ]);
     });
 });
 

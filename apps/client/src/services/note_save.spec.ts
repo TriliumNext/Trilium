@@ -118,6 +118,23 @@ describe("NoteSaver", () => {
         expect(getQuestion()).toBeUndefined();
     });
 
+    it("rethrows a refused write, whose answer has a reason too, without asking", async () => {
+        const note = buildNote({ title: "Not writable" });
+        const { saver, editor } = createSaver(note);
+        const refusal = JSON.stringify({
+            message: "Read-only", reason: "read-only-note", noteId: note.noteId
+        });
+        put.mockRejectedValueOnce(refusal);
+
+        // A question leaves the save pending, so the outcome is read from whichever comes first.
+        const outcome = saver.saveNote(note, { content: "<p>1</p>" })
+            .then(() => "saved", (e: unknown) => e);
+        const asked = new Promise((resolve) => editor.onPaused.mockImplementation(() => resolve("asked")));
+        expect(await Promise.race([ outcome, asked ])).toBe(refusal);
+        expect(getQuestion()).toBeUndefined();
+        expect(put).toHaveBeenCalledOnce();
+    });
+
     it("saves an attachment over the other version once the user keeps this one", async () => {
         const note = buildNote({ title: "Kept attachment" });
         const { saver } = createSaver(note);
@@ -671,6 +688,7 @@ describe("parseConflict", () => {
         expect(parseConflict(JSON.stringify({ reason: "listing", message: "x" })))
             .toStrictEqual({ reason: "listing", message: "x" });
         expect(parseConflict(JSON.stringify({ message: "Server error" }))).toBeNull();
+        expect(parseConflict(JSON.stringify({ reason: "read-only-note", message: "x" }))).toBeNull();
         expect(parseConflict("rejected by browser")).toBeNull();
         expect(parseConflict(new Error("offline"))).toBeNull();
     });

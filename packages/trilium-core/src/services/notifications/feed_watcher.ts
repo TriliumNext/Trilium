@@ -27,6 +27,7 @@ import {
 import * as cls from "../context.js";
 import { getLog } from "../log.js";
 import { getNotificationErrorCode } from "./model.js";
+import { canReadNotification, getReader, runAsPrimaryAdmin } from "./recipients.js";
 import type NotificationService from "./service.js";
 import type { ViewStamp } from "./service.js";
 
@@ -124,7 +125,11 @@ export default class FeedWatcher {
         return cls.initAsSystem(() => this.buildFeed(this.readView(nowMs), nowMs));
     }
 
-    /** The stored view at `nowMs`, without the names of tokens. @throws what its read throws. */
+    /**
+     * The stored view of every user at `nowMs`, without the names of tokens.
+     *
+     * @throws what its read throws.
+     */
     getView({ nowMs }: { nowMs: number }): readonly TriliumNotification[] {
         return cls.initAsSystem(() => this.readView(nowMs).notifications);
     }
@@ -335,8 +340,16 @@ export default class FeedWatcher {
         return this.kept;
     }
 
-    /** The feed of the read view and of the other inputs, the latest feed where nothing changed. */
+    /**
+     * The feed of the read view and of the other inputs, the latest feed where nothing changed.
+     * With several users it is the feed of the primary admin, whose computer runs the backend.
+     */
     private buildFeed(view: KeptView, nowMs: number): NotificationFeed {
+        return runAsPrimaryAdmin(() => this.buildFeedOfReader(view, nowMs));
+    }
+
+    private buildFeedOfReader(view: KeptView, nowMs: number): NotificationFeed {
+        const reader = getReader();
         const service = this.dependencies.getService();
         this.transients = this.readInput("transients", this.transients, () =>
             reuseObjects(this.transients, service.listTransients().map(toPublicNotification),
@@ -344,7 +357,10 @@ export default class FeedWatcher {
         this.dailyBudgets = this.readInput("budgets", this.dailyBudgets,
             () => service.getDailyBudgets({ nowMs }));
         this.isSilent = this.readInput("silent", this.isSilent, () => this.dependencies.isSilent());
-        const notifications = this.addTokenNames(view.notifications);
+        const notifications = this.addTokenNames(reader
+            ? view.notifications.filter(({ notificationId }) =>
+                canReadNotification(notificationId, reader))
+            : view.notifications);
         const { transients, isSilent, latestFeed } = this;
 
         const limits = keepLimits(latestFeed.limits,

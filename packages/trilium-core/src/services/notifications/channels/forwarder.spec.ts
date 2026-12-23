@@ -1190,6 +1190,7 @@ describe("budgets, frontend channels and notices", () => {
         cls.init(() => forwarder.reportResult(deliveryKey, "profileA"));
         expect(deliveries()[0]).toMatchObject({ status: "sent" });
         expect(() => forwarder.reportResult(deliveryKey, "stranger")).toThrow("not-found");
+        expect(() => forwarder.reportResult("unknown", "profileA")).toThrow("not-found");
 
         clients = 0;
         const unseen = raise({ id: "nobody" });
@@ -2495,6 +2496,7 @@ describe("the notices of address, failure and replacement", () => {
         notifyAddressChanged(CHANNEL, { isReplaced: true });
         expect(notices.raised).toEqual([ {
             id: `trilium:channel:${CHANNEL}:replaced`,
+            recipientId: optionService.getOption("adminUserId"),
             title: t("notifications.channel-replaced-title"),
             description: t("notifications.channel-replaced-description", { title: "Pager" }),
             link: "#root/_hidden/_options/_optionsNotifications",
@@ -2992,6 +2994,6 @@ function peerNotification(id: string, timeMs: number) {
         notificationId: getNotificationId(id, timeMs), id, raisedAt: at, tag: null,
         noteId: null, category: "general", type: "standard", attentionLevel: "high",
         isSensitive: 0, producer: "trilium:peer", content: JSON.stringify({ v: 1, title: "Pager" }),
-        utcDateCreated: at, utcDateModified: at
+        userId: null, utcDateCreated: at, utcDateModified: at
     };
 }

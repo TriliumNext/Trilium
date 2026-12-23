@@ -792,7 +792,7 @@ export function TitleWithIndicators({ note, parentNoteId, title, className }: {
             )}
             {isShared && (
                 <Icon
-                    icon="bx bx-share-alt"
+                    icon="bx bx-world"
                     className="mobile-navigator-indicator shared-indicator"
                     role="img"
                     aria-label={t("note_tree.shared-indicator-tooltip")}

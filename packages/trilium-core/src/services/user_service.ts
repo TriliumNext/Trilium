@@ -74,6 +74,25 @@ function getUserById(userId: string): User | null {
     ) ?? null;
 }
 
+function isDeletedUser(userId: string): boolean {
+    return !!getSql().getValue("SELECT 1 FROM users WHERE userId = ? AND isDeleted = 1", [userId]);
+}
+
+/**
+ * Whether a note with this `ownerId` belongs to the acting user, who is the primary admin where a
+ * scope has no user. Notes without an owner that this instance knows, such as those synchronized from
+ * another one, are the primary admin's.
+ */
+function isOwnedByActingUser(ownerId: string | null | undefined): boolean {
+    const adminUserId = getAdminUserId();
+    const userId = cls.getUserId() ?? adminUserId;
+    if (ownerId === userId) {
+        return true;
+    }
+
+    return userId === adminUserId && (!ownerId || (!getUserById(ownerId) && !isDeletedUser(ownerId)));
+}
+
 /**
  * The user whose `userId` is in CLS, looked up once per context and kept there. Throws a
  * `ForbiddenError` without a user in CLS (ETAPI, the desktop app without sign-in, a timer started at
@@ -122,6 +141,10 @@ function listUsers(): User[] {
         `SELECT ${USER_COLUMNS}
            FROM users WHERE isDeleted = 0 ORDER BY dateCreated`
     );
+}
+
+function hasSeveralUsers(): boolean {
+    return !!getSql().getValue<number>("SELECT COUNT(*) > 1 FROM users WHERE isDeleted = 0");
 }
 
 function createUser(username: string, email: string | null, isAdmin: boolean): string {
@@ -201,8 +224,7 @@ async function completeSetup(token: string, password: string): Promise<boolean> 
         return false;
     }
 
-    const salt = randomSecureToken(32);
-    const passwordHash = encodeBase64(await scrypt.getScryptHash(password, salt));
+    const { passwordHash, salt } = await hashPassword(password);
 
     // Matching on the token hash again keeps a link that was used or replaced while the hash was
     // being computed from being spent twice.
@@ -214,6 +236,31 @@ async function completeSetup(token: string, password: string): Promise<boolean> 
     );
 
     return changes > 0;
+}
+
+/**
+ * Replaces the password of a user who signs in with their own, and cancels their setup link.
+ * @returns false when `currentPassword` is not their password.
+ */
+async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
+    const username = getUserById(userId)?.username;
+    if (!username || !(await verifyUserPassword(username, currentPassword))) {
+        return false;
+    }
+
+    const { passwordHash, salt } = await hashPassword(newPassword);
+    getSql().execute(
+        `UPDATE users
+            SET passwordHash = ?, passwordSalt = ?, setupTokenHash = NULL, setupTokenExpiresAt = NULL, utcDateModified = ?
+          WHERE userId = ?`,
+        [passwordHash, salt, dateUtils.utcNowDateTime(), userId]
+    );
+    return true;
+}
+
+async function hashPassword(password: string) {
+    const salt = randomSecureToken(32);
+    return { salt, passwordHash: encodeBase64(await scrypt.getScryptHash(password, salt)) };
 }
 
 /**
@@ -268,6 +315,7 @@ function getSignedInUser(userId: string | undefined): CurrentUser | undefined {
         userId,
         username: user.username,
         isAdmin: !!user.isAdmin,
+        isPrimaryAdmin: userId === getAdminUserId(),
         /* v8 ignore next -- `user` comes from `users`, so `getAvatarHues(users)` always has its hue. */
         avatarHue: getAvatarHues(users).get(userId) ?? 0
     };
@@ -286,8 +334,8 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, createUser, updateUser, deleteUser,
-    createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, hasUsersWithOwnPassword,
+    getAdminUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };
 

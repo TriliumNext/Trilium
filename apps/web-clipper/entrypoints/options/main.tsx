@@ -126,6 +126,7 @@ function ServerLoginForm({ showMessage, onLoggedIn }: {
     onLoggedIn: (serverUrl: string) => void;
 }) {
     const [ url, setUrl ] = useState("");
+    const [ username, setUsername ] = useState("");
     const [ password, setPassword ] = useState("");
     const [ totp, setTotp ] = useState("");
     const totpRef = useRef<HTMLInputElement>(null);
@@ -139,7 +140,7 @@ function ServerLoginForm({ showMessage, onLoggedIn }: {
         }
 
         const serverUrl = url.trim().replace(/\/+$/, "");
-        const result = await requestToken(serverUrl, password, totp.trim());
+        const result = await requestToken(serverUrl, { username: username.trim(), password, totpToken: totp.trim() });
 
         switch (result.kind) {
             case "token":
@@ -175,6 +176,18 @@ function ServerLoginForm({ showMessage, onLoggedIn }: {
                 <tr>
                     <th>Trilium server URL:</th>
                     <td><input type="text" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /></td>
+                </tr>
+                <tr>
+                    <th>Username:</th>
+                    <td>
+                        <input
+                            type="text"
+                            autocomplete="username"
+                            value={username}
+                            onInput={(e) => setUsername(e.currentTarget.value)}
+                        />
+                        {" "}(only if the server has several users)
+                    </td>
                 </tr>
                 <tr>
                     <th>Password:</th>
@@ -215,8 +228,15 @@ type TokenResult =
     | { kind: "unexpected-status", status: number }
     | { kind: "network-error", message: string };
 
+interface Credentials {
+    /** Empty for the primary admin. Servers without support for several users ignore it. */
+    username: string;
+    password: string;
+    totpToken: string;
+}
+
 /** Logs in to a Trilium server to obtain an ETAPI token for the clipper. */
-export async function requestToken(serverUrl: string, password: string, totpToken: string): Promise<TokenResult> {
+export async function requestToken(serverUrl: string, { username, password, totpToken }: Credentials): Promise<TokenResult> {
     let resp: Response;
     try {
         resp = await fetch(`${serverUrl}/api/login/token`, {
@@ -225,7 +245,7 @@ export async function requestToken(serverUrl: string, password: string, totpToke
                 "Accept": "application/json",
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({ password, totpToken })
+            body: JSON.stringify({ username: username || undefined, password, totpToken })
         });
     } catch (e) {
         return { kind: "network-error", message: e instanceof Error ? e.message : String(e) };

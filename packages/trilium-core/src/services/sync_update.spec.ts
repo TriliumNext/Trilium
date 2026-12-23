@@ -784,6 +784,7 @@ describe("sync_update of notifications", () => {
             isSensitive: false,
             producer: "client",
             content: JSON.stringify({ v: 1, title: "Title" }),
+            userId: null,
             utcDateCreated: at,
             utcDateModified: at
         };

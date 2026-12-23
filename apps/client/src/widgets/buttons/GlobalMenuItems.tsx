@@ -147,7 +147,7 @@ function ThemeMenu() {
 function AdvancedMenu() {
     return (
         <FormDropdownSubmenu icon="bx bx-chip" title={t("global_menu.advanced")}>
-            <MenuItem command="showShareSubtree" icon="bx bx-share-alt" text={t("global_menu.show_shared_notes_subtree")} />
+            <MenuItem command="showShareSubtree" icon="bx bx-world" text={t("global_menu.show_shared_notes_subtree")} />
             <KeyboardActionMenuItem command="showSpaceUsage" icon="bx bx-pie-chart-alt-2" text={t("global_menu.show_space_usage")} />
             <MenuItem command="showHiddenSubtree" icon="bx bx-hide" text={t("global_menu.show_hidden_subtree")} />
             <MenuItem command="showSearchHistory" icon="bx bx-search-alt" text={t("global_menu.open_search_history")} />
@@ -171,7 +171,7 @@ function AdvancedMenu() {
     );
 }
 
-/** Who is signed in, with the way to sign out beside them. */
+/** Who is signed in, with the ways to change their password and to sign out beside them. */
 function AccountRow({ user }: { user: CurrentUser }) {
     const parentComponent = useContext(ParentComponent);
 
@@ -187,6 +187,17 @@ function AccountRow({ user }: { user: CurrentUser }) {
                         {user.isAdmin ? t("users.role_admin") : t("users.role_user")}
                     </span>
                 </div>
+                <ActionButton
+                    icon="bx bx-key" tabIndex={0}
+                    text={t("global_menu.change_password")}
+                    onClick={() => {
+                        if (user.isPrimaryAdmin) {
+                            void parentComponent?.triggerCommand("showOptions", { section: "_optionsPassword" });
+                        } else {
+                            void parentComponent?.triggerCommand("showChangePasswordDialog");
+                        }
+                    }}
+                />
                 <ActionButton
                     icon="bx bx-log-out" tabIndex={0}
                     text={t("global_menu.logout")}

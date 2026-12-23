@@ -202,7 +202,7 @@ span.fancytree-node.protected > span.fancytree-custom-icon {
 }
 
 .note-indicator-icon.shared-indicator::before {
-    content: "\ec03"; /* bx-share-alt */
+    content: "\ec8b"; /* bx-world */
 }
 
 .note-indicator-icon.access-indicator::before {

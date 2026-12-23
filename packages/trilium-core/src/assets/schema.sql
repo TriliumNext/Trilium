@@ -236,7 +236,8 @@ CREATE TABLE IF NOT EXISTS "notifications"
     producer TEXT NOT NULL,
     content TEXT NOT NULL,
     utcDateCreated TEXT NOT NULL,
-    utcDateModified TEXT NOT NULL
+    utcDateModified TEXT NOT NULL,
+    userId TEXT DEFAULT NULL
 );
 CREATE INDEX IF NOT EXISTS IDX_notifications_id ON notifications (id);
 CREATE INDEX IF NOT EXISTS IDX_notifications_tag ON notifications (tag);

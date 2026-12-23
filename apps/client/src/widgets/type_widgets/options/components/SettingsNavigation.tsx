@@ -4,6 +4,7 @@ import clsx from "clsx";
 
 import type FNote from "../../../../entities/fnote";
 import { t } from "../../../../services/i18n";
+import { isElectron, isStandalone } from "../../../../services/utils";
 import { useOptionPages } from "../../../dialogs/OptionsDialog";
 import { Badge } from "../../../react/Badge";
 
@@ -15,7 +16,7 @@ interface SettingsNavigationProps {
 /**
  * In-content selector for the settings pages, rendered alongside the active options page. A page
  * labeled `#beta` in the hidden subtree carries a "Beta" badge, and the pages labeled `#adminOnly`
- * come last, under an "Administration" heading.
+ * come last on a server, under an "Administration" heading.
  *
  * It mirrors the list of pages otherwise reached through the note tree, reading them straight from
  * the `_options` subtree so titles, icons and ordering stay in sync. Each entry is a plain internal
@@ -51,8 +52,15 @@ function SettingsNavigationItem({ page, activeNoteId }: { page: FNote; activeNot
     );
 }
 
-/** Splits the settings pages into the ones every user gets and the `#adminOnly` ones, keeping each in tree order. */
+/**
+ * Splits the settings pages into the ones every user gets and the `#adminOnly` ones, keeping each
+ * in tree order. The desktop app and the standalone build have no users, so nothing is split there.
+ */
 export function groupOptionPages(allPages: FNote[]) {
+    if (isElectron() || isStandalone) {
+        return { pages: allPages, adminPages: [] };
+    }
+
     return {
         pages: allPages.filter((page) => !page.hasLabel("adminOnly")),
         adminPages: allPages.filter((page) => page.hasLabel("adminOnly"))

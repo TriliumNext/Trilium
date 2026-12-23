@@ -86,13 +86,15 @@ export default function ChatToolsDropdown({ enableNoteTools, onNoteToolsChange, 
                         {source.label}
                     </FormListItem>
                 ))}
-                <FormDropdownDivider />
-                <FormListItem
-                    icon="bx bx-cog"
-                    onClick={() => appContext.triggerCommand("showOptions", { section: "_optionsLlm" })}
-                >
-                    {t("llm_chat.manage_search_providers")}
-                </FormListItem>
+                {window.glob.currentUser?.isAdmin !== false && <>
+                    <FormDropdownDivider />
+                    <FormListItem
+                        icon="bx bx-cog"
+                        onClick={() => appContext.triggerCommand("showOptions", { section: "_optionsLlm" })}
+                    >
+                        {t("llm_chat.manage_search_providers")}
+                    </FormListItem>
+                </>}
             </FormDropdownSubmenu>
 
             <FormDropdownSubmenu

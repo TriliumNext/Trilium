@@ -347,14 +347,28 @@ describe("GlobalMenu", () => {
 
             // The account row carries the way out, so the menu has no second one.
             expect(rows(scroll)).not.toContain("global_menu.logout");
-            // An icon button, which the keys reach as the row's way in.
-            expect(account?.querySelectorAll("button")).toHaveLength(1);
+            // Icon buttons, which the keys reach as the row's way in.
+            expect(account?.querySelectorAll("button")).toHaveLength(2);
             const logout = account?.querySelector<HTMLButtonElement>("button.icon-action.bx-log-out");
             expect(logout).not.toBeNull();
             expect(logout?.textContent).toBe("");
             expect(logout?.getAttribute("tabindex")).toBe("0");
             await act(async () => logout?.click());
             expect(triggerCommand).toHaveBeenCalledWith("logout");
+        });
+
+        it("offers to change the user's own password, which for the primary admin is on the Password page", async () => {
+            for (const [ isPrimaryAdmin, command ] of [
+                [ false, [ "showChangePasswordDialog" ] ],
+                [ true, [ "showOptions", { section: "_optionsPassword" } ] ]
+            ] as const) {
+                window.glob = { ...window.glob, currentUser: { userId: "olivia", username: "olivia", isAdmin: true, isPrimaryAdmin, avatarHue: 120 } };
+                const button = (await openMenu())?.querySelector<HTMLButtonElement>(".global-menu-account button.bx-key");
+                expect(button).toBeTruthy();
+                await act(async () => button?.click());
+                expect(triggerCommand).toHaveBeenLastCalledWith(...command);
+                render(null, container ?? document.body);
+            }
         });
 
         it("stays open when the account row is clicked anywhere but its button", async () => {

@@ -43,13 +43,13 @@ There should be a _Filter_ button to the right of the search bar in the icon lis
 > *   Try checking the <a class="reference-link" href="../../Troubleshooting/Error%20logs/Backend%20(server)%20logs.md">Backend (server) logs</a> for clues and make sure that the icon pack has the `#iconPack` [label](../../Advanced%20Usage/Attributes/Labels.md) with a value assigned to it (a prefix).
 > *   Icon packs that are [protected](../Notes/Protected%20Notes.md) are ignored.
 
-## Integration with the share and export functionality
+## Integration with publishing and exporting
 
-Custom icon packs are also supported by the <a class="reference-link" href="../../Advanced%20Usage/Sharing.md">Sharing</a> feature, where they will be shown in the note tree. However, in order for an icon pack to be visible to the share function, the icon pack note must also be shared.
+Custom icon packs are also supported by the <a class="reference-link" href="../../Advanced%20Usage/Publishing%20notes.md">Publishing notes</a> feature, where they will be shown in the note tree. However, in order for an icon pack to be visible to the publishing feature, the icon pack note must also be published.
 
-If you are using a custom share theme, make sure it supports the `iconPackCss`, otherwise icons will not show up. Check the original share template source code for reference.
+If you are using a custom template for published notes, make sure it supports the `iconPackCss`, otherwise icons will not show up. Check the original page template source code for reference.
 
-Custom icon packs will also be preserved when <a class="reference-link" href="../../Advanced%20Usage/Sharing/Exporting%20static%20HTML%20for%20web%20publishing.md">Exporting static HTML for web publishing</a>. In this case, there's no requirement to make the icon pack shared.
+Custom icon packs will also be preserved when <a class="reference-link" href="../../Advanced%20Usage/Publishing%20notes/Exporting%20static%20HTML%20for%20web%20publishing.md">Exporting static HTML for web publishing</a>. In this case, there's no requirement to make the icon pack published.
 
 ## What happens if I remove an icon pack
 

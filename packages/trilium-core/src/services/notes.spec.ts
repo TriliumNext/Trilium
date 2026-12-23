@@ -1,5 +1,5 @@
 import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
@@ -8,7 +8,7 @@ import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
 import blobService from "./blob.js";
-import { disableEntityEvents, getContext } from "./context.js";
+import { disableEntityEvents, getContext, initAsSystem, initAsUser } from "./context.js";
 import { getLog } from "./log.js";
 import noteService, { findBookmarks, findLlmChatLinks, prepareTitle, saveLinks } from "./notes.js";
 import { getNotificationService } from "./notifications/index.js";
@@ -21,7 +21,9 @@ import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
 import { getSql } from "./sql/index.js";
 import TaskContext from "./task_context.js";
+import userService from "./user_service.js";
 import { decodeUtf8, encodeUtf8 } from "./utils/binary.js";
+import ws from "./ws.js";
 
 /**
  * The pure link-extraction helpers (findBookmarks, findLlmChatLinks) and the
@@ -1364,7 +1366,12 @@ describe("notes service edge cases (real DB)", () => {
             const { note } = createNote("root");
             const content = `<p><a href="#root/${owner.noteId}?viewMode=attachments&attachmentId=${foreign.attachmentId}">f</a></p>`;
 
-            getContext().init(() => noteService.updateNoteData(note.noteId, content));
+            const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+            onTestFinished(() => send.mockRestore());
+
+            const userId = initAsSystem(() => userService.getAdminUserId());
+            initAsUser(userId, () => noteService.updateNoteData(note.noteId, content));
+            expect(send.mock.calls).toEqual([ [ userId, expect.objectContaining({ type: "toast" }) ] ]);
             const [ copy ] = note.getAttachments();
             getContext().init(() => noteService.updateNoteData(note.noteId, content));
 

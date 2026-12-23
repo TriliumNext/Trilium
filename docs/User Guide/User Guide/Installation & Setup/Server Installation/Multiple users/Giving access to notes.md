@@ -1,7 +1,7 @@
 # Giving access to notes
 On a server with <a class="reference-link" href="../Multiple%20users.md">Multiple users</a>, the owner of a note can give other users access to it, so that they can read it or work on it together. Access to a note also covers every note below it, including the ones added later.
 
-This is not the same as [Sharing](../../../Advanced%20Usage/Sharing.md), which publishes notes to anyone with the link, without signing in.
+This is not the same as [Publishing](../../../Advanced%20Usage/Publishing%20notes.md), which publishes notes to anyone with the link, without signing in.
 
 ## Giving access
 
@@ -22,17 +22,19 @@ A note that others have access to shows a <span class="tn-icon bx bx-group"></sp
 
 *   Only the owner of a note and administrators see _Access..._. A note belongs to the user who created it.
 *   Administrators already see every note, so they aren't offered in the list, and neither is the owner.
-*   _My notes_ as a whole, the _Users_ note and the notes of the system can't be shared. To share many notes at once, put them in a note of their own and give access to that note.
+*   Access can't be given to _My notes_ as a whole, to the _Users_ note or to the notes of the system. To give access to many notes at once, put them in a note of their own and give access to that note.
+*   [Publishing](../../../Advanced%20Usage/Publishing%20notes.md) a note is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't publish it, nor place it below a note that is already public.
 
 ## Receiving access
 
 A note someone gave you access to appears under _Shared with me_ at the top of your tree, together with the notes below it. Trilium updates the tree of everyone affected right away.
 
-*   To keep a note shared with you with _Can edit_ among your own notes, [clone](../../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) it into _My notes_. It then leaves _Shared with me_. Deleting that clone removes it from _My notes_ only: the note stays with its owner. A note shared with _Can view_ can't be cloned, and stays under _Shared with me_.
+*   A note shared with you can't be [cloned](../../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) or moved among your own notes, because everything below a note belongs to its owner as well. To keep it at hand, bookmark it (see <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">Bookmarks</a>), or make a copy of your own with _Duplicate_.
+*   With _Can edit_, you can clone and move notes within the shared note, except into a note that you or another user created there.
 *   A note you create inside a shared note belongs to you, and so does a copy you make of a shared note with _Duplicate_, even of one shared with _Can view_. The owner of the shared note sees it and can edit it, as does everyone with access to the shared note.
-*   When your access is taken away, the shared note disappears from your tree, along with any clone of it. The notes you created inside it stay, under _Shared with me_.
+*   When your access is taken away, the shared note disappears from your tree, along with your bookmark of it. The notes you created inside it stay, under _Shared with me_.
 
-With _Can view_, you can read the note and the notes below it, but not change them: Trilium refuses an edit of their title, content, attributes or attachments, and creating, moving or deleting notes inside them. With _Can edit_, you can do all of that.
+With _Can view_, you can read the note and the notes below it, but not change them: they open as read-only, and Trilium refuses an edit of their title, content, attributes or attachments, and creating, moving or deleting notes inside them. With _Can edit_, you can do all of that.
 
 Deleting a note also removes the <a class="reference-link" href="../../../Advanced%20Usage/Attributes/Relations.md">Relations</a> that other notes hold to it, including notes of other users that you can't see. Restoring the note from <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Recent%20Changes.md">Recent Changes</a> brings them back. Only the notes you created yourself are listed there and can be restored.
 

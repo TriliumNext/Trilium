@@ -3,6 +3,7 @@ import { type EntityChange, type SyncPullProgress, WebSocketMessage } from "@tri
 import becca from "../becca/becca.js";
 import { type Collaboration, initCollaboration } from "./collaboration.js";
 import * as cls from "./context.js";
+import { filterEntityChanges, needsFiltering } from "./frontend_update_filter.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
 import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
@@ -11,6 +12,7 @@ import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
+import userService from "./user_service.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
 let messagingProvider!: MessagingProvider;
@@ -44,6 +46,62 @@ function init() {
 function sendMessageToAllClients(message: WebSocketMessage) {
     if (messagingProvider) {
         messagingProvider.sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends a message to the open clients of one user, or of the primary admin without a `userId`. The
+ * clients without a user (the desktop app's window, `noAuthentication`) count as the primary admin's.
+ * While there is a single user, and on a transport without users, it goes to every client.
+ */
+function sendMessageToUser(userId: string | null | undefined, message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        const adminUserId = userService.getAdminUserId();
+        const recipientId = userId ?? adminUserId;
+        messagingProvider.sendMessageToUserClients(recipientId, message);
+        if (recipientId === adminUserId) {
+            messagingProvider.sendMessageToUserClients(undefined, message);
+        }
+    } else {
+        sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends each open client the message that `getMessage()` builds in a scope of the client's user, or
+ * of the primary admin for a client without one. While there is a single user, every client gets the
+ * message of a system scope.
+ */
+function sendMessageToEachUser(getMessage: () => WebSocketMessage) {
+    if (!messagingProvider) {
+        return;
+    }
+    if (!userService.hasSeveralUsers()) {
+        messagingProvider.sendMessageToAllClients(cls.initAsSystem(getMessage));
+        return;
+    }
+
+    const adminUserId = userService.getAdminUserId();
+    const getMessageFor = (userId: string | undefined) =>
+        cls.initAsUser(userId ?? adminUserId, getMessage);
+    if (messagingProvider.sendMessageByUser) {
+        messagingProvider.sendMessageByUser(getMessageFor);
+    } else {
+        messagingProvider.sendMessageToAllClients(getMessageFor(undefined));
+    }
+}
+
+/** Sends a message to the clients of every admin, on the same terms as {@link sendMessageToUser}. */
+function sendMessageToAdmins(message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        for (const user of userService.listUsers()) {
+            if (user.isAdmin) {
+                messagingProvider.sendMessageToUserClients(user.userId, message);
+            }
+        }
+        messagingProvider.sendMessageToUserClients(undefined, message);
+    } else {
+        sendMessageToAllClients(message);
     }
 }
 
@@ -215,15 +273,30 @@ function sendTransactionEntityChangesToAllClients() {
             return;
         }
 
-        const message = buildFrontendUpdateMessage(entityChangeIds);
+        // Every client reads the message, not only those of the user who made the changes.
+        const message = cls.runAsSystem(() => buildFrontendUpdateMessage(entityChangeIds));
 
         if (message) {
-            messagingProvider.sendMessageToAllClients(message);
+            sendFrontendUpdate(message);
         }
         if (entityChangeIds.length > 0) {
             notifyNotificationListeners();
         }
     }
+}
+
+/** Sends the message to every client, with only the changes that its user can see. */
+function sendFrontendUpdate(message: WebSocketMessage) {
+    if (message.type !== "frontend-update" || !needsFiltering(message.data.entityChanges)) {
+        messagingProvider.sendMessageToAllClients(message);
+        return;
+    }
+
+    const { data } = message;
+    sendMessageToEachUser(() => {
+        const entityChanges = filterEntityChanges(data.entityChanges);
+        return entityChanges === data.entityChanges ? message : { ...message, data: { ...data, entityChanges } };
+    });
 }
 
 /** Has the notification service look at the committed changes. A failure is logged by its code. */
@@ -288,6 +361,9 @@ function setLastSyncedPush(entityChangeId: number) {
 export default {
     init,
     sendMessageToAllClients,
+    sendMessageToUser,
+    sendMessageToAdmins,
+    sendMessageToEachUser,
     syncPushInProgress,
     syncPullInProgress,
     syncFinished,

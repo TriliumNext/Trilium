@@ -119,6 +119,25 @@ function canUserWriteNote(noteId: string, userId: string): boolean {
     return getEffectivePermission(noteId, userId)?.canWrite ?? false;
 }
 
+/**
+ * The users besides the admins who can write the note, deleted users included: the owners of the note
+ * and of the notes above it, and those with a write grant on any of them.
+ */
+function getNonAdminEditorIds(noteId: string): string[] {
+    return getSql().getColumn<string>(
+        `${ANCESTORS_CTE}
+         SELECT userId FROM users
+          WHERE (isDeleted = 1 OR isAdmin = 0)
+            AND (userId IN (SELECT ownerId FROM notes WHERE noteId IN ancestors)
+              OR userId IN (SELECT userId FROM note_permissions WHERE canWrite = 1 AND noteId IN ancestors)
+              OR userId IN (SELECT m.userId
+                              FROM user_group_members m
+                              JOIN note_permissions p ON p.groupId = m.groupId
+                             WHERE p.canWrite = 1 AND p.noteId IN ancestors))`,
+        [noteId]
+    );
+}
+
 function refreshAffectedUsers(userId: string | null, groupId: string | null): void {
     if (userId) {
         refreshUser(userId);
@@ -230,6 +249,7 @@ export default {
     canUserAccessNote,
     canUserWriteNote,
     getEffectivePermission,
+    getNonAdminEditorIds,
     grantPermission,
     revokePermission,
     setUserAccess,

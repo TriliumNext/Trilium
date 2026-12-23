@@ -274,7 +274,7 @@ export function getNoteIcon({
         return "bx bx-home-alt-2";
     }
     if (noteId === "_share") {
-        return "bx bx-share-alt";
+        return "bx bx-world";
     } else if (type === "text") {
         // A place on a map is written onto a note deliberately, so it outranks the folder icon the
         // note picks up from having children.

@@ -10,6 +10,7 @@ import cloningService from "./cloning.js";
 import { getLog } from "./log";
 import noteFormatConversionService from "./note_format_conversion.js";
 import { executeBundle } from "./script.js";
+import { ensureCanRunBackendCode, ensureScriptTrusted } from "./script_trust.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { randomString } from "./utils/index.js";
 
@@ -155,6 +156,7 @@ const ACTION_HANDLERS: ActionHandlerMap = {
     }
 } as const;
 
+/** The actions of the note, inherited ones included, each with the note that holds its label. */
 function getActions(note: BNote) {
     return note
         .getLabels("action")
@@ -173,7 +175,7 @@ function getActions(note: BNote) {
                 return null;
             }
 
-            return action as BulkAction;
+            return { action: action as BulkAction, sourceNoteId: actionLabel.noteId };
         })
         .filter((a) => !!a);
 }
@@ -185,10 +187,20 @@ function getActions(note: BNote) {
  */
 function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
     const actions = getActions(note);
-    return executeActions(actions, noteIds);
+    for (const { action, sourceNoteId } of actions) {
+        if (action.name === "executeScript") {
+            ensureScriptTrusted(note, "backend");
+            ensureScriptTrusted({ noteId: sourceNoteId }, "backend");
+        }
+    }
+    return executeActions(actions.map(({ action }) => action), noteIds);
 }
 
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
+    if (actions.some((action) => action.name === "executeScript")) {
+        ensureCanRunBackendCode();
+    }
+
     for (const resultNoteId of noteIds) {
         const resultNote = becca.getNote(resultNoteId);
 

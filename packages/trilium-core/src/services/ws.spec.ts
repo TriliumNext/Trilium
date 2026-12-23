@@ -1,5 +1,5 @@
 import type { WebSocketMessage } from "@triliumnext/commons";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
@@ -11,6 +11,7 @@ import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
+import userService from "./user_service.js";
 import dateUtils from "./utils/date.js";
 import { randomString } from "./utils/index.js";
 import ws from "./ws.js";
@@ -122,6 +123,9 @@ describe("ws service (real DB)", () => {
         const lengthBefore = sentAll.length;
         ws.syncFinished();
         cls.init(() => ws.sendTransactionEntityChangesToAllClients());
+        const getMessage = vi.fn((): WebSocketMessage => ({ type: "toast", message: "nobody" }));
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).not.toHaveBeenCalled();
         expect(sentAll.length).toBe(lengthBefore);
     });
 
@@ -377,5 +381,80 @@ describe("ws service (real DB)", () => {
             ws.sendTransactionEntityChangesToAllClients();
         });
         expect(sentAll.length).toBe(before);
+    });
+
+    it("sends a message meant for admins to each of them, but to no other user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for admins" };
+
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const [ primaryAdminId, adminId, memberId ] = cls.initAsSystem(() => [
+            userService.getAdminUserId(),
+            userService.createUser("ws-second-admin-spec", null, true),
+            userService.createUser("ws-not-admin-spec", null, false)
+        ]);
+        onTestFinished(() => cls.initAsSystem(() => {
+            userService.deleteUser(adminId);
+            userService.deleteUser(memberId);
+        }));
+        sentAll.length = 0;
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).not.toContain(message);
+        // The connections without a user have the access of the primary admin.
+        expect(new Set(sendMessageToUserClients.mock.calls.map(([ userId ]) => userId)))
+            .toEqual(new Set([ primaryAdminId, adminId, undefined ]));
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+    });
+
+    it("builds one message for everyone, in a system scope, while there is a single user", () => {
+        const message: WebSocketMessage = { type: "toast", message: "for each user" };
+        const getMessage = vi.fn(() => {
+            expect(cls.isSystem()).toBe(true);
+            return message;
+        });
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).toHaveBeenCalledTimes(1);
+        expect(sentAll.filter((sent) => sent === message)).toHaveLength(1);
+    });
+
+    it("sends a message meant for one user to everyone only while there is a single user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for one user" };
+        const isBroadcast = () => sentAll.includes(message);
+
+        ws.sendMessageToUser("someone", message);
+        expect(isBroadcast()).toBe(true);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const memberId = cls.initAsSystem(() => userService.createUser("ws-recipient-spec", null, false));
+        onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(memberId)));
+        sentAll.length = 0;
+        ws.sendMessageToUser(memberId, message);
+        // Without a user, it goes to the primary admin, and to the connections without a user, which
+        // have the same access.
+        ws.sendMessageToUser(undefined, message);
+        expect(isBroadcast()).toBe(false);
+        expect(sendMessageToUserClients.mock.calls)
+            .toEqual([
+                [ memberId, message ],
+                [ cls.initAsSystem(() => userService.getAdminUserId()), message ],
+                [ undefined, message ]
+            ]);
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToUser(memberId, message);
+        expect(isBroadcast()).toBe(true);
     });
 });

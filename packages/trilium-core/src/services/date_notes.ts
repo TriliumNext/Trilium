@@ -1,8 +1,9 @@
+import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 
 import attributeService from "./attributes.js";
 import cloningService from "./cloning.js";
-import { dayjs, Dayjs, getFirstDayOfWeek1, getWeekInfo, WeekSettings } from "@triliumnext/commons";
+import { dayjs, Dayjs, getFirstDayOfWeek1, getWeekInfo, type JournalWeeksResponse, WeekSettings } from "@triliumnext/commons";
 import hoistedNoteService from "./hoisted_note.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
@@ -153,20 +154,19 @@ function createNote(parentNote: BNote, noteTitle: string) {
     }).note;
 }
 
-function getRootCalendarNote(): BNote {
-    let rootNote;
-
+/** The journal of the workspace, or else the user's own, or `null` when there is neither. */
+function findRootCalendarNote(): BNote | null {
     const workspaceNote = hoistedNoteService.getWorkspaceNote();
+    const workspaceCalendar = workspaceNote?.isRoot() ? null : searchService.findFirstNoteWithQuery(
+        "#workspaceCalendarRoot", new searchContext({ ignoreHoistedNote: false })
+    );
 
-    if (!workspaceNote || !workspaceNote.isRoot()) {
-        rootNote = searchService.findFirstNoteWithQuery(
-            "#workspaceCalendarRoot", new searchContext({ ignoreHoistedNote: false })
-        );
-    }
+    return workspaceCalendar ?? attributeService.getOwnNoteWithLabel(CALENDAR_ROOT_LABEL);
+}
 
-    if (!rootNote) {
-        rootNote = attributeService.getNoteWithLabel(CALENDAR_ROOT_LABEL);
-    }
+/** Returns the journal that `findRootCalendarNote()` finds, creating one for the user when missing. */
+function getRootCalendarNote(): BNote {
+    let rootNote = findRootCalendarNote();
 
     if (!rootNote) {
         getSql().transactional(() => {
@@ -435,17 +435,32 @@ function getTodayNote(rootNote: BNote | null = null) {
     return getDayNote(dayjs().format("YYYY-MM-DD"), rootNote);
 }
 
+/** Whether the journal has week notes, and the weeks that have one, such as `2026-W04`. */
+function getJournalWeeks(): JournalWeeksResponse {
+    const rootNote = findRootCalendarNote();
+    if (!rootNote?.hasLabel("enableWeekNote")) {
+        return { enabled: false, weeks: [] };
+    }
+
+    const weeks = becca.findAttributes("label", WEEK_LABEL)
+        .filter((label) => label.getNote().hasAncestor(rootNote.noteId))
+        .map((label) => label.value);
+    return { enabled: true, weeks };
+}
+
 /**
- * Whether a journal exists. `getRootCalendarNote()` builds one when it finds none, which is
+ * Whether the user has a journal. `getRootCalendarNote()` builds one when it finds none, which is
  * what asking for a day note means; callers that are only capturing a note check this first so
  * that a deleted journal stays deleted.
  */
 function hasCalendarRoot() {
-    return !!attributeService.getNoteWithLabel(CALENDAR_ROOT_LABEL);
+    return !!attributeService.getOwnNoteWithLabel(CALENDAR_ROOT_LABEL);
 }
 
 export default {
+    findRootCalendarNote,
     getRootCalendarNote,
+    getJournalWeeks,
     hasCalendarRoot,
     getYearNote,
     getQuarterNote,

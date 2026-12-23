@@ -8,10 +8,11 @@ import appInfo from "./app_info.js";
 import BackendScriptApi, { type Api } from "./backend_script_api.js";
 import { getBackup } from "./backup.js";
 import config from "./config.js";
-import { getContext } from "./context.js";
+import { getContext, initAsSystem, initAsUser } from "./context.js";
 import zipExportService from "./export/zip.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getNotificationService } from "./notifications/index.js";
+import permissionService from "./permission_service.js";
 import sql_init from "./sql_init.js";
 import treeService from "./tree.js";
 import ws from "./ws.js";
@@ -19,7 +20,7 @@ import ws from "./ws.js";
 describe("BackendScriptApi.log", () => {
     beforeEach(() => {
         becca.reset();
-        vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {}).mockClear();
+        vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {}).mockClear();
     });
 
     it("sends the plain message string over the websocket", async () => {
@@ -34,7 +35,8 @@ describe("BackendScriptApi.log", () => {
 
         await api.logSpacedUpdates[startNote.noteId].updateNowIfNecessary();
 
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+        expect(ws.sendMessageToUser).toHaveBeenCalledWith(
+            startNote.ownerId,
             expect.objectContaining({
                 type: "api-log-messages",
                 noteId: startNote.noteId,
@@ -243,15 +245,56 @@ describe("BackendScriptApi against the database", () => {
         expect(api.logMessages).toEqual({});
     });
 
+    it("runs a frontend script only for the user who ran the script, or for the owner of its note", async () => {
+        const sendToAll = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+        const api = makeApi();
+        api.currentNote.ownerId = "scriptOwner";
+
+        await getContext().init(() => {
+            getContext().set("userId", "actingUser");
+            return asScript(api).runOnFrontend("() => 1", null);
+        });
+        await initAsSystem(() => asScript(api).runOnFrontend("() => 2", null));
+
+        expect(send.mock.calls.map(([ userId, message ]) => [ userId, message ])).toEqual([
+            [ "actingUser", expect.objectContaining({ type: "execute-script", script: "() => 1" }) ],
+            [ "scriptOwner", expect.objectContaining({ type: "execute-script", script: "() => 2" }) ]
+        ]);
+        expect(sendToAll).not.toHaveBeenCalled();
+    });
+
+    it("sends log messages to the user who ran the script if they can see it, or else to its owner", async () => {
+        const sendToAll = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+        vi.spyOn(permissionService, "canUserAccessNote").mockImplementation((_noteId, userId) => userId === "reader");
+        const recipientOf = async (run: (callback: () => void) => void) => {
+            const startNote = buildNote({ type: "code", mime: "application/javascript;env=backend", content: "" });
+            startNote.ownerId = "scriptOwner";
+            const api = new BackendScriptApi(startNote, { startNote });
+            run(() => api.log("Hello"));
+            await api.logSpacedUpdates[startNote.noteId].updateNowIfNecessary();
+            expect(send).toHaveBeenLastCalledWith(
+                expect.anything(), { type: "api-log-messages", noteId: startNote.noteId, messages: [ "Hello" ] });
+            return send.mock.lastCall?.[0];
+        };
+
+        expect(await recipientOf((log) => initAsUser("reader", log))).toBe("reader");
+        // An event script runs for whoever changed the note, who does not always see the script.
+        expect(await recipientOf((log) => initAsUser("stranger", log))).toBe("scriptOwner");
+        expect(await recipientOf(initAsSystem)).toBe("scriptOwner");
+        expect(sendToAll).not.toHaveBeenCalled();
+    });
+
     it("sends frontend scripts with their parameters and origin", async () => {
-        const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
 
         await makeApi(becca.getNoteOrThrow("root")).runOnFrontend(function (x: number) {
             return x;
         } as unknown as () => void, [ 1, (y: number) => y ] as unknown as []);
         await asScript(makeApi()).runOnFrontend("() => 1", null);
 
-        expect(send.mock.calls[0][0]).toMatchObject({
+        expect(send.mock.calls[0][1]).toMatchObject({
             type: "execute-script",
             script: expect.stringContaining("return x;"),
             params: [ 1, "!@#Function: (y) => y" ],
@@ -259,7 +302,7 @@ describe("BackendScriptApi against the database", () => {
             currentNoteId: "root",
             originEntityId: "root"
         });
-        expect(send.mock.calls[1][0]).toMatchObject({ script: "() => 1", params: null, originEntityId: null });
+        expect(send.mock.calls[1][1]).toMatchObject({ script: "() => 1", params: null, originEntityId: null });
     });
 
     it("raises, changes and dismisses notifications, naming the script's note", async () => {

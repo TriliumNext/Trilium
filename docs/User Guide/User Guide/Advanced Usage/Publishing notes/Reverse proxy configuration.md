@@ -1,5 +1,5 @@
 # Reverse proxy configuration
-It might be desirable to only expose the share functionality of Trilium to the Internet, and keep the application accessible only within a local network or via VPN.
+It might be desirable to only expose the publishing feature of Trilium to the Internet, and keep the application accessible only within a local network or via VPN.
 
 To do so, a reverse proxy is required.
 
@@ -11,7 +11,7 @@ http://domain.com {
 }
 ```
 
-This is for newer versions where the share functionality is isolated, for older versions it's required to also include `/assets`.[<sup>[1]</sup>](#fn2b8mg20aol8)
+This is for newer versions where the publishing feature is isolated, for older versions it's required to also include `/assets`.[<sup>[1]</sup>](#fn2b8mg20aol8)
 
 1.  [**<sup>^</sup>**](#fnref2b8mg20aol8)
     

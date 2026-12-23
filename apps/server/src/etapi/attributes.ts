@@ -46,8 +46,8 @@ function register(router: Router) {
             const attr = attributeService.createAttribute(params);
 
             res.status(201).json(mappers.mapAttributeToPojo(attr));
-        } catch (e: any) {
-            throw new eu.EtapiError(500, eu.GENERIC_CODE, e.message);
+        } catch (e: unknown) {
+            throw eu.wrapError(e, 500);
         }
     });
 

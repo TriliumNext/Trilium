@@ -15,6 +15,8 @@ Instead of `hello`, the name can be:
 *   A path, such as `fonts/Roboto.ttf`, which would be accessible via `<host>/custom/fonts/Roboto.ttf`.
 *   As a more advanced use case, a regular expression to match multiple routes, such as `hello/.*` which will be accessible via `/custom/hello/1`, `/custom/hello/2`, `/custom/hello/world`, etc.
 
+On a server with <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, every user can provide resources. If several notes match the same address, one that only administrators can edit is used first, so nobody else can replace a file that an administrator provides.
+
 ## Using it in a theme
 
 For example, if you have a custom font to be imported by the theme, first upload a font file into Trilium and assign it the `#customResourceProvider=fonts/myfont.ttf` attribute.

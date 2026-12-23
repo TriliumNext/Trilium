@@ -45,6 +45,6 @@ function makeNotification(fields: Partial<NotificationRow>) {
         notificationId: getNotificationId("spec", NOW), id: "spec", raisedAt: AT, tag: null,
         noteId: null, category: "general", type: "standard", attentionLevel: "high",
         isSensitive: false, producer: "trilium:spec", content: JSON.stringify({ v: 1 }),
-        utcDateCreated: AT, utcDateModified: AT, ...fields
+        userId: null, utcDateCreated: AT, utcDateModified: AT, ...fields
     });
 }

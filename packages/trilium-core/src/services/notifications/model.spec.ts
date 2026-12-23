@@ -80,6 +80,7 @@ function notificationRow(overrides: Record<string, unknown> = {}): Record<string
         isSensitive: 0,
         producer: "client",
         content: JSON.stringify({ v: 1, title: "Title" }),
+        userId: null,
         utcDateCreated: AT,
         utcDateModified: AT,
         ...overrides

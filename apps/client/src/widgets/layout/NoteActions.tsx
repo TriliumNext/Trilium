@@ -350,11 +350,11 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     </>;
 
     const shared = <FormListToggleableItem
-        icon="bx bx-share-alt"
+        icon="bx bx-world"
         title={t("shared_switch.shared")}
         currentValue={isShared} onChange={switchShareState}
         helpPage="R9pX4DGra2Vt"
-        disabled={["root", "_share", "_hidden"].includes(note?.noteId ?? "") || note?.noteId.startsWith("_options")}
+        disabled={["root", "_share", "_hidden"].includes(note?.noteId ?? "") || note?.noteId.startsWith("_options") || !note.isPublicSharingAllowed()}
         itemRef={itemToFocusRef}
     />;
     const access = note.isAccessManageable() && (

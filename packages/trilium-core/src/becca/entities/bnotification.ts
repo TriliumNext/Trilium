@@ -20,7 +20,7 @@ class BNotification extends AbstractBeccaEntity<BNotification> {
     static get hashedProperties() {
         return [
             "notificationId", "id", "raisedAt", "tag", "noteId", "category", "type",
-            "attentionLevel", "isSensitive", "producer", "content"
+            "attentionLevel", "isSensitive", "producer", "content", "userId"
         ];
     }
 
@@ -35,6 +35,7 @@ class BNotification extends AbstractBeccaEntity<BNotification> {
     isSensitive!: boolean;
     producer!: string;
     content!: string;
+    userId!: string | null;
     declare utcDateModified: string;
 
     constructor(row?: NotificationRow) {
@@ -60,6 +61,7 @@ class BNotification extends AbstractBeccaEntity<BNotification> {
         this.isSensitive = !!row.isSensitive;
         this.producer = row.producer;
         this.content = row.content;
+        this.userId = row.userId ?? null;
         this.utcDateCreated = row.utcDateCreated;
         this.utcDateModified = row.utcDateModified;
     }
@@ -82,6 +84,7 @@ class BNotification extends AbstractBeccaEntity<BNotification> {
             isSensitive: this.isSensitive,
             producer: this.producer,
             content: this.content,
+            userId: this.userId,
             utcDateCreated: this.utcDateCreated,
             utcDateModified: this.utcDateModified
         };

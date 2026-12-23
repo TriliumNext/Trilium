@@ -19,6 +19,7 @@ import * as cls from "../../services/context.js";
 import { answerToolApproval } from "../../services/llm/tool_approval.js";
 import type { LlmProviderConfig } from "../../services/llm/types.js";
 import { getLog } from "../../services/log.js";
+import userService from "../../services/user_service.js";
 import { safeExtractMessageAndStackFromError } from "../../services/utils/index.js";
 import ws from "../../services/ws.js";
 
@@ -40,6 +41,7 @@ interface ChatStreamRequest {
  * not be saved yet, so credentials come in the request body rather than by id.
  */
 export async function getProviderModels(req: { body: ProviderCredentialsRequest }) {
+    userService.ensureAdminAccess();
     const { provider, apiKey, baseURL } = req.body;
     if (!provider) {
         throw new ValidationError("provider is required");
@@ -68,6 +70,7 @@ export async function getProviderModels(req: { body: ProviderCredentialsRequest 
  * wizard, before the configuration is saved.
  */
 export async function testSearchProvider(req: { body: ProviderCredentialsRequest }) {
+    userService.ensureAdminAccess();
     const { provider, apiKey, baseURL } = req.body ?? {};
     if (!provider) {
         throw new ValidationError("provider is required");

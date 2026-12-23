@@ -21,7 +21,7 @@ import type BNotificationPrivateText from "./entities/bnotification_private_text
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
 import { getMarkIds } from "../services/notifications/model.js";
-import { getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
+import { canPlaceNote, getNoteView, invalidateNoteVisibility, isOpenContainer, isPubliclyShared } from "./note_visibility.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -155,9 +155,12 @@ export default class Becca {
     }
 
     addNote(noteId: string, note: BNote) {
-        this.allNotes[noteId] = note;
+        // Each save adds its note again, which changes who can see what only for a new note.
+        if (this.allNotes[noteId] !== note) {
+            this.allNotes[noteId] = note;
+            invalidateNoteVisibility();
+        }
         this.dirtyNoteSetCache();
-        invalidateNoteVisibility();
     }
 
     getNote(noteId: string): BNote | null {
@@ -474,14 +477,51 @@ export default class Becca {
         }
     }
 
+    /** Whether the current scope can write the note, which an admin or a system scope always can. */
+    canWriteNote(noteId: string) {
+        return getNoteView(this)?.canWriteNote(noteId) ?? true;
+    }
+
     /** Throws a `ForbiddenError` unless the current scope can write the note, which an admin or a system scope always can. */
     ensureCanWriteNote(noteId: string) {
-        if (getNoteView(this)?.canWriteNote(noteId) === false) {
+        if (!this.canWriteNote(noteId)) {
             // The caller has usually changed the cached entity already, and a refused write records no
             // entity change for the rollback hooks to act on, so `becca_loader` reloads the Becca.
             eventService.emit(eventService.WRITE_REFUSED);
             throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`, {
                 reason: "read-only-note",
+                noteId: this.canSeeNote(noteId) ? noteId : undefined
+            });
+        }
+    }
+
+    /**
+     * Throws a `ForbiddenError` when the current scope places the note where someone else would own
+     * it through the parent (`canPlaceNote()`), which an admin or a system scope always can.
+     */
+    ensureCanPlaceNote(noteId: string, parentNoteId: string) {
+        const userId = getUserId();
+        if (getNoteView(this) && userId && !canPlaceNote(this, userId, noteId, parentNoteId)) {
+            eventService.emit(eventService.WRITE_REFUSED);
+            throw new ForbiddenError(`Note '${noteId}' belongs to another user and cannot be placed under '${parentNoteId}'.`, {
+                reason: "foreign-note-placement",
+                noteId
+            });
+        }
+        if (isPubliclyShared(this, parentNoteId) && !isPubliclyShared(this, noteId)) {
+            this.ensureCanShareNote(noteId);
+        }
+    }
+
+    /**
+     * Throws a `ForbiddenError` unless the current scope can share the note publicly or stop sharing
+     * it, which only the note's owner, an admin and a system scope can.
+     */
+    ensureCanShareNote(noteId: string) {
+        if (getNoteView(this) && this.allNotes[noteId]?.ownerId !== getUserId()) {
+            eventService.emit(eventService.WRITE_REFUSED);
+            throw new ForbiddenError(`Only the owner of note '${noteId}' and admins can change whether it is shared publicly.`, {
+                reason: "owner-only-sharing",
                 noteId: this.canSeeNote(noteId) ? noteId : undefined
             });
         }
@@ -496,7 +536,7 @@ export default class Becca {
     }
 
     /** An attachment belongs to a note or to a revision, which the scope can see when it can see the revision's note. */
-    private canSeeAttachmentOwner(ownerId: string) {
+    canSeeAttachmentOwner(ownerId: string) {
         if (!getNoteView(this) || ownerId in this.allNotes) {
             return this.canSeeNote(ownerId);
         }

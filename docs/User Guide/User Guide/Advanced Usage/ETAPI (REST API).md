@@ -16,6 +16,8 @@ All operations with the REST API have to be authenticated using a token. You can
 
 A token stays valid until it is deleted in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_ or through `/auth/logout`. Changing the password does not revoke it, including a token obtained through `/auth/login`, so a script keeps working after a password change.
 
+On a server with [multiple users](../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), a token has the access of the user who created it in the options, and one obtained through `/auth/login` that of the primary admin. A request for a note the user can't see is answered as if the note didn't exist, and a change they aren't allowed to make is refused with the status 403 and the code `ACCESS_DENIED`. Creating a backup, reading the [metrics](Metrics.md) and installing a plugin need the token of an administrator.
+
 ## Authentication
 
 ### Via the `Authorization` header

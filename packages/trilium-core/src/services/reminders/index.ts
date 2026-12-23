@@ -6,16 +6,23 @@
  * service runs or not.
  */
 
-import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLER, REMINDER_PRODUCER_NAME, type WebSocketMessage
+} from "@triliumnext/commons";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import { initAsSystem, runAsSystem } from "../context.js";
 import events from "../events.js";
 import { registerActionHandler } from "../notifications/actions.js";
-import { countClients, getNotificationService } from "../notifications/index.js";
+import {
+    countClients, getNotificationService, sendToRecipient
+} from "../notifications/index.js";
+import type { RecipientId } from "../notifications/recipients.js";
 import optionService from "../options.js";
 import syncOptions from "../sync_options.js";
+import userService from "../user_service.js";
 import ws from "../ws.js";
 import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
@@ -79,11 +86,22 @@ export function startReminders() {
         writeHeldSince,
         readAnnounced,
         writeAnnounced,
-        sendToClients: ws.sendMessageToAllClients,
+        sendToClients,
         getClientCount: countClients
     });
     // The service reads every note, and its timers keep the scope they are set in.
     initAsSystem(() => service?.start());
+}
+
+/** Sends a message of the service, where each user gets only the IDs of notes that they can see. */
+function sendToClients(message: WebSocketMessage, recipientId?: RecipientId) {
+    if (message.type !== "reminder-status-changed" || !userService.hasSeveralUsers()) {
+        sendToRecipient(message, recipientId);
+        return;
+    }
+    ws.sendMessageToEachUser(() => ({
+        ...message, noteIds: message.noteIds.filter((noteId) => becca.canSeeNote(noteId))
+    }));
 }
 
 /** The reminder service that runs, or `null`. */

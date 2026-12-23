@@ -1,7 +1,7 @@
 import type {
-    BlocksConflictResponse, NoteBlocksResponse, NoteType, SaveConflictResponse, SaveDraftRequest,
-    SaveDraftResponse, SavedAttachmentBase, SavedAttachmentRow, SaveNoteBlocksResponse,
-    SaveNoteDataResponse
+    BlocksConflictResponse, NoteBlocksResponse, NoteType, ReferenceConflictResponse,
+    SaveConflictResponse, SaveDraftRequest, SaveDraftResponse, SavedAttachmentBase, SavedAttachmentRow,
+    SaveNoteBlocksResponse, SaveNoteDataResponse
 } from "@triliumnext/commons";
 import { getContentFormat } from "@triliumnext/commons/src/lib/notes.js";
 
@@ -692,18 +692,26 @@ const savedBlobs = new Map<string, string>();
 /** The most replacements that {@link savedBlobs} keeps. */
 const MAX_SAVED_BLOBS = 1000;
 
-/** The body of the 409 in `e`, a rejection of `server`, or `null` for any other failure. */
+/**
+ * The body of the 409 in `e`, a rejection of `server`, or `null` for any other failure. A rejection
+ * has no status, and the body of a 403 can hold a reason too (`AccessRefusal`).
+ */
 export function parseConflict<T extends { reason: string }>(e: unknown): T | null {
     if (typeof e !== "string") {
         return null;
     }
     try {
         const body = JSON.parse(e) as Partial<T> | null;
-        return typeof body?.reason === "string" ? body as T : null;
+        return body?.reason && CONFLICT_REASONS.has(body.reason) ? body as T : null;
     } catch {
         return null;
     }
 }
+
+/** The reasons of the conflicts that callers of {@link parseConflict} handle. */
+const CONFLICT_REASONS: ReadonlySet<string> = new Set<
+    (SaveConflictResponse | BlocksConflictResponse | ReferenceConflictResponse)["reason"]
+>([ "format", "version", "range", "listing" ]);
 
 async function readCurrentVersion(noteId: string): Promise<CurrentVersion> {
     const { blobId, content } = await server.get<{ blobId: string; content: string }>(

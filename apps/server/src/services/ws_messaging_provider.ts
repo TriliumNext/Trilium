@@ -34,8 +34,8 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
-    /** The same, for the connections of one user. */
-    disconnectUserClients(userId: string, reason: string): void;
+    /** The same, for the connections of one user, other than those of the session `keptSessionId`. */
+    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
@@ -57,6 +57,7 @@ export function isHttpAttachableMessagingProvider(provider: MessagingProvider): 
 interface ClientEntry {
     ws: WebSocket;
     userId?: string;
+    sessionId?: string;
 }
 
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
@@ -122,7 +123,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                     clearTimeout(deadline);
                     if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
                         admission = "admitted";
-                        this.clientMap.set(id, { ws, userId });
+                        this.clientMap.set(id, { ws, userId, sessionId: (req as express.Request).sessionID });
                     } else {
                         refuse("wrong CSRF token");
                     }
@@ -196,12 +197,33 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         }
     }
 
-    sendMessageToUserClients(userId: string, message: WebSocketMessage): void {
+    sendMessageToUserClients(userId: string | undefined, message: WebSocketMessage): void {
         const jsonStr = JSON.stringify(message);
         for (const entry of this.clientMap.values()) {
             if (entry.userId === userId && entry.ws.readyState === WebSocket.OPEN) {
                 entry.ws.send(jsonStr);
             }
+        }
+    }
+
+    sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
+        const jsonByUser = new Map<string | undefined, string>();
+        // Users with the same access share a message, which is then serialized once.
+        const jsonByMessage = new Map<WebSocketMessage, string>();
+
+        for (const { ws, userId } of this.clientMap.values()) {
+            if (ws.readyState !== WebSocket.OPEN) {
+                continue;
+            }
+
+            let jsonStr = jsonByUser.get(userId);
+            if (jsonStr === undefined) {
+                const message = getMessage(userId);
+                jsonStr = jsonByMessage.get(message) ?? JSON.stringify(message);
+                jsonByMessage.set(message, jsonStr);
+                jsonByUser.set(userId, jsonStr);
+            }
+            ws.send(jsonStr);
         }
     }
 
@@ -221,11 +243,11 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     }
 
     /** Like {@link disconnectAllClients}, for the connections of one user. */
-    disconnectUserClients(userId: string, reason: string): void {
+    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void {
         const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
 
         for (const entry of this.clientMap.values()) {
-            if (entry.userId !== userId) continue;
+            if (entry.userId !== userId || (keptSessionId && entry.sessionId === keptSessionId)) continue;
             if (entry.ws.readyState === WebSocket.OPEN) {
                 entry.ws.send(jsonStr);
             }
@@ -245,6 +267,10 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
 
     getClientCount(): number {
         return this.clientMap.size;
+    }
+
+    getUserClientCount(userId: string | undefined): number {
+        return [ ...this.clientMap.values() ].filter((client) => client.userId === userId).length;
     }
 
     dispose(): void {

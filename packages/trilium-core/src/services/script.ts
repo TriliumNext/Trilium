@@ -10,6 +10,7 @@ import { getKeyring } from "./keyring/keyring.js";
 import type { ScriptSecretRun } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import ScriptContext from "./script_context.js";
+import { ensureScriptTrusted, getScriptUserId } from "./script_trust.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { getContext } from "./context.js";
 import { encodeBase64, unwrapStringOrBuffer } from "./utils/binary.js";
@@ -46,7 +47,7 @@ function executeNote(note: BNote, apiParams: ApiParams) {
                 actualEnv: "frontend",
                 expectedEnv: "backend"
             });
-            ws.sendMessageToAllClients({ type: "toast", message, timeout: 10000 });
+            ws.sendMessageToUser(getScriptUserId(note), { type: "toast", message, timeout: 10000 });
         }
 
         return;
@@ -191,7 +192,7 @@ function getScriptBundleForFrontend(note: BNote, script?: string, params?: Scrip
             actualEnv: "backend",
             expectedEnv: "frontend"
         });
-        ws.sendMessageToAllClients({ type: "toast", message, timeout: 10000 });
+        ws.sendMessageToUser(getScriptUserId(note), { type: "toast", message, timeout: 10000 });
         return;
     }
 
@@ -263,7 +264,7 @@ export function getScriptBundle(note: BNote, root: boolean = true, scriptEnv: st
  * @param notes the notes included so far, by ID, which the call fills. An ID without its note
  *              counts as included.
  * @returns `undefined` for a note that the bundle does not include.
- * @throws for a note whose content is not available.
+ * @throws for a note whose content is not available, or that must not run (`ensureScriptTrusted()`).
  */
 export function collectScriptRecord(
     note: BNote,
@@ -283,6 +284,8 @@ export function collectScriptRecord(
     if (note.type !== "file" && !root && scriptEnv !== note.getScriptEnv()) {
         return;
     }
+
+    ensureScriptTrusted(note, scriptEnv);
 
     const record: ScriptRecordNote = {
         noteId: note.noteId,

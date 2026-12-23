@@ -113,7 +113,7 @@ export default class ServerBackupService extends BackupService {
                     // default one takes over instead of the backup being lost altogether. The reason
                     // reaches the log; where it was headed reaches only the user, in the toast.
                     getLog().error(`Could not back up to the custom backup location, using the default one instead: ${e}`);
-                    ws.sendMessageToAllClients({
+                    ws.sendMessageToAdmins({
                         type: "toast",
                         message: t("backup.custom_directory_unwritable", { location: customDir }),
                         timeout: 15000
@@ -241,7 +241,7 @@ export default class ServerBackupService extends BackupService {
 
         getLog().error("Could not read the backup passphrase; backing up unencrypted to the "
             + "default location.");
-        ws.sendMessageToAllClients({
+        ws.sendMessageToAdmins({
             type: "toast",
             message: t("backup.passphrase_unavailable"),
             timeout: 15000

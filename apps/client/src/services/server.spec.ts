@@ -306,11 +306,20 @@ describe("ajax error handling", () => {
         await expect(server.put("notes/abc/title", {})).rejects.toBeDefined();
         refuseWith({ reason: "admin-only" });
         await expect(server.get("backend-log")).rejects.toBeDefined();
+        refuseWith({ reason: "foreign-note-placement", noteId: "abc" });
+        await expect(server.put("notes/abc/clone-to-note/def", {})).rejects.toBeDefined();
+        refuseWith({ reason: "owner-only-sharing", noteId: "abc" });
+        await expect(server.put("notes/abc/clone-to-note/_share", {})).rejects.toBeDefined();
+        refuseWith({ reason: "untrusted-script", noteId: "abc" });
+        await expect(server.post("script/bundle/abc")).rejects.toBeDefined();
 
         expect(toastMock.showPersistent.mock.calls.map(([ { id, icon, message, notes } ]) => ({ id, icon, message, notes }))).toEqual([
             { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_read_only_note", notes: [ "abc" ] },
             { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_read_only_note", notes: undefined },
-            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_admin_only", notes: undefined }
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_admin_only", notes: undefined },
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_foreign_note_placement", notes: [ "abc" ] },
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_owner_only_sharing", notes: [ "abc" ] },
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_untrusted_script", notes: [ "abc" ] }
         ]);
         expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
         expect((window as any).logError).not.toHaveBeenCalled();

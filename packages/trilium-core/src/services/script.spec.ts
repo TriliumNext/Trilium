@@ -1,5 +1,5 @@
 import { trimIndentation } from "@triliumnext/commons";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
@@ -7,11 +7,12 @@ import { buildNote } from "../test/becca_easy_mocking.js";
 import { expectCode } from "../test/keyring_contract.js";
 import { MemoryKeyring } from "../test/memory_keyring.js";
 import config from "./config.js";
-import { getContext } from "./context.js";
+import { getContext, initAsUser } from "./context.js";
 import { createUnavailableKeyring, initKeyring } from "./keyring/keyring.js";
 import { approvalStateName, scriptOwnerOf, serializeSecret } from "./keyring/script_secrets.js";
 import { getNotificationService } from "./notifications/index.js";
 import optionService from "./options.js";
+import permissionService from "./permission_service.js";
 import scriptService, {
     buildJsx, collectScriptRecord, describeScriptFailure, digestOfRecord, executeBundle,
     getScriptBundle, toBundle
@@ -70,6 +71,7 @@ describe("Script", () => {
     });
 
     it("executes runOnFrontend from a backend script", () => {
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
         const note = buildNote({
             type: "code",
             mime: "application/javascript;env=backend",
@@ -85,8 +87,9 @@ describe("Script", () => {
             expect(bundle).toBeDefined();
             executeBundle(bundle!);
 
-            expect(ws.sendMessageToAllClients).toHaveBeenCalledOnce();
-            expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+            expect(send).toHaveBeenCalledOnce();
+            expect(send).toHaveBeenCalledWith(
+                note.ownerId,
                 expect.objectContaining({
                     type: "execute-script",
                     script: expect.stringContaining("Hello frontend")
@@ -205,7 +208,7 @@ describe("getScriptBundle", () => {
 describe("executeNote", () => {
     beforeEach(() => {
         becca.reset();
-        vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {}).mockClear();
+        vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {}).mockClear();
     });
 
     it("sends a toast when trying to execute a frontend script in the backend", () => {
@@ -216,9 +219,9 @@ describe("executeNote", () => {
         });
 
         scriptService.executeNote(note, {});
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledOnce();
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
-            expect.objectContaining({ type: "toast" })
+        expect(ws.sendMessageToUser).toHaveBeenCalledOnce();
+        expect(ws.sendMessageToUser).toHaveBeenCalledWith(
+            note.ownerId, expect.objectContaining({ type: "toast" })
         );
     });
 
@@ -230,10 +233,42 @@ describe("executeNote", () => {
     });
 });
 
+describe("the warning about the wrong environment", () => {
+    it("reaches only the user who ran the script, or the owner of a script they cannot see", () => {
+        becca.reset();
+        const sendToAll = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {}).mockClear();
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+        const canAccess = vi.spyOn(permissionService, "canUserAccessNote")
+            .mockImplementation((_noteId, userId) => userId === "reader");
+        onTestFinished(() => {
+            send.mockRestore();
+            canAccess.mockRestore();
+        });
+        const build = (env: string) => {
+            const note = buildNote({ type: "code", mime: `application/javascript;env=${env}`, content: "" });
+            note.ownerId = "scriptOwner";
+            return note;
+        };
+
+        for (const userId of [ "reader", "stranger" ]) {
+            initAsUser(userId, () => scriptService.executeNote(build("frontend"), {}));
+            initAsUser(userId, () => scriptService.getScriptBundleForFrontend(build("backend")));
+        }
+
+        expect(send.mock.calls.map(([ userId, message ]) => [ userId, message.type ])).toEqual([
+            [ "reader", "toast" ],
+            [ "reader", "toast" ],
+            [ "scriptOwner", "toast" ],
+            [ "scriptOwner", "toast" ]
+        ]);
+        expect(sendToAll).not.toHaveBeenCalled();
+    });
+});
+
 describe("getScriptBundleForFrontend", () => {
     beforeEach(() => {
         becca.reset();
-        vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {}).mockClear();
+        vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {}).mockClear();
     });
 
     it("returns a bundle with noteIds instead of note objects", () => {
@@ -260,9 +295,9 @@ describe("getScriptBundleForFrontend", () => {
 
         const bundle = scriptService.getScriptBundleForFrontend(note);
         expect(bundle).toBeUndefined();
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledOnce();
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
-            expect.objectContaining({ type: "toast" })
+        expect(ws.sendMessageToUser).toHaveBeenCalledOnce();
+        expect(ws.sendMessageToUser).toHaveBeenCalledWith(
+            note.ownerId, expect.objectContaining({ type: "toast" })
         );
     });
 

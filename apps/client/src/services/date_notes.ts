@@ -31,6 +31,13 @@ async function getTodayNote() {
     return await getDayNote(utils.formatDateISO(new Date()));
 }
 
+/** Finds the day note of the journal without creating it, unlike `getDayNote()`. */
+async function findDayNoteId(date: string): Promise<string | undefined> {
+    const dayNotes = await server.get<Record<string, string>>(`special-notes/notes-for-month/${date.substring(0, 7)}`);
+
+    return dayNotes[date];
+}
+
 async function getDayNote(date: string, calendarRootId?: string) {
     let url = `special-notes/days/${date}`;
     if (calendarRootId) {
@@ -151,6 +158,7 @@ export default {
     getInboxNotePath,
     getInboxTarget,
     getTodayNote,
+    findDayNoteId,
     getDayNote,
     getWeekFirstDayNote,
     getWeekNote,

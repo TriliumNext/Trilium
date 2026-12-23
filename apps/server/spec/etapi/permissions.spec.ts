@@ -1,4 +1,4 @@
-import { cls, getLog } from "@triliumnext/core";
+import { cls, ForbiddenError, getLog } from "@triliumnext/core";
 import express, { type Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,15 @@ describe("etapi/permissions", () => {
     afterEach(() => {
         vi.restoreAllMocks();
         cls.init(() => sql.execute("DELETE FROM options WHERE name = 'specRefusalProbe'"));
+    });
+
+    it("gives an error of the services its status, but leaves a refused access alone", async () => {
+        const eu = (await import("../../src/etapi/etapi_utils.js")).default;
+        const refusal = new ForbiddenError("No access");
+        expect(eu.wrapError(refusal, 500)).toBe(refusal);
+        for (const thrown of [ new Error("Broken"), "Broken" ]) {
+            expect(eu.wrapError(thrown, 400)).toMatchObject({ statusCode: 400, message: "Broken" });
+        }
     });
 
     it("answers 401 before 403, and 403 to a token without the flag of the route", async () => {

@@ -76,6 +76,8 @@ export function useResource(id: string): ui.PluginResource {
         async download() {
             // A resource from the package is never downloaded, and is there once the plugin has synced.
             if (isBundledResource(resource)) return check();
+            // Someone else can have downloaded it since the last check.
+            if (await check()) return true;
             // Imported on demand, as the dialog service brings in the keyboard shortcuts.
             const { requireResources } = await import("../services/dialog.js");
             const installed = await requireResources([ managerId ]);

@@ -50,6 +50,20 @@ describe("syncNow", () => {
         expect(showError).not.toHaveBeenCalled();
     });
 
+    it("does nothing for a member, whom the server refuses", async () => {
+        stubPost({ success: true, message: "" });
+        const originalGlob = window.glob;
+        window.glob = { ...originalGlob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
+        try {
+            await syncService.syncNow(true);
+        } finally {
+            window.glob = originalGlob;
+        }
+
+        expect(server.post).not.toHaveBeenCalled();
+        expect(showMessage).not.toHaveBeenCalled();
+    });
+
     it("shows an error with the full message on failure", async () => {
         stubPost({ success: false, message: "boom" });
 

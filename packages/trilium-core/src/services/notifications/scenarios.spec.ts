@@ -250,7 +250,7 @@ describe("the limit on what an instance admits, across instances", () => {
                     noteId: null, category: "general", type: "persistent", attentionLevel: "low",
                     isSensitive: false, producer: "client",
                     content: JSON.stringify({ v: 1, title: id }),
-                    utcDateCreated: at, utcDateModified: at
+                    userId: null, utcDateCreated: at, utcDateModified: at
                 } satisfies NotificationRow).save();
             }
         }));

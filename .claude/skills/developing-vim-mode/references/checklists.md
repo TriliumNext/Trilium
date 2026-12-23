@@ -145,7 +145,7 @@ Hints are data in `vim_hints.ts`, which has no editor code.
 
 ## An option
 
-The five steps of _Storing User Preferences_ in `CLAUDE.md` (type, default, `ALLOWED_OPTIONS`,
+The five steps of _Storing User Preferences_ in `CLAUDE.md` (type, default, `PREFERENCE_OPTIONS`,
 control, hook), and for Vim mode:
 
 - A getter in `VimConfig` (`vim.ts`) that the plugin calls each time it needs the value. The

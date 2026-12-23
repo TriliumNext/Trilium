@@ -15,8 +15,11 @@ function makeFakeLeg() {
     return {
         setClientMessageHandler: vi.fn((h: ClientMessageHandler) => { handler = h; }),
         sendMessageToAllClients: vi.fn(),
+        sendMessageByUser: vi.fn(),
+        sendMessageToUserClients: vi.fn(),
         sendMessageToClient: vi.fn(() => true),
         getClientCount: vi.fn(() => 0),
+        getUserClientCount: vi.fn((_userId: string | undefined) => 0),
         dispose: vi.fn(),
         attachToHttpServer: vi.fn(),
         disconnectAllClients: vi.fn(),
@@ -61,6 +64,28 @@ describe("CompositeMessagingProvider", () => {
         expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
     });
 
+    it("sends the renderer the message without a user, and lets the WebSocket leg ask for each user", () => {
+        const { ipc, ws, composite } = build();
+        const getMessage = vi.fn(() => MESSAGE);
+        composite.sendMessageByUser(getMessage);
+
+        expect(getMessage.mock.calls).toEqual([ [ undefined ] ]);
+        expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
+        expect(ws.sendMessageByUser).toHaveBeenCalledWith(getMessage);
+    });
+
+    it("sends a user's message only to browser clients, and one without a user to the renderer too", () => {
+        const { ipc, ws, composite } = build();
+
+        composite.sendMessageToUserClients("alice", MESSAGE);
+        expect(ws.sendMessageToUserClients.mock.calls).toEqual([ [ "alice", MESSAGE ] ]);
+        expect(ipc.sendMessageToAllClients).not.toHaveBeenCalled();
+
+        composite.sendMessageToUserClients(undefined, MESSAGE);
+        expect(ws.sendMessageToUserClients).toHaveBeenLastCalledWith(undefined, MESSAGE);
+        expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
+    });
+
     it("routes a per-client reply back over the transport it arrived on", () => {
         const { ipc, ws, composite } = build();
 
@@ -92,6 +117,15 @@ describe("CompositeMessagingProvider", () => {
         expect(ws.dispose).toHaveBeenCalled();
     });
 
+    it("counts the renderer only among the clients without a user", () => {
+        const { ipc, ws, composite } = build();
+        ipc.getClientCount.mockReturnValue(2);
+        ws.getUserClientCount.mockImplementation((userId) => userId === "alice" ? 3 : 4);
+
+        expect(composite.getUserClientCount("alice")).toBe(3);
+        expect(composite.getUserClientCount(undefined)).toBe(6);
+    });
+
     it("attaches only the WebSocket leg to the HTTP server", () => {
         const { ipc, ws, composite } = build();
         const httpServer = {} as unknown as HttpServer;
@@ -109,11 +143,11 @@ describe("CompositeMessagingProvider", () => {
         const { ipc, ws, composite } = build();
 
         composite.disconnectAllClients("restarting");
-        composite.disconnectUserClients("user1", "deleted");
+        composite.disconnectUserClients("user1", "deleted", "kept-session");
 
         expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
-        expect(ws.disconnectUserClients).toHaveBeenCalledWith("user1", "deleted");
+        expect(ws.disconnectUserClients).toHaveBeenCalledWith("user1", "deleted", "kept-session");
         expect(ipc.disconnectUserClients).not.toHaveBeenCalled();
     });
 });

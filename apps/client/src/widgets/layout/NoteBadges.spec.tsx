@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,7 +34,7 @@ vi.mock("../../services/i18n", () => ({
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import {
-    ClippedNoteBadge, CollaboratorsBadge, ExecuteBadge, OfficePreviewBadge, ReadOnlyBadge, TemplateBadge
+    ClippedNoteBadge, CollaboratorsBadge, ExecuteBadge, OfficePreviewBadge, ReadOnlyBadge, ShareBadge, TemplateBadge
 } from "./NoteBadges";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -60,6 +61,38 @@ describe("CollaboratorsBadge", () => {
     });
 });
 
+describe("ShareBadge", () => {
+    it("offers to stop sharing only to the owner of the note and admins", async () => {
+        const note = buildNote({ title: "Public page", type: "text" });
+        note.ownerId = "alice";
+        vi.spyOn(note, "hasAncestor").mockReturnValue(true);
+        shownNote.current = note;
+        shownNote.viewScope = { viewMode: "default" };
+
+        const offeredIcons = async () => {
+            const container = renderInto(<ShareBadge />);
+            await vi.waitFor(() => expect(container.querySelector(".share-badge")).not.toBeNull());
+            const badge = container.querySelector<HTMLElement>(".share-badge");
+            (badge?.closest<HTMLElement>("button") ?? badge?.querySelector<HTMLElement>("button") ?? badge)?.click();
+            await vi.waitFor(() => expect(document.querySelector(".bx-copy")).not.toBeNull());
+            const isUnshareOffered = !!document.querySelector(".bx-unlink");
+            act(() => render(null, container));
+            return { isUnshareOffered };
+        };
+
+        try {
+            for (const [ userId, isAdmin, isUnshareOffered ] of [
+                [ "alice", false, true ], [ "olivia", true, true ], [ "bob", false, false ]
+            ] as const) {
+                window.glob.currentUser = { userId, username: userId, isAdmin, avatarHue: 0 };
+                expect(await offeredIcons(), userId).toEqual({ isUnshareOffered });
+            }
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+});
+
 describe("ReadOnlyBadge", () => {
     it("says a note that cannot be saved is read-only, without offering to edit it", () => {
         const note = buildNote({ title: "Help page", type: "text" });
@@ -70,6 +103,12 @@ describe("ReadOnlyBadge", () => {
         const badge = renderInto(<ReadOnlyBadge />).querySelector(".read-only-badge");
         expect(badge).toBeTruthy();
         expect(badge?.textContent).toBe("breadcrumb_badges.read_only_locked");
+
+        // An options page has no content to edit.
+        const page = buildNote({ title: "Options page", type: "contentWidget" });
+        page.isContentWritable = false;
+        shownNote.current = page;
+        expect(renderInto(<ReadOnlyBadge />).querySelector(".read-only-badge")).toBeNull();
     });
 });
 

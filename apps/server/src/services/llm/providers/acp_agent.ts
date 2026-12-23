@@ -20,7 +20,7 @@
  */
 
 import { LLM_REASONING_EFFORTS, type LlmAttachmentKind, type LlmMessage, type LlmMessagePart, type LlmReasoningEffort, type LlmStreamChunk } from "@triliumnext/commons";
-import { getLog } from "@triliumnext/core";
+import { cls, getLog } from "@triliumnext/core";
 import { attachmentPlaceholder, resolveAttachmentPart } from "@triliumnext/core/src/services/llm/attachment_content.js";
 import { buildNoteHint } from "@triliumnext/core/src/services/llm/note_hint.js";
 import { buildSystemPrompt } from "@triliumnext/core/src/services/llm/system_prompt.js";
@@ -155,6 +155,8 @@ interface SessionEntry {
      * at `session/new`, so a chat whose note access changed needs a new session.
      */
     noteToolsEnabled: boolean;
+    /** Whom the note tools of the session act for, `undefined` for the instance. */
+    userId: string | undefined;
     /** The model state `session/new` or `session/load` reported, for the chat footer. */
     models?: AcpSessionModelState;
 }
@@ -462,6 +464,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
         const sessionsByChatNote = this.state().sessionsByChatNote;
         const history = conversation.slice(0, -1);
         const historyHash = hashTranscript(history);
+        const userId = cls.getUserId();
         const stored = config.chatNoteId ? sessionsByChatNote.get(config.chatNoteId) : undefined;
         const resume = stored && stored.transcriptHash === historyHash ? stored.sessionId : undefined;
 
@@ -499,7 +502,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
             // what it last saw and it has the note access this turn asks for;
             // anything else (edited history, lost mapping, toggled note access)
             // reseeds a fresh session.
-            const resumable = stored?.noteToolsEnabled === noteToolsEnabled ? resume : undefined;
+            const resumable = stored?.noteToolsEnabled === noteToolsEnabled && stored.userId === userId ? resume : undefined;
             let sessionId: string | undefined;
             let sessionModels: AcpSessionModelState | undefined;
             const isLive = resumable !== undefined && stored?.generation === acquired.generation;
@@ -643,6 +646,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
                     ]),
                     generation: acquired.generation,
                     noteToolsEnabled,
+                    userId,
                     models: sessionModels
                 });
             }

@@ -234,6 +234,7 @@ export default function ChatInputBar({
         chat.refreshModels();
     }, [chat]);
 
+    const canConfigure = window.glob.currentUser?.isAdmin !== false;
     const isNoteContextEnabled = !!chat.contextNoteId && !!activeNoteId;
 
     // Identify the active model; mirrors the sender's resolution so what the UI
@@ -266,12 +267,14 @@ export default function ChatInputBar({
             <div className="llm-chat-no-provider composer-card">
                 <div className="llm-chat-no-provider-content">
                     <span className="bx bx-bot llm-chat-no-provider-icon" />
-                    <p>{t("llm_chat.no_provider_message")}</p>
-                    <Button
-                        text={t("llm_chat.add_provider")}
-                        icon="bx bx-plus"
-                        onClick={() => openModal()}
-                    />
+                    <p>{canConfigure ? t("llm_chat.no_provider_message") : t("llm_chat.no_provider_message_member")}</p>
+                    {canConfigure && (
+                        <Button
+                            text={t("llm_chat.add_provider")}
+                            icon="bx bx-plus"
+                            onClick={() => openModal()}
+                        />
+                    )}
                 </div>
                 <AddProviderModal
                     key={openToken}
@@ -427,11 +430,11 @@ export default function ChatInputBar({
                                 <Fragment key={group.id}>
                                     <FormListHeader
                                         text={group.name}
-                                        actions={[ {
+                                        actions={canConfigure ? [ {
                                             icon: "bx bx-edit",
                                             caption: t("llm_chat.edit_models"),
                                             callback: () => openEditModels(group.id)
-                                        } ]}
+                                        } ] : undefined}
                                     />
                                     {group.models.length > 0 ? group.models.map(model => (
                                         <FormListItem

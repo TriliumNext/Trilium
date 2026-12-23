@@ -630,6 +630,16 @@ async function localAjax(
     return { body: respBody, headers: respHeaders };
 }
 
+function getRefusalMessage(reason: AccessRefusal["reason"]) {
+    switch (reason) {
+        case "admin-only": return t("server.refused_admin_only");
+        case "foreign-note-placement": return t("server.refused_foreign_note_placement");
+        case "owner-only-sharing": return t("server.refused_owner_only_sharing");
+        case "untrusted-script": return t("server.refused_untrusted_script");
+        default: return t("server.refused_read_only_note");
+    }
+}
+
 async function reportError(method: string, url: string, statusCode: number, response: unknown) {
     let message = response;
 
@@ -651,9 +661,7 @@ async function reportError(method: string, url: string, statusCode: number, resp
         toastService.showPersistent({
             id: "access-refused",
             icon: "bx bx-lock-alt",
-            message: refusal.reason === "admin-only"
-                ? t("server.refused_admin_only")
-                : t("server.refused_read_only_note"),
+            message: getRefusalMessage(refusal.reason),
             notes: refusal.noteId ? [ refusal.noteId ] : undefined,
             timeout: 6000
         });

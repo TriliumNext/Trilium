@@ -14,7 +14,7 @@ This section presents the most important changes by version. For a full set of c
         *   <a class="reference-link" href="Note%20Types/Text/Slash%20Commands.md">Slash Commands</a>
         *   <a class="reference-link" href="Note%20Types/Text/Text%20Snippets.md">Text Snippets</a>
 *   v0.95.0:
-    *   A more friendly theme was introduced for <a class="reference-link" href="Advanced%20Usage/Sharing.md">Sharing</a>, with search, expandable tree, night mode and more.
+    *   A more friendly theme was introduced for <a class="reference-link" href="Advanced%20Usage/Publishing%20notes.md">Publishing notes</a>, with search, expandable tree, night mode and more.
 *   v0.94.0:
     *   Added integration with <a class="reference-link" href="AI.md">AI</a> (using self-hosted LLMs such as Ollama or industry standards such as ChatGPT).
 *   v0.92.5:

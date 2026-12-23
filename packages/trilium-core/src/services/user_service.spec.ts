@@ -50,8 +50,8 @@ describe("getSignedInUser", () => {
 
         const admin = cls.init(() => userService.getSignedInUser(adminId));
         const member = cls.init(() => userService.getSignedInUser(memberId));
-        expect(admin).toMatchObject({ userId: adminId, isAdmin: true });
-        expect(member).toMatchObject({ userId: memberId, username: "signed-in-spec", isAdmin: false });
+        expect(admin).toMatchObject({ userId: adminId, isAdmin: true, isPrimaryAdmin: true });
+        expect(member).toMatchObject({ userId: memberId, username: "signed-in-spec", isAdmin: false, isPrimaryAdmin: false });
         expect(member?.avatarHue).toBeGreaterThanOrEqual(0);
         expect(member?.avatarHue).not.toBe(admin?.avatarHue);
 
@@ -77,6 +77,22 @@ describe("updateUser", () => {
             expect(() => userService.updateUser(adminId, { isAdmin: false })).toThrow(PrimaryAdminDemotionError);
             expect(userService.isUserAdmin(adminId)).toBe(true);
         });
+    });
+});
+
+describe("isOwnedByActingUser", () => {
+    it("tells the notes of the user from those of others, and leaves unclaimed ones to the primary admin", () => {
+        const adminId = cls.init(() => userService.getAdminUserId());
+        const memberId = cls.init(() => userService.createUser("owned-by-spec", null, false));
+        const formerId = cls.init(() => userService.createUser("owned-by-former-spec", null, false));
+        cls.init(() => userService.deleteUser(formerId));
+        const ownedBy = (userId: string) => cls.initAsUser(userId, () =>
+            [ memberId, adminId, formerId, "from-another-instance", undefined ].map(userService.isOwnedByActingUser));
+
+        expect(ownedBy(memberId)).toEqual([ true, false, false, false, false ]);
+        expect(ownedBy(adminId)).toEqual([ false, true, false, true, true ]);
+        expect(cls.initAsSystem(() => userService.isOwnedByActingUser(adminId))).toBe(true);
+        cls.init(() => userService.deleteUser(memberId));
     });
 });
 

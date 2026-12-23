@@ -988,6 +988,31 @@ describe("sync service", () => {
         expect(requestLog.some((r) => r.url.includes("/api/sync/queue-sector/notes/a"))).toBe(true);
     });
 
+    it("stops a running sync before its next push once there are several users", async () => {
+        const isOff = vi.spyOn(syncOptions, "isOffForSeveralUsers").mockReturnValue(false);
+        await expect(runSync()).resolves.toEqual({ success: true });
+
+        // The pull is between the two pushes of a round.
+        let noteId = "";
+        config.onChanged = () => {
+            config.onChanged = undefined;
+            isOff.mockReturnValue(true);
+            noteId = cls.init(() => notes.createNewNote({
+                parentNoteId: "root", title: "Of the second user", content: "private", type: "text"
+            }).note.noteId);
+        };
+        requestLog.length = 0;
+        await expect.soft(runSync()).resolves.toMatchObject({ success: false, errorCode: "NOT_CONFIGURED" });
+        expect(noteId).not.toBe("");
+        expect.soft(pushedEntityIds()).not.toContain(noteId);
+
+        // The note stays queued, so it is pushed once a single user is left.
+        isOff.mockReturnValue(false);
+        requestLog.length = 0;
+        await expect(runSync()).resolves.toEqual({ success: true });
+        expect.soft(pushedEntityIds()).toContain(noteId);
+    });
+
     // The situation the sector re-queue exists for: the sync server no longer has a change this
     // instance holds. Since the change originally came from the server it carries the server's
     // instance ID, which is exactly what pushChanges filters out, so before the re-queue took

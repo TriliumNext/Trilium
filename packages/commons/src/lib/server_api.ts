@@ -217,6 +217,8 @@ export interface CurrentUser {
     userId: string;
     username: string;
     isAdmin: boolean;
+    /** Whether this is the primary admin, who signs in with the instance password. */
+    isPrimaryAdmin?: boolean;
     /** The user's avatar hue, from `getAvatarHues()`, so it matches the one on the Users page. */
     avatarHue: number;
     /**
@@ -1289,6 +1291,14 @@ export interface InboxTargetResponse {
     title?: string;
 }
 
+/** The answer of `GET /api/special-notes/journal-weeks`. */
+export interface JournalWeeksResponse {
+    /** Whether the journal has week notes, through `#enableWeekNote`. */
+    enabled: boolean;
+    /** The weeks that have a note, such as `2026-W04`. */
+    weeks: string[];
+}
+
 /** A font file note carrying `#customFont`, as the font picker in the options lists it. */
 export interface UserFont {
     noteId: string;
@@ -1373,8 +1383,8 @@ export type SaveLlmChatResponse = CloneResponse;
 
 /** Why a request got a 403, in the body beside its `message`, so that the client can explain it to the user. */
 export interface AccessRefusal {
-    reason: "read-only-note" | "admin-only";
-    /** The note that the user cannot write, left out when they cannot see it either. */
+    reason: "read-only-note" | "admin-only" | "foreign-note-placement" | "owner-only-sharing" | "untrusted-script";
+    /** The note that the user cannot write, place there, share or run, left out when they cannot see it either. */
     noteId?: string;
 }
 

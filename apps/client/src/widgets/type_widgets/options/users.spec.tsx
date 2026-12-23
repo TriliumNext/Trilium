@@ -309,6 +309,25 @@ describe("the user dialog", () => {
     });
 });
 
+describe("adding the first other user", () => {
+    it("warns that it turns sync off, and only then", async () => {
+        const openDialog = async () => {
+            await open();
+            await act(async () => host.querySelector<HTMLButtonElement>("button[name='create-user-button']")?.click());
+            const body = document.querySelector(".user-dialog .modal-body");
+            expect(body).not.toBeNull();
+            return body?.querySelector(".admonition")?.textContent;
+        };
+
+        mocks.users.current = [ ADMIN ];
+        expect(await openDialog()).toBe("users.sync_off_warning");
+
+        render(null, host);
+        mocks.users.current = [ ADMIN, ALICE ];
+        expect(await openDialog()).toBeUndefined();
+    });
+});
+
 describe("helpers", () => {
     it("validates usernames and builds setup links", () => {
         expect(validateUsername(" ", [ ALICE ])).toBe("users.error_username_required");

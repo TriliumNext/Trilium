@@ -1,214 +1,22 @@
 
 
-import {
-    isPluginOptionName, type OptionNames, type UserFont, type UserTheme
-} from "@triliumnext/commons";
+import type { OptionNames, UserFont, UserTheme } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import attributeService from "../../services/attributes.js";
 import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
 import { getLog } from "../../services/log.js";
+import {
+    ensureCanChange, getReadableValue, isAllowed, isReadable, stripSyncCredentials, WRITE_ONLY_OPTIONS
+} from "../../services/option_access.js";
 import optionService from "../../services/options.js";
+import { canRunBackendCode } from "../../services/script_trust.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
 import syncOptions from "../../services/sync_options.js";
 import { ValidationError } from "../../errors.js";
-
-// options allowed to be updated directly in the Options dialog
-const ALLOWED_OPTIONS = new Set<OptionNames>([
-    "eraseEntitiesAfterTimeInSeconds",
-    "eraseEntitiesAfterTimeScale",
-    "protectedSessionTimeout",
-    "protectedSessionTimeoutTimeScale",
-    "revisionSnapshotTimeInterval",
-    "revisionSnapshotTimeIntervalTimeScale",
-    "revisionSnapshotNumberLimit",
-    "revisionIgnoreNamedSnapshots",
-    "zoomFactor",
-    "theme",
-    "codeBlockTheme",
-    "codeBlockThemeMatchesApp",
-    "codeBlockThemeLight",
-    "codeBlockThemeDark",
-    "codeBlockWordWrap",
-    "codeBlockTabWidth",
-    "codeNoteTheme",
-    "codeNoteThemeMatchesApp",
-    "codeNoteThemeLight",
-    "codeNoteThemeDark",
-    "codeNoteTabWidth",
-    "codeNoteIndentWithTabs",
-    "pdfSignatures",
-    "syncServerHost",
-    "syncServerTimeout",
-    "syncServerTimeoutTimeScale",
-    "syncProxy",
-    "hoistedNoteId",
-    "mainFontSize",
-    "mainFontFamily",
-    "treeFontSize",
-    "treeFontFamily",
-    "detailFontSize",
-    "detailFontFamily",
-    "monospaceFontSize",
-    "monospaceFontFamily",
-    "monospaceLigaturesEnabled",
-    "openNoteContexts",
-    "vimKeymapEnabled",
-    "codeLineWrapEnabled",
-    "codeLineNumbersEnabled",
-    "transcriptCleanupEnabled",
-    "transcriptionEnabled",
-    "transcriptionModel",
-    "transcriptionSpeakersEnabled",
-    "transcriptionKeepRecordings",
-    "codeNotesMimeTypes",
-    "codeNotesMimeTypesSortAlphabetically",
-    "contentManagerSortOrder",
-    "contentManagerViewMode",
-    "recentChangesGrouping",
-    "reminderListGrouping",
-    "spellCheckEnabled",
-    "spellCheckLanguageCode",
-    "imageMaxWidthHeight",
-    "imageJpegQuality",
-    "imageResize",
-    "imageJpegHandling",
-    "imagePngHandling",
-    "imageConversionQuality",
-    "leftPaneWidth",
-    "mobileLeftPaneWidth",
-    "leftPaneVisible",
-    "rightPaneWidth",
-    "rightPaneCollapsedItems",
-    "rightPaneSelectedTab",
-    "rightPaneVisible",
-    "presentationSidebarVisible",
-    "nativeTitleBarVisible",
-    "headingStyle",
-    "autoCollapseNoteTree",
-    "treeScrollFollowNavigation",
-    "treeDensity",
-    "autoReadonlySizeText",
-    "customDateTimeFormat",
-    "autoReadonlySizeCode",
-    "overrideThemeFonts",
-    "dailyBackupEnabled",
-    "weeklyBackupEnabled",
-    "monthlyBackupEnabled",
-    "backupEnableCompression",
-    "eInkMode",
-    "motionEnabled",
-    "shadowsEnabled",
-    "smoothScrollEnabled",
-    "hardwareAccelerationEnabled",
-    "backdropEffectsEnabled",
-    "maxContentWidth",
-    "centerContent",
-    "compressImages",
-    "downloadImagesAutomatically",
-    "highlightsList",
-    "checkForUpdates",
-    "skippedSoftwareUpdateVersion",
-    "disableTray",
-    "closeToTray",
-    "launchOnStartup",
-    "hideOnAutoStart",
-    "eraseUnusedAttachmentsAfterSeconds",
-    "eraseUnusedAttachmentsAfterTimeScale",
-    "customSearchEngineName",
-    "customSearchEngineUrl",
-    "editedNotesOpenInRibbon",
-    "locale",
-    "formattingLocale",
-    "defaultContentLanguage",
-    "firstDayOfWeek",
-    "firstWeekOfYear",
-    "minDaysInFirstWeek",
-    "languages",
-    "textNoteEditorType",
-    "textNoteEditorMultilineToolbar",
-    "textNoteDoubleQuoteStyle",
-    "textNoteSingleQuoteStyle",
-    "textNotePunctuationReplacementsEnabled",
-    "textNoteMathReplacementsEnabled",
-    "textNoteSymbolReplacementsEnabled",
-    "textNoteCustomReplacements",
-    "textNoteEmojiCompletionEnabled",
-    "textNoteCompletionEnabled",
-    "textNoteCompletionLinkTargetsEnabled",
-    "textNoteSlashCommandsEnabled",
-    "mathFieldEnabled",
-    "textNoteContentHintsEnabled",
-    "textNoteScrollRailHighlightsEnabled",
-    "textNoteAutoLinkPreviewsEnabled",
-    "textNoteLinkTitleRetrievalEnabled",
-    "textNoteLinkDetailsRetrievalEnabled",
-    "textNoteStickyTableHeadersEnabled",
-    "textNoteHtmlSupportEnabled",
-    "textNoteVimModeEnabled",
-    "handwritingFingerDrawing",
-    "handwritingTwoFingerUndo",
-    "handwritingPressureSensitivity",
-    "handwritingEraserMode",
-    "handwritingHand",
-    "handwritingInkSettings",
-    "handwritingColors",
-    "textNoteVimModeNoticeShown",
-    "textNoteVimInsertKeysEnabled",
-    "textNoteVimStartupCommands",
-    "vimModeHintsEnabled",
-    "vimModeHintStripShown",
-    "clipboardImageEmbedEnabled",
-    "layoutOrientation",
-    "noteTitleStyle",
-    "backgroundEffects",
-    "allowedHtmlTags",
-    "cleanupToolOptions",
-    "imageCompressionToolOptions",
-    "searchEnableFuzzyMatching",
-    "searchAutocompleteFuzzy",
-    "searchResultsPageSize",
-    "canvasThinStroke",
-    "redirectBareDomain",
-    "showLoginInShareTheme",
-    "splitEditorOrientation",
-    "seenCallToActions",
-    "experimentalFeatures",
-    "notificationSoundEnabled",
-    "notificationDisabledCategories",
-    "notificationsSilent",
-    "systemNotifications",
-    "reminderTimeZone",
-    "reminderAllDayTime",
-    // LLM options
-    "aiEnabled",
-    "llmProviders",
-    "llmWebSearchProvider",
-    "llmPermissionMode",
-    "aiAssistantModel",
-    "mcpEnabled",
-    // OCR options
-    "ocrAutoProcessImages",
-    "ocrMinConfidence"
-]);
-
-// Options the client reads but only the backend writes.
-const READ_ONLY_OPTIONS = new Set<OptionNames>([
-    // The desktop's main process stores it from its folder picker.
-    "customDbBackupDir",
-    // Written by `PUT /api/totp/method`, which asks for the password and a code.
-    "mfaMethod"
-]);
-
-// Options that contain secrets (API keys, tokens, etc.).
-// These can be written by the client but are never sent back in GET responses.
-const WRITE_ONLY_OPTIONS = new Set<string>([
-    "openaiApiKey",
-    "anthropicApiKey"
-]);
 
 /**
  * Refuses the route on a database that has not been opened. During a first sync every request
@@ -227,7 +35,7 @@ function getOptions() {
 
     for (const optionName in optionMap) {
         if (isReadable(optionName)) {
-            resultMap[optionName] = optionMap[optionName as OptionNames];
+            resultMap[optionName] = getReadableValue(optionName, optionMap[optionName as OptionNames]);
         }
     }
 
@@ -240,7 +48,7 @@ function getOptions() {
             optionMap[secretOption] ? "true" : "false";
     }
     // Expose scripting config (read-only, from config.ini / env vars)
-    resultMap["backendScriptingEnabled"] = config.Security.backendScriptingEnabled ? "true" : "false";
+    resultMap["backendScriptingEnabled"] = config.Security.backendScriptingEnabled && canRunBackendCode() ? "true" : "false";
     resultMap["sqlConsoleEnabled"] = config.Security.sqlConsoleEnabled ? "true" : "false";
     // Desktop LAN-access override (read-only; toggled via the Electron security bridge)
     resultMap["allowLanAccess"] = config.Security.allowLanAccess ? "true" : "false";
@@ -249,6 +57,7 @@ function getOptions() {
     const syncServerHost = syncOptions.isSyncSetup() ? syncOptions.getSyncServerHost() : null;
     resultMap["effectiveSyncServerHost"] = syncServerHost ? stripSyncCredentials(syncServerHost) : "";
     resultMap["syncServerHostOverridden"] = config.Sync.syncServerHost ? "true" : "false";
+    resultMap["isSyncOffForSeveralUsers"] = syncOptions.isOffForSeveralUsers() ? "true" : "false";
     resultMap["isLastSyncUnfinished"] =
         !syncServerHost && optionMap.syncIncomplete === "true" ? "true" : "false";
     resultMap["isSecondFactorLegacy"] = optionMap.secondFactorState === "legacy" ? "true" : "false";
@@ -273,9 +82,11 @@ async function updateOption(req: Request<{ name: string; value: string }>) {
     ensureDatabaseOpened();
     const { name, value } = req.params;
 
-    if (!update(name, value)) {
+    if (!isAllowed(name)) {
         throw new ValidationError("not allowed option to change");
     }
+    ensureCanChange(name);
+    update(name, value);
 
     if (name === "locale") {
         await changeLanguage(value);
@@ -284,17 +95,24 @@ async function updateOption(req: Request<{ name: string; value: string }>) {
 
 async function updateOptions(req: Request) {
     ensureDatabaseOpened();
+    // All of them are checked before the first is written: a rollback leaves the new value of an
+    // option that is not synced in the Becca.
+    for (const optionName in req.body) {
+        if (!isAllowed(optionName)) {
+            // this should be improved
+            // it should return 400 instead of current 500
+            throw new Error(`Option '${optionName}' is not allowed to be changed`);
+        }
+        ensureCanChange(optionName);
+    }
+
     // The route is registered with asyncApiRoute (no automatic transaction wrapping) because the
     // synchronous sql.transactional() cannot await promises — the transaction would commit at the
     // first await and changeLanguage() would run outside it. Wrap the option-setting loop manually
     // so a failure mid-batch still rolls back earlier options in the same request.
     getSql().transactional(() => {
         for (const optionName in req.body) {
-            if (!update(optionName, req.body[optionName])) {
-                // this should be improved
-                // it should return 400 instead of current 500, but at least it now rollbacks transaction
-                throw new Error(`Option '${optionName}' is not allowed to be changed`);
-            }
+            update(optionName, req.body[optionName]);
         }
     });
 
@@ -304,18 +122,12 @@ async function updateOptions(req: Request) {
 }
 
 function update(name: string, value: string) {
-    if (!isAllowed(name)) {
-        return false;
-    }
-
     // Values are never logged: `llmProviders`, `syncServerHost` and `syncProxy` can carry secrets.
     if (name !== "openNoteContexts") {
         getLog().info(`Updating option '${name}'`);
     }
 
     optionService.setOption(name as OptionNames, value);
-
-    return true;
 }
 
 function getUserThemes() {
@@ -361,30 +173,6 @@ function getUserFonts() {
     }
 
     return ret;
-}
-
-/**
- * Check if an option can be read by the client (GET responses). The options of plugins never can,
- * whatever their key: only the routes of plugin options read or write them.
- */
-function isReadable(name: string) {
-    if (isPluginOptionName(name)) return false;
-    return (ALLOWED_OPTIONS as Set<string>).has(name)
-        || (READ_ONLY_OPTIONS as Set<string>).has(name)
-        || name.startsWith("keyboardShortcuts")
-        || name.endsWith("Collapsed")
-        || name.startsWith("hideArchivedNotes");
-}
-
-/** Removes any `user:password@` from a sync address, so it can be shown in the UI. */
-function stripSyncCredentials(host: string) {
-    return host.replace(/^((?:[a-z][a-z\d+.-]*:)?\/\/)?[^/?#]*@/i, "$1");
-}
-
-/** Check if an option can be written by the client (PUT requests). */
-function isAllowed(name: string) {
-    return (isReadable(name) && !(READ_ONLY_OPTIONS as Set<string>).has(name))
-        || (WRITE_ONLY_OPTIONS as Set<string>).has(name);
 }
 
 export default {

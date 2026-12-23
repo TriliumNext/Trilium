@@ -82,12 +82,13 @@ export default function Overview({
      */
     const menuFor = useCallback((item: TreemapItem<OverviewCell>) => {
         const bucket = item.data?.bucket;
+        const canErase = window.glob.currentUser?.isAdmin !== false;
 
-        if (bucket === "deleted") {
+        if (canErase && bucket === "deleted") {
             return (event: MouseEvent) => void openDeletedNotesContextMenu(event, onContentChanged);
         }
 
-        if (bucket === "revisions") {
+        if (canErase && bucket === "revisions") {
             return (event: MouseEvent) => void openRevisionsContextMenu(event, onContentChanged);
         }
 

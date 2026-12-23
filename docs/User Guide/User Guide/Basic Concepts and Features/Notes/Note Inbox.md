@@ -15,6 +15,8 @@ To create a note inbox, apply the `#inbox` [label](../../Advanced%20Usage/Attrib
 
 Only one note should carry this label. If there are multiple notes, only one will be used by the application.
 
+On a server with [several users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), each user sets their own inbox. The inbox of another user is not used, even if that note is shared with you.
+
 > [!NOTE]
 > If there is no inbox note, Trilium will fall back to today's [day note](../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md), creating it and its calendar ancestors as needed. If the journal has been removed altogether, the note is created at the top level instead of a new journal being built for it.
 

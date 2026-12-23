@@ -37,6 +37,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `category` | `general`, `reminder`, `security` or `softwareUpdate`. A raise in a category that the user turned off stores nothing. |
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
 | producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), `client`, or `etapi:<etapiTokenId>` of an ETAPI token (`etapi` for a request without a token). Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names, the built-in handlers and what an ETAPI token reaches. |
+| recipient | Who it is for (`userId`): the acting user of a raise, `recipientId` of a built-in one, or `null` for the admins. Limits, budgets and the history count for each recipient. With a single user it is always `null`. See the multi-user skill. |
 | transient | A progress card, never stored, never synced. In the `shared` scope the backend keeps it and all its windows show it; in the `window` scope one window keeps and shows it. |
 | channel | Forwards `high` notifications, and `persistent` ones of the category `reminder` at any level: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
@@ -137,7 +138,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 12. **The `trilium:` prefix belongs to built-in producers** (IDs, tags, handlers). Client code
     raises as `client`, or as the note of the script that calls it, never as a built-in
     producer, so a built-in feature raises its notifications in core.
-13. **At 800 stored notifications, an instance takes nothing new from scripts, clients and ETAPI
+13. **At 800 stored notifications for a user, an instance takes nothing new from scripts, clients and ETAPI
     tokens** (from built-in producers at 1,000), not even the replacement of an existing `id`.
     Persistent notifications are never trimmed, so they fill it.
 

@@ -197,7 +197,7 @@ async function answerShareRequest(request, clientId) {
         return new Response(
             "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Trilium</title></head>"
             + "<body><h1>Trilium is not open</h1>"
-            + "<p>Shared notes are rendered by the Trilium tab that holds your database. Open Trilium in this browser, then reload this page.</p>"
+            + "<p>Published notes are rendered by the Trilium tab that holds your database. Open Trilium in this browser, then reload this page.</p>"
             + "</body></html>",
             { status: 503, headers: { "content-type": "text/html; charset=utf-8" } }
         );

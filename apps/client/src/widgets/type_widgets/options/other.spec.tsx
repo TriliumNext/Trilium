@@ -303,3 +303,24 @@ describe("the tags an HTML import may keep", () => {
         expect(mocks.saved.at(-1)).toEqual([ "allowedHtmlTags", SANITIZER_DEFAULT_ALLOWED_TAGS ]);
     });
 });
+
+describe("the settings of the server", () => {
+    it("are shown to admins only", () => {
+        const originalUser = window.glob.currentUser;
+        const headings = (isAdmin: boolean) => {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            open();
+            return host.textContent ?? "";
+        };
+        try {
+            expect(headings(true)).toContain("note_erasure_timeout.note_erasure_timeout_title");
+            const forMember = headings(false);
+            expect(forMember).toContain("search");
+            for (const heading of [ "note_erasure_timeout", "revisions_snapshot", "import.html_import_tags", "share.title", "search_engine" ]) {
+                expect(forMember).not.toContain(heading);
+            }
+        } finally {
+            window.glob.currentUser = originalUser;
+        }
+    });
+});

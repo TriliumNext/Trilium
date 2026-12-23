@@ -37,10 +37,11 @@ let lastAnswered: Promise<void> = Promise.resolve();
 /**
  * Writes the time zone of the browser into `reminderTimeZone` when the option is empty. With a sync
  * server it first waits for a sync to finish, 60 seconds at most, so that a device takes the zone
- * that the others have.
+ * that the others have. Only an admin can write it.
  */
 export async function ensureReminderZone() {
-    if (options.is("databaseReadonly") || options.get("reminderTimeZone")) {
+    if (options.is("databaseReadonly") || options.get("reminderTimeZone")
+        || window.glob.currentUser?.isAdmin === false) {
         return;
     }
 

@@ -658,7 +658,7 @@ function sumSizes(files: ResourceFile[]) {
 }
 
 export default new ResourceManager(dataDirs.RESOURCES_DIR, (download) => {
-    ws.sendMessageToAllClients({ type: "resource-download", download });
+    ws.sendMessageToAdmins({ type: "resource-download", download });
 });
 
 /**

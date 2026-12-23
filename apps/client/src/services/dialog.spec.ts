@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import $ from "jquery";
 
 // --- Mocks (hoisted above imports) ---
@@ -663,6 +663,17 @@ describe("dialog service", () => {
             expect(name).toBe("showResourceDownloadDialog");
             expect(data.ids).toEqual([ "x", "y" ]);
             expect(data.status).toBe(status);
+        });
+
+        it("requireResources tells a member to ask an admin, without asking the server", async () => {
+            const { glob } = window;
+            onTestFinished(() => { window.glob = glob; });
+            window.glob = { ...glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
+            triggerCommand.mockImplementation((_name, data: any) => data.callback());
+
+            await expect(dialogService.requireResources([ "x" ])).resolves.toBe(false);
+            expect(triggerCommand.mock.calls.map(([ name ]) => name)).toEqual([ "showInfoDialog" ]);
+            expect(serverGet).not.toHaveBeenCalled();
         });
     });
 });

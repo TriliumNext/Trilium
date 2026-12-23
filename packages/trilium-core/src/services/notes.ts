@@ -747,7 +747,7 @@ export function checkImageAttachments(note: BNote, content: string) {
             localAttachment.role = copiedRole;
             localAttachment.setContent(unknownAttachment.getContent(), { forceSave: true });
 
-            ws.sendMessageToAllClients({ type: "toast", message: `Attachment '${localAttachment.title}' has been copied to note '${note.title}'.` });
+            ws.sendMessageToUser(cls.getUserId(), { type: "toast", message: `Attachment '${localAttachment.title}' has been copied to note '${note.title}'.` });
             getLog().info(`Copied attachment '${unknownAttachment.attachmentId}' of note '${unknownAttachment.ownerId}' to new '${localAttachment.attachmentId}' of note '${note.noteId}'`);
         }
 

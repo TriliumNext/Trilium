@@ -91,7 +91,7 @@ function internalRoute<P extends ParamsDictionary>(method: HttpMethod, path: str
             bindEmitter(req);
             bindEmitter(res);
 
-            const userId = req.session?.userId;
+            const userId = auth.getRequestUserId(req);
             const openScope = !userId && auth.isSystemRequest(req) ? cls.initAsSystem : cls.init;
 
             const result = openScope(() => {

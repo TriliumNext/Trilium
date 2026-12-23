@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getLogMock, crashMock, sendMessageToAllClientsMock } = vi.hoisted(() => ({
+const { getLogMock, crashMock, sendMessageToAdminsMock } = vi.hoisted(() => ({
     getLogMock: { error: vi.fn() },
     crashMock: vi.fn(),
-    sendMessageToAllClientsMock: vi.fn()
+    sendMessageToAdminsMock: vi.fn()
 }));
 
 vi.mock("@triliumnext/core", async () => {
@@ -16,7 +16,7 @@ vi.mock("@triliumnext/core", async () => {
         getLog: () => getLogMock,
         getPlatform: () => ({ crash: crashMock }),
         utils: { safeExtractMessageAndStackFromError },
-        ws: { sendMessageToAllClients: sendMessageToAllClientsMock }
+        ws: { sendMessageToAdmins: sendMessageToAdminsMock }
     };
 });
 
@@ -88,14 +88,14 @@ describe("reportProcessError", () => {
 
         expect(crashMock).toHaveBeenCalledOnce();
         expect(crashMock.mock.calls[0][0]).toContain("Uncaught exception: db is locked");
-        expect(sendMessageToAllClientsMock).not.toHaveBeenCalled();
+        expect(sendMessageToAdminsMock).not.toHaveBeenCalled();
 
         markAppReady();
         reportProcessError(UNCAUGHT_EXCEPTION, new Error("Note 'XvA0rKdu1238' doesn't exist."));
 
         // no second crash, and the failure reaches the user with the stack for a bug report
         expect(crashMock).toHaveBeenCalledOnce();
-        expect(sendMessageToAllClientsMock).toHaveBeenCalledWith({
+        expect(sendMessageToAdminsMock).toHaveBeenCalledWith({
             type: "unhandled-error",
             message: "Note 'XvA0rKdu1238' doesn't exist.",
             stack: expect.stringContaining("Note 'XvA0rKdu1238' doesn't exist.")
@@ -112,7 +112,7 @@ describe("reportProcessError", () => {
         // logged, but neither fatal (the app still boots) nor surfaced (nobody is connected yet)
         expect(getLogMock.error).toHaveBeenCalledOnce();
         expect(crashMock).not.toHaveBeenCalled();
-        expect(sendMessageToAllClientsMock).not.toHaveBeenCalled();
+        expect(sendMessageToAdminsMock).not.toHaveBeenCalled();
     });
 
     it("survives a thrown non-Error and a logger that is not usable yet", async () => {
@@ -125,7 +125,7 @@ describe("reportProcessError", () => {
         expect(() => reportProcessError(UNHANDLED_REJECTION, "just a string")).not.toThrow();
 
         // a thrown string carries no stack, so the client gets nothing to put behind the details step
-        expect(sendMessageToAllClientsMock).toHaveBeenCalledWith({
+        expect(sendMessageToAdminsMock).toHaveBeenCalledWith({
             type: "unhandled-error",
             message: "just a string",
             stack: undefined
@@ -140,7 +140,7 @@ describe("reportProcessError", () => {
             reportProcessError(UNCAUGHT_EXCEPTION, new Error("every second"));
         }
 
-        expect(sendMessageToAllClientsMock).toHaveBeenCalledTimes(3);
+        expect(sendMessageToAdminsMock).toHaveBeenCalledTimes(3);
         expect(getLogMock.error.mock.calls[2][0]).toContain("will not be reported");
     });
 });
@@ -160,11 +160,11 @@ describe("reportStdioError", () => {
 
         expect(console.error).not.toHaveBeenCalled();
         expect(getLogMock.error).not.toHaveBeenCalled();
-        expect(sendMessageToAllClientsMock).not.toHaveBeenCalled();
+        expect(sendMessageToAdminsMock).not.toHaveBeenCalled();
 
         reportStdioError(Object.assign(new Error("write ENOSPC"), { code: "ENOSPC" }));
 
-        expect(sendMessageToAllClientsMock).toHaveBeenCalledWith(expect.objectContaining({ message: "write ENOSPC" }));
+        expect(sendMessageToAdminsMock).toHaveBeenCalledWith(expect.objectContaining({ message: "write ENOSPC" }));
     });
 });
 
@@ -191,7 +191,7 @@ describe("installProcessErrorHandlers", () => {
         stdoutListeners.error(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
         stderrListeners.error(Object.assign(new Error("write ENOSPC"), { code: "ENOSPC" }));
 
-        expect(sendMessageToAllClientsMock.mock.calls.map(([ message ]) => message.message)).toEqual([
+        expect(sendMessageToAdminsMock.mock.calls.map(([ message ]) => message.message)).toEqual([
             "thrown from a timer", "floating promise", "write ENOSPC"
         ]);
         expect(getLogMock.error.mock.calls[0][0]).toMatch(/^Uncaught exception: thrown from a timer/);
@@ -235,7 +235,7 @@ describe("reportProcessError when reporting itself fails", () => {
 
         // After startup: a fatal kind whose notification throws.
         markAppReady();
-        sendMessageToAllClientsMock.mockImplementationOnce(() => {
+        sendMessageToAdminsMock.mockImplementationOnce(() => {
             throw new Error("socket gone");
         });
         reportProcessError(UNCAUGHT_EXCEPTION, new Error("background task"));

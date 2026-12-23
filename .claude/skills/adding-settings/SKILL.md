@@ -1,6 +1,6 @@
 ---
 name: adding-settings
-description: Use when adding or changing a user preference or a page of the Settings dialog in Trilium — a new option (`OptionDefinitions`, `defaultOptions`, `ALLOWED_OPTIONS`), deciding whether it is synced or per device, a JSON-valued option and its parser, reading and writing it with `useTriliumOption*`, a new settings page (`_options*` note in `hidden_subtree.ts`, `CONTENT_WIDGETS`/`OptionPages` in `ContentWidget.tsx`), the page's layout (`OptionsPageHeader`, `Card`, `OptionCardSection`), hiding a page per platform (`#electronOnly`, `#serverOnly`, `#notInStandalone`, `#beta`), linking to a page from elsewhere (`showOptions`, `RelatedSettings`), the settings search, or deciding whether a control belongs on a settings page or in the context it acts on. Covers the file chain, the traps already hit, and how to test each layer.
+description: Use when adding or changing a user preference or a page of the Settings dialog in Trilium — a new option (`OptionDefinitions`, `defaultOptions`, `PREFERENCE_OPTIONS` or `SERVER_OPTIONS`), deciding whether it is synced or per device, a JSON-valued option and its parser, reading and writing it with `useTriliumOption*`, a new settings page (`_options*` note in `hidden_subtree.ts`, `CONTENT_WIDGETS`/`OptionPages` in `ContentWidget.tsx`), the page's layout (`OptionsPageHeader`, `Card`, `OptionCardSection`), hiding a page per platform (`#electronOnly`, `#serverOnly`, `#notInStandalone`, `#beta`), linking to a page from elsewhere (`showOptions`, `RelatedSettings`), the settings search, or deciding whether a control belongs on a settings page or in the context it acts on. Covers the file chain, the traps already hit, and how to test each layer.
 ---
 
 # Adding settings
@@ -23,7 +23,7 @@ Four steps, all required. Background: `docs/Developer Guide/Developer Guide/Conc
 
 1. **Type** — `OptionDefinitions` in `packages/commons/src/lib/options_interface.ts`, with a doc comment that says what the value holds and what an empty value means.
 2. **Default** — `defaultOptions` in `packages/trilium-core/src/services/options_init.ts`. The value is always a **string** (`"true"`, `"60"`, `"{}"`, `""`).
-3. **Allow writes** — `ALLOWED_OPTIONS` in `packages/trilium-core/src/routes/api/options.ts`. Without it, saving fails with *"Option 'X' is not allowed to be changed"*.
+3. **Allow writes** — in `packages/trilium-core/src/services/option_access.ts`, `PREFERENCE_OPTIONS` for what every user can change, or `SERVER_OPTIONS` for what affects the server for everyone (erasure, sync, backups, AI providers), which only admins can. Hide the control of a server option from members with `window.glob.currentUser?.isAdmin !== false`, or label the whole page `#adminOnly` in `hidden_subtree.ts`, which also lists it under _Administration_. An option that holds a credential also goes through `getReadableValue()`. Without it, saving fails with *"Option 'X' is not allowed to be changed"*.
 4. **Read and write** in the client with the hooks in `apps/client/src/widgets/react/hooks/options.ts`: `useTriliumOption` (string), `useTriliumOptionBool`, `useTriliumOptionInt`, `useTriliumOptionJson`, `useTriliumOptions` (several). Outside a component: `options.get(name)` from `services/options`.
 
 ### Synced or per device
@@ -108,7 +108,7 @@ Settings pages load lazily (`note_types.tsx` imports `ContentWidget` on demand),
 
 ## Checklist
 
-- [ ] Option: type, default with `isSynced`, `ALLOWED_OPTIONS`; parser and spec for a non-trivial value.
+- [ ] Option: type, default with `isSynced`, `PREFERENCE_OPTIONS` or `SERVER_OPTIONS`; parser and spec for a non-trivial value.
 - [ ] Control placed where it is used; a menu item opens the page if the setting moved there.
 - [ ] Page: hidden-subtree entry and title, `OptionPages` and `CONTENT_WIDGETS`, header with `helpUrl`, `Card`/`OptionCardSection`, light imports.
 - [ ] English strings, `en-GB` where the spelling differs, merged from the committed group.

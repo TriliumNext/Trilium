@@ -96,7 +96,7 @@ Since v0.107.0, a table can be wider than the <a class="reference-link" href=".
 *   A new table is as wide as the content. To make it wider, drag the right border of its last column past the edge of the content. The border snaps to the edge and holds there briefly, so the table is easy to bring back to the width of the content.
 *   To set an exact width, enter a percentage above `100%` or a width in pixels in the <span class="tn-icon cke cke-table-properties"></span> [table properties](#table-properties).
 *   A table whose content needs more room than the note, such as a pasted table with many columns, also scrolls instead of stretching the note.
-*   Wide tables scroll the same way in read-only notes and on shared pages.
+*   Wide tables scroll the same way in read-only notes and on published pages.
 *   When printing or exporting to PDF, a wide table is shrunk to fit the page.
 
 Tables inside other blocks, such as block quotes, admonitions, collapsible blocks, columns or tabs, are limited to the width of their block and do not scroll.
@@ -109,11 +109,11 @@ To resize columns on mobile, use the bar described in [Resizing with touch](#res
 
 ## Long tables
 
-Since v0.107.0, the header rows of a table stay visible at the top of the note while you scroll through the rest of the table, and leave with the end of the table. This also works in read-only notes, on shared pages and in wide tables.
+Since v0.107.0, the header rows of a table stay visible at the top of the note while you scroll through the rest of the table, and leave with the end of the table. This also works in read-only notes, on published pages and in wide tables.
 
 To turn rows into header rows, use _Set as header_ in the [context menu](#context-menu), or _Header row_ in the <span class="tn-icon cke cke-table-row"></span> button of the formatting toolbar.
 
-To let header rows scroll away with the rest of the table, turn off <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Text Notes_ → _Features_ → _Use sticky header rows for tables_. The setting applies to the current device only, and shared pages keep their sticky header rows.
+To let header rows scroll away with the rest of the table, turn off <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Text Notes_ → _Features_ → _Use sticky header rows for tables_. The setting applies to the current device only, and published pages keep their sticky header rows.
 
 ## Inserting new rows and new columns
 

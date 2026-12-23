@@ -1,14 +1,26 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../../becca/becca";
+import type BNote from "../../becca/entities/bnote";
+import { ForbiddenError } from "../../errors";
 import attributeService from "../../services/attributes";
 import config from "../../services/config";
+import { initAsSystem } from "../../services/context";
 import { getLog } from "../../services/log";
+import noteService from "../../services/notes";
+import permissionService from "../../services/permission_service";
 import { getPlatform } from "../../services/platform";
 import scriptService from "../../services/script";
 import { getSql } from "../../services/sql/index";
+import userHomes from "../../services/user_homes";
+import userService from "../../services/user_service";
+import { renderNoteContent } from "../../share/content_renderer";
+import shaca from "../../share/shaca/shaca";
+import shacaLoader from "../../share/shaca/shaca_loader";
+import { getShareProvider } from "../../share/share_provider";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
+import { stubShareSql } from "../../test/shaca_mocking";
 
 let api: CoreApiTester;
 
@@ -178,6 +190,17 @@ describe("Script API (core)", () => {
             expect(res.body).toEqual([{ script: "a" }]);
         });
 
+        it("reports an error other than an untrusted script", async () => {
+            vi.spyOn(attributeService, "getNotesWithLabel").mockReturnValue([{ noteId: "broken" } as any]);
+            const bundle = vi.spyOn(scriptService, "getScriptBundleForFrontend");
+            for (const [ error, status ] of [ [ new Error("bundle failed"), 500 ], [ new ForbiddenError("refused"), 403 ] ] as const) {
+                bundle.mockImplementation(() => {
+                    throw error;
+                });
+                expect(await api.get("/api/script/startup")).toMatchObject({ status, body: { message: error.message } });
+            }
+        });
+
         it("returns no bundles in safe mode", async () => {
             // Seeded with a bundle the route would otherwise return, so an empty answer can only
             // have come from the safe-mode branch.
@@ -263,5 +286,244 @@ describe("Script API (core)", () => {
             expect(res.body).toEqual({ script: "override" });
             expect(spy).toHaveBeenCalledWith(expect.anything(), "() => 5", [1, 2]);
         });
+    });
+});
+
+const isBrowserRuntime = typeof self !== "undefined";
+
+/** Standalone has no users, so every script there runs for the instance. */
+describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => {
+    const originalScriptingEnabled = config.Security.backendScriptingEnabled;
+    const refusal = (noteId: string) => expect.objectContaining({
+        status: 403, body: expect.objectContaining({ reason: "untrusted-script", noteId })
+    });
+    let adminId: string;
+    let memberId: string;
+    let otherId: string;
+    let memberHome: BNote;
+
+    beforeAll(() => {
+        config.Security.backendScriptingEnabled = true;
+        api = CoreApiTester.build();
+        initAsSystem(() => {
+            adminId = userService.getAdminUserId();
+            memberId = userService.createUser("script-member-spec", null, false);
+            otherId = userService.createUser("script-other-spec", null, false);
+            memberHome = userHomes.ensureUserNotes(memberId, "script-member-spec");
+            userHomes.ensureUserNotes(otherId, "script-other-spec");
+        });
+    });
+
+    afterAll(() => {
+        config.Security.backendScriptingEnabled = originalScriptingEnabled;
+        initAsSystem(() => {
+            userService.deleteUser(memberId);
+            userService.deleteUser(otherId);
+        });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    function createScript(parentNoteId: string, ownerId: string, env: "frontend" | "backend", title: string, content = "return 1;") {
+        return initAsSystem(() => noteService.createNewNote({
+            parentNoteId, ownerId, title, content, type: "code", mime: `application/javascript;env=${env}`
+        }).note);
+    }
+
+    const share = (note: BNote, userId: string, canWrite: boolean) =>
+        initAsSystem(() => permissionService.setUserAccess(note.noteId, userId, canWrite));
+    const as = (userId: string) => ({ session: { userId } });
+
+    it("runs a frontend script only for a user who, with the admins, is the only one able to edit it", async () => {
+        const own = createScript(memberHome.noteId, memberId, "frontend", "member widget");
+        const provided = createScript("root", adminId, "frontend", "admin widget");
+        const editable = createScript("root", adminId, "frontend", "admin widget others edit");
+        const included = createScript("root", adminId, "frontend", "admin widget with a member's module");
+        createScript(included.noteId, memberId, "frontend", "memberModule");
+        const inMembersTree = createScript(memberHome.noteId, adminId, "frontend", "admin note among a member's");
+        const notes = [ own, provided, editable, included, inMembersTree ];
+        initAsSystem(() => {
+            for (const note of notes) {
+                note.setLabel("run", "frontendStartup");
+                note.setLabel("widget");
+            }
+        });
+        share(provided, memberId, false);
+        share(own, otherId, false);
+        share(editable, otherId, true);
+
+        const expected: [ string, BNote[] ][] = [
+            [ adminId, [ provided ] ], [ memberId, [ own, provided, inMembersTree ] ], [ otherId, [ editable ] ]
+        ];
+        for (const [ userId, runnable ] of expected) {
+            for (const url of [ "/api/script/startup", "/api/script/widgets" ]) {
+                const res = await api.get<{ noteId: string }[]>(url, as(userId));
+                const returned = new Set(res.body.map(({ noteId }) => noteId));
+                const titles = notes.filter((note) => returned.has(note.noteId)).map((note) => note.title);
+                expect.soft(titles, `${url} ${userId}`).toEqual(runnable.map((note) => note.title));
+            }
+        }
+
+        initAsSystem(() => {
+            provided.setRelation("runOnSpec", provided.noteId);
+            provided.addRelation("runOnSpec", editable.noteId);
+        });
+        const related = await api.get<{ noteId: string }[]>(`/api/script/relation/${provided.noteId}/runOnSpec`, as(adminId));
+        expect(related.body.map(({ noteId }) => noteId)).toEqual([ provided.noteId ]);
+
+        // An explicit run, a render note and `api.runOnFrontend()` all ask for the bundle of one note.
+        expect((await api.post(`/api/script/bundle/${own.noteId}`, as(memberId))).status).toBe(200);
+        await expect.soft(api.post(`/api/script/bundle/${own.noteId}`, as(adminId))).resolves.toEqual(refusal(own.noteId));
+        await expect.soft(api.post(`/api/script/bundle/${editable.noteId}`, as(adminId))).resolves.toEqual(refusal(editable.noteId));
+    });
+
+    it("runs a backend script only when none but the admins can edit it, whatever starts it", async () => {
+        const adminScript = createScript("root", adminId, "backend", "admin backend", "api.originEntity.setLabel('ranAdminScript'); return 1;");
+        const memberScript = createScript(memberHome.noteId, memberId, "backend", "member backend", "api.originEntity.setLabel('ranMemberScript'); return 1;");
+        const watched = initAsSystem(() => {
+            const note = noteService.createNewNote({ parentNoteId: memberHome.noteId, ownerId: memberId, title: "watched", content: "", type: "text" }).note;
+            note.setRelation("runOnNoteTitleChange", adminScript.noteId);
+            return note;
+        });
+        share(adminScript, memberId, false);
+
+        expect((await api.post(`/api/script/run/${adminScript.noteId}`, as(adminId))).body).toEqual({ executionResult: 1 });
+        await expect.soft(api.post(`/api/script/run/${memberScript.noteId}`, as(adminId))).resolves.toEqual(refusal(memberScript.noteId));
+
+        // An admin's automation still runs when a member triggers it; a member's never does.
+        await api.put(`/api/notes/${watched.noteId}/title`, { body: { title: "watched 1" }, ...as(memberId) });
+        expect(watched.hasOwnedLabel("ranAdminScript")).toBe(true);
+        initAsSystem(() => watched.setRelation("runOnNoteTitleChange", memberScript.noteId));
+        await api.put(`/api/notes/${watched.noteId}/title`, { body: { title: "watched 2" }, ...as(adminId) });
+        expect.soft(watched.hasOwnedLabel("ranMemberScript")).toBe(false);
+
+        // A deleted user no longer edits, but what they wrote stays untrusted.
+        const formerId = initAsSystem(() => userService.createUser("script-former-spec", null, false));
+        const formerScript = createScript("root", formerId, "backend", "former backend");
+        initAsSystem(() => userService.deleteUser(formerId));
+        await expect.soft(api.post(`/api/script/run/${formerScript.noteId}`, as(adminId))).resolves.toEqual(refusal(formerScript.noteId));
+    });
+
+    it("renders a shared page with a custom template only when none but the admins can edit it", () => {
+        vi.spyOn(getShareProvider(), "isScriptingEnabled").mockReturnValue(true);
+        const ran = vi.fn();
+        vi.stubGlobal("shareTemplateRan", ran);
+        const restoreShareSql = stubShareSql({
+            getRawRows: (query, params) => getSql().getRawRows(query, params),
+            getRow: (query, params) => getSql().getRow(query, params),
+            getColumn: (query, params) => getSql().getColumn(query, params)
+        });
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+            restoreShareSql();
+            shaca.reset();
+        });
+
+        const createTemplate = (parentNoteId: string, ownerId: string, title: string, include = "") =>
+            initAsSystem(() => noteService.createNewNote({
+                parentNoteId, ownerId, title, type: "code", mime: "application/x-ejs",
+                content: `<% globalThis.shareTemplateRan("${title}") %>${include}<main>custom</main>`
+            }).note);
+        const own = createTemplate("_share", adminId, "admin template");
+        createTemplate(own.noteId, adminId, "admin part");
+        const byMember = createTemplate("_share", memberId, "member template");
+        const editable = createTemplate("_share", adminId, "template a member edits");
+        share(editable, memberId, true);
+        const withPart = createTemplate("_share", adminId, "template with a member's part", `<%- include("member part") %>`);
+        createTemplate(withPart.noteId, memberId, "member part");
+
+        // The page's owner does not matter, only who can edit the template.
+        const page = initAsSystem(() => noteService.createNewNote({
+            parentNoteId: "_share", ownerId: memberId, title: "Public page", content: "<p>x</p>", type: "text"
+        }).note);
+        const isCustom = (template: BNote) => initAsSystem(() => {
+            page.setRelation("shareTemplate", template.noteId);
+            shacaLoader.load();
+            return String(renderNoteContent(shaca.notes[page.noteId])).endsWith("<main>custom</main>");
+        });
+
+        expect(isCustom(own)).toBe(true);
+        for (const template of [ byMember, editable, withPart ]) {
+            expect.soft(isCustom(template), template.title).toBe(false);
+        }
+        const ranTitles = ran.mock.calls.map(([ title ]) => title);
+        expect(ranTitles).toEqual([ "admin template", "template with a member's part" ]);
+    });
+
+    it("keeps backend code to admins, and tells members that backend scripting is off", async () => {
+        const adminScript = createScript("root", adminId, "backend", "admin backend to run");
+        share(adminScript, memberId, false);
+        const target = createScript(memberHome.noteId, memberId, "frontend", "bulk target");
+        const exec = (userId: string) => api.post<ExecResponse>("/api/script/exec", {
+            body: { script: "() => 1", params: [], startNoteId: target.noteId, currentNoteId: "root", originEntityName: "notes", originEntityId: null, transactional: true },
+            ...as(userId)
+        });
+        const bulk = (userId: string) => api.post("/api/bulk-action/execute", {
+            body: { noteIds: [ target.noteId ], includeDescendants: false, actions: [ { name: "executeScript", script: "note.setLabel('bulkRan')" } ] },
+            ...as(userId)
+        });
+        const adminOnly = expect.objectContaining({
+            status: 403, body: expect.objectContaining({ reason: "admin-only" })
+        });
+
+        for (const attempt of [ exec, bulk, (userId: string) => api.post(`/api/script/run/${adminScript.noteId}`, as(userId)) ]) {
+            await expect.soft(attempt(memberId)).resolves.toEqual(adminOnly);
+        }
+        expect.soft(target.hasOwnedLabel("bulkRan")).toBe(false);
+        await bulk(adminId);
+        expect(target.hasOwnedLabel("bulkRan")).toBe(true);
+
+        // An admin runs the actions of a member's search note, but not a script among them.
+        const search = initAsSystem(() => {
+            const note = noteService.createNewNote({ parentNoteId: memberHome.noteId, ownerId: memberId, title: "member search", content: "", type: "search" }).note;
+            note.setLabel("searchString", `note.noteId = ${target.noteId}`);
+            note.setLabel("action", JSON.stringify({ name: "executeScript", script: "note.setLabel('searchRan')" }));
+            return note;
+        });
+        await expect.soft(api.post(`/api/search-and-execute-note/${search.noteId}`, as(adminId))).resolves.toEqual(refusal(search.noteId));
+        expect.soft(target.hasOwnedLabel("searchRan")).toBe(false);
+
+        const isEnabledFor = async (userId: string) =>
+            (await api.get<Record<string, string>>("/api/options", as(userId))).body.backendScriptingEnabled;
+        expect(await isEnabledFor(adminId)).toBe("true");
+        expect.soft(await isEnabledFor(memberId)).toBe("false");
+    });
+
+    it("runs a script action that a search note inherits only from a note that admins alone edit", async () => {
+        const createSource = (parentNoteId: string, ownerId: string, label: string) => {
+            return initAsSystem(() => {
+                const source = noteService.createNewNote({
+                    parentNoteId, ownerId, title: `source of ${label}`, content: "", type: "search"
+                }).note;
+                source.setLabel("action", JSON.stringify({
+                    name: "executeScript", script: `note.setLabel('${label}')`
+                }));
+                return source;
+            });
+        };
+        const target = createScript("root", adminId, "backend", "inherited action target");
+        const run = (relation: string, source: BNote) => {
+            const search = initAsSystem(() => {
+                const note = noteService.createNewNote({
+                    parentNoteId: "root", ownerId: adminId, title: "admin search", content: "", type: "search"
+                }).note;
+                note.setLabel("searchString", `note.noteId = ${target.noteId}`);
+                note.setRelation(relation, source.noteId);
+                return note;
+            });
+            return api.post(`/api/search-and-execute-note/${search.noteId}`, as(adminId));
+        };
+
+        for (const relation of [ "template", "inherit" ]) {
+            const byAdmin = createSource("root", adminId, `${relation}ByAdmin`);
+            await run(relation, byAdmin);
+            expect(target.hasOwnedLabel(`${relation}ByAdmin`), relation).toBe(true);
+
+            const byMember = createSource(memberHome.noteId, memberId, `${relation}ByMember`);
+            await expect.soft(run(relation, byMember), relation).resolves.toEqual(refusal(byMember.noteId));
+            expect.soft(target.hasOwnedLabel(`${relation}ByMember`), relation).toBe(false);
+        }
     });
 });

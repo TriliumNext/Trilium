@@ -7,6 +7,7 @@
  */
 import {
     getNotificationState,
+    NOTIFICATION_LIVE_LIMIT,
     NOTIFICATION_MARK_KINDS,
     type NotificationErrorCode,
     type NotificationMarkKind,
@@ -21,6 +22,7 @@ import BNotificationMark from "../../becca/entities/bnotification_mark.js";
 import BNotificationPrivateText from "../../becca/entities/bnotification_private_text.js";
 import entityChangesService from "../entity_changes.js";
 import { getSql } from "../sql/index.js";
+import userService from "../user_service.js";
 import { hash } from "../utils/index.js";
 import {
     AHEAD_TOLERANCE_MS,
@@ -38,7 +40,9 @@ import {
     getReferencedNoteId,
     getRewriteDateMs,
     getTimeOfNotificationId,
+    type HistoryEntry,
     isDatedAhead,
+    isGenerationOf,
     NotificationError,
     parseUtcDateTime,
     pickTrimmed,
@@ -48,13 +52,18 @@ import {
     type ViewContext,
     type ViewEntry
 } from "./model.js";
+import type { RecipientId } from "./recipients.js";
 
 /** The characters of the name of an ETAPI token that a view gives at most. */
 const ETAPI_TOKEN_NAME_MAX_LENGTH = 200;
 
-/** The row of a new generation without its key and dates, which the store computes. */
+/**
+ * The row of a new generation without its key and dates, which the store computes. One without
+ * `userId` is for the admins.
+ */
 export type GenerationInput =
-    Omit<NotificationRow, "notificationId" | "utcDateCreated" | "utcDateModified">;
+    Omit<NotificationRow, "notificationId" | "utcDateCreated" | "utcDateModified" | "userId">
+    & Partial<Pick<NotificationRow, "userId">>;
 
 export interface RaiseResult {
     outcome: RaiseOutcome;
@@ -75,6 +84,7 @@ export interface RaiseOptions {
  */
 export function raise(input: GenerationInput, options: RaiseOptions = {}): RaiseResult {
     const { isCategoryOff = false, nowMs = Date.now() } = options;
+    const recipientId = input.userId ?? null;
     const raisedAtMs = parseUtcDateTime(input.raisedAt);
     if (raisedAtMs === null) {
         throw new NotificationError("invalid-row");
@@ -84,22 +94,24 @@ export function raise(input: GenerationInput, options: RaiseOptions = {}): Raise
     }
 
     const row: NotificationRow = {
-        notificationId: getNotificationId(input.id, raisedAtMs),
+        notificationId: getNotificationId(input.id, raisedAtMs, recipientId),
         ...input,
+        userId: recipientId,
         utcDateCreated: input.raisedAt,
         utcDateModified: input.raisedAt
     };
     throwIfInvalid(checkNotificationRow(toStoredRow(row)));
 
     return getSql().transactional(() => {
-        const outcome = isCategoryOff ? "categoryOff" : classify(input.id, raisedAtMs, nowMs);
+        const outcome = isCategoryOff ? "categoryOff"
+            : classify(input.id, raisedAtMs, nowMs, recipientId);
         if (outcome !== "new") {
             const stored = outcome === "stored" ? becca.getNotification(row.notificationId) : null;
             return { outcome, notification: stored };
         }
 
         const notification = new BNotification(row).save();
-        const older = getGenerations(input.id)
+        const older = getGenerationsFor(input.id, recipientId)
             .filter((generation) => getTime(generation) < raisedAtMs);
         eraseNotifications(older.map(({ notificationId }) => notificationId), nowMs);
         trimHistory(nowMs);
@@ -108,13 +120,15 @@ export function raise(input: GenerationInput, options: RaiseOptions = {}): Raise
 }
 
 /** The outcome of a raise of the generation by the rules of a raise, its category left out. */
-export function classify(id: string, raisedAtMs: number, nowMs = Date.now()): RaiseOutcome {
+export function classify(
+    id: string, raisedAtMs: number, nowMs = Date.now(), recipientId: RecipientId = null
+): RaiseOutcome {
     return classifyRaise({
         isCategoryOff: false,
         raisedAtMs,
         nowMs,
-        storedTimes: getGenerations(id).map(getTime),
-        erasedTimes: getErasedTimes(id)
+        storedTimes: getGenerationsFor(id, recipientId).map(getTime),
+        erasedTimes: getErasedTimes(id, recipientId)
     });
 }
 
@@ -159,9 +173,25 @@ export function hasMark(notificationId: string, kind: NotificationMarkKind) {
     return !!becca.getNotificationMark(getMarkId(notificationId, kind));
 }
 
-/** Every stored generation, whatever the view shows. */
+/** Every stored generation, whatever the view shows and whoever it is for. */
 export function getStoredNotifications() {
     return Object.values(becca.notifications);
+}
+
+/** The stored generations that count for the limit of the recipient. */
+export function countStoredFor(recipientId: RecipientId) {
+    const stored = getStoredNotifications();
+    return userService.hasSeveralUsers()
+        ? stored.filter(({ userId }) => userId === recipientId).length
+        : stored.length;
+}
+
+/** Whether the recipient has as many stored notifications as the limit allows. */
+export function isStoreFullFor(
+    recipientId: RecipientId, storedCount = getStoredNotifications().length
+) {
+    return storedCount >= NOTIFICATION_LIVE_LIMIT
+        && countStoredFor(recipientId) >= NOTIFICATION_LIVE_LIMIT;
 }
 
 /** The stored generations that refer to the note, by `noteId` or by their link. */
@@ -236,8 +266,12 @@ export function getEtapiTokenName(etapiTokenId: string): string | null {
 }
 
 /** The `raisedAt` of a raise of `id` that has none: see `getDefaultRaisedAtMs()`. */
-export function getDefaultRaisedAt(id: string, nowMs = Date.now()) {
-    const knownTimes = [ ...getGenerations(id).map(getTime), ...getErasedTimes(id) ];
+export function getDefaultRaisedAt(
+    id: string, nowMs = Date.now(), recipientId: RecipientId = null
+) {
+    const knownTimes = [
+        ...getGenerationsFor(id, recipientId).map(getTime), ...getErasedTimes(id, recipientId)
+    ];
     return formatUtcDateTime(getDefaultRaisedAtMs(nowMs, knownTimes));
 }
 
@@ -380,16 +414,22 @@ export function isCovered(notificationId: string, nowMs = Date.now()) {
         LIMIT 1`, [ notificationId, getLastCountedKey(notificationId, nowMs) ]);
 }
 
-/** The times of the erased generations of an ID. */
-export function getErasedTimes(id: string) {
+/** The times of the erased generations of an ID for the recipient. */
+export function getErasedTimes(id: string, recipientId: RecipientId = null) {
     return getSql().getColumn<string>(/*sql*/`SELECT entityId FROM entity_changes
         WHERE entityName = 'notifications' AND isErased = 1 AND entityId >= ? AND entityId <= ?`,
-    getKeyRange(id)).map(getTimeOfNotificationId);
+    getKeyRange(id, recipientId)).map(getTimeOfNotificationId);
 }
 
-/** The stored generations of an ID. */
+/** The stored generations of an ID, whoever they are for. */
 export function getGenerations(id: string) {
     return becca.getNotificationGenerations(id);
+}
+
+/** The stored generations of an ID that one for the recipient replaces. */
+export function getGenerationsFor(id: string, recipientId: RecipientId) {
+    return getGenerations(id)
+        .filter(({ notificationId }) => isGenerationOf(notificationId, id, recipientId));
 }
 
 /** The notifications that this instance shows, newest first: see `resolveView()`. */
@@ -419,17 +459,22 @@ export function runHousekeeping(nowMs = Date.now()) {
     });
 }
 
-/** Erases the surplus of the history: see `pickTrimmed()`. */
+/** Erases the surplus of the history of each recipient: see `pickTrimmed()`. */
 function trimHistory(nowMs: number) {
-    const entries = selectCurrentRows(getStoredNotifications(), getViewContext(nowMs))
-        .map((row) => ({
+    const histories = new Map<RecipientId, HistoryEntry[]>();
+    for (const row of selectCurrentRows(getStoredNotifications(), getViewContext(nowMs))) {
+        const history = histories.get(row.userId) ?? [];
+        history.push({
             notificationId: row.notificationId,
             type: row.type,
             attentionLevel: row.attentionLevel,
             raisedAtMs: getTime(row),
             state: getNotificationState(getMarkKinds(row.notificationId))
-        }));
-    eraseNotifications(pickTrimmed(entries, nowMs), nowMs);
+        });
+        histories.set(row.userId, history);
+    }
+    const surplus = [ ...histories.values() ].flatMap((history) => pickTrimmed(history, nowMs));
+    eraseNotifications(surplus, nowMs);
 }
 
 function deletePartsOfErased() {

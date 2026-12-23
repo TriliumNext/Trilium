@@ -766,7 +766,7 @@ function request(res: FakeResponse, { filter = {}, version, waitSeconds = 5, tok
     AskOptions) {
     return {
         res: res as unknown as Response, filter, version, waitMs: waitSeconds * SECOND,
-        tokenId: token, authorization: token ?? undefined
+        tokenId: token, authorization: token ?? undefined, getReader: () => null
     };
 }
 

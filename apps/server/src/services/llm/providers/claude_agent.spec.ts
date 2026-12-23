@@ -15,6 +15,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
 }));
 
 vi.mock("@triliumnext/core", () => ({
+    cls: { getUserId: () => undefined, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
     getLog: () => ({ info: infoLogMock, error: errorLogMock })
 }));
 
@@ -563,7 +564,7 @@ describe("ClaudeAgentProvider.chatChunks", () => {
         // Trilium's own createMcpServer(), tunneled over the SDK control channel.
         expect(options.mcpServers.trilium.type).toBe("sdk");
         expect(options.mcpServers.trilium.instance).toEqual({ mcpServerInstance: true });
-        expect(createMcpServerMock).toHaveBeenCalled();
+        expect(createMcpServerMock).toHaveBeenCalledWith({ runAsCaller: expect.any(Function) });
         expect(options.permissionMode).toBe("default");
         expect(options.settingSources).toEqual([]);
     });

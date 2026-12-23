@@ -11,6 +11,7 @@ import branchService from "./branches.js";
 import SearchContext from "./search/search_context.js";
 import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } from "./hidden_subtree.js";
 import { ensureActingUserPersonalNote, getLaunchBarNoteId, getPersonalNoteId, getScriptedLauncherId } from "./user_homes.js";
+import userService from "./user_service.js";
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
@@ -54,7 +55,7 @@ function resolveInboxTarget(): { kind: InboxTargetKind; note?: BNote } {
         return { kind: "workspaceRoot", note: workspaceNote };
     }
 
-    const inbox = attributeService.getNoteWithLabel("inbox");
+    const inbox = attributeService.getOwnNoteWithLabel("inbox");
     if (inbox) {
         return { kind: "inbox", note: inbox };
     }
@@ -94,7 +95,7 @@ async function saveSqlConsole(sqlConsoleNoteId: string) {
     if (!sqlConsoleNote) throw new Error(`Unable to find SQL console note ID: ${sqlConsoleNoteId}`);
     const today = dateUtils.localNowDate();
 
-    const sqlConsoleHome = attributeService.getNoteWithLabel("sqlConsoleHome") || await dateNoteService.getDayNote(today);
+    const sqlConsoleHome = attributeService.getOwnNoteWithLabel("sqlConsoleHome") || await dateNoteService.getDayNote(today);
 
     const result = sqlConsoleNote.cloneTo(sqlConsoleHome.noteId);
 
@@ -178,8 +179,13 @@ function getSearchHome() {
     } else {
         const today = dateUtils.localNowDate();
 
-        return workspaceNote.searchNoteInSubtree("#searchHome") || dateNoteService.getDayNote(today);
+        return findOwnHome(workspaceNote, "#searchHome") || dateNoteService.getDayNote(today);
     }
+}
+
+/** The first note found that belongs to the acting user, as saved notes must not land with another one. */
+function findOwnHome(workspaceNote: BNote, query: string) {
+    return workspaceNote.searchNotesInSubtree(query).find((note) => userService.isOwnedByActingUser(note.ownerId));
 }
 
 function saveSearchNote(searchNoteId: string) {
@@ -455,7 +461,7 @@ function getLlmChatHome() {
     }
     const today = dateUtils.localNowDate();
 
-    return workspaceNote.searchNoteInSubtree("#llmChatHome") || dateNoteService.getDayNote(today);
+    return findOwnHome(workspaceNote, "#llmChatHome") || dateNoteService.getDayNote(today);
 }
 
 function saveLlmChat(llmChatNoteId: string | null) {

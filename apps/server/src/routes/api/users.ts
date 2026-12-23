@@ -1,8 +1,10 @@
 import type { CreateUserResponse, SetupLinkResponse, UserListItem } from "@triliumnext/commons";
-import { date_utils, getSql, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service } from "@triliumnext/core";
+import { date_utils, getSql, notifications, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service } from "@triliumnext/core";
 import type { Request } from "express";
+import { t } from "i18next";
 
 import { revokeUserSessions } from "../session_parser.js";
+import { MIN_PASSWORD_LENGTH } from "./setup_account.js";
 
 function getUsers() {
     const caller = user_service.getCurrentUser();
@@ -54,6 +56,27 @@ function createSetupLink(req: Request<{ userId: string }>) {
     }
 
     return user_service.createSetupLink(userId) satisfies SetupLinkResponse;
+}
+
+/** Changes the password of the user who asks, and signs them out everywhere but in the session that asks. */
+async function changeOwnPassword(req: Request) {
+    const { userId } = user_service.getCurrentUser();
+    if (userId === user_service.getAdminUserId()) {
+        return [400, { message: "The primary admin signs in with the instance password." }];
+    }
+
+    const { currentPassword, newPassword } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+        return [400, { message: "currentPassword and newPassword are required." }];
+    }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+        return [400, { message: t("password.too-short", { length: MIN_PASSWORD_LENGTH }) }];
+    }
+    if (!(await user_service.changeOwnPassword(userId, currentPassword, newPassword))) {
+        return [400, { message: t("password.incorrect") }];
+    }
+
+    revokeUserSessions(userId, "Password changed", req.sessionID);
 }
 
 function updateUser(req: Request<{ userId: string }>) {
@@ -113,6 +136,7 @@ function deleteUser(req: Request<{ userId: string }>) {
 
     try {
         user_service.deleteUser(userId);
+        notifications.eraseNotificationsOfUser(userId);
     } catch (e: unknown) {
         if (e instanceof PrimaryAdminDeletionError) {
             return [400, { message: e.message }];
@@ -123,7 +147,7 @@ function deleteUser(req: Request<{ userId: string }>) {
     revokeUserSessions(userId, "User deleted");
 }
 
-export default { getUsers, createUser, createSetupLink, updateUser, deleteUser };
+export default { getUsers, createUser, createSetupLink, changeOwnPassword, updateUser, deleteUser };
 
 interface ParsedUserInput {
     username?: string;
