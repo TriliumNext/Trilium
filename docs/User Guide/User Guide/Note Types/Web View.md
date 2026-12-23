@@ -7,7 +7,9 @@ A webview needs to know which URL to render, and it can be provided by setting t
 #webViewSrc="https://www.wikipedia.org"
 ```
 
-The URL needs to contain the full scheme.
+The URL needs to contain the full scheme, either `http://` or `https://`. For any other address (such as a relative one, `data:` or `javascript:`), the note asks for a URL instead of loading it.
+
+In a browser, a page served by Trilium itself (such as a shared note) loads without access to your session.
 
 ## Web view on the server vs. Electron
 

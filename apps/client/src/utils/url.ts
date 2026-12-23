@@ -45,6 +45,17 @@ export function canOpenUrl(value: string | null | undefined): value is string {
         || ALLOWED_PROTOCOLS.includes(protocol.slice(0, -1));
 }
 
+/** The address of a web page that Trilium can frame: an absolute http(s) URL, or `null`. */
+export function getWebPageUrl(value: string | null | undefined): string | null {
+    const url = value?.trim();
+    return url && isHttpUrl(url) ? url : null;
+}
+
+/** Whether `value` is on the origin that serves the app. */
+export function isAppOriginUrl(value: string): boolean {
+    return parseUrl(value)?.origin === window.location.origin;
+}
+
 function parseUrl(value: string): URL | null {
     try {
         return new URL(value, window.location.href);

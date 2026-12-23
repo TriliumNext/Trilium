@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { canOpenUrl, normalizeExternalUrl, safeUrlHref } from "./url";
+import {
+    canOpenUrl, getWebPageUrl, isAppOriginUrl, normalizeExternalUrl, safeUrlHref
+} from "./url";
 
 describe("normalizeExternalUrl", () => {
     it("keeps the schemes an address may carry, and defaults the one a bare address is missing", () => {
@@ -61,5 +63,27 @@ describe("canOpenUrl", () => {
         ]) {
             expect(canOpenUrl(url), String(url)).toBe(false);
         }
+    });
+});
+
+describe("getWebPageUrl", () => {
+    it("returns only absolute http(s) addresses", () => {
+        expect(getWebPageUrl(" https://example.com/a ")).toBe("https://example.com/a");
+        expect(getWebPageUrl("http://example.com")).toBe("http://example.com");
+        for (const url of [
+            "javascript:alert(1)", "data:text/html,a", "share/abc?raw", "/share/abc?raw",
+            "//example.com", "example.com", "file:///etc/passwd", "", null, undefined
+        ]) {
+            expect(getWebPageUrl(url), String(url)).toBeNull();
+        }
+    });
+});
+
+describe("isAppOriginUrl", () => {
+    it("recognizes an address on the origin that serves the app", () => {
+        expect(isAppOriginUrl(`${window.location.origin}/share/abc?raw`)).toBe(true);
+        expect(isAppOriginUrl("share/abc?raw")).toBe(true);
+        expect(isAppOriginUrl("https://example.com/")).toBe(false);
+        expect(isAppOriginUrl("https://")).toBe(false);
     });
 });
