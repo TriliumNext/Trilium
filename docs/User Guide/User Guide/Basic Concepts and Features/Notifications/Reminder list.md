@@ -4,6 +4,7 @@ The reminder list shows the reminders of all your notes in one place, in the ord
 ## Opening the reminder list
 
 *   In the <a class="reference-link" href="../UI%20Elements/Global%20menu.md">Global menu</a>, choose <span class="tn-icon bx bx-alarm-exclamation"></span> _Reminders_. On mobile, _Reminders_ is the fourth card at the top of the menu.
+*   In the <a class="reference-link" href="../UI%20Elements/Launch%20Bar.md">Launch Bar</a>, press the <span class="tn-icon bx bx-alarm-exclamation"></span> _Reminders_ button. It is hidden by default: to show it, move the _Reminders_ launcher from _Available Launchers_ to _Visible Launchers_.
 *   To list only the reminders of a note and its descendants, right-click the note in the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> and choose _Reminders_ → _Reminders in subtree_.
 *   To open the list at a certain day, month or year, right-click it in the calendar of the <a class="reference-link" href="../UI%20Elements/Launch%20Bar.md">Launch Bar</a> and choose _Reminders for this day_, _Reminders for this month_ or _Reminders for this year_. For more information about the calendar, see <a class="reference-link" href="../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md">Day Notes</a>.
 *   The _Show Reminders_ action has no keyboard shortcut by default. To assign one, see <a class="reference-link" href="../Keyboard%20Shortcuts.md">Keyboard Shortcuts</a>.
