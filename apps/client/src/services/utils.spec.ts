@@ -289,6 +289,17 @@ describe("isHtmlEmpty", () => {
         expect(isHtmlEmpty("<p>&nbsp;</p><hr>")).toBe(true);
     });
 
+    it("parses the markup outside the page, where it loads no media and runs no handlers", () => {
+        const setInnerHtml = vi.spyOn(Element.prototype, "innerHTML", "set");
+        expect(isHtmlEmpty("<image src=x onerror=alert(1)><audio src=x onerror=alert(1)></audio>"))
+            .toBe(true);
+        expect(isHtmlEmpty("<audio src=x></audio>text")).toBe(false);
+        const usesPage = setInnerHtml.mock.contexts
+            .some((element) => (element as Element).ownerDocument === document);
+        expect(usesPage).toBe(false);
+        setInnerHtml.mockRestore();
+    });
+
     it("logs and returns false for a non-string input", () => {
         const logError = vi.fn();
         (globalThis as any).logError = logError;

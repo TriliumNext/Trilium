@@ -267,7 +267,11 @@ Responds with 401 when the password is wrong or, with two-factor authentication 
 
     No content.
 
-=== "401: Invalid password"
+=== "400: Invalid password"
+
+    No content.
+
+=== "429: Too many wrong passwords from this address"
 
     No content.
 

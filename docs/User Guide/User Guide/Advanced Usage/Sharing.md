@@ -194,7 +194,7 @@ Shared notes typically have URLs like `http://domain.tld/share/knvU8aJy4dJ7`, wh
 
 **Important**:
 
-1.  Ensure that aliases are unique.
+1.  Ensure that aliases are unique. If several notes have the same alias, it opens the one whose label was changed the longest ago, and an alias that is the ID of a published note has no effect.
 2.  Using slashes (`/`) within aliases to create subpaths is not supported.
 
 > [!TIP]

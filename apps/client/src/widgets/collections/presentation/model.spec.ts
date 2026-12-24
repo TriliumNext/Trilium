@@ -172,6 +172,10 @@ describe("Presentation model with web views", () => {
             children: [
                 { id: "webHttps", title: "Site", type: "webView", "#webViewSrc": "https://example.com/page" },
                 { id: "webScript", title: "Script", type: "webView", "#webViewSrc": "javascript:alert(1)" },
+                {
+                    id: "webOwn", title: "Own", type: "webView",
+                    "#webViewSrc": `${window.location.origin}/share/a?raw`
+                },
                 { id: "webBlank", title: "Blank", type: "webView" }
             ]
         });
@@ -181,6 +185,7 @@ describe("Presentation model with web views", () => {
         expect(slides.map(({ noteId, webViewSrc, content }) => ({ noteId, webViewSrc, content }))).toStrictEqual([
             { noteId: "webHttps", webViewSrc: "https://example.com/page", content: { __html: "" } },
             { noteId: "webScript", webViewSrc: undefined, content: { __html: "" } },
+            { noteId: "webOwn", webViewSrc: undefined, content: { __html: "" } },
             { noteId: "webBlank", webViewSrc: undefined, content: { __html: "" } }
         ]);
     });

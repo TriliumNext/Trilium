@@ -1,8 +1,8 @@
-import { becca, cls, getConfig, note_service as noteService } from "@triliumnext/core";
+import { becca, cls, getConfig, getLog, note_service as noteService } from "@triliumnext/core";
 import type { Application } from "express";
 import type { AddressInfo } from "net";
 import supertest from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import config from "../services/config.js";
 import sql from "../services/sql.js";
@@ -142,6 +142,19 @@ api.res.write("streaming");`
     it("returns 404 when no handler matches", async () => {
         const res = await supertest(app).get("/custom/no-such-path").expect(404);
         expect(res.text).toContain("No handler matched");
+    });
+
+    it("logs the path of a request on one line", async () => {
+        const info = vi.spyOn(getLog(), "info").mockImplementation(() => {});
+        onTestFinished(() => info.mockRestore());
+
+        await supertest(app).get("/custom/no%0Asuch%1B%5B31mpath").expect(404);
+        await supertest(app).get("/custom/greet/x%0Ay").expect(404);
+        const lines = info.mock.calls.map(([ line ]) => String(line)).filter((line) => line.includes("custom '"));
+        expect(lines).toEqual([
+            "No handler matched for custom 'no[U+000A]such[U+001B][31mpath' request.",
+            "No handler matched for custom 'greet/x[U+000A]y' request."
+        ]);
     });
 
     // A resource provider executes no code — it only serves a note's static content. It should

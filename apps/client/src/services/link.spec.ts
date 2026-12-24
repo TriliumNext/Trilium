@@ -712,14 +712,14 @@ describe("goToLinkExt", () => {
     it("opens http(s) external links in a new browser window when clicked outside CKEditor", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "https://example.com");
-        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
     it("opens api/ links in a new browser window", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "api/something");
-        expect(openSpy).toHaveBeenCalledWith("api/something", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("api/something", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
@@ -760,7 +760,7 @@ describe("goToLinkExt", () => {
     it("falls back to window.open for custom protocols when not running under electron", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "mailto:x@example.com");
-        expect(openSpy).toHaveBeenCalledWith("mailto:x@example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("mailto:x@example.com", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
@@ -950,7 +950,8 @@ describe("goToLinkExt", () => {
         }
         expect(openInCurrentNoteContext.mock.calls.map(([ , notePath ]) => notePath))
             .toStrictEqual([ "root/aaaaaaaaaaaa", "root/bbbbbbbbbbbb" ]);
-        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith(
+            "https://example.com", "_blank", "noopener,noreferrer");
 
         // The text of an included note being edited is edited too.
         click("a.edited");

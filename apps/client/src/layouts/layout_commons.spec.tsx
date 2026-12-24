@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import options from "../services/options.js";
 import { renderInto } from "../test/render.js";
 import { POPUP_EDITOR_NTX_ID } from "../widgets/react/react_utils.js";
-import { LazyDialog, Modals, modals } from "./layout_commons.js";
+import { LazyDialog, Modals, modals, triggerLegacyCommand } from "./layout_commons.js";
 
 vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
@@ -53,3 +53,20 @@ describe("modals", () => {
 });
 
 type LazyDialogProps = Parameters<typeof LazyDialog>[0];
+
+describe("triggerLegacyCommand", () => {
+    it("runs the command of a widget's element, but none that note content names", () => {
+        const triggerCommand = vi.fn();
+        const widget = document.createElement("div");
+        widget.className = "component";
+        $(widget).prop("component", { triggerCommand });
+        widget.innerHTML = "<button data-trigger-command='unhoist'></button>"
+            + "<div class='ck-content'><p data-trigger-command='logout'>x</p></div>";
+        widget.addEventListener("click", triggerLegacyCommand);
+
+        widget.querySelector("p")?.click();
+        expect(triggerCommand).not.toHaveBeenCalled();
+        widget.querySelector("button")?.click();
+        expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("unhoist", expect.anything());
+    });
+});

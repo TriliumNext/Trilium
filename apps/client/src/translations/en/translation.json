@@ -1406,9 +1406,6 @@
     "note_settings": "Note settings",
     "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was."
   },
-  "onclick_button": {
-    "no_click_handler": "Button widget '{{componentId}}' has no defined click handler"
-  },
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
     "inactive": "Click to enter protected session"
@@ -1903,7 +1900,6 @@
     "enter_password_instruction": "Showing protected note requires entering your password:",
     "start_session_button": "Start protected session",
     "started": "Protected session has been started.",
-    "wrong_password": "Wrong password.",
     "data_key_unreadable": "The password is right, but the key of the protected notes cannot be read. Do not reset the password, which would lose them on every device: the User Guide says how to bring the key back.",
     "protecting-finished-successfully": "Protecting finished successfully.",
     "unprotecting-finished-successfully": "Unprotecting finished successfully.",
