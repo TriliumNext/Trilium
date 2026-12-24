@@ -408,6 +408,8 @@ describe("notes service (real DB)", () => {
     });
 
     describe("createNewNote label definition defaults", () => {
+        const createWithDefaults = (parentNoteId: string, overrides: Parameters<typeof createNote>[1] = {}) =>
+            createNote(parentNoteId, { appliesLabelDefaults: true, ...overrides });
         const today = () => date_utils.localNowDateTime().substring(0, 10);
         const definitionParent = (definition: string, extra: NonNullable<Parameters<typeof createNote>[1]>["attributes"] = []) =>
             createNote("root", {
@@ -420,7 +422,7 @@ describe("notes service (real DB)", () => {
         it("gives a new child the evaluated default of an inherited definition", () => {
             const parent = definitionParent("promoted,single,date,default=${now.format('YYYY-MM-DD')}");
 
-            const { note } = createNote(parent.note.noteId);
+            const { note } = createWithDefaults(parent.note.noteId);
 
             expect(note.getOwnedLabelValue("day")).toBe(today());
         });
@@ -434,7 +436,7 @@ describe("notes service (real DB)", () => {
                 ]
             });
 
-            const { note } = createNote(parent.note.noteId);
+            const { note } = createWithDefaults(parent.note.noteId);
 
             expect(note.getOwnedLabelValue("status")).toBe("todo");
             expect(note.getOwnedLabelValue("shelf")).toBe("Shelf");
@@ -443,7 +445,7 @@ describe("notes service (real DB)", () => {
         it("keeps a value passed on creation instead of the default", () => {
             const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
 
-            const { note } = createNote(parent.note.noteId, {
+            const { note } = createWithDefaults(parent.note.noteId, {
                 attributes: [{ type: "label", name: "day", value: "2020-01-01" }]
             });
 
@@ -455,7 +457,7 @@ describe("notes service (real DB)", () => {
                 { type: "label", name: "label:pain", value: "single,number,default=0", isInheritable: true }
             ]);
 
-            const { note } = createNote(parent.note.noteId, {
+            const { note } = createWithDefaults(parent.note.noteId, {
                 attributes: [{ type: "label", name: "day", value: "2020-01-01" }]
             });
 
@@ -465,7 +467,7 @@ describe("notes service (real DB)", () => {
 
         it("gives neither the note owning the definition nor a new template the default", () => {
             const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
-            const template = createNote(parent.note.noteId, {
+            const template = createWithDefaults(parent.note.noteId, {
                 attributes: [{ type: "label", name: "template" }]
             });
 
@@ -479,7 +481,7 @@ describe("notes service (real DB)", () => {
                 { type: "label", name: "child:label:day", value: "single,text,default=copied" }
             ]);
 
-            const { note } = createNote(parent.note.noteId);
+            const { note } = createWithDefaults(parent.note.noteId);
 
             expect(note.getOwnedLabelValue("label:status")).toBe("promoted,single,text,default=todo");
             expect(note.getOwnedLabelValue("status")).toBe("todo");
@@ -490,13 +492,13 @@ describe("notes service (real DB)", () => {
             const parent = definitionParent("single,text,default=outer", [
                 { type: "label", name: "label:status", value: "single,text,default=todo", isInheritable: true }
             ]);
-            const passed = createNote(parent.note.noteId, {
+            const passed = createWithDefaults(parent.note.noteId, {
                 attributes: [{ type: "label", name: "label:day", value: "single,select,options=open;closed,default=open" }]
             });
             const copying = definitionParent("single,text,default=outer", [
                 { type: "label", name: "child:label:day", value: "single,text" }
             ]);
-            const copied = createNote(copying.note.noteId);
+            const copied = createWithDefaults(copying.note.noteId);
 
             expect(passed.note.getOwnedLabelValue("status")).toBe("todo");
             expect(passed.note.getOwnedLabelValues("day")).toEqual([]);
@@ -509,7 +511,7 @@ describe("notes service (real DB)", () => {
                 { type: "label", name: "label:status", value: "single,text,default=todo", isInheritable: true }
             ]);
 
-            const { note } = createNote(parent.note.noteId, { unsetLabels: [ "status" ] });
+            const { note } = createWithDefaults(parent.note.noteId, { unsetLabels: [ "status" ] });
 
             expect(note.getOwnedLabelValue("day")).toBe("x");
             expect(note.hasLabel("status")).toBe(false);
@@ -528,7 +530,7 @@ describe("notes service (real DB)", () => {
                     ]
                 });
 
-                const { note } = createNote(parent.note.noteId, { isProtected: true });
+                const { note } = createWithDefaults(parent.note.noteId, { isProtected: true });
 
                 expect(parent.note.title).toBe("Secret title");
                 expect(note.hasLabel("topic")).toBe(false);
@@ -547,7 +549,7 @@ describe("notes service (real DB)", () => {
             });
             const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
 
-            const { note } = createNote(parent.note.noteId, { templateNoteId: template.note.noteId });
+            const { note } = createWithDefaults(parent.note.noteId, { templateNoteId: template.note.noteId });
 
             expect(note.getOwnedLabelValue("day")).toBeNull();
             expect(note.getLabelValue("day")).toBe("2020-01-01");
@@ -564,7 +566,7 @@ describe("notes service (real DB)", () => {
                 attributes: [{ type: "relation", name: "child:template", value: template.note.noteId }]
             });
 
-            const { note } = createNote(parent.note.noteId);
+            const { note } = createWithDefaults(parent.note.noteId);
 
             expect(note.getOwnedLabelValue("day")).toBe(today());
         });
@@ -574,7 +576,7 @@ describe("notes service (real DB)", () => {
             try {
                 const parent = definitionParent("single,text,default=${process.exit()}");
 
-                const { note } = createNote(parent.note.noteId);
+                const { note } = createWithDefaults(parent.note.noteId);
 
                 expect(note.hasLabel("day")).toBe(false);
                 expect(error).toHaveBeenCalled();
@@ -583,26 +585,63 @@ describe("notes service (real DB)", () => {
             }
         });
 
-        it("leaves notes created by an import (entity events disabled) as they are", () => {
+        it("applies defaults only for a caller that asks for them", () => {
             const parent = definitionParent("single,text,default=x");
 
-            const note = getContext().init(() => {
-                disableEntityEvents();
+            expect(createNote(parent.note.noteId).note.hasLabel("day")).toBe(false);
+            expect(createWithDefaults(parent.note.noteId).note.getOwnedLabelValue("day")).toBe("x");
+        });
+
+        it("skips a definition whose label cannot be saved", () => {
+            const parent = definitionParent("single,text,default=x", [
+                { type: "label", name: "label:", value: "single,text,default=x", isInheritable: true },
+                { type: "label", name: "label:reminder:state", value: "single,text,default=x", isInheritable: true }
+            ]);
+
+            const { note } = createWithDefaults(parent.note.noteId);
+
+            expect(parent.note.getOwnedLabels("label:reminder:state")).toHaveLength(1);
+            expect(note.getOwnedAttributes().map(({ name }) => name)).toEqual([ "day" ]);
+        });
+
+        it("reads `now` in the time zone of the client, whatever the one of the server", () => {
+            const parent = definitionParent("single,text,default=${now.format('YYYY-MM-DDTHH:mm')}");
+            const valueAt = (localNowDateTime: string) => getContext().init(() => {
+                getContext().set("localNowDateTime", localNowDateTime);
                 return noteService.createNewNote({
-                    parentNoteId: parent.note.noteId,
-                    title: "spec-default-import",
-                    content: "<p>x</p>",
-                    type: "text"
-                }).note;
+                    parentNoteId: parent.note.noteId, title: "spec-default-zone", content: "", type: "text",
+                    appliesLabelDefaults: true
+                }).note.getOwnedLabelValue("day");
             });
 
-            expect(note.hasLabel("day")).toBe(false);
+            expect(valueAt("2026-12-23 00:30:00.000+1400")).toBe("2026-12-23T00:30");
+            expect(valueAt("2026-12-23 23:30:00.000-1100")).toBe("2026-12-23T23:30");
+        });
+
+        it("takes the nearest definition of a label, even when only an outer one has a default", () => {
+            const outer = definitionParent("single,select,options=todo;done,default=todo");
+            const inner = createNote(outer.note.noteId, {
+                attributes: [{ type: "label", name: "label:day", value: "single,select,options=open;closed", isInheritable: true }]
+            });
+
+            expect(createWithDefaults(outer.note.noteId).note.getOwnedLabelValue("day")).toBe("todo");
+            expect(createWithDefaults(inner.note.noteId).note.hasLabel("day")).toBe(false);
+        });
+
+        it("gives no default to a note below a template", () => {
+            const parent = definitionParent("single,text,default=x");
+            for (const name of [ "template", "workspaceTemplate" ]) {
+                const template = createNote(parent.note.noteId, { attributes: [{ type: "label", name }] });
+                const child = createNote(template.note.noteId);
+
+                expect(createWithDefaults(child.note.noteId).note.hasLabel("day"), name).toBe(false);
+            }
         });
 
         it("adds nothing to notes without a definition carrying a default", () => {
             const parent = definitionParent("promoted,single,date");
 
-            const { note } = createNote(parent.note.noteId);
+            const { note } = createWithDefaults(parent.note.noteId);
 
             expect(note.getOwnedLabels("day")).toEqual([]);
         });

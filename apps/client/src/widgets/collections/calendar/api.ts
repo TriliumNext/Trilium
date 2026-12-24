@@ -69,6 +69,8 @@ export async function newEvent(parentNote: FNote, {
             const value = dates[name];
             return value ? [ { type: "label" as const, name, value } ] : [];
         }),
+        // A default would lengthen the event or give it a time.
+        unsetLabels: EVENT_DATE_LABELS.filter((name) => !dates[name]),
         activate: false
     }, componentId);
 

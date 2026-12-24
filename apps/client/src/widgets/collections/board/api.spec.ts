@@ -1341,6 +1341,36 @@ describe("BoardApi.syncColumnsToDefinition", () => {
         expect(definitionWritten().value).toBe("single,select,options=To Do;Done");
     });
 
+    it("keeps the default in step with the columns", async () => {
+        const boardWithDefault = (value: string) => createApi({}, [], buildBoard({
+            "#label:status": `single,select,options=To Do;Done,default=${value}`
+        })).api;
+
+        const deleted = boardWithDefault("To Do");
+        await deleted.syncColumnsToDefinition([ "Done" ], deleted.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done");
+
+        const kept = boardWithDefault("Done");
+        await kept.syncColumnsToDefinition([ "Done" ], kept.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done,default=Done");
+
+        // A default that never named a column, such as a template, is not the board's to drop.
+        const template = boardWithDefault("${parentNote.type}");
+        await template.syncColumnsToDefinition([ "Done" ], template.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done,default=${parentNote.type}");
+    });
+
+    it("renames the default of a definition that still has the old column", async () => {
+        const { api, pendingRenames } = createApi({}, [], buildBoard({
+            "#label:status": "single,select,options=To Do;Done,default=To Do"
+        }));
+        pendingRenames.set("To Do", "Backlog");
+
+        await api.syncColumnsToDefinition([ "Backlog", "Done" ], api.groupBy);
+
+        expect(definitionWritten().value).toBe("single,select,options=Backlog;Done,default=Backlog");
+    });
+
     /**
      * The write lands as an entity change, which re-renders the board, which syncs again — so a board
      * whose definition already says what it shows has to write nothing, or it never stops.

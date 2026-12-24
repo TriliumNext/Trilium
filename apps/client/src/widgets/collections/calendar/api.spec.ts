@@ -225,6 +225,14 @@ describe("newEvent", () => {
         ]);
     });
 
+    it("keeps the dates and times it was not given unset, whatever their default", async () => {
+        const calendar = buildNote({ title: "Calendar" });
+
+        await newEvent(calendar, { startDate: "2026-06-05", endDate: null, endTime: "" });
+
+        expect(creationRequest().opts.unsetLabels).toEqual([ "endDate", "startTime", "endTime" ]);
+    });
+
     it("takes the calendar's protection, and hands the new note back for the pane to open on", async () => {
         const calendar = buildNote({ title: "Calendar" });
         const created = buildNote({ title: "Fair" });

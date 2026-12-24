@@ -31,6 +31,37 @@ describe("date_notes (real DB)", () => {
         vi.restoreAllMocks();
     });
 
+    it("applies label defaults once the journal note has its template", () => {
+        const root = createCalendarRoot();
+        inContext(() => {
+            const template = noteService.createNewNote({
+                parentNoteId: "root", title: "date-notes-default-template", content: "", type: "text",
+                attributes: [
+                    { type: "label", name: "label:mood", value: "promoted,single,text,default=ok" },
+                    { type: "label", name: "status", value: "journal" }
+                ]
+            }).note;
+            for (const name of [ "yearTemplate", "monthTemplate", "dateTemplate" ]) {
+                attributeService.createRelation(root.noteId, name, template.noteId);
+            }
+            for (const name of [ "status", "area" ]) {
+                attributeService.createAttribute({
+                    noteId: root.noteId, type: "label", name: `label:${name}`,
+                    value: "single,text,default=todo", isInheritable: true
+                });
+            }
+        });
+
+        const dayNote = inContext(() => dateNotesService.getDayNote("2025-01-30", root));
+        const monthNote = dayNote.getParentNotes()[0];
+
+        for (const note of [ dayNote, monthNote, monthNote.getParentNotes()[0] ]) {
+            expect(note.getOwnedLabelValue("mood"), note.title).toBe("ok");
+            expect(note.getOwnedLabelValue("area"), note.title).toBe("todo");
+            expect(note.getLabelValues("status"), note.title).toEqual([ "journal" ]);
+        }
+    });
+
     it("builds year, quarter, month, week and day notes with their templates", () => {
         const root = createCalendarRoot([ "enableQuarterNote", "enableWeekNote" ]);
         const template = inContext(() => noteService.createNewNote({

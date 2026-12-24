@@ -1464,10 +1464,12 @@ export default class BoardApi {
 
         // An existing definition is updated as it stands, so a board deliberately left unpromoted —
         // by the user, or by migration 0240 where it had no field to begin with — does not gain one.
+        const existing = this.statusDefinition?.definition ?? created;
         const definition = {
-            ...(this.statusDefinition?.definition ?? created),
+            ...existing,
             labelType: "select" as const,
-            selectOptions: columns
+            selectOptions: columns,
+            defaultValue: this.defaultAmong(columns, existing.defaultValue)
         };
 
         // Written by name rather than by attribute id, so that two syncs which overlap — a column
@@ -1483,6 +1485,17 @@ export default class BoardApi {
             // A definition that is not inheritable would not reach the notes on the board at all.
             this.statusDefinition?.attribute.isInheritable ?? true
         );
+    }
+
+    /** The default for `columns`: renamed with its column, and dropped once the column is deleted. */
+    private defaultAmong(columns: string[], defaultValue: string | undefined) {
+        if (defaultValue === undefined || columns.includes(defaultValue)
+            || !this.statusDefinition?.options.includes(defaultValue)) {
+            return defaultValue;
+        }
+
+        const renamed = this.pending.renames.get(defaultValue);
+        return renamed !== undefined && columns.includes(renamed) ? renamed : undefined;
     }
 
     /** Creates a card beside another one, which is what a field between two cards makes. */

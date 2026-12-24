@@ -69,10 +69,12 @@ A label definition can give new notes a value for the label, so a field that is 
 ```
 
 *   The default is applied once, when a note that sees the definition (inherited from a parent, or from a template) is created. Existing notes are not changed, and neither is the note that holds the definition, unless the definition was copied to it from its parent (`#child:label:status`).
-*   A new note that is itself a template (`#template` or `#workspaceTemplate`) doesn't get the default, so it can't lend a fixed value to the notes made from it.
+*   A new note that is itself a template (`#template` or `#workspaceTemplate`) doesn't get the default, and neither do the notes below it, so they can't pass a fixed value on to the notes made from the template.
 *   It never replaces a value: a value set while creating the note, or one lent by a template, wins over it.
-*   Notes created by an import are left as they were exported.
-*   The value is evaluated like the <a class="reference-link" href="../Default%20Note%20Title.md">Default Note Title</a>, so it can use `now` (the current date and time in the client's time zone) and `parentNote`, e.g. `${now.format('YYYY-MM-DD HH:mm')}` for a _Date & Time_ field or `${parentNote.title}`. A default that fails to evaluate sets nothing.
+*   Only notes created in the application and journal notes (day, week, month, quarter and year) get the default. Imported notes and notes created through ETAPI, by a script, by the web clipper or by an AI assistant don't. A backend script can ask for it by passing `appliesLabelDefaults: true` to `api.createNewNote()`.
+*   If several definitions of the same label reach the note, only the nearest one counts, even when it has no default.
+*   A calendar event doesn't get a default for the start or end date and time that were not set for it.
+*   The value is evaluated like the <a class="reference-link" href="../Default%20Note%20Title.md">Default Note Title</a>, so it can use `now` (the current date and time in the client's time zone) and `parentNote`, e.g. `${now.format('YYYY-MM-DDTHH:mm')}` for a _Date & Time_ field or `${parentNote.title}`. A default that fails to evaluate sets nothing.
 *   When the parent note is protected, a default that reads its title (`${parentNote.title}`) sets nothing, because labels are not encrypted.
 *   A card added to the inbox column of a <a class="reference-link" href="../../Collections/Kanban%20Board.md">Kanban Board</a> doesn't get the default of the label the board is grouped by, so it stays in the inbox.
 

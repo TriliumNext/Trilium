@@ -153,6 +153,17 @@ function createNote(parentNote: BNote, noteTitle: string) {
     }).note;
 }
 
+/** Applies the label defaults after the template, whose definitions and values they depend on. */
+function applyTemplateAndDefaults(note: BNote, parentNote: BNote, rootNote: BNote, templateRelation: string) {
+    const templateAttr = rootNote.getOwnedAttribute("relation", templateRelation);
+
+    if (templateAttr) {
+        attributeService.createRelation(note.noteId, "template", templateAttr.value);
+    }
+
+    noteService.applyLabelDefaults(note, parentNote);
+}
+
 function getRootCalendarNote(): BNote {
     let rootNote;
 
@@ -206,11 +217,7 @@ function getYearNote(dateStr: string, _rootNote: BNote | null = null): BNote {
         attributeService.createLabel(yearNote.noteId, YEAR_LABEL, yearStr);
         attributeService.createLabel(yearNote.noteId, "sorted");
 
-        const yearTemplateAttr = rootNote.getOwnedAttribute("relation", "yearTemplate");
-
-        if (yearTemplateAttr) {
-            attributeService.createRelation(yearNote.noteId, "template", yearTemplateAttr.value);
-        }
+        applyTemplateAndDefaults(yearNote, rootNote, rootNote, "yearTemplate");
     });
 
     return yearNote as unknown as BNote;
@@ -249,13 +256,7 @@ function getQuarterNote(quarterStr: string, _rootNote: BNote | null = null): BNo
         attributeService.createLabel(quarterNote.noteId, QUARTER_LABEL, quarterStr);
         attributeService.createLabel(quarterNote.noteId, "sorted");
 
-        const quarterTemplateAttr = rootNote.getOwnedAttribute("relation", "quarterTemplate");
-
-        if (quarterTemplateAttr) {
-            attributeService.createRelation(
-                quarterNote.noteId, "template", quarterTemplateAttr.value
-            );
-        }
+        applyTemplateAndDefaults(quarterNote, yearNote, rootNote, "quarterTemplate");
     });
 
     return quarterNote as unknown as BNote;
@@ -293,11 +294,7 @@ function getMonthNote(dateStr: string, _rootNote: BNote | null = null): BNote {
         attributeService.createLabel(monthNote.noteId, MONTH_LABEL, monthStr);
         attributeService.createLabel(monthNote.noteId, "sorted");
 
-        const monthTemplateAttr = rootNote.getOwnedAttribute("relation", "monthTemplate");
-
-        if (monthTemplateAttr) {
-            attributeService.createRelation(monthNote.noteId, "template", monthTemplateAttr.value);
-        }
+        applyTemplateAndDefaults(monthNote, monthParentNote, rootNote, "monthTemplate");
     });
 
     return monthNote as unknown as BNote;
@@ -374,11 +371,7 @@ function getWeekNote(weekStr: string, _rootNote: BNote | null = null): BNote | n
         attributeService.createLabel(weekNote.noteId, WEEK_LABEL, weekStr);
         attributeService.createLabel(weekNote.noteId, "sorted");
 
-        const weekTemplateAttr = rootNote.getOwnedAttribute("relation", "weekTemplate");
-
-        if (weekTemplateAttr) {
-            attributeService.createRelation(weekNote.noteId, "template", weekTemplateAttr.value);
-        }
+        applyTemplateAndDefaults(weekNote, monthNote, rootNote, "weekTemplate");
 
         // If the week spans different months, clone the week note in the other month as well
         if (startMonth !== endMonth) {
@@ -421,11 +414,7 @@ function getDayNote(dateStr: string, _rootNote: BNote | null = null): BNote {
 
         attributeService.createLabel(dateNote.noteId, DATE_LABEL, dateStr.substring(0, 10));
 
-        const dateTemplateAttr = rootNote.getOwnedAttribute("relation", "dateTemplate");
-
-        if (dateTemplateAttr) {
-            attributeService.createRelation(dateNote.noteId, "template", dateTemplateAttr.value);
-        }
+        applyTemplateAndDefaults(dateNote, dateParentNote as BNote, rootNote, "dateTemplate");
     });
 
     return dateNote as unknown as BNote;
