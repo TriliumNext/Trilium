@@ -336,7 +336,7 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         initAsSystem(() => permissionService.setUserAccess(note.noteId, userId, canWrite));
     const as = (userId: string) => ({ session: { userId } });
 
-    it("runs a frontend script only for a user who, with the admins, is the only one able to edit it", async () => {
+    it("runs a frontend script only for its owner, or for everyone when an admin owns it", async () => {
         const own = createScript(memberHome.noteId, memberId, "frontend", "member widget");
         const provided = createScript("root", adminId, "frontend", "admin widget");
         const editable = createScript("root", adminId, "frontend", "admin widget others edit");
@@ -355,7 +355,7 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         share(editable, otherId, true);
 
         const expected: [ string, BNote[] ][] = [
-            [ adminId, [ provided ] ], [ memberId, [ own, provided, inMembersTree ] ], [ otherId, [ editable ] ]
+            [ adminId, [ provided, editable, inMembersTree ] ], [ memberId, [ own, provided, inMembersTree ] ], [ otherId, [ editable ] ]
         ];
         for (const [ userId, runnable ] of expected) {
             for (const url of [ "/api/script/startup", "/api/script/widgets" ]) {
@@ -369,17 +369,18 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         initAsSystem(() => {
             provided.setRelation("runOnSpec", provided.noteId);
             provided.addRelation("runOnSpec", editable.noteId);
+            provided.addRelation("runOnSpec", own.noteId);
         });
         const related = await api.get<{ noteId: string }[]>(`/api/script/relation/${provided.noteId}/runOnSpec`, as(adminId));
-        expect(related.body.map(({ noteId }) => noteId)).toEqual([ provided.noteId ]);
+        expect(related.body.map(({ noteId }) => noteId)).toEqual([ provided.noteId, editable.noteId ]);
 
         // An explicit run, a render note and `api.runOnFrontend()` all ask for the bundle of one note.
         expect((await api.post(`/api/script/bundle/${own.noteId}`, as(memberId))).status).toBe(200);
         await expect.soft(api.post(`/api/script/bundle/${own.noteId}`, as(adminId))).resolves.toEqual(refusal(own.noteId));
-        await expect.soft(api.post(`/api/script/bundle/${editable.noteId}`, as(adminId))).resolves.toEqual(refusal(editable.noteId));
+        expect.soft((await api.post(`/api/script/bundle/${editable.noteId}`, as(adminId))).status).toBe(200);
     });
 
-    it("runs a backend script only when none but the admins can edit it, whatever starts it", async () => {
+    it("runs a backend script only when an admin owns it, whatever starts it", async () => {
         const adminScript = createScript("root", adminId, "backend", "admin backend", "api.originEntity.setLabel('ranAdminScript'); return 1;");
         const memberScript = createScript(memberHome.noteId, memberId, "backend", "member backend", "api.originEntity.setLabel('ranMemberScript'); return 1;");
         const watched = initAsSystem(() => {
@@ -406,7 +407,7 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         await expect.soft(api.post(`/api/script/run/${formerScript.noteId}`, as(adminId))).resolves.toEqual(refusal(formerScript.noteId));
     });
 
-    it("renders a shared page with a custom template only when none but the admins can edit it", () => {
+    it("renders a shared page with a custom template only when an admin owns it", () => {
         vi.spyOn(getShareProvider(), "isScriptingEnabled").mockReturnValue(true);
         const ran = vi.fn();
         vi.stubGlobal("shareTemplateRan", ran);
@@ -434,7 +435,7 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         const withPart = createTemplate("_share", adminId, "template with a member's part", `<%- include("member part") %>`);
         createTemplate(withPart.noteId, memberId, "member part");
 
-        // The page's owner does not matter, only who can edit the template.
+        // The page's owner does not matter, only who owns the template.
         const page = initAsSystem(() => noteService.createNewNote({
             parentNoteId: "_share", ownerId: memberId, title: "Public page", content: "<p>x</p>", type: "text"
         }).note);
@@ -444,12 +445,14 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
             return String(renderNoteContent(shaca.notes[page.noteId])).endsWith("<main>custom</main>");
         });
 
-        expect(isCustom(own)).toBe(true);
-        for (const template of [ byMember, editable, withPart ]) {
+        for (const template of [ own, editable ]) {
+            expect.soft(isCustom(template), template.title).toBe(true);
+        }
+        for (const template of [ byMember, withPart ]) {
             expect.soft(isCustom(template), template.title).toBe(false);
         }
         const ranTitles = ran.mock.calls.map(([ title ]) => title);
-        expect(ranTitles).toEqual([ "admin template", "template with a member's part" ]);
+        expect(ranTitles).toEqual([ "admin template", "template a member edits", "template with a member's part" ]);
     });
 
     it("keeps backend code to admins, and tells members that backend scripting is off", async () => {

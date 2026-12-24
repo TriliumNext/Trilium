@@ -81,11 +81,13 @@ export class NoteView {
 
     /**
      * Whether the member can change the note: its row, content, attributes, attachments and
-     * revisions, and the branches below it. A note they own counts before the view is rebuilt.
+     * revisions, and the branches below it. A note they own counts before the view is rebuilt. Access
+     * to a script lets them use it, not change it (`isScript()`).
      */
     canWriteNote(noteId: string) {
-        return this.writableNoteIds.has(noteId)
-            || this.becca.allNotes[noteId]?.ownerId === this.userId;
+        const note = this.becca.allNotes[noteId];
+        return note?.ownerId === this.userId
+            || (this.writableNoteIds.has(noteId) && !(note && isScript(note)));
     }
 
     canSeeBranch(branch: Pick<BBranch, "noteId" | "parentNoteId">) {
@@ -233,6 +235,18 @@ export function canPlaceNote(becca: Becca, userId: string, noteId: string, paren
 
     return true;
 }
+
+/**
+ * Whether Trilium can run the content of the note: a script, the markup that a script or a render
+ * note shows, a template of published pages or an SQL console. Only its owner and admins can change
+ * such a note, whatever access others have, so its owner alone decides where it can run
+ * (`script_trust`).
+ */
+export function isScript({ type, mime }: Pick<BNote, "type" | "mime">) {
+    return [ "code", "file", "render", "launcher" ].includes(type) && SCRIPT_MIME.test(mime);
+}
+
+const SCRIPT_MIME = /^(application\/javascript.*|application\/x-javascript|text\/javascript|text\/jsx|text\/html|application\/x-ejs|text\/x-sqlite;schema=trilium)$/;
 
 /** Whether the note is `_share` or below it, through parents the current scope cannot see too. */
 export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set<string>()): boolean {

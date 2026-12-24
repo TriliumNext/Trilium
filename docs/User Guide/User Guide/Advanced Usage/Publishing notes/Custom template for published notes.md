@@ -14,7 +14,7 @@ To do so:
 There are two important constraints to be aware of:
 
 *   Because EJS templates execute arbitrary server-side JavaScript, `~shareTemplate` only takes effect when backend scripting is enabled. If it is disabled (see <a class="reference-link" href="../../Scripting/Security.md">Security</a>), the relation is ignored and the default template is used. For the same reason, **only apply templates from notes you trust**.
-*   On a server with <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, a template is used only if nobody but administrators can edit it, and the same goes for the notes it includes. Otherwise, the page is shown with the default template. Users can still apply a template that an administrator wrote to their own published notes.
+*   On a server with <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, a template is used only if it belongs to an administrator, and the same goes for the notes it includes. Otherwise, the page is shown with the default template. Users can still apply a template that an administrator wrote to their own published notes.
 *   The template note must be part of the published subtree (just like `~shareCss`, `~shareJs`) in order for it to be loaded. To prevent it from being shown in the navigation, apply `#shareHiddenFromTree` to it.
 
 ## Content of the page template

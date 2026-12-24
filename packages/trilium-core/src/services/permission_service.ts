@@ -2,7 +2,8 @@ import { getSql } from "./sql/index.js";
 import { getLog } from "./log.js";
 import { newEntityId } from "./utils/index.js";
 import dateUtils from "./utils/date.js";
-import { invalidateNoteVisibility } from "../becca/note_visibility.js";
+import { invalidateNoteVisibility, isScript } from "../becca/note_visibility.js";
+import type BNote from "../becca/entities/bnote.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
 
@@ -116,14 +117,29 @@ function canUserAccessNote(noteId: string, userId: string): boolean {
 }
 
 function canUserWriteNote(noteId: string, userId: string): boolean {
-    return getEffectivePermission(noteId, userId)?.canWrite ?? false;
+    return !!getEffectivePermission(noteId, userId)?.canWrite
+        && (!isScriptNote(noteId) || userService.isUserAdmin(userId)
+            || getSql().getValue("SELECT ownerId FROM notes WHERE noteId = ?", [noteId]) === userId);
+}
+
+function isScriptNote(noteId: string) {
+    const note = getSql().getRowOrNull<Pick<BNote, "type" | "mime">>("SELECT type, mime FROM notes WHERE noteId = ?", [noteId]);
+    return !!note && isScript(note);
 }
 
 /**
  * The users besides the admins who can write the note, deleted users included: the owners of the note
- * and of the notes above it, and those with a write grant on any of them.
+ * and of the notes above it, and those with a write grant on any of them. Of a script, only the owner.
  */
 function getNonAdminEditorIds(noteId: string): string[] {
+    if (isScriptNote(noteId)) {
+        return getSql().getColumn<string>(
+            `SELECT userId FROM users
+              WHERE (isDeleted = 1 OR isAdmin = 0) AND userId = (SELECT ownerId FROM notes WHERE noteId = ?)`,
+            [noteId]
+        );
+    }
+
     return getSql().getColumn<string>(
         `${ANCESTORS_CTE}
          SELECT userId FROM users
@@ -134,6 +150,20 @@ function getNonAdminEditorIds(noteId: string): string[] {
                               FROM user_group_members m
                               JOIN note_permissions p ON p.groupId = m.groupId
                              WHERE p.canWrite = 1 AND p.noteId IN ancestors))`,
+        [noteId]
+    );
+}
+
+/**
+ * Whether `getNonAdminEditorIds()` cannot name everyone who can write the note, since the note has no
+ * known owner or, unless it is a script, a note above it that is not a system note has none.
+ */
+function hasUnknownOwner(noteId: string): boolean {
+    return !!getSql().getValue<number>(
+        `${isScriptNote(noteId) ? "WITH ancestors(noteId) AS (SELECT ?)" : ANCESTORS_CTE}
+         SELECT 1 FROM notes
+          WHERE noteId IN ancestors AND noteId != 'root' AND SUBSTR(noteId, 1, 1) != '_'
+            AND (ownerId IS NULL OR ownerId NOT IN (SELECT userId FROM users)) LIMIT 1`,
         [noteId]
     );
 }
@@ -249,7 +279,7 @@ export default {
     canUserAccessNote,
     canUserWriteNote,
     getEffectivePermission,
-    getNonAdminEditorIds,
+    getNonAdminEditorIds, hasUnknownOwner,
     grantPermission,
     revokePermission,
     setUserAccess,

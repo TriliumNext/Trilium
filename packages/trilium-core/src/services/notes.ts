@@ -17,6 +17,7 @@ import { DetailedConflictError, ValidationError } from "../errors.js";
 import { getLog } from "../services/log.js";
 import protectedSessionService from "../services/protected_session.js";
 import blobService from "./blob.js";
+import attributeService from "./attributes.js";
 import * as cls from "./context.js";
 import entityChangesService from "./entity_changes.js";
 import eventService from "./events.js";
@@ -33,6 +34,8 @@ import { sanitizeHtml } from "./sanitizer.js";
 import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { getActingUserHomeNoteId } from "./user_homes.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
+import { isScript } from "../becca/note_visibility.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
 import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
@@ -1810,7 +1813,7 @@ function duplicateSubtree(origNoteId: string, newParentNoteId: string, { withChi
         ? getNoteIdMapping(origNote)
         : { [origNote.noteId]: newEntityId() };
 
-    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, withChildren);
+    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, copiesForeignScript(noteIdMapping), withChildren);
 
     const duplicateNoteSuffix = t("notes.duplicate-note-suffix");
 
@@ -1834,15 +1837,25 @@ function duplicateSubtreeWithoutRoot(origNoteId: string, newNoteId: string) {
     }
 
     const noteIdMapping = getNoteIdMapping(origNote);
+    const disablesScripts = copiesForeignScript(noteIdMapping);
     for (const childBranch of origNote.getChildBranches()) {
         /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
         if (childBranch) {
-            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping);
+            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping, disablesScripts);
         }
     }
 }
 
-function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, withChildren = true) {
+/**
+ * Whether one of the notes to copy is a script that does not run for the current user. The copy is
+ * theirs and would run, so nothing among the copies starts one until they turn it on.
+ */
+function copiesForeignScript(noteIdMapping: Record<string, string>) {
+    return Object.keys(noteIdMapping).some((noteId) =>
+        isScript(becca.getNoteOrThrow(noteId)) && !isTrustedByCurrentUser(noteId));
+}
+
+function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, disablesScripts: boolean, withChildren = true) {
     if (origNote.isProtected && !protectedSessionService.isProtectedSessionAvailable()) {
         throw new Error(`Cannot duplicate note '${origNote.noteId}' because it is protected and protected session is not available. Enter protected session and try again.`);
     }
@@ -1888,9 +1901,14 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
                 noteId: newNote.noteId
             });
 
+            const isInCopy = attr.type === "relation" && attr.value in noteIdMapping;
+            if (disablesScripts && (isInCopy || isScript(origNote)) && attributeService.isAttributeDangerous(attr.type, attr.name)) {
+                attr.name = `disabled:${attr.name}`;
+            }
+
             // if relation points to within the duplicated tree then replace the target to the duplicated note
             // if it points outside of duplicated tree then keep the original target
-            if (attr.type === "relation" && attr.value in noteIdMapping) {
+            if (isInCopy) {
                 attr.value = noteIdMapping[attr.value];
             }
 
@@ -1902,7 +1920,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             for (const childBranch of origNote.getChildBranches()) {
                 /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
                 if (childBranch) {
-                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping);
+                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping, disablesScripts);
                 }
             }
         }

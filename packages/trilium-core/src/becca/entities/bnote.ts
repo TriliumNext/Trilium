@@ -8,6 +8,7 @@ import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
 import eraseService from "../../services/erase.js";
 import eventService from "../../services/events.js";
+import { getUserId } from "../../services/context.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
@@ -27,7 +28,7 @@ import { getSql } from "../../services/sql/index.js";
 import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
-import { invalidateNoteVisibility } from "../note_visibility.js";
+import { invalidateNoteVisibility, isScript } from "../note_visibility.js";
 
 // ownerId exists only after migration 250. Saves that run during migrations 220-249
 // must skip it or the INSERT fails. Result is cached so the PRAGMA runs once per process.
@@ -1675,6 +1676,18 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
     protected override getWriteAccessNoteId() {
         return this.noteId || null;
+    }
+
+    /** Also refuses to turn a script of another user into something else, or their note into a script. */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        if (action === "save" && this.becca.getView() && this.ownerId !== getUserId()) {
+            const stored = getSql().getRowOrNull<Pick<BNote, "type" | "mime">>(
+                "SELECT type, mime FROM notes WHERE noteId = ?", [ this.noteId ]);
+            if (isScript(this) || (stored && isScript(stored))) {
+                this.becca.refuseWrite(this.noteId);
+            }
+        }
     }
 
     override beforeSaving() {

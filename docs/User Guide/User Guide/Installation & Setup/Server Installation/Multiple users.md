@@ -34,12 +34,14 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 
 ## Scripts
 
-[Scripts](../../Scripting.md) are limited once a server has users who aren't administrators, so that nobody can run code with the rights of someone else:
+[Scripts](../../Scripting.md) are limited once a server has users who aren't administrators, so that nobody can run code with the rights of someone else. A script can be changed only by its owner and by administrators, even in a folder that others can edit. This applies to JavaScript, JSX and HTML notes, templates for published notes and SQL consoles, but not to code in other languages.
 
-*   A [backend script](../../Scripting/Backend%20scripts.md) runs only if nobody but administrators can edit it, whoever or whatever starts it. Users can't run backend scripts, nor use a widget that calls `api.runOnBackend()`. A script that an administrator set to run on an event still does when a user triggers that event. A [custom template for published notes](../../Advanced%20Usage/Publishing%20notes/Custom%20template%20for%20published%20notes.md) runs on the server too, so the same rule applies to it.
-*   A [frontend script](../../Scripting/Frontend%20Basics.md), such as a widget, runs for a user only if nobody but that user and administrators can edit it. Users can write widgets for themselves, and these don't run for administrators.
+*   A [backend script](../../Scripting/Backend%20scripts.md) runs only if it belongs to an administrator, whoever or whatever starts it. Users can't run backend scripts, nor use a widget that calls `api.runOnBackend()`. A script that an administrator set to run on an event still does when a user triggers that event. A [custom template for published notes](../../Advanced%20Usage/Publishing%20notes/Custom%20template%20for%20published%20notes.md) runs on the server too, so the same rule applies to it.
+*   A [frontend script](../../Scripting/Frontend%20Basics.md), such as a widget, runs for a user only if it belongs to that user or to an administrator. Users can write widgets for themselves, and these don't run for administrators.
 
-To offer a widget to others, an administrator shares it with _Can view_. Giving someone _Can edit_ on a script, or on a note above it, stops it for everyone else. The same applies to the notes a script includes. What a deleted user wrote doesn't run either: an administrator can copy the code into a note of their own after reading it.
+To offer a widget to others, an administrator shares it with them. The same rules apply to the notes a script includes.
+
+To use a script of another user, or of a deleted one, read the code first, then duplicate the note. The copy is yours, but it doesn't start on its own: attributes that start a script, such as `#run` and `#widget`, get the prefix `disabled:`, which you can remove. A template that is a script of another user doesn't fill in the notes you create from it.
 
 Trilium shows a message that names the note when it refuses to run a script. For a script that starts on its own, only its owner sees one.
 
