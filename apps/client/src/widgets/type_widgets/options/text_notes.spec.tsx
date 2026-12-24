@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     colorScheme: "light" as "light" | "dark",
     /** What the sample of code blocks was last set to, by setting. */
     sample: {} as Record<string, unknown>,
+    sampleText: "",
     /** The editors of samples that are not destroyed. */
     openSamples: new Set<object>(),
     showVimModeNotice: vi.fn()
@@ -20,7 +21,7 @@ vi.mock("@triliumnext/codemirror", () => ({
     default: class {
         constructor() { mocks.openSamples.add(this); }
         destroy() { mocks.openSamples.delete(this); }
-        setText() {}
+        setText(text: string) { mocks.sampleText = text; }
         setMimeType() {}
         setLineWrapping(isWrapped: boolean) { mocks.sample.isWrapped = isWrapped; }
         setLineNumbers(isShown: boolean) { mocks.sample.hasLineNumbers = isShown; }
@@ -60,6 +61,7 @@ beforeEach(() => {
     mocks.saved = [];
     mocks.colorScheme = "light";
     mocks.sample = {};
+    mocks.sampleText = "";
     mocks.openSamples = new Set();
     host = document.body.appendChild(document.createElement("div"));
 });
@@ -271,6 +273,21 @@ describe("the code blocks", () => {
         open();
         expect(mocks.sample)
             .toEqual({ theme: "one-dark", isWrapped: false, hasLineNumbers: false, tabWidth: 2 });
+    });
+
+    it("show a sample whose tabs and comment keep their indentation at any tab width", () => {
+        for (const tabWidth of [ "2", "4", "8" ]) {
+            mocks.stored = { ...mocks.stored, codeBlockTabWidth: tabWidth };
+            open();
+            const lines = mocks.sampleText.split(/\r?\n/);
+            expect(lines).toHaveLength(13);
+            expect(lines[0]).toBe("const n = 10;");
+            expect(lines.slice(3, 9).map((line) => line.slice(0, 3)))
+                .toEqual([ "/**", " * ", " *", " * ", " */", "fun" ]);
+            expect(lines.slice(9)).toEqual([
+                "\tfor (let i = 0; i++; i < times) {", "\t\tconsole.log(\"Hello World!\");", "\t}", "}"
+            ]);
+        }
     });
 
     it("destroy the editor of their sample when the page closes", () => {
