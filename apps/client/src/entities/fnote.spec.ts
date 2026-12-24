@@ -1468,6 +1468,27 @@ describe("FNote executeScript", () => {
 });
 
 describe("FNote isShared", () => {
+    it("is shared, with what is below it, when the server says a hidden parent publishes it", () => {
+        const child = buildNote({ id: "hiddenShareChild", title: "Child" });
+        const parent = buildNote({ id: "hiddenShareParent", title: "Parent", children: [] });
+        child.addParent(parent.noteId, "hiddenShareBranch", false);
+        const row = {
+            noteId: parent.noteId, title: "Parent", type: "text", mime: "text/html",
+            isProtected: false, blobId: ""
+        } as const;
+        expect(child.isShared()).toBe(false);
+
+        parent.update({ ...row, isSharedByHiddenParent: true });
+        expect(parent.isShared()).toBe(true);
+        expect(child.isShared()).toBe(true);
+
+        // A row without the flag, as after an edit, says nothing about it.
+        parent.update(row);
+        expect(parent.isShared()).toBe(true);
+        parent.update({ ...row, isSharedByHiddenParent: false });
+        expect(child.isShared()).toBe(false);
+    });
+
     it("is not shared by a user's public bookmarks", () => {
         const bookmarks = buildNote({ id: "lbBookmarks_u2", title: "Bookmarks", children: [ { id: "bookmarkedNote", title: "Note" } ] });
         bookmarks.addParent("_share", "_share_lbBookmarks_u2", false);

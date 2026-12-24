@@ -1,7 +1,7 @@
 import { type EntityChange, isPluginOptionName } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
-import { hasMembers, type NoteView } from "../becca/note_visibility.js";
+import { hasMembers, isSharedByHiddenParent, type NoteView } from "../becca/note_visibility.js";
 import { getUserId } from "./context.js";
 import { getLog } from "./log.js";
 import { getOwnerNotificationId, isNotificationEntityName } from "./notifications/model.js";
@@ -52,9 +52,16 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
                 return asErased(change);
             }
             // As in the tree load: the client takes a note without the mark as writable.
-            return entity.isDeleted || view.canWriteNote(entityId)
+            return entity.isDeleted
                 ? change
-                : { ...change, entity: { ...entity, isContentWritable: false } };
+                : {
+                    ...change,
+                    entity: {
+                        ...entity,
+                        isSharedByHiddenParent: isSharedByHiddenParent(becca, entityId),
+                        ...(view.canWriteNote(entityId) ? {} : { isContentWritable: false })
+                    }
+                };
         }
         case "branches":
             return filterBranchChange(change, view);

@@ -278,6 +278,16 @@ export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set
 }
 
 /**
+ * Whether a parent that the member cannot see publishes the note, which their client could not tell
+ * from the parents it knows. Undefined in a scope that sees every parent.
+ */
+export function isSharedByHiddenParent(becca: Becca, noteId: string): boolean | undefined {
+    const view = becca.getView();
+    return view ? !!becca.allNotes[noteId]?.allParents.some((parent) => !view.canSeeNote(parent.noteId)
+        && isPubliclyShared(becca, parent.noteId)) : undefined;
+}
+
+/**
  * Whether the branch shows the note in the tree, unlike a bookmark or a public share
  * (`BBranch.isWeak`) and a note dropped onto the user's launch bar.
  */

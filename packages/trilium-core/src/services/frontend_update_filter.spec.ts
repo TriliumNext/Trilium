@@ -1,8 +1,10 @@
 import { type EntityChange, type OptionNames, PLUGIN_OPTION_PREFIX, type WebSocketMessage } from "@triliumnext/commons";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import BEtapiToken from "../becca/entities/betapi_token.js";
+import { CoreApiTester } from "../test/api_tester.js";
+import cloningService from "./cloning.js";
 import * as cls from "./context.js";
 import { filterEntityChanges } from "./frontend_update_filter.js";
 import { initMessaging, type MessagingProvider } from "./messaging/index.js";
@@ -306,5 +308,67 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
                 entity: { ...branch(noteIds.hidden, noteIds.hidden), isDeleted: false }
             })).entityId).toBe("");
         });
+    });
+});
+
+describe.skipIf(isBrowserRuntime)("a note published through a parent that a member cannot see", () => {
+    it("is marked as shared for the member, whose client loads again when that changes", async () => {
+        const api = CoreApiTester.build();
+        const { adminId, userId, outerId, innerId, noteId } = cls.initAsSystem(() => {
+            const adminId = userService.getAdminUserId();
+            const create = (parentNoteId: string) => noteService.createNewNote({
+                parentNoteId, ownerId: adminId, title: "hidden share", content: "", type: "text"
+            }).note.noteId;
+            const userId = userService.createUser("hidden-share-member", null, false);
+            // Has access to none of the notes, so their client never loads again.
+            userService.createUser("hidden-share-other", null, false);
+            const outerId = create("root");
+            const innerId = create("root");
+            const noteId = create(innerId);
+            permissionService.setUserAccess(noteId, userId, false);
+            return { adminId, userId, outerId, innerId, noteId };
+        });
+        interface Row { noteId: string; isSharedByHiddenParent?: boolean }
+        const readFlags = async (sessionUserId: string) => {
+            const { body } = await api.post<{ notes: Row[] }>("/api/tree/load", {
+                body: { noteIds: [ noteId ] }, session: { userId: sessionUserId }
+            });
+            const change = { id: 1, entityName: "notes", entityId: noteId, entity: { noteId, ownerId: adminId } } as unknown as EntityChange;
+            const [ filtered ] = cls.initAsUser(sessionUserId, () => filterEntityChanges([ change ]));
+            return [ body.notes.find((row) => row.noteId === noteId), filtered.entity as Row | undefined ]
+                .map((row) => row?.isSharedByHiddenParent);
+        };
+        const reload = vi.spyOn(ws, "reloadFrocaForUser").mockImplementation(() => {});
+        onTestFinished(() => reload.mockRestore());
+        const takeReloaded = () => reload.mock.calls.splice(0).map(([ reloadedId ]) => reloadedId);
+        const place = (childId: string, parentId: string) =>
+            cls.initAsUser(adminId, () => cloningService.cloneNoteToParentNote(childId, parentId));
+        const remove = (childId: string, parentId: string) =>
+            cls.initAsUser(adminId, () => becca.getBranchFromChildAndParent(childId, parentId)?.deleteBranch());
+
+        place(innerId, outerId);
+        expect(takeReloaded()).toEqual([]);
+        expect(await readFlags(userId)).toEqual([ false, false ]);
+
+        // The member sees `_share`, but not the note placed there.
+        place(outerId, "_share");
+        expect(takeReloaded()).toEqual([ userId ]);
+        expect(await readFlags(userId)).toEqual([ true, true ]);
+        expect(await readFlags(adminId)).toEqual([ undefined, undefined ]);
+
+        remove(innerId, outerId);
+        expect(takeReloaded()).toEqual([ userId ]);
+        expect(await readFlags(userId)).toEqual([ false, false ]);
+
+        // The member sees the note, but not the public note it is placed below.
+        place(noteId, outerId);
+        expect(takeReloaded()).toEqual([ userId ]);
+        expect(await readFlags(userId)).toEqual([ true, true ]);
+        remove(noteId, outerId);
+        expect(takeReloaded()).toEqual([ userId ]);
+
+        // The branch itself reaches a member who sees both of its notes.
+        place(noteId, "_share");
+        expect(takeReloaded()).toEqual([]);
     });
 });

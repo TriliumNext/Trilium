@@ -2,6 +2,7 @@ import type { AttributeRow, BranchRow, NoteRow } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
+import { isSharedByHiddenParent } from "../../becca/note_visibility.js";
 import { NotFoundError } from "../../errors.js";
 import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
@@ -70,7 +71,7 @@ function getNotesAndBranchesAndAttributes(_noteIds: string[] | Set<string>) {
         collectEntityIds(note);
     }
 
-    const notes: (NoteRow & { isContentWritable?: false; isVirtual?: true; accessUsernames?: string[] })[] = [];
+    const notes: (NoteRow & { isContentWritable?: false; isVirtual?: true; accessUsernames?: string[]; isSharedByHiddenParent?: boolean })[] = [];
     const accessUsernamesByNote = permissionService.getAccessUsernamesByNote();
 
     for (const noteId of collectedNoteIds) {
@@ -87,6 +88,7 @@ function getNotesAndBranchesAndAttributes(_noteIds: string[] | Set<string>) {
             ownerId: note.ownerId,
             ...(note.isContentWritable() ? {} : { isContentWritable: false }),
             ...(note.isVirtual ? { isVirtual: true } : {}),
+            isSharedByHiddenParent: isSharedByHiddenParent(becca, noteId),
             ...(accessUsernames ? { accessUsernames } : {})
         });
     }
