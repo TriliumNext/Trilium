@@ -60,9 +60,15 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
             ...asMember, body: { sqlConsoleNoteId: queryNoteId }
         })).status).toBe(403);
 
+        const adminQueryNoteId = cls.initAsSystem(() => noteService.createNewNote({
+            parentNoteId: "root", ownerId: otherAdmin.userId, title: "Admin query", type: "code",
+            mime: "text/x-sqlite;schema=trilium", content: "SELECT 1 AS one"
+        }).note.noteId);
         for (const session of [ otherAdmin, { userId: userService.getAdminUserId() } ]) {
             expect((await api.get("/api/sql/schema", { session })).status).toBe(200);
-            const res = await api.post<{ results: unknown[] }>(`/api/sql/execute/${queryNoteId}`, { session });
+            expect(await api.post(`/api/sql/execute/${queryNoteId}`, { session }))
+                .toMatchObject({ status: 403, body: { reason: "untrusted-script" } });
+            const res = await api.post<{ results: unknown[] }>(`/api/sql/execute/${adminQueryNoteId}`, { session });
             expect(res.body.results).toEqual([ [ { one: 1 } ] ]);
             expect((await api.post("/api/special-notes/sql-console", { session })).status).toBe(200);
         }
