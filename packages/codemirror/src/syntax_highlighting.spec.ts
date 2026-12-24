@@ -1,5 +1,6 @@
 import {
-    ensureSyntaxTree, LanguageSupport, StreamLanguage, type StreamParser, syntaxHighlighting
+    ensureSyntaxTree, foldable, LanguageSupport, StreamLanguage, type StreamParser,
+    syntaxHighlighting
 } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -83,9 +84,13 @@ describe("byMimeType", () => {
             .toEqual(expect.arrayContaining([ [ `$"a`, variable ], [ "1", "tok-atom" ] ])));
     });
 
-    it("highlights INI with its own tokenizer", async () => {
-        const { ini } = await import("./languages/ini.js");
-        expect(await byMimeType["text/x-ini"]?.()).toBe(ini);
+    it("highlights INI with its own tokenizer, and folds its sections", async () => {
+        expect((await loadLanguage("text/x-ini"))?.name).toBe("ini");
+
+        const syntax = await byMimeType["text/x-ini"]?.();
+        expect(syntax).toBeTruthy();
+        if (!syntax) return;
+        expect(foldable(stateFor(syntax, "[a]\nk = 1\n[b]"), 0, 3)).toEqual({ from: 3, to: 9 });
     });
 
     it.each(MARKDOWN_MIMES)("highlights INI code blocks in %s", async (mime) => {

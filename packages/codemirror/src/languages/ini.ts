@@ -1,4 +1,4 @@
-import type { StreamParser, StringStream } from "@codemirror/language";
+import { foldService, type StreamParser, type StringStream } from "@codemirror/language";
 
 interface IniState {
     /** The part of the line that the next token is in. */
@@ -42,6 +42,31 @@ export const ini: StreamParser<IniState> = {
     },
     languageData: { commentTokens: { line: ";" } }
 };
+
+/** Folds a section, without the blank lines and the comments directly above the next one. */
+export const foldSections = foldService.of(({ doc }, lineStart) => {
+    const header = doc.lineAt(lineStart);
+    let number = header.number;
+    let previousLine = number > 1 ? doc.line(number - 1).text : "";
+    if (number === doc.lines || !isHeader(header.text, previousLine)) return null;
+
+    let lastLine = number;
+    // The last line, without the comments directly above the line that is read next.
+    let lastLineBeforeComments = number;
+    previousLine = header.text;
+    for (const line of doc.iterLines(number + 1)) {
+        if (isHeader(line, previousLine)) {
+            lastLine = lastLineBeforeComments;
+            break;
+        }
+        number++;
+        const text = line.trimStart();
+        if (text) lastLine = number;
+        if (!/^[;#]/.test(text)) lastLineBeforeComments = lastLine;
+        previousLine = line;
+    }
+    return lastLine > header.number ? { from: header.to, to: doc.line(lastLine).to } : null;
+});
 
 function readLineStart(stream: StringStream, state: IniState) {
     if (eatComment(stream)) return "lineComment";
@@ -110,6 +135,12 @@ function eat(stream: StringStream, pattern: RegExp) {
 
     stream.pos = pattern.lastIndex;
     return true;
+}
+
+/** Whether `line` is a section header, and not an indented line that continues a value. */
+function isHeader(line: string, previousLine: string) {
+    if (!line.trimStart().startsWith("[")) return false;
+    return line.startsWith("[") || !isEscaped(previousLine, previousLine.length);
 }
 
 /** Whether a backslash escapes what is at `position`, and is not escaped itself. */

@@ -1,13 +1,13 @@
 import { toggleComment } from "@codemirror/commands";
 import { typescriptLanguage } from "@codemirror/lang-javascript";
 import { jsonLanguage } from "@codemirror/lang-json";
-import { ensureSyntaxTree, StreamLanguage } from "@codemirror/language";
+import { ensureSyntaxTree, foldable, StreamLanguage } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
 import type { Tree } from "@lezer/common";
 import { type Highlighter, highlightTree, tags } from "@lezer/highlight";
 import { describe, expect, it } from "vitest";
 
-import { ini } from "./ini.js";
+import { foldSections, ini } from "./ini.js";
 
 const language = StreamLanguage.define(ini);
 
@@ -386,6 +386,64 @@ describe("ini", () => {
     });
 });
 
+describe("foldSections", () => {
+    it("folds each section up to the next one", () => {
+        expectFolds([
+            [ "[a]\nk = 1\nl = 2\n[b]\nk = 3", "1-3 4-5" ],
+            [ "[a]\nk = 1\n[a.b]\nk = 2", "1-2 3-4" ],
+            [ "  [a]\n  k = 1\n\t[b]\n\tk = 2", "1-2 3-4" ],
+            [ "k = 1\n[a]\nk = 2", "2-3" ],
+            [ "[a] ; note\nk = 1", "1-2" ],
+            [ "[[a]]\nk = 1", "1-2" ],
+            [ "[unclosed\nk = 1", "1-2" ],
+            [ "\u{feff}[a]\nk = 1", "1-2" ],
+            [ "[a]\nk = 1\n\nl = 2", "1-4" ]
+        ]);
+    });
+
+    it("folds nothing without a section, or in an empty one", () => {
+        expectFolds([
+            [ "", "" ],
+            [ "k = 1\nl = 2", "" ],
+            [ "k = [a]\nl = 2", "" ],
+            [ "k[a] = 1\nl = 2", "" ],
+            [ "; [a]\nk = 1", "" ],
+            [ "[a]", "" ],
+            [ "[a]\n", "" ],
+            [ "[a]\n  \n\n", "" ],
+            [ "[a]\n[b]\nk = 1", "2-3" ],
+            [ "[a]\n\n[b]\nk = 1", "3-4" ]
+        ]);
+    });
+
+    it("leaves out the blank lines and the comments directly above the next section", () => {
+        expectFolds([
+            [ "[a]\nk = 1\n\n  \n[b]\nk = 2\n\n", "1-2 5-6" ],
+            [ "[a]\nk = 1\n; about b\n[b]", "1-2" ],
+            [ "[a]\nk = 1\n\n; about b\n  # more\n  [b]", "1-2" ],
+            [ "[a]\n; about b\n[b]", "" ],
+            // A blank line separates these comments from the next section.
+            [ "[a]\nk = 1\n#l = 2\n\n[b]", "1-3" ],
+            [ "[a]\n#k = 1\n\n; about b\n[b]", "1-2" ],
+            // These comments are not above a section.
+            [ "[a]\n; about k\nk = 1\n[b]", "1-3" ],
+            [ "[a]\nk = 1\n; the end", "1-3" ],
+            [ "[a]\nk = 1 ; note\n[b]", "1-2" ]
+        ]);
+    });
+
+    it("reads a line that continues a value as a part of the section", () => {
+        expectFolds([
+            [ "[a]\nk = b \\\n  [c]\nl = 1", "1-4" ],
+            [ "[a] \\\n  [c]\nk = 1", "1-3" ],
+            // Not indented, an escaped backslash, and a blank line between the two.
+            [ "[a]\nk = b \\\n[c]\nl = 1", "1-2 3-4" ],
+            [ "[a]\nk = b \\\\\n  [c]\nl = 1", "1-2 3-4" ],
+            [ "[a]\nk = b \\\n\n  [c]\nl = 1", "1-2 4-5" ]
+        ]);
+    });
+});
+
 /** The name of each token in the rows above, by the tag that JSON or TypeScript gives it. */
 const TOKEN_NAMES = new Map([
     [ tags.function(tags.definition(tags.variableName)), "section" ],
@@ -448,6 +506,25 @@ const HUGE_LINES = [
 function expectTokens(rows: [ text: string, tokens: string ][]) {
     for (const [ text, tokens ] of rows) {
         expect(getTokens(text), JSON.stringify(text)).toBe(tokens);
+    }
+}
+
+/** Checks rows of a text and its folds: the line of each header and the last line it hides. */
+function expectFolds(rows: [ text: string, folds: string ][]) {
+    for (const [ text, expected ] of rows) {
+        const state = EditorState.create({ doc: text, extensions: [ language, foldSections ] });
+        const folds: string[] = [];
+        for (let number = 1; number <= state.doc.lines; number++) {
+            const line = state.doc.line(number);
+            const range = foldable(state, line.from, line.to);
+            if (!range) continue;
+
+            // The header stays whole, and the last line is hidden to its end.
+            const lastLine = state.doc.lineAt(range.to);
+            expect(range, JSON.stringify(text)).toEqual({ from: line.to, to: lastLine.to });
+            folds.push(`${number}-${lastLine.number}`);
+        }
+        expect(folds.join(" "), JSON.stringify(text)).toBe(expected);
     }
 }
 

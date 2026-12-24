@@ -551,6 +551,23 @@ describe("CodeMirror", () => {
             ]);
         });
 
+        it("folds a section of an INI file by the arrow of its header", async () => {
+            editor = build();
+            editor.setText("[a]\nk = 1\n\n; about b\n[b]\nk = 2");
+            await editor.setMimeType("text/x-ini");
+            const getArrows = () => [ ...editor?.dom.querySelectorAll<HTMLElement>(
+                ".cm-foldGutter .cm-gutterElement:not([style*=\"hidden\"]) > span"
+            ) ?? [] ];
+            const getLines = () => [ ...editor?.dom.querySelectorAll(".cm-line") ?? [] ]
+                .map((line) => line.textContent);
+
+            expect(getArrows()).toHaveLength(2);
+            getArrows()[0].click();
+            expect(getLines()).toEqual([ "[a]…", "", "; about b", "[b]", "k = 2" ]);
+            getArrows()[0].click();
+            expect(getLines()).toEqual([ "[a]", "k = 1", "", "; about b", "[b]", "k = 2" ]);
+        });
+
         it("shows the bracket highlights of a color theme only while the editor has focus", async () => {
             const theme = getThemeById("vs-code-dark");
             expect(theme).not.toBeNull();
