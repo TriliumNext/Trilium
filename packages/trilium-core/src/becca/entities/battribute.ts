@@ -6,6 +6,7 @@ import dateUtils from "../../services/utils/date";
 import { isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
 import type { AttributeRow, AttributeType } from "@triliumnext/commons";
 import reminderHooks, { type StoredAttributeRow } from "../../services/reminders/hooks.js";
+import { ValidationError } from "../../errors.js";
 import { getSql } from "../../services/sql/index.js";
 import { normalize, sanitizeAttributeName } from "../../services/utils/index.js";
 
@@ -56,8 +57,22 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         }
 
         this.updateFromRow(row);
-        this.ensureKeyIsFree();
+        this.ensureCanJoin();
         this.init();
+    }
+
+    /** Refuses, before the attribute is in the Becca, what a save would refuse only after. */
+    private ensureCanJoin() {
+        if (!this.becca.getView()) {
+            return;
+        }
+
+        this.ensureKeyIsFree();
+        // The notes that the relation leads to give this note their attributes, whether seen or not.
+        if (this.type === "relation" && this.value in this.becca.allNotes && !(this.value in this.becca.notes)
+                && !this.becca.allNotes[this.value].isBeingRestored) {
+            throw new ValidationError(`Cannot save relation '${this.name}' of note '${this.noteId}' since it targets not existing note '${this.value}'.`);
+        }
     }
 
     protected override isStoredAs(row: Record<string, unknown>) {

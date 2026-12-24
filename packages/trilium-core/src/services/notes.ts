@@ -35,7 +35,7 @@ import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { getActingUserHomeNoteId } from "./user_homes.js";
 import { isTrustedByCurrentUser } from "./script_trust.js";
-import { isReservedNoteId, isScript } from "../becca/note_visibility.js";
+import { hasMembers, isReservedNoteId, isScript } from "../becca/note_visibility.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
 import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
@@ -144,6 +144,11 @@ function copyChildAttributes(parentNote: BNote, childNote: BNote, isTypeDefaulte
                     // convert the note and fill it with content of a different type (#3015)
                     continue;
                 }
+            }
+
+            if (attr.type === "relation" && attr.value in becca.allNotes && !becca.canSeeNote(attr.value)) {
+                // The user cannot add this relation, and creating the note does not need it.
+                continue;
             }
 
             new BAttribute({
@@ -676,8 +681,11 @@ export function checkImageAttachments(note: BNote, content: string) {
     const attachments = note.getAttachments();
     const existingAttachmentIds = new Set(attachments.map((att) => att.attachmentId));
     // The attachments of other notes that the content refers to, which this note takes copies of.
+    // A reference that the stored content already had was put there by someone for whom it was not
+    // copied, so this user, who can see more, does not copy it for them either.
+    const storedContent = isCanvas || !hasMembers() ? "" : getStoredText(note);
     const unknownAttachments = isCanvas ? [] : becca.getAttachments(Array.from(foundAttachmentIds)
-        .filter((foundAttId) => !existingAttachmentIds.has(foundAttId)));
+        .filter((foundAttId) => !existingAttachmentIds.has(foundAttId) && !storedContent.includes(foundAttId)));
     const foundFileIds = isCanvas
         ? collectCanvasImageFileIds(content)
         : collectDrawingImageTitles([ ...attachments, ...unknownAttachments ], foundAttachmentIds);
@@ -801,6 +809,11 @@ export function checkImageAttachments(note: BNote, content: string) {
         forceFrontendReload: unknownAttachments.length > 0,
         content
     };
+}
+
+function getStoredText(note: BNote) {
+    const content = note.blobId && note.isContentAvailable() ? note.getContent() : "";
+    return typeof content === "string" ? content : "";
 }
 
 /**

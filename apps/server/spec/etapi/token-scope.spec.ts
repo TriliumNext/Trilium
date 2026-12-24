@@ -13,7 +13,8 @@ import { callMcpTool } from "./utils.js";
 let app: Application;
 const users: Record<"member" | "admin" | "former", string> = { member: "", admin: "", former: "" };
 const tokens: Record<"member" | "admin" | "former", string> = { member: "", admin: "", former: "" };
-const notes: Record<"own" | "shared" | "hidden" | "deleted", string> = { own: "", shared: "", hidden: "", deleted: "" };
+const notes: Record<"own" | "shared" | "hidden" | "hiddenParent" | "deleted", string> =
+    { own: "", shared: "", hidden: "", hiddenParent: "", deleted: "" };
 
 /** A token carries the access of the user who created it, on every entry point that takes one. */
 describe("etapi/token-scope", () => {
@@ -65,6 +66,25 @@ describe("etapi/token-scope", () => {
         const search = await request("get", "/etapi/notes?search=scopeword", tokens.member).expect(200);
         const foundIds = search.body.results.map(({ noteId }: { noteId: string }) => noteId);
         expect(foundIds.sort()).toEqual([ notes.own, notes.shared ].sort());
+    });
+
+    it("leaves out the attributes that a note inherits from one the user cannot see", async () => {
+        const noteId = cls.initAsSystem(() => {
+            const create = (title: string, parentNoteId: string) => noteService.createNewNote({
+                parentNoteId, ownerId: user_service.getAdminUserId(), title, type: "text", content: ""
+            }).note;
+            const parent = create("Hidden parent", "root");
+            parent.addAttribute("label", "fromHidden", "secret", true);
+            const child = create("Shared child", parent.noteId);
+            child.addLabel("own");
+            permissionService.setUserAccess(child.noteId, users.member, false);
+            notes.hiddenParent = parent.noteId;
+            return child.noteId;
+        });
+        const names = async (token: string) => (await request("get", `/etapi/notes/${noteId}`, token).expect(200))
+            .body.attributes.map(({ name }: { name: string }) => name).sort();
+        expect(await names(tokens.member)).toEqual([ "own" ]);
+        expect(await names(tokens.admin)).toEqual([ "fromHidden", "own" ]);
     });
 
     it("connects the web clipper as the user who signs in", async () => {

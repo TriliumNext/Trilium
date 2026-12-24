@@ -25,16 +25,10 @@ describe("Stats API (core)", () => {
         expect(res.body.subTreeNoteCount).toBeGreaterThan(1);
     });
 
-    // note-size runs a pure SQL aggregate (no note lookup), so a missing note is
-    // 0 bytes rather than an error; subtree-size resolves the note first and 404s.
-    it("reports zero size for a missing note", async () => {
-        const res = await api.get<{ noteSize: number }>("/api/stats/note-size/missingNote123");
-        expect(res.status).toBe(200);
-        expect(res.body.noteSize).toBe(0);
-    });
-
-    it("404s for the subtree size of a missing note", async () => {
-        const res = await api.get("/api/stats/subtree-size/missingNote123");
-        expect(res.status).toBe(404);
+    it("404s for the size of a missing note and of its subtree", async () => {
+        for (const path of [ "note-size", "subtree-size" ]) {
+            const res = await api.get(`/api/stats/${path}/missingNote123`);
+            expect(res.status).toBe(404);
+        }
     });
 });

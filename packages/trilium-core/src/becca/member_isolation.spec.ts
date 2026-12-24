@@ -1,6 +1,6 @@
 import type { NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
-import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import attributesRoute from "../routes/api/attributes.js";
 import revisionsRoute from "../routes/api/revisions.js";
@@ -10,9 +10,11 @@ import config from "../services/config.js";
 import * as cls from "../services/context.js";
 import { getIconPacks } from "../services/icon_packs.js";
 import zipImport from "../services/import/zip.js";
+import { getLog } from "../services/log.js";
 import noteService from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
 import { canOnlyAdminsEdit, ensureScriptTrusted } from "../services/script_trust.js";
+import searchService from "../services/search/services/search.js";
 import specialNotesService from "../services/special_notes.js";
 import { getSql } from "../services/sql/index.js";
 import TaskContext from "../services/task_context.js";
@@ -20,6 +22,7 @@ import userHomes from "../services/user_homes.js";
 import userService from "../services/user_service.js";
 import { CoreApiTester } from "../test/api_tester.js";
 import becca from "./becca.js";
+import BAttribute from "./entities/battribute.js";
 import type BNote from "./entities/bnote.js";
 
 /** Standalone has no users, so nothing is filtered there. */
@@ -315,6 +318,119 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             };
             expect(await run(malloryHome, malloryId)).toMatchObject({ status: 403, body: { reason: "untrusted-script" } });
             expect(await run("root", adminId)).toMatchObject({ status: 200, body: { success: true } });
+        });
+    });
+
+    describe("reading through references", () => {
+        it("reads nothing through a relation that was refused", () => {
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso phantom"));
+            asUser(malloryId, () => {
+                expect(() => new BAttribute({
+                    noteId: own.noteId, type: "relation", name: "template", value: bobSecret.noteId
+                }).save()).toThrow();
+                own.addLabel("isoRefresh", "1");
+                expect(own.getAttributes().map((attribute) => attribute.name)).toEqual([ "isoRefresh" ]);
+            });
+        });
+
+        it("copies the attachment of another note only for whoever puts the reference in", () => {
+            const attachment = cls.initAsSystem(() =>
+                bobSecret.saveAttachment({ role: "image", mime: "image/png", title: "scan.png", content: "BOB-BYTES" }));
+            const html = `<p><img src="api/attachments/${attachment.attachmentId}/image/scan.png"></p>`;
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso reference"));
+            asUser(malloryId, () => noteService.updateNoteData(own.noteId, html, []));
+            cls.initAsSystem(() => noteService.updateNoteData(own.noteId, `${html}<p>edited</p>`, []));
+            expect(own.getAttachments()).toEqual([]);
+
+            // Bob pastes his picture into a note of his.
+            const pasted = asUser(bobId, () => createNote(bobHome, "iso pasted"));
+            asUser(bobId, () => noteService.updateNoteData(pasted.noteId, html, []));
+            expect(pasted.getAttachments().map((copy) => copy.title)).toEqual([ "scan.png" ]);
+        });
+
+        it("leaves out the attributes that come from a note the member cannot see", () => {
+            const child = cls.initAsSystem(() => {
+                const parent = createNote(bobHome, "iso hidden parent", bobId);
+                parent.addAttribute("label", "shareCredentials", "bob:inherited", true);
+                const child = createNote(parent.noteId, "iso shared child", bobId);
+                child.addLabel("isoOwn", "1");
+                permissionService.setUserAccess(child.noteId, malloryId, false);
+                return child;
+            });
+            const names = (userId: string) => asUser(userId, () => attributesRoute.getEffectiveNoteAttributes(
+                { params: { noteId: child.noteId } } as never)?.map((attribute) => attribute.name));
+            expect(names(malloryId)).toEqual([ "isoOwn" ]);
+            expect(names(bobId)).toContain("shareCredentials");
+
+            // Neither does a search quote them or compare with their value.
+            const search = (userId: string) => asUser(userId, () => ({
+                snippet: searchService.extractAttributeSnippet(child.noteId, [ "inherited" ]),
+                compared: searchService.searchNotes("note.labels.shareCredentials >= 'bob:i'").map(({ noteId }) => noteId)
+            }));
+            expect(search(malloryId)).toEqual({ snippet: "", compared: [] });
+            expect(search(bobId)).toEqual({
+                snippet: expect.stringContaining("bob:inherited"), compared: expect.arrayContaining([ child.noteId ])
+            });
+        });
+    });
+
+    describe("what the routes answer about hidden notes", () => {
+        it("answers for a hidden note as for a missing one", async () => {
+            const api = CoreApiTester.build();
+            const session = { userId: malloryId };
+            const missing = "isoMissing";
+            const ask = async (noteId: string) => {
+                const size = await api.get(`/api/stats/note-size/${noteId}`, { session });
+                const label = await api.put(`/api/notes/${noteId}/set-attribute`, { session, body: { type: "label", name: "shareCredentials", value: "x" } });
+                const recent = await api.get(`/api/recent-changes/${noteId}`, { session });
+                const map = cls.initAsSystem(() => createNote(malloryHome, "iso map", malloryId)).noteId;
+                const relations = await api.post("/api/relation-map", { session, body: { relationMapNoteId: map, noteIds: [ noteId ] } });
+                return [ size.status, label.status, recent.status, relations.status ];
+            };
+            expect(await ask(bobSecret.noteId)).toEqual([ 404, 404, 404, 200 ]);
+            expect(await ask(missing)).toEqual([ 404, 404, 404, 200 ]);
+        });
+
+        it("counts only the member's notes in the space usage", async () => {
+            const { body } = await CoreApiTester.build().get<{ content: { noteCount: number }; deletedNotes: { noteCount: number } }>(
+                "/api/space-usage/overview", { session: { userId: malloryId } });
+            const all = getSql().getValue<number>("SELECT COUNT(*) FROM notes WHERE isDeleted = 0");
+            expect(body.content.noteCount).toBeLessThan(all / 2);
+            expect(body.deletedNotes).toMatchObject({ size: 0, noteCount: 0 });
+        });
+    });
+
+    it("logs no error about the hidden notes when a search reads sizes", () => {
+        const error = vi.spyOn(getLog(), "error");
+        const found = asUser(malloryId, () => searchService.searchNotes("note.contentSize >= 0"));
+        expect(found.length).toBeGreaterThan(0);
+        expect(error.mock.calls.filter(([ message ]) => String(message).includes("not found in becca"))).toEqual([]);
+        error.mockRestore();
+    });
+
+    describe("attributes that come from hidden notes", () => {
+        it("creates a note below a parent whose child relation leads to one", () => {
+            const parent = cls.initAsSystem(() => {
+                const note = createNote(malloryHome, "iso child relation", malloryId);
+                note.addRelation("child:reviewer", bobSecret.noteId);
+                note.addLabel("child:kept");
+                return note;
+            });
+            const child = asUser(malloryId, () => createNote(parent.noteId, "iso below"));
+            expect([ child.hasOwnedRelation("reviewer"), child.hasOwnedLabel("kept") ]).toEqual([ false, true ]);
+        });
+
+        it("saves the content of a note whose template has links", () => {
+            const { note, template, link } = cls.initAsSystem(() => {
+                const template = createNote("root", "iso linking template");
+                const link = template.addRelation("internalLink", bobSecret.noteId);
+                const note = createNote(malloryHome, "iso from template", malloryId);
+                note.addRelation("template", template.noteId);
+                return { note, template, link };
+            });
+            asUser(malloryId, () => noteService.updateNoteData(note.noteId, "<p>saved</p>"));
+            expect(note.getContent()).toBe("<p>saved</p>");
+            expect(template.getOwnedRelations("internalLink").map(({ attributeId }) => attributeId)).toEqual([ link.attributeId ]);
         });
     });
 

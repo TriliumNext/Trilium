@@ -11,7 +11,8 @@ import { ValidationError } from "../../errors.js";
 function getEffectiveNoteAttributes(req: Request<{ noteId: string }>) {
     const note = becca.getNote(req.params.noteId);
 
-    return note?.getAttributes();
+    // A note also inherits from notes that the user cannot see.
+    return note?.getAttributes().filter((attribute) => becca.canSeeNote(attribute.noteId));
 }
 
 function updateNoteAttribute(req: Request<{ noteId: string }>) {
@@ -71,8 +72,8 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
     } satisfies UpdateAttributeResponse;
 }
 
-function setNoteAttribute(req: Request) {
-    const noteId = req.params.noteId;
+function setNoteAttribute(req: Request<{ noteId: string }>) {
+    const { noteId } = becca.getNoteOrThrow(req.params.noteId);
     const body = req.body;
     checkWritable(body.name);
 

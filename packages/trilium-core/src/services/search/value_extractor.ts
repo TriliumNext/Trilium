@@ -1,5 +1,7 @@
 "use strict";
 
+import becca from "../../becca/becca.js";
+import type BAttribute from "../../becca/entities/battribute.js";
 import type BNote from "../../becca/entities/bnote.js";
 
 /**
@@ -97,6 +99,8 @@ class ValueExtractor {
         const cur = () => this.propertyPath[i];
         const canRead = (candidate: BNote | null | undefined) =>
             !!candidate && this.searchContext.canRead(candidate);
+        // A note also inherits from notes that the user cannot see.
+        const canReadOwner = ({ note, noteId }: BAttribute) => canRead(note) && becca.canSeeNote(noteId);
 
         for (i = 0; i < this.propertyPath.length; i++) {
             if (!cursor) {
@@ -108,14 +112,14 @@ class ValueExtractor {
 
                 const attr = cursor.getAttributeCaseInsensitive("label", cur());
 
-                return attr && canRead(attr.note) ? attr.value : null;
+                return attr && canReadOwner(attr) ? attr.value : null;
             }
 
             if (cur() === "relations") {
                 i++;
 
                 const attr = cursor.getAttributeCaseInsensitive("relation", cur());
-                const target = canRead(attr?.note) ? attr?.targetNote : null;
+                const target = attr && canReadOwner(attr) ? attr.targetNote : null;
                 cursor = target && canRead(target) ? target : null;
             } else if (cur() === "parents") {
                 cursor = cursor.parents.find(canRead) ?? null;

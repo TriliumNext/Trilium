@@ -108,7 +108,8 @@ function filterNotificationChange(change: EntityChange, reader: Reader | null): 
 
 /**
  * A client that has dropped a deleted branch reads its two notes from the change to remove it from
- * the tree, so it gets their IDs while the member can see one of them.
+ * the tree, so it gets their IDs while the member can see one of them. The ID of any other branch is
+ * left out, as it names both notes, unless the branch is erased: the client can still hold it.
  */
 function filterBranchChange(change: EntityChange, view: NoteView): EntityChange {
     const { entity } = change;
@@ -123,7 +124,7 @@ function filterBranchChange(change: EntityChange, view: NoteView): EntityChange 
     if (isDeleted && (becca.canSeeNote(noteId) || becca.canSeeNote(parentNoteId))) {
         return { ...asErased(change), isErased: false, entity: { branchId, noteId, parentNoteId, isDeleted: true } };
     }
-    return asErased(change);
+    return withoutEntity(change);
 }
 
 /** The change as an erasure, on which a client drops the copy it holds, if any. */

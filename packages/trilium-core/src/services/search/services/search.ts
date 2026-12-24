@@ -191,7 +191,7 @@ export function loadNeededInfoFromDatabase() {
 
     for (const { noteId, blobId, length } of noteContentLengths) {
         if (!(noteId in becca.notes)) {
-            log.error(`Note '${noteId}' not found in becca.`);
+            logMissingNote(noteId);
             continue;
         }
 
@@ -219,7 +219,7 @@ export function loadNeededInfoFromDatabase() {
 
     for (const { noteId, blobId, length } of attachmentContentLengths) {
         if (!(noteId in becca.notes)) {
-            log.error(`Note '${noteId}' not found in becca.`);
+            logMissingNote(noteId);
             continue;
         }
 
@@ -265,7 +265,7 @@ export function loadNeededInfoFromDatabase() {
 
     for (const { noteId, blobId, length, isNoteRevision } of revisionContentLengths) {
         if (!(noteId in becca.notes)) {
-            log.error(`Note '${noteId}' not found in becca.`);
+            logMissingNote(noteId);
             continue;
         }
 
@@ -285,6 +285,13 @@ export function loadNeededInfoFromDatabase() {
 
     for (const noteId in noteBlobs) {
         becca.notes[noteId].contentAndAttachmentsAndRevisionsSize = Object.values(noteBlobs[noteId]).reduce((acc, size) => acc + size, 0);
+    }
+}
+
+/** Logs a note that the database holds and the Becca does not, unlike one that only the user cannot see. */
+function logMissingNote(noteId: string) {
+    if (!(noteId in becca.allNotes)) {
+        getLog().error(`Note '${noteId}' not found in becca.`);
     }
 }
 
@@ -357,10 +364,14 @@ function performSearch(expression: Expression, searchContext: SearchContext, ena
 
     // Results under the same ancestors share path segments, so each pair resolves once per search.
     const segmentTitles = new Map<string, Map<string, string>>();
-    const searchResults = noteSet.notes.map((note) => {
+    const searchResults = noteSet.notes.flatMap((note) => {
         const notePathArray = executionContext.noteIdToNotePath[note.noteId] || note.getBestNotePath();
 
         if (!notePathArray) {
+            // A member can see a note without seeing any place it is in.
+            if (becca.getView()) {
+                return [];
+            }
             throw new Error(`Can't find note path for note ${JSON.stringify(note.getPojo())}`);
         }
 
@@ -744,8 +755,7 @@ function extractAttributeSnippet(noteId: string, searchTokens: HighlightedTokenI
     const tokenInfos = toTokenInfos(searchTokens);
 
     try {
-        // Get all attributes for this note
-        const attributes = note.getAttributes();
+        const attributes = note.getAttributes().filter((attr) => becca.canSeeNote(attr.noteId));
         if (!attributes || attributes.length === 0) {
             return "";
         }

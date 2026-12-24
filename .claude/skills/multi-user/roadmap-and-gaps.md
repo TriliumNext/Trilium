@@ -38,6 +38,8 @@ Agreed deferrals from #4956: attributes inherit their note's visibility (no per-
 
 **Notification settings are shared.** Each notification has a recipient (see SKILL.md), but the options of notifications (_Silent_, the sound, the disabled categories) are still those of everyone, as is the custom sound. The reminder service keeps its cap of 100 cards and its pace of 20 raises a minute for the whole instance, so one user with many reminders can delay those of others, and the notice of the cap goes to the admins. What was raised while there was a single user has no recipient, so every admin sees it. A reminder goes to the owner of the note rather than to who set it, since labels have no author. An erased notification reaches every client as a bare ID, because its recipient is no longer known. `SYNC_VERSION` was not raised for `notifications.userId`, although `checkNotificationRow()` compares the columns: decide it when the milestone merges.
 
+**What members can still infer.** The flat text of a note holds the prefixes of all its branches and every attribute it inherits, those from hidden notes included, so a full-text search tells whether they contain a word.
+
 **Protected notes have one data key.** There are no per-user protected-session data keys; a member who enters a protected session uses the instance's.
 
 **Branch hygiene.** `main` was last merged in on 2026-12-22 (about 2,300 commits). Keep merging regularly, and never rebase: the milestone branch is published and PRs target it.

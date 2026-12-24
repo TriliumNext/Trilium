@@ -3,8 +3,8 @@ import type { Request } from "../../http_interface";
 import { NoteSizeResponse, SubtreeSizeResponse } from "@triliumnext/commons";
 import { getSql } from "../../services/sql/index.js";
 
-function getNoteSize(req: Request) {
-    const { noteId } = req.params;
+function getNoteSize(req: Request<{ noteId: string }>) {
+    const { noteId } = becca.getNoteOrThrow(req.params.noteId);
 
     const blobSizes = getSql().getMap<string, number>(
         `

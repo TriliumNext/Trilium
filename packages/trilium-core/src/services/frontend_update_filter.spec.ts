@@ -299,8 +299,12 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
                 expect(filter(visible)).toMatchObject({ isErased: false, entity: visible });
             }
             const hidden = filter(branch(noteIds.hidden, noteIds.hidden));
-            expect(hidden).toMatchObject({ entityId: "gone", isErased: true });
+            // The ID of a branch names its parent and its child.
+            expect(hidden).toMatchObject({ entityName: "blobs", entityId: "", isErased: false });
             expect(hidden).not.toHaveProperty("entity");
+            expect(filterFor("member", change("branches", "hidden_child", {
+                entity: { ...branch(noteIds.hidden, noteIds.hidden), isDeleted: false }
+            })).entityId).toBe("");
         });
     });
 });
