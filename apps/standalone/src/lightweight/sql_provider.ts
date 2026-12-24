@@ -566,7 +566,9 @@ export default class BrowserSqlProvider implements DatabaseProvider {
                     self.db!.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     return result;
                 } catch (e) {
+                    // A rollback leaves its savepoint open, and an enclosing one can have its name.
                     self.db!.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+                    self.db!.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     throw e;
                 }
             }

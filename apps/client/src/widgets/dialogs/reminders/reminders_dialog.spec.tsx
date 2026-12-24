@@ -19,15 +19,15 @@ import { registerOpenPopup } from "../../react/open_popups";
 import { ParentComponent } from "../../react/react_utils";
 import ReminderForm from "./reminder_form";
 import {
-    createNewDraft, LONGHAND_ID, type ReminderFormDraft, type RescheduleDates
+    createNewDraft, type ReminderFormDraft, type RescheduleDates
 } from "./reminder_items";
 import ReminderList from "./reminder_list";
 import RemindersDialog from "./reminders_dialog";
 import RescheduleReminderDialog, { type RescheduleDialogOptions } from "./reschedule_dialog";
 
 vi.mock("../../../services/i18n", () => ({
-    t: (key: string, options?: { time?: string }) =>
-        (options?.time === undefined ? key : `${key}|${options.time}`)
+    t: (key: string, options?: { time?: string; label?: string }) =>
+        [ key, options?.time, options?.label ].filter((part) => part !== undefined).join("|")
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -43,6 +43,10 @@ vi.mock("../../react/hooks/dom", async (importOriginal) => ({
 /** The labels of the date fields of the desktop layout. */
 const START = "calendar.dates.start_date";
 const END = "reminder_dialog.end_date_optional";
+const DUE = "reminder_classes.due.start_date";
+
+/** The choice of the class above the fields of a new reminder, as `formParts()` gives it. */
+const CLASS_CHOICE = expect.stringContaining("reminder-form-class");
 
 const initialDevice = window.glob.device;
 let puts: [ string, unknown ][];
@@ -93,6 +97,7 @@ describe("RemindersDialog", () => {
         // The fields above their calendar, the card of the start with its rule and its
         // notification, then the description, in no card, and More options last.
         expect(formParts(container)).toEqual([
+            CLASS_CHOICE,
             "reminder-dates",
             [ "calendar.recurrence.repeats", "reminder_dialog.notify" ],
             "reminder-form-description",
@@ -103,7 +108,7 @@ describe("RemindersDialog", () => {
             .toBe("reminders.start_lead_time");
         // The focused end shows the card of its own notification.
         await activate(end);
-        expect(formParts(container)[1]).toEqual([ "reminder_dialog.notify_at_end" ]);
+        expect(formParts(container)[2]).toEqual([ "reminder_dialog.notify_at_end" ]);
         const endNotice = noticeSelect(container);
         expect(endNotice?.getAttribute("aria-label")).toBe("reminders.end_lead_time");
         // A reminder without an end has nothing to notify at its end, and its row tells why.
@@ -135,6 +140,7 @@ describe("RemindersDialog", () => {
             window.glob.device = "mobile";
             const container = await open(buildNote({ title: "Plain" }));
             expect(formParts(container)).toEqual([
+                CLASS_CHOICE,
                 [ START, "calendar.recurrence.repeats", "reminder_dialog.notify" ],
                 [ END, "reminder_dialog.notify_at_end" ],
                 "reminder-form-description",
@@ -372,16 +378,8 @@ describe("RemindersDialog", () => {
                 const container = await open(note);
                 expect(container.querySelector(".reminder-list-dates")?.textContent
                     ?.replace(/\s/g, " ")).toBe("Mar 28, 2027, 3:30 AM");
-                const badge = container.querySelector(".reminder-badge-snoozed");
-                const tooltip = await vi.waitFor(() => {
-                    const instance = badge && Tooltip.getInstance(badge);
-                    expect(instance).toBeTruthy();
-                    return instance;
-                });
-                act(() => tooltip?.show());
-                expect(document.querySelector(".tooltip-inner")?.textContent?.replace(/\s/g, " "))
+                expect(await tooltipOf(container.querySelector(".reminder-badge-snoozed")))
                     .toBe("reminder_dialog.snoozed_until|Mar 28, 2027, 12:40 PM");
-                act(() => tooltip?.hide());
             });
     });
 
@@ -407,7 +405,7 @@ describe("RemindersDialog", () => {
         const event = buildNote({
             title: "Meeting", "#reminder": "", "#startDate": "2099-01-01", "#startTime": "10:00"
         });
-        const longhand = await open(event, LONGHAND_ID);
+        const longhand = await open(event, "longhand");
         expect(titleOf(longhand)).toBe("reminder_dialog.edit_title");
         expect(longhand.querySelector(".admonition")?.textContent)
             .toBe("reminder_dialog.longhand_notice");
@@ -897,8 +895,8 @@ describe("RemindersDialog", () => {
     it("tells under Repeats that reminders can't follow the rule", () => {
         const container = renderInto(
             <ReminderForm
-                item={null} draft={createNewDraft(0)} fault="unsupported-rule"
-                onChange={() => {}} onFieldCheck={() => {}}
+                item={null} reminderClass="reminder" draft={createNewDraft(0)}
+                fault="unsupported-rule" onChange={() => {}} onFieldCheck={() => {}}
             />
         );
         expect(container.querySelector(".form-field-error")?.textContent)
@@ -912,6 +910,187 @@ describe("RemindersDialog", () => {
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts).toEqual([]);
         expect(container.querySelector(".reminder-list")).not.toBeNull();
+    });
+});
+
+describe("RemindersDialog on the due date of a task", () => {
+    it("offers the class for a new reminder, and shows the fields that the class has", async () => {
+        const note = buildNote({ title: "Plain" });
+        const container = await open(note);
+        expect(classChoice(container)).toEqual([
+            [ "reminder_classes.reminder.name", "true" ], [ "reminder_classes.due.name", "false" ]
+        ]);
+
+        await pickClass(container, "due");
+        expect(classChoice(container)).toEqual([
+            [ "reminder_classes.reminder.name", "false" ], [ "reminder_classes.due.name", "true" ]
+        ]);
+        expect(titleOf(container)).toBe("reminder_classes.due.new_title");
+        expect(formParts(container)).toEqual([
+            CLASS_CHOICE,
+            "reminder-dates",
+            [ "calendar.recurrence.repeats", "reminder_classes.due.notify" ],
+            "reminder-form-description",
+            [ "reminder_dialog.more_options" ]
+        ]);
+        // One field, for the whole next day.
+        expect([ ...container.querySelectorAll(".reminder-dates label") ]
+            .map((label) => label.textContent)).toEqual([ DUE ]);
+        expect(container.querySelectorAll(".reminder-dates .picker-input")).toHaveLength(1);
+        expect(textOf(dateField(container, DUE))).toBe("03/17/2027");
+        expect(noticeSelect(container)?.options[1]?.textContent)
+            .toBe("reminder_classes.due.at_start");
+        await click(container.querySelector(".tn-card-expandable"));
+        expect([ ...container.querySelectorAll(
+            ".tn-card:last-child .tn-card-section-nested .tn-card-option-title") ]
+            .map((title) => title.textContent))
+            .toEqual([ "reminders.priority", "reminders.request_reschedule" ]);
+
+        await commit(dateField(container, DUE), "3/20/2027 5:00 PM");
+        await type(container.querySelector("textarea"), "Pay the invoice");
+        await click(buttonWithText(container, "reminder_dialog.create"));
+        expect(puts).toEqual([ [ `notes/${note.noteId}/attribute`, {
+            attributeId: undefined, type: "label", name: "due",
+            value: "2027-03-20 17:00 | Pay the invoice", isInheritable: false
+        } ] ]);
+    });
+
+    for (const device of [ "desktop", "mobile" ] as const) {
+        it(`leaves no say to an end that the class hides, on ${device}`, async () => {
+            window.glob.device = device;
+            const container = await open(buildNote({ title: "Plain" }));
+            const save = () => buttonWithText(container, "reminder_dialog.create");
+            if (device === "desktop") {
+                // An end that was picked marks nothing in the calendar of the due date.
+                await activate(dateField(container, END));
+                await click(calendarDay(container, "2027-03-23"));
+                expect(calendarMarks(container).active).toEqual([ "2027-03-23" ]);
+                await pickClass(container, "due");
+                expect(calendarMarks(container).end).toEqual([]);
+                await pickClass(container, "reminder");
+                await commit(dateField(container, END), "soon");
+                expect(save()?.disabled).toBe(true);
+            }
+
+            await pickClass(container, "due");
+            expect(save()?.disabled).toBe(false);
+            if (device === "desktop") {
+                // The calendar edits the due date, though the end was the active field.
+                expect(isActive(dateField(container, DUE))).toBe(true);
+                expect(calendarMarks(container))
+                    .toEqual({ active: [ "2027-03-17" ], start: [ "2027-03-17" ], end: [] });
+                await click(calendarDay(container, "2027-03-22"));
+                expect(textOf(dateField(container, DUE))).toBe("03/22/2027");
+            }
+
+            // Back, the end is empty and valid, also in the calendar that edits it.
+            await pickClass(container, "reminder");
+            expect(save()?.disabled).toBe(false);
+            if (device === "desktop") {
+                const end = dateField(container, END);
+                await activate(end);
+                expect(textOf(end)).toBe("");
+                expect(calendarMarks(container).active).toEqual([]);
+            }
+            await pickClass(container, "due");
+            await click(save());
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { name: "due", value: device === "desktop" ? "2027-03-22" : "2027-03-17" }
+            ]);
+        });
+    }
+
+    it("opens on the longhand of the due date, whose dates are those of the task", async () => {
+        const task = buildNote({
+            title: "Collect the parcel", "#dueDate": "2027-03-17", "#due": "",
+            "#startDate": "2027-03-16", "#reminder": ""
+        });
+        const container = await open(task, "longhand:due");
+        expect(titleOf(container)).toBe("reminder_classes.due.edit_title");
+        expect(container.querySelector(".reminder-form-class")).toBeNull();
+        expect(container.querySelector(".admonition")?.textContent)
+            .toBe("reminder_classes.due.longhand_notice");
+        await commit(dateField(container, DUE), "3/18/2027");
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { name: "dueDate", value: "2027-03-18" }
+        ]);
+        expect(container.querySelector(".reminder-form")).toBeNull();
+    });
+
+    it("lists each class with its icon and its badge, and asks again at a change of the status",
+        async () => {
+            const task = buildNote({
+                title: "Collect the parcel", "#dueDate": "2027-03-17", "#startDate": "2027-03-16",
+                "#due": [ "", "2027-03-20 | Pay the invoice", "2027-03-21 notifyBeforeStart=off",
+                    "tomorrow" ],
+                "#reminder": [ "", "2027-03-19 10:00 | Call" ]
+            });
+            const [ , shorthand ] = task.getOwnedLabels("due");
+            answers = [
+                { attributeId: null, notifyBefore: "start", answer: "dismissed",
+                    occurrence: "2027-03-16" },
+                { class: "due", attributeId: null, notifyBefore: "start", answer: "suppressed" },
+                { class: "due", attributeId: shorthand.attributeId, notifyBefore: "start",
+                    answer: "suppressed" }
+            ];
+            const { container, host } = await openWithHost(task);
+            const rows = () => [ ...container.querySelectorAll(".reminder-list-item") ];
+            expect(rows().map(describeRow)).toEqual([
+                "dates badges(reminder-badge-dismissed)",
+                "dates badges(reminder-badge-class,reminder-badge-suppressed)",
+                "dates description(Pay the invoice)"
+                    + " badges(reminder-badge-class,reminder-badge-suppressed)",
+                "dates badges(reminder-badge-class)",
+                "dates badges(reminder-badge-class,reminder-badge-invalid)",
+                "dates description(Call)"
+            ]);
+            const iconOf = (row: Element) =>
+                row.querySelector(".reminder-list-icon")?.className.match(/bx-[\w-]+/)?.[0];
+            expect(rows().map(iconOf)).toEqual([
+                "bx-calendar-event", "bx-calendar-check", "bx-calendar-check", "bx-alarm-off",
+                "bx-error-circle", undefined
+            ]);
+            expect(rows()[3].querySelector(".reminder-list-icon")?.getAttribute("title"))
+                .toBe("reminder_classes.due.notifications_off");
+            expect(rows()[1].querySelector(".reminder-badge-class")?.textContent?.trim())
+                .toBe("reminder_classes.due.name");
+            expect(await tooltipOf(rows()[1].querySelector(".reminder-badge-suppressed")))
+                .toBe("reminder_classes.due.task_closed_hint");
+            expect(await tooltipOf(rows()[4].querySelector(".reminder-badge-invalid")))
+                .toBe("reminder_dialog.invalid_hint|#due");
+
+            // A new definition of the task state changes no label of the task.
+            const countRequests = () => vi.mocked(server.getWithSilentErrors).mock.calls.length;
+            const countSuppressed = () =>
+                container.querySelectorAll(".reminder-badge-suppressed").length;
+            const report = (noteIds: string[] | null) => act(async () => {
+                await host.handleEventInChildren("reminderStatusChanged", { noteIds });
+            });
+            const requests = countRequests();
+            await report([ "anotherNote" ]);
+            expect(countRequests()).toBe(requests);
+            answers = [];
+            await report([ "anotherNote", task.noteId ]);
+            await vi.waitFor(() => expect(countSuppressed()).toBe(0));
+            answers = [ { class: "due", attributeId: null, notifyBefore: "start",
+                answer: "suppressed" } ];
+            await report(null);
+            await vi.waitFor(() => expect(countSuppressed()).toBe(1));
+            expect(countRequests()).toBe(requests + 2);
+        });
+});
+
+describe("the next date in the list", () => {
+    it("is the start of a due date also where its rule leaves the start out", async () => {
+        // 17 March 2027 is a Wednesday.
+        const value = "2027-03-17 RRULE:FREQ=WEEKLY;BYDAY=MO";
+        const container = await open(
+            buildNote({ title: "Bins", "#due": value, "#reminder": value }));
+        expect([ ...container.querySelectorAll(".reminder-list-repeats") ]
+            .map((line) => line.textContent?.split(" • ")[1])).toEqual([
+            "reminder_dialog.next|Mar 17, 2027", "reminder_dialog.next|Mar 22, 2027"
+        ]);
     });
 });
 
@@ -1046,6 +1225,29 @@ describe("RescheduleReminderDialog", () => {
             .toEqual([ "03/20/2027, 9:00 AM", "", "03/20/2027, 12:00 PM" ]);
     });
 
+    it("asks for the start alone for a due date, whose task moves", async () => {
+        const { container, offer } = renderReschedule();
+        const options = await offer({
+            reminderClass: "due", start: "2027-03-20", end: undefined, isEntryDate: true
+        });
+        expect(container.querySelector(".admonition")?.textContent)
+            .toBe("reminder_classes.due.longhand_notice");
+        expect(container.querySelectorAll(".reminder-dates .picker-input")).toHaveLength(1);
+        expect(textOf(dateField(container, DUE))).toBe("03/20/2027");
+        await click(calendarDay(container, "2027-03-22"));
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(options.onSave).toHaveBeenCalledExactlyOnceWith({ start: "2027-03-22" });
+
+        // An end that did not read in the reschedule of an event has no say here.
+        await hide(container);
+        await offer();
+        await commit(dateField(container, END), "soon");
+        expect(buttonWithText(container, "reminder_dialog.save")?.disabled).toBe(true);
+        await offer({ reminderClass: "due", start: "2027-03-20", end: undefined });
+        expect(container.querySelector(".admonition")).toBeNull();
+        expect(buttonWithText(container, "reminder_dialog.save")?.disabled).toBe(false);
+    });
+
     it("closes the open reschedule for a new one, and opens nothing for dates that do not read",
         async () => {
             const { container, offer } = renderReschedule();
@@ -1092,6 +1294,11 @@ describe("RescheduleReminderDialog", () => {
 });
 
 async function open(note: FNote, reminderId?: string) {
+    return (await openWithHost(note, reminderId)).container;
+}
+
+/** Opens the reminders dialog as `open()` does, and gives the component that hears its events. */
+async function openWithHost(note: FNote, reminderId?: string) {
     const host = new Component();
     const container = renderInto(
         <ParentComponent.Provider value={host}>
@@ -1101,7 +1308,7 @@ async function open(note: FNote, reminderId?: string) {
     await act(async () => {
         await host.handleEventInChildren("showReminderDialog", { noteId: note.noteId, reminderId });
     });
-    return container;
+    return { container, host };
 }
 
 /**
@@ -1113,7 +1320,7 @@ async function renderForm(draft: ReminderFormDraft) {
         const [ current, setCurrent ] = useState(draft);
         return (
             <ReminderForm
-                item={null} draft={current} fault={null}
+                item={null} reminderClass="reminder" draft={current} fault={null}
                 onChange={setCurrent} onFieldCheck={() => {}}
             />
         );
@@ -1136,6 +1343,7 @@ function renderReschedule() {
     );
     async function offer(options: Partial<RescheduleDialogOptions> = {}) {
         const opened: RescheduleDialogOptions = {
+            reminderClass: "reminder",
             start: "2027-03-20 09:00",
             end: "12:00",
             isEntryDate: false,
@@ -1179,6 +1387,19 @@ function describeRow(row: Element) {
         }
         return line.matches(".reminder-list-repeats") ? "repeats" : line.className;
     }).join(" ");
+}
+
+/** The text of the tooltip of a badge. */
+async function tooltipOf(badge: Element | null) {
+    const tooltip = await vi.waitFor(() => {
+        const instance = badge && Tooltip.getInstance(badge);
+        expect(instance).toBeTruthy();
+        return instance;
+    });
+    act(() => tooltip?.show());
+    const text = document.querySelector(".tooltip-inner")?.textContent?.replace(/\s/g, " ");
+    act(() => tooltip?.hide());
+    return text;
 }
 
 /** The text field of the date labeled `label`, found through the label's `for`. */
@@ -1284,6 +1505,17 @@ function partsOf(element: Element | null) {
         : part.className);
 }
 
+/** The buttons of the choice of the class, each with whether it is pressed. */
+function classChoice(container: HTMLElement) {
+    return [ ...container.querySelectorAll(".reminder-form-class button") ]
+        .map((button) => [ button.textContent?.trim(), button.getAttribute("aria-pressed") ]);
+}
+
+async function pickClass(container: HTMLElement, reminderClass: string) {
+    await click([ ...container.querySelectorAll(".reminder-form-class button") ].find((button) =>
+        button.textContent?.trim() === `reminder_classes.${reminderClass}.name`));
+}
+
 /** The switch of the reschedule dialog that renews the schedule. */
 function renewSwitch(container: HTMLElement) {
     const toggle = container.querySelector<HTMLInputElement>(
@@ -1314,7 +1546,9 @@ function rowTitled(container: HTMLElement, title: string) {
 }
 
 /** The titles of the rows of the notifications. */
-const NOTICE_TITLES = [ "reminder_dialog.notify", "reminder_dialog.notify_at_end" ];
+const NOTICE_TITLES = [
+    "reminder_dialog.notify", "reminder_dialog.notify_at_end", "reminder_classes.due.notify"
+];
 
 /** The row of the notification in the card of the start or of the end. */
 function noticeRow(container: HTMLElement) {

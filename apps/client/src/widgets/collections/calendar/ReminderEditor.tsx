@@ -1,19 +1,23 @@
 import "./ReminderEditor.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import type { ReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
 
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
 import Dropdown from "../../react/Dropdown";
 import { FormListHeader, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import {
-    type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    ReminderDurationInput, useIsCustom, useReminderDraft
+    canTrackProgress, type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
+    PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -35,21 +39,30 @@ import { readEndLeadLimit } from "./utils";
 /**
  * The reminder row of the event popup: a notification at the start and one at the end, each with
  * its time, and a menu with the other options. It writes the longhand labels of the note, as
- * `reminder_model.ts` plans them.
+ * `reminder_model.ts` plans them. For a class of reminders without an end, such as the due date of
+ * a task, the row has the notification about the start alone.
  */
-export default function ReminderEditor({ note }: { note: FNote }) {
-    const endLeadLimit = readEndLeadLimit(note);
-    const reminder = readEventReminder(readReminderLabels(note), endLeadLimit !== null);
+export default function ReminderEditor({ note, reminderClass = "reminder", isDisabled }: {
+    note: FNote;
+    reminderClass?: ReminderClassName;
+    isDisabled?: boolean;
+}) {
+    const labelNames = getReminderClass(reminderClass);
+    const endLeadLimit = readEndLeadLimit(note, labelNames);
+    const reminder = readEventReminder(readReminderLabels(note, labelNames),
+        endLeadLimit !== null, labelNames);
     const { draft, apply, applyAtRest } = useReminderDraft<ReminderDraft>(
         note,
         (previous) => toReminderDraft(reminder, previous),
-        (next) => writeEventReminder(note, next));
+        (next) => writeEventReminder(note, next, labelNames));
 
     return (
         <ReminderFields
+            reminderClass={reminderClass}
             reminder={reminder}
             draft={draft}
             endLeadLimit={endLeadLimit}
+            isDisabled={isDisabled}
             onChange={apply}
             onEdit={applyAtRest}
         />
@@ -79,6 +92,7 @@ export function NewEventReminderEditor({
 
     return (
         <ReminderFields
+            reminderClass="reminder"
             reminder={reminder}
             draft={shown}
             endLeadLimit={endLeadLimit}
@@ -90,60 +104,84 @@ export function NewEventReminderEditor({
 }
 
 interface ReminderFieldsProps {
+    reminderClass: ReminderClassName;
     reminder: EventReminder;
     draft: ReminderDraft;
     /** The longest lead time of the end, in minutes; `null` for an event without an end. */
     endLeadLimit: number | null;
+    isDisabled?: boolean;
     onChange(draft: ReminderDraft): void | Promise<void>;
     /** Receives each step of an edit of a custom time. */
     onEdit(change: DraftChange): void;
 }
 
-/** The row itself: the switches and times of the start and the end, and the ⋮ menu. */
+/**
+ * The row itself: the switches and times of the start and the end, and the ⋮ menu. The tooltip of
+ * its icon names a switch that has the row to itself.
+ */
 function ReminderFields({
-    reminder, draft, endLeadLimit, onChange, onEdit
+    reminderClass, reminder, draft, endLeadLimit, isDisabled, onChange, onEdit
 }: ReminderFieldsProps) {
+    const { rowTitle } = REMINDER_CLASS_CAPTIONS[reminderClass];
+    const hasEnd = getReminderClass(reminderClass).noticeLabels.end.length > 0;
     return (
         <EventRow
             className="calendar-event-reminder-row"
             icon="bx-alarm"
-            title={t("calendar.reminders.title")}
+            title={rowTitle()}
         >
-            <div className="calendar-event-reminders">
+            <div className={clsx("calendar-event-reminders", !hasEnd && "has-one-switch")}>
                 <EdgeField
                     edge="start"
+                    reminderClass={reminderClass}
+                    hasLabel={hasEnd}
                     reminder={reminder.start}
                     draft={draft.start}
                     limit={getLeadTimeLimit("start", endLeadLimit)}
-                    trailing={<ReminderMenu draft={draft} onChange={onChange} />}
+                    isDisabled={isDisabled}
+                    trailing={(
+                        <ReminderMenu
+                            reminderClass={reminderClass}
+                            draft={draft}
+                            isDisabled={isDisabled}
+                            onChange={onChange}
+                        />
+                    )}
                     onChange={(start) => void onChange({ ...draft, start })}
                     onEdit={(leadTime) => onEdit(
                         (current) => withLeadTime(current, "start", leadTime))}
                 />
-                <EdgeField
-                    edge="end"
-                    reminder={reminder.end}
-                    draft={draft.end}
-                    limit={getLeadTimeLimit("end", endLeadLimit)}
-                    onChange={(end) => void onChange({ ...draft, end })}
-                    onEdit={(leadTime) => onEdit(
-                        (current) => withLeadTime(current, "end", leadTime))}
-                />
+                {hasEnd && (
+                    <EdgeField
+                        edge="end"
+                        reminderClass={reminderClass}
+                        hasLabel
+                        reminder={reminder.end}
+                        draft={draft.end}
+                        limit={getLeadTimeLimit("end", endLeadLimit)}
+                        isDisabled={isDisabled}
+                        onChange={(end) => void onChange({ ...draft, end })}
+                        onEdit={(leadTime) => onEdit(
+                            (current) => withLeadTime(current, "end", leadTime))}
+                    />
+                )}
             </div>
         </EventRow>
     );
 }
 
 interface ReminderMenuProps {
+    reminderClass: ReminderClassName;
     draft: ReminderDraft;
+    isDisabled?: boolean;
     onChange(draft: ReminderDraft): void | Promise<void>;
 }
 
 /**
- * The ⋮ menu of the row, with the progress flag, the request for a new date after Dismiss and the
- * priority. Disabled while both notifications are off.
+ * The ⋮ menu of the row, with the progress flag for a class that has it, the request for a new
+ * date after Dismiss and the priority. Disabled while both notifications are off.
  */
-function ReminderMenu({ draft, onChange }: ReminderMenuProps) {
+function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMenuProps) {
     return (
         <Dropdown
             className="calendar-event-reminder-menu"
@@ -152,14 +190,17 @@ function ReminderMenu({ draft, onChange }: ReminderMenuProps) {
             iconAction
             hideToggleArrow
             placement="bottom-end"
-            disabled={!draft.start.isOn && !draft.end.isOn}
+            disabled={isDisabled || (!draft.start.isOn && !draft.end.isOn)}
         >
-            <FormListToggleableItem
-                icon="bx bx-timer"
-                title={t("reminders.track_progress")}
-                currentValue={draft.tracksOngoingProgress}
-                onChange={(tracksOngoingProgress) => onChange({ ...draft, tracksOngoingProgress })}
-            />
+            {canTrackProgress(reminderClass) && (
+                <FormListToggleableItem
+                    icon="bx bx-timer"
+                    title={t("reminders.track_progress")}
+                    currentValue={draft.tracksOngoingProgress}
+                    onChange={(tracksOngoingProgress) =>
+                        onChange({ ...draft, tracksOngoingProgress })}
+                />
+            )}
             <FormListToggleableItem
                 icon="bx bx-calendar"
                 title={t("reminders.request_reschedule")}
@@ -183,10 +224,14 @@ function ReminderMenu({ draft, onChange }: ReminderMenuProps) {
 
 interface EdgeFieldProps {
     edge: ReminderEdge;
+    reminderClass: ReminderClassName;
+    /** Whether the name of the switch is shown beside it. */
+    hasLabel: boolean;
     reminder: EdgeReminder;
     draft: EdgeDraft;
     /** The longest lead time, in minutes. */
     limit: number;
+    isDisabled?: boolean;
     /** Shown at the end of the row, after the time. */
     trailing?: ComponentChildren;
     onChange(draft: EdgeDraft): void;
@@ -198,12 +243,17 @@ interface EdgeFieldProps {
  * The switch of the notification about the start or the end and its time, then a row with the
  * duration field of a custom time.
  */
-function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }: EdgeFieldProps) {
+function EdgeField({
+    edge, reminderClass, hasLabel, reminder, draft, limit, isDisabled, trailing, onChange, onEdit
+}: EdgeFieldProps) {
+    const name = edge === "start"
+        ? REMINDER_CLASS_CAPTIONS[reminderClass].remind()
+        : t("calendar.reminders.remind_at_end");
     const toggleId = useUniqueName(`reminder-${edge}`);
     const amountId = useUniqueName(`reminder-${edge}-amount`);
     const isBlocked = !draft.isOn && reminder.blocker !== null;
-    const isLeadTimeDisabled = !draft.isOn || reminder.lock !== null;
-    const hint = getEdgeHint(reminder, isBlocked);
+    const isLeadTimeDisabled = !!isDisabled || !draft.isOn || reminder.lock !== null;
+    const hint = getEdgeHint(reminder, isBlocked, reminderClass);
     const [ isCustom, setIsCustom ] = useIsCustom(isPresetLeadTime(draft.leadTime));
 
     return (
@@ -214,13 +264,15 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }:
             >
                 <FormToggle
                     id={toggleId}
+                    aria-label={hasLabel ? undefined : name}
                     currentValue={draft.isOn}
-                    disabled={isBlocked}
+                    disabled={isDisabled || isBlocked}
                     onChange={(isOn) => onChange({ ...draft, isOn })}
                 />
-                <label for={toggleId}>{EDGE_TITLES[edge]()}</label>
+                {hasLabel && <label for={toggleId}>{name}</label>}
                 <LeadTimeSelect
                     edge={edge}
+                    reminderClass={reminderClass}
                     draft={draft}
                     lock={reminder.lock}
                     isDisabled={isLeadTimeDisabled}
@@ -252,19 +304,17 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }:
 }
 
 /** The tooltip of an edge: why it can't be switched on, or why its time can't change. */
-export function getEdgeHint(reminder: EdgeReminder, isBlocked: boolean) {
+export function getEdgeHint(
+    reminder: EdgeReminder, isBlocked: boolean, reminderClass: ReminderClassName
+) {
+    const captions = REMINDER_CLASS_CAPTIONS[reminderClass];
     if (isBlocked) {
         return reminder.blocker === "no-end"
             ? t("calendar.reminders.no_end_hint")
-            : t("calendar.reminders.off_elsewhere_hint");
+            : captions.offElsewhereHint();
     }
     if (reminder.lock === "several") {
-        return t("calendar.reminders.several_hint");
+        return captions.severalHint();
     }
-    return reminder.lock === "inherited" ? t("calendar.reminders.inherited_hint") : undefined;
+    return reminder.lock === "inherited" ? captions.inheritedHint() : undefined;
 }
-
-const EDGE_TITLES: Record<ReminderEdge, () => string> = {
-    start: () => t("calendar.reminders.remind"),
-    end: () => t("calendar.reminders.remind_at_end")
-};

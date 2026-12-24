@@ -17,12 +17,15 @@ import cloningService from "../cloning.js";
 import { getContext } from "../context.js";
 import entityChangesService from "../entity_changes.js";
 import eventService from "../events.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
 import { getNotificationService } from "../notifications/index.js";
 import type { NotificationProducer } from "../notifications/service.js";
 import { eraseNotifications } from "../notifications/store.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
+import { createTaskStateNote } from "../task_states.js";
+import { NOTIFY_CALLBACKS } from "./class_behavior.js";
 import { readScheduleFacts } from "./commit.js";
 import {
     lastOccurrences,
@@ -44,6 +47,7 @@ const STATUSES: ReminderListStatus[] = [ "upcoming", "overdue", "dismissed", "of
 const EARLIEST = "0001-01-01 00:00:00.000Z";
 const OTHER_PRODUCER: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
 
+let stateCount = 0;
 let index: ReminderIndex;
 let messages: WebSocketMessage[];
 let folder: BNote;
@@ -548,8 +552,8 @@ describe("ReminderIndex", () => {
     it("reads a protected title in a session, a date by its alias, and no off series without dates",
         async () => {
             const secret = createNote("Secret", { reminder: "2027-03-16 09:00 | Plan" });
-            createNote("Aliased", { labels: [ [ "reminder", "" ], [ "calendar:startDate", "due" ],
-                [ "due", "2027-03-17" ] ] });
+            createNote("Aliased", { labels: [ [ "reminder", "" ],
+                [ "calendar:startDate", "deadline" ], [ "deadline", "2027-03-17" ] ] });
             createNote("Unused", { labels: [ [ "startDate", "2027-03-20" ],
                 [ "recurrence", "RRULE:FREQ=DAILY;COUNT=1" ],
                 [ "recurrenceException", "2027-03-20" ], [ "reminder", "" ],
@@ -834,6 +838,102 @@ describe("ReminderIndex", () => {
         expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
     });
 
+    it("follows the state of a task, own, inherited or by its definition, with the message",
+        async () => {
+            getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+            const name = `paid${++stateCount}`;
+            const definition = getContext().init(() => createTaskStateNote({ name, title: name,
+                markdownSymbol: "", isCompleted: false, color: "", icon: "bx bx-check" }));
+            const project = createNote("Project");
+            createNote("Own",
+                { parent: project.noteId, labels: [ [ "due", "2027-03-16 | One" ] ] });
+            createNote("Series", { parent: project.noteId,
+                labels: [ [ "due", "2027-03-12 RRULE:FREQ=WEEKLY | Series" ] ] });
+            createNote("Event", { parent: project.noteId, reminder: "2027-03-16 09:00 | Event" });
+            const open = [ "upcoming 2027-03-12T09:00 Series", "upcoming 2027-03-16T09:00 Event",
+                "upcoming 2027-03-16T09:00 One" ];
+            const closed = [ "upcoming 2027-03-19T09:00 Series" ];
+            const read = async () => (await entriesOf({})).sort();
+            expect(await read()).toEqual(open);
+
+            const writes: [ () => void, string[] ][] = [
+                [ () => project.addLabel("taskState", "done", true), closed ],
+                [ () => project.removeLabel("taskState"), open ],
+                [ () => project.addLabel("taskState", name, true), open ],
+                [ () => definition.setLabel("isCompleted", "true"), closed ],
+                [ () => definition.setLabel("isCompleted", "false"), open ],
+                [ () => definition.setLabel("isCompleted", "true"), closed ],
+                [ () => definition.setLabel("archived", ""), open ]
+            ];
+            messages.length = 0;
+            for (const [ step, [ write, expected ] ] of writes.entries()) {
+                vi.setSystemTime(Date.now() + 60_000);
+                getContext().init(write);
+                await expectMessage();
+                expect(await read(), String(step)).toEqual(expected);
+                await expectFreshRead(String(step));
+            }
+        });
+
+    it("reads the tasks again for a definition that alone changes, as in a sync", async () => {
+        getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+        let takeRows: (changes: TouchedChange[]) => void = () => {};
+        index.stop();
+        index = createIndex({ getSyncWait: () => ({ subscribeRows: (listener) => {
+            takeRows = listener;
+            return () => {};
+        } }) as SyncWait });
+        setReminderIndex(index);
+        const name = `alone${++stateCount}`;
+        const [ first, second ] = getContext().init(() => [ false, true ].map((isCompleted) =>
+            createTaskStateNote({ name, title: name, markdownSymbol: "", isCompleted, color: "",
+                icon: "bx bx-check" })));
+        createNote("Task", { labels: [ [ "due", "2027-03-16 | One" ], [ "taskState", name ] ] });
+        const open = [ "upcoming 2027-03-16T09:00 One" ];
+        expect(await entriesOf({})).toEqual(open);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        /** Changes Becca alone and tells the index, which then sends its message. */
+        const change = async (write: () => void, tell: () => void, expected: string[]) => {
+            messages.length = 0;
+            write();
+            tell();
+            await expectMessage();
+            expect(await entriesOf({})).toEqual(expected);
+            await vi.advanceTimersByTimeAsync(5000);
+        };
+        const [ label ] = first.getOwnedLabels("isCompleted");
+        for (const [ value, expected ] of [ [ "true", [] ], [ "false", open ] ] as const) {
+            const before = label.getPojo() as StoredAttributeRow;
+            await change(() => {
+                label.value = value;
+            }, () => takeRows([ { entityName: "attributes", before,
+                after: label.getPojo() as StoredAttributeRow } ]), [ ...expected ]);
+        }
+        const [ branch, otherBranch ] = [ first, second ].map((note) =>
+            note.getParentBranches()[0]);
+        const swap = () => {
+            [ branch.notePosition, otherBranch.notePosition ] =
+                [ otherBranch.notePosition, branch.notePosition ];
+        };
+        const after = { parentNoteId: "_taskStates" };
+        await change(swap, () => takeRows([ { entityName: "note_reordering", before: null,
+            after } ]), []);
+        await change(swap, () => index.onEntityEvent("changed", "note_reordering", after), open);
+    });
+
+    it("reads the definitions of the states once per task of the index, not for each note",
+        async () => {
+            getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+            for (let count = 0; count < 100; count++) {
+                createNote(`Task ${count}`, { labels: [ [ "due", "2027-03-16 | One" ],
+                    [ "taskState", "doing" ] ] });
+            }
+            const read = vi.spyOn(NOTIFY_CALLBACKS[0].shared, "read");
+            expect((await list({ limit: 500, anchor: EARLIEST })).entries).toHaveLength(100);
+            expect(read.mock.calls.length).toBeLessThan(50);
+        });
+
     it("equals a fresh read of every note after random changes", async () => {
         for (const seed of [ 1, 2, 3 ]) {
             await runRandomChanges(seed);
@@ -847,8 +947,43 @@ async function runRandomChanges(seed: number) {
     const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
     const folders = [ createNote(`Seed ${seed}`) ];
     const reminderNotes: BNote[] = [];
+    getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+    const state = `random${++stateCount}`;
+    const definition = getContext().init(() => createTaskStateNote({ name: state, title: state,
+        markdownSymbol: "", isCompleted: true, color: "", icon: "bx bx-check" }));
     let nowMs = at("2027-03-10T10:00");
-    for (let step = 0; step < 40; step++) {
+    /** A change of the state of a task or of its due date, as an own or an inherited one. */
+    const changeTask = () => {
+        const choice = random();
+        const isInherited = random() < 0.4;
+        const note = pick(isInherited ? folders : reminderNotes);
+        const day = String(8 + Math.floor(random() * 10)).padStart(2, "0");
+        const [ stateLabel ] = note.getOwnedLabels("taskState");
+        if (choice < 0.35) {
+            stateLabel?.markAsDeleted();
+            note.addLabel("taskState", pick([ "done", "cancelled", state, "doing" ]), isInherited);
+        } else if (choice < 0.5) {
+            stateLabel?.markAsDeleted();
+        } else if (choice < 0.65) {
+            definition.setLabel("isCompleted", pick([ "true", "false" ]));
+        } else if (choice < 0.8) {
+            note.setLabel("due", `2027-03-${day}${pick([ "", " RRULE:FREQ=WEEKLY" ])}`
+                + `${pick([ "", " notifyBeforeStart=1d", " notifyBeforeStart=off" ])} | Due`);
+        } else {
+            note.setLabel("dueDate", `2027-03-${day}`);
+            note.setLabel("taskRecurrence", pick([ "", "RRULE:FREQ=DAILY;COUNT=4" ]));
+            if (!note.getOwnedLabels("due").length) {
+                note.addLabel("due", pick([ "", "off" ]), isInherited);
+            }
+        }
+    };
+    for (let step = 0; step < 60; step++) {
+        if (reminderNotes.length > 0 && random() < 0.4) {
+            vi.setSystemTime(nowMs);
+            getContext().init(changeTask);
+            await expectFreshRead(`seed ${seed}, task step ${step}`);
+            continue;
+        }
         const choice = random();
         const day = 8 + Math.floor(random() * 10);
         const hour = String(8 + Math.floor(random() * 4)).padStart(2, "0");

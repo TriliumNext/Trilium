@@ -23,6 +23,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import ReminderEditor from "../calendar/ReminderEditor";
 import { getOverdueColorClass } from "./TaskPriority";
 import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./task_labels";
 
@@ -137,6 +138,25 @@ export function TaskDueDateField({ task, isReadOnly }: { task: FNote; isReadOnly
                 inputProps={{ "aria-label": t("tasks_view.due-date") }}
             />
         </EventRow>
+    );
+}
+
+/** The notification about the due date of `task`, for the task pane: nothing without a due date. */
+export function TaskDueNotificationField({ task, isReadOnly }: {
+    task: FNote;
+    isReadOnly: boolean;
+}) {
+    const [ dueDate ] = useNoteLabel(task, "dueDate");
+    if (!readDueDate(dueDate, null).date) return null;
+
+    // The pane keeps its fields for another task, and an edit that waits belongs to this one.
+    return (
+        <ReminderEditor
+            key={task.noteId}
+            note={task}
+            reminderClass="due"
+            isDisabled={isReadOnly}
+        />
     );
 }
 

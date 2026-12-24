@@ -514,7 +514,8 @@ function dateValues(): PropertyValue[] {
 /** The dates that each search function is called with. A range is offered for the start alone. */
 const FUNCTION_DATES: Record<SearchFunctionName, () => PropertyValue[]> = {
     isEditedOn: editDates,
-    hasReminderFor: reminderDates
+    hasReminderFor: reminderDates,
+    isDueOn: reminderDates
 };
 
 /** The dates offered for `note.isEditedOn()`: the current ones and offsets into the past. */
@@ -530,7 +531,10 @@ function editDates(): PropertyValue[] {
     ].map((value) => ({ ...value, icon: "bx bx-calendar", verbatim: true }));
 }
 
-/** The dates offered for `note.hasReminderFor()`: the current ones and offsets into the future. */
+/**
+ * The dates offered for `note.hasReminderFor()` and `note.isDueOn()`: the current ones and offsets
+ * into the future.
+ */
 function reminderDates(): PropertyValue[] {
     return [
         { label: "now", detail: t("search_completion.date_now") },
@@ -755,6 +759,7 @@ const SEGMENTS: Record<NotePathSegment, { icon: string; detail?: string }> = {
     text: { icon: "bx-text", detail: "search_completion.property_text" },
     isEditedOn: { icon: "bx-calendar-edit", detail: "search_completion.function_is_edited_on" },
     hasReminderFor: { icon: "bx-alarm", detail: "search_completion.property_reminder" },
+    isDueOn: { icon: "bx-calendar-check", detail: "search_completion.function_is_due_on" },
     parents: { icon: "bx-up-arrow-alt", detail: "search_completion.property_parents" },
     children: { icon: "bx-sitemap", detail: "search_completion.property_children" },
     ancestors: { icon: "bx-git-branch", detail: "search_completion.property_ancestors" },

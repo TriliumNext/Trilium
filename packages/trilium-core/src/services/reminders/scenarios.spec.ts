@@ -1262,7 +1262,8 @@ describe("a card withdrawn and brought back often", () => {
         instances.run(server, () => {
             const { notifications } = instances.getServices(server);
             notifications.create(buildLiveCard({
-                id: card.id, raisedAtMs: DUE + 998, noteId, description: null, group: null,
+                id: card.id, raisedAtMs: DUE + 998, noteId, reminderClass: "reminder",
+                description: null, group: null,
                 tag: { form: "back", key, occurrence: "2026-12-14T09:00", atMs: null, lineMs: DUE },
                 note: { isProtected: false, title: "Dentist" },
                 occurrence: parseLocalDateTime("2026-12-14T09:00") ?? 0, durationMinutes: null,

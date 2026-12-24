@@ -92,8 +92,39 @@ describe("task_states (real DB)", () => {
             expect(getTaskStates().some((s) => s.id === bare.noteId)).toBe(false);
 
             const container = becca.getNoteOrThrow(TASK_STATES_CONTAINER_ID);
-            vi.spyOn(container, "getChildNotes").mockReturnValueOnce([ bare ]);
+            vi.spyOn(container, "getChildBranches").mockReturnValueOnce(bare.getParentBranches());
             expect(getTaskStates()).toBe(DEFAULT_TASK_STATES);
+        });
+
+        it("orders two states of one position by their branches, whatever order Becca has", () => {
+            const [ first, second ] = getContext().init(() => {
+                const notes = [ 1, 2 ].map((index) => createTaskStateNote(
+                    customState({ name: "samePlace", isCompleted: index === 1 }), { noteId: `_samePlace${index}` }));
+                for (const branch of notes.flatMap((note) => note.getParentBranches())) {
+                    branch.notePosition = 500;
+                    branch.save();
+                }
+                return notes;
+            });
+            const container = becca.getNoteOrThrow(TASK_STATES_CONTAINER_ID);
+            const branches = container.getChildBranches();
+            for (const order of [ branches, branches.slice().reverse() ]) {
+                vi.spyOn(container, "getChildBranches").mockReturnValueOnce(order);
+                const found = getTaskStates().filter((state) => state.name === "samePlace");
+                expect(found).toMatchObject([ { id: first.noteId, isCompleted: true } ]);
+            }
+            expect(second.getLabelValue("isCompleted")).toBe("false");
+        });
+
+        it("keeps a state whose title is empty", () => {
+            const note = getContext().init(() => {
+                const created = createTaskStateNote(customState({ name: "untitled", isCompleted: true }));
+                created.title = "";
+                created.save();
+                return created;
+            });
+            expect(getTaskStates().find((state) => state.id === note.noteId))
+                .toMatchObject({ name: "untitled", title: "untitled", isCompleted: true });
         });
 
         it("falls back to DEFAULT_TASK_STATES when the container note is missing", () => {

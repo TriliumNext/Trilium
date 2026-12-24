@@ -11,7 +11,10 @@
 
 import { compareText, type WebSocketMessage } from "@triliumnext/commons";
 import type { ReminderListStatus } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { EVENT_LABELS } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    REMINDER_CLASSES,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { FNV1A_OFFSET_BASIS, fnv1aUpdate, normalize } from "@triliumnext/commons/src/lib/utils.js";
 
 import becca from "../../becca/becca.js";
@@ -25,7 +28,9 @@ import { whenDatabaseFree } from "../platform.js";
 import { getStackFrames, randomString } from "../utils/index.js";
 import {
     addVisibilityReach,
+    collectPausableNotes,
     collectReminderNotes,
+    createSharedRowTest,
     IndexedWakeQueue,
     LabelReach,
     type MarkedRow,
@@ -85,6 +90,7 @@ const FLAG_OFF = 8;
 export interface IndexedReminder {
     /** The notification ID, or the `off:` ID of a reminder whose notifications are off. */
     id: string;
+    reminderClass: ReminderClassName;
     noteId: string;
     /** `null` for a silent entry. */
     status: ReminderListStatus | null;
@@ -221,6 +227,8 @@ export class ReminderIndex {
     private lastReadClockMs = -Infinity;
     private lastFullReadMs = -Infinity;
     private isEveryNoteMarked = false;
+    /** Whether a changed definition of a task state marks the notes that depend on it. */
+    private isPausableMarked = false;
     private isReloadPending = false;
     /** The notes that had entries when a failure took them. */
     private readonly failedNotes = new Set<string>();
@@ -317,8 +325,8 @@ export class ReminderIndex {
         event: "created" | "changed" | "deleted", entityName: string,
         entity: MarkedRow & { name?: string }
     ) {
-        if (entityName === "branches") {
-            this.takeRows("branches", [ entity ]);
+        if (entityName === "branches" || entityName === "note_reordering") {
+            this.takeRows(entityName, [ entity ]);
         } else if (entityName === "notes" && event === "deleted") {
             this.onNoteDeleted(entity.noteId);
         } else if (entityName === "notes" && event === "changed") {
@@ -400,12 +408,18 @@ export class ReminderIndex {
     }
 
     /** Records the notes of rows for the next task; a relation row makes the takers stale. */
-    private takeRows(entityName: string, rows: ((MarkedRow & { name?: string }) | null)[]) {
+    private takeRows(
+        entityName: string, rows: (MarkedRow | null)[], getSharedSource = createSharedRowTest()
+    ) {
         if (!this.isListening()) {
             return;
         }
         let isMarked = false;
         for (const row of rows) {
+            if (getSharedSource(entityName, row) !== null) {
+                this.isPausableMarked = true;
+                isMarked = true;
+            }
             if (!row?.noteId) {
                 continue;
             }
@@ -465,8 +479,9 @@ export class ReminderIndex {
     }
 
     private onSyncedRows(changes: TouchedChange[]) {
+        const getSharedSource = createSharedRowTest();
         for (const { entityName, before, after } of changes) {
-            this.takeRows(entityName, [ before, after ]);
+            this.takeRows(entityName, [ before, after ], getSharedSource);
         }
     }
 
@@ -542,6 +557,12 @@ export class ReminderIndex {
         }
         const isCardsDone = this.refreshCards(nowMs, budgetEnd);
         this.expandPendingReach();
+        if (this.isPausableMarked) {
+            this.isPausableMarked = false;
+            for (const noteId of collectPausableNotes(this.takersOf)) {
+                this.marked.add(noteId);
+            }
+        }
         if (this.isEveryNoteMarked) {
             this.isEveryNoteMarked = false;
             for (const noteId of [ ...this.byNote.keys(), ...this.failedNotes,
@@ -622,7 +643,7 @@ export class ReminderIndex {
         sourceHash: number, nowMs: number
     ) {
         const { reminders, off } = readLocatedReminders(noteId, list, this.settings.definitions,
-            toKept(old, isSameSource));
+            { pass: this.pass, kept: toKept(old, isSameSource) });
         const entries: IndexedReminder[] = [];
         for (const { definition, sourceId } of reminders) {
             const reading = this.readEntryAt(definition, false, nowMs);
@@ -646,7 +667,7 @@ export class ReminderIndex {
         nowMs: number
     ): IndexedReminder[] | null {
         const definitions = readSourceDefinitions(noteId, list, this.settings.definitions,
-            old.map(toLocator), toKept(old, true));
+            old.map(toLocator), { pass: this.pass, kept: toKept(old, true) });
         const entries: IndexedReminder[] = [];
         for (const entry of old) {
             const definition = definitions.get(entry.id);
@@ -1219,7 +1240,7 @@ export class ReminderIndex {
             /* v8 ignore next 3 -- the list reads the definitions of the notes in `turn.notes` */
             readDefinitions: (noteId, list, entries) => readSourceDefinitions(noteId, list,
                 this.settings.definitions, entries.map(toLocator),
-                toKept(this.byNote.get(noteId) ?? entries, true)),
+                { pass: this.pass, kept: toKept(this.byNote.get(noteId) ?? entries, true) }),
             readEntry: (definition, isOff) => this.readEntryAt(definition, isOff, nowMs),
             readWhole: (noteIds) => {
                 for (const noteId of noteIds) {
@@ -1292,7 +1313,7 @@ export function hasFlag(entry: Pick<IndexedReminder, "flags">,
     return (entry.flags & bits[flag]) !== 0;
 }
 
-const CALENDAR_ALIASES = new Set(EVENT_LABELS.map((name) => `calendar:${name}`));
+const CALENDAR_ALIASES = new Set(REMINDER_CLASSES.flatMap(({ renameLabels }) => renameLabels));
 
 function readSettings(): IndexSettings {
     const definitions = readDefinitionSettings();
@@ -1325,6 +1346,7 @@ function toIndexed(
     const isBoth = definition.hasStartNotification && definition.hasEndNotification;
     return {
         id,
+        reminderClass: definition.reminderClass,
         noteId: definition.noteId,
         status: reading.status,
         timeMs: reading.timeMs,
@@ -1345,6 +1367,7 @@ function toIndexed(
 function toLocator(entry: IndexedReminder): ReminderLocator {
     return {
         id: entry.id,
+        reminderClass: entry.reminderClass,
         sourceId: entry.sourceId,
         isLonghand: (entry.flags & FLAG_LONGHAND) !== 0,
         isOff: (entry.flags & FLAG_OFF) !== 0
@@ -1356,7 +1379,7 @@ function toKept(entries: readonly IndexedReminder[], isSameSource: boolean): Kep
     for (const entry of entries) {
         if (entry.lastOccurrence !== null) {
             kept.push({
-                id: entry.id, sourceId: entry.sourceId,
+                id: entry.id, reminderClass: entry.reminderClass, sourceId: entry.sourceId,
                 isLonghand: (entry.flags & FLAG_LONGHAND) !== 0,
                 lastOccurrence: entry.lastOccurrence
             });

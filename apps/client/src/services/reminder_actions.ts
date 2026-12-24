@@ -11,6 +11,7 @@ import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
     ReminderCardRef, ReminderErrorCode, ReminderPromptInfo
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { DEFAULT_REMINDER_CLASS } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import appContext from "../components/app_context.js";
@@ -83,7 +84,11 @@ export async function answerReminderCard(
             throw e;
         }
         if (!e.isReported) {
-            toast.showError(t(REFUSAL_MESSAGES[e.code]));
+            // The text of `stale` is about a new date, which a snooze has none of.
+            const message = answer === "snooze" && e.code === "stale"
+                ? "reminders.snooze_refused"
+                : REFUSAL_MESSAGES[e.code];
+            toast.showError(t(message));
         }
     }
 }
@@ -139,13 +144,16 @@ function getSnoozeChoices(): PickerItem[] {
  * at Save, and closing the dialog leaves the card unanswered.
  */
 async function dismiss(card: ReminderCardRef) {
-    const { asksForReschedule, start, end, isEntryDate } = await getPromptInfo(card.id);
+    const {
+        class: reminderClass, asksForReschedule, start, end, isEntryDate
+    } = await getPromptInfo(card.id);
     if (!asksForReschedule || start === undefined) {
         await post("reminders/dismiss", card);
         return;
     }
 
     await new Promise<void>((resolve) => appContext.triggerCommand("showRescheduleReminderDialog", {
+        reminderClass: reminderClass ?? DEFAULT_REMINDER_CLASS.name,
         start,
         end,
         isEntryDate,

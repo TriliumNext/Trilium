@@ -309,6 +309,7 @@ function findOtherEdge(entry: IndexedReminder, indexed: readonly IndexedReminder
     for (const other of indexed) {
         const isSameSource = isLonghand
             ? hasFlag(other, "longhand") && !hasFlag(other, "off")
+                && other.reminderClass === entry.reminderClass
             : !hasFlag(other, "longhand") && other.sourceId === entry.sourceId;
         if (other.status !== null && isSameSource && hasFlag(other, "end") !== isEnd) {
             /* v8 ignore next 3 -- a source gives one entry about each end */

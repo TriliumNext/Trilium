@@ -6,6 +6,20 @@
  * its reminder is due.
  */
 
+/**
+ * A completion of a repeating task that notifies when it is due. The Task List writes the labels,
+ * and the reminder service gives the reminder one key before and after them.
+ */
+export interface TaskMoveFixture {
+    name: string;
+    /** The day of the completion. */
+    today: string;
+    labels: Record<string, string>;
+    /** The labels of the dates that the completion writes. */
+    written: Record<string, string>;
+    key: string;
+}
+
 /** The labels of a note, and the start and the end that they mean (`normalizeEventDates()`). */
 export interface EventDateFixture {
     name: string;
@@ -38,6 +52,60 @@ export interface EventTreeFixture {
     /** The start date that counts for each note of the tree that is an event. */
     startDates: Record<string, string>;
 }
+
+export const TASK_MOVE_FIXTURES: TaskMoveFixture[] = [
+    {
+        name: "a first completion",
+        today: "2026-12-25",
+        labels: {
+            dueDate: "2026-12-25", taskRecurrence: "RRULE:FREQ=DAILY",
+            "due:notifyBeforeStart": "1d"
+        },
+        written: {
+            dueDate: "2026-12-26",
+            taskSeries: "2026-12-25 RRULE:FREQ=DAILY 2026-12-26 RRULE:FREQ=DAILY"
+        },
+        key: "0X5FwMf2TgaH"
+    },
+    {
+        name: "a second completion",
+        today: "2026-12-26",
+        labels: {
+            dueDate: "2026-12-26", taskRecurrence: "RRULE:FREQ=DAILY",
+            "due:notifyBeforeStart": "1d",
+            taskSeries: "2026-12-25 RRULE:FREQ=DAILY 2026-12-26 RRULE:FREQ=DAILY"
+        },
+        written: {
+            dueDate: "2026-12-27",
+            taskSeries: "2026-12-25 RRULE:FREQ=DAILY 2026-12-27 RRULE:FREQ=DAILY"
+        },
+        key: "0X5FwMf2TgaH"
+    },
+    // The Task List reads no time from `9:00`, and a reminder does.
+    ...[ "9:00", "09:00" ].map((dueTime) => ({
+        name: `a due time of ${dueTime}`,
+        today: "2026-12-25",
+        labels: {
+            dueDate: "2026-12-25", dueTime, taskRecurrence: "RRULE:FREQ=DAILY",
+            "due:notifyBeforeStart": "1d"
+        },
+        written: {
+            dueDate: "2026-12-26",
+            taskSeries: "2026-12-25T09:00 RRULE:FREQ=DAILY 2026-12-26T09:00 RRULE:FREQ=DAILY"
+        },
+        key: "WryBgZID1KOw"
+    })),
+    {
+        name: "a rule that counts",
+        today: "2026-12-25",
+        labels: { dueDate: "2026-12-25", taskRecurrence: "RRULE:FREQ=DAILY;COUNT=3" },
+        written: {
+            dueDate: "2026-12-26", taskRecurrence: "RRULE:FREQ=DAILY;COUNT=2",
+            taskSeries: "2026-12-25 RRULE:FREQ=DAILY;COUNT=3 2026-12-26 RRULE:FREQ=DAILY;COUNT=2"
+        },
+        key: "H793KcxkdJzy"
+    }
+];
 
 export const EVENT_DATE_FIXTURES: EventDateFixture[] = [
     {
@@ -92,13 +160,15 @@ export const EVENT_DATE_FIXTURES: EventDateFixture[] = [
     },
     {
         name: "a renamed label",
-        labels: { "calendar:startDate": "due", due: "2026-12-20", startDate: "2026-12-16" },
+        labels: {
+            "calendar:startDate": "deadline", deadline: "2026-12-20", startDate: "2026-12-16"
+        },
         start: "2026-12-20",
         end: "2026-12-21"
     },
     {
         name: "a renamed label that is empty",
-        labels: { "calendar:startDate": "due", due: "", startDate: "2026-12-16" },
+        labels: { "calendar:startDate": "deadline", deadline: "", startDate: "2026-12-16" },
         start: "2026-12-16",
         end: "2026-12-17"
     },

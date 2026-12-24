@@ -5,6 +5,8 @@ import type { BranchRow } from "@triliumnext/commons";
 import dateUtils from "../../services/utils/date";
 import handlers from "../../services/handlers.js";
 import { getLog } from "../../services/log.js";
+import reminderHooks, { type StoredBranchRow } from "../../services/reminders/hooks.js";
+import { getSql } from "../../services/sql/index.js";
 import TaskContext from "../../services/task_context.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import BNote from "./bnote.js";
@@ -205,7 +207,36 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
     }
 
-    override beforeSaving() {
+    /**
+     * Saves the row, and before it, in the same transaction, the records of the closings of tasks
+     * that it ends (`recordStateChange()`).
+     */
+    override save(opts?: {}): this {
+        // Before the transaction, since a throw inside it loads Becca again.
+        this.ensureNotVirtual("save");
+        this.validate();
+        getSql().transactional(() => super.save(opts));
+        return this;
+    }
+
+    /** Deletes the row, with the records of the closings of tasks that this ends, as `save()`. */
+    override markAsDeleted(deleteId: string | null = null) {
+        this.ensureNotVirtual("delete");
+        getSql().transactional(() => {
+            reminderHooks.recordStateChange({
+                branches: [ { before: this.readStoredRow(), after: null } ], changedAt: undefined
+            });
+            super.markAsDeleted(deleteId);
+        });
+    }
+
+    private readStoredRow() {
+        return getSql().getRowOrNull<StoredBranchRow>(
+            "SELECT * FROM branches WHERE branchId = ?", [ this.branchId ?? "" ]);
+    }
+
+    /** @throws for a branch without both of its notes, and for one of a virtual note. */
+    private validate() {
         if (!this.noteId || !this.parentNoteId) {
             throw new Error(`noteId and parentNoteId are mandatory properties for Branch`);
         }
@@ -219,7 +250,9 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         if (this.becca.notes[this.parentNoteId]?.isVirtual) {
             throw new Error(`Cannot place note '${this.noteId}' under '${this.parentNoteId}': virtual notes cannot receive children.`);
         }
+    }
 
+    override beforeSaving() {
         this.branchId = `${this.parentNoteId}_${this.noteId}`;
 
         if (this.notePosition === undefined || this.notePosition === null) {
@@ -256,6 +289,10 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         super.beforeSaving();
 
         this.becca.branches[this.branchId] = this;
+        reminderHooks.recordStateChange({
+            branches: [ { before: this.readStoredRow(), after: this.getPojo() } ],
+            changedAt: this.utcDateModified
+        });
     }
 
     getPojo() {

@@ -6,6 +6,7 @@
  * in memory of the unit specs are in `reminder_fixtures.ts`.
  */
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -22,12 +23,18 @@ export interface ReminderNoteOptions {
     writtenAtMs: number;
     parentNoteId?: string;
     title?: string;
+    /** The class of the reminder, which names its label. */
+    reminderClass?: ReminderClassName;
 }
 
-/** A note with a `#reminder`, written at `writtenAtMs`. The clock goes back after. */
+/**
+ * A note with a shorthand label, `#reminder` or that of a class, written at `writtenAtMs`. The
+ * clock goes back after.
+ */
 export function createReminderNote(
     reminder: string,
-    { writtenAtMs, parentNoteId = "root", title = "Answers" }: ReminderNoteOptions
+    { writtenAtMs, parentNoteId = "root", title = "Answers", reminderClass = "reminder" }:
+        ReminderNoteOptions
 ): BNote {
     const nowMs = Date.now();
     vi.setSystemTime(writtenAtMs);
@@ -35,7 +42,7 @@ export function createReminderNote(
         const { note: created } = notes.createNewNote({
             parentNoteId, title, content: "", type: "text"
         });
-        created.setLabel("reminder", reminder);
+        created.setLabel(reminderClass, reminder);
         return created;
     });
     vi.setSystemTime(nowMs);
@@ -60,6 +67,7 @@ export function raiseReminderCards(note: BNote, { zone, nowMs }: { zone: string;
             },
             capacity: { isCategoryOff: false, hasFreeSlot: true, isStoreFull: false,
                 isParkedAtStore: false, paceLeft: 20 },
+            holdsSlot: false,
             isNoteWaiting: false,
             isFirstSyncPending: false,
             heldSinceMs: null,

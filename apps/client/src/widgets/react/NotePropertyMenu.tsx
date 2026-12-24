@@ -45,6 +45,8 @@ export interface ToggleProperty {
     type: "toggle";
     label: string;
     icon?: string;
+    /** When provided, the switch is only rendered if this returns true for the current note. */
+    isVisible?: (note: FNote) => boolean;
     /** Reads the switch, again on each change of an attribute that affects the note. */
     read(note: FNote): ToggleState;
     write(note: FNote, isOn: boolean): Promise<void>;

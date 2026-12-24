@@ -7,7 +7,6 @@ import Component from "../../components/component.js";
 import NoteContext, { type SaveState } from "../../components/note_context.js";
 import type { MenuCommandItem, MenuItem } from "../../menus/context_menu.js";
 import type { TreeCommandNames } from "../../menus/tree_context_menu.js";
-import attributes from "../../services/attributes.js";
 import options from "../../services/options.js";
 import type { NoteTypeData } from "../../services/note_types.js";
 import server from "../../services/server.js";
@@ -116,7 +115,6 @@ describe("NoteTypeSwitcher", () => {
 describe("toSwitcherItems", () => {
     it("switches the note to the row's note type, template or preset, keeping rows of their own and leaving out what the note is or cannot become", async () => {
         const put = vi.spyOn(server, "put").mockResolvedValue({});
-        const setRelation = vi.spyOn(attributes, "setRelation").mockResolvedValue(undefined);
         const configure = vi.fn();
         const row = (item: Partial<MenuCommandItem<TreeCommandNames>>): MenuItem<TreeCommandNames> =>
             ({ title: item.type ?? "row", command: "insertNoteAfter", ...item });
@@ -127,15 +125,17 @@ describe("toSwitcherItems", () => {
             { kind: "separator" },
             row({ title: "More", items: [ row({ type: "search" }), row({ type: "webView", mime: "" }) ] }),
             row({ title: "Meeting", type: "text", templateNoteId: "_meeting" }),
+            row({ title: "Task List", type: "book", templateNoteId: "_template_tasks" }),
             row({ title: "Custom CSS", type: "code", mime: "text/css", notePreset: "appCss" })
         ], "someNote");
 
         const commandItems = (list: MenuItem<unknown>[]) => list.filter((item): item is MenuCommandItem<unknown> => !("kind" in item));
         const run = (item: MenuCommandItem<unknown> | undefined) => item?.handler?.(item, new MouseEvent("click"));
-        const [ code, more, template, preset ] = commandItems(items);
+        const [ code, more, template, taskList, preset ] = commandItems(items);
 
         // Text is what the note already is, and a text note does not become a saved search.
-        expect(commandItems(items).map((item) => item.title)).toEqual([ "code", "More", "Meeting", "Custom CSS" ]);
+        expect(commandItems(items).map((item) => item.title))
+            .toEqual([ "code", "More", "Meeting", "Task List", "Custom CSS" ]);
         expect(commandItems(more.items ?? []).map((item) => item.title)).toEqual([ "webView" ]);
         expect(commandItems(items).every((item) => item.command === undefined)).toBe(true);
 
@@ -144,15 +144,30 @@ describe("toSwitcherItems", () => {
         expect(put).toHaveBeenCalledWith("notes/someNote/type", { type: "code", mime: "text/x-python" });
         run(configureRow);
         expect(configure).toHaveBeenCalled();
-        run(template);
-        expect(setRelation).toHaveBeenCalledWith("someNote", "template", "_meeting");
-        expect(put).toHaveBeenCalledTimes(1);
+
+        /** The attributes that a row writes, in order, as `~name=value` or `#name=value`. */
+        async function writesOf(item: MenuCommandItem<unknown>, count: number) {
+            put.mockClear();
+            run(item);
+            await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(count));
+            return put.mock.calls.map(([ url, body ]) => {
+                expect(url).toBe("notes/someNote/set-attribute");
+                const { type, name, value } = body as { type: string; name: string; value: string };
+                return `${type === "relation" ? "~" : "#"}${name}=${value}`;
+            });
+        }
+        expect(await writesOf(template, 1)).toEqual([ "~template=_meeting" ]);
+        // A task list notifies about its due tasks from the start.
+        expect(await writesOf(taskList, 2)).toEqual([ "#due=", "~template=_template_tasks" ]);
 
         // A preset gives the note its type, then its label.
+        put.mockClear();
         run(preset);
-        await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(3));
-        expect(put).toHaveBeenNthCalledWith(2, "notes/someNote/type", { type: "code", mime: "text/css" });
-        expect(put).toHaveBeenNthCalledWith(3, "notes/someNote/set-attribute", expect.objectContaining({ name: "appCss" }), undefined);
+        await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+        expect(put).toHaveBeenNthCalledWith(1, "notes/someNote/type",
+            { type: "code", mime: "text/css" });
+        expect(put).toHaveBeenNthCalledWith(2, "notes/someNote/set-attribute",
+            expect.objectContaining({ name: "appCss" }), undefined);
     });
 });
 

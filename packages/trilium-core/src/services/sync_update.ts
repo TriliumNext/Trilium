@@ -45,7 +45,7 @@ interface UpdateContext {
 
 /** When this instance last applied a batch of sync, pushed to it or pulled by it. */
 let lastSyncedBatchTime = 0;
-/** The changes of attributes and branches that the batch in progress applied, while collected. */
+/** The changes that the batch in progress applied (`TouchedChange`), while collected. */
 let appliedChanges: TouchedChange[] | null = null;
 
 export function getLastSyncedBatchTime() {
@@ -588,6 +588,9 @@ function updateNoteReordering(remoteEC: EntityChange, remoteEntityRow: EntityRow
     }
 
     entityChangesService.putEntityChangeWithInstanceId({ ...remoteEC, isSynced: true }, instanceId);
+    appliedChanges?.push({
+        entityName: "note_reordering", before: null, after: { parentNoteId: remoteEC.entityId }
+    });
 
     return true;
 }

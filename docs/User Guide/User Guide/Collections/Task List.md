@@ -106,6 +106,7 @@ The pane shows:
 *   _Status_: the state of the task.
 *   _Completed_: when the task was completed, shown only for a completed task. It can be changed to correct the date, and emptying it removes the date without reopening the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
+*   _Notify when due_: whether to be notified when the task is due, and when the notification comes (see _Due dates and reminders_ below). It is shown only for a task with a due date.
 *   _Repeats_: how often the task repeats (see _Repeating tasks_ below).
 *   _Priority_: _High_, _Medium_, _Low_ or _None_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
@@ -136,7 +137,21 @@ Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
 
 A due date is a day, optionally with a time. Picking it in the bar, the pane or the menu opens a calendar with buttons for today, tomorrow and next week.
 
+A new task list notifies you when its tasks are due. If a task has no time, the notification comes at 09:00 on the day it is due. If you add a task for the same day after that time, the notification comes at once.
+
+To turn off the notification of a single task, select the task and turn off _Notify when due_, the switch next to the <span class="tn-icon bx bx-alarm"></span> icon in the details pane. To be notified earlier, select a time in the list after the switch. The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list opens a menu with the priority of the notification and _Request reschedule_, which asks for a new due date after you press _Dismiss_.
+
+To turn off the notifications of all the tasks, turn off _Notify when tasks are due_ under <span class="tn-icon bx bx-cog"></span> _Collection options_. You can then turn on _Notify when due_ for single tasks. In a collection that you switch to the Task List view, the option is off until you turn it on. It is not available when the collection is a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
+
+To be notified earlier about every task, for example one day before, add this label to the Task List collection, not to each task:
+
+```
+#due:notifyBeforeStart(inheritable)=1d
+```
+
 A reminder is separate from the due date: it notifies at the day and time it names, whether or not the task has a due date, and needs a time. It is stored as a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> shorthand on the task, so it notifies, can be snoozed or dismissed, and shows in the list of reminders as any other reminder. Removing a task's reminder from the Task List keeps the rest of the label's value, such as a description, when another field of the reminder remains.
+
+A task that is done or canceled shows no notifications, neither for its due date nor for its reminder. If a notification of the task is waiting for an answer, it disappears. For more information about these notifications, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Repeating tasks
 
@@ -145,6 +160,7 @@ To make a task repeat, select it and press the button next to the <span class="t
 Marking a repeating task as done, or moving it to any other completed state, does not complete it. Instead:
 
 *   The due date moves to the next date after today, or after the due date if the task is done early. An overdue task skips the dates it missed.
+*   If the notification about the old due date is waiting for an answer, it disappears. The next notification comes at the new due date.
 *   The reminder moves by the same number of days.
 *   The task goes back to the _None_ state.
 *   If the task repeats for a number of times, one less is left. Missed dates do not count.
@@ -153,10 +169,12 @@ A message shows the next date, with an _Undo_ button that puts everything back.
 
 The last repetition is completed as any other task. Moving a task to the _Cancelled_ state keeps its due date, even if that state is set to count as completed. No copy of the task is kept for the times it was done.
 
-A repeating task without a due date counts from the day of its reminder, or from today if it has none, and gets a due date the first time it is done. A task that repeats every month on the 31st skips the shorter months.
+A repeating task in the _Cancelled_ state shows no notification for its current due date, but notifies again at the next date. To stop its notifications, turn off _Notify when due_ in its details pane.
+
+A repeating task without a due date counts from the day of its reminder, or from today if it has none, and gets a due date the first time it is done. A task that repeats every month on the 31st skips the shorter months. If the due date is not on one of the selected weekdays, the task is still due on that date, and repeats on the selected weekdays after it.
 
 > [!NOTE]
-> Only the Task List moves a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task.
+> Only the Task List moves a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task. If such a task repeats and notifies about its due date, it still notifies at the next date.
 
 ## Showing the tasks in a calendar
 
@@ -172,8 +190,6 @@ With the labels in place, there are two ways of showing the tasks:
 
 *   To see the tasks of one list, switch the view of the collection from _Task List_ to _Calendar_. Switch back to get the list again.
 *   To see the tasks next to other events, or those of several lists together, place the Task Lists, each with the labels, inside a calendar collection, by moving or [cloning](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) them there. The calendar also looks for events in the notes below its child notes, except when it is used for the Journal.
-
-The labels also let a `#reminder` label without a date, as used for calendar events, notify when the task is due. The reminders set from the Task List do not need them.
 
 ## Colors
 
@@ -226,11 +242,14 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
 | `#taskRecurrence` | How the task repeats, as an iCalendar rule, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,FR`. It is separate from the `#recurrence` of calendar events, so a calendar shows only the next date of the task. |
+| `#due` | Turns on the notification about the due date. A new Task List has this label as `#due(inheritable)`, for all its tasks. With the value `off`, it turns off the notification of a single task. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
+| `#due:*` | The options of this notification, such as `#due:notifyBeforeStart`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
+| `#taskSeries` | Added when a repeating task that notifies about its due date moves to its next date, so that the notifications continue from the new date. It is recommended not to change it. |
 | `#taskPriority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a repeat icon, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label. So is a `#taskRecurrence` that the task cannot follow, such as a rule for every second Tuesday of the month; such a task is completed normally.
+These labels are not shown in the row of a task, as the row already displays most of them as a checkbox, a date, a repeat icon, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label. So is a `#taskRecurrence` that the task cannot follow, such as a rule for every second Tuesday of the month; such a task is completed normally.
 
 The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template or by switching the view of another collection.
 

@@ -1,14 +1,19 @@
 /**
  * @module
  *
- * The reminders of a note as the reminder dialog shows them: its longhand and its own shorthand
- * labels, the draft that the form edits, and the label writes that save or delete a reminder.
+ * The reminders of a note as the reminder dialog shows them: the longhand of each class and the
+ * note's own shorthand labels, the draft that the form edits, and the label writes that save or
+ * delete a reminder.
  */
 
 import {
     formatReminderDefinition, type ReminderDismissRequest, type ReminderNoteAnswer,
     type ReminderRemoveRequest, type ReminderRemoveResponse, type SeenReminderLabel
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    DEFAULT_REMINDER_CLASS, findReminderClass, getReminderClass, REMINDER_CLASSES,
+    type ReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import type { ReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     checkEventDates,
@@ -26,13 +31,13 @@ import {
 import {
     getLastOccurrence,
     getOccurrenceAfter,
-    parseSimpleRule,
     withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
     formatReminderEnd,
     formatReminderShorthand,
     getReminderMode,
+    parseReminderRule,
     parseReminderShorthand,
     SHORTHAND_MAX_LENGTH,
     type ShorthandReminder
@@ -40,6 +45,7 @@ import {
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
 import ws from "../../../services/ws";
@@ -67,9 +73,6 @@ import {
     writeReminderLabels
 } from "../../collections/reminder_model";
 
-/** The ID of the longhand among the reminders of a note. */
-export const LONGHAND_ID = "longhand";
-
 /** What the form edits. Dates are `YYYY-MM-DD` and times `HH:mm`, empty where not set. */
 export interface ReminderFormDraft extends ReminderDraft {
     description: string;
@@ -90,8 +93,9 @@ export type KeptParts = Pick<ShorthandReminder, "snooze" | "anchorId">;
 
 /** A reminder of the note, as the list shows it and the form edits it. */
 export interface ReminderItem {
-    /** {@link LONGHAND_ID}, or the attribute ID of the `#reminder` label of a shorthand. */
+    /** The one of `getLonghandId()`, or the attribute ID of the label of a shorthand. */
     id: string;
+    reminderClass: ReminderClassName;
     isLonghand: boolean;
     /** `null` for a shorthand whose value does not read, or whose rule is not supported. */
     draft: ReminderFormDraft | null;
@@ -116,9 +120,12 @@ export interface OccurrenceFacts {
     isExpired: boolean;
 }
 
-/** How the notifications of a reminder were answered, as its badge shows it. */
+/**
+ * How the notifications of a reminder were answered, as its badge shows it, or `suppressed` for a
+ * reminder that its closed task keeps back.
+ */
 export type ItemAnswer =
-    | { kind: "dismissed" }
+    | { kind: "dismissed" | "suppressed" }
     | { kind: "snoozed"; untilMs: number };
 
 /** The new dates of a Dismiss: always a start, and an end where it is given. */
@@ -127,30 +134,43 @@ export type RescheduleDates = Required<Pick<ReminderDismissRequest, "start">>
 
 const NO_KEPT_PARTS: KeptParts = { snooze: null, anchorId: null };
 
-/** The reminders of `note`: its longhand first, then its own shorthand labels in their order. */
+/** The ID of the longhand of a class among the reminders of a note. */
+export function getLonghandId(reminderClass: ReminderClassName = DEFAULT_REMINDER_CLASS.name) {
+    return getReminderClass(reminderClass).isDefault ? "longhand" : `longhand:${reminderClass}`;
+}
+
+/**
+ * The reminders of `note`: the longhand of each class first, then the note's own shorthand labels
+ * of every class in their order.
+ */
 export function readReminderItems(note: FNote): ReminderItem[] {
-    const items: ReminderItem[] = [];
-    const longhand = readLonghandItem(note);
-    if (longhand) {
-        items.push(longhand);
-    }
-    for (const { attributeId, value } of note.getOwnedLabels("reminder")) {
-        if (getReminderMode(value) === "shorthand") {
-            items.push(readShorthandItem(attributeId, value));
+    const items: ReminderItem[] = REMINDER_CLASSES.flatMap((reminderClass) =>
+        readLonghandItem(note, reminderClass) ?? []);
+    for (const { attributeId, name, value } of note.getOwnedLabels()) {
+        const reminderClass = findReminderClass(name);
+        if (reminderClass && getReminderMode(value) === "shorthand") {
+            items.push(readShorthandItem(attributeId, value, reminderClass));
         }
     }
     return items;
 }
 
-/** The draft of a new reminder: today at the next full hour, notifying at the start. */
-export function createNewDraft(now: number): ReminderFormDraft {
-    const start = (Math.floor(now / 60) + 1) * 60;
+/**
+ * The draft of a new reminder, notifying at the start: today at the next full hour, or tomorrow
+ * without a time for a class whose reminders are about a day.
+ */
+export function createNewDraft(
+    now: number, reminderClass: ReminderClassName = DEFAULT_REMINDER_CLASS.name
+): ReminderFormDraft {
+    const isAllDay = REMINDER_CLASS_CAPTIONS[reminderClass].isNewAllDay;
+    const step = isAllDay ? MINUTES_PER_DAY : 60;
+    const start = (Math.floor(now / step) + 1) * step;
     const startDay = Math.floor(start / MINUTES_PER_DAY);
     return {
         description: "",
         startDate: formatLocalDate(startDay),
         endDate: "",
-        startTime: formatTime(start - startDay * MINUTES_PER_DAY),
+        startTime: isAllDay ? "" : formatTime(start - startDay * MINUTES_PER_DAY),
         endTime: "",
         recurrence: null,
         start: { isOn: true, leadTime: AT_THE_TIME },
@@ -158,6 +178,35 @@ export function createNewDraft(now: number): ReminderFormDraft {
         priority: "medium",
         tracksOngoingProgress: false,
         asksForReschedule: false
+    };
+}
+
+/** A draft of a new reminder, with the start that `createNewDraft()` gave it. */
+export interface NewDraft {
+    draft: ReminderFormDraft;
+    newStart: string;
+}
+
+/**
+ * A new reminder as one of another class: a start that nobody changed becomes that of a new
+ * draft of the class, and the parts that the class lacks go, since the form does not show them.
+ */
+export function switchDraftClass(
+    { draft, newStart }: NewDraft, reminderClass: ReminderClassName, now: number
+): NewDraft {
+    const { dates, labels } = getReminderClass(reminderClass);
+    const created = createNewDraft(now, reminderClass);
+    const start = getDraftStart(draft) === newStart ? created : draft;
+    return {
+        draft: {
+            ...draft,
+            startDate: start.startDate,
+            startTime: start.startTime,
+            ...(dates.endDate === null ? { endDate: "", endTime: "" } : {}),
+            end: labels.notifyBeforeEnd ? draft.end : created.end,
+            tracksOngoingProgress: !!labels.trackOngoingProgress && draft.tracksOngoingProgress
+        },
+        newStart: getDraftStart(created)
     };
 }
 
@@ -268,11 +317,12 @@ export function fitDraftEnd(
 }
 
 /**
- * Why the form can't save `draft` as `item`, a new shorthand for `null`, or `null` when it can.
- * A shorthand also needs a rule that reminders support and a value within the length limit.
+ * Why the form can't save `draft` as `item`, a new shorthand of the class for `null`, or `null`
+ * when it can. A shorthand also needs a rule that reminders support and a value within the length
+ * limit.
  */
 export function getDraftFault(
-    draft: ReminderFormDraft, item: ReminderItem | null
+    draft: ReminderFormDraft, item: ReminderItem | null, reminderClass: ReminderClassName
 ): DraftFault | null {
     const checked = checkEventDates(toEventDates(draft));
     if ("fault" in checked) {
@@ -281,15 +331,17 @@ export function getDraftFault(
     if (item?.isLonghand) {
         return null;
     }
-    if (draft.recurrence && !parseSimpleRule(draft.recurrence)) {
+    if (draft.recurrence && !parseReminderRule(draft.recurrence)) {
         return "unsupported-rule";
     }
-    const value = buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS);
+    const value = buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS, reminderClass);
     return value.length > SHORTHAND_MAX_LENGTH ? "too-long" : null;
 }
 
-/** The value of the `#reminder` label of a shorthand with the values of `draft`. */
-export function buildShorthandValue(draft: ReminderFormDraft, kept: KeptParts): string {
+/** The value of the label of a shorthand of a class with the values of `draft`. */
+export function buildShorthandValue(
+    draft: ReminderFormDraft, kept: KeptParts, reminderClass: ReminderClassName
+): string {
     return formatReminderShorthand({
         dates: toEventDates(draft),
         recurrence: draft.recurrence,
@@ -301,17 +353,17 @@ export function buildShorthandValue(draft: ReminderFormDraft, kept: KeptParts): 
         asksForReschedule: draft.asksForReschedule,
         tracksOngoingProgress: draft.tracksOngoingProgress,
         description: draft.description.trim() || null
-    });
+    }, getReminderClass(reminderClass));
 }
 
 /**
- * When a draft's reminder occurs, read at the local time `now`; `null` for dates that do not
- * read.
+ * When a draft's reminder of a class occurs, read at the local time `now`; `null` for dates that
+ * do not read.
  */
 export function readOccurrenceFacts(
-    dates: DraftDates, exceptions: string[], now: number
+    dates: DraftDates, exceptions: string[], now: number, reminderClass: ReminderClassName
 ): OccurrenceFacts | null {
-    const occurrences = readOccurrences(dates, exceptions);
+    const occurrences = readOccurrences(dates, exceptions, reminderClass);
     if (!occurrences) {
         return null;
     }
@@ -330,8 +382,10 @@ export function readOccurrenceFacts(
  * `-Infinity` for a series without an occurrence; `null` for dates that do not read. A rule with
  * `COUNT` is stepped through, so a caller keeps the answer while the dates and the rule stay.
  */
-export function readLastOccurrenceEnd(dates: DraftDates, exceptions: string[]): number | null {
-    const occurrences = readOccurrences(dates, exceptions);
+export function readLastOccurrenceEnd(
+    dates: DraftDates, exceptions: string[], reminderClass: ReminderClassName
+): number | null {
+    const occurrences = readOccurrences(dates, exceptions, reminderClass);
     return occurrences && occurrences.lastStart + occurrences.length;
 }
 
@@ -339,7 +393,9 @@ export function readLastOccurrenceEnd(dates: DraftDates, exceptions: string[]): 
  * The start, the length and the series of a draft's reminder, with the start of its last
  * occurrence; `null` for dates that do not read.
  */
-function readOccurrences({ recurrence, ...dates }: DraftDates, exceptions: string[]) {
+function readOccurrences(
+    { recurrence, ...dates }: DraftDates, exceptions: string[], reminderClass: ReminderClassName
+) {
     const checked = checkEventDates(toEventDates(dates));
     if ("fault" in checked) {
         return null;
@@ -349,7 +405,7 @@ function readOccurrences({ recurrence, ...dates }: DraftDates, exceptions: strin
     if (!recurrence) {
         return { start, length, series: null, lastStart: start };
     }
-    const rule = parseSimpleRule(recurrence);
+    const rule = parseReminderRule(recurrence, getReminderClass(reminderClass));
     if (!rule) {
         return { start, length, series: null, lastStart: Infinity };
     }
@@ -371,7 +427,11 @@ export function isDraftOff(draft: ReminderFormDraft) {
 export function findItemAnswer(
     item: ReminderItem, answers: ReminderNoteAnswer[]
 ): ItemAnswer | null {
-    const own = answers.filter(({ attributeId }) => (attributeId ?? LONGHAND_ID) === item.id);
+    const own = answers.filter(({ attributeId, class: reminderClass }) =>
+        (attributeId ?? getLonghandId(reminderClass)) === item.id);
+    if (own.some(({ answer }) => answer === "suppressed")) {
+        return { kind: "suppressed" };
+    }
     const untils = own.flatMap(({ until }) =>
         until ? [ Date.parse(until.replace(" ", "T")) ] : []);
     if (untils.length > 0) {
@@ -380,12 +440,14 @@ export function findItemAnswer(
     return own.some(({ answer }) => answer === "dismissed") ? { kind: "dismissed" } : null;
 }
 
-/** Saves `draft` as the shorthand of `item`, or as a new `#reminder` label without one. */
+/** Saves `draft` as the shorthand of `item`, or as a new label of the class without one. */
 export async function saveShorthand(
-    note: FNote, item: ReminderItem | null, draft: ReminderFormDraft
+    note: FNote, item: ReminderItem | null, draft: ReminderFormDraft,
+    reminderClass: ReminderClassName
 ) {
     const label = {
-        name: "reminder", value: buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS)
+        name: reminderClass,
+        value: buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS, reminderClass)
     };
     await writeReminderLabels(note, [
         item ? { kind: "update", attributeId: item.id, ...label } : { kind: "add", ...label }
@@ -393,37 +455,40 @@ export async function saveShorthand(
 }
 
 /**
- * Saves `draft` as the longhand of `note`: the event's dates and rule where they changed, then the
- * reminder labels, planned over the new dates. Both notifications off keep the longhand.
+ * Saves `draft` as the longhand `item` of `note`: the dates and the rule of its class where they
+ * changed, then the reminder labels, planned over the new dates. Both notifications off keep the
+ * longhand.
  */
 export async function saveLonghand(note: FNote, item: ReminderItem, draft: ReminderFormDraft) {
+    const reminderClass = getReminderClass(item.reminderClass);
     const dates = toEventDates(draft);
     if (item.draft && !isSameDates(dates, toEventDates(item.draft))) {
-        await writeEventDates(note, dates, undefined, { skipsUnchanged: true });
+        await writeEventDates(note, dates, undefined, { skipsUnchanged: true, reminderClass });
     }
     if (draft.recurrence !== item.draft?.recurrence) {
-        await writeEventRecurrence(note, draft.recurrence);
+        await writeEventRecurrence(note, draft.recurrence, undefined, reminderClass);
     }
     await ws.waitForMaxKnownEntityChangeId();
 
-    const labels = readReminderLabels(note);
-    const isWithEnd = readEndLeadLimit(note) !== null;
+    const labels = readReminderLabels(note, reminderClass);
+    const isWithEnd = readEndLeadLimit(note, reminderClass) !== null;
     await writeReminderLabels(note, [
-        ...planDescriptionWrites(labels, draft.description),
-        ...planReminderWrites(labels, draft, isWithEnd, true)
+        ...planDescriptionWrites(labels, draft.description, reminderClass),
+        ...planReminderWrites(labels, draft, isWithEnd, true, reminderClass)
     ], false);
 }
 
 /**
  * Deletes a reminder: the label of a shorthand, or the longhand through the route that removes
- * it, which leaves the dates of the event. Returns whether the reminder went.
+ * it, which leaves the dates of the note. Returns whether the reminder went.
  */
 export async function deleteReminder(note: FNote, item: ReminderItem): Promise<boolean> {
     if (!item.isLonghand) {
         await writeReminderLabels(note, [ { kind: "remove", attributeId: item.id } ], false);
         return true;
     }
-    return await removeDefinedReminder(formatReminderDefinition(note.noteId, null), true);
+    return await removeDefinedReminder(
+        formatReminderDefinition(item.reminderClass, note.noteId, null), true);
 }
 
 /**
@@ -455,23 +520,27 @@ export async function removeDefinedReminder(
     return true;
 }
 
-/** The longhand of `note`, while an empty `#reminder` reaches it and it has a start date. */
-function readLonghandItem(note: FNote): ReminderItem | null {
-    const labels = readReminderLabels(note);
-    const event = readEventLabels(getEventLabelReaders(note).read);
+/**
+ * The longhand of a class on `note`, while an empty flag reaches it and it has the start date of
+ * the class.
+ */
+function readLonghandItem(note: FNote, reminderClass: ReminderClass): ReminderItem | null {
+    const labels = readReminderLabels(note, reminderClass);
+    const event = readEventLabels(getEventLabelReaders(note).read, reminderClass);
     if (!isLonghandOn(labels) || !event.startDate) {
         return null;
     }
 
-    const reminder = readEventReminder(labels, getEndLeadLimit(event) !== null);
+    const reminder = readEventReminder(labels, getEndLeadLimit(event) !== null, reminderClass);
     const shown = toReminderDraft(reminder, null);
     return {
-        id: LONGHAND_ID,
+        id: getLonghandId(reminderClass.name),
+        reminderClass: reminderClass.name,
         isLonghand: true,
         value: "",
         kept: NO_KEPT_PARTS,
         edges: { start: reminder.start, end: reminder.end },
-        exceptions: readRecurrenceExceptions(note),
+        exceptions: readRecurrenceExceptions(note, reminderClass),
         draft: {
             description: readLonghandDescription(labels),
             startDate: event.startDate,
@@ -485,9 +554,12 @@ function readLonghandItem(note: FNote): ReminderItem | null {
 }
 
 /** A shorthand label. A value that does not read, or whose rule is not supported, has no draft. */
-function readShorthandItem(attributeId: string, value: string): ReminderItem {
+function readShorthandItem(
+    attributeId: string, value: string, reminderClass: ReminderClass
+): ReminderItem {
     const item: ReminderItem = {
         id: attributeId,
+        reminderClass: reminderClass.name,
         isLonghand: false,
         draft: null,
         value,
@@ -495,7 +567,7 @@ function readShorthandItem(attributeId: string, value: string): ReminderItem {
         edges: null,
         exceptions: []
     };
-    const result = parseReminderShorthand(value);
+    const result = parseReminderShorthand(value, reminderClass);
     if ("fault" in result) {
         return item;
     }

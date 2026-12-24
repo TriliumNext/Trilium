@@ -28,6 +28,7 @@ const CARD: LiveCard = {
     raisedAtMs: DUE,
     tag: { form: "due", key: KEY, occurrence: "2026-12-16T09:00" },
     noteId: "note1",
+    reminderClass: "reminder",
     note: { isProtected: false, title: "John Smith" },
     description: null,
     group: null,
@@ -128,6 +129,34 @@ describe("the live card", () => {
             .toBe(`Starts at ${format("en-GB", START, true)}.\nStand-up`);
         expect(buildLiveCard({ ...described, edge: "end", hasEndNotification: true }, SETTINGS)
             .description).toBe(`Ends at ${format("en-GB", START + 90, true)}.\nStand-up`);
+    });
+});
+
+describe("the live card of a due date", () => {
+    const due: LiveCard = { ...CARD, reminderClass: "due", occurrence: DAY, isAllDay: true,
+        durationMinutes: 24 * 60, priority: "high" };
+
+    it("leads with the date, above the description of the reminder", () => {
+        const text = `Due on ${format("en-GB", DAY, false)}.`;
+        expect(buildLiveCard(due, SETTINGS)).toMatchObject({ description: text,
+            attentionLevel: "high", category: "reminder", type: "persistent",
+            handler: REMINDER_HANDLER });
+        expect(buildLiveCard({ ...due, description: " Second stage\n" }, SETTINGS).description)
+            .toBe(`${text}\nSecond stage`);
+        expect(buildLiveCard({ ...due, occurrence: START, isAllDay: false,
+            durationMinutes: null }, SETTINGS).description)
+            .toBe(`Due on ${format("en-GB", START, true)}.`);
+        const group = buildLiveCard({ ...due, group: "Bills" }, SETTINGS);
+        expect(group.title).toContain("Bills");
+        expect(group.description).toBe(text);
+    });
+
+    it("of a protected note shows the date in public, and its description in a session", () => {
+        const input = buildLiveCard({ ...due, note: { isProtected: true, title: null },
+            description: "Second stage" }, SETTINGS);
+        const text = `Due on ${format("en-GB", DAY, false)}.`;
+        expect(input.description).toBe(text);
+        expect(input.protectedDescription).toBe(`${text}\nSecond stage`);
     });
 });
 

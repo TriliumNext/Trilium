@@ -20,8 +20,11 @@ import {
     CandidateQueue,
     type CardEntry,
     collectMarkedNotes,
+    collectPausableNotes,
     collectReminderNotes,
+    createSharedRowTest,
     LabelReach,
+    type MarkedRow,
     readCardEntry,
     WakeQueue
 } from "./candidates.js";
@@ -137,6 +140,10 @@ export default class ReminderService {
     /** Of each note, the IDs that the last read found with their keys, for cards and states. */
     private readonly found = new Map<string, Map<string, string>>();
     private readonly marked = new Map<string, MarkReason>();
+    /** The notes that `markPausableNotes()` marked, whose status the clients read again. */
+    private readonly pausableMarks = new Set<string>();
+    /** What marked them since the last slice, `null` for nothing. */
+    private pausableMarkedBy: MarkKind | null = null;
     private lastMarkMs = -Infinity;
     /** Notes to read at the next slice. */
     private readonly pending = new Set<string>();
@@ -285,6 +292,8 @@ export default class ReminderService {
         this.cardsByNote.clear();
         this.found.clear();
         this.marked.clear();
+        this.pausableMarks.clear();
+        this.pausableMarkedBy = null;
         this.pending.clear();
         this.converged.clear();
         for (const notes of Object.values(this.deferred)) {
@@ -302,10 +311,10 @@ export default class ReminderService {
         this.markRows("attributes", [ before, after ], "local");
     }
 
-    /** A local change of a branch, a note or an option, from its event. */
-    onLocalEntityChange(entityName: string, entity: { noteId?: string; name?: string }) {
-        if (entityName === "branches") {
-            this.markRows("branches", [ entity ], "local");
+    /** A local change of a branch, of an order, of a note or of an option, from its event. */
+    onLocalEntityChange(entityName: string, entity: MarkedRow) {
+        if (entityName === "branches" || entityName === "note_reordering") {
+            this.markRows(entityName, [ entity ], "local");
         } else if (entityName === "notes" && entity.noteId) {
             this.markNotes([ entity.noteId ], "local");
         } else if (entityName === "options") {
@@ -360,8 +369,9 @@ export default class ReminderService {
 
     private onSyncWait(event: SyncWaitEvent) {
         if (event.kind === "applied") {
+            const getSharedSource = createSharedRowTest();
             for (const { entityName, before, after } of event.changes) {
-                this.markRows(entityName, [ before, after ], "sync");
+                this.markRows(entityName, [ before, after ], "sync", getSharedSource);
             }
         } else if (event.kind === "grew") {
             const nowMs = Date.now();
@@ -412,12 +422,36 @@ export default class ReminderService {
         this.markNotes([ ...changed ], "cards");
     }
 
-    private markRows(entityName: string, rows: (object | null)[], kind: MarkKind) {
+    private markRows(
+        entityName: string, rows: (MarkedRow | null)[], kind: MarkKind,
+        getSharedSource = createSharedRowTest()
+    ) {
         const reach = new LabelReach();
         for (const row of rows) {
             collectMarkedNotes(entityName, row, isReminderReadRow, reach);
         }
         this.markNotes([ ...reach.noteIds ], kind);
+        if (rows.some((row) => getSharedSource(entityName, row) !== null)) {
+            this.markPausableNotes(kind);
+        }
+    }
+
+    /**
+     * Marks every note whose reminders a changed definition of a task state can hold back or let
+     * go, once between two slices: a definition is written row by row. A synced row marks them
+     * again after a local one, since it turns an erasure into a hold.
+     */
+    private markPausableNotes(kind: MarkKind) {
+        const known = this.pausableMarkedBy;
+        if (!this.isStarted || (known !== null && MARK_RANK[known] >= MARK_RANK[kind])) {
+            return;
+        }
+        this.pausableMarkedBy = kind;
+        const noteIds = collectPausableNotes();
+        for (const noteId of noteIds) {
+            this.pausableMarks.add(noteId);
+        }
+        this.markNotes(noteIds, kind);
     }
 
     /** Marks notes for reading, and takes the vouching from their cards at once (design 6.6). */
@@ -626,6 +660,7 @@ export default class ReminderService {
             for (const noteId of this.marked.keys()) {
                 this.pending.add(noteId);
             }
+            this.pausableMarkedBy = null;
         }
         if (nowMs >= this.retryAtMs) {
             this.moveDeferred("retry");
@@ -687,7 +722,9 @@ export default class ReminderService {
         } else {
             this.found.delete(noteId);
         }
-        if (isChanged || isDueUnsent) {
+        // A changed definition writes nothing to a note without a card, so no write tells of it.
+        const isPausable = this.pausableMarks.delete(noteId);
+        if (isChanged || isDueUnsent || isPausable) {
             this.changedNotes.add(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
@@ -751,6 +788,7 @@ export default class ReminderService {
                 isParkedAtStore: this.limits.hasParked("store"),
                 paceLeft: this.limits.getPaceLeft(nowMs)
             },
+            holdsSlot: this.limits.hasSlot(id),
             isNoteWaiting,
             isFirstSyncPending: this.isFirstSyncPending,
             heldSinceMs: this.heldSince.get(id) ?? null,
@@ -776,8 +814,7 @@ export default class ReminderService {
                 this.wakeParkedAtStore();
             }
         }
-        const holdsSlot = refusal ? result.live !== null : decision.holdsSlot;
-        this.limits.setSlot(id, holdsSlot);
+        this.limits.setSlot(id, result.holdsSlot);
 
         this.limits.unpark(id);
         const block = refusal === "full" ? "store"

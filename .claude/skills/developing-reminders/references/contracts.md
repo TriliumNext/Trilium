@@ -6,8 +6,10 @@ release, a change of anything in this file changes what two versions compute: on
 generation that the other does not know, or keeps the other value of a merge. That is a change of
 the sync protocol, which bumps `SYNC_VERSION` (`packages/trilium-core/src/services/app_info.ts`).
 Each value has a spec with fixed inputs and fixed expected outputs (`identity.spec.ts`,
-`tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `marks.spec.ts`, `schedule.spec.ts`,
-`label_order.spec.ts`); a change that fails one is a protocol change, not a spec to update.
+`tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `closings.spec.ts`, `marks.spec.ts`,
+`schedule.spec.ts`, `schedule_pauses.spec.ts`, `label_order.spec.ts` and the
+`series_identity.spec.ts` of commons); a change that fails one is a protocol change, not a spec to
+update.
 
 The Developer Guide publishes these values to other programs: _Interacting with reminders_ (the
 key, the IDs and the tags, with test values that `identity.spec.ts` fixes too) and _Reminders in
@@ -15,13 +17,17 @@ the sync protocol_ (the three service labels, their computed IDs and their merge
 value updates those pages in the same change.
 
 The schedule and the walk are contracts too: see
-[definitions-and-schedule.md](definitions-and-schedule.md).
+[definitions-and-schedule.md](definitions-and-schedule.md). So are the class table, the identity of
+a series that moves, what a closed task holds back and the states that close it: see
+[classes.md](classes.md).
 
 ## Names
 
 | What | Name |
 | --- | --- |
-| Grant labels | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`) |
+| Classes | `reminder`, `due` (`REMINDER_CLASSES`); the name is also the flag label and the prefix of the parameters |
+| Grant labels | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `due`, `due:notifyBeforeStart`, `due:priority`, `due:snooze`, `due:askForReschedule`, `due:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`, built from the classes) |
+| Label of a series that moves | `taskSeries`, neither a grant nor a service label |
 | Service labels | `reminder:state`, `reminder:activated`, `reminder:mark` (`REMINDER_SERVICE_LABELS`; `STATE_LABEL`, `RECORD_LABEL`, `MARK_LABEL`) |
 | Producer | `{ kind: "built-in", name: "trilium:reminders" }` (`REMINDER_PRODUCER` in `payload.ts`) |
 | Handler and actions | `trilium:reminders` (`REMINDER_HANDLER`); `snooze`, `dismiss` (`REMINDER_ACTIONS`) |
@@ -53,9 +59,11 @@ neighbor:
 key             = first 12 characters of
                   hash([ "v1", anchorId ?? "", start, rule, leadTime ])               edge start
                   hash([ "v1", anchorId ?? "", start, rule, leadTime, "end", end ])   edge end
+                  a class other than the default appends  "class", name             either edge
 notification ID = "trilium:reminders:" + hash([ "v1", noteId, key, zone, allDayTime ?? "" ])
 state ID        = hash([ "v1", "reminder:state", noteId, key ])
 record ID       = hash([ "v1", "reminder:activated", noteId, kind, isInheritable ])
+closing ID      = hash([ "v1", "reminder:activated", noteId, value, false ])
 mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, mark ])
 ```
 
@@ -68,7 +76,8 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
 | `end` | the anchor of the end of the first occurrence, without the all-day time: `2027-03-16T11:30` for a start with a time, the last day `2027-03-18` for one without (`getEndAnchor()` of `definitions.ts`) |
 | `zone` | `reminderTimeZone` as stored |
 | `allDayTime` | `reminderAllDayTime` as stored, for a start without a time; `null` (hashed as `""`) for a start with one |
-| `kind`, `isInheritable` | `longhand`, `all`, `self`, `start` or `end`; a JSON boolean |
+| `kind`, `isInheritable` | `all`, `self`, or `longhand`, `start` or `end`, with the prefix `due:` for that class; a JSON boolean |
+| `value` | the whole value of a `closing-ended` or `closing-began` record |
 | `line` | the nine base-36 digits of `formatTimeKey()` |
 | `mark` | `seen` or `read` |
 
@@ -77,6 +86,11 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
   reminder. The old key's state then stops counting, and its card is found without its reminder.
   The priority is not in the key either: a change of it gives no new reminder and withdraws no
   card.
+- **The class is in the key**, so a reminder and a due date of one date are two reminders with their
+  own answers. The class `reminder` adds nothing, which keeps its keys. `identity.spec.ts` fixes
+  `gevispsAxOGp` for a due date on `2026-12-25` and `8Sf9WaJ4vZO5` with `1d`.
+- **A series that moves keeps its key**: `start` and `rule` are those of `#taskSeries` where it
+  matches the dates ([classes.md](classes.md)).
 - **`1d` and `24h` are two reminders.** A day of a lead time is a calendar day in the reminder
   zone and an hour is real time, so the two keys differ, and across a change of the clock the due
   times differ by an hour. The fields of the methods of scripts count both as 1,440 minutes
@@ -232,15 +246,15 @@ position 0:
 
 ```
 value = kind " " time
-kind  = "longhand" | "all" | "self" | "start" | "end"
+kind  = "all" | "self" | [ class ":" ] ( "longhand" | "start" | "end" )
 time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the row)
 ```
 
 | Removed row | Kind | Inheritable |
 | --- | --- | --- |
-| `#reminder=off` (any case, trimmed) | `longhand` | as the label |
-| `#reminder:notifyBeforeStart` or `#reminder:notifyInAdvance` whose value reads as `off` (class `start-off`) | `start` | as the label |
-| `#reminder:notifyBeforeEnd` whose value reads as `off` (class `end-off`) | `end` | as the label |
+| `#reminder=off` (any case, trimmed), and the flag of another class | `longhand`, `due:longhand` | as the label |
+| `#reminder:notifyBeforeStart` or `#reminder:notifyInAdvance` whose value reads as `off`, and the label of that parameter in another class | `start`, `due:start` | as the label |
+| `#reminder:notifyBeforeEnd` whose value reads as `off` | `end` | as the label |
 | `#archived` | `all` | as the label |
 | `#template` | `self` | no |
 | `~template` or `~inherit` | what the old target gave its takers: `longhand` for an opt-out, `start` or `end` for an `off` of an edge, `all` for `#archived`, the kind of an activation record that it brought (`self` left out); none when it gave none | when the relation was, or when an attribute of that kind that the target gave is |
@@ -273,10 +287,14 @@ time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the r
   rule 1 when an `off` of the end goes. `identity.spec.ts` fixes the record IDs of the two new
   kinds (`g0GQB3mCVxmMG4buTUK6` for `start`, inheritable, and `RRTSXXpYXKp8c1FRXOJX` for `end`,
   not inheritable, on `johnSmith001`); those of the three older kinds do not move.
-- **The classes are apart** (`off`, `start-off`, `end-off`), so `isKept()` counts a rename from
-  one to another as a removal. A label edited from `off` to another value is the notice label of
-  the definition, so its new date is in `datedRows`; the record written all the same changes
-  nothing. A shorthand needs no record: its items are in its own label.
+- **A row keeps off what its kind says** (`getBlockingRow()`), so `isKept()` counts a rename from a
+  row of one kind to one of another as a removal. A label edited from `off` to another value is the
+  notice label of the definition, so its new date is in `datedRows`; the record written all the same
+  changes nothing. A shorthand needs no record: its items are in its own label.
+- **The same label keeps the records of the closings of a task** (`closing-ended`,
+  `closing-began`), which are no records of a removal: `parseActivationRecord()` returns `null` for
+  them, their ID hashes the whole value, and nothing changes or removes one
+  ([classes.md](classes.md), "The records of a closing").
 - A build from before milestone 1.1 reads a record of the kind `start` or `end` as a value that
   does not count (`parseActivationRecord()` returns `null`). Only a
   record under its computed ID on its own owner counts (`readActivationRecord()`).

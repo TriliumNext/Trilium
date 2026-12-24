@@ -20,6 +20,7 @@ import {
 
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
+import type BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import dateUtils from "../utils/date.js";
 
@@ -33,12 +34,24 @@ export interface ReachingAttribute {
 /** The carried dates of the attributes that reach a note, by attribute ID. */
 type AttributeDates = Map<string, ReachingAttribute>;
 
+/**
+ * The rows of one side of a write by their IDs, `null` for a row that this side does not have. A
+ * pass reads them in place of Becca's rows of those IDs.
+ */
+export interface ReplacedRows {
+    attributes: ReadonlyMap<string, BAttribute | null>;
+    branches: ReadonlyMap<string, BBranch | null>;
+}
+
 /** What one reading keeps, so that each note is walked and dated once. */
 export interface LabelWalkPass {
     walk: WalkPass<BAttribute>;
     notes: Map<string, WalkNote<BAttribute>>;
     /** The dates of each note that a computation finished. */
     dates: Map<string, AttributeDates>;
+    /** What each callback read for all notes, by its `shared` (`class_behavior.ts`). */
+    shared: Map<object, ReadonlySet<string>>;
+    replaced: ReplacedRows | null;
 }
 
 /** The state of a note while its dates are computed. */
@@ -59,8 +72,11 @@ interface ParentStep {
     parent: BNote;
 }
 
-export function createLabelWalkPass(): LabelWalkPass {
-    return { walk: createWalkPass(), notes: new Map(), dates: new Map() };
+/** @param replaced the rows of one side of a write, to read the tree as it was or as it will be. */
+export function createLabelWalkPass(replaced: ReplacedRows | null = null): LabelWalkPass {
+    return {
+        walk: createWalkPass(), notes: new Map(), dates: new Map(), shared: new Map(), replaced
+    };
 }
 
 /**
@@ -86,11 +102,25 @@ export function walkNoteAttributes(
     }));
 }
 
+/** The branches to the children of a note, in no order, as the pass reads them. */
+export function getChildBranches(noteId: string, { replaced }: LabelWalkPass): BBranch[] {
+    // Becca has no branch for a child while a sync writes the rows of both.
+    const branches = (becca.notes[noteId]?.getChildBranches() ?? []).filter((branch) => branch);
+    return replaced
+        ? replaceRows(branches, replaced.branches, "branchId",
+            (branch) => branch.parentNoteId === noteId)
+        : branches;
+}
+
 /**
  * The notes that the walk can read for some notes: the notes themselves, their parents and the
  * targets of their `template` and `inherit` relations, upward to the root.
+ *
+ * @param pass gives the rows, those of Becca without it.
  */
-export function collectWalkInputs(noteIds: Iterable<string>): Set<string> {
+export function collectWalkInputs(
+    noteIds: Iterable<string>, pass: Pick<LabelWalkPass, "replaced"> = { replaced: null }
+): Set<string> {
     const inputs = new Set<string>();
     const pending = [ ...noteIds ];
     for (let noteId = pending.pop(); noteId !== undefined; noteId = pending.pop()) {
@@ -102,10 +132,10 @@ export function collectWalkInputs(noteIds: Iterable<string>): Set<string> {
         if (!note) {
             continue;
         }
-        for (const { parent } of getParentSteps(note)) {
+        for (const { parent } of getParentSteps(note, pass)) {
             pending.push(parent.noteId);
         }
-        for (const relation of note.getOwnedAttributes()) {
+        for (const relation of getOwnedAttributes(note, pass)) {
             if (isTemplateRelation(relation) && becca.notes[relation.value]) {
                 pending.push(relation.value);
             }
@@ -198,7 +228,7 @@ function computeDates(start: BNote, pass: LabelWalkPass) {
     };
 
     for (const dated of notes.values()) {
-        for (const { branchMs, parent } of getParentSteps(dated.note)) {
+        for (const { branchMs, parent } of getParentSteps(dated.note, pass)) {
             const parentDated = notes.get(parent.noteId);
             if (parentDated) {
                 children.set(parent.noteId, [
@@ -214,7 +244,7 @@ function computeDates(start: BNote, pass: LabelWalkPass) {
         }
     }
     for (const dated of notes.values()) {
-        for (const attribute of dated.note.getOwnedAttributes()) {
+        for (const attribute of getOwnedAttributes(dated.note, pass)) {
             offerPassed(dated, attribute, readDateMs(attribute));
         }
     }
@@ -267,10 +297,10 @@ function collectNotes(start: BNote, pass: LabelWalkPass) {
         };
         notes.set(note.noteId, dated);
         allOf.set(note.noteId, dated.all);
-        for (const { parent } of getParentSteps(note)) {
+        for (const { parent } of getParentSteps(note, pass)) {
             pending.push(parent);
         }
-        for (const relation of note.getOwnedAttributes()) {
+        for (const relation of getOwnedAttributes(note, pass)) {
             const template = isTemplateRelation(relation) ? becca.notes[relation.value] : null;
             if (template) {
                 pending.push(template);
@@ -280,18 +310,50 @@ function collectNotes(start: BNote, pass: LabelWalkPass) {
     return { notes, allOf };
 }
 
+/** The attributes that a note owns, as the pass reads them. */
+function getOwnedAttributes(note: BNote, { replaced }: Pick<LabelWalkPass, "replaced">) {
+    const attributes = note.getOwnedAttributes();
+    return replaced
+        ? replaceRows(attributes, replaced.attributes, "attributeId",
+            (attribute) => attribute.noteId === note.noteId)
+        : attributes;
+}
+
+/** The branches to the parents of a note, as the pass reads them. */
+export function getParentBranches(note: BNote, { replaced }: Pick<LabelWalkPass, "replaced">) {
+    const branches = note.getParentBranches();
+    return replaced
+        ? replaceRows(branches, replaced.branches, "branchId",
+            (branch) => branch.noteId === note.noteId)
+        : branches;
+}
+
+/** `rows` without those that `replaced` names, and with its rows that `isIncluded` accepts. */
+function replaceRows<K extends string, T extends Partial<Record<K, string>>>(
+    rows: T[], replaced: ReadonlyMap<string, T | null>, idField: K, isIncluded: (row: T) => boolean
+): T[] {
+    const kept = rows.filter((row) => !replaced.has(row[idField] ?? ""));
+    for (const row of replaced.values()) {
+        if (row && isIncluded(row)) {
+            kept.push(row);
+        }
+    }
+    return kept;
+}
+
 /**
  * The steps to the parents that the walk reads: none above the root and the hidden root, none to
  * a search note, and none through a branch that is not saved yet.
  */
-function getParentSteps(note: BNote): ParentStep[] {
+function getParentSteps(note: BNote, pass: Pick<LabelWalkPass, "replaced">): ParentStep[] {
     if (note.noteId === "root" || note.noteId === "_hidden") {
         return [];
     }
 
     const steps: ParentStep[] = [];
-    for (const branch of note.getParentBranches()) {
-        const { branchId, parentNote: parent } = branch;
+    for (const branch of getParentBranches(note, pass)) {
+        const { branchId, parentNoteId } = branch;
+        const parent = becca.notes[parentNoteId];
         if (branchId && parent && parent.type !== "search") {
             steps.push({ branchId, branchMs: readDateMs(branch), parent });
         }
@@ -308,8 +370,8 @@ function toWalkNote(note: BNote, pass: LabelWalkPass): WalkNote<BAttribute> {
 
     const walkNote: WalkNote<BAttribute> = {
         noteId: note.noteId,
-        getOwnedAttributes: () => note.getOwnedAttributes(),
-        getParents: () => getParentSteps(note).map(({ branchId, parent }) =>
+        getOwnedAttributes: () => getOwnedAttributes(note, pass),
+        getParents: () => getParentSteps(note, pass).map(({ branchId, parent }) =>
             ({ branchId, note: toWalkNote(parent, pass) })),
         getTarget: (noteId) => {
             const target = becca.notes[noteId];

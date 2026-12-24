@@ -123,10 +123,15 @@ describe("searchCompletionAt", () => {
             description: "search_completion.property_reminder",
             insert: "hasReminderFor("
         });
+        expect(await entryFor(root, "isDueOn")).toMatchObject({
+            icon: "bx bx-calendar-check",
+            description: "search_completion.function_is_due_on",
+            insert: "isDueOn("
+        });
         expect((await entryFor(root, "title"))?.insert).toBe("title");
         const titles = await titlesOf(root);
         expect(titles.slice(titles.indexOf("text") + 1, titles.indexOf("parents")))
-            .toEqual([ "isEditedOn", "hasReminderFor" ]);
+            .toEqual([ "isEditedOn", "hasReminderFor", "isDueOn" ]);
 
         const partial = complete("#book AND note.date");
 
@@ -150,7 +155,7 @@ describe("searchCompletionAt", () => {
         expect(sortKey).toEqual(expect.arrayContaining([ "title", "parents", "children", "labels", "relations" ]));
         for (const unsortable of [
             "ancestors", "links", "backlinks", "content", "rawContent", "text", "isEditedOn",
-            "hasReminderFor"
+            "hasReminderFor", "isDueOn"
         ]) {
             expect(sortKey).not.toContain(unsortable);
         }

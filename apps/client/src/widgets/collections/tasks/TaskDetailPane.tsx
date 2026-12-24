@@ -13,7 +13,9 @@ import NoteDetail from "../../NoteDetail";
 import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers";
 import { useBodyClass } from "../../react/hooks/dom";
 import { useNoteContext } from "../../react/hooks/note_context";
-import { TaskCompletedDateField, TaskDueDateField } from "./TaskDueDate";
+import {
+    TaskCompletedDateField, TaskDueDateField, TaskDueNotificationField
+} from "./TaskDueDate";
 import { TaskPriorityField } from "./TaskPriority";
 import { TaskRecurrenceField } from "./TaskRecurrence";
 import { TaskReminderField } from "./TaskReminder";
@@ -24,9 +26,10 @@ const PANE_NTX_ID_PREFIX = "_tasks";
 
 /**
  * The selected task beside the list: its title, the ways of opening it and of coloring it, its
- * state, its due date, how it repeats, its priority, its reminder and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
- * switches the note in the standing pane, which saves the one being edited. A phone shows it as a
- * dialog.
+ * state, its due date and the notification about it, how it repeats, its priority, its reminder and
+ * its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another
+ * task switches the note in the standing pane, which saves the one being edited. A phone shows it
+ * as a dialog.
  *
  * @param taskIds the tasks of the list, which a link inside the pane selects instead of opening.
  */
@@ -107,6 +110,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
                 <TaskStateField task={task} states={taskStates} isReadOnly={isReadOnly} />
                 <TaskCompletedDateField task={task} states={taskStates} isReadOnly={isReadOnly} />
                 <TaskDueDateField task={task} isReadOnly={isReadOnly} />
+                <TaskDueNotificationField task={task} isReadOnly={isReadOnly} />
                 <TaskRecurrenceField task={task} isReadOnly={isReadOnly} />
                 <TaskPriorityField task={task} isReadOnly={isReadOnly} />
                 <TaskReminderField task={task} isReadOnly={isReadOnly} />

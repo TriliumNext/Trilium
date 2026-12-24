@@ -72,6 +72,24 @@
         }
     }
 
+    &.has-one-switch {
+        grid-template-columns: auto minmax(0, max-content) 0 1fr;
+
+        .calendar-event-reminder > .form-select {
+            grid-column: 2 / -1;
+        }
+
+        .calendar-event-reminder-menu {
+            justify-self: start;
+        }
+
+        .calendar-event-reminder-custom {
+            grid-column-end: -1;
+            grid-template-columns: max-content minmax(0, max-content);
+            column-gap: 6px;
+        }
+    }
+
     .form-select {
         padding-block: 0;
         height: var(--calendar-event-control-height);

@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,13 +15,14 @@ import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import options from "../../../services/options";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { useTimeZone } from "../../../test/time_zone";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
     buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
-    setTaskDueDate, TaskCompletedDateField, TaskDueDateField
+    setTaskDueDate, TaskCompletedDateField, TaskDueDateField, TaskDueNotificationField
 } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
@@ -248,6 +250,53 @@ describe("TaskDueDate", () => {
         );
         expect(locked.querySelector<HTMLInputElement>(".task-due-date-row input")?.disabled).toBe(true);
     });
+
+    it("offers the notification of a task with a due date, and writes an edit into its own task",
+        async () => {
+            const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+            let container: HTMLElement | undefined;
+            const show = (task: FNote, isReadOnly = false) => act(async () => {
+                const field = (
+                    <ParentComponent.Provider value={new Component()}>
+                        <TaskDueNotificationField task={task} isReadOnly={isReadOnly} />
+                    </ParentComponent.Provider>
+                );
+                if (container) {
+                    render(field, container);
+                } else {
+                    container = renderInto(field);
+                }
+            });
+            const toggle = () => container?.querySelector<HTMLInputElement>("input.switch-toggle");
+            const undated = buildNote({ title: "Task", "#due": "" });
+            for (const task of [ undated, buildNote({ title: "Task", "#dueDate": "soon" }) ]) {
+                await show(task);
+                expect(toggle()).toBeNull();
+            }
+
+            const first = buildNote({
+                id: "firstDue", title: "First", "#dueDate": "2026-12-28", "#due": "",
+                "#due:notifyBeforeStart": "90m"
+            });
+            await show(first, true);
+            expect([ toggle()?.checked, toggle()?.disabled ]).toEqual([ true, true ]);
+            await show(first);
+            expect(toggle()?.disabled).toBe(false);
+
+            // The pane shows another task before the edit of a custom time is written.
+            const amount = container?.querySelector<HTMLInputElement>(".duration-input input");
+            await act(async () => {
+                if (!amount) throw new Error("expected the custom time");
+                amount.value = "45";
+                amount.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            expect(put).not.toHaveBeenCalled();
+            await show(buildNote({ id: "secondDue", title: "Second", "#dueDate": "2026-12-29" }));
+            expect(toggle()?.checked).toBe(false);
+            await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+            expect(put.mock.calls[0]).toMatchObject([ "notes/firstDue/attribute",
+                { name: "due:notifyBeforeStart", value: "45m" } ]);
+        });
 
     it("sets the due date from a menu item whose submenu holds the picker", () => {
         const item = buildDueDateMenuItem(buildNote({ title: "Task" }));

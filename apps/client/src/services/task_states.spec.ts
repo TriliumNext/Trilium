@@ -154,6 +154,21 @@ describe("getTaskStateDefinitions", () => {
         });
     });
 
+    it("names a state without a title by its name, and keeps the first of two with one name", async () => {
+        const container = useContainer([
+            { id: "_taskStateLate", title: "", "#stateId": "waiting", "#iconClass": "bx bx-x" },
+            { id: "_taskStateEarly", title: "Paused", "#stateId": "waiting", "#iconClass": "bx bx-x" }
+        ]);
+        const [ late, early ] = container.getChildBranches();
+        const read = async () => (await getTaskStateDefinitions()).map(({ id, title }) => [ id, title ]);
+        expect(await read()).toEqual([ [ "_taskStateLate", "waiting" ] ]);
+
+        // At one position the branch IDs decide, as they do on the server.
+        early.notePosition = late.notePosition;
+        expect(early.branchId < late.branchId).toBe(true);
+        expect(await read()).toEqual([ [ "_taskStateEarly", "Paused" ] ]);
+    });
+
     it("reports dropped states in one persistent toast, deduplicates, re-reports on change and clears when fixed", async () => {
         // Two non-archived states missing stateId/iconClass map to empty name/icon
         // (covering the nullish-left branches), then get dropped by validation.

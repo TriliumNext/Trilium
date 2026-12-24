@@ -10,6 +10,7 @@ import {
     parseSimpleRule,
     type SimpleRule,
     WEEKDAY_CODES,
+    withCountedStart,
     withExceptions
 } from "./recurrence_rules.js";
 
@@ -211,6 +212,89 @@ describe("exceptions", () => {
     });
 });
 
+describe("a start that counts", () => {
+    /** Every date of a series, up to `limit` of them. */
+    const list = (text: string, startText: string, limit = 4) => {
+        const rule = withCountedStart(simpleRule(text));
+        const start = localTime(startText);
+        const last = getLastOccurrence(rule, start);
+        return series(rule, start, limit).filter((date) => localTime(date) <= last);
+    };
+
+    it("is the first date of its series, whatever weekday the rule names", () => {
+        expect(list("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2", "2026-12-25T00:00"))
+            .toEqual([ "2026-12-25T00:00", "2026-12-28T00:00" ]);
+        // A start that the rule matches is one date, not two.
+        expect(list("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2", "2026-12-21T00:00"))
+            .toEqual([ "2026-12-21T00:00", "2026-12-28T00:00" ]);
+        // An `UNTIL` ends the later dates alone.
+        expect(list("RRULE:FREQ=WEEKLY;UNTIL=20261220", "2026-12-25T00:00"))
+            .toEqual([ "2026-12-25T00:00" ]);
+        expect(list("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", "2026-12-25T09:00", 3))
+            .toEqual([ "2026-12-25T09:00", "2027-01-04T09:00", "2027-01-18T09:00" ]);
+        expect(list("RRULE:FREQ=MONTHLY;COUNT=3", "2026-12-31T00:00"))
+            .toEqual([ "2026-12-31T00:00", "2027-01-31T00:00", "2027-03-31T00:00" ]);
+
+        const rule = withCountedStart(simpleRule("RRULE:FREQ=WEEKLY;BYDAY=MO"));
+        const start = localTime("2026-12-25T09:00");
+        expect(atOrBefore(rule, start, start)).toBe("2026-12-25T09:00");
+        expect(atOrBefore(rule, start, localTime("2026-12-28T08:59"))).toBe("2026-12-25T09:00");
+        expect(atOrBefore(rule, start, start - 1)).toBeNull();
+        expect(before(rule, start, start)).toBeNull();
+        expect(after(rule, start, localTime("2020-01-01"))).toBe("2026-12-25T09:00");
+        expect(after(rule, start, start)).toBe("2026-12-28T09:00");
+    });
+
+    it("gives way to an exception on its day", () => {
+        const rule = withCountedStart(withExceptions(
+            simpleRule("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2"), [ "2026-12-25" ]));
+        const start = localTime("2026-12-25T00:00");
+        expect(after(rule, start, start - 1)).toBe("2026-12-28T00:00");
+        expect(atOrBefore(rule, start, start)).toBeNull();
+        expect(format(getLastOccurrence(rule, start))).toBe("2026-12-28T00:00");
+        const alone = withCountedStart(withExceptions(
+            simpleRule("RRULE:FREQ=WEEKLY;UNTIL=20261220"), [ "2026-12-25" ]));
+        expect(getLastOccurrence(alone, start)).toBe(-Infinity);
+    });
+
+    it("gives the start and then the dates of the rule after it, for generated rules", () => {
+        for (let seed = 1; seed <= 600; seed++) {
+            const { text, start } = createRandomSeries(seed);
+            const plain = simpleRule(text);
+            const counted = withCountedStart(plain);
+            // The dates by the definition: the start, then the rule without its end.
+            const limit = Math.min(plain.count ?? 30, 30);
+            const dates = [ start ];
+            while (dates.length < limit) {
+                const next = getOccurrenceAfter(plain, start, dates[dates.length - 1]);
+                if (plain.until !== null && next > plain.until) {
+                    break;
+                }
+                dates.push(next);
+            }
+
+            const last = getLastOccurrence(counted, start);
+            const isWhole = dates.length < 30 || plain.count === 30;
+            if (isWhole) {
+                expect(last, `${seed}: ${text}`).toBe(dates[dates.length - 1]);
+            }
+            for (const [ index, date ] of dates.entries()) {
+                const context = `${seed}: ${text}, date ${index}`;
+                expect(getOccurrenceAtOrBefore(counted, start, date), context).toBe(date);
+                expect(getOccurrenceBefore(counted, start, date), context)
+                    .toBe(index === 0 ? null : dates[index - 1]);
+                expect(getOccurrenceAfter(counted, start, date - 1), context).toBe(date);
+                expect(date <= last, context).toBe(true);
+            }
+            // Never sure of a date of the rule past the end.
+            const next = getOccurrenceAfter(counted, start, dates[dates.length - 1]);
+            if (plain.count !== null && isWhole) {
+                expect(isSurelyWithinCount(counted, start, next), `${seed}: ${text}`).toBe(false);
+            }
+        }
+    });
+});
+
 describe("isSurelyWithinCount", () => {
     it("places an occurrence inside the count by the periods before it", () => {
         const monday = localTime("2027-01-04T08:45");
@@ -274,6 +358,24 @@ describe("isSurelyWithinCount", () => {
         }
     });
 });
+
+/** A rule and a start, often one that the rule does not match. */
+function createRandomSeries(seed: number) {
+    const random = createRandom(seed);
+    const pick = <T>(values: readonly T[]) => values[Math.floor(random() * values.length)];
+    const frequency = pick([ "DAILY", "WEEKLY", "WEEKLY", "WEEKLY", "MONTHLY", "YEARLY" ]);
+    const weekdays = WEEKDAY_CODES.filter(() => random() < 0.3);
+    const byDay = frequency === "WEEKLY" && weekdays.length > 0
+        ? `;BYDAY=${weekdays.join(",")}`
+        : "";
+    const end = pick([ "", `;COUNT=${1 + Math.floor(random() * 30)}`, ";UNTIL=20261220",
+        ";UNTIL=20270315T120000" ]);
+    const start = localTime(pick([ "2026-12-21T09:00", "2026-12-25T00:00", "2026-12-27T23:59",
+        "2026-12-31T00:00", "2028-02-29T09:00" ]));
+    return {
+        text: `RRULE:FREQ=${frequency};INTERVAL=${pick([ 1, 1, 2, 3 ])}${byDay}${end}`, start
+    };
+}
 
 /** A seeded generator, so that a failing rule can be built again from its seed. */
 function createRandom(seed: number) {

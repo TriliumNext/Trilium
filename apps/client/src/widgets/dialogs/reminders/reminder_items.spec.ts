@@ -18,9 +18,9 @@ import {
     getDraftEnd,
     getDraftFault,
     getDraftStart,
+    getLonghandId,
     getMovedEnd,
     isDraftOff,
-    LONGHAND_ID,
     moveDraftStart,
     readLastOccurrenceEnd,
     readOccurrenceFacts,
@@ -29,6 +29,7 @@ import {
     type ReminderItem,
     saveLonghand,
     saveShorthand,
+    switchDraftClass,
     toEventDates,
     toRescheduleDates
 } from "./reminder_items";
@@ -45,11 +46,12 @@ describe("readReminderItems", () => {
         const event = buildEvent();
         const items = readReminderItems(event);
         expect(items.map(({ id }) => id)).toEqual([
-            LONGHAND_ID, ...event.getOwnedLabels("reminder").map(({ attributeId }) => attributeId)
+            "longhand", ...event.getOwnedLabels("reminder").map(({ attributeId }) => attributeId)
         ]);
 
         const [ longhand, call, disabled, unreadable ] = items;
         expect(longhand).toMatchObject({
+            reminderClass: "reminder",
             isLonghand: true,
             draft: {
                 description: "Prepare the slides", startDate: "2027-03-16", endDate: "",
@@ -91,8 +93,8 @@ describe("readReminderItems", () => {
 describe("the value of a shorthand", () => {
     it("writes back what it read, with the parts that the form does not edit", () => {
         const [ , call, disabled ] = readReminderItems(buildEvent());
-        expect(buildShorthandValue(draftOf(call), call.kept)).toBe(CALL);
-        expect(buildShorthandValue(draftOf(disabled), disabled.kept))
+        expect(buildShorthandValue(draftOf(call), call.kept, "reminder")).toBe(CALL);
+        expect(buildShorthandValue(draftOf(disabled), disabled.kept, "reminder"))
             .toBe("2027-03-21 notifyBeforeStart=off | Disabled");
     });
 
@@ -101,12 +103,12 @@ describe("the value of a shorthand", () => {
         expect(buildShorthandValue({
             ...draft, endDate: "2027-03-16", endTime: "10:00", recurrence: "RRULE:FREQ=DAILY",
             end: { isOn: true, leadTime: { days: 0, minutes: 10 } }, description: "  Stand-up  "
-        }, { snooze: null, anchorId: null }))
+        }, { snooze: null, anchorId: null }, "reminder"))
             .toBe("2027-03-16 09:00 -> 10:00 RRULE:FREQ=DAILY notifyBeforeEnd=10m | Stand-up");
         expect(buildShorthandValue({
             ...draft, startTime: "", endTime: "10:00",
             end: { isOn: true, leadTime: { days: 0, minutes: 0 } }
-        }, { snooze: null, anchorId: null })).toBe("2027-03-16");
+        }, { snooze: null, anchorId: null }, "reminder")).toBe("2027-03-16");
     });
 
     it("keeps an end date without a time, the end of that day for a timed reminder", () => {
@@ -208,17 +210,19 @@ describe("getDraftFault", () => {
     it("refuses dates that do not read, an end before the start and a rule reminders lack", () => {
         const draft = createNewDraft(at("2027-03-16T08:10"));
         const custom = "RRULE:FREQ=MONTHLY;BYMONTHDAY=-1";
-        expect(getDraftFault(draft, null)).toBeNull();
-        expect(getDraftFault({ ...draft, startDate: "" }, null)).toBe("invalid-date");
-        expect(getDraftFault({ ...draft, startDate: "2027-02-30" }, null)).toBe("invalid-date");
-        expect(getDraftFault({ ...draft, startTime: "25:00" }, null)).toBe("invalid-time");
-        expect(getDraftFault({ ...draft, endDate: "2027-03-15" }, null)).toBe("end-before-start");
-        expect(getDraftFault({ ...draft, recurrence: custom }, null)).toBe("unsupported-rule");
-        expect(getDraftFault({ ...draft, description: "x".repeat(1000) }, null)).toBe("too-long");
+        const faultOf = (changes: Partial<ReminderFormDraft>, item: ReminderItem | null = null) =>
+            getDraftFault({ ...draft, ...changes }, item, "reminder");
+        expect(faultOf({})).toBeNull();
+        expect(faultOf({ startDate: "" })).toBe("invalid-date");
+        expect(faultOf({ startDate: "2027-02-30" })).toBe("invalid-date");
+        expect(faultOf({ startTime: "25:00" })).toBe("invalid-time");
+        expect(faultOf({ endDate: "2027-03-15" })).toBe("end-before-start");
+        expect(faultOf({ recurrence: custom })).toBe("unsupported-rule");
+        expect(faultOf({ description: "x".repeat(1000) })).toBe("too-long");
 
         // The calendar draws any rule of an event, so the longhand takes one.
         const [ longhand ] = readReminderItems(buildEvent());
-        expect(getDraftFault({ ...draft, recurrence: custom }, longhand)).toBeNull();
+        expect(faultOf({ recurrence: custom }, longhand)).toBeNull();
     });
 });
 
@@ -226,7 +230,7 @@ describe("readOccurrenceFacts", () => {
     it("expires a reminder once its event is over", () => {
         const draft = createNewDraft(at("2027-03-16T08:10"));
         const facts = (changes: Partial<ReminderFormDraft>, now: string) =>
-            readOccurrenceFacts({ ...draft, ...changes }, [], at(now));
+            readOccurrenceFacts({ ...draft, ...changes }, [], at(now), "reminder");
         expect(facts({}, "2027-03-16T08:59")).toEqual({ next: null, isExpired: false });
         expect(facts({}, "2027-03-16T09:00")).toEqual({ next: null, isExpired: true });
         expect(facts({ endTime: "10:00" }, "2027-03-16T09:30")?.isExpired).toBe(false);
@@ -236,16 +240,14 @@ describe("readOccurrenceFacts", () => {
     });
 
     it("gives the next start of a series, without skipped dates, until it ends", () => {
-        const draft = { ...createNewDraft(at("2027-03-16T08:10")), recurrence: "RRULE:FREQ=DAILY" };
-        const now = at("2027-03-17T10:00");
-        expect(readOccurrenceFacts(draft, [], now))
+        const draft = createNewDraft(at("2027-03-16T08:10"));
+        const facts = (recurrence: string, exceptions: string[] = []) => readOccurrenceFacts(
+            { ...draft, recurrence }, exceptions, at("2027-03-17T10:00"), "reminder");
+        expect(facts("RRULE:FREQ=DAILY"))
             .toEqual({ next: at("2027-03-18T09:00"), isExpired: false });
-        expect(readOccurrenceFacts(draft, [ "2027-03-18" ], now)?.next)
-            .toBe(at("2027-03-19T09:00"));
-        expect(readOccurrenceFacts({ ...draft, recurrence: "RRULE:FREQ=DAILY;COUNT=2" }, [], now))
-            .toEqual({ next: null, isExpired: true });
-        expect(readOccurrenceFacts({ ...draft, recurrence: "RRULE:FREQ=MONTHLY;BYSETPOS=1" }, [],
-            now)).toEqual({ next: null, isExpired: false });
+        expect(facts("RRULE:FREQ=DAILY", [ "2027-03-18" ])?.next).toBe(at("2027-03-19T09:00"));
+        expect(facts("RRULE:FREQ=DAILY;COUNT=2")).toEqual({ next: null, isExpired: true });
+        expect(facts("RRULE:FREQ=MONTHLY;BYSETPOS=1")).toEqual({ next: null, isExpired: false });
     });
 
     it("reads the dates and the rule alone, as a reminder of the list gives them", () => {
@@ -253,7 +255,7 @@ describe("readOccurrenceFacts", () => {
             startDate: "2027-03-16", startTime: "09:00", endDate: "", endTime: "",
             recurrence: "RRULE:FREQ=DAILY"
         };
-        expect(readOccurrenceFacts(dates, [], at("2027-03-17T10:00")))
+        expect(readOccurrenceFacts(dates, [], at("2027-03-17T10:00"), "reminder"))
             .toEqual({ next: at("2027-03-18T09:00"), isExpired: false });
     });
 });
@@ -264,7 +266,7 @@ describe("readLastOccurrenceEnd", () => {
         recurrence: null as string | null
     };
     const lastEnd = (recurrence: string | null, exceptions: string[] = []) =>
-        readLastOccurrenceEnd({ ...dates, recurrence }, exceptions);
+        readLastOccurrenceEnd({ ...dates, recurrence }, exceptions, "reminder");
 
     it("gives the end of the last occurrence of a count, an until, or a reminder without rule",
         () => {
@@ -276,7 +278,7 @@ describe("readLastOccurrenceEnd", () => {
             expect(lastEnd("RRULE:FREQ=WEEKLY;UNTIL=20270401")).toBe(at("2027-03-30T09:30"));
             expect(readLastOccurrenceEnd({
                 ...dates, startTime: "", endTime: "", recurrence: "RRULE:FREQ=DAILY;COUNT=2"
-            }, [])).toBe(at("2027-03-18T00:00"));
+            }, [], "reminder")).toBe(at("2027-03-18T00:00"));
         });
 
     it("gives Infinity without an end, -Infinity without an occurrence, and null for bad dates",
@@ -286,14 +288,15 @@ describe("readLastOccurrenceEnd", () => {
             expect(lastEnd("RRULE:FREQ=MONTHLY;BYSETPOS=1")).toBe(Infinity);
             expect(lastEnd("RRULE:FREQ=DAILY;UNTIL=20270301")).toBe(-Infinity);
             expect(lastEnd("RRULE:FREQ=DAILY;COUNT=1", [ "2027-03-16" ])).toBe(-Infinity);
-            expect(readLastOccurrenceEnd({ ...dates, startDate: "2027-02-30" }, [])).toBeNull();
+            expect(readLastOccurrenceEnd({ ...dates, startDate: "2027-02-30" }, [], "reminder"))
+                .toBeNull();
         });
 });
 
 describe("findItemAnswer", () => {
     it("gives an item the earliest end of its snoozes, else its Dismiss", () => {
         const item = { id: "label1" } as ReminderItem;
-        const longhand = { id: LONGHAND_ID } as ReminderItem;
+        const longhand = { id: "longhand" } as ReminderItem;
         const answers = [
             { attributeId: "label1", notifyBefore: "start" as const, answer: "dismissed" as const,
                 occurrence: "2027-03-16T09:00" },
@@ -324,8 +327,9 @@ describe("the writes", () => {
         const { puts } = stubRequests();
         const event = buildEvent();
         const [ , call ] = readReminderItems(event);
-        await saveShorthand(event, call, { ...draftOf(call), description: "Call again" });
-        await saveShorthand(event, null, createNewDraft(at("2027-03-16T08:10")));
+        await saveShorthand(event, call, { ...draftOf(call), description: "Call again" },
+            "reminder");
+        await saveShorthand(event, null, createNewDraft(at("2027-03-16T08:10")), "reminder");
 
         expect(puts).toEqual([
             [ `notes/${event.noteId}/attribute`, { attributeId: call.id, type: "label",
@@ -388,6 +392,142 @@ describe("the writes", () => {
     });
 });
 
+describe("the due date of a task", () => {
+    const WEEKLY = "RRULE:FREQ=WEEKLY;BYDAY=MO";
+
+    it("is a longhand of its own beside that of the event, and a shorthand of its label", () => {
+        const task = buildTask();
+        const items = readReminderItems(task);
+        const [ longhand, dueLonghand, ...shorthands ] = items;
+        const kinds = items.map(({ reminderClass, isLonghand }) => [ reminderClass, isLonghand ]);
+        expect(kinds).toEqual([
+            [ "reminder", true ], [ "due", true ], [ "due", false ], [ "due", false ],
+            [ "reminder", false ]
+        ]);
+        expect(longhand).toMatchObject({
+            id: "longhand", exceptions: [ "2027-03-23" ],
+            draft: { startDate: "2027-03-16", startTime: "", recurrence: "RRULE:FREQ=DAILY" }
+        });
+        // The rule of the task has no exceptions, and its due date no end.
+        expect(dueLonghand).toMatchObject({
+            id: "longhand:due", exceptions: [],
+            edges: { start: { lock: "inherited", blocker: null }, end: { blocker: "no-end" } },
+            draft: {
+                description: "Bring the card", startDate: "2027-03-17", startTime: "09:00",
+                endDate: "", endTime: "", recurrence: WEEKLY,
+                start: { isOn: true, leadTime: { days: 1, minutes: 0 } }, end: { isOn: false },
+                priority: "high", tracksOngoingProgress: false, asksForReschedule: true
+            }
+        });
+        expect([ getLonghandId(), getLonghandId("reminder"), getLonghandId("due") ])
+            .toEqual([ "longhand", "longhand", "longhand:due" ]);
+
+        const [ due, unreadable, reminder ] = shorthands;
+        expect(due).toMatchObject({ edges: null, exceptions: [], draft: {
+            description: "Pay the invoice", startDate: "2027-03-20", startTime: "",
+            start: { isOn: true, leadTime: { days: 2, minutes: 0 } }, end: { isOn: false }
+        } });
+        expect(reminder.draft?.end.isOn).toBe(true);
+        expect(unreadable).toMatchObject({ draft: null, value: "2027-03-20 -> 2027-03-21" });
+    });
+
+    it("starts tomorrow without a time, and a switch keeps the start that the user changed", () => {
+        const now = at("2027-03-16T14:20");
+        const reminder = createNewDraft(now);
+        const newStart = getDraftStart(reminder);
+        expect(createNewDraft(now, "due")).toMatchObject({
+            startDate: "2027-03-17", startTime: "", endDate: "", endTime: "",
+            start: { isOn: true, leadTime: { days: 0, minutes: 0 } }, end: { isOn: false }
+        });
+        expect(createNewDraft(at("2027-03-31T00:00"), "due").startDate).toBe("2027-04-01");
+
+        const due = switchDraftClass({ draft: reminder, newStart }, "due", now);
+        expect(due).toEqual({ draft: createNewDraft(now, "due"), newStart: "2027-03-17" });
+        expect(switchDraftClass(due, "reminder", now)).toEqual({ draft: reminder, newStart });
+
+        // The parts that a due date lacks go, and the others stay.
+        const changed: ReminderFormDraft = {
+            ...reminder, description: "Pay the invoice", startDate: "2027-04-02",
+            endDate: "2027-04-03", endTime: "10:00", recurrence: WEEKLY, priority: "high",
+            start: { isOn: false, leadTime: { days: 1, minutes: 0 } },
+            end: { isOn: true, leadTime: { days: 0, minutes: 5 } },
+            tracksOngoingProgress: true, asksForReschedule: true
+        };
+        const switched = switchDraftClass({ draft: changed, newStart }, "due", now);
+        expect(switched.draft).toEqual({
+            ...changed, endDate: "", endTime: "", end: createNewDraft(now, "due").end,
+            tracksOngoingProgress: false
+        });
+        expect(switchDraftClass(switched, "reminder", now).draft).toEqual(switched.draft);
+    });
+
+    it("writes the parts of its class into the value, and counts its start as a date", () => {
+        const now = at("2027-03-16T14:20");
+        const draft = { ...createNewDraft(now, "due"), description: "Pay the invoice" };
+        const kept = { snooze: { days: 1, minutes: 0 }, anchorId: null };
+        expect(buildShorthandValue({ ...draft, asksForReschedule: true }, kept, "due"))
+            .toBe("2027-03-17 snooze=1d askForReschedule | Pay the invoice");
+        // The parts that a due date lacks are left out.
+        expect(buildShorthandValue({
+            ...draft, endDate: "2027-03-18", end: { isOn: true, leadTime: { days: 0, minutes: 5 } },
+            tracksOngoingProgress: true
+        }, { snooze: null, anchorId: null }, "due")).toBe("2027-03-17 | Pay the invoice");
+        expect(getDraftFault(draft, null, "due")).toBeNull();
+        const unsupported = { ...draft, recurrence: "RRULE:FREQ=MONTHLY;BYSETPOS=1" };
+        expect(getDraftFault(unsupported, null, "due")).toBe("unsupported-rule");
+
+        // 17 March 2027 is a Wednesday, which the rule of an event skips.
+        const dates = { ...draft, recurrence: `${WEEKLY};COUNT=2` };
+        expect(readOccurrenceFacts(dates, [], now, "due")?.next).toBe(at("2027-03-17T00:00"));
+        expect(readOccurrenceFacts(dates, [], now, "reminder")?.next).toBe(at("2027-03-22T00:00"));
+        expect(readLastOccurrenceEnd(dates, [], "due")).toBe(at("2027-03-23T00:00"));
+        expect(readLastOccurrenceEnd(dates, [], "reminder")).toBe(at("2027-03-30T00:00"));
+    });
+
+    it("has the answers of its own class, and shows a closed task before any answer", () => {
+        const answer = { notifyBefore: "start" as const, occurrence: "2027-03-16" };
+        const answers = [
+            { ...answer, attributeId: null, answer: "dismissed" as const },
+            { ...answer, class: "due" as const, attributeId: null, answer: "snoozed" as const,
+                until: "2027-03-16 09:10:00.000Z" }
+        ];
+        const longhand = { id: "longhand" } as ReminderItem;
+        const dueLonghand = { id: "longhand:due" } as ReminderItem;
+        expect(findItemAnswer(longhand, answers)).toEqual({ kind: "dismissed" });
+        expect(findItemAnswer(dueLonghand, answers))
+            .toEqual({ kind: "snoozed", untilMs: Date.UTC(2027, 2, 16, 9, 10) });
+        expect(findItemAnswer(dueLonghand, [ ...answers, {
+            class: "due", attributeId: null, notifyBefore: "start", answer: "suppressed"
+        } ])).toEqual({ kind: "suppressed" });
+    });
+
+    it("is saved into the labels of its class, which leaves those of the event", async () => {
+        const { puts, posts, removes } = stubRequests();
+        const task = buildTask();
+        const [ , longhand, shorthand ] = readReminderItems(task);
+        const draft = draftOf(longhand);
+        await saveLonghand(task, longhand, {
+            ...draft, startDate: "2027-03-18", startTime: "", recurrence: null,
+            description: "Bring both cards", start: { ...draft.start, isOn: false }
+        });
+        await saveShorthand(task, shorthand, { ...draftOf(shorthand), startTime: "08:00" }, "due");
+        await saveShorthand(task, null, createNewDraft(at("2027-03-16T14:20"), "due"), "due");
+        expect(puts.map(([ , body ]) => pick(body, "name", "value"))).toEqual([
+            { name: "dueDate", value: "2027-03-18" },
+            { name: "due:description", value: "Bring both cards" },
+            { name: "due:notifyBeforeStart", value: "off" },
+            { name: "due", value: "2027-03-20 08:00 notifyBeforeStart=2d | Pay the invoice" },
+            { name: "due", value: "2027-03-17" }
+        ]);
+        expect(removes).toEqual([ "dueTime", "taskRecurrence" ].map((name) =>
+            `notes/${task.noteId}/attributes/${task.getOwnedLabel(name)?.attributeId}`));
+
+        expect(await deleteReminder(task, longhand)).toBe(true);
+        expect(posts).toEqual([ [ "reminders/remove",
+            { definition: `due:${task.noteId}`, isUnscheduledIncluded: true } ] ]);
+    });
+});
+
 /** An event in a calendar that gives it the longhand, with three shorthands of its own. */
 function buildEvent() {
     const calendar = buildNote({
@@ -405,6 +545,35 @@ function buildEvent() {
         } ]
     });
     return getNote(calendar.getChildNoteIds()[0] ?? "");
+}
+
+/**
+ * A task of a list that notifies a day before, which is an event of the calendar as well, with a
+ * reminder and two due dates of its own.
+ */
+function buildTask() {
+    const list = buildNote({
+        title: "Tasks",
+        "#due(inheritable)": "",
+        "#due:notifyBeforeStart(inheritable)": "1d",
+        "#due:askForReschedule(inheritable)": "",
+        children: [ {
+            title: "Collect the parcel",
+            "#dueDate": "2027-03-17",
+            "#dueTime": "9:00",
+            "#taskRecurrence": "RRULE:FREQ=WEEKLY;BYDAY=MO",
+            "#due:description": "Bring the card",
+            "#due:priority": "high",
+            // A due date has no end, so the second does not read.
+            "#due": [ "2027-03-20 notifyBeforeStart=2d | Pay the invoice",
+                "2027-03-20 -> 2027-03-21" ],
+            "#reminder": [ "", "2027-03-19 10:00 -> 11:00 notifyBeforeEnd=on | Call" ],
+            "#startDate": "2027-03-16",
+            "#recurrence": "RRULE:FREQ=DAILY",
+            "#recurrenceException": "2027-03-23"
+        } ]
+    });
+    return getNote(list.getChildNoteIds()[0] ?? "");
 }
 
 function getNote(noteId: string): FNote {

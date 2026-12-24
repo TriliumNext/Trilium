@@ -22,9 +22,13 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | Spec | Covers |
 | --- | --- |
 | commons `reminders/durations`, `shorthand`, `recurrence_rules`, `event_dates`, `label_order`, `local_time` | The grammars with each fault and its position; the bounds; the end rules on the shared fixtures; the walk under every order of input, cycles against a plain iteration, the group limits |
-| commons `builtin_attributes.spec.ts` | The thirteen entries (ten grant labels, the alias among them, and three service labels), the two lists, the predicates with `child:` and capitals |
+| commons `builtin_attributes.spec.ts` | The entries of the grant labels of every class (the alias among them) and of the three service labels, the two lists, the predicates with `child:` and capitals |
+| commons `reminders/classes`, `reminders/series_identity`, `task_states` | The table and its lookups; the label of a series that moves; the closed states, whatever the order of the definitions |
+| core `class_behavior`, `closings`, `schedule_pauses`, `state_change` | The callback; the records and their form; the dates that a closing covers, with a model over random closings; the records of every way to open a task, against an observer that asks after each write ([classes.md](classes.md)) |
+| core `task_scenarios.spec.ts` | Tasks on one and two databases: a repeating due date through its closings, a completion in the Task List with its undo, a closing on another device, a definition that arrives in parts |
+| core `api_classes.spec.ts`, `search/expressions/due_date_comparison.spec.ts` | The methods of scripts for the class `due`, and the reminders of closed tasks in their results; `note.isDueOn()` |
 | core `identity`, `tags`, `state`, `activation`, `marks` | Fixed expected values: the sync protocol ([contracts.md](contracts.md)) |
-| core `zone`, `schedule` | Gaps, repeated hours, a skipped day; the seven rules, each under two zones; series stepped from wake to wake |
+| core `zone`, `schedule` | Gaps, repeated hours, a skipped day; the rules, each under two zones; series stepped from wake to wake |
 | core `label_walk`, `definitions`, `payload` | The order under two orders of loading; skip rules; both syntaxes; `effectiveSince` by each kind of row; faults; each card field |
 | core `decide`, `commit`, `limits`, `candidates`, `service`, `summary` | Every row of the commit's table; slots, parking, the pace; what a row marks; the timer, the check, start and wake; announcements across a restart |
 | core `sync_wait`, `local_records`, `index` | Both rows of a change; the pull set, the push holds, the list and its versions; the records; the hooks |
@@ -71,6 +75,8 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 - commons `event_date_fixtures.ts`: `EVENT_DATE_FIXTURES` (labels and the start and end they mean)
   and `EVENT_TREE_FIXTURES` (trees in which two values of one date label reach a note), shared by
   the commons, core and calendar specs, so the backend and the calendar read them alike.
+  `TASK_MOVE_FIXTURES` holds what the Task List writes at a completion and the key that core must
+  give before and after it, shared by the client and core.
 - A spec builds its own `ReminderService` with dependencies it controls, and its own
   `NotificationService` (`new NotificationService({ store, transport, settings,
   getLastSyncedBatchTime })`) with a transport that records its messages.
@@ -170,7 +176,10 @@ nothing for a finished reminder; a tick with nothing due in constant time; 100,0
 parsed in under 200 ms. Measure on one machine before and after a change, under both runners, and
 put the numbers in the commit body, not in the code or this skill.
 
-A third block, _Reminder search benchmarks_, times `note.hasReminderFor()` queries (lines that start with
+The block _Reminder benchmarks of tasks_ loads 10,000 tasks in four states, each with a due date and
+a reminder, and times `note.hasReminderFor()` beside `note.isDueOn()`, then a build at start.
+
+The block _Reminder search benchmarks_ times `note.hasReminderFor()` queries (lines that start with
 `Reminder search benchmark`): W1 and W2, the calendar queried whole and through ten notes, each
 query also taken apart (the candidates, the walk, the definitions, the two hashes, the match);
 W3, counted rules for a range of one month beside the same series with `UNTIL`, which must stay
