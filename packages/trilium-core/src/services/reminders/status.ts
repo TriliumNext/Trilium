@@ -12,6 +12,7 @@ import type {
     ReminderListStatus,
     ReminderStatus
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     MINUTES_PER_DAY,
     parseLocalDateTime
@@ -21,15 +22,19 @@ import { getOccurrenceAfter } from "@triliumnext/commons/src/lib/reminders/recur
 import type BNotification from "../../becca/entities/bnotification.js";
 import { getTimeOfNotificationId, isShownRow } from "../notifications/model.js";
 import * as store from "../notifications/store.js";
-import { type ScheduleFacts, toScheduleAnswer } from "./commit.js";
+import { isCardRetired, type ScheduleFacts, toScheduleAnswer } from "./commit.js";
 import type { ReminderDefinition } from "./definitions.js";
-import { findNextOccurrence, getDueTime, getEndTime } from "./schedule.js";
+import {
+    findNextOccurrence, getDueTime, getEndTime, getPausedThrough, isSuppressed, type SeriesContext
+} from "./schedule.js";
 import { isCardCovered, type ReminderAnswer } from "./state.js";
 import { parseReminderTag, type ReminderTag } from "./tags.js";
 import type { ReminderZone } from "./zone.js";
 
 /** The status of a note's reminders that the reminder icon of the tree shows. */
 export interface NoteReminderStatus {
+    /** The class of the reminder that has the status. */
+    reminderClass: ReminderClassName;
     status: ReminderStatus;
     /** When the notification of the status is due: the next one, or the one that came. */
     timeMs: number;
@@ -115,30 +120,36 @@ export function toTarget(definition: ReminderDefinition) {
     };
 }
 
-/** The status of a reminder from the facts of its schedule; `null` when it has none. */
+/**
+ * The status of a reminder from the facts of its schedule; `null` when it has none, or when its
+ * task is closed and no occurrence is left that notifies.
+ */
 export function readStatus(
     definition: ReminderDefinition,
-    { answer, schedule }: ScheduleFacts,
-    context: { zone: ReminderZone; allDayTime: number }
+    { countedAnswer: answer, schedule }: ScheduleFacts,
+    context: SeriesContext
 ): NoteReminderStatus | null {
-    /* v8 ignore next 3 -- the schedule is null only without a zone, which the caller checks */
-    if (!schedule) {
+    if (!schedule || isSuppressed(definition.schedule, context)) {
         return null;
     }
+    const { reminderClass } = definition;
     const dueOf = (occurrence: number) => getDueTime(definition.schedule, occurrence, context);
     if (schedule.current) {
-        return { status: "due", timeMs: dueOf(schedule.current.occurrence), untilMs: null };
+        const timeMs = dueOf(schedule.current.occurrence);
+        return { reminderClass, status: "due", timeMs, untilMs: null };
     }
     // Without a current occurrence, the snooze of the answer has not ended.
     const answered = answer ? parseLocalDateTime(answer.occurrence) : null;
     if (answer && answered !== null && answer.untilMs !== null) {
-        return { status: "snoozed", timeMs: dueOf(answered), untilMs: answer.untilMs };
+        const { untilMs } = answer;
+        return { reminderClass, status: "snoozed", timeMs: dueOf(answered), untilMs };
     }
     if (schedule.nextWakeMs !== null) {
-        return { status: "scheduled", timeMs: schedule.nextWakeMs, untilMs: null };
+        const timeMs = schedule.nextWakeMs;
+        return { reminderClass, status: "scheduled", timeMs, untilMs: null };
     }
     if (answer && answered !== null) {
-        return { status: "dismissed", timeMs: dueOf(answered), untilMs: null };
+        return { reminderClass, status: "dismissed", timeMs: dueOf(answered), untilMs: null };
     }
     return null;
 }
@@ -146,7 +157,7 @@ export function readStatus(
 /**
  * The entry of a reminder in the list at `nowMs`, from the stored facts of its schedule and the
  * generation that the view shows for its ID. `null` only for a reminder that the clock alone never
- * changes.
+ * changes, and for one whose task is closed with no occurrence left that notifies.
  */
 export function readListReading(
     definition: ReminderDefinition,
@@ -154,8 +165,8 @@ export function readListReading(
     shown: ShownCardValues | null,
     context: ReadingContext
 ): ReminderListReading | null {
-    const { answer, schedule } = facts;
-    if (!schedule) {
+    const { countedAnswer: answer, schedule } = facts;
+    if (!schedule || isSuppressed(definition.schedule, context)) {
         return null;
     }
     const { nowMs } = context;
@@ -173,7 +184,7 @@ export function readListReading(
         extra: Partial<ReminderListReading> = {}): ReminderListReading =>
         ({ status, timeMs, occurrence, snoozedUntilMs: null, card: null, validUntilMs, ...extra });
 
-    const waiting = findWaitingCard(definition, answer, shown, current?.occurrence ?? null);
+    const waiting = findWaitingCard(definition, facts, shown, context);
     if (waiting) {
         return read("overdue", waiting.raisedAtMs, waiting.occurrence,
             { card: { raisedAtMs: waiting.raisedAtMs } });
@@ -215,7 +226,7 @@ export function readListReading(
  * The entry of a reminder whose two notifications are off: at the start of its current occurrence,
  * the first one whose end has not passed, else the last one, where a notification at the start
  * would come. Valid until the end of that occurrence while a later one exists. `null` for a series
- * without an occurrence.
+ * without an occurrence, and for one whose task is closed with none left that would notify.
  */
 export function readOffReading(
     definition: ReminderDefinition, context: ReadingContext
@@ -223,7 +234,7 @@ export function readOffReading(
     const { schedule } = definition;
     const { rule, start } = schedule;
     const last = rule ? schedule.lastOccurrence : start;
-    if (last === -Infinity) {
+    if (last === -Infinity || isSuppressed(schedule, context)) {
         return null;
     }
 
@@ -235,7 +246,9 @@ export function readOffReading(
             ? (schedule.isAllDay ? context.allDayTime : 0)
             : schedule.end - start;
         const from = context.zone.toLocalMinutes(context.nowMs) - lengthToEnd - MINUTES_PER_DAY;
-        occurrence = getOccurrenceAfter(rule, start, Math.max(from, start - 1));
+        // A silent occurrence is left out, as in the entry of a reminder that notifies.
+        const pausedThrough = Math.min(getPausedThrough(schedule, context), last);
+        occurrence = getOccurrenceAfter(rule, start, Math.max(from, start - 1, pausedThrough));
         while (occurrence <= last
             && getEndTime(schedule, occurrence, context) <= context.nowMs) {
             occurrence = getOccurrenceAfter(rule, start, occurrence);
@@ -259,21 +272,23 @@ export function readOffReading(
 
 /**
  * The live card that the view shows for the reminder and that no answer covers, when it is of the
- * current occurrence, of a later one, or without a current occurrence.
+ * current occurrence, of a later one, or without a current occurrence. A card whose occurrence
+ * counts no more waits for no answer.
  */
 function findWaitingCard(
     definition: ReminderDefinition,
-    answer: ReminderAnswer | null,
+    { countedAnswer: answer, schedule }: ScheduleFacts,
     shown: ShownCardValues | null,
-    current: number | null
+    context: SeriesContext
 ) {
     if (!shown || shown.tag.key !== definition.key || !LIVE_FORMS.has(shown.tag.form)) {
         return null;
     }
-    if (answer && isCardCovered(answer, shown)) {
+    if ((answer && isCardCovered(answer, shown)) || isCardRetired(definition, shown, context)) {
         return null;
     }
     const occurrence = parseLocalDateTime(shown.tag.occurrence);
+    const current = schedule?.current?.occurrence ?? null;
     if (occurrence === null || (current !== null && occurrence < current)) {
         return null;
     }

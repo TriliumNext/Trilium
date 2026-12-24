@@ -1,5 +1,8 @@
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
+    getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
     formatReminderDuration,
     type ReminderDuration,
     reminderDurationToMinutes
@@ -9,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import { t } from "../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../services/reminder_classes";
 import {
     AT_THE_TIME,
     type EdgeDraft,
@@ -143,6 +147,8 @@ export function isPresetLeadTime(leadTime: ReminderDuration) {
 
 interface LeadTimeSelectProps {
     edge: ReminderEdge;
+    /** The class whose words name the start itself, `reminder` by default. */
+    reminderClass?: ReminderClassName;
     draft: EdgeDraft;
     lock: EdgeReminder["lock"];
     isDisabled: boolean;
@@ -170,11 +176,17 @@ interface LeadTimeChoice {
  * times and _Custom_.
  */
 export function LeadTimeSelect({
-    edge, draft, lock, isDisabled, limit, hasOff, isCustom, onCustomChange, onChange
+    edge, reminderClass = "reminder", draft, lock, isDisabled, limit, hasOff, isCustom,
+    onCustomChange, onChange
 }: LeadTimeSelectProps) {
     const choices: LeadTimeChoice[] = [
         ...(hasOff ? [ { key: OFF_KEY, title: t("reminders.off") } ] : []),
-        { key: AT_THE_TIME_KEY, title: AT_THE_TIME_TITLES[edge]() },
+        {
+            key: AT_THE_TIME_KEY,
+            title: edge === "start"
+                ? REMINDER_CLASS_CAPTIONS[reminderClass].atStart()
+                : t("reminders.at_end")
+        },
         ...LEAD_TIME_PRESETS.map((preset) => ({
             key: formatReminderDuration(preset),
             title: describeLeadTime(preset),
@@ -283,23 +295,37 @@ export function ReminderDurationInput({
 }
 
 interface ReminderFlagSectionsProps {
+    /** `reminder` by default. */
+    reminderClass?: ReminderClassName;
     draft: ReminderParameters;
     onChange(changes: Partial<ReminderParameters>): void;
 }
 
-/** The card sections of the progress flag and of the request for a new date after Dismiss. */
-export function ReminderFlagSections({ draft, onChange }: ReminderFlagSectionsProps) {
+/** Whether the reminders of a class can show the progress of an ongoing event. */
+export function canTrackProgress(reminderClass: ReminderClassName) {
+    return getReminderClass(reminderClass).parameters.includes("trackOngoingProgress");
+}
+
+/**
+ * The card sections of the progress flag, for a class that has it, and of the request for a new
+ * date after Dismiss.
+ */
+export function ReminderFlagSections({
+    reminderClass = "reminder", draft, onChange
+}: ReminderFlagSectionsProps) {
     return (
         <>
-            <OptionCardSection
-                name="reminder-track-progress"
-                label={t("reminders.track_progress")}
-            >
-                <FormToggle
-                    currentValue={draft.tracksOngoingProgress}
-                    onChange={(tracksOngoingProgress) => onChange({ tracksOngoingProgress })}
-                />
-            </OptionCardSection>
+            {canTrackProgress(reminderClass) && (
+                <OptionCardSection
+                    name="reminder-track-progress"
+                    label={t("reminders.track_progress")}
+                >
+                    <FormToggle
+                        currentValue={draft.tracksOngoingProgress}
+                        onChange={(tracksOngoingProgress) => onChange({ tracksOngoingProgress })}
+                    />
+                </OptionCardSection>
+            )}
             <OptionCardSection
                 name="reminder-reschedule"
                 label={t("reminders.request_reschedule")}
@@ -337,11 +363,6 @@ const OFF_KEY = "off";
 const AT_THE_TIME_KEY = formatReminderDuration(AT_THE_TIME);
 const PRESET_KEYS = new Set(LEAD_TIME_PRESETS.map(formatReminderDuration));
 const SEVERAL_KEY = "several";
-
-const AT_THE_TIME_TITLES: Record<ReminderEdge, () => string> = {
-    start: () => t("reminders.at_start"),
-    end: () => t("reminders.at_end")
-};
 
 const LEAD_TIME_TITLES: Record<ReminderEdge, () => string> = {
     start: () => t("reminders.start_lead_time"),

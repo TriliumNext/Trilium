@@ -28,7 +28,8 @@ import {
     type CommitDecision,
     type CommitWrite,
     decide,
-    getLineMs
+    getLineMs,
+    isLiveCard
 } from "./decide.js";
 import type { ReminderDefinition } from "./definitions.js";
 import type { ReminderMarkKind } from "./identity.js";
@@ -43,7 +44,13 @@ import {
     type TextSettings,
     toLiveCard
 } from "./payload.js";
-import { getReminderSchedule, type ReminderSchedule, type ScheduleAnswer } from "./schedule.js";
+import {
+    getReminderSchedule,
+    isRetired,
+    type ReminderSchedule,
+    type ScheduleAnswer,
+    type SeriesContext
+} from "./schedule.js";
 import {
     type CardOfAnswer,
     compareAnswers,
@@ -81,6 +88,8 @@ export interface CommitEnvironment {
     notifications: NotificationService;
     settings: CommitSettings;
     capacity: CommitCapacity;
+    /** Whether the reminder holds a slot from before the commit. */
+    holdsSlot: boolean;
     isNoteWaiting: boolean;
     isFirstSyncPending: boolean;
     heldSinceMs: number | null;
@@ -92,6 +101,8 @@ export interface CommitResult {
     decision: CommitDecision;
     /** The live generation that stays, by its key with its time, vouched for or held. */
     live: { notificationId: string; isVouched: boolean } | null;
+    /** Whether the reminder holds a slot now: not for a card that the store refused. */
+    holdsSlot: boolean;
     /** How many raises the commit wrote, which count against the pace. */
     raises: number;
     /** A refusal that the capacity did not foresee: the transaction was undone. */
@@ -114,8 +125,13 @@ export interface ScheduleFacts {
     /** The newest stored generation of the ID, as a card when its tag names the key. */
     newest: { row: BNotification; card: CardFacts } | null;
     state: ReminderState | null;
-    /** The answer that counts: the state label, or the answer that a demoted card repeats. */
+    /** The answer as given: the state label, or the answer that a demoted card repeats. */
     answer: ReminderAnswer | null;
+    /**
+     * The answer as the schedule counts it. A snooze of an occurrence that counts no more
+     * (`isRetired()`) is a dismissal here, since it does not return.
+     */
+    countedAnswer: ReminderAnswer | null;
     /** `null` without a reminder that gives the ID, or without a zone. */
     schedule: ReminderSchedule | null;
 }
@@ -133,7 +149,7 @@ class RefusedRaise extends Error {
 export function commitReminder(target: CommitTarget, env: CommitEnvironment): CommitResult {
     const { definition } = target;
     const { zone, allDayTime } = env.settings;
-    const { newest, state, answer, schedule } = readScheduleFacts(target,
+    const { newest, state, answer, countedAnswer, schedule } = readScheduleFacts(target,
         { zone, allDayTime, nowMs: env.nowMs });
     const card = newest?.card ?? null;
     const note = readCardNote(target.noteId);
@@ -145,15 +161,19 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
                 key: definition.key,
                 isAllDay: definition.schedule.isAllDay,
                 schedule,
-                exceptions: definition.schedule.rule?.exceptions ?? null
+                exceptions: definition.schedule.rule?.exceptions ?? null,
+                isCardRetired: !!card && !!zone
+                    && isCardRetired(definition, card, { zone, allDayTime })
             }
             : null,
         wasFound: target.wasFound,
         removedBy: target.removedBy,
         answer,
+        snoozedUntilMs: countedAnswer?.untilMs ?? null,
         card,
         marks: readMarks(target.noteId, target.key),
         capacity: env.capacity,
+        holdsSlot: env.holdsSlot,
         isNoteWaiting: env.isNoteWaiting,
         isFirstSyncPending: env.isFirstSyncPending,
         heldSinceMs: env.heldSinceMs,
@@ -166,6 +186,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
     const result: CommitResult = {
         decision,
         live: null,
+        holdsSlot: decision.holdsSlot,
         raises: 0,
         refusal: null,
         erasedUpToMs: env.erasedUpToMs,
@@ -193,6 +214,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         }
         result.live = card && decision.stays?.card ? { notificationId: card.notificationId,
             isVouched: false } : null;
+        result.holdsSlot = result.live !== null;
         return result;
     }
 
@@ -201,6 +223,9 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
             isVouched: decision.stays.isVouched };
     } else if (decision.stays && writer.raisedId) {
         result.live = { notificationId: writer.raisedId, isVouched: true };
+    } else if (decision.stays) {
+        // The store refused the card, as erased or as late, so the one before it stays.
+        result.holdsSlot = env.holdsSlot && card !== null && isLiveCard(card);
     }
     return result;
 }
@@ -217,10 +242,34 @@ export function readScheduleFacts(
     const card = newest?.card ?? null;
     const state = readState(target.noteId, target.key);
     const answer = getAnswer(state, card);
-    const schedule = target.definition && zone
-        ? getSchedule(target.definition, zone, card, answer, { allDayTime, nowMs })
+    const { definition } = target;
+    const countedAnswer = definition && zone
+        ? countAnswer(definition, answer, { zone, allDayTime })
+        : answer;
+    const schedule = definition && zone
+        ? getSchedule(definition, zone, card, answer, { allDayTime, nowMs })
         : null;
-    return { newest, state, answer, schedule };
+    return { newest, state, answer, countedAnswer, schedule };
+}
+
+/** Whether a card is about an occurrence that counts no more: see `isRetired()`. */
+export function isCardRetired(
+    { schedule }: Pick<ReminderDefinition, "schedule">, card: CardOfAnswer, context: SeriesContext
+): boolean {
+    const occurrence = parseLocalDateTime(card.tag.occurrence);
+    const untilMs = getAnswerOfTag(card.tag, card.raisedAtMs)?.untilMs ?? null;
+    return occurrence !== null && isRetired(schedule, { occurrence, untilMs }, context);
+}
+
+/** An answer as the schedule counts it: a snooze that counts no more is a dismissal. */
+function countAnswer(
+    { schedule }: ReminderDefinition, answer: ReminderAnswer | null, context: SeriesContext
+): ReminderAnswer | null {
+    const occurrence = answer ? parseLocalDateTime(answer.occurrence) : null;
+    return answer?.kind === "snoozed" && occurrence !== null
+        && isRetired(schedule, { occurrence, untilMs: answer.untilMs }, context)
+        ? { ...answer, kind: "dismissed", untilMs: null }
+        : answer;
 }
 
 /** Applies the writes of one decision, inside the transaction of the commit. */

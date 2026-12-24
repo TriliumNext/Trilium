@@ -597,12 +597,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         }
 
         if (type === "relationMap" && noteMeta && typeof content === "string") {
-            const relationMapLinks = (noteMeta.attributes || []).filter((attr) => attr.type === "relation" && attr.name === "relationMapLink");
+            const relationMapLinks = (noteMeta.attributes || []).filter((attr) => attr.type === "relation" && attr.name === "relationMapLink" && attr.value?.trim());
 
             // this will replace relation map links
             for (const link of relationMapLinks) {
-                // no need to escape the regexp find string since it's a noteId which doesn't contain any special characters
-                content = content.replace(new RegExp(link.value, "g"), getNewNoteId(link.value));
+                // The archive can hold any text here, so the ID is never used as a pattern.
+                content = content.replaceAll(link.value, getNewNoteId(link.value));
             }
         }
 

@@ -861,13 +861,16 @@ describe("AttributeList", () => {
         it("edits a date, a date and time and a time in their own fields", async () => {
             renderPanel(buildNote({
                 id: "dated", title: "Dated",
-                "#due": "2026-12-17", "#label:due": "promoted,single,date",
+                "#deadline": "2026-12-17", "#label:deadline": "promoted,single,date",
                 "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime",
                 "#alarm": "09:00", "#label:alarm": "promoted,single,time"
             }));
 
             const cases = [
-                [ "due", ".date-input:not(.has-time)", "12/17/2026", "12/20/2026", "2026-12-20" ],
+                [
+                    "deadline", ".date-input:not(.has-time)", "12/17/2026", "12/20/2026",
+                    "2026-12-20"
+                ],
                 [
                     "meeting", ".date-input.has-time", "12/17/2026, 2:30 PM", "12/20/2026, 7:30 AM",
                     "2026-12-20T07:30"
@@ -888,15 +891,15 @@ describe("AttributeList", () => {
             }
 
             // One Escape closes the editor and keeps the stored value.
-            let field = openValueEditor("due");
+            let field = openValueEditor("deadline");
             await openedCalendar();
             await typeInto(field, "12/24/2026");
             await pressKey(field, "Escape");
             expect(container.querySelector(".attribute-value-editor")).toBeNull();
-            expect(valueOf("due")?.textContent).toBe("2026-12-20");
+            expect(valueOf("deadline")?.textContent).toBe("2026-12-20");
 
             // Enter keeps text that is not a date in the editor, with its message.
-            field = openValueEditor("due");
+            field = openValueEditor("deadline");
             await typeInto(field, "someday");
             await pressKey(field, "Enter");
             expect(container.querySelector(".attribute-value-editor .picker-input-message"))
@@ -908,24 +911,24 @@ describe("AttributeList", () => {
             await pressKey(field, "Enter");
             expect(container.querySelector(".attribute-value-editor")).toBeNull();
             expect(put).toHaveBeenCalledTimes(4);
-            expect(savedValue(3, "due")).toBe("");
+            expect(savedValue(3, "deadline")).toBe("");
         });
 
         it("keeps the editor open while its calendar is used, until a press outside", async () => {
             renderPanel(buildNote({
                 id: "planned", title: "Planned",
-                "#due": "2026-12-17", "#label:due": "promoted,single,date",
+                "#deadline": "2026-12-17", "#label:deadline": "promoted,single,date",
                 "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime"
             }));
 
             // One Enter commits the field, and closes the calendar and the editor.
-            let field = openValueEditor("due");
+            let field = openValueEditor("deadline");
             await openedCalendar();
             await typeInto(field, "12/24/2026");
             await pressKey(field, "Enter");
             expect(document.querySelector(".picker-input-dialog[id]")).toBeNull();
             expect(container.querySelector(".attribute-value-editor")).toBeNull();
-            expect(savedValue(0, "due")).toBe("2026-12-24");
+            expect(savedValue(0, "deadline")).toBe("2026-12-24");
 
             field = openValueEditor("meeting");
             const dialog = await openedCalendar();
@@ -959,14 +962,14 @@ describe("AttributeList", () => {
 
         it("creates a label with a date in the date field of its name's definition", async () => {
             renderPanel(buildNote({
-                id: "undated", title: "Undated", "#label:due": "promoted,single,date"
+                id: "undated", title: "Undated", "#label:deadline": "promoted,single,date"
             }));
             act(() => container.querySelector<HTMLElement>(".attribute-add-row")?.click());
 
             const editor = container.querySelector<HTMLElement>(".attribute-creation-editor");
             const name = editor?.querySelector<HTMLInputElement>(".attribute-creation-name input");
             expect(name).not.toBeNull();
-            await typeInto(name as HTMLInputElement, "due");
+            await typeInto(name as HTMLInputElement, "deadline");
 
             const field = editor?.querySelector<HTMLInputElement>(
                 ".attribute-creation-value .date-input input");
@@ -977,7 +980,8 @@ describe("AttributeList", () => {
             expect(container.querySelector(".attribute-creation-editor")).toBeNull();
             expect(put).toHaveBeenCalledOnce();
             const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
-            expect(saved.at(-1)).toMatchObject({ type: "label", name: "due", value: "2026-12-20" });
+            expect(saved.at(-1))
+                .toMatchObject({ type: "label", name: "deadline", value: "2026-12-20" });
         });
 
         /** Opens the value editor of the owned label `name`, and returns its text field. */

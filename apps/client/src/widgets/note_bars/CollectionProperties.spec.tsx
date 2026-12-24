@@ -11,6 +11,7 @@ import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { TASK_GROUPINGS, TASK_SORT_ORDERS } from "../collections/tasks/grouping";
+import { isPropertyVisible } from "../react/NotePropertyMenu";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
@@ -65,6 +66,39 @@ describe("CollectionProperties", () => {
         if (!archived) throw new Error("expected the calendar to be built");
         expect(start.read(archived).disabledReason).not.toBeNull();
     });
+
+    it("switches the notification of a list's due tasks, but not for the results of a search",
+        async () => {
+            const toggle = bookPropertiesConfig.tasks.properties
+                .find((property) => property.type === "toggle");
+            if (toggle?.type !== "toggle") throw new Error("expected the switch of the task list");
+            const list = buildNote({ title: "Errands", "#reminder(inheritable)": "" });
+            expect(toggle.read(list)).toEqual({ isOn: false, disabledReason: null });
+            const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+            await toggle.write(list, true);
+            expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${list.noteId}/attribute`, {
+                attributeId: undefined, type: "label", name: "due", value: "", isInheritable: true
+            });
+            put.mockRestore();
+            expect(toggle.read(buildNote({ title: "Bills", "#due(inheritable)": "" })).isOn)
+                .toBe(true);
+
+            buildNote({
+                title: "Archive", "#due(inheritable)": "off",
+                children: [ { id: "archivedList", title: "2019" } ]
+            });
+            const archived = froca.notes.archivedList;
+            if (!archived) throw new Error("expected the list to be built");
+            expect(toggle.read(archived)).toMatchObject({ isOn: false });
+            expect(toggle.read(archived).disabledReason).not.toBeNull();
+
+            // Inheritable labels do not reach what a search finds.
+            const search = buildNote({ title: "Overdue", type: "search" });
+            for (const property of [ toggle, CALENDAR_REMINDER_GROUP ]) {
+                expect(isPropertyVisible(property, list)).toBe(true);
+                expect(isPropertyVisible(property, search)).toBe(false);
+            }
+        });
 
     it("puts the view's left controls after the view type switcher and the settings", () => {
         const note = buildNote({ title: "Collection", type: "book" });

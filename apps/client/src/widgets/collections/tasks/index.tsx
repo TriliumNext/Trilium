@@ -47,7 +47,9 @@ import TaskReminder from "./TaskReminder";
 import { buildStateMenuItem, setTaskState, TaskStateCheckbox, useTaskStates } from "./TaskState";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime", "color" ]);
+const HIDDEN_TASK_ATTRIBUTES = new Set([
+    "taskState", "taskCompletedDate", "dueDate", "dueTime", "taskSeries", "color"
+]);
 
 /** What a Task List stores in its `viewConfig` attachment. */
 export interface TasksViewConfig {

@@ -7,6 +7,9 @@
  */
 
 import { parseReminderDefinition } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 
 import appContext, { type CommandNames } from "../../../components/app_context";
 import type FNote from "../../../entities/fnote";
@@ -20,11 +23,11 @@ import type { ReminderListItem } from "../../../services/reminder_list";
 import toast from "../../../services/toast";
 import { readReminderLabels, type ReminderLabel } from "../../collections/reminder_model";
 import {
-    isSameDraft, LONGHAND_ID, readReminderItems, type ReminderItem, removeDefinedReminder
+    getLonghandId, isSameDraft, readReminderItems, type ReminderItem, removeDefinedReminder
 } from "../../dialogs/reminders/reminder_items";
-import { describeEntryDates } from "./entry";
+import { describeEntryDates, getEntryClass } from "./entry";
 
-/** The longhand of a note as froca held it when the page of its entries arrived. */
+/** A longhand of a note as froca held it when the page of its entries arrived. */
 export interface LonghandSnapshot {
     item: ReminderItem | undefined;
     labels: ReminderLabel[];
@@ -35,7 +38,7 @@ export interface EntryMenuOptions {
     origin: LinkMenuOrigin;
     /** The button that the menu opens below; a right click and the menu key have none. */
     menuButton?: HTMLElement;
-    /** The longhand of the entry's note when its page arrived. */
+    /** The longhand of an entry when its page arrived; `undefined` for a shorthand. */
     snapshot: LonghandSnapshot | undefined;
     /** Reads the list again, after an answer or a deletion. */
     reload(): void;
@@ -61,13 +64,16 @@ export async function openEntryMenu(options: EntryMenuOptions) {
 }
 
 /**
- * The longhand of a note as froca holds it: its item in the reminders dialog and its reminder
- * labels, each whole.
+ * The longhand of a class on a note as froca holds it: its item in the reminders dialog and the
+ * reminder labels of the class, each whole.
  */
-export function takeLonghandSnapshot(note: FNote): LonghandSnapshot {
+export function takeLonghandSnapshot(
+    note: FNote, reminderClass: ReminderClassName
+): LonghandSnapshot {
+    const longhandId = getLonghandId(reminderClass);
     return {
-        item: readReminderItems(note).find(({ id }) => id === LONGHAND_ID),
-        labels: readReminderLabels(note)
+        item: readReminderItems(note).find(({ id }) => id === longhandId),
+        labels: readReminderLabels(note, getReminderClass(reminderClass))
     };
 }
 
@@ -83,11 +89,12 @@ export function findEntryItem(
         return undefined;
     }
     if (entry.attributeId !== undefined) {
-        const value = parseReminderDefinition(entry.reminder.definition)?.value;
-        return readReminderItems(note).find(({ id, value: itemValue }) =>
-            id === entry.attributeId && itemValue === value);
+        const source = parseReminderDefinition(entry.reminder.definition);
+        return readReminderItems(note).find(({ id, value, reminderClass }) =>
+            id === entry.attributeId && value === source?.value
+                && reminderClass === source.reminderClass);
     }
-    const current = takeLonghandSnapshot(note);
+    const current = takeLonghandSnapshot(note, getEntryClass(entry));
     return snapshot && isSameLonghand(current, snapshot) ? current.item : undefined;
 }
 
@@ -124,7 +131,7 @@ function getSourceItems(
             uiIcon: "bx bx-edit",
             enabled: isMatched,
             handler: () => appContext.triggerCommand("showReminderDialog", {
-                noteId: entry.noteId, reminderId: entry.attributeId ?? LONGHAND_ID
+                noteId: entry.noteId, reminderId: getItemId(entry)
             })
         },
         {
@@ -172,7 +179,7 @@ function buildDeleteQuestion(entry: ReminderListItem, note: FNote) {
         ? t("reminder_list.delete_repeating_confirm", { title })
         : t("reminder_list.delete_confirm", { title });
     const items = readReminderItems(note);
-    const index = items.findIndex(({ id }) => id === (entry.attributeId ?? LONGHAND_ID));
+    const index = items.findIndex(({ id }) => id === getItemId(entry));
     const parts = [ describeEntryDates(entry), entry.reminder.description?.trim() ];
     if (items.length > 1 && index >= 0) {
         parts.push(t("reminder_list.delete_position",
@@ -184,6 +191,11 @@ function buildDeleteQuestion(entry: ReminderListItem, note: FNote) {
             <p>{parts.filter((part) => part).join(" • ")}</p>
         </div>
     );
+}
+
+/** The ID that the reminders dialog gives the reminder of an entry. */
+function getItemId(entry: ReminderListItem) {
+    return entry.attributeId ?? getLonghandId(getEntryClass(entry));
 }
 
 /**

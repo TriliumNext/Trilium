@@ -19,6 +19,7 @@ import type {
     ReminderRemoveResponse,
     ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
@@ -74,7 +75,10 @@ function getPrompt(req: Request<{ id: string }>) {
     });
 }
 
-/** `{ id, raisedAt, duration }`. */
+/**
+ * `{ id, raisedAt, duration }`. A card whose occurrence was completed with its task takes no
+ * snooze, since it would not return, and is `stale`.
+ */
 function snooze(req: Request) {
     return answer(() => {
         const ref = readCardRef(req.body);
@@ -82,7 +86,10 @@ function snooze(req: Request) {
         if (typeof duration !== "string") {
             throw new ReminderAnswerError("invalid-input");
         }
-        snoozeCard(ref, { duration }, { source: "user" });
+        const outcome = snoozeCard(ref, { duration }, { source: "user" });
+        if (outcome.outcome === "not-waiting" && outcome.isRetired) {
+            throw new ReminderAnswerError("stale");
+        }
         return undefined;
     });
 }
@@ -169,8 +176,10 @@ function getStatuses(req: Request) {
             throw new ReminderApiError("invalid-input");
         }
         const statuses: ReminderStatuses = {};
-        for (const [ noteId, { status, timeMs, untilMs } ] of readReminderStatuses(noteIds)) {
+        for (const [ noteId, reminder ] of readReminderStatuses(noteIds)) {
+            const { reminderClass, status, timeMs, untilMs } = reminder;
             statuses[noteId] = {
+                ...(getReminderClass(reminderClass).isDefault ? {} : { class: reminderClass }),
                 status,
                 time: formatUtcDateTime(timeMs),
                 ...(untilMs === null ? {} : { until: formatUtcDateTime(untilMs) })

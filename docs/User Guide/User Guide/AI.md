@@ -166,11 +166,12 @@ Here are a few tools that Trilium provides for the LLM:
     *   Set the value of an attribute, or add another value next to the existing ones (such as a second `#tag`). When setting a value replaces an existing one, the AI is told which value it replaced.
         *   An attribute that runs code, such as `#run`, `#widget` or `~renderNote`, is saved with a `disabled:` prefix (for example `#disabled:widget`), the same way a safe import disables it (see <a class="reference-link" href="Basic%20Concepts%20and%20Features/Active%20content.md">Active content</a>). If the note already had that attribute enabled and the AI sets rather than adds the value, the AI removes the enabled one, so none of it runs until you enable the new value. The AI tells you which note it is on; review the code, then enable it with the toggle next to the active content badge beside the note's title or, for a <a class="reference-link" href="Note%20Types/Render%20Note.md">Render Note</a>, the _Enable render note_ button in the note.
         *   The AI does not add a `~template` or `~inherit` relation to a note that has attributes which run code. It asks you to review that note and to add the relation yourself.
-        *   A reminder label (`#reminder`, the labels that start with `reminder:`, and `#notificationGroup`) that the AI sets as an attribute is also saved disabled, next to the enabled ones, which the AI leaves alone. The AI can't delete such a label as an attribute. To create or remove a reminder, the AI uses its reminder tools instead (see below).
+        *   A reminder label (`#reminder`, `#due`, the labels that start with `reminder:` or `due:`, and `#notificationGroup`) that the AI sets as an attribute is also saved disabled, next to the enabled ones, which the AI leaves alone. The AI can't delete such a label as an attribute. To create or remove a reminder, the AI uses its reminder tools instead (see below).
     *   Delete an attribute.
 *   For <a class="reference-link" href="Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>:
     *   Find the reminders of a date or of a range of dates, list the reminders of a note, and list the reminders that wait in the notification panel or are snoozed.
     *   Create a reminder at a date of its own, or give a calendar event its own reminder, at its start or at its end, or a set time before either. The AI sets a priority only when you ask for one. To change when you are reminded, the AI never moves the event.
+    *   Turn on the notification about the due date of a task, or give a note a due date that notifies.
     *   Snooze or dismiss a reminder that waits, or remove a reminder.
 *   At tree level:
     *   Get the direct children of a note.

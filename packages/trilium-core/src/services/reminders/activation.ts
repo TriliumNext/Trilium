@@ -1,21 +1,29 @@
 /**
  * @module
  *
- * Activation records (design 6.1). `#reminder=off`, `#archived`, `#template`, a notice label of
- * one edge with `off`, and a `template` or `inherit` relation that brings one of them keep
- * reminders off. Removing such a row switches them on, so the removal writes
- * `#reminder:activated="<kind> <time>"` on the row's owner, and an occurrence that ended while
- * the row stood is not raised once it is gone.
+ * Activation records (design 6.1). The flag of a class with `off`, such as `#reminder=off`, a
+ * notice label of one edge with `off`, `#archived`, `#template`, and a `template` or `inherit`
+ * relation that brings one of them keep reminders off. Removing such a row switches them on, so
+ * the removal writes `#reminder:activated="<kind> <time>"` on the row's owner, and an occurrence
+ * that ended while the row stood is not raised once it is gone.
  *
  * ```
  * value = kind " " time
- * kind  = "longhand" | "all" | "self" | "start" | "end"
+ * kind  = "all" | "self" | [ class ":" ] ( "longhand" | "start" | "end" )
+ * class = the name of a class other than the default
  * time  = YYYY-MM-DD "T" HH:mm:ss.SSS "Z"
  * ```
+ *
+ * The same label keeps the records of the closings of a task (`closings.ts`), which are no records
+ * of a removal.
  */
 
 import { type BranchRow, compareText } from "@triliumnext/commons";
-import { parseReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import {
+    REMINDER_CLASSES,
+    type ReminderClass,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     walkAttributes,
     type WalkAttribute,
@@ -26,13 +34,21 @@ import { getReminderMode } from "@triliumnext/commons/src/lib/reminders/shorthan
 import becca from "../../becca/becca.js";
 import { getSql } from "../sql/index.js";
 import type { AttributeRemoval, StoredAttributeRow } from "./hooks.js";
-import { type ActivationKind, getActivationAttributeId } from "./identity.js";
+import {
+    type ActivationKind,
+    getActivationAttributeId,
+    type LonghandScope
+} from "./identity.js";
 import { saveServiceLabel } from "./state.js";
 
 export const RECORD_LABEL = "reminder:activated";
 
 export interface ActivationRecord {
     kind: ActivationKind;
+    /** The class whose longhand was kept off, `null` for the reminders of every class. */
+    reminderClass: ReminderClassName | null;
+    /** What was kept off: of that class, or `all` or `self` for every class. */
+    scope: LonghandScope | "all" | "self";
     /** `YYYY-MM-DDTHH:mm:ss.SSSZ`, the date of the write that removed the row. */
     time: string;
     timeMs: number;
@@ -50,12 +66,21 @@ interface ViewAttribute extends WalkAttribute {
 }
 
 /**
- * What a row of the table of design 6.1 is. `start-off` and `end-off` are the notice labels of
- * one edge with `off`, apart so that a rename from one to the other is a removal.
+ * What a row of the table of design 6.1 keeps off, by the kind of the record that its removal
+ * writes, so that a rename from one kind to another is a removal. A relation keeps off what its
+ * target gives.
  */
-type BlockingClass = "off" | "archived" | "template" | "relation" | "start-off" | "end-off";
+type BlockingRow = ActivationKind | "relation";
 
-const RECORD = /^(longhand|all|self|start|end) (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+const RECORD = /^(\S+) (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+/** The kinds of records that count, each with its class and what it keeps off. */
+const KINDS = new Map<string, Pick<ActivationRecord, "kind" | "reminderClass" | "scope">>([
+    [ "all", { kind: "all", reminderClass: null, scope: "all" } ],
+    [ "self", { kind: "self", reminderClass: null, scope: "self" } ],
+    ...REMINDER_CLASSES.flatMap(listKinds)
+]);
+/** The labels that keep the longhand of a class or one of its edges off with `off`. */
+const OFF_LABELS = new Map<string, ActivationKind>(REMINDER_CLASSES.flatMap(listOffLabels));
 
 /**
  * Records a removal that switches reminders on. A row is removed when it was a row of the table
@@ -66,9 +91,9 @@ const RECORD = /^(longhand|all|self|start|end) (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d
  */
 export function recordRemoval(removal: AttributeRemoval) {
     const { before, after, removedAt, deleteId } = removal;
-    const blockingClass = before && !before.isDeleted ? getBlockingClass(before) : null;
+    const blockingRow = before && !before.isDeleted ? getBlockingRow(before) : null;
     const noteId = before?.noteId;
-    if (!before || !noteId || !blockingClass || isKept(before, after, blockingClass)
+    if (!before || !noteId || !blockingRow || isKept(before, after, blockingRow)
         || becca.notes[noteId]?.isVirtual || removal.isOwnerGoingAway?.()) {
         return;
     }
@@ -88,33 +113,28 @@ export function recordRemoval(removal: AttributeRemoval) {
  * @param deleteId the `deleteId` of a deletion, whose rows describe the tree before it.
  */
 export function getBlockingKinds(row: StoredAttributeRow, deleteId: string | null): BlockingKind[] {
-    const isInheritable = !!row.isInheritable;
-    switch (getBlockingClass(row)) {
-        case "off":
-            return [ { kind: "longhand", isInheritable } ];
-        case "start-off":
-            return [ { kind: "start", isInheritable } ];
-        case "end-off":
-            return [ { kind: "end", isInheritable } ];
-        case "archived":
-            return [ { kind: "all", isInheritable } ];
-        case "template":
-            return [ { kind: "self", isInheritable: false } ];
+    const kind = getBlockingRow(row);
+    switch (kind) {
+        case null:
+            return [];
         case "relation":
             return getKindsOfTarget(toViewAttribute(row), deleteId);
+        case "self":
+            return [ { kind, isInheritable: false } ];
         default:
-            return [];
+            return [ { kind, isInheritable: !!row.isInheritable } ];
     }
 }
 
 /** Reads the value of a record, or `null` for one that does not count. */
 export function parseActivationRecord(value: string): ActivationRecord | null {
     const match = RECORD.exec(value);
+    const kind = match ? KINDS.get(match[1]) : undefined;
     const timeMs = match ? Date.parse(match[2]) : NaN;
-    if (!match || Number.isNaN(timeMs) || new Date(timeMs).toISOString() !== match[2]) {
+    if (!match || !kind || Number.isNaN(timeMs) || new Date(timeMs).toISOString() !== match[2]) {
         return null;
     }
-    return { kind: match[1] as ActivationKind, time: match[2], timeMs };
+    return { ...kind, time: match[2], timeMs };
 }
 
 /** The order of records in sync: the later time first, then the greater value as text. */
@@ -123,42 +143,64 @@ export function compareRecords(a: ActivationRecord, b: ActivationRecord): number
         || compareText(`${a.kind} ${a.time}`, `${b.kind} ${b.time}`);
 }
 
-function getBlockingClass(
-    row: { type: string; name: string; value?: string }
-): BlockingClass | null {
+function getBlockingRow(row: { type: string; name: string; value?: string }): BlockingRow | null {
     if (row.type === "relation") {
         return row.name === "template" || row.name === "inherit" ? "relation" : null;
     }
     if (row.type !== "label") {
         return null;
     }
-    switch (row.name) {
-        case "reminder":
-            return getReminderMode(row.value ?? "") === "off" ? "off" : null;
-        case "reminder:notifyBeforeStart":
-        case "reminder:notifyInAdvance":
-            return parseReminderNotice(row.value ?? "") === "off" ? "start-off" : null;
-        case "reminder:notifyBeforeEnd":
-            return parseReminderNotice(row.value ?? "") === "off" ? "end-off" : null;
-        case "archived":
-            return "archived";
-        case "template":
-            return "template";
-        default:
-            return null;
+    if (row.name === "archived") {
+        return "all";
     }
+    if (row.name === "template") {
+        return "self";
+    }
+    // `getReminderMode()` reads the `off` of a notice as that of a flag.
+    const kind = OFF_LABELS.get(row.name);
+    return kind && getReminderMode(row.value ?? "") === "off" ? kind : null;
+}
+
+/** The kinds that the records of a class can have: its longhand, and each edge that it has. */
+function listKinds(reminderClass: ReminderClass) {
+    const { name, noticeLabels } = reminderClass;
+    const scopes: LonghandScope[] = [ "longhand" ];
+    for (const edge of [ "start", "end" ] as const) {
+        if (noticeLabels[edge].length > 0) {
+            scopes.push(edge);
+        }
+    }
+    return scopes.map((scope) => {
+        const kind = toKind(reminderClass, scope);
+        return [ kind, { kind, reminderClass: name, scope } ] as const;
+    });
+}
+
+function listOffLabels(reminderClass: ReminderClass): [ string, ActivationKind ][] {
+    const { name, noticeLabels } = reminderClass;
+    return [
+        [ name, toKind(reminderClass, "longhand") ],
+        ...noticeLabels.start.map((label): [ string, ActivationKind ] =>
+            [ label, toKind(reminderClass, "start") ]),
+        ...noticeLabels.end.map((label): [ string, ActivationKind ] =>
+            [ label, toKind(reminderClass, "end") ])
+    ];
+}
+
+function toKind({ name, isDefault }: ReminderClass, scope: LonghandScope): ActivationKind {
+    return isDefault ? scope : `${name}:${scope}`;
 }
 
 /** Whether the write leaves the row of the table as it was, of its kind and with its reach. */
 function isKept(
     before: StoredAttributeRow,
     after: StoredAttributeRow | null,
-    blockingClass: BlockingClass
+    blockingRow: BlockingRow
 ) {
     return !!after && !after.isDeleted
         && after.noteId === before.noteId
-        && getBlockingClass(after) === blockingClass
-        && (blockingClass !== "relation" || after.value === before.value)
+        && getBlockingRow(after) === blockingRow
+        && (blockingRow !== "relation" || after.value === before.value)
         && (!before.isInheritable || !!after.isInheritable);
 }
 
@@ -181,24 +223,11 @@ function getKindsOfTarget(relation: ViewAttribute, deleteId: string | null): Blo
 
 /** What an attribute that a template gives keeps off the notes that take the template. */
 function getCarriedKind(attribute: ViewAttribute): ActivationKind | null {
-    switch (getBlockingClass(attribute)) {
-        case "off":
-            return "longhand";
-        case "start-off":
-            return "start";
-        case "end-off":
-            return "end";
-        case "archived":
-            return "all";
-        case null:
-            if (attribute.type === "label" && attribute.name === RECORD_LABEL) {
-                const record = readActivationRecord(attribute);
-                return record && record.kind !== "self" ? record.kind : null;
-            }
-            return null;
-        default:
-            return null;
-    }
+    const isRecord = attribute.type === "label" && attribute.name === RECORD_LABEL;
+    const kind = isRecord
+        ? readActivationRecord(attribute)?.kind ?? null
+        : getBlockingRow(attribute);
+    return kind === "self" || kind === "relation" ? null : kind;
 }
 
 /** A record counts only on the note that owns it, under the attribute ID computed for it. */
@@ -231,7 +260,7 @@ function writeRecord(noteId: string, kind: ActivationKind, isInheritable: boolea
 }
 
 /** `YYYY-MM-DD HH:mm:ss.SSSZ` as a record writes it, or now for a date that cannot be read. */
-function toRecordTime(utcDate: string | undefined) {
+export function toRecordTime(utcDate: string | undefined) {
     const time = String(utcDate).replace(" ", "T");
     return parseActivationRecord(`all ${time}`) ? time : new Date().toISOString();
 }

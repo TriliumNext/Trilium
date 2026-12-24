@@ -9,7 +9,7 @@ import type { ChooseNoteTypeResponse } from "../widgets/dialogs/note_type_choose
 import branchService from "./branches.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
-import { notePresetOptions } from "./note_presets.js";
+import { getTemplateAttributes, notePresetOptions } from "./note_presets.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 import server from "./server.js";
 import toastService from "./toast.js";
@@ -93,7 +93,7 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
         type: options.type,
         mime: options.mime,
         templateNoteId: options.templateNoteId,
-        attributes: options.attributes
+        attributes: [ ...getTemplateAttributes(options.templateNoteId), ...options.attributes ?? [] ]
     }, componentId);
 
     if (options.saveSelection) {

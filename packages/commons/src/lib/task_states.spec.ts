@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TASK_STATES, DONE_STATE_NAME, DONE_TASK_STATE, getActiveTaskStates, getNextTaskState, isAnchorState, isCompletedTaskState, NONE_STATE_NAME, NONE_TASK_STATE, type TaskStateDef, type TaskStateValidationReason, validateTaskStates } from "./task_states.js";
+import { CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, DONE_STATE_ID, DONE_STATE_NAME, DONE_TASK_STATE, getActiveTaskStates, getClosedTaskStates, getNextTaskState, isAnchorState, isCompletedTaskState, NONE_STATE_ID, NONE_STATE_NAME, NONE_TASK_STATE, readTaskStates, type TaskStateDef, type TaskStateSource, type TaskStateValidationReason, validateTaskStates } from "./task_states.js";
 
 function customState(overrides: Partial<TaskStateDef>): TaskStateDef {
     return {
@@ -31,7 +31,6 @@ describe("validateTaskStates", () => {
             [{ name: "<b>" }, "invalid-name"],
             [{ name: "done" }, "duplicate-name"],
             [{ name: "none" }, "duplicate-name"],
-            [{ title: "" }, "missing-title"],
             [{ icon: "" }, "missing-icon"],
             [{ markdownSymbol: "//" }, "invalid-symbol"],
             [{ markdownSymbol: " " }, "invalid-symbol"],
@@ -77,6 +76,60 @@ describe("validateTaskStates", () => {
     it("uses the name as the dropped state's title when the title is missing", () => {
         const { errors } = validateTaskStates([customState({ title: "", name: "in progress" })]);
         expect(errors[0]).toEqual({ id: "_id", title: "in progress", reason: "invalid-name" });
+    });
+});
+
+describe("readTaskStates", () => {
+    /** A definition note with its place under the container and its labels. */
+    function source(noteId: string, position: number, labels: Record<string, string>, extra: Partial<TaskStateSource> = {}): TaskStateSource {
+        const values = new Map(Object.entries(labels));
+        return { noteId, title: `Title of ${noteId}`, position, branchId: `_taskStates_${noteId}`, readLabel: (name) => values.get(name) ?? null, ...extra };
+    }
+
+    it("reads the anchors as they are built in, each custom state from its labels, and no archived one", () => {
+        const { valid, errors } = readTaskStates([
+            source(NONE_STATE_ID, 0, { stateId: "renamed" }),
+            source(DONE_STATE_ID, 20, { isCompleted: "false", archived: "" }),
+            source("shipped", 10, { stateId: "shipped", markdownSymbol: "!", isCompleted: "true", color: "#123", iconClass: "bx bx-box", isHidden: "true" }),
+            source("old", 30, { stateId: "old", iconClass: "bx bx-x", archived: "" })
+        ]);
+
+        expect(errors).toEqual([]);
+        expect(valid).toEqual([ NONE_TASK_STATE, {
+            id: "shipped", name: "shipped", title: "Title of shipped", markdownSymbol: "!", isCompleted: true,
+            color: "#123", icon: "bx bx-box", isHidden: true
+        }, DONE_TASK_STATE ]);
+    });
+
+    it("takes the name of a state for an empty title, which decides nothing", () => {
+        const labels = { stateId: "shipped", isCompleted: "true", iconClass: "bx bx-box" };
+        const { valid, errors } = readTaskStates([ source("shipped", 10, labels, { title: "" }) ]);
+        expect(errors).toEqual([]);
+        expect(valid).toMatchObject([ { name: "shipped", title: "shipped", isCompleted: true } ]);
+    });
+
+    it("drops a definition that has no name or no icon yet", () => {
+        const { valid, errors } = readTaskStates([
+            source("unnamed", 10, { iconClass: "bx bx-box" }),
+            source("plain", 20, { stateId: "plain" })
+        ]);
+        expect(valid).toEqual([]);
+        expect(errors).toEqual([
+            { id: "unnamed", title: "Title of unnamed", reason: "undefined-name" },
+            { id: "plain", title: "Title of plain", reason: "missing-icon" }
+        ]);
+    });
+
+    it("keeps the first of two states of one name, by position and then by branch ID, however they arrive", () => {
+        const open = source("open", 10, { stateId: "review", iconClass: "bx bx-x" }, { branchId: "b2" });
+        const completed = source("completed", 10, { stateId: "review", iconClass: "bx bx-x", isCompleted: "true" }, { branchId: "b1" });
+        for (const sources of [ [ open, completed ], [ completed, open ] ]) {
+            const { valid, errors } = readTaskStates(sources);
+            expect(valid.map((state) => state.id)).toEqual([ "completed" ]);
+            expect(errors).toEqual([ { id: "open", title: "Title of open", reason: "duplicate-name" } ]);
+        }
+        // The position decides before the branch ID.
+        expect(readTaskStates([ completed, { ...open, position: 5 } ]).valid.map((state) => state.id)).toEqual([ "open" ]);
     });
 });
 
@@ -137,5 +190,12 @@ describe("task state cycle", () => {
         expect(isCompletedTaskState(states, undefined)).toBe(false);
         expect(isCompletedTaskState([], DONE_STATE_NAME)).toBe(true);
         expect(isCompletedTaskState(states, "gone")).toBe(false);
+    });
+
+    it("counts the completed states and the cancelled one as closed, defined or not", () => {
+        expect([ ...getClosedTaskStates(states) ].sort()).toEqual([ CANCELLED_STATE_NAME, DONE_STATE_NAME, "shipped" ]);
+        expect([ ...getClosedTaskStates(DEFAULT_TASK_STATES) ].sort()).toEqual([ CANCELLED_STATE_NAME, DONE_STATE_NAME ]);
+        // Neither needs a definition, and a state without one is open.
+        expect([ ...getClosedTaskStates([]) ].sort()).toEqual([ CANCELLED_STATE_NAME, DONE_STATE_NAME ]);
     });
 });

@@ -1,6 +1,6 @@
 import type { MenuItem } from "../menus/context_menu.js";
 import type { TreeCommandNames } from "../menus/tree_context_menu.js";
-import { setLabel } from "./attributes.js";
+import { setLabel, setRelation } from "./attributes.js";
 import { t } from "./i18n.js";
 import type { CreateNoteOpts } from "./note_create.js";
 import server from "./server.js";
@@ -76,6 +76,28 @@ export async function applyNotePreset(noteId: string, id: NotePresetId) {
     for (const { name, value } of attributes) {
         await setLabel(noteId, name, value);
     }
+}
+
+/**
+ * The attributes that a note made from a built-in template owns from the start, by the ID of the
+ * template. As the note owns them, removing one turns its setting off.
+ */
+const TEMPLATE_ATTRIBUTES = new Map<string, NonNullable<CreateNoteOpts["attributes"]>>([
+    // Inherited from the template, `#due` would need a `#due=off` that no single task can undo.
+    [ "_template_tasks", [ { type: "label", name: "due", value: "", isInheritable: true } ] ]
+]);
+
+/** The attributes that a new note made from the template `templateNoteId` starts with. */
+export function getTemplateAttributes(templateNoteId: string | undefined) {
+    return templateNoteId ? TEMPLATE_ATTRIBUTES.get(templateNoteId) ?? [] : [];
+}
+
+/** Turns an existing, empty note into one of the template. */
+export async function applyTemplate(noteId: string, templateNoteId: string) {
+    for (const { name, value, isInheritable } of getTemplateAttributes(templateNoteId)) {
+        await setLabel(noteId, name, value, isInheritable);
+    }
+    await setRelation(noteId, "template", templateNoteId);
 }
 
 /** The note type menu's rows, one per preset. */

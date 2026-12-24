@@ -1,5 +1,6 @@
 import "./reschedule_dialog.css";
 
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import type { EventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { parseReminderDates } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import clsx from "clsx";
@@ -29,11 +30,12 @@ import { REMINDER_MODAL_PROPS } from "./reminders_dialog";
  * new dates, which Save dismisses.
  */
 export interface RescheduleDialogOptions {
+    reminderClass: ReminderClassName;
     /** The start of the reminder: `YYYY-MM-DD [HH:mm]`. */
     start: string;
     /** The end of the reminder as a shorthand writes it; left out without an end. */
     end?: string;
-    /** Whether the dates are a calendar entry's, which the new dates move. */
+    /** Whether the dates are those of a calendar entry or a task, which the new dates move. */
     isEntryDate: boolean;
     /**
      * Dismisses the card, with the new dates or with `null` for none, and resolves to whether the
@@ -57,15 +59,16 @@ interface RescheduleState {
 
 /**
  * The dialog that a Dismiss opens for a reminder that asks for new dates: a switch that renews its
- * schedule, and while it is on, the form of a reminder with the start and the end alone. With an
- * empty end field, the reminder keeps its length, and the placeholder of the field shows the end
- * that the reminder gets. Save dismisses the card; closing the dialog leaves it unanswered.
+ * schedule, and while it is on, the form of a reminder with the start and the end alone, or the
+ * start for a class without an end. With an empty end field, the reminder keeps its length, and
+ * the placeholder of the field shows the end that the reminder gets. Save dismisses the card;
+ * closing the dialog leaves it unanswered.
  */
 export default function RescheduleReminderDialog() {
     const [ state, setState ] = useState<RescheduleState | null>(null);
     const [ shown, setShown ] = useState(false);
     const [ isBusy, setIsBusy ] = useState(false);
-    const { areFieldsValid, onFieldCheck } = useFieldChecks();
+    const { areFieldsValid, onFieldCheck } = useFieldChecks(state?.options.reminderClass);
     /** The options of the reschedule that the dialog shows, which a request checks when it ends. */
     const shownOptions = useRef<RescheduleDialogOptions | null>(null);
     const requestCount = useRef(0);
@@ -91,8 +94,13 @@ export default function RescheduleReminderDialog() {
         setShown(true);
     });
 
+    const fault = state?.isRenewed
+        ? getDraftFault(state.draft, null, state.options.reminderClass)
+        : null;
+    const isComplete = !state?.isRenewed || (fault === null && areFieldsValid);
+
     async function save() {
-        if (!state || (state.isRenewed && (!areFieldsValid || getDraftFault(state.draft, null)))) {
+        if (!state || !isComplete) {
             return;
         }
         const { options } = state;
@@ -109,8 +117,6 @@ export default function RescheduleReminderDialog() {
         }
     }
 
-    const fault = state?.isRenewed ? getDraftFault(state.draft, null) : null;
-    const isComplete = !state?.isRenewed || (fault === null && areFieldsValid);
     const isDesktop = !isMobile();
     return (
         <Modal
@@ -150,6 +156,7 @@ export default function RescheduleReminderDialog() {
                         <ReminderForm
                             key={state.requestId}
                             item={null}
+                            reminderClass={state.options.reminderClass}
                             draft={state.draft}
                             fault={fault}
                             isDatesOnly

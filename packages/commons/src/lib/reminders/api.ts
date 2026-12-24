@@ -7,9 +7,9 @@
  */
 
 import { normalize } from "../utils.js";
+import { findReminderClass, type ReminderClassName } from "./classes.js";
 import { getReminderMode, type ReminderPriority } from "./shorthand.js";
 
-const DEFINITION_PREFIX = "reminder:";
 /** The longest search of the list of reminders, in characters, after trimming. */
 export const REMINDER_SEARCH_MAX_LENGTH = 1000;
 /** The most distinct words of a search of the list of reminders. */
@@ -20,6 +20,8 @@ export type ReminderEdge = "start" | "end";
 
 /** `GET /api/reminders/notification/:id`: what the prompts of a card need. */
 export interface ReminderPromptInfo {
+    /** The class of the reminder, `null` while this instance lacks it: a card tells no class. */
+    class: ReminderClassName | null;
     /** The delay that _Custom_ of the Snooze picker starts from: the reminder's own, else 10m. */
     snooze: string;
     /** Whether Dismiss asks for a new date: the reminder asks for one and does not repeat. */
@@ -72,9 +74,14 @@ export interface ReminderCardInfo {
     /** The generation that an answer names. */
     raisedAt: string;
     noteId: string;
+    /** The class of the reminder, `null` while this instance lacks it: a card tells no class. */
+    class: ReminderClassName | null;
     /** The occurrence of the card in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
     occurrence: string;
-    /** Whether a program can answer the generation: it is a card that no stored answer covers. */
+    /**
+     * Whether a program can answer the generation: it is a card that no stored answer covers, and
+     * its occurrence was not completed with its task.
+     */
     isWaiting: boolean;
     /** How the occurrence was answered, while `isWaiting` is false. */
     answer?: "snoozed" | "dismissed";
@@ -127,9 +134,15 @@ export interface ReminderErrorBody {
 
 /**
  * The fields of a reminder as `createReminder()` takes them: dates and times as text, and
- * durations as whole numbers of minutes.
+ * durations as whole numbers of minutes. A due date takes no end, no notification before one and
+ * no `trackOngoingProgress`.
  */
 export interface ReminderFields {
+    /**
+     * `reminder`, the default, or `due` for the due date of a task. A result leaves the default
+     * out.
+     */
+    class?: ReminderClassName;
     /** `YYYY-MM-DD`; for a repeating reminder, its first date. */
     startDate: string;
     /** `HH:mm`. */
@@ -177,12 +190,19 @@ export interface ReminderInfo extends ReminderFields {
     notifyBefore: ReminderEdge;
     /** The labels that define the reminder: see `formatReminderDefinition()`. */
     definition: string;
+    /**
+     * Set while the note is a task that is done or cancelled, and no date of the reminder is left
+     * that notifies until the task is reopened. Read only.
+     */
+    isSuppressed?: true;
     /** What a query found; absent in every other result. */
     occurrence?: ReminderOccurrenceInfo;
 }
 
 /** The parameters of a query of reminders. A name that is not listed here is ignored. */
 export interface ReminderSearchParams {
+    /** Only the reminders of this class; those of every class without it. */
+    class?: ReminderClassName;
     includeDismissed?: boolean;
     includeAdvanceNotification?: boolean;
     ancestorNoteId?: string;
@@ -287,7 +307,7 @@ export interface ReminderListEntry {
     snoozedUntil?: string;
     /** The card that waits, as the view shows it and the answer routes find it. Only `overdue`. */
     card?: ReminderCardRef;
-    /** The `#reminder` label of a shorthand reminder; absent for the longhand. */
+    /** The label of a shorthand reminder; absent for the longhand of its class. */
     attributeId?: string;
     /** The `#notificationGroup` of the reminder. */
     group?: string;
@@ -329,6 +349,8 @@ export interface ReminderListPage {
 
 /** The status of a note's reminders, as the reminder icon of the note tree shows it. */
 export interface ReminderStatusInfo {
+    /** The class of the reminder that has the status, left out for `reminder`. */
+    class?: ReminderClassName;
     status: ReminderStatus;
     /** When the notification of the status is due, in UTC to the millisecond. */
     time: string;
@@ -344,15 +366,22 @@ export type ReminderStatuses = Record<string, ReminderStatusInfo>;
 
 /**
  * `GET /api/reminders/note/:noteId/answers`: a notification of a reminder of the note whose
- * answer counts now. A dismissal counts until a later occurrence comes, a snooze until it ends.
+ * answer counts now, or that its closed task keeps back. A dismissal counts until a later
+ * occurrence comes, a snooze until it ends.
  */
 export interface ReminderNoteAnswer {
-    /** The `#reminder` label of a shorthand reminder, or `null` for the longhand. */
+    /** The class of the reminder, left out for `reminder`. */
+    class?: ReminderClassName;
+    /** The label of a shorthand reminder, or `null` for the longhand of its class. */
     attributeId: string | null;
     notifyBefore: ReminderEdge;
-    answer: "dismissed" | "snoozed";
-    /** The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
-    occurrence: string;
+    /** `suppressed` for a reminder with `isSuppressed`, whatever its last answer. */
+    answer: "dismissed" | "snoozed" | "suppressed";
+    /**
+     * The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. Left out
+     * for `suppressed`.
+     */
+    occurrence?: string;
     /** When the snooze ends, in UTC to the millisecond. */
     until?: string;
 }
@@ -366,8 +395,9 @@ export interface ReminderRemoveRequest {
      */
     isUnscheduledIncluded?: boolean;
     /**
-     * For a longhand: the labels of `REMINDER_GRANT_LABELS` that reach the note, in the order of the
-     * walk, as the client saw them. A longhand whose labels differ is not removed.
+     * For a longhand: the labels that define the reminders of its class (`grantLabels`) and
+     * `#notificationGroup` that reach the note, in the order of the walk, as the client saw them.
+     * A longhand whose labels differ is not removed.
      */
     expectedLabels?: SeenReminderLabel[];
 }
@@ -409,21 +439,23 @@ export interface ReminderApiErrorBody {
     code: ReminderApiErrorCode;
 }
 
-/** What a definition names: the longhand of a note, or its shorthand labels of one value. */
+/** What a definition names: the longhand of a class, or its shorthand labels of one value. */
 export interface ReminderDefinitionRef {
+    reminderClass: ReminderClassName;
     noteId: string;
-    /** The value of the shorthand labels, `null` for the longhand. */
+    /** The value of the shorthand labels, `null` for the longhand of the class. */
     value: string | null;
 }
 
 /**
  * The definition of a reminder: `reminder:<noteId>` for the longhand of a note, and
- * `reminder:<noteId>@<value>` for the `#reminder` labels of the note with that value.
+ * `reminder:<noteId>@<value>` for the `#reminder` labels of the note with that value. The prefix
+ * is the name of the class.
  */
-export function formatReminderDefinition(noteId: string, value: string | null): string {
-    return value === null
-        ? `${DEFINITION_PREFIX}${noteId}`
-        : `${DEFINITION_PREFIX}${noteId}@${value}`;
+export function formatReminderDefinition(
+    reminderClass: ReminderClassName, noteId: string, value: string | null
+): string {
+    return value === null ? `${reminderClass}:${noteId}` : `${reminderClass}:${noteId}@${value}`;
 }
 
 /**
@@ -442,18 +474,19 @@ export function readReminderSearch(text: string): string[] | null {
 
 /**
  * Reads a definition. The note ID ends at the first `@`, and the value is the rest, as it is.
- * Returns `null` without the prefix, for an empty note ID, and for a value that is no shorthand.
+ * Returns `null` without the prefix of a class, for an empty note ID, and for a value that is no
+ * shorthand.
  */
 export function parseReminderDefinition(text: string): ReminderDefinitionRef | null {
-    if (!text.startsWith(DEFINITION_PREFIX)) {
-        return null;
-    }
-    const rest = text.substring(DEFINITION_PREFIX.length);
+    const colon = text.indexOf(":");
+    const reminderClass = colon < 0 ? null : findReminderClass(text.substring(0, colon));
+    const rest = text.substring(colon + 1);
     const at = rest.indexOf("@");
     const noteId = at < 0 ? rest : rest.substring(0, at);
     const value = at < 0 ? null : rest.substring(at + 1);
-    if (noteId === "" || (value !== null && getReminderMode(value) !== "shorthand")) {
+    if (!reminderClass || noteId === ""
+        || (value !== null && getReminderMode(value) !== "shorthand")) {
         return null;
     }
-    return { noteId, value };
+    return { reminderClass: reminderClass.name, noteId, value };
 }

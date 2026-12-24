@@ -1,3 +1,4 @@
+import { TASK_MOVE_FIXTURES } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ vi.mock("../../../services/i18n", () => ({
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
+import froca from "../../../services/froca";
 import server from "../../../services/server";
 import { toasts } from "../../../services/toast";
 import { buildNote } from "../../../test/easy-froca";
@@ -65,6 +67,57 @@ describe("TaskRecurrence", () => {
             { type: "label", name: "taskState", value: "doing" }
         ] ] ]);
     });
+
+    it("keeps the series of a task that notifies when it is due, and undoes that too", async () => {
+        const setAttributes = spyOnAttributes();
+        const lastWrite = () => Object.fromEntries((setAttributes.mock.lastCall?.[1] ?? [])
+            .filter(({ name }) => name !== "taskState" && name !== "taskCompletedDate")
+            .map(({ name, value }) => [ name, value ]));
+        for (const { name, today, labels, written } of TASK_MOVE_FIXTURES) {
+            vi.setSystemTime(new Date(`${today}T09:30`));
+            const task = buildNote({ title: name, "#due": "", ...withPrefix(labels) });
+            toasts.value = [];
+            expect(await setTaskState(task, "done", STATES), name).toBe(true);
+            expect(lastWrite(), name).toEqual(written);
+
+            toasts.value[0]?.buttons?.[0]?.onClick({ dismissToast: () => {} });
+            expect(lastWrite(), name).toEqual(Object.fromEntries(Object.keys(written)
+                .map((label) => [ label, labels[label] ?? null ])));
+        }
+    });
+
+    it("writes the series only while the due date notifies, from the label that names its dates",
+        async () => {
+            const setAttributes = spyOnAttributes();
+            const task = { "#dueDate": "2026-12-21", "#taskRecurrence": "RRULE:FREQ=DAILY" };
+            const seriesOf = async (note: FNote) => {
+                await setTaskState(note, "done", STATES);
+                return setAttributes.mock.lastCall?.[1].find(({ name }) => name === "taskSeries")
+                    ?.value;
+            };
+            // A reminder of the event, a due date that is off, and one in a value of its own.
+            const others: Record<`#${string}`, string>[] = [ {}, { "#reminder": "" },
+                { "#due": "off" }, { "#due": "2026-12-24 | Pay" } ];
+            for (const labels of others) {
+                expect(await seriesOf(buildNote({ title: "Task", ...task, ...labels })),
+                    JSON.stringify(labels)).toBeUndefined();
+            }
+            const list = buildNote({ title: "List", "#due(inheritable)": "", children: [
+                { id: "inherits", title: "Task", ...task }
+            ] });
+            expect(list.getChildNoteIds()).toEqual([ "inherits" ]);
+            const moved = "2026-12-21 RRULE:FREQ=DAILY 2026-12-22 RRULE:FREQ=DAILY";
+            expect(await seriesOf(getNote("inherits"))).toBe(moved);
+
+            // Two completions before a sync leave two labels, one of them about other dates.
+            const twice = buildNote({ title: "Task", "#due": "", ...task, "#taskSeries": [
+                "2026-12-01 RRULE:FREQ=DAILY 2026-12-20 RRULE:FREQ=DAILY",
+                "2026-12-10 RRULE:FREQ=DAILY 2026-12-21 RRULE:FREQ=DAILY",
+                "2026-12-15 RRULE:FREQ=DAILY 2026-12-21 RRULE:FREQ=DAILY"
+            ] });
+            expect(await seriesOf(twice))
+                .toBe("2026-12-10 RRULE:FREQ=DAILY 2026-12-22 RRULE:FREQ=DAILY");
+        });
 
     it("completes the last occurrence, and leaves a cancelled task where it is", async () => {
         const setAttributes = spyOnAttributes();
@@ -181,6 +234,18 @@ describe("TaskRecurrence", () => {
         expect(locked?.disabled).toBe(true);
     });
 });
+
+/** The labels of a fixture as `buildNote()` takes them. */
+function withPrefix(labels: Record<string, string>): Record<`#${string}`, string> {
+    return Object.fromEntries(Object.entries(labels)
+        .map(([ name, value ]) => [ `#${name}`, value ]));
+}
+
+function getNote(noteId: string) {
+    const note = froca.getNoteFromCache(noteId);
+    if (!note) throw new Error(`The note ${noteId} was not built.`);
+    return note;
+}
 
 function taskWithRule(rule: string) {
     return buildNote({ title: "Task", "#taskRecurrence": rule });

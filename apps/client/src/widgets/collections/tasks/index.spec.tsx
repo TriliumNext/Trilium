@@ -69,16 +69,16 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
-        const items = [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
+        const readItems = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
             title: item.querySelector(".note-book-title")?.textContent,
             hasIcon: !!item.querySelector(".note-icon"),
             hasMenu: !!item.querySelector(".note-book-item-menu")
         }));
-        expect(items).toEqual([
+        // The titles of the links load after the rows are drawn.
+        await vi.waitFor(() => expect(readItems()).toEqual([
             { title: "Buy milk", hasIcon: true, hasMenu: true },
             { title: "Call the plumber", hasIcon: false, hasMenu: true }
-        ]);
+        ]));
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
@@ -100,16 +100,16 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(3));
-        const groups = [ ...container.querySelectorAll(".task-group") ].map((group) => [
+        const readGroups = () => [ ...container.querySelectorAll(".task-group") ].map((group) => [
             group.querySelector(".tn-card-heading")?.textContent,
             [ ...group.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent)
         ]);
-        expect(groups).toEqual([
+        // The titles of the links load after the groups are drawn.
+        await vi.waitFor(() => expect(readGroups()).toEqual([
             [ "tasks_view.group-today", [ "Due today" ] ],
             [ "tasks_view.group-undated", [ "Undated" ] ],
             [ "tasks_view.group-completed1", [ "Done" ] ]
-        ]);
+        ]));
     });
 
     it("sorts the open tasks by the collection's #tasks:sortBy, re-sorting on a rename", async () => {
@@ -269,7 +269,7 @@ describe("TasksView", () => {
         const container = renderView(collection, parent);
         const order = () => [ ...container.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent);
         await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
-        expect(order()).toEqual([ "High", "Other" ]);
+        await vi.waitFor(() => expect(order()).toEqual([ "High", "Other" ]));
         const [ high, other ] = container.querySelectorAll(".task-item");
         expect(high?.querySelector(".task-priority-icon.bxs-up-arrow")).not.toBeNull();
         expect(high?.querySelector(".attribute-badge")).toBeNull();
@@ -404,7 +404,7 @@ describe("TasksView", () => {
             children: [ { id: "selectOne", title: "One" }, { id: "selectTwo", title: "Two" } ]
         });
         const container = renderView(collection);
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .note-book-title")).toHaveLength(2));
         const rows = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ];
         const selected = () => rows().map((row) => row.classList.contains("selected"));
         const pane = () => container.querySelector(".task-pane-stub")?.textContent;
@@ -486,7 +486,8 @@ describe("TasksView", () => {
             children: [
                 { id: "taskOpen", title: "Open task" },
                 { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#context": "home",
-                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work" }
+                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work",
+                    "#due": "", "#due:notifyBeforeStart": "1d", "#due:priority": "low", "#taskSeries": "x" }
             ]
         });
         const container = renderView(collection);
@@ -694,6 +695,7 @@ describe("TasksView", () => {
         }));
         await vi.waitFor(() => expect(editable.querySelector(".note-book-item-menu")).not.toBeNull());
         await vi.waitFor(() => expect(locked.querySelector(".note-book-item-menu")).not.toBeNull());
+        await vi.waitFor(() => expect(editable.querySelector(".task-item-title a")).not.toBeNull());
 
         editable.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
         locked.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();

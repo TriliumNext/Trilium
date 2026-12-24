@@ -8,6 +8,7 @@
 
 import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import events from "../events.js";
@@ -20,6 +21,7 @@ import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
 } from "./activation.js";
 import { answerPress } from "./answers.js";
+import type { MarkedRow } from "./candidates.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
@@ -27,6 +29,7 @@ import {
 import { findReminderIndex, ReminderIndex, setReminderIndexFactory } from "./reminder_index.js";
 import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
+import { recordStateChange } from "./state_change.js";
 import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
 import { parseReminderTag } from "./tags.js";
 
@@ -39,6 +42,7 @@ let isSubscribed = false;
  */
 export function initReminders() {
     reminderHooks.recordRemoval = recordRemoval;
+    reminderHooks.recordStateChange = recordStateChange;
     reminderHooks.mergeServiceLabel = mergeServiceLabel;
     reminderHooks.takeAttributeWrite = (before, after) => {
         service?.onLocalAttributeWrite(before, after);
@@ -129,11 +133,12 @@ function subscribeService() {
     }
     isSubscribed = true;
     const forwardLocal = (event: "created" | "changed" | "deleted") =>
-        ({ entityName, entity }: { entityName: string; entity: { noteId?: string } }) => {
+        ({ entityName, entity }: { entityName: string; entity: MarkedRow }) => {
             // An attribute reaches the service with its stored row, through the rules above.
             if (entityName !== "attributes") {
-                service?.onLocalEntityChange(entityName, entity);
-                findReminderIndex()?.onEntityEvent(event, entityName, entity);
+                const row = entityName === "note_reordering" ? toReorderedParent(entity) : entity;
+                service?.onLocalEntityChange(entityName, row);
+                findReminderIndex()?.onEntityEvent(event, entityName, row);
             }
         };
     events.subscribe(events.ENTITY_CREATED, forwardLocal("created"));
@@ -159,6 +164,12 @@ function subscribeService() {
     events.subscribe(events.LEAVE_PROTECTED_SESSION,
         () => findReminderIndex()?.onProtectedSession(false));
     events.subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
+}
+
+/** The parent of the children whose order changed. Its event has their positions by branch ID. */
+function toReorderedParent(positions: object): MarkedRow {
+    const [ branchId ] = Object.keys(positions);
+    return { parentNoteId: becca.branches[branchId]?.parentNoteId };
 }
 
 /** Whether the user turned the category of reminders off. A value that does not parse: no. */

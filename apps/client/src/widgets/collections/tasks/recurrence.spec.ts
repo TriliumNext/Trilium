@@ -1,3 +1,9 @@
+import {
+    formatLocalDate, MINUTES_PER_DAY, parseLocalDateTime
+} from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    getLastOccurrence, getOccurrenceAfter, parseSimpleRule, withCountedStart
+} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { describe, expect, it } from "vitest";
 
 import { isTaskRecurrence, planNextOccurrence } from "./recurrence";
@@ -34,6 +40,22 @@ describe("planNextOccurrence", () => {
         expect(plan(until, "2026-12-22")).toBeNull();
     });
 
+    it("moves along the dates that the due date notifies on, up to the last one", () => {
+        for (const rule of [
+            "RRULE:FREQ=DAILY;INTERVAL=3;COUNT=5", "RRULE:FREQ=WEEKLY;COUNT=4",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,FR;COUNT=6",
+            "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;COUNT=5",
+            "RRULE:FREQ=MONTHLY;COUNT=4", "RRULE:FREQ=YEARLY;COUNT=2", "RRULE:FREQ=DAILY;COUNT=1",
+            "RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20270210", "RRULE:FREQ=MONTHLY;UNTIL=20270531",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270101", "RRULE:FREQ=YEARLY;UNTIL=20280229"
+        ]) {
+            for (const start of [ "2027-01-01", "2027-01-31", "2028-02-29" ]) {
+                expect(completedDates(rule, start), `${rule} from ${start}`)
+                    .toEqual(notifiedDates(rule, start));
+            }
+        }
+    });
+
     it("has no next date for a rule or a due date that it cannot read", () => {
         expect(plan("", TODAY)).toBeNull();
         expect(planNextOccurrence(null, { date: TODAY }, TODAY)).toBeNull();
@@ -44,3 +66,28 @@ describe("planNextOccurrence", () => {
         expect(isTaskRecurrence(null)).toBe(false);
     });
 });
+
+/** The due dates of a task that is completed on the day of each of them. */
+function completedDates(rule: string, start: string) {
+    const dates = [ start ];
+    let next = planNextOccurrence(rule, { date: start }, start);
+    while (next) {
+        dates.push(next.date);
+        next = planNextOccurrence(next.recurrence, { date: next.date }, next.date);
+    }
+    return dates;
+}
+
+/** The dates on which the due date of an open task notifies, as the reminders count them. */
+function notifiedDates(text: string, date: string) {
+    const parsed = parseSimpleRule(text);
+    const start = parseLocalDateTime(date);
+    if (!parsed || start === null) throw new Error(`${text} from ${date} does not read.`);
+    const rule = withCountedStart(parsed);
+    const last = getLastOccurrence(rule, start);
+    const dates: string[] = [];
+    for (let time = start; time <= last; time = getOccurrenceAfter(rule, start, time)) {
+        dates.push(formatLocalDate(time / MINUTES_PER_DAY));
+    }
+    return dates;
+}

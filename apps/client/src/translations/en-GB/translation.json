@@ -287,5 +287,16 @@
     "add_color": "Add colour",
     "remove_color": "Remove colour",
     "reset_colors": "Reset to default colours"
+  },
+  "reminder_classes": {
+    "reminder": {
+      "task_closed_hint": "This task is done or cancelled, so the reminder does not notify."
+    },
+    "due": {
+      "task_closed_hint": "This task is done or cancelled, so the due date does not notify."
+    }
+  },
+  "llm_chat": {
+    "reminder_outlook_suppressed": "It won't show while the task is done or cancelled."
   }
 }

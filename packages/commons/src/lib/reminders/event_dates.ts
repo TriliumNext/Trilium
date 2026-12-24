@@ -2,9 +2,12 @@
  * @module
  *
  * The dates of a calendar entry: how the calendar and the reminder service read them from labels,
- * the calendar's rules for the end, and how a new date is written (design 5.2, F15).
+ * the calendar's rules for the end, and how a new date is written (design 5.2, F15). The names of
+ * `EVENT_LABELS` are also the roles of the dates of every reminder class, which names a label of
+ * its own for each.
  */
 
+import { DEFAULT_REMINDER_CLASS, type ReminderClass } from "./classes.js";
 import {
     formatLocalDate,
     formatLocalDateTime,
@@ -82,14 +85,19 @@ interface ParsedDates {
     endTime: number | null;
 }
 
-/** The labels of an event, each read under the name that `#calendar:` gives it. */
-export function readEventLabels(read: LabelReader): Record<EventLabelName, string | null> {
+/**
+ * The labels of an event, each read under the name that `#calendar:` gives it, or those that
+ * another class of reminders names in their place. A role without a label in the class is `null`.
+ */
+export function readEventLabels(
+    read: LabelReader, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): Record<EventLabelName, string | null> {
     return {
-        startDate: readEventLabel(read, "startDate"),
-        endDate: readEventLabel(read, "endDate"),
-        startTime: readEventLabel(read, "startTime"),
-        endTime: readEventLabel(read, "endTime"),
-        recurrence: readEventLabel(read, "recurrence")
+        startDate: readEventLabel(read, "startDate", reminderClass),
+        endDate: readEventLabel(read, "endDate", reminderClass),
+        startTime: readEventLabel(read, "startTime", reminderClass),
+        endTime: readEventLabel(read, "endTime", reminderClass),
+        recurrence: readEventLabel(read, "recurrence", reminderClass)
     };
 }
 
@@ -169,32 +177,35 @@ export function getAnchorDistance({ start, end, isAllDay }: EventTimes): number 
  * The label writes that turn the dates of a note into `draft`, for the names that `draft` has. A
  * date is written under the name that `#calendar:` gives it. A cleared date clears the renamed and
  * the stock label: `null` removes a label that only the note has, and an empty value is written
- * over a label that reaches the note from another note, which the note cannot remove.
+ * over a label that reaches the note from another note, which the note cannot remove. A date
+ * without a label in the class is not written.
  */
 export function planEventDateWrites(
     labels: EventLabelReaders,
     draft: Partial<Record<EventDateLabelName, string | null>>,
-    options: { skipsUnchanged?: boolean } = {}
+    options: { skipsUnchanged?: boolean, reminderClass?: ReminderClass } = {}
 ): EventLabelWrite[] {
+    const { skipsUnchanged, reminderClass = DEFAULT_REMINDER_CLASS } = options;
     const writes: EventLabelWrite[] = [];
 
     for (const name of EVENT_DATE_LABELS) {
-        if (!(name in draft)) {
+        const stockName = reminderClass.dates[name];
+        if (!(name in draft) || stockName === null) {
             continue;
         }
 
         const value = draft[name] || null;
-        if (options.skipsUnchanged && readEventLabel(labels.read, name) === value) {
+        if (skipsUnchanged && readEventLabel(labels.read, name, reminderClass) === value) {
             continue;
         }
 
-        const customName = readCustomName(labels.read, name);
+        const customName = readCustomName(labels.read, name, reminderClass);
         if (value) {
-            writes.push({ name: customName ?? name, value });
+            writes.push({ name: customName ?? stockName, value });
             continue;
         }
 
-        for (const label of customName ? [ customName, name ] : [ name ]) {
+        for (const label of customName ? [ customName, stockName ] : [ stockName ]) {
             writes.push({ name: label, value: labels.readInherited(label) === null ? null : "" });
         }
     }
@@ -206,13 +217,16 @@ export function planEventDateWrites(
  * The names that `planEventDateWrites()` can write for a note: each date label under its stock
  * name, and under the name that `#calendar:` gives it.
  */
-export function listEventDateWriteNames(read: LabelReader): string[] {
+export function listEventDateWriteNames(
+    read: LabelReader, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): string[] {
     const names = new Set<string>();
     for (const name of EVENT_DATE_LABELS) {
-        names.add(name);
-        const customName = readCustomName(read, name);
-        if (customName) {
-            names.add(customName);
+        const custom = readCustomName(read, name, reminderClass);
+        for (const label of [ reminderClass.dates[name], custom ]) {
+            if (label !== null) {
+                names.add(label);
+            }
         }
     }
     return [ ...names ];
@@ -259,16 +273,17 @@ export function moveEventDates(
     return moved;
 }
 
-/** The name that `#calendar:<name>` gives a date label, or `null`. */
-function readCustomName(read: LabelReader, name: EventDateLabelName) {
-    return read(`calendar:${name}`) || null;
+/** The name that `#calendar:<name>` gives a label, or `null`, as for a class without renames. */
+function readCustomName(read: LabelReader, name: EventLabelName, reminderClass: ReminderClass) {
+    return (reminderClass.hasCalendarNames && read(`calendar:${name}`)) || null;
 }
 
-/** A label of an event: the label that `#calendar:<name>` names, or else the stock one. */
-function readEventLabel(read: LabelReader, name: EventLabelName) {
-    const customName = read(`calendar:${name}`);
+/** A label of an event: the label that `#calendar:<name>` names, or else that of the class. */
+function readEventLabel(read: LabelReader, name: EventLabelName, reminderClass: ReminderClass) {
+    const customName = readCustomName(read, name, reminderClass);
     const customValue = customName ? read(customName) : null;
-    return customValue || read(name) || null;
+    const stockName = reminderClass.dates[name];
+    return customValue || (stockName !== null && read(stockName)) || null;
 }
 
 /** The dates as numbers, or `null` when a date that does not exist or a time does not read. */

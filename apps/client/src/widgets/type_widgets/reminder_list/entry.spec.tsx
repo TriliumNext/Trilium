@@ -1,4 +1,6 @@
-import { getWallClockNow } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    formatLocalDateTime, getWallClockNow
+} from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,6 +87,27 @@ describe("ReminderEntry", () => {
             .toEqual([ "reminder_list.start", [ "bx-play" ], true ]);
         expect(await edge({ hasBothNotifications: true, reminder: end }))
             .toEqual([ "reminder_list.end", [ "bxs-flag-checkered" ], true ]);
+    });
+
+    it("names a due date after the title and before its edge, a reminder not at all", async () => {
+        const reminder = { noteId: "note1", notifyBefore: "start" as const,
+            definition: "due:note1", startDate: "2027-03-16" };
+        const badgesOf = async (overrides: Partial<ReminderListItem>) => {
+            const row = await draw(listItem("a", "2027-03-16T09:00", overrides));
+            return [ ...row.querySelectorAll(".reminder-list-entry-title > .ext-badge") ]
+                .map((badge) => badge.textContent?.trim());
+        };
+        expect(await badgesOf({})).toEqual([]);
+        expect(await badgesOf({ reminder: { ...reminder, class: "due" } }))
+            .toEqual([ "reminder_classes.due.name" ]);
+        expect(await badgesOf({
+            reminder: { ...reminder, class: "due" }, hasBothNotifications: true
+        })).toEqual([ "reminder_classes.due.name", "reminder_list.start" ]);
+
+        const off = await draw(listItem("b", "2027-03-16T09:00",
+            { reminder: { ...reminder, class: "due" }, status: "off" }));
+        expect(off.querySelector(".bx-bell-off")?.getAttribute("title"))
+            .toBe("reminder_classes.due.notifications_off");
     });
 
     describe("in a browser in Bucharest", () => {
@@ -190,6 +213,32 @@ describe("LastOccurrenceEnds", () => {
             ends.get(entry, note);
             expect(mocks.lastEndReads).toBe(3);
         });
+
+    it("counts the start of a due date, which skips no date, apart from that of an event", () => {
+        // 17 March 2027 is a Wednesday, which the rule leaves out.
+        const recurrence = "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2";
+        const { noteId } = buildNote({
+            title: "Task", "#startDate": "2027-03-17", "#recurrenceException": "2027-03-22"
+        });
+        const reminder = { noteId, notifyBefore: "start" as const,
+            definition: `reminder:${noteId}`, startDate: "2027-03-17", recurrence };
+        const event = listItem("a", "2027-03-17T07:00", { noteId, reminder });
+        const due = listItem("b", "2027-03-17T07:00", { noteId,
+            reminder: { ...reminder, definition: `due:${noteId}`, class: "due" } });
+        const ends = new LastOccurrenceEnds();
+        const note = froca.getNoteFromCache(noteId);
+        const dayOf = (end: number | null) => formatLocalDateTime(end ?? 0, false);
+        expect(dayOf(ends.get(event, note))).toBe("2027-03-30");
+        expect(dayOf(ends.get(due, note))).toBe("2027-03-23");
+
+        // Each keeps its own end, as long as its entry is loaded.
+        ends.retain([ due ]);
+        mocks.lastEndReads = 0;
+        ends.get(due, note);
+        expect(mocks.lastEndReads).toBe(0);
+        ends.get(event, note);
+        expect(mocks.lastEndReads).toBe(1);
+    });
 });
 
 /** Draws an entry in a context at `nowMs`, the clock of the page. */

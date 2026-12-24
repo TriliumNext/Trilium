@@ -1,5 +1,5 @@
 # Reminder list
-The reminder list shows the reminders of all your notes in one place, in the order of their notifications. It opens in a separate tab, so you can keep it open beside your notes. For more information about reminders, see <a class="reference-link" href="Reminders.md">Reminders</a>.
+The reminder list shows the reminders of all your notes in one place, in the order of their notifications. It opens in a separate tab, so you can keep it open beside your notes. The due dates that notify are listed too. For more information about reminders and due dates, see <a class="reference-link" href="Reminders.md">Reminders</a>.
 
 ## Opening the reminder list
 
@@ -33,12 +33,15 @@ The row of a reminder shows:
 
 *   The path and the title of the note. Clicking the title opens the note in <a class="reference-link" href="../Navigation/Quick%20edit.md">Quick edit</a>. Clicking it with the middle mouse button opens the note in a new tab.
 *   The dates of the event. For a repeating reminder, these are the dates of the occurrence that the notification is about.
+*   A _Due date_ badge after the title, if the notification is about the due date of a task.
 *   The description of the reminder, if it has one.
 *   Badges: _Expired_ when the last date of the reminder is over, _Snoozed_ with the time when the notification comes back in its tooltip, _Dismissed_, how the reminder repeats, its priority, _Track ongoing progress_ and _Request reschedule_.
 
 For a reminder that notifies about both ends, _Start_ or _End_ after the title says which notification the row is about. A link after the dates leads to the row of the other notification.
 
 A reminder whose two notifications are off shows a <span class="tn-icon bx bx-bell-off"></span> icon after its title. It is listed only under _All_.
+
+The reminders of a task that is done or canceled are not listed until the task is open again. However, a due date that repeats stays in the list with its next date.
 
 The dot of each row has the color of the reminder icon in the note tree: green for a notification that is ahead, red for one that waits for an answer, yellow for a snoozed one and gray for a dismissed one. For more information, see the _Finding reminders_ section of <a class="reference-link" href="Reminders.md">Reminders</a>.
 
@@ -53,7 +56,7 @@ To open the menu of a reminder, press the <span class="tn-icon bx bx-dots-vertic
 *   The first items open the note in a new tab, in a new split, in a new window or in Quick edit.
 *   _Dismiss_ and _Snooze…_ are shown when the notification of the reminder waits for an answer. They work like the buttons of the notification. For a reminder that asks for a new date, the item reads _Dismiss…_.
 *   _Edit reminder…_ opens the reminder in the reminders dialog, which is described in <a class="reference-link" href="Reminders.md">Reminders</a>.
-*   _Delete reminder…_ removes the reminder, after asking for confirmation. For a calendar event, only the reminder labels are removed, and the dates of the event stay.
+*   _Delete reminder…_ removes the reminder, after asking for confirmation. For a calendar event or the due date of a task, only the reminder labels are removed, and the dates stay.
 
 _Edit reminder…_ and _Delete reminder…_ are disabled when the reminder changed after the list was read. The list is updated a moment later.
 

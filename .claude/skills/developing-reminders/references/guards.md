@@ -4,7 +4,7 @@ Two groups of labels are guarded, each by one predicate of `builtin_attributes.t
 
 | Group | Names | Predicate | Why |
 | --- | --- | --- | --- |
-| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
+| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `due` and its parameters (`due:notifyBeforeStart`, `due:priority`, `due:snooze`, `due:askForReschedule`, `due:description`), `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
 | **Service labels** | `reminder:state`, `reminder:activated`, `reminder:mark` | `isReminderServiceLabel()` | Only the reminder code writes them, under computed IDs. A forged state silences a reminder, a forged record hides an occurrence. |
 
 Both predicates read a name trimmed, in lower case and without its leading `child:` prefixes,
@@ -13,20 +13,25 @@ too. The grant checks of ETAPI, the imports and the LLM tools apply to labels on
 
 - **The grant labels are marked `isDangerous`** in `BUILTIN_ATTRIBUTES`, like code: Safe import
   disables them (`disabled:` prefix), and the LLM tool `set_attribute` saves them disabled.
-  `reminder`, `reminder:description` and `notificationGroup` have `hasUserValue`, so an
+  `reminder`, `due`, their descriptions and `notificationGroup` have `hasUserValue`, so an
   anonymized database (`anonymization.ts`) scrubs their values as it scrubs a user's own labels.
 - **`reminder:priority` is a grant label too**: a `high` priority keeps a toast on every device
-  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels
-  forward like any card. A name added to
-  `REMINDER_GRANT_LABELS` is covered at every reader of the list (`isReminderGrantLabel()`,
-  `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the AI, `planEntryWrites()`,
-  `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`); the list takes only names of the
-  registry, which is why the alias keeps its entry until it goes.
+  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels forward
+  like any card. The list is built from the class table (`grantLabels` of `classes.ts`), so a class
+  or a parameter that is added there is covered at every reader of the list
+  (`isReminderGrantLabel()`, `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the
+  AI, `planEntryWrites()`, `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`);
+  `builtin_attributes.spec.ts` asks for an entry of each name, which is why the alias keeps its
+  entry until it goes.
+- **`#taskState` and `#taskSeries` need no grant**: the one can only hold a notification back or let
+  a reminder of the note go on, and the other only names a key.
 - **The internal routes do not ask about grant labels.** A request of the client is the user's.
 - **A grant label behind `child:` stays allowed.** It is how a calendar gives its entries a
   reminder (`#child:reminder`), and Safe import disables it already.
 - **`template` and `inherit` relations need no grant.** Any writer can make a cycle of templates
-  of any size, which is why the walk has its own limits.
+  of any size, which is why the walk has its own limits. For the same reason, no built-in template
+  has a grant label: the `#due` of a new Task List is a label of the list, which the client writes as
+  the user (`getTemplateAttributes()` of `note_presets.ts`).
 
 ## The backstop
 

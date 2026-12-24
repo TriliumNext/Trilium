@@ -17,6 +17,7 @@ import {
 import { getReminderGenerations } from "../../test/reminder_cards.js";
 import cloning from "../cloning.js";
 import { getContext } from "../context.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
 import { getLog } from "../log.js";
 import {
     BackendNotificationHost, type BackendNotificationPort
@@ -32,11 +33,13 @@ import notes from "../notes.js";
 import optionService from "../options.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
+import { createTaskStateNote } from "../task_states.js";
 import { encodeUtf8 } from "../utils/binary.js";
-import { snoozeCard, toCardRef } from "./answers.js";
+import { dismissCard, snoozeCard, toCardRef } from "./answers.js";
 import { readNoteReminders } from "./definitions.js";
 import reminderHooks from "./hooks.js";
 import { setReminderService } from "./index.js";
+import { ReminderLimits } from "./limits.js";
 import { readMarks, writeMark } from "./marks.js";
 import { CAP_NOTICE_ID, getFaultNoticeId, REMINDER_PRODUCER } from "./payload.js";
 import ReminderService, {
@@ -636,6 +639,108 @@ describe("the limits", () => {
         expect(cardsOf(note)).toHaveLength(1);
     });
 
+    describe("with one slot", () => {
+        const UNTIL = DUE + 2 * HOUR;
+
+        beforeEach(() => {
+            vi.spyOn(ReminderLimits.prototype, "getFreeSlots")
+                .mockImplementation(function (this: ReminderLimits) {
+                    return Math.max(0, 1 - this.getSlotCount());
+                });
+            vi.spyOn(ReminderLimits.prototype, "hasFreeSlot")
+                .mockImplementation(function (this: ReminderLimits) {
+                    return this.getSlotCount() < 1;
+                });
+        });
+
+        /** A note whose card of 09:00 is snoozed for two hours, and one that is due at 10:00. */
+        function snoozeFirst() {
+            const first = createNote("First", "2026-12-14 09:00");
+            const second = createNote("Second", "2026-12-14 10:00");
+            start();
+            moveTo(DUE);
+            const [ card ] = cardsOf(first);
+            getContext().init(() => snoozeCard(toCardRef(card.id, card.raisedAt),
+                { duration: "2h" }, { source: "user", notifications: notificationService }));
+            settle();
+            expect(service.getSlotCount()).toBe(1);
+            return { first, second, id: card.id };
+        }
+
+        function setState(note: BNote, state: string) {
+            getContext().init(() => note.setLabel("taskState", state));
+            settle();
+        }
+
+        function dismissAt(note: BNote, timeMs: number) {
+            const card = cardsOf(note).at(-1);
+            vi.setSystemTime(timeMs);
+            getContext().init(() => dismissCard(toCardRef(card?.id ?? "", card?.raisedAt ?? ""),
+                {}, { source: "user", notifications: notificationService }));
+            settle();
+        }
+
+        it("keeps the slot of a snooze, which returns while another card waits for one", () => {
+            const { first, second, id } = snoozeFirst();
+            moveTo(DUE + HOUR);
+            expect(cardsOf(second)).toEqual([]);
+            moveTo(UNTIL);
+            expect(formOf(first, id)).toBe("return");
+            expect(cardsOf(second)).toEqual([]);
+            dismissAt(first, UNTIL + MINUTE);
+            expect(cardsOf(second)).toHaveLength(1);
+        });
+
+        it("parks a snooze whose slot another card took while its task was closed", () => {
+            const { first, second, id } = snoozeFirst();
+            vi.setSystemTime(DUE + 30 * MINUTE);
+            setState(first, "done");
+            expect(service.getSlotCount()).toBe(0);
+            moveTo(DUE + HOUR);
+            expect(cardsOf(second)).toHaveLength(1);
+            setState(first, "none");
+            expect(service.getSlotCount()).toBe(1);
+
+            moveTo(UNTIL);
+            expect(formOf(first, id)).toBe("snoozed");
+            dismissAt(second, UNTIL + MINUTE);
+            expect(formOf(first, id)).toBe("return");
+            // Answered a second after the due time.
+            expect(cardsOf(first).at(-1)?.raisedAt)
+                .toBe(formatUtcDateTime(UNTIL + MARK_QUIET_MS));
+        });
+
+        it("keeps it for a snooze that ends while the category is off", () => {
+            const { first, second, id } = snoozeFirst();
+            isCategoryOff = true;
+            moveTo(UNTIL + MINUTE);
+            expect(formOf(first, id)).toBe("snoozed");
+            expect(service.getSlotCount()).toBe(1);
+            isCategoryOff = false;
+            getContext().init(() =>
+                optionService.setOption("notificationDisabledCategories", "[]"));
+            settle();
+            expect(formOf(first, id)).toBe("return");
+            expect(cardsOf(second)).toEqual([]);
+        });
+
+        it("gives the slot of a raise that the store refused to another", () => {
+            const first = createNote("First", "2026-12-14 09:00");
+            const second = createNote("Second", "2026-12-14 10:00");
+            start();
+            const create = vi.spyOn(notificationService, "create")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-content");
+                });
+            moveTo(DUE);
+            expect(create).toHaveBeenCalled();
+            expect(cardsOf(first)).toEqual([]);
+            expect(service.getSlotCount()).toBe(0);
+            moveTo(DUE + HOUR);
+            expect(cardsOf(second)).toHaveLength(1);
+        });
+    });
+
     it("erases a card held past its hour at the store's limit, and raises what was parked (37)",
         () => {
             // The due reminder is read first, and parks at the limit.
@@ -785,6 +890,33 @@ describe("a reminder that waits", () => {
         wait.emit({ kind: "released" });
         settle();
         expect(cardsOf(note)).toEqual([]);
+    });
+
+    it("holds the cards of a state that a local change and then sync closed", () => {
+        getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+        const definition = getContext().init(() => createTaskStateNote({ name: "holding",
+            title: "Holding", markdownSymbol: "", isCompleted: false, color: "",
+            icon: "bx bx-check" }));
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        getContext().init(() => note.setLabel("taskState", "holding"));
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        const label = ownedLabel(definition, "isCompleted");
+        const before = label.getPojo();
+        // The record of the closing would mark the note by itself.
+        const records = vi.spyOn(reminderHooks, "recordStateChange").mockImplementation(() => {});
+        getContext().init(() => {
+            label.value = "true";
+            label.save();
+            wait.emit({ kind: "applied", changes: [ {
+                entityName: "attributes", before, after: label.getPojo()
+            } as TouchedChange ] });
+        });
+        records.mockRestore();
+        settle();
+        expect(cardsOf(note)).toEqual([ card ]);
+        expect(service.isHeld(card)).toBe(true);
     });
 
     it("holds after a local and a synced change of one note, and withdraws nothing", () => {

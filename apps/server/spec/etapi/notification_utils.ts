@@ -1,3 +1,4 @@
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     becca, cls, getLog, getSql, note_service as noteService, notifications,
     sync_update as syncUpdateService, utils
@@ -63,9 +64,11 @@ export function clearNotifications() {
  */
 export function raiseReminderCard(
     reminder: string,
-    { writtenAtMs, nowMs, zone }: { writtenAtMs: number; nowMs: number; zone: string }
+    { writtenAtMs, nowMs, zone, reminderClass }: {
+        writtenAtMs: number; nowMs: number; zone: string; reminderClass?: ReminderClassName
+    }
 ) {
-    const note = createReminderNote(reminder, { writtenAtMs, title: "Reminder" });
+    const note = createReminderNote(reminder, { writtenAtMs, title: "Reminder", reminderClass });
     const [ card ] = raiseReminderCards(note, { zone, nowMs });
     if (!card) {
         throw new Error("The reminder raised no card.");
