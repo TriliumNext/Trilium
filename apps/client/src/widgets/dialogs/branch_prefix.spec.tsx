@@ -105,4 +105,14 @@ describe("BranchPrefixDialog", () => {
         await open([ "virt-parent-c" ]);
         expect(form()).toBeNull();
     });
+
+    it("leaves out the branches that no longer exist", async () => {
+        await open([ "deleted" ]);
+        expect(form()).toBeNull();
+
+        await open([ "deleted", first.branchId ]);
+        expect(preview()).toEqual([ "Old - A" ]);
+        await typeAndSubmit("New");
+        expect(put).toHaveBeenCalledExactlyOnceWith(`branches/${first.branchId}/set-prefix`, { prefix: "New" });
+    });
 });
