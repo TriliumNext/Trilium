@@ -306,6 +306,36 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect(note.hasRelation("runOnNoteChange")).toBe(true);
         });
 
+        it("disables in the copy also the labels that a script gets from other copied notes", () => {
+            const sources: Record<string, (source: BNote, script: BNote) => void> = {
+                folder: (source) => source.addAttribute("label", "run", "hourly", true),
+                template: (source, script) => {
+                    source.addLabel("run", "hourly");
+                    script.addRelation("template", source.noteId);
+                },
+                inherit: (source, script) => {
+                    source.addAttribute("label", "run", "hourly", true);
+                    script.addRelation("inherit", source.noteId);
+                }
+            };
+            for (const [ name, connect ] of Object.entries(sources)) {
+                const { root, script } = asUser(malloryId, () => {
+                    const root = createNote(malloryHome, `iso ${name} to copy`);
+                    const source = createNote(root.noteId, "source");
+                    const script = createScript(name === "folder" ? source.noteId : root.noteId);
+                    connect(source, script);
+                    return { root, script };
+                });
+                expect(script.getLabelValue("run"), name).toBe("hourly");
+                const copyAs = (userId: string, parentNoteId: string) => asUser(userId, () => {
+                    const { note } = noteService.duplicateSubtree(root.noteId, parentNoteId);
+                    return note.getSubtree().notes.find(({ type }) => type === "code")?.getLabelValue("run");
+                });
+                expect(copyAs(malloryId, malloryHome), name).toBe("hourly");
+                expect(copyAs(userService.getAdminUserId(), "root"), name).toBeNull();
+            }
+        });
+
         it("does not turn a new note into another user's script through a template", () => {
             const shared = cls.initAsSystem(() => {
                 const shared = createNote("root", "iso shared for new notes");

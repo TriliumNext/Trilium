@@ -1841,7 +1841,7 @@ function duplicateSubtree(origNoteId: string, newParentNoteId: string, { withChi
         ? getNoteIdMapping(origNote)
         : { [origNote.noteId]: newEntityId() };
 
-    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, copiesForeignScript(noteIdMapping), withChildren);
+    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, getScriptAttributesToDisable(noteIdMapping), withChildren);
 
     const duplicateNoteSuffix = t("notes.duplicate-note-suffix");
 
@@ -1865,25 +1865,29 @@ function duplicateSubtreeWithoutRoot(origNoteId: string, newNoteId: string) {
     }
 
     const noteIdMapping = getNoteIdMapping(origNote);
-    const disablesScripts = copiesForeignScript(noteIdMapping);
+    const scriptAttributes = getScriptAttributesToDisable(noteIdMapping);
     for (const childBranch of origNote.getChildBranches()) {
         /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
         if (childBranch) {
-            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping, disablesScripts);
+            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping, scriptAttributes);
         }
     }
 }
 
 /**
- * Whether one of the notes to copy is a script that does not run for the current user. The copy is
- * theirs and would run, so nothing among the copies starts one until they turn it on.
+ * If one of the notes to copy is a script that does not run for the current user, the attributes of
+ * all scripts among them, inherited ones included. The copies belong to the user and would run, so
+ * nothing in the copy starts them until the user turns it on.
  */
-function copiesForeignScript(noteIdMapping: Record<string, string>) {
-    return Object.keys(noteIdMapping).some((noteId) =>
-        isScript(becca.getNoteOrThrow(noteId)) && !isTrustedByCurrentUser(noteId));
+function getScriptAttributesToDisable(noteIdMapping: Record<string, string>) {
+    const scripts = Object.keys(noteIdMapping).map((noteId) => becca.getNoteOrThrow(noteId)).filter(isScript);
+    if (scripts.every(({ noteId }) => isTrustedByCurrentUser(noteId))) {
+        return null;
+    }
+    return new Set(scripts.flatMap((script) => script.getAttributes()));
 }
 
-function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, disablesScripts: boolean, withChildren = true) {
+function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, scriptAttributes: Set<BAttribute> | null, withChildren = true) {
     if (origNote.isProtected && !protectedSessionService.isProtectedSessionAvailable()) {
         throw new Error(`Cannot duplicate note '${origNote.noteId}' because it is protected and protected session is not available. Enter protected session and try again.`);
     }
@@ -1928,7 +1932,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             if (attribute.type === "relation" && attribute.value in becca.allNotes && !becca.canSeeNote(attribute.value)) {
                 continue;
             }
-            const isDisabled = disablesScripts && (isInCopy || isScript(origNote))
+            const isDisabled = scriptAttributes && (isInCopy || scriptAttributes.has(attribute))
                 && attributeService.isAttributeDangerous(attribute.type, attribute.name);
 
             // The Becca indexes an attribute by its name and value when it is constructed.
@@ -1950,7 +1954,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             for (const childBranch of origNote.getChildBranches()) {
                 /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
                 if (childBranch) {
-                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping, disablesScripts);
+                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping, scriptAttributes);
                 }
             }
         }
