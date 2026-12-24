@@ -354,7 +354,9 @@ function BackendScriptApi(
             searchParams.ignoreHoistedNote = true;
         }
 
-        const noteIds = searchService.findResultsWithQuery(query, new SearchContext(searchParams)).map((sr) => sr.noteId);
+        // Every backend script is trusted, but can run for the member whose change started it.
+        const searchContext = new SearchContext({ allowRegex: true, ...searchParams });
+        const noteIds = searchService.findResultsWithQuery(query, searchContext).map((sr) => sr.noteId);
 
         return becca.getNotes(noteIds);
     };

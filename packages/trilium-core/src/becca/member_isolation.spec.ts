@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import attributesRoute from "../routes/api/attributes.js";
 import branchesRoute from "../routes/api/branches.js";
 import revisionsRoute from "../routes/api/revisions.js";
+import BackendScriptApi from "../services/backend_script_api.js";
 import getSharedBootstrapItems, { isNextBasedTheme } from "../services/bootstrap_utils.js";
 import bulkActionService from "../services/bulk_actions.js";
 import cloningService from "../services/cloning.js";
@@ -420,6 +421,23 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect(search(bobId)).toEqual({
                 snippet: expect.stringContaining("bob:inherited"), compared: expect.arrayContaining([ child.noteId ])
             });
+        });
+
+        it("takes no regular expression from a member", () => {
+            const { searchContextError, results } = asUser(malloryId, () => {
+                const note = createNote(malloryHome, "iso regex");
+                note.addLabel("isoRegex", "aaa");
+                const results = searchService.searchNotes("#isoRegex %= '^a+$'");
+                return { results, searchContextError: searchService.validateSearchQuery("#isoRegex %= '^a+$'") };
+            });
+            expect(results).toEqual([]);
+            expect(searchContextError).toBeTruthy();
+            expect(cls.initAsSystem(() => searchService.searchNotes("#isoRegex %= '^a+$'"))).toHaveLength(1);
+
+            // A backend script is an admin's, also when a member's change starts it.
+            const startNote = cls.initAsSystem(() => createNote("root", "iso regex script"));
+            const { searchForNotes } = new BackendScriptApi(startNote, { startNote });
+            expect(asUser(malloryId, () => searchForNotes("#isoRegex %= '^a+$'", {}))).toHaveLength(1);
         });
     });
 

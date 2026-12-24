@@ -767,6 +767,8 @@ const SEGMENTS: Record<NotePathSegment, { icon: string; detail?: string }> = {
 /** The operators the operand standing before the cursor can be compared with. */
 function operatorEntries(context: Context): SearchEntry[] {
     const allowed = allowedOperators(context);
+    // The server refuses regular expressions from members.
+    const isRegexAllowed = window.glob?.currentUser?.isAdmin !== false;
 
     return [
         entry("=", t("search_completion.operator_equal"), "bx bx-math"),
@@ -781,7 +783,7 @@ function operatorEntries(context: Context): SearchEntry[] {
         entry("%=", t("search_completion.operator_regex"), "bx bx-math"),
         entry("~=", t("search_completion.operator_fuzzy_equal"), "bx bx-math"),
         entry("~*", t("search_completion.operator_fuzzy_contains"), "bx bx-math")
-    ].filter(({ title }) => !allowed || allowed.has(title));
+    ].filter(({ title }) => (!allowed || allowed.has(title)) && (title !== "%=" || isRegexAllowed));
 }
 
 /**

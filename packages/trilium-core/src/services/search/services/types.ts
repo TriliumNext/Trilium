@@ -36,8 +36,9 @@ export interface SearchParams {
      */
     rankInTwoPasses?: boolean;
     /**
-     * Whether the query can use the `%=` regex operator. Defaults to true; a surface open to
-     * anonymous callers turns it off, since a backtracking pattern blocks the event loop.
+     * Whether the query can use the `%=` regex operator. Defaults to true, except for members. A
+     * surface open to anonymous callers turns it off, since a backtracking pattern blocks the event
+     * loop.
      */
     allowRegex?: boolean;
     /**
