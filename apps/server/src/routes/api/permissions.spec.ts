@@ -90,6 +90,26 @@ describe("Permissions API", () => {
             }
         });
 
+        it("refuses a note that has no access to manage, and unknown or deleted notes, users and groups", () => {
+            const noteId = `note-perm-exists-${Date.now()}`;
+            insertNote(noteId, adminSession().userId as string);
+            const deletedId = cls.init(() => user_service.createUser(`perm-deleted-${Date.now()}`, null, false));
+            cls.init(() => user_service.deleteUser(deletedId));
+            const grant = (body: Record<string, unknown>) => {
+                const result = cls.init(() => permissionsRoute.createPermission(req(body, {}, adminSession())));
+                return Array.isArray(result) ? result[0] : result;
+            };
+
+            for (const systemNoteId of [ "root", "_hidden", `lbVisibleLaunchers_${guestId}` ]) {
+                expect(grant({ noteId: systemNoteId, userId: guestId }), systemNoteId).toBe(400);
+            }
+            expect(grant({ noteId: "no-such-note", userId: guestId })).toBe(404);
+            for (const target of [ { userId: "no-such-user" }, { userId: deletedId }, { groupId: "no-such-group" } ]) {
+                expect(grant({ noteId, ...target }), JSON.stringify(target)).toBe(404);
+            }
+            expect(cls.init(() => permission_service.getPermissionsForNote(noteId))).toEqual([]);
+        });
+
         it("grants write access to a user or a group, with canWrite as a boolean or a string", () => {
             const noteId = `note-perm-write-${Date.now()}`;
             insertNote(noteId, adminSession().userId as string);
@@ -194,13 +214,19 @@ describe("Permissions API", () => {
 
         it("lets only the owner and admins manage access", () => {
             const ownerId = cls.init(() => user_service.createUser(`access-owner2-${Date.now()}`, null, false));
-            const noteId = `noteAccessGuarded${Date.now()}`;
-            insertNote(noteId, ownerId);
+            const { noteId } = cls.initAsSystem(() => note_service.createNewNote({
+                parentNoteId: user_homes.ensureUserNotes(ownerId, "access-owner2").noteId,
+                ownerId, title: "guarded", content: "", type: "text"
+            }).note);
 
             expect(() => getAccess(noteId, {})).toThrow(ForbiddenError);
-            expect(statusOf(getAccess(noteId, { userId: guestId }))).toBe(403);
-            expect(statusOf(setAccess(noteId, guestId, false, { userId: guestId }))).toBe(403);
-            expect(statusOf(removeAccess(noteId, guestId, { userId: guestId }))).toBe(403);
+            // A note that the user cannot see answers like one that does not exist.
+            const guest = { userId: guestId };
+            const answers = () => [ getAccess(noteId, guest), setAccess(noteId, guestId, false, guest), removeAccess(noteId, guestId, guest) ];
+            expect(answers()).toEqual(Array(3).fill(getAccess("noSuchNoteAccess", guest)));
+            expect(answers().map(statusOf)).toEqual([ 404, 404, 404 ]);
+            cls.init(() => permission_service.setUserAccess(noteId, guestId, true));
+            expect(answers().map(statusOf)).toEqual([ 403, 403, 403 ]);
             expect(statusOf(getAccess("noSuchNoteAccess", adminSession()))).toBe(404);
             expect(statusOf(getAccess("root", adminSession()))).toBe(400);
             expect(statusOf(getAccess("_hidden", adminSession()))).toBe(400);
