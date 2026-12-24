@@ -113,6 +113,8 @@ export interface EditorConfig {
      * service, which takes tens of megabytes per editor. Defaults to true.
      */
     hasLanguageService?: boolean;
+    /** Translations of the texts of CodeMirror, by the English text. */
+    phrases?: Record<string, string>;
     onContentChanged?: ContentChangedListener;
 }
 
@@ -189,6 +191,7 @@ export default class CodeMirror extends EditorView {
             searchMatchHighlightTheme,
             lintTooltipTheme,
             tooltips({ parent: getTooltipHost() }),
+            EditorState.phrases.of(config.phrases ?? {}),
             searchHighlightCompartment.of([]),
             typeCompletionCompartment.of([]),
             completionSourceCompartment.of([]),
@@ -216,7 +219,9 @@ export default class CodeMirror extends EditorView {
                 bracketMatching(),
                 unfocusedBracketsTheme,
                 codeFolding(),
-                foldGutter({ markerDOM: buildFoldMarker }),
+                foldGutter({
+                    markerDOM: (isExpanded) => buildFoldMarker(isExpanded, config.phrases)
+                }),
                 foldMarkerTheme,
                 sharedIndentationMarkers
             ];
@@ -1049,10 +1054,11 @@ const hiddenLineNumbers: Extension = [
  * The arrow beside a line that folds, or beside a folded one. CSS draws it, so that a stylesheet
  * can replace the arrows of `foldMarkerTheme`.
  */
-function buildFoldMarker(isExpanded: boolean) {
+function buildFoldMarker(isExpanded: boolean, phrases: EditorConfig["phrases"]) {
     const marker = document.createElement("span");
     marker.className = isExpanded ? "cm-fold-marker expanded" : "cm-fold-marker";
-    marker.title = isExpanded ? "Fold line" : "Unfold line";
+    const title = isExpanded ? "Fold line" : "Unfold line";
+    marker.title = phrases?.[title] ?? title;
     return marker;
 }
 

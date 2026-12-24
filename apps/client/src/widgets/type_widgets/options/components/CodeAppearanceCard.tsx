@@ -12,7 +12,8 @@ import {
     useColorScheme, useTriliumOption, useTriliumOptionBool
 } from "../../../react/hooks/options";
 import {
-    CODE_BLOCK_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions
+    CODE_BLOCK_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions,
+    getCodeEditorPhrases
 } from "../../constants";
 import codeBlockSample from "../samples/code_block.txt?raw";
 import codeNoteSample from "../samples/code_note.txt?raw";
@@ -128,7 +129,8 @@ function CodeSample({
         }
 
         const editor = new CodeMirror({
-            parent: containerRef.current
+            parent: containerRef.current,
+            phrases: getCodeEditorPhrases()
         });
         editor.setMimeType(SAMPLE_MIME);
         editorRef.current = editor;

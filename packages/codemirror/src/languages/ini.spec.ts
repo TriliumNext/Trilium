@@ -439,7 +439,19 @@ describe("foldSections", () => {
             // Not indented, an escaped backslash, and a blank line between the two.
             [ "[a]\nk = b \\\n[c]\nl = 1", "1-2 3-4" ],
             [ "[a]\nk = b \\\\\n  [c]\nl = 1", "1-2 3-4" ],
-            [ "[a]\nk = b \\\n\n  [c]\nl = 1", "1-2 4-5" ]
+            [ "[a]\nk = b \\\n\n  [c]\nl = 1", "1-2 4-5" ],
+            // The value began two lines above.
+            [ "[a]\nk = b \\\n  c \\\n  [d]\nl = 1", "1-5" ]
+        ]);
+    });
+
+    it("starts a section below a backslash that continues no value", () => {
+        expectFolds([
+            [ "[a]\nk = 1\n; C:\\\n  [b]\nl = 2", "1-2 4-5" ],
+            [ "[a]\nk = 1 ; C:\\\n  [b]\nl = 2", "1-2 3-4" ],
+            [ "[a] ; C:\\\n  [b]\nk = 1", "2-3" ],
+            [ "[a]\nk\\\n  [b]\nl = 2", "1-2 3-4" ],
+            [ "[a]\nk = b \\\n  ; C:\\\n  [c]\nl = 1", "1-2 4-5" ]
         ]);
     });
 });

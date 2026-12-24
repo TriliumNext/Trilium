@@ -3,6 +3,7 @@ import { Ref } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useSyncedRef } from "../../react/hooks/dom";
+import { getCodeEditorPhrases } from "../constants";
 import { codeCompletions } from "./code_completions";
 import type { CodeSnippet } from "./snippets";
 
@@ -55,6 +56,7 @@ export default function CodeMirror({
             allowKeyboardSuggestions,
             lineWrapping,
             lineNumbers,
+            phrases: getCodeEditorPhrases(),
             ...extraOpts
         });
         codeEditorRef.current = codeEditor;

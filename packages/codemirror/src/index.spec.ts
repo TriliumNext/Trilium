@@ -551,6 +551,21 @@ describe("CodeMirror", () => {
             ]);
         });
 
+        it("shows the texts of folding in the language of its phrases", async () => {
+            editor = build({
+                phrases: { "Fold line": "Pliază", "Unfold line": "Depliază", "unfold": "Extinde" }
+            });
+            editor.setText("{\n  \"a\": 1\n}");
+            await editor.setMimeType("application/json");
+            const getTitle = (selector: string) =>
+                editor?.dom.querySelector<HTMLElement>(selector)?.title;
+
+            expect(getTitle(".cm-fold-marker.expanded")).toBe("Pliază");
+            editor.dom.querySelector<HTMLElement>(".cm-fold-marker.expanded")?.click();
+            expect(getTitle(".cm-fold-marker:not(.expanded)")).toBe("Depliază");
+            expect(getTitle(".cm-foldPlaceholder")).toBe("Extinde");
+        });
+
         it("folds a section of an INI file by the arrow of its header", async () => {
             editor = build();
             editor.setText("[a]\nk = 1\n\n; about b\n[b]\nk = 2");

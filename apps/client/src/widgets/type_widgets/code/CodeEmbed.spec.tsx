@@ -1131,6 +1131,16 @@ describe("InlineCodeEmbed", () => {
             .toEqual({ isScrolled: false, isCursorMoved: true });
     });
 
+    it("translates the folding texts of its editor", async () => {
+        const { figure } = await mountInline("a", buildEditor(), { language: "text-x-python" });
+        const { state } = await findView(figure, true);
+        const texts = [ "Fold line", "Unfold line", "unfold", "folded code" ];
+        expect(texts.map((text) => state.phrase(text))).toEqual([
+            "code_editor.fold_line", "code_editor.unfold_line", "code_editor.unfold_line",
+            "code_editor.folded_code"
+        ]);
+    });
+
     it("shows the code as its embed sets it before the first paint", async () => {
         const language = "text-x-python";
         // The first block loads the editor and the language.

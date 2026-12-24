@@ -7,7 +7,7 @@ greet(n); // Print "Hello World" for n times
  * @param {number} times    The number of times to print the `Hello World!` message.
  */
 function greet(times) {
-	for (let i = 0; i++; i < times) {
+	for (let i = 0; i < times; i++) {
 		console.log("Hello World!");
 	}
 }

@@ -1,4 +1,5 @@
-import { foldService, type StreamParser, type StringStream } from "@codemirror/language";
+import { foldService, type StreamParser, StringStream } from "@codemirror/language";
+import type { Text } from "@codemirror/state";
 
 interface IniState {
     /** The part of the line that the next token is in. */
@@ -23,7 +24,7 @@ const GAP = /\s+(?=[^\s;#])/y;
  */
 export const ini: StreamParser<IniState> = {
     name: "ini",
-    startState: () => ({ part: "lineStart", isContinued: false }),
+    startState: createState,
     token(stream, state) {
         const isLineStart = stream.sol();
         const isSpace = eat(stream, SPACE);
@@ -47,15 +48,17 @@ export const ini: StreamParser<IniState> = {
 export const foldSections = foldService.of(({ doc }, lineStart) => {
     const header = doc.lineAt(lineStart);
     let number = header.number;
-    let previousLine = number > 1 ? doc.line(number - 1).text : "";
-    if (number === doc.lines || !isHeader(header.text, previousLine)) return null;
+    if (number === doc.lines || !header.text.trimStart().startsWith("[")) return null;
 
+    const state = readStateBefore(doc, number);
+    if (!isHeader(header.text, state)) return null;
+
+    readLine(header.text, state);
     let lastLine = number;
     // The last line, without the comments directly above the line that is read next.
     let lastLineBeforeComments = number;
-    previousLine = header.text;
     for (const line of doc.iterLines(number + 1)) {
-        if (isHeader(line, previousLine)) {
+        if (isHeader(line, state)) {
             lastLine = lastLineBeforeComments;
             break;
         }
@@ -63,10 +66,35 @@ export const foldSections = foldService.of(({ doc }, lineStart) => {
         const text = line.trimStart();
         if (text) lastLine = number;
         if (!/^[;#]/.test(text)) lastLineBeforeComments = lastLine;
-        previousLine = line;
+        readLine(line, state);
     }
     return lastLine > header.number ? { from: header.to, to: doc.line(lastLine).to } : null;
 });
+
+/** Reads the state of the highlighter at the start of the line `number`. */
+function readStateBefore(doc: Text, number: number) {
+    let first = number;
+    while (first > 1 && endsWithEscape(doc.line(first - 1).text)) first--;
+
+    const state = createState();
+    for (; first < number; first++) readLine(doc.line(first).text, state);
+    return state;
+}
+
+/** Updates `state.isContinued` for the line below `line`. */
+function readLine(line: string, state: IniState) {
+    // Only a backslash at the end continues a value, so no other line needs its tokens read.
+    if (!endsWithEscape(line)) {
+        state.isContinued = false;
+        return;
+    }
+    const stream = new StringStream(line, 4, 4);
+    while (!stream.eol()) ini.token(stream, state);
+}
+
+function createState(): IniState {
+    return { part: "lineStart", isContinued: false };
+}
 
 function readLineStart(stream: StringStream, state: IniState) {
     if (eatComment(stream)) return "lineComment";
@@ -138,9 +166,12 @@ function eat(stream: StringStream, pattern: RegExp) {
 }
 
 /** Whether `line` is a section header, and not an indented line that continues a value. */
-function isHeader(line: string, previousLine: string) {
-    if (!line.trimStart().startsWith("[")) return false;
-    return line.startsWith("[") || !isEscaped(previousLine, previousLine.length);
+function isHeader(line: string, { isContinued }: IniState) {
+    return line.startsWith("[") || (!isContinued && line.trimStart().startsWith("["));
+}
+
+function endsWithEscape(line: string) {
+    return isEscaped(line, line.length);
 }
 
 /** Whether a backslash escapes what is at `position`, and is not escaped itself. */

@@ -1,3 +1,4 @@
+import type { EditorConfig } from "@triliumnext/codemirror";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     /** What the sample of code blocks was last set to, by setting. */
     sample: {} as Record<string, unknown>,
     sampleText: "",
+    samplePhrases: undefined as EditorConfig["phrases"],
     /** The editors of samples that are not destroyed. */
     openSamples: new Set<object>(),
     showVimModeNotice: vi.fn()
@@ -19,7 +21,10 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // Happy-dom has no layout for the real editor, which the sample of code blocks creates.
 vi.mock("@triliumnext/codemirror", () => ({
     default: class {
-        constructor() { mocks.openSamples.add(this); }
+        constructor({ phrases }: EditorConfig) {
+            mocks.openSamples.add(this);
+            mocks.samplePhrases = phrases;
+        }
         destroy() { mocks.openSamples.delete(this); }
         setText(text: string) { mocks.sampleText = text; }
         setMimeType() {}
@@ -265,6 +270,7 @@ describe("the code blocks", () => {
         };
         open();
         expect(host.querySelector(".code-theme-sample .code-block-sample")).not.toBeNull();
+        expect(mocks.samplePhrases).toMatchObject({ "Fold line": "code_editor.fold_line" });
         expect(mocks.sample)
             .toEqual({ theme: "one-light", isWrapped: true, hasLineNumbers: true, tabWidth: 2 });
 
@@ -285,7 +291,10 @@ describe("the code blocks", () => {
             expect(lines.slice(3, 9).map((line) => line.slice(0, 3)))
                 .toEqual([ "/**", " * ", " *", " * ", " */", "fun" ]);
             expect(lines.slice(9)).toEqual([
-                "\tfor (let i = 0; i++; i < times) {", "\t\tconsole.log(\"Hello World!\");", "\t}", "}"
+                "\tfor (let i = 0; i < times; i++) {",
+                "\t\tconsole.log(\"Hello World!\");",
+                "\t}",
+                "}"
             ]);
         }
     });

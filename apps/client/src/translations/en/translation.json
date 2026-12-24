@@ -6617,5 +6617,10 @@
       "chat_follows": "Moves with the due date of the task",
       "defaults_off_elsewhere_hint": "This notification is turned off by a label that the task list inherits."
     }
+  },
+  "code_editor": {
+    "fold_line": "Fold line",
+    "unfold_line": "Unfold line",
+    "folded_code": "Folded code"
   }
 }
