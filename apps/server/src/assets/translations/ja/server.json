@@ -480,7 +480,8 @@
       "function-parentheses": "\"{{- name}}\" の値に括弧を含めることはできません。",
       "function-one-date": "\"{{- name}}\" には 1 つの値を指定します。日付の範囲を検索する場合は、間に矢印（.. など）を記述してください。例: {{- example}}",
       "function-date-missing": "\"{{- name}}\" の括弧内に日付または日付の範囲を入力してください。例: {{- example}}",
-      "function-dates": "\"{{- value}}\" は正しい日付または日付の範囲ではありません。例: {{- example}}"
+      "function-dates": "\"{{- value}}\" は正しい日付または日付の範囲ではありません。例: {{- example}}",
+      "due-date-not-available": "ここでは期限を検索できません。"
     }
   },
   "script": {
@@ -773,6 +774,7 @@
     "starts-at": "{{- start}} に開始します。",
     "starts-on": "{{- start}} に開始します。",
     "ends-at": "{{- end}} に終了します。",
-    "ends-on": "{{- end}} に終了します。"
+    "ends-on": "{{- end}} に終了します。",
+    "due-text": "期限: {{- start}}。"
   }
 }
