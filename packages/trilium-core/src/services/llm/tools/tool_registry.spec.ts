@@ -9,6 +9,7 @@ vi.mock("../../sql/index.js", () => ({
     getSql: () => ({ transactional: transactionalMock })
 }));
 
+import userService from "../../user_service.js";
 import { allToolRegistries } from "./index.js";
 import { reminderTools } from "./reminder_tools.js";
 import { defineTools, ToolRegistry } from "./tool_registry.js";
@@ -68,5 +69,17 @@ describe("ToolRegistry", () => {
         const writeResult = await set.write_thing.execute!({ id: "w1" }, {} as any);
         expect(writeResult).toEqual({ id: "w1", written: true });
         expect(transactionalMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("toToolSet runs no tool for a user who was deleted during the turn", () => {
+        const check = vi.spyOn(userService, "ensureActingUserExists").mockImplementation(() => { throw new Error("deleted"); });
+        try {
+            for (const { execute } of Object.values(registry.toToolSet())) {
+                expect(() => execute?.({ id: "x" }, { toolCallId: "c", messages: [], context: undefined })).toThrow("deleted");
+            }
+            expect(check).toHaveBeenCalledTimes(2);
+        } finally {
+            check.mockRestore();
+        }
     });
 });

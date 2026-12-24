@@ -13,6 +13,7 @@ import type { z } from "zod";
 import type { ToolSet } from "ai";
 
 import { getSql } from "../../sql/index.js";
+import userService from "../../user_service.js";
 
 /**
  * Type constraint that rejects Promises at compile time.
@@ -69,9 +70,10 @@ export class ToolRegistry implements Iterable<[string, ToolDefinition]> {
     toToolSet(): ToolSet {
         const set: ToolSet = {};
         for (const [name, def] of this) {
-            const execute = def.mutates
-                ? (args: unknown) => getSql().transactional(() => def.execute(args))
-                : def.execute;
+            const execute = (args: unknown) => {
+                userService.ensureActingUserExists();
+                return def.mutates ? getSql().transactional(() => def.execute(args)) : def.execute(args);
+            };
 
             set[name] = tool({
                 description: def.description,

@@ -33,9 +33,9 @@ const mockCls = {
         clsCalls.init++;
         return cb();
     }),
-    set: vi.fn((key: string, value: unknown) => clsCalls.set.push([key, value])),
-    getUserId: vi.fn((): string | undefined => undefined)
+    set: vi.fn((key: string, value: unknown) => clsCalls.set.push([key, value]))
 };
+const ensureActingUserExists = vi.fn();
 
 vi.mock("@triliumnext/core", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@triliumnext/core")>();
@@ -43,7 +43,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         ...actual,
         cls: mockCls,
         app_info: { ...actual.app_info, appVersion: "9.9.9-test" },
-        user_service: { isDeletedUser: (userId: string) => userId === "deleted" }
+        user_service: { ensureActingUserExists }
     };
 });
 
@@ -128,9 +128,8 @@ describe("createMcpServer", () => {
         expect(tools).toHaveLength(2);
 
         for (const { callback } of tools) {
-            mockCls.getUserId.mockReturnValueOnce("deleted");
-            expect(() => callback({})).toThrow("no longer exists");
-            mockCls.getUserId.mockReturnValueOnce("active");
+            ensureActingUserExists.mockImplementationOnce(() => { throw new Error("deleted"); });
+            expect(() => callback({})).toThrow("deleted");
             expect(callback({})).not.toHaveProperty("isError");
         }
         expect(readExecute).toHaveBeenCalledTimes(1);

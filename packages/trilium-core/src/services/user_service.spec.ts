@@ -11,6 +11,17 @@ if (isBrowserRuntime) {
     vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 }
 
+describe("ensureActingUserExists", () => {
+    it("refuses a deleted user, also once no other member is left, and lets the others and the instance through", () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("outlived", null, false));
+        const check = () => userService.ensureActingUserExists();
+        expect(() => cls.initAsUser(memberId, check)).not.toThrow();
+        cls.initAsSystem(() => userService.deleteUser(memberId));
+        expect(() => cls.initAsUser(memberId, check)).toThrow(ForbiddenError);
+        expect(() => cls.initAsSystem(check)).not.toThrow();
+    });
+});
+
 describe("getCurrentUser", () => {
     it("looks up the user in CLS once per context, follows a change of user and refuses a missing one", () => {
         const adminId = cls.init(() => userService.getAdminUserId());

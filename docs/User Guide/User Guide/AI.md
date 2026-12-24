@@ -204,6 +204,15 @@ Which calls ask depends on the chat's permission mode, chosen in the <span class
 
 A new chat starts in the mode you picked last, in any chat, or in _Ask before changes_ until you pick one. Picking _Don't ask_ therefore carries over to the next chat too.
 
+On a server with <a class="reference-link" href="Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, someone else could have written the settings stored in a chat note. A chat therefore asks at least as often as your own permission mode does, and a tool counts as allowed only if you allowed it in that chat since you opened Trilium.
+
+A user who isn't an administrator is also limited in these ways:
+
+*   They can use AI only while an administrator has it turned on, and only the models that an administrator selected for a provider.
+*   They can have four answers running at the same time. An answer that waits for them to allow a tool counts too.
+*   A tool call that they neither allow nor deny within 10 minutes is denied.
+*   When a provider fails, they see only that it did. The details are in the <a class="reference-link" href="Troubleshooting/Error%20logs/Backend%20(server)%20logs.md">Backend (server) logs</a>.
+
 A tool allowed for the chat runs without asking in every mode. So does looking something up in what ships with Trilium (its User Guide, the skill sheets that teach the AI Trilium's search syntax and note types, and the icons), since it reads none of your notes. Searching the web and reading a web page never ask either: turning on web search in the _Tools_ menu is what allows them, whether the model searches on its own or through a search provider.
 
 > [!NOTE]

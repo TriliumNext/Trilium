@@ -9,13 +9,25 @@
 
 import { LLM_PERMISSION_MODES, type LlmMessage, type LlmStreamChunk } from "@triliumnext/commons";
 
+import { t } from "i18next";
+
+import becca from "../../becca/becca.js";
+import * as cls from "../context.js";
 import { getLog } from "../log.js";
+import optionService from "../options.js";
+import userService from "../user_service.js";
 import { safeExtractMessageAndStackFromError } from "../utils/index.js";
 import { generateChatTitle } from "./chat_title.js";
-import { getProvider, getProviderByType, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
+import { getProvider, getProviderByType, getProviderSetup, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
 import { formatStreamError, streamToChunks } from "./stream.js";
 import { closeToolApprovals, openToolApprovals, type ToolApprovals } from "./tool_approval.js";
 import { resolveToolRegistries, toolKind } from "./tools/index.js";
+
+/** How many turns a member can have running at once. */
+export const MAX_MEMBER_TURNS = 4;
+
+/** How long a member's tool call waits for an answer, as it keeps one of the member's turns busy. */
+const MEMBER_APPROVAL_TIMEOUT_MS = 10 * 60_000;
 
 /**
  * Stream one assistant turn, yielding the chunks as the provider produces them.
@@ -29,7 +41,11 @@ import { resolveToolRegistries, toolKind } from "./tools/index.js";
  * chat allowed its tool (`allowedTools`): it is announced as a `tool_approval_request` chunk and
  * answered through `answerToolApproval()`, keyed by `streamId`.
  *
- * @param streamId the id the client gave the turn, unique among the turns running.
+ * A member is held to what the admins set up: AI has to be on, the model has to be one selected for
+ * the provider, the chat note has to be visible, and only {@link MAX_MEMBER_TURNS} turns run at once.
+ * The details of a provider's failure reach the log and the admins, not a member.
+ *
+ * @param streamId the id the client gave the turn, unique among the user's running turns.
  * @param abortSignal stops the turn early: the provider aborts its completion and any tool
  *     call in progress, and the stream is left at the next chunk.
  */
@@ -43,11 +59,19 @@ export async function* runChat(
         ? requestConfig.allowedTools.filter((name): name is string => typeof name === "string")
         : [];
     const mode = LLM_PERMISSION_MODES.find(candidate => candidate === requestConfig.permissionMode);
+    const userId = cls.getUserId();
+    const memberId = getMemberId(userId);
+    const refusal = memberId && refuseMemberTurn(memberId, requestConfig);
+    if (refusal) {
+        yield { type: "error", error: refusal };
+        return;
+    }
     const toolApprovals = openToolApprovals(streamId, abortSignal, {
         allowedTools,
         mode,
-        kindOf: toolKind
-    });
+        kindOf: toolKind,
+        timeoutMs: memberId ? MEMBER_APPROVAL_TIMEOUT_MS : undefined
+    }, userId);
     if (!toolApprovals) {
         yield { type: "error", error: `Stream '${streamId}' is already running.` };
         return;
@@ -60,6 +84,7 @@ export async function* runChat(
         toolApprovals,
         attachmentKinds: undefined
     };
+    const releaseTurn = memberId ? holdMemberTurn(memberId, abortSignal) : undefined;
     try {
         if (!hasConfiguredProviders()) {
             yield { type: "error", error: "No LLM providers configured. Please add a provider in Options → AI / LLM." };
@@ -77,10 +102,25 @@ export async function* runChat(
             ? await getProvider(config.providerId)
             : await getProviderByType(config.provider || "anthropic");
 
-        const modelId = config.model || provider.getAvailableModels().find(m => m.isDefault)?.id;
+        const offeredModels = memberId
+            ? getProviderSetup(config.providerId, config.provider || "anthropic")?.selectedModels ?? provider.getAvailableModels()
+            : undefined;
+        if (offeredModels && config.model && !offeredModels.some(m => m.id === config.model)) {
+            yield { type: "error", error: t("llm_chat_errors.model_unavailable") };
+            return;
+        }
+
+        const modelId = config.model
+            || (offeredModels ?? provider.getAvailableModels()).find(m => m.isDefault)?.id
+            || offeredModels?.[0]?.id;
         if (!modelId) {
             yield { type: "error", error: "No model specified and no default model available for the provider." };
             return;
+        }
+
+        if (offeredModels) {
+            // Without it, the provider falls back to a default of its own.
+            config.model = modelId;
         }
 
         // Prefer the config's stored selection for name/pricing — it carries the
@@ -120,6 +160,8 @@ export async function* runChat(
                 // benefit; the log gets them rejoined onto the one line it can show.
                 const described = formatStreamError({ message: chunk.error, details: chunk.errorDetails });
                 getLog().error(`LLM chat stream error (model ${modelDisplayName}): ${described}`);
+                yield memberId ? withoutFailureDetails(chunk) : chunk;
+                continue;
             }
             yield chunk;
         }
@@ -128,10 +170,69 @@ export async function* runChat(
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Unknown error";
         getLog().error(`LLM chat stream failed: ${safeExtractMessageAndStackFromError(error)}`);
-        yield { type: "error", error: errorMessage };
+        yield { type: "error", error: memberId ? t("llm_chat_errors.provider_failed") : errorMessage };
     } finally {
-        closeToolApprovals(streamId);
+        closeToolApprovals(streamId, userId);
+        releaseTurn?.();
     }
+}
+
+/** The user, when they are someone other than an admin; standalone and system scopes have no member. */
+function getMemberId(userId: string | undefined): string | undefined {
+    return userId && !cls.isSystem() && !userService.isUserAdmin(userId) ? userId : undefined;
+}
+
+/** Why a member's turn cannot start, or `undefined` when it can. */
+function refuseMemberTurn(memberId: string, { chatNoteId }: LlmProviderConfig): string | undefined {
+    if (!optionService.getOptionBool("aiEnabled")) {
+        return t("llm_chat_errors.ai_disabled");
+    }
+    // The id comes from the request, and the sessions of host agents are kept by it.
+    if (chatNoteId !== undefined && (typeof chatNoteId !== "string" || !becca.getNote(chatNoteId))) {
+        return t("llm_chat_errors.chat_unavailable");
+    }
+    if ((memberTurns.get(memberId) ?? 0) >= MAX_MEMBER_TURNS) {
+        return t("llm_chat_errors.too_many_turns", { limit: MAX_MEMBER_TURNS });
+    }
+    return undefined;
+}
+
+/** How many turns each member has running. */
+const memberTurns = new Map<string, number>();
+
+/** Counts a turn of the member until the returned function is called or the turn is stopped. */
+function holdMemberTurn(memberId: string, abortSignal?: AbortSignal): () => void {
+    memberTurns.set(memberId, (memberTurns.get(memberId) ?? 0) + 1);
+    let held = true;
+    const release = () => {
+        if (!held) {
+            return;
+        }
+        held = false;
+        abortSignal?.removeEventListener("abort", release);
+        /* v8 ignore next -- a turn that is held has an entry */
+        const remaining = (memberTurns.get(memberId) ?? 1) - 1;
+        if (remaining > 0) {
+            memberTurns.set(memberId, remaining);
+        } else {
+            memberTurns.delete(memberId);
+        }
+    };
+    abortSignal?.addEventListener("abort", release, { once: true });
+    if (abortSignal?.aborted) {
+        release();
+    }
+    return release;
+}
+
+/** A failure as a member sees it: the message can name internal addresses, files and account data. */
+function withoutFailureDetails(chunk: Extract<LlmStreamChunk, { type: "error" }>): LlmStreamChunk {
+    const statusCode = chunk.errorDetails?.statusCode;
+    return {
+        type: "error",
+        error: t("llm_chat_errors.provider_failed"),
+        ...(statusCode === undefined ? {} : { errorDetails: { statusCode } })
+    };
 }
 
 /**

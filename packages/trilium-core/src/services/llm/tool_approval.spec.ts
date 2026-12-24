@@ -6,8 +6,50 @@ import { z } from "zod";
 
 import { BaseProvider } from "./providers/base_provider.js";
 import { streamToChunks } from "./stream.js";
-import { TOOL_CALL_DECLINED_REASON, ToolApprovals } from "./tool_approval.js";
+import { answerToolApproval, closeToolApprovals, openToolApprovals, TOOL_CALL_DECLINED_REASON, ToolApprovals } from "./tool_approval.js";
 import { toolKind, type ToolKind } from "./tools/index.js";
+
+describe("the approvals of the users of an instance", () => {
+    const CALL = { toolCallId: "c1", toolName: "create_note", toolInput: {} };
+
+    it("takes an answer from the user of the turn only, and lets another user's turn have the same id", async () => {
+        const alices = openToolApprovals("shared-id", undefined, {}, "alice");
+        const bobs = openToolApprovals("shared-id", undefined, {}, "bob");
+        try {
+            const answered = alices?.request(CALL);
+            expect(answerToolApproval("shared-id", "c1", true, undefined, "bob")).toBe(false);
+            expect(answerToolApproval("shared-id", "c1", true)).toBe(false);
+            expect(bobs).toBeDefined();
+            closeToolApprovals("shared-id", "bob");
+            expect(answerToolApproval("shared-id", "c1", true, undefined, "alice")).toBe(true);
+            await expect(answered).resolves.toBe(true);
+        } finally {
+            closeToolApprovals("shared-id", "alice");
+            closeToolApprovals("shared-id", "bob");
+        }
+    });
+
+    it("declines a call nobody answers within the time limit, and waits without one", async () => {
+        vi.useFakeTimers();
+        try {
+            const decided = vi.fn();
+            void new ToolApprovals(undefined, { timeoutMs: 1000 }).request(CALL).then(decided);
+            const unlimited = new ToolApprovals();
+            const waiting = vi.fn();
+            void unlimited.request(CALL).then(waiting);
+
+            await vi.advanceTimersByTimeAsync(999);
+            expect(decided).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(decided).toHaveBeenCalledExactlyOnceWith(false);
+            await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+            expect(waiting).not.toHaveBeenCalled();
+            unlimited.declineAll();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
 
 const USAGE = {
     inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },

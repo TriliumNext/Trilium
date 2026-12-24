@@ -103,6 +103,19 @@ function isOwnedByActingUser(ownerId: string | null | undefined): boolean {
 }
 
 /**
+ * Checks that the user the scope acts for was not deleted, for work that can outlive them, such as an
+ * AI answer. The Becca refuses a deleted user only while there are other members.
+ *
+ * @throws ForbiddenError for a deleted user.
+ */
+function ensureActingUserExists() {
+    const userId = cls.getUserId();
+    if (userId && isDeletedUser(userId)) {
+        throw new ForbiddenError("The user this works for no longer exists.");
+    }
+}
+
+/**
  * The user whose `userId` is in CLS, looked up once per context and kept there. Throws a
  * `ForbiddenError` without a user in CLS (ETAPI, the desktop app without sign-in, a timer started at
  * boot) and for a deleted user.
@@ -372,7 +385,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getSeparateUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, ensurePrimaryAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getSeparateUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, ensureActingUserExists, isUserAdmin, ensureAdminAccess, ensurePrimaryAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };
