@@ -217,6 +217,13 @@ describe("readMarkRoot and addVisibilityReach", () => {
         const reach = new LabelReach();
         reach.add(becca.getNoteOrThrow("top"), true);
         expect(sorted(reach.noteIds)).toEqual([ "clone", "search", "top" ]);
+
+        // So does it at a user's bookmarks.
+        makeNote("lbBookmarks_alice");
+        makeNote("bookmarked", { parents: [ "lbBookmarks_alice" ] });
+        const ofBookmarks = new LabelReach();
+        ofBookmarks.add(becca.getNoteOrThrow("lbBookmarks_alice"), true);
+        expect(sorted(ofBookmarks.noteIds)).toEqual([ "lbBookmarks_alice" ]);
     });
 
     it("lets LabelReach take the takers from a function, as Becca's lists give them", () => {

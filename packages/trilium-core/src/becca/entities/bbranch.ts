@@ -1,6 +1,6 @@
 
 
-import { BOOKMARKS_NOTE_ID, type BranchRow, getSystemLaunchBarNoteId } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, type BranchRow, getPersonalLaunchBarNoteId, getSystemLaunchBarNoteId } from "@triliumnext/commons";
 
 import dateUtils from "../../services/utils/date";
 import handlers from "../../services/handlers.js";
@@ -8,7 +8,7 @@ import { getLog } from "../../services/log.js";
 import TaskContext from "../../services/task_context.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import BNote from "./bnote.js";
-import { getHoistedNoteId } from "../../services/context";
+import { getHoistedNoteId, getUserId } from "../../services/context";
 import { invalidateNoteVisibility, isOpenContainer } from "../note_visibility.js";
 import { randomString } from "../../services/utils";
 
@@ -76,7 +76,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         // where the view would already count the note as writable through it. A note outside the
         // Becca is a deleted note that `notes.undeleteNote()` restores after checking its owner.
         // A bookmark gives no access, so it only needs a note the member can see.
-        const isVisibleBookmark = getSystemLaunchBarNoteId(this.parentNoteId) === BOOKMARKS_NOTE_ID
+        const isVisibleBookmark = this.parentNoteId === getPersonalLaunchBarNoteId(BOOKMARKS_NOTE_ID, getUserId() ?? "")
             && this.noteId in this.becca.notes;
         if (!this.branchId && this.noteId in this.becca.allNotes && !isVisibleBookmark) {
             this.becca.ensureCanWriteNote(this.noteId);

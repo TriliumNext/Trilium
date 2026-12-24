@@ -1,5 +1,5 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
-import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId, isPersonalShortcutContainer } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
     getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime,
     USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
@@ -454,7 +454,8 @@ export default class FNote {
             if (this.noteId !== "root" && this.noteId !== "_hidden") {
                 for (const parentNote of this.getParentNotes()) {
                     // these virtual parent-child relationships are also loaded into froca
-                    if (parentNote.type !== "search") {
+                    if (parentNote.type !== "search"
+                        && (this.type === "launcher" || !isPersonalShortcutContainer(parentNote.noteId))) {
                         attrArrs.push(parentNote.__getInheritableAttributes(newPath));
                     }
                 }
@@ -1078,7 +1079,7 @@ export default class FNote {
 
     isShared() {
         for (const parentNoteId of this.parents) {
-            if (parentNoteId === "root" || parentNoteId === "none") {
+            if (parentNoteId === "root" || parentNoteId === "none" || isPersonalShortcutContainer(parentNoteId)) {
                 continue;
             }
 

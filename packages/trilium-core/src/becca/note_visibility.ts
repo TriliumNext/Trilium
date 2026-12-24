@@ -273,7 +273,8 @@ export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set
     }
 
     visited.add(noteId);
-    return !!becca.allNotes[noteId]?.allParents.some((parent) => isPubliclyShared(becca, parent.noteId, visited));
+    return !!becca.allNotes[noteId]?.allParents.some((parent) =>
+        !isPersonalShortcutContainer(parent.noteId) && isPubliclyShared(becca, parent.noteId, visited));
 }
 
 /**

@@ -31,11 +31,22 @@ import {
     toLeadTimeAmount,
     toReminderDefaultsDraft,
     toReminderDraft,
+    toWalkNote,
     writeReminderDefaults
 } from "./reminder_model";
 
 const START = "reminder:notifyBeforeStart";
 const END = "reminder:notifyBeforeEnd";
+
+describe("toWalkNote", () => {
+    it("leaves out a user's bookmarks as a parent", () => {
+        const parent = buildNote({ title: "Folder", children: [ { id: "walkedNote", title: "Note" } ] });
+        const bookmarks = buildNote({ id: "lbBookmarks_u1", title: "Bookmarks" });
+        const note = froca.notes["walkedNote"];
+        note?.addParent(bookmarks.noteId, "lbBookmarks_u1_walkedNote", false);
+        expect(note && toWalkNote(note).getParents().map((step) => step.note.noteId)).toEqual([ parent.noteId ]);
+    });
+});
 
 describe("readEventReminder", () => {
     it("reads no flag as off, and the flag alone as a reminder at the start", () => {

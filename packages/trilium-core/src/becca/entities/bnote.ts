@@ -2,7 +2,7 @@ import type {
     AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
     RevisionRow, RevisionSource, SavedAttachmentRow
 } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isLaunchBarContainer, isMarkdownMime } from "@triliumnext/commons";
+import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isLaunchBarContainer, isMarkdownMime, isPersonalShortcutContainer } from "@triliumnext/commons";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
@@ -478,6 +478,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
             // inheritable attrs on root are typically not intended to be applied to hidden subtree #3537
             if (this.noteId !== "root" && this.noteId !== "_hidden") {
                 for (const parentNote of this.allParents) {
+                    // A bookmark, or a note dropped onto a launch bar, is a shortcut and takes nothing
+                    // from the user's container. The launchers are the container's own.
+                    if (this.type !== "launcher" && isPersonalShortcutContainer(parentNote.noteId)) {
+                        continue;
+                    }
                     parentAttributes.push(...parentNote.__getInheritableAttributes(newPath));
                 }
             }
@@ -866,8 +871,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
             set.add(note);
 
+            const holdsShortcuts = isPersonalShortcutContainer(note.noteId);
             for (const childNote of note.children) {
-                inner(childNote);
+                if (!holdsShortcuts || childNote.type === "launcher") {
+                    inner(childNote);
+                }
             }
 
             for (const targetRelation of note.targetRelations) {

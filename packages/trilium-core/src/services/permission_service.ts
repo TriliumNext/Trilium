@@ -1,3 +1,5 @@
+import { PERSONAL_SHORTCUT_CONTAINER_GLOBS } from "@triliumnext/commons";
+
 import { getSql } from "./sql/index.js";
 import { getLog } from "./log.js";
 import { newEntityId } from "./utils/index.js";
@@ -41,7 +43,7 @@ const ANCESTORS_CTE = `WITH RECURSIVE ancestors(noteId) AS (
                FROM branches b
                JOIN ancestors a ON b.noteId = a.noteId
               WHERE b.isDeleted = 0 AND b.parentNoteId != 'none'
-                AND b.parentNoteId NOT GLOB 'lb*Launchers_*' AND b.parentNoteId NOT GLOB 'lbBookmarks_*'
+                ${PERSONAL_SHORTCUT_CONTAINER_GLOBS.map((glob) => `AND b.parentNoteId NOT GLOB '${glob}'`).join(" ")}
          )`;
 
 function isOwnedByUserOrBelowOwned(noteId: string, userId: string): boolean {

@@ -7,7 +7,7 @@
  * branch or a `template` relation, and to the notes that take it as template for every label.
  */
 
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { isPersonalShortcutContainer, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -409,8 +409,9 @@ export class LabelReach {
             }
             if (startsPassing) {
                 this.passing.add(current.noteId);
-                // The walk takes no step to a search parent (`getParentSteps()`).
-                const children = current.type === "search" ? [] : current.children;
+                // The walk takes no step to such a parent (`getParentSteps()`).
+                const children = current.type === "search" || isPersonalShortcutContainer(current.noteId)
+                    ? [] : current.children;
                 for (const child of children) {
                     // The root and the hidden root take nothing from a parent.
                     if (child.noteId !== "root" && child.noteId !== "_hidden") {

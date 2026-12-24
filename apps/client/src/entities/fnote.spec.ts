@@ -306,6 +306,19 @@ describe("FNote branches & children", () => {
         expect(cloned.getRealParentNotes().map((n) => n.noteId)).toEqual([ first.noteId, second.noteId ]);
     });
 
+    it("takes no attributes from a user's bookmarks and launch bar, except as a launcher", () => {
+        const isInheritable = { "#fromBar(inheritable)": "yes" };
+        for (const [ index, id ] of [ "lbBookmarks_u1", "lbVisibleLaunchers_u1" ].entries()) {
+            buildNote({ id, title: id, ...isInheritable, children: [
+                { id: `barNote${index}`, title: "Note" }, { id: `barLauncher${index}`, title: "Launcher", type: "launcher" }
+            ] });
+            // `buildNote()` fills the cache with an inheritance of its own.
+            noteAttributeCache.invalidate();
+            expect(froca.notes[`barNote${index}`]?.hasLabel("fromBar")).toBe(false);
+            expect(froca.notes[`barLauncher${index}`]?.hasLabel("fromBar")).toBe(true);
+        }
+    });
+
     it("lists a limited number of paths for a note below many clones", () => {
         let level = [ buildNote({ id: "latticeTop", title: "Top" }) ];
         buildNote({ id: "root", title: "root" }).addChild("latticeTop", "root_latticeTop", false);
@@ -1455,6 +1468,14 @@ describe("FNote executeScript", () => {
 });
 
 describe("FNote isShared", () => {
+    it("is not shared by a user's public bookmarks", () => {
+        const bookmarks = buildNote({ id: "lbBookmarks_u2", title: "Bookmarks", children: [ { id: "bookmarkedNote", title: "Note" } ] });
+        bookmarks.addParent("_share", "_share_lbBookmarks_u2", false);
+        buildNote({ id: "_share", title: "share" });
+        expect(bookmarks.isShared()).toBe(true);
+        expect(froca.notes["bookmarkedNote"]?.isShared()).toBe(false);
+    });
+
     it("recurses up the parent chain to detect _share membership and skips root/none/search", () => {
         const shareRoot = buildNote({ id: "_share", title: "share" });
         const shared = buildNote({ id: "sharedNote", title: "shared" });

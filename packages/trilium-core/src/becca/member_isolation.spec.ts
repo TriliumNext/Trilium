@@ -1,4 +1,4 @@
-import type { NoteType } from "@triliumnext/commons";
+import { getPersonalLaunchBarNoteId, type NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import branchesRoute from "../routes/api/branches.js";
 import revisionsRoute from "../routes/api/revisions.js";
 import getSharedBootstrapItems, { isNextBasedTheme } from "../services/bootstrap_utils.js";
 import bulkActionService from "../services/bulk_actions.js";
+import cloningService from "../services/cloning.js";
 import config from "../services/config.js";
 import * as cls from "../services/context.js";
 import eventService from "../services/events.js";
@@ -29,6 +30,7 @@ import { recoverFromRollback } from "./becca_loader.js";
 import BAttribute from "./entities/battribute.js";
 import BBranch from "./entities/bbranch.js";
 import BNote from "./entities/bnote.js";
+import { isPubliclyShared } from "./note_visibility.js";
 
 /** Standalone has no users, so nothing is filtered there. */
 const isBrowserRuntime = typeof self !== "undefined";
@@ -153,6 +155,48 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
                 expect(own.getAttachments()).toEqual([]);
             });
         });
+    });
+
+    describe("bookmarks and launch bar", () => {
+        it("bookmarks a visible note only in the user's own container, and only as a shortcut", () => {
+            const ownBookmarks = getPersonalLaunchBarNoteId("_lbBookmarks", malloryId);
+            const templateId = `isoTemplate${nextId()}`;
+            asUser(malloryId, () => {
+                becca.getNoteOrThrow(ownBookmarks).addAttribute("label", "isoPlanted", "1", true);
+                createForced(templateId, malloryHome);
+                expect(cloningService.toggleNoteInParent(true, "_templates", ownBookmarks)?.success).toBe(true);
+            });
+            cls.initAsSystem(() => {
+                expect(becca.getNoteOrThrow("_templates").hasLabel("isoPlanted")).toBe(false);
+                for (const child of becca.getNoteOrThrow("_templates").getChildNotes()) {
+                    expect(child.hasLabel("isoPlanted"), child.noteId).toBe(false);
+                }
+                // A search by label walks from the label down, not from the note up.
+                expect(searchService.searchNotes("#isoPlanted", { includeHiddenNotes: true }).map(({ noteId }) => noteId))
+                    .not.toContain("_templates");
+            });
+        });
+
+        it("keeps the attributes that a launcher inherits from its launch bar", () => {
+            cls.initAsSystem(() => {
+                const bar = becca.getNoteOrThrow(getPersonalLaunchBarNoteId("_lbVisibleLaunchers", bobId));
+                bar.addAttribute("label", "isoBar", "1", true);
+                const launcher = bar.getChildNotes().find((note) => note.type === "launcher");
+                expect(launcher?.hasLabel("isoBar")).toBe(true);
+            });
+        });
+    });
+
+    it("does not count a note in the bookmarks of a public launch bar as shared", () => {
+        const bookmarks = getPersonalLaunchBarNoteId("_lbBookmarks", malloryId);
+        const note = cls.initAsSystem(() => {
+            const bookmarked = createNote(malloryHome, "iso bookmarked", malloryId);
+            new BBranch({ noteId: bookmarked.noteId, parentNoteId: bookmarks }).save();
+            new BBranch({ noteId: bookmarks, parentNoteId: "_share" }).save();
+            return bookmarked;
+        });
+        expect(isPubliclyShared(becca, note.noteId)).toBe(false);
+        cls.initAsSystem(() => becca.getBranch(`_share_${bookmarks}`)?.markAsDeleted());
     });
 
     describe("script trust", () => {
