@@ -546,7 +546,8 @@
       "function-parentheses": "\"{{- name}}\"의 값에는 괄호를 포함할 수 없습니다.",
       "function-one-date": "\"{{- name}}\"은(는) 값 하나를 받습니다. 날짜 범위를 검색하려면 두 날짜 사이에 화살표를 입력하세요. 예: {{- example}}",
       "function-date-missing": "\"{{- name}}\"의 괄호 안에 날짜 또는 날짜 범위를 입력하세요. 예: {{- example}}",
-      "function-dates": "\"{{- value}}\"은(는) 날짜 또는 날짜 범위가 아닙니다. 예: {{- example}}"
+      "function-dates": "\"{{- value}}\"은(는) 날짜 또는 날짜 범위가 아닙니다. 예: {{- example}}",
+      "due-date-not-available": "여기서는 마감일을 검색할 수 없습니다."
     }
   },
   "security-dialog": {
@@ -773,6 +774,7 @@
     "starts-at": "{{- start}}에 시작합니다.",
     "starts-on": "{{- start}}에 시작합니다.",
     "ends-at": "{{- end}}에 종료합니다.",
-    "ends-on": "{{- end}}에 종료합니다."
+    "ends-on": "{{- end}}에 종료합니다.",
+    "due-text": "마감일: {{- start}}."
   }
 }
