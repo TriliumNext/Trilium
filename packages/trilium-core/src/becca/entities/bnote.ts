@@ -32,10 +32,12 @@ import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteCont
 import { invalidateNoteVisibility, isReservedNoteId, isScript } from "../note_visibility.js";
 
 // ownerId exists only after migration 250. Saves that run during migrations 220-249
-// must skip it or the INSERT fails. Result is cached so the PRAGMA runs once per process.
-let ownerIdColExists: boolean | undefined;
+// must skip it or the INSERT fails. Only its presence is cached, since the same process goes on to
+// add the column and to serve requests.
+let ownerIdColExists = false;
+
 function ownerIdColumnExists(): boolean {
-    if (ownerIdColExists !== undefined) return ownerIdColExists;
+    if (ownerIdColExists) return true;
     try {
         const cols = getSql().getColumn<string>("SELECT name FROM pragma_table_info('notes')");
         ownerIdColExists = cols.includes("ownerId");
