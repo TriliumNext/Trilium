@@ -3499,7 +3499,7 @@ Every answer has a `version`, which names its content: two answers with the same
     </div>
     </div>
 
-=== "429: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
+=== "429: the token, its user, or the server has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
 
     **Response headers**
 

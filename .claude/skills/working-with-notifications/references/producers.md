@@ -426,7 +426,7 @@ A `GET` reads every notification, Trilium's own too.
   without `version`, or with an empty one, is answered at once. One read of the view serves every
   waiting request. They are compared 100 ms after the first change of a burst
   (`subscribeToChanges()`), and when a generation or an erasure dated ahead comes within the hour
-  (`getViewStamp()`). A token holds 10 waiting requests, the server 100; one more is 429
+  (`getViewStamp()`). A token holds 10 waiting requests, a user among several 20, the server 100; one more is 429
   `NOTIFICATION_WAIT_LIMIT` with `Retry-After`, and the waiting ones stay. A waiting request whose
   token was deleted or lost the read flag gets 401 or 403 at its next wake or deadline.
 - **A read-only server** (`[General] readOnly`) answers the seven routes that write stored
