@@ -1,7 +1,7 @@
 import type { EntityChange } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { invalidateNoteVisibility } from "../becca/note_visibility.js";
+import { hasMembers, invalidateNoteVisibility } from "../becca/note_visibility.js";
 import { CoreApiTester } from "../test/api_tester.js";
 import * as cls from "./context.js";
 import { filterEntityChanges } from "./frontend_update_filter.js";
@@ -138,6 +138,18 @@ describe.skipIf(isBrowserRuntime)("state of each user", () => {
         const read = async (userId: string) => (await api.get<Record<string, string>>("/api/options", as(userId))).body;
         expect(await read(adminId)).toHaveProperty("customDbBackupDir");
         expect(await read(memberId)).not.toHaveProperty("customDbBackupDir");
+    });
+
+    it("does not take a failing query for an instance without members", () => {
+        expect(hasMembers()).toBe(true);
+        invalidateNoteVisibility();
+        const sql = getSql();
+        const getValue = vi.spyOn(sql, "getValue").mockImplementation(() => {
+            throw new Error("database is locked");
+        });
+        expect(() => hasMembers()).toThrow("locked");
+        getValue.mockRestore();
+        expect(hasMembers()).toBe(true);
     });
 
     it("forgets the preferences of a deleted user", () => {

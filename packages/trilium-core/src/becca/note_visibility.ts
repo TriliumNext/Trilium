@@ -326,8 +326,11 @@ export function hasMembers() {
         let exist = false;
         try {
             exist = !!getSql().getValue<number>("SELECT 1 FROM users WHERE isDeleted = 0 AND isAdmin = 0 LIMIT 1");
-        } catch {
-            exist = false;
+        } catch (e) {
+            // Any other error would turn the filter off for everyone.
+            if (!(e instanceof Error && e.message.includes("no such table: users"))) {
+                throw e;
+            }
         }
         members = { version, exist };
     }
