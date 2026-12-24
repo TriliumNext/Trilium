@@ -3,6 +3,7 @@ import { type EntityChange, type SyncPullProgress, WebSocketMessage } from "@tri
 import becca from "../becca/becca.js";
 import { type Collaboration, initCollaboration } from "./collaboration.js";
 import * as cls from "./context.js";
+import eventService from "./events.js";
 import { filterEntityChanges, needsFiltering } from "./frontend_update_filter.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
@@ -42,6 +43,10 @@ function init() {
         }
     });
 }
+
+eventService.subscribe(eventService.USER_OPTION_CHANGED, ({ userId, name, value }) => {
+    wsService.sendMessageToUser(userId, { type: "user-options", options: { [name]: value } });
+});
 
 function sendMessageToAllClients(message: WebSocketMessage) {
     if (messagingProvider) {
@@ -358,7 +363,7 @@ function setLastSyncedPush(entityChangeId: number) {
     lastSyncedPush = entityChangeId;
 }
 
-export default {
+const wsService = {
     init,
     sendMessageToAllClients,
     sendMessageToUser,
@@ -375,3 +380,5 @@ export default {
     reloadFroca,
     reloadFrocaForUser
 };
+
+export default wsService;

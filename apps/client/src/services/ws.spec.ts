@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({
 const showUnhandledError = vi.hoisted(() => vi.fn());
 const bundle = vi.hoisted(() => ({ getAndExecuteBundle: vi.fn() }));
 const appCtx = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
-const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}) }));
+const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}), processUserOptions: vi.fn(async () => {}) }));
 const utilsCtrl = vi.hoisted(() => ({
     reloadFrontendApp: vi.fn(),
     timeLimit: vi.fn(async (p: Promise<unknown>, _ms?: number) => p)
@@ -95,6 +95,9 @@ describe("dispatchMessage", () => {
         expect(reloadAllSpy).toHaveBeenCalledTimes(1);
         expect(appCtx.triggerEvent).toHaveBeenCalledWith("frocaReloaded", {});
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
+
+        await ws.dispatchMessage({ type: "user-options", options: { treeFontSize: "120" } });
+        expect(frocaUpdater.processUserOptions.mock.calls).toEqual([ [ { treeFontSize: "120" } ] ]);
 
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
         // An older backend names no sectors.

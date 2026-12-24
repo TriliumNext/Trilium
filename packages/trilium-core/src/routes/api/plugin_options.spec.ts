@@ -2,15 +2,17 @@ import {
     MAX_PLUGIN_OPTIONS_LENGTH, type OptionRow, type PluginOptionValues
 } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import becca from "../../becca/becca";
 import BOption from "../../becca/entities/boption";
 import config from "../../services/config";
+import * as cls from "../../services/context";
 import { getContext } from "../../services/context";
 import hiddenSubtreeService from "../../services/hidden_subtree";
 import { installPlugin } from "../../services/plugins";
 import { getSql } from "../../services/sql/index";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -18,6 +20,8 @@ import { CoreApiTester } from "../../test/api_tester";
  * node and standalone (WASM) suites.
  */
 let api: CoreApiTester;
+/** Standalone has no users. */
+const isBrowserRuntime = typeof self !== "undefined";
 const originalPluginsEnabled = config.Security.pluginsEnabled;
 
 const DRAWIO_CONFIG = "{\"language\":\"de\"}";
@@ -143,6 +147,28 @@ describe("plugin options", () => {
         const { body } = await options();
         expect(body.local).not.toHaveProperty("flipped");
         expect(body.synced).not.toHaveProperty("flipped");
+    });
+
+    it.skipIf(isBrowserRuntime)("keeps what a member sets apart from the options of the instance", async () => {
+        await put("synced", "color", "red");
+        const userId = cls.initAsSystem(() => userService.createUser("plugin-options-member", null, false));
+        onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(userId)));
+        const session = { session: { userId } };
+        const url = "/api/plugins/opt_plugin/options";
+        const set = async (value: string) =>
+            (await api.put(`${url}/synced/color`, { body: { value }, ...session })).status;
+        const read = async () => (await api.get<PluginOptionValues>(url, session)).body.synced.color;
+
+        expect(await read()).toBe("red");
+        for (const [ value, expected ] of [ [ "red", "red" ], [ "blue", "blue" ], [ "", undefined ] ] as const) {
+            expect(await set(value)).toBe(204);
+            expect(await read()).toBe(expected);
+        }
+        expect((await options()).body.synced.color).toBe("red");
+
+        await api.put(`${url}/local/own`, { body: { value: "1" }, ...session });
+        expect((await api.get<PluginOptionValues>(url, session)).body.local.own).toBe("1");
+        expect((await options()).body.local).not.toHaveProperty("own");
     });
 
     it("cannot reach an option of Trilium, whose names hold no colon", () => {

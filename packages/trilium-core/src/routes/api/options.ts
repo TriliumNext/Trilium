@@ -11,6 +11,7 @@ import {
     ensureCanChange, getReadableValue, isAllowed, isReadable, stripSyncCredentials, WRITE_ONLY_OPTIONS
 } from "../../services/option_access.js";
 import optionService from "../../services/options.js";
+import { isKeyboardShortcutOption } from "../../services/options_init.js";
 import { canRunBackendCode, isTrustedByCurrentUser } from "../../services/script_trust.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
@@ -86,6 +87,7 @@ async function updateOption(req: Request<{ name: string; value: string }>) {
         throw new ValidationError("not allowed option to change");
     }
     ensureCanChange(name);
+    ensureValidShortcuts(name, value);
     update(name, value);
 
     if (name === "locale") {
@@ -104,6 +106,7 @@ async function updateOptions(req: Request) {
             throw new Error(`Option '${optionName}' is not allowed to be changed`);
         }
         ensureCanChange(optionName);
+        ensureValidShortcuts(optionName, req.body[optionName]);
     }
 
     // The route is registered with asyncApiRoute (no automatic transaction wrapping) because the
@@ -118,6 +121,22 @@ async function updateOptions(req: Request) {
 
     if ("locale" in req.body) {
         await changeLanguage(req.body["locale"]);
+    }
+}
+
+/** @throws ValidationError for shortcuts that no keyboard action has, or that it could not read. */
+function ensureValidShortcuts(name: string, value: unknown) {
+    if (!name.startsWith("keyboardShortcuts")) {
+        return;
+    }
+    let shortcuts: unknown = null;
+    try {
+        shortcuts = JSON.parse(String(value));
+    } catch {
+        // Refused below.
+    }
+    if (!isKeyboardShortcutOption(name) || !Array.isArray(shortcuts) || shortcuts.some((shortcut) => typeof shortcut !== "string")) {
+        throw new ValidationError(`Option '${name}' must be the JSON list of the shortcuts of a keyboard action.`);
     }
 }
 

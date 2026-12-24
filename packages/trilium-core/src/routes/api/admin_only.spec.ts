@@ -95,7 +95,8 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
             expect.soft((await api.put(`/api/options/${name}/value`, { session: member })).status, name).toBe(403);
         }
         for (const name of [ "theme", "leftPaneWidth", "openNoteContexts", "treeCollapsed", "keyboardShortcutsJumpToNote" ]) {
-            expect.soft((await save(member, { [name]: "1" })).status, name).toBe(204);
+            const value = name.startsWith("keyboardShortcuts") ? "[\"Ctrl+Alt+7\"]" : "1";
+            expect.soft((await save(member, { [name]: value })).status, name).toBe(204);
         }
         expect((await save(otherAdmin, { eraseEntitiesAfterTimeInSeconds: original.erase, theme: original.theme })).status).toBe(204);
     });

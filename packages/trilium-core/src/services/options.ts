@@ -10,6 +10,10 @@
  * Generally options are shared across multiple instances of the application via the sync mechanism,
  * however it is possible to have options that are local to an instance. For example, the user can select
  * a theme on a device and it will not affect other devices.
+ *
+ * Each user besides the primary admin has preferences of their own, in `user_options`, which do not
+ * sync. The functions of this service read and write those of the acting user, and a preference that
+ * the user never changed has the value of the instance.
  */
 
 import becca from "../becca/becca.js";
@@ -17,10 +21,41 @@ import BOption from "../becca/entities/boption.js";
 import type { OptionRow } from "@triliumnext/commons";
 import type { FilterOptionsByType, OptionDefinitions, OptionMap, OptionNames } from "@triliumnext/commons";
 import { isOpenedDatabase, OPENED_DATABASE_SIGNS } from "./database_validation.js";
-import { getDefaultOptionSyncedFlag } from "./options_init.js";
+import eventService from "./events.js";
+import { isPersonalState, isPreference } from "./option_access.js";
+import { getDefaultOptionSyncedFlag, getDefaultOptionValue } from "./options_init.js";
 import { getSql } from "./sql/index.js";
+import userService from "./user_service.js";
+import dateUtils from "./utils/date.js";
 
 function getOptionOrNull(name: OptionNames): string | null {
+    if (becca.loaded && isPreference(name)) {
+        const userId = userService.getSeparateUserId();
+        if (userId) {
+            return getOptionForUser(name, userId);
+        }
+    }
+
+    return getSharedOption(name);
+}
+
+/** The value of a preference for a user, whoever the scope acts for. */
+function getOptionForUser(name: OptionNames, userId: string | null | undefined): string | null {
+    if (!userId || !isPreference(name) || userId === userService.getAdminUserId()) {
+        return getSharedOption(name);
+    }
+
+    return getSql().getValue<string | null>(
+        "SELECT value FROM user_options WHERE userId = ? AND name = ?", [ userId, name ]
+    ) ?? getInheritedOption(name);
+}
+
+/** The value of a preference for a user who has not changed it. */
+function getInheritedOption(name: string) {
+    return (isPersonalState(name) ? getDefaultOptionValue(name) : undefined) ?? getSharedOption(name as OptionNames);
+}
+
+function getSharedOption(name: OptionNames): string | null {
     let option;
 
     if (becca.loaded) {
@@ -81,6 +116,12 @@ function getOptionBool(name: FilterOptionsByType<boolean>): boolean {
 }
 
 function setOption<T extends OptionNames>(name: T, value: string | OptionDefinitions[T]) {
+    const userId = isPreference(name) ? userService.getSeparateUserId() : null;
+    if (userId) {
+        setOptionForUser(name, String(value), userId);
+        return;
+    }
+
     const option = becca.getOption(name);
 
     if (option) {
@@ -94,6 +135,13 @@ function setOption<T extends OptionNames>(name: T, value: string | OptionDefinit
         createOption(name, value, getDefaultOptionSyncedFlag(name) ?? false);
     }
 
+}
+
+function setOptionForUser(name: OptionNames, value: string, userId: string) {
+    getSql().execute(
+        "INSERT OR REPLACE INTO user_options (userId, name, value, utcDateModified) VALUES (?, ?, ?, ?)",
+        [ userId, name, value, dateUtils.utcNowDateTime() ]);
+    getSql().afterTransaction(() => eventService.emit(eventService.USER_OPTION_CHANGED, { userId, name, value }));
 }
 
 /**
@@ -123,17 +171,29 @@ function getStoredOptionValue(name: string) {
 }
 
 function getOptions() {
-    return Object.values(becca.options);
+    return Object.entries(getOptionMap()).map(([ name, value ]) => ({ name, value: value as string }));
 }
 
 function getOptionMap() {
-    const map: Record<string, string> = {};
+    const map: Record<string, string | null> = {};
 
     for (const option of Object.values(becca.options)) {
         map[option.name] = option.value;
     }
 
-    return map as OptionMap;
+    const userId = userService.getSeparateUserId();
+    if (userId) {
+        for (const name of Object.keys(map).filter(isPersonalState)) {
+            map[name] = getInheritedOption(name);
+        }
+        for (const { name, value } of getSql().getRows<OptionRow>("SELECT name, value FROM user_options WHERE userId = ?", [ userId ])) {
+            if (isPreference(name)) {
+                map[name] = value;
+            }
+        }
+    }
+
+    return map as unknown as OptionMap;
 }
 
 export default {
@@ -144,5 +204,6 @@ export default {
     createOption,
     getOptions,
     getOptionMap,
-    getOptionOrNull
+    getOptionOrNull,
+    getOptionForUser
 };

@@ -15,6 +15,7 @@ function eraseNotes(noteIdsToErase: string[]) {
 
     const sql = getSql();
     sql.executeMany(/*sql*/`DELETE FROM notes WHERE noteId IN (???)`, noteIdsToErase);
+    sql.executeMany(/*sql*/`DELETE FROM user_recent_notes WHERE noteId IN (???)`, noteIdsToErase);
     setEntityChangesAsErased(sql.getManyRows(/*sql*/`SELECT * FROM entity_changes WHERE entityName = 'notes' AND entityId IN (???)`, noteIdsToErase));
 
     // we also need to erase all "dependent" entities of the erased notes

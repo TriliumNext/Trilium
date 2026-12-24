@@ -66,6 +66,15 @@ function getAdminUserId(): string {
     return optionService.getOption("adminUserId");
 }
 
+/**
+ * The acting user when their preferences and visited notes are kept apart from the instance's, or
+ * null for the primary admin, who uses those of the instance, and for a system scope.
+ */
+function getSeparateUserId(): string | null {
+    const userId = cls.isSystem() ? undefined : cls.getUserId();
+    return userId && userId !== getAdminUserId() ? userId : null;
+}
+
 function getUserById(userId: string): User | null {
     return getSql().getRow<User>(
         `SELECT ${USER_COLUMNS}
@@ -356,12 +365,14 @@ function deleteUser(userId: string): void {
         [dateUtils.utcNowDateTime(), userId]
     );
     getSql().execute("DELETE FROM note_permissions WHERE userId = ?", [userId]);
-    getSql().execute("DELETE FROM user_group_members WHERE userId = ?", [userId]);
+    for (const table of [ "user_group_members", "user_options", "user_recent_notes" ]) {
+        getSql().execute(`DELETE FROM ${table} WHERE userId = ?`, [userId]);
+    }
     invalidateNoteVisibility();
 }
 
 export default {
-    getAdminUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, ensurePrimaryAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getSeparateUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, ensurePrimaryAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

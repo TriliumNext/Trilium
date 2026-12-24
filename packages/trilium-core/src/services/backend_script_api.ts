@@ -48,7 +48,6 @@ import {
 import log, { getLog } from "./log.js";
 import noteService from "./notes.js";
 import { createScriptNotificationApi } from "./notifications/script_api.js";
-import optionsService from "./options.js";
 import {
     createReminder, findReminders, listReminders, removeReminder
 } from "./reminders/api.js";
@@ -340,7 +339,7 @@ function BackendScriptApi(
     this.getEtapiToken = (etapiTokenId) => becca.getEtapiToken(etapiTokenId);
     this.getEtapiTokens = () => becca.getEtapiTokens();
     this.getOption = (optionName) => becca.getOption(optionName);
-    this.getOptions = () => optionsService.getOptions();
+    this.getOptions = () => Object.values(becca.options);
 
     this.htmlToMarkdown = (html) => markdownExport.toMarkdown(html);
     this.markdownToHtml = (markdown) => markdownImport.renderToHtml(markdown, "");

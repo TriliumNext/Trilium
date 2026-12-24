@@ -122,7 +122,7 @@ export interface NotificationTransport {
 }
 
 export interface NotificationSettings {
-    isCategoryOff(category: NotificationCategory): boolean;
+    isCategoryOff(category: NotificationCategory, recipientId: RecipientId): boolean;
 }
 
 /**
@@ -335,7 +335,7 @@ export default class NotificationService {
                 return { outcome: "stored", notification: this.toView(stored, nowMs, options) };
             }
         }
-        if (this.settings.isCategoryOff(checked.category)) {
+        if (this.settings.isCategoryOff(checked.category, recipientId)) {
             return { outcome: "categoryOff", notification: null };
         }
 

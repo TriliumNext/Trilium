@@ -50,7 +50,7 @@ export function getNotificationService() {
             sendToEach,
             getClientCount: countClients
         },
-        settings: { isCategoryOff: (category) => getDisabledCategories().includes(category) },
+        settings: { isCategoryOff: (category, recipientId) => getDisabledCategories(recipientId).includes(category) },
         getLastSyncedBatchTime: () => getLastSyncedBatchTime(),
         onReleased: () => getNotificationForwarder().onReleased()
     });
@@ -243,11 +243,11 @@ function subscribeToFeedEvents(listener: () => void) {
         });
 }
 
-/** The categories that the synced option turns off. A value that does not parse turns none off. */
-function getDisabledCategories(): NotificationCategory[] {
+/** The categories that the recipient turned off. A value that does not parse turns none off. */
+function getDisabledCategories(recipientId: RecipientId): NotificationCategory[] {
     try {
         const value: unknown = JSON.parse(
-            optionService.getOptionOrNull("notificationDisabledCategories") || "[]");
+            optionService.getOptionForUser("notificationDisabledCategories", recipientId) || "[]");
         return Array.isArray(value)
             ? NOTIFICATION_CATEGORIES.filter((category) => value.includes(category))
             : [];

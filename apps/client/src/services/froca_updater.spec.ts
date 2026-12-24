@@ -88,6 +88,23 @@ describe("froca_updater - empty / no-op handling", () => {
     });
 });
 
+describe("froca_updater - preferences of the user", () => {
+    it("applies the changed ones and reports them, except for the open tabs", async () => {
+        const set = vi.spyOn(options, "set").mockImplementation(() => {});
+        const plugin = "plugin:music:synced:tempo";
+        await frocaUpdater.processUserOptions({ openNoteContexts: "[]" });
+        expect(triggerSpy).not.toHaveBeenCalled();
+        await frocaUpdater.processUserOptions({ treeFontSize: "120", openNoteContexts: "[]", [plugin]: "90" });
+
+        expect(set.mock.calls).toEqual([ [ "treeFontSize", "120" ] ]);
+        const [ eventName, { loadResults } ] = triggerSpy.mock.calls[0] as [ string, { loadResults: LoadResults } ];
+        expect(eventName).toBe("entitiesReloaded");
+        expect(loadResults.isOptionReloaded("treeFontSize")).toBe(true);
+        expect(loadResults.getPluginOptionNames()).toEqual([ plugin ]);
+        set.mockRestore();
+    });
+});
+
 describe("froca_updater - note changes", () => {
     it("ignores a note change for a note not in froca", async () => {
         await process([ec({ entityName: "notes", entityId: "not-loaded-note", entity: {} as any })]);

@@ -6,13 +6,15 @@ import { getUserId } from "./context.js";
 import { getLog } from "./log.js";
 import { getOwnerNotificationId, isNotificationEntityName } from "./notifications/model.js";
 import { canReadNotification, getReader, type Reader } from "./notifications/recipients.js";
-import { getReadableValue, isReadable } from "./option_access.js";
+import { getReadableValue, isPreference, isReadable } from "./option_access.js";
+import optionService from "./options.js";
 import { getSql } from "./sql/index.js";
 import userService from "./user_service.js";
 
 /** Whether some user cannot see all of the changes: a member, or an admin a notification of another. */
 export function needsFiltering(changes: EntityChange[]) {
-    return hasMembers() || (hasNotificationChanges(changes) && userService.hasSeveralUsers());
+    return hasMembers() || ((hasNotificationChanges(changes) || changes.some(({ entityName }) => entityName === "options"))
+        && userService.hasSeveralUsers());
 }
 
 /**
@@ -24,7 +26,8 @@ export function needsFiltering(changes: EntityChange[]) {
 export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
     const view = becca.getView();
     const reader = hasNotificationChanges(changes) ? getReader() : null;
-    if (!view && !reader) {
+    const separateUserId = userService.getSeparateUserId();
+    if (!view && !reader && !separateUserId) {
         return changes;
     }
 
@@ -33,7 +36,8 @@ export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
             if (isNotificationEntityName(change.entityName)) {
                 return filterNotificationChange(change, reader);
             }
-            return view ? filterEntityChange(change, view) : change;
+            const visible = view ? filterEntityChange(change, view) : change;
+            return separateUserId ? withOwnPreference(visible) : visible;
         } catch (e) {
             getLog().error(`Could not check who can see the entity change ${change.id}: ${e}`);
             return withoutEntity(change);
@@ -91,6 +95,15 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
         default:
             return withoutEntity(change);
     }
+}
+
+/** Gives the change of a shared preference the value that the current user has for it. */
+function withOwnPreference(change: EntityChange): EntityChange {
+    const { entityName, entity } = change;
+    if (entityName !== "options" || !entity || isPluginOptionName(entity.name) || !isPreference(entity.name)) {
+        return change;
+    }
+    return { ...change, hash: "", entity: { ...entity, value: optionService.getOptionOrNull(entity.name) } };
 }
 
 function hasNotificationChanges(changes: EntityChange[]) {

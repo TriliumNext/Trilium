@@ -365,13 +365,15 @@ describe("Options API (core)", () => {
     });
 
     it("covers the isAllowed prefix/suffix branches", async () => {
-        // starts with keyboardShortcuts
-        expect((await api.put("/api/options/keyboardShortcutsFoo/x")).status).toBe(204);
+        // starts with keyboardShortcuts, for an action that exists
+        const shortcuts = encodeURIComponent("[\"Ctrl+Alt+7\"]");
+        expect((await api.put(`/api/options/keyboardShortcutsFoo/${shortcuts}`)).status).toBe(400);
+        expect((await api.put(`/api/options/keyboardShortcutsJumpToNote/${shortcuts}`)).status).toBe(204);
         // ends with Collapsed
         expect((await api.put("/api/options/somethingCollapsed/y")).status).toBe(204);
         // starts with hideArchivedNotes
         expect((await api.put("/api/options/hideArchivedNotes_main/true")).status).toBe(204);
-        expect(getOptionValue("keyboardShortcutsFoo")).toBe("x");
+        expect(getOptionValue("keyboardShortcutsJumpToNote")).toBe("[\"Ctrl+Alt+7\"]");
     });
 
     it("updates multiple options via PUT /api/options (map body)", async () => {
