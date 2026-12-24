@@ -2011,7 +2011,9 @@
     "copy_title": "クリップボードにコピー",
     "click_to_copy": "クリックしてコピー",
     "tab_width": "タブ幅",
-    "tab_width_unit": "スペース"
+    "tab_width_unit": "スペース",
+    "decrease_indent": "インデントを減らす",
+    "increase_indent": "インデントを増やす"
   },
   "editor": {
     "title": "エディター"
