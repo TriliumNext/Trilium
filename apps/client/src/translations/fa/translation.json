@@ -1213,9 +1213,6 @@
     "note_attachments_short": "پیوست‌ها",
     "note_settings": "تنظیمات یادداشت"
   },
-  "onclick_button": {
-    "no_click_handler": "ابزارک دکمه «{{componentId}}» هیچ پردازشگر کلیکی تعریف‌شده‌ای ندارد."
-  },
   "protected_session_status": {
     "active": "نشست محافظت‌شده فعال است. برای خروج کلیک کنید.",
     "inactive": "برای ورود به نشست محافظت‌شده کلیک کنید"

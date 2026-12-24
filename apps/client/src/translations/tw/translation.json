@@ -1083,9 +1083,6 @@
     "convert_block_references_changed": "指向此筆記區塊的參照已失效：{{lost}} 個遺失，{{moved}} 個指向其他區塊。轉換前儲存的修訂版本會保留筆記的原貌。",
     "convert_to_handwriting_skipped_one": "有 {{count}} 個手寫筆記無法容納的元素已被略過。轉換前儲存的修訂版本會保留畫布的原貌。"
   },
-  "onclick_button": {
-    "no_click_handler": "按鈕元件'{{componentId}}'沒有定義點擊時的處理方式"
-  },
   "protected_session_status": {
     "active": "已進入受保護的作業階段。點擊退出受保護的作業階段。",
     "inactive": "點擊進入受保護的作業階段"

@@ -963,9 +963,6 @@
     "convert_to_markdown_successful": "Catatan telah dikonversi menjadi Markdown.",
     "convert_to_text_successful": "Catatan telah dikonversi menjadi catatan teks."
   },
-  "onclick_button": {
-    "no_click_handler": "Widget tombol '{{componentId}}' tidak memiliki click handler yang didefinisikan"
-  },
   "protected_session_status": {
     "active": "Sesi terlindungi aktif. Klik untuk keluar dari sesi terlindungi.",
     "inactive": "Klik untuk masuk ke sesi terlindungi"

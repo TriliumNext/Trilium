@@ -1290,9 +1290,6 @@
     "note_attachments_short": "Vedhæftninger",
     "note_settings": "Noteindstillinger"
   },
-  "onclick_button": {
-    "no_click_handler": "Knap-widgetten '{{componentId}}' har ingen defineret klik-handler"
-  },
   "protected_session_status": {
     "active": "Beskyttet session er aktiv. Klik for at forlade den beskyttede session.",
     "inactive": "Klik for at starte en beskyttet session"

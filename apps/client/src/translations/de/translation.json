@@ -918,9 +918,6 @@
     "convert_to_text_successful": "Die Notiz wurde in eine Textnotiz konvertiert.",
     "note_attributes": "Notiz-Attribute"
   },
-  "onclick_button": {
-    "no_click_handler": "Das Schaltflächen-Widget „{{componentId}}“ hat keinen definierten Klick-Handler"
-  },
   "protected_session_status": {
     "active": "Die geschützte Sitzung ist aktiv. Klicken Sie hier, um die geschützte Sitzung zu verlassen.",
     "inactive": "Klicken Sie hier, um die geschützte Sitzung aufzurufen"

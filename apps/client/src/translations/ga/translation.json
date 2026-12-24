@@ -983,9 +983,6 @@
     "note_attachments_short": "Ceangaltáin",
     "note_settings": "Socruithe nótaí"
   },
-  "onclick_button": {
-    "no_click_handler": "Níl aon láimhseálaí cliceáil sainithe ag an ngiuirléid cnaipe '{{componentId}}'"
-  },
   "protected_session_status": {
     "active": "Tá an seisiún cosanta gníomhach. Cliceáil chun an seisiún cosanta a fhágáil.",
     "inactive": "Cliceáil chun dul isteach i seisiún faoi chosaint"

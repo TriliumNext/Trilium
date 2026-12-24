@@ -2069,9 +2069,6 @@
     "note_settings": "Not ayarları",
     "convert_block_references_changed": "Bu notun bloklarına yapılan ve artık çalışmayan başvurular: {{lost}} kayıp, {{moved}} başka bir bloğu gösteriyor. Dönüştürmeden önce kaydedilen revizyon notu olduğu gibi korur."
   },
-  "onclick_button": {
-    "no_click_handler": "'{{componentId}}' düğme widget'ının tanımlı bir tıklama işleyicisi yok"
-  },
   "protected_session_status": {
     "active": "Güvenli oturum etkin. Güvenli oturumdan çıkmak için tıklayın.",
     "inactive": "Güvenli oturuma girmek için tıklayın"

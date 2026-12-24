@@ -591,9 +591,6 @@
     "advanced": "Avançadas",
     "view_revisions": "Revisões da nota..."
   },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
-  },
   "protected_session_status": {
     "active": "Sessão protegida está ativada. Clique para deixar a sessão protegida.",
     "inactive": "Clique para entrar na sessão protegida"

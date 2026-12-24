@@ -1237,9 +1237,6 @@
     "search_in_note_short": "Tìm kiếm",
     "note_settings": "Cài đặt ghi chú"
   },
-  "onclick_button": {
-    "no_click_handler": "Widget nút '{{componentId}}' chưa được định nghĩa trình xử lý nhấp chuột"
-  },
   "protected_session_status": {
     "active": "Phiên làm việc được bảo vệ đang hoạt động. Nhấp để rời khỏi phiên làm việc được bảo vệ.",
     "inactive": "Nhấp để vào phiên làm việc được bảo vệ"
