@@ -144,6 +144,34 @@ describe("ws service (real DB)", () => {
         await handler("client-1", { type: "totally-unknown" });
         await handler("client-1", { type: "collab-join", noteId: "root", memberId: "m", kind: "text" });
 
+        const lines: string[] = [];
+        const log = getLog();
+        const spies = [ vi.spyOn(log, "info"), vi.spyOn(log, "error") ];
+        for (const spy of spies) {
+            spy.mockImplementation((line) => void lines.push(String(line)));
+        }
+        const several = vi.spyOn(userService, "hasSeveralUsers").mockReturnValue(true);
+        onTestFinished(() => {
+            for (const spy of [ ...spies, several ]) {
+                spy.mockRestore();
+            }
+            Reflect.deleteProperty(fakeProvider, "getClientUserId");
+        });
+        Object.assign(fakeProvider, { getClientUserId: () => "alice" });
+        await handler("client-1", { type: "log-error", error: "bad\n12:00 Forged\u001b[31m", stack: "Error\n    at x\r\n12:00 Forged" });
+        await handler("client-1", { type: "log-info", info: { a: "\n" } });
+        await handler("client-1", { type: "log-info", info: "x".repeat(50_000) });
+        await handler("client-1", [ "\n12:00 Forged" ]);
+        await handler("client-1", null);
+        // A client's text starts no line of the log.
+        expect(lines[0]).toBe("JS Error of user 'alice': bad\n    12:00 Forged[U+001B][31m\r\n"
+            + "Stack: Error\n    at x\n    12:00 Forged");
+        expect(lines[1]).toBe(`JS Info of user 'alice': {"a":"\\n"}`);
+        expect(lines[2].length).toBeLessThan(11_000);
+        expect(lines.slice(3)).toEqual([
+            `Unrecognized message of user 'alice': ["\\n12:00 Forged"]`, "Unrecognized message of user 'alice': null"
+        ]);
+
         expect(sentToClient).toContainEqual({ clientId: "client-1", message: { type: "ping", protectedSessionAvailable: false } });
         // This provider does not know the user of a connection, so it carries no sessions.
         expect(sentToClient).toContainEqual({

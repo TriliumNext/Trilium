@@ -309,6 +309,38 @@ describe("WebSocketMessagingProvider", () => {
             await Promise.resolve(); // let the fire-and-forget async body settle
         });
 
+        it("limits the messages that write to the log, per connection and minute", async () => {
+            vi.useFakeTimers();
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+            const { server } = init();
+            const handler = vi.fn();
+            provider.setClientMessageHandler(handler);
+            const ws = admit(server);
+            const send = (target: ReturnType<typeof makeSocket>, message: unknown, count = 1) => {
+                handler.mockClear();
+                for (let i = 0; i < count; i++) {
+                    target.emit("message", typeof message === "string" ? message : JSON.stringify(message));
+                }
+                return handler.mock.calls.length;
+            };
+
+            expect(send(ws, { type: "log-error", error: "e" }, 60)).toBe(60);
+            expect(send(ws, { type: "log-info", info: "i" }, 60)).toBe(40);
+            expect(getLogMock.error).toHaveBeenCalledOnce();
+            // An unknown type is logged too, and so is a message that is not JSON.
+            expect(send(ws, { type: "unknown" }, 5)).toBe(0);
+            send(ws, "{not json", 5);
+            expect(consoleError).not.toHaveBeenCalled();
+            expect(getLogMock.error).toHaveBeenCalledOnce();
+
+            expect(send(ws, { type: "ping" }, 200)).toBe(200);
+            expect(send(ws, { type: "collab-ops" }, 200)).toBe(200);
+            expect(send(admit(server), { type: "log-info", info: "i" })).toBe(1);
+
+            vi.advanceTimersByTime(60_000);
+            expect(send(ws, { type: "log-info", info: "i" })).toBe(1);
+        });
+
         it("logs a malformed message or a failing handler instead of rejecting", async () => {
             const { server } = init();
             const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});

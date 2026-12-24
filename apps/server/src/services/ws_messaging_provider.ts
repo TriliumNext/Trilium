@@ -17,6 +17,9 @@ export type CsrfTokenCheck = (req: IncomingMessage, token: unknown) => boolean;
 export const CSRF_REFUSED_CLOSE_CODE = 4403;
 /** How long a new connection has to send the page's CSRF token. */
 const CSRF_TOKEN_DEADLINE_MS = 10 * 1000;
+/** How many messages that write to the log a connection can send per window. The rest is dropped. */
+const LOGGED_MESSAGE_LIMIT = 100;
+const LOGGED_MESSAGE_WINDOW_MS = 60 * 1000;
 
 /**
  * A messaging provider that serves clients over the TCP HTTP listener. www.ts passes it the
@@ -68,6 +71,8 @@ interface Connection extends ClientEntry {
     /** A closed connection is refused at once, since `ws` delivers messages until the other side closes. */
     admission: "pending" | "admitted" | "refused";
     deadline?: ReturnType<typeof setTimeout>;
+    /** The messages that wrote to the log since `startedAt`. */
+    logged: { startedAt: number; count: number };
 }
 
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
@@ -106,7 +111,8 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 ws,
                 userId: (req as any).session?.userId,
                 sessionId: (req as express.Request).sessionID,
-                admission: "pending"
+                admission: "pending",
+                logged: { startedAt: 0, count: 0 }
             };
             this.connections.add(connection);
 
@@ -147,15 +153,22 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                     return;
                 }
 
+                const message = parseMessage(messageJson);
+                if (isLoggedMessage(message) && !countLoggedMessage(connection)) {
+                    return;
+                }
+
                 void (async () => {
                     try {
-                        const message = JSON.parse(messageJson as any);
+                        if (message === undefined) {
+                            throw new SyntaxError("The message is not JSON.");
+                        }
 
                         if (this.clientMessageHandler) {
                             await this.clientMessageHandler(id, message);
                         }
                     } catch (e) {
-                        // A malformed message (invalid JSON) or a failing handler must not
+                        // A malformed message (not JSON) or a failing handler must not
                         // crash the process via an unhandled rejection on this floating promise.
                         console.error("Failed to process websocket message:", e);
                     }
@@ -320,10 +333,36 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
 
 /** The token of a connection's first message, `{ type: "csrf-token", token }`. */
 function readCsrfToken(messageJson: unknown): unknown {
+    const message = parseMessage(messageJson);
+    return message?.type === "csrf-token" ? message.token : undefined;
+}
+
+/** The parsed message, or `undefined` when it is not JSON. */
+function parseMessage(messageJson: unknown) {
     try {
-        const message = JSON.parse(String(messageJson));
-        return message?.type === "csrf-token" ? message.token : undefined;
+        return JSON.parse(String(messageJson));
     } catch {
         return undefined;
     }
+}
+
+/** Whether the message ends up in the log, as also one that is malformed or of an unknown type does. */
+function isLoggedMessage(message: { type?: unknown } | null | undefined) {
+    const type = message?.type;
+    return typeof type !== "string" || !(type === "ping" || type.startsWith("collab-"));
+}
+
+/** Counts a message that writes to the log, and returns whether the limit still allows it. */
+function countLoggedMessage({ id, userId, logged }: Connection) {
+    const now = Date.now();
+    if (now - logged.startedAt >= LOGGED_MESSAGE_WINDOW_MS) {
+        logged.startedAt = now;
+        logged.count = 0;
+    }
+
+    logged.count++;
+    if (logged.count === LOGGED_MESSAGE_LIMIT + 1) {
+        getLog().error(`Client ${id} of user ${userId} sends too many messages for the log, the next ones are dropped.`);
+    }
+    return logged.count <= LOGGED_MESSAGE_LIMIT;
 }

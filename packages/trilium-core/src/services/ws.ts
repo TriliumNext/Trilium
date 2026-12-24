@@ -14,6 +14,7 @@ import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
 import userService from "./user_service.js";
+import { LOG_TEXT_MAX_LENGTH, toLogText } from "./utils/index.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
 let messagingProvider!: MessagingProvider;
@@ -27,21 +28,35 @@ function init() {
 
     messagingProvider.setClientMessageHandler(async (clientId, message: any) => {
         const log = getLog();
-        if (message.type === "log-error") {
-            log.info(`JS Error: ${message.error}\r\nStack: ${message.stack}`);
-        } else if (message.type === "log-info") {
-            log.info(`JS Info: ${message.info}`);
-        } else if (message.type === "ping") {
+        // While there are several users, a line names the one whose client sent the text.
+        const getSource = () => {
+            const userId = userService.hasSeveralUsers()
+                ? messagingProvider.getClientUserId?.(clientId) : undefined;
+            return userId ? ` of user '${userId}'` : "";
+        };
+        if (message?.type === "log-error") {
+            log.info(`JS Error${getSource()}: ${toClientLogText(message.error)}\r\n`
+                + `Stack: ${toClientLogText(message.stack)}`);
+        } else if (message?.type === "log-info") {
+            log.info(`JS Info${getSource()}: ${toClientLogText(message.info)}`);
+        } else if (message?.type === "ping") {
             await syncMutexService.doExclusively(() => {
                 messagingProvider.sendMessageToClient(clientId, buildPingMessage());
             });
-        } else if (typeof message.type === "string" && message.type.startsWith("collab-")) {
+        } else if (typeof message?.type === "string" && message.type.startsWith("collab-")) {
             sessions.handleMessage(clientId, message);
         } else {
-            log.error("Unrecognized message: ");
-            log.error(message);
+            log.error(`Unrecognized message${getSource()}: ${toLogText(JSON.stringify(message), 1000)}`);
         }
     });
+}
+
+/** What a client sent for the log, with its later lines indented so that none looks like an entry. */
+function toClientLogText(value: unknown) {
+    const text = typeof value === "string" ? value : String(JSON.stringify(value));
+    return text.slice(0, LOG_TEXT_MAX_LENGTH).split(/\r\n|\r|\n/)
+        .map((line, index) => (index > 0 && !/^\s/.test(line) ? "    " : "") + toLogText(line))
+        .join("\n");
 }
 
 eventService.subscribe(eventService.USER_OPTION_CHANGED, ({ userId, name, value }) => {
