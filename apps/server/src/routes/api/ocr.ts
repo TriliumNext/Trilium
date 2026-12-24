@@ -22,6 +22,9 @@ async function processNoteOCR(req: Request<{ noteId: string }>): Promise<OCRProc
         return [400, { success: false, message: 'Note is protected and the protected session is not available' }];
     }
 
+    // The result is stored with the note, where search and other users find it.
+    becca.ensureCanWriteNote(noteId);
+
     const result = await ocrService.processNoteOCR(noteId, { language, forceReprocess });
     if (!result) {
         return [400, { success: false, message: 'Note is not an image or has unsupported format' }];
@@ -46,6 +49,9 @@ async function processAttachmentOCR(req: Request<{ attachmentId: string }>): Pro
     if (!attachment.isContentAvailable()) {
         return [400, { success: false, message: 'Attachment is protected and the protected session is not available' }];
     }
+
+    // The owner is a note, or a revision of one.
+    becca.ensureCanWriteNote(becca.getRevision(attachment.ownerId)?.noteId ?? attachment.ownerId);
 
     const result = await ocrService.processAttachmentOCR(attachmentId, { language, forceReprocess });
     if (!result) {

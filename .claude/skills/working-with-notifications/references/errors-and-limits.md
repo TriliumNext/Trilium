@@ -65,7 +65,7 @@ module adds codes of its own:
 | `NOTIFICATION_DISMISSED` | 409 | a raise whose generation, or a later one of its ID, was dismissed (`erased`) |
 | `NOTIFICATION_SUPERSEDED` | 409 | a raise older than the stored generation of its ID (`late`) |
 | `NOTIFICATION_SELECTION_REQUIRED` | 400 | a `PATCH` or a `DELETE` of many without `tag`, `category`, `state` or `all=true` |
-| `NOTIFICATION_WAIT_LIMIT` | 429 | a waiting request over the limit of its token or of the server; `Retry-After` gives the seconds to the earliest deadline of the full limit |
+| `NOTIFICATION_WAIT_LIMIT` | 429 | a waiting request over the limit of its token, of its user or of the server; `Retry-After` gives the seconds to the earliest deadline of the full limit |
 | `NOTIFICATION_READ_ONLY` | 409 | a write of stored notifications on a server with `[General] readOnly` |
 | `PERMISSION_DENIED` | 403 | a token without the flag of the route, or a write of a token whose ID cannot name a producer |
 
@@ -172,7 +172,7 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | `failing` notice after failed tries | 1 hour | `FAILING_AFTER_MS` |
 | custom sound | 1 MiB | `NOTIFICATION_SOUND_MAX_BYTES` |
 | `wait` of the ETAPI long poll | 1 to 60 seconds, and only with `version` | `checkWait()` in `apps/server/src/etapi/notifications.ts` |
-| waiting requests of a token, of the server | 10, 100; one more is 429 `NOTIFICATION_WAIT_LIMIT` | `TOKEN_WAIT_LIMIT`, `SERVER_WAIT_LIMIT` in `apps/server/src/etapi/notification_waits.ts` |
+| waiting requests of a token, of a user (with several users), of the server | 10, 20, 100; one more is 429 `NOTIFICATION_WAIT_LIMIT` | `TOKEN_WAIT_LIMIT`, `USER_WAIT_LIMIT`, `SERVER_WAIT_LIMIT` in `apps/server/src/etapi/notification_waits.ts` |
 | comparison of the waiting requests after a change | 100 ms after the first change of a burst | `WAKE_DELAY_MS` |
 | answers of programs to reminder cards | 10 a minute for all programs together, none while `trilium:reminders` is over its budget | `PROGRAM_ANSWERS_PER_MINUTE` in `services/reminders/limits.ts`, `checkBudget()` of `service.ts` |
 

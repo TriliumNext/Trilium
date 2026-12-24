@@ -15,33 +15,44 @@ import BRecentNote from "./entities/brecent_note.js";
 import BRevision from "./entities/brevision.js";
 
 type EntityClass = new (row?: any) => AbstractBeccaEntity<any>;
+type EntityClasses = Record<string, ConstructorData<any> & EntityClass>;
 
-const ENTITY_NAME_TO_ENTITY: Record<string, ConstructorData<any> & EntityClass> = {
-    attachments: BAttachment,
-    attributes: BAttribute,
-    blobs: BBlob,
-    branches: BBranch,
-    etapi_tokens: BEtapiToken,
-    notes: BNote,
-    notifications: BNotification,
-    notification_channel_records: BNotificationChannelRecord,
-    notification_marks: BNotificationMark,
-    notification_private_texts: BNotificationPrivateText,
-    options: BOption,
-    recent_notes: BRecentNote,
-    revisions: BRevision
-};
+let entityClasses: EntityClasses | undefined;
 
-function getEntityFromEntityName(entityName: keyof typeof ENTITY_NAME_TO_ENTITY) {
-    if (!(entityName in ENTITY_NAME_TO_ENTITY)) {
+function getEntityFromEntityName(entityName: string) {
+    const classes = getEntityClasses();
+    if (!(entityName in classes)) {
         throw new Error(`Entity for table '${entityName}' not found!`);
     }
 
-    return ENTITY_NAME_TO_ENTITY[entityName];
+    return classes[entityName];
 }
 
 function isEntityName(entityName: string) {
-    return Object.hasOwn(ENTITY_NAME_TO_ENTITY, entityName);
+    return Object.hasOwn(getEntityClasses(), entityName);
+}
+
+/**
+ * Built on the first use: the entities are part of an import cycle, so some of the classes can still
+ * be undefined while this module loads.
+ */
+function getEntityClasses() {
+    entityClasses ??= {
+        attachments: BAttachment,
+        attributes: BAttribute,
+        blobs: BBlob,
+        branches: BBranch,
+        etapi_tokens: BEtapiToken,
+        notes: BNote,
+        notifications: BNotification,
+        notification_channel_records: BNotificationChannelRecord,
+        notification_marks: BNotificationMark,
+        notification_private_texts: BNotificationPrivateText,
+        options: BOption,
+        recent_notes: BRecentNote,
+        revisions: BRevision
+    };
+    return entityClasses;
 }
 
 export default {

@@ -52,7 +52,7 @@ The following features are preserved by Trilium during the import process:
 *   Databases are imported as <a class="reference-link" href="../../../Collections.md">Collections</a> (see below).
 *   [Admonitions](../../../Note%20Types/Text/Block%20quotes%20%26%20admonitions.md) are preserved, including its emoji (added as part of the content).
 *   Columns are imported as transparent [tables](../../../Note%20Types/Text/Tables.md), preserving the column definition.
-*   Table of content blocks are _removed_, as the table of contents is already present in the sidebar (see <a class="reference-link" href="../../../Note%20Types/Text/Table%20of%20contents.md">Table of contents</a>), as well as in shared notes.
+*   Table of content blocks are _removed_, as the table of contents is already present in the sidebar (see <a class="reference-link" href="../../../Note%20Types/Text/Table%20of%20contents.md">Table of contents</a>), as well as in published notes.
 
 ## Databases
 

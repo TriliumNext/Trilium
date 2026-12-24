@@ -1,4 +1,4 @@
-import { becca, cls, note_service as noteService, options } from "@triliumnext/core";
+import { becca, cls, note_service as noteService, options, permission_service as permissionService, user_service as userService } from "@triliumnext/core";
 import type { Request } from "express";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -125,6 +125,26 @@ describe("OCR API", () => {
                 setProtected(0);
             }
         });
+    });
+
+    it("replaces the text only of a note that the user can write", async () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("ocr-reader", null, false));
+        const process = (canWrite: boolean) => {
+            cls.initAsSystem(() => permissionService.setUserAccess(noteId, memberId, canWrite));
+            return cls.initAsUser(memberId, async () => [
+                await ocrRoutes.processNoteOCR({ params: { noteId }, body: {} } as unknown as Request<{ noteId: string }>).catch((e: Error) => e.name),
+                await ocrRoutes.processAttachmentOCR({ params: { attachmentId }, body: {} } as unknown as Request<{ attachmentId: string }>).catch((e: Error) => e.name)
+            ]);
+        };
+        ocrState.noteResult = ocrState.attachmentResult = { text: "hello" };
+        try {
+            expect(await process(false)).toEqual([ "ForbiddenError", "ForbiddenError" ]);
+            expect(ocrService.processNoteOCR).not.toHaveBeenCalled();
+            expect(ocrService.processAttachmentOCR).not.toHaveBeenCalled();
+            expect(await process(true)).toEqual([ expect.objectContaining({ success: true }), expect.objectContaining({ success: true }) ]);
+        } finally {
+            cls.initAsSystem(() => userService.deleteUser(memberId));
+        }
     });
 
     describe("batch processing", () => {

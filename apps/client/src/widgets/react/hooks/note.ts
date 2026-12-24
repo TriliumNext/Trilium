@@ -9,6 +9,7 @@ import type FNote from "../../../entities/fnote";
 import type { NotePathRecord } from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
+import { isVisibleLaunchersRoot } from "../../../services/launch_bar";
 import type LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
 import { useWhenShown } from "./dom";
@@ -351,8 +352,7 @@ export function useChildNotes(parentNoteId: string | undefined) {
 export function useLauncherVisibility(launchNoteId: string) {
     const checkIfVisible = useCallback(() => {
         const note = froca.getNoteFromCache(launchNoteId);
-        return note?.getParentBranches().some(branch =>
-            [ "_lbVisibleLaunchers", "_lbMobileVisibleLaunchers" ].includes(branch.parentNoteId)) ?? false;
+        return note?.getParentBranches().some(branch => isVisibleLaunchersRoot(branch.parentNoteId)) ?? false;
     }, [ launchNoteId ]);
 
     const [ isVisible, setIsVisible ] = useState<boolean>(checkIfVisible());

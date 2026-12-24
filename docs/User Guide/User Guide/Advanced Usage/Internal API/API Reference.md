@@ -51,6 +51,7 @@ Responds with 401 when the password is wrong or, with two-factor authentication 
 
 | Property | Description |
 | --- | --- |
+| `username` | `string`  <br>Empty, or the primary admin's username, signs in with the instance password. |
 | `password`  <br>_required_ | `string (password)` |
 | `totpToken` | `string`  <br>TOTP token if 2FA is enabled |
 
@@ -6370,9 +6371,32 @@ Security features (2FA, tokens)
 | --- | --- |
 | `really`  <br>_required_ | `string` |
 
+**Request body**
+
+*   `application/json`: `object`
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `new_password` | `string`  <br>The new password, required while users other than the primary admin can sign in. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "new_password": "string"
+}
+```
+
+</div>
+</div>
+
 **Responses**
 
-=== "204: Password reset"
+=== "200: Whether the password was reset. Without a required `new_password`, the `code` is `new-password-required`."
 
     No content.
 
@@ -7441,6 +7465,41 @@ Reports the destination `/api/special-notes/inbox/{date}` would use, without cre
         }
     ]
     ```
+
+### List the weeks of the user's journal that have a week note
+
+`GET /api/special-notes/journal-weeks` · `getJournalWeeks`
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Responses**
+
+=== "200: Whether the journal has week notes, and the weeks that have one"
+
+    *   `application/json`: `object`
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `enabled` | `boolean` |
+    | `weeks` | `array of string` |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "enabled": true,
+        "weeks": [
+            "2024-W11"
+        ]
+    }
+    ```
+
+    </div>
+    </div>
 
 ### Get quarter note
 

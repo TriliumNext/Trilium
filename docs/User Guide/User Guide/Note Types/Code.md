@@ -115,7 +115,7 @@ Text notes have a Vim mode of their own, with its own option and settings: see 
 
 Since Trilium 0.94.0 the colors of code notes can be customized by going <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → Code Notes and looking for the _Appearance_ section.
 
-A code note or a code file shown without its editor, such as in an <a class="reference-link" href="Text/Include%20Note.md">Include Note</a>, on the cards of <a class="reference-link" href="../Collections.md">Collections</a> or in a tooltip, uses the same colors and line numbers as the editor does. A printout uses the _Light theme_. A [shared page](../Advanced%20Usage/Sharing.md) uses the VS Code light or dark theme, following the mode of the page.
+A code note or a code file shown without its editor, such as in an <a class="reference-link" href="Text/Include%20Note.md">Include Note</a>, on the cards of <a class="reference-link" href="../Collections.md">Collections</a> or in a tooltip, uses the same colors and line numbers as the editor does. A printout uses the _Light theme_. A [published page](../Advanced%20Usage/Publishing%20notes.md) uses the VS Code light or dark theme, following the mode of the page.
 
 The code blocks of text notes have the same color schemes to choose from, but in a setting of their own. For more information, see <a class="reference-link" href="Text/Developer-specific%20formatting/Code%20blocks.md">Code blocks</a>.
 

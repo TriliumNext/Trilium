@@ -64,7 +64,7 @@ You can view the list of all available clones:
 *   In the <a class="reference-link" href="../UI%20Elements/Status%20bar.md">Status bar</a>, by looking for the <span class="tn-icon bx bx-directions"></span> icon.
 *   In the <a class="reference-link" href="../UI%20Elements/Right%20Sidebar/Connections%20tab.md">Connections tab</a> of the <a class="reference-link" href="../UI%20Elements/Right%20Sidebar.md">Right Sidebar</a>, by looking at the _Note paths_ section.
 
-In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a>, on desktop and on mobile, the title of a cloned note is followed by a <span class="tn-icon bx bxs-directions"></span> icon, to easily see that the note is also placed into some other location. A shared note is followed by a <span class="tn-icon bx bx-share-alt"></span> icon in the same way.
+In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a>, on desktop and on mobile, the title of a cloned note is followed by a <span class="tn-icon bx bxs-directions"></span> icon, to easily see that the note is also placed into some other location. A published note is followed by a <span class="tn-icon bx bx-world"></span> icon in the same way.
 
 ## Deleting notes/clones
 

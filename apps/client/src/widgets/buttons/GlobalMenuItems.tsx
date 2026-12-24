@@ -1,5 +1,6 @@
-import { KeyboardActionNames } from "@triliumnext/commons";
+import type { CurrentUser, KeyboardActionNames } from "@triliumnext/commons";
 import { ComponentChildren } from "preact";
+import { lazy, Suspense } from "preact/compat";
 import { useContext, useRef, useState } from "preact/hooks";
 
 import { CommandNames } from "../../components/app_context";
@@ -10,8 +11,9 @@ import {
 } from "../../services/color_scheme";
 import { t } from "../../services/i18n";
 import { isElectron, isMobile, isStandalone } from "../../services/utils";
+import ActionButton from "../react/ActionButton";
 import {
-    FormDropdownDivider, FormDropdownSubmenu, FormListHeader, FormListItem
+    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem
 } from "../react/FormList";
 import { useTriliumOption, useUserThemes } from "../react/hooks/options";
 import { useStaticTooltipWithKeyboardShortcut } from "../react/hooks/shortcuts";
@@ -32,6 +34,7 @@ interface MenuItemProps<T> {
 /** The rows of the global menu, which `GlobalMenu` loads once the menu is about to open. */
 export default function GlobalMenuItems() {
     const parentComponent = useContext(ParentComponent);
+    const currentUser = window.glob.currentUser;
     const commandAction = (command: CommandNames, uiIcon: string, title: string): MenuCommandItem<CommandNames> => ({
         title, uiIcon, handler: () => void parentComponent?.triggerCommand(command)
     });
@@ -44,6 +47,11 @@ export default function GlobalMenuItems() {
     ];
 
     return <>
+        {currentUser && <>
+            <AccountRow user={currentUser} />
+            <FormDropdownDivider />
+        </>}
+
         {isMobile() ? (
             <MenuItemRows items={[ { kind: "actions", items: mobileActions, className: "global-menu-strip tn-menu-actions-cards" } ]} />
         ) : <>
@@ -78,7 +86,7 @@ export default function GlobalMenuItems() {
         {!isMobile() && <KeyboardActionMenuItem command="showCheatsheet" icon="bx bxs-keyboard" text={t("global_menu.show-cheatsheet")} />}
         <MenuItem command="openAboutDialog" icon="bx bx-info-circle" text={t("global_menu.about")} />
 
-        {!isElectron() && !isStandalone && <BrowserOnlyOptions />}
+        {!isElectron() && !isStandalone && !currentUser && <BrowserOnlyOptions />}
     </>;
 }
 
@@ -139,16 +147,18 @@ function ThemeMenu() {
 function AdvancedMenu() {
     return (
         <FormDropdownSubmenu icon="bx bx-chip" title={t("global_menu.advanced")}>
-            <MenuItem command="showShareSubtree" icon="bx bx-share-alt" text={t("global_menu.show_shared_notes_subtree")} />
+            <MenuItem command="showShareSubtree" icon="bx bx-world" text={t("global_menu.show_shared_notes_subtree")} />
             <KeyboardActionMenuItem command="showSpaceUsage" icon="bx bx-pie-chart-alt-2" text={t("global_menu.show_space_usage")} />
             <MenuItem command="showHiddenSubtree" icon="bx bx-hide" text={t("global_menu.show_hidden_subtree")} />
             <MenuItem command="showSearchHistory" icon="bx bx-search-alt" text={t("global_menu.open_search_history")} />
             <FormDropdownDivider />
 
-            <KeyboardActionMenuItem command="showBackendLog" icon="bx bx-receipt" text={t("global_menu.show_backend_log")} />
-            <KeyboardActionMenuItem command="showSQLConsole" icon="bx bx-data" text={t("global_menu.open_sql_console")} />
-            <MenuItem command="showSQLConsoleHistory" icon="bx bx-data" text={t("global_menu.open_sql_console_history")} />
-            <FormDropdownDivider />
+            {window.glob.currentUser?.isAdmin !== false && <>
+                <KeyboardActionMenuItem command="showBackendLog" icon="bx bx-receipt" text={t("global_menu.show_backend_log")} />
+                <KeyboardActionMenuItem command="showSQLConsole" icon="bx bx-data" text={t("global_menu.open_sql_console")} />
+                <MenuItem command="showSQLConsoleHistory" icon="bx bx-data" text={t("global_menu.open_sql_console_history")} />
+                <FormDropdownDivider />
+            </>}
 
             {isElectron() && <MenuItem command="openDevTools" icon="bx bx-bug-alt" text={t("global_menu.open_dev_tools")} />}
             <KeyboardActionMenuItem command="reloadFrontendApp" icon="bx bx-refresh" text={t("global_menu.reload_frontend")} title={t("global_menu.reload_hint")} />
@@ -158,6 +168,43 @@ function AdvancedMenu() {
                 <SwitchToOptions />
             </>}
         </FormDropdownSubmenu>
+    );
+}
+
+/** Who is signed in, with the ways to change their password and to sign out beside them. */
+function AccountRow({ user }: { user: CurrentUser }) {
+    const parentComponent = useContext(ParentComponent);
+
+    return (
+        <FormListCustomItem>
+            <div className="global-menu-account">
+                <Suspense fallback={null}>
+                    <UserAvatar username={user.username} hue={user.avatarHue} />
+                </Suspense>
+                <div className="global-menu-account-details">
+                    <span className="global-menu-account-name">{user.username}</span>
+                    <span className="global-menu-account-role">
+                        {user.isAdmin ? t("users.role_admin") : t("users.role_user")}
+                    </span>
+                </div>
+                <ActionButton
+                    icon="bx bx-key" tabIndex={0}
+                    text={t("global_menu.change_password")}
+                    onClick={() => {
+                        if (user.isPrimaryAdmin) {
+                            void parentComponent?.triggerCommand("showOptions", { section: "_optionsPassword" });
+                        } else {
+                            void parentComponent?.triggerCommand("showChangePasswordDialog");
+                        }
+                    }}
+                />
+                <ActionButton
+                    icon="bx bx-log-out" tabIndex={0}
+                    text={t("global_menu.logout")}
+                    onClick={() => void parentComponent?.triggerCommand("logout")}
+                />
+            </div>
+        </FormListCustomItem>
     );
 }
 
@@ -267,3 +314,6 @@ function ToggleWindowOnTop() {
         />
     );
 }
+
+/** Loaded once a signed-in user is shown, so a single-user instance never loads it. */
+const UserAvatar = lazy(() => import("../react/UserAvatar"));

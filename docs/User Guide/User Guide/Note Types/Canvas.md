@@ -50,7 +50,7 @@ To embed a note:
 
 Embedding notes in the canvas follows the same rules as <a class="reference-link" href="Text/Include%20Note.md">Include Note</a>: some notes are rendered as images (e.g. <a class="reference-link" href="Mind%20Map.md">Mind Map</a>), whereas some render fully interactive such as <a class="reference-link" href="../Collections.md">Collections</a>.
 
-An image note, or a file note of an image, becomes an image of the drawing instead, which links to the note. Unlike an embedded note, it shows in exported pictures, prints and shared pages, and can be cropped and flipped. The image is a copy: later changes to the image note do not reach the canvas.
+An image note, or a file note of an image, becomes an image of the drawing instead, which links to the note. Unlike an embedded note, it shows in exported pictures, prints and published pages, and can be cropped and flipped. The image is a copy: later changes to the image note do not reach the canvas.
 
 ## Linking to a note
 

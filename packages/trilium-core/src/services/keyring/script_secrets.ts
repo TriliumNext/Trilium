@@ -8,7 +8,7 @@
 import type { SecretBinding } from "@triliumnext/commons";
 import { t } from "i18next";
 
-import { getContext } from "../context.js";
+import { initAsSystem } from "../context.js";
 import { getCrypto } from "../encryption/crypto.js";
 import { getLog } from "../log.js";
 import { getNotificationService } from "../notifications/index.js";
@@ -383,7 +383,7 @@ function raiseNotApprovedNotice(run: ScriptSecretRun) {
     }
     noticedDigests.add(key);
     const device = isElectron() ? "desktop" : "server";
-    getContext().init(() => {
+    initAsSystem(() => {
         try {
             getNotificationService().create({
                 id: `trilium:keyring:approval:${run.noteId}`,

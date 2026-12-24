@@ -15,7 +15,7 @@ import {
     getBlockRangeContent, replaceBlockRangeContent, replaceBlockRangeOnBase
 } from "../../services/block_ranges";
 import eraseService from "../../services/erase.js";
-import { DetailedConflictError, NotFoundError, ValidationError } from "../../errors.js";
+import { DetailedConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../errors.js";
 import { answerConflict } from "../helpers.js";
 import becca from "../../becca/becca.js";
 import type BBranch from "../../becca/entities/bbranch.js";
@@ -32,6 +32,7 @@ import {
 import { getSql } from "../../services/sql/index";
 import TaskContext from "../../services/task_context.js";
 import treeService from "../../services/tree.js";
+import userHomes from "../../services/user_homes.js";
 import { hashedBlobId, randomString } from "../../services/utils/index";
 
 function getNote(req: Request<{ noteId: string }>) {
@@ -82,6 +83,8 @@ function getNotesMetadata(req: Request) {
 
 function createNote(req: Request) {
     const params = Object.assign({}, req.body); // clone
+    delete params.ownerId;
+    delete params.ignoreForbiddenParents;
     params.parentNoteId = req.params.parentNoteId;
 
     const { target, targetBranchId } = req.query;
@@ -377,6 +380,7 @@ function undeleteNote(req: Request<{ noteId: string }>) {
 function sortChildNotes(req: Request<{ noteId: string }>) {
     const noteId = req.params.noteId;
     const { sortBy, sortDirection, foldersFirst, sortNatural, sortLocale } = req.body;
+    becca.ensureCanWriteNote(noteId);
 
     getLog().info(`Sorting '${noteId}' children with ${sortBy} ${sortDirection}, foldersFirst=${foldersFirst}, sortNatural=${sortNatural}, sortLocale=${sortLocale}`);
 
@@ -408,6 +412,7 @@ function setNoteTypeMime(req: Request<{ noteId: string }>) {
     }
 
     const note = becca.getNoteOrThrow(noteId);
+    note.ensureCanChange();
     note.type = type;
     note.mime = mime;
     note.save();
@@ -421,6 +426,10 @@ function changeTitle(req: Request<{ noteId: string }>) {
 
     if (!note.isContentAvailable()) {
         throw new ValidationError(`Note '${noteId}' is not available for change`);
+    }
+
+    if (userHomes.isUserNote(noteId)) {
+        throw new ValidationError(`Note '${noteId}' is a user's home or hidden note, which is named after its user.`);
     }
 
     const noteTitleChanged = note.title !== title;
@@ -471,7 +480,12 @@ function getDeleteNotesPreview(req: Request) {
 
         const note = branch.getNote();
 
-        if (deleteAllClones || note.getStrongParentBranches().length <= strongBranchCountToDelete[branch.branchId]) {
+        // As in `BBranch.deleteBranch()`, a placement the current scope cannot see keeps the note.
+        const strongBranches = note.allParentBranches.filter((parentBranch) => !parentBranch.isWeak);
+        const isKeptElsewhere = strongBranches.some((parentBranch) => !becca.canSeeNote(parentBranch.parentNoteId));
+
+        if (!isKeptElsewhere
+            && (deleteAllClones || strongBranches.length <= strongBranchCountToDelete[branch.branchId])) {
             noteIdsToBeDeleted.add(note.noteId);
 
             for (const childBranch of note.getChildBranches()) {
@@ -508,7 +522,7 @@ function getDeleteNotesPreview(req: Request) {
             WHERE attr.isDeleted = 0
             AND attr.type = 'relation'`
             )
-            .filter((attr) => attr.noteId && !noteIdsToBeDeleted.has(attr.noteId));
+            .filter((attr) => attr.noteId && !noteIdsToBeDeleted.has(attr.noteId) && becca.canSeeNote(attr.noteId));
     }
 
     return {
@@ -588,7 +602,10 @@ function deleteNotes(req: Request) {
         // would commit a half-deleted selection.
         const message = e instanceof Error ? e.message : String(e);
         getLog().error(`Deleting notes failed: ${message}`);
-        taskContext.reportError(t("notes.delete-notes-failed", { message }));
+        taskContext.reportError(
+            t("notes.delete-notes-failed", { message }),
+            e instanceof ForbiddenError ? e.refusal : undefined
+        );
         throw e;
     }
 }

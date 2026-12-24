@@ -831,7 +831,7 @@ A user-facing change is documented in the same change. Where each part lives, un
 - `Basic Concepts and Features/Notes/Attachments.md`: _Embedding an attachment_, drawing pictures.
 - `Note Types/Text/Developer-specific formatting/Code blocks.md`: code blocks.
 - `Basic Concepts and Features/Navigation/Search in note.md`: _Included notes_.
-- Also `Mermaid Diagrams.md`, `Canvas.md`, `Block references.md`, `Advanced Usage/Sharing.md` and
+- Also `Mermaid Diagrams.md`, `Canvas.md`, `Block references.md`, `Advanced Usage/Publishing notes.md` and
   `Note Types/Markdown.md` (includes in Markdown notes).
 
 `node .claude/skills/writing-documentation/docs.mjs impact --diff` lists the pages a change

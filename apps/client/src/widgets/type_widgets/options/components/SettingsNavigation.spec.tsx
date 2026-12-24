@@ -8,7 +8,15 @@ const mocks = vi.hoisted(() => ({
         title: string;
         getIcon: () => string;
         hasLabel: (name: string) => boolean;
-    }[]
+    }[],
+    electron: false,
+    standalone: false
+}));
+
+vi.mock("../../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../../services/utils")>()),
+    isElectron: () => mocks.electron,
+    get isStandalone() { return mocks.standalone; }
 }));
 
 vi.mock("../../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -66,6 +74,44 @@ describe("SettingsNavigation", () => {
 
         expect(links.map((link) => link.querySelector(".ext-badge")?.textContent ?? null))
             .toEqual([ null, null, "common.beta" ]);
+    });
+
+    it("lists #adminOnly pages last, under an Administration heading", () => {
+        mocks.pages = [
+            PAGES[0],
+            { noteId: "_optionsUsers", title: "Users", getIcon: () => "bx bx-group", hasLabel: (name) => name === "adminOnly" },
+            PAGES[1]
+        ];
+        const nav = renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />).querySelector(".settings-navigation");
+
+        expect([ ...nav?.children ?? [] ].map((child) => child.textContent))
+            .toEqual([ "Appearance", "Shortcuts", "settings.administration", "Users" ]);
+        expect(nav?.querySelector(".settings-navigation-heading")?.textContent).toBe("settings.administration");
+    });
+
+    it("keeps #adminOnly pages among the others where there are no users", () => {
+        mocks.pages = [
+            PAGES[0],
+            { noteId: "_optionsSync", title: "Sync", getIcon: () => "bx bx-wifi", hasLabel: (name) => name === "adminOnly" },
+            PAGES[1]
+        ];
+        for (const platform of [ "electron", "standalone" ] as const) {
+            mocks[platform] = true;
+            try {
+                const nav = renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />).querySelector(".settings-navigation");
+                expect([ ...nav?.children ?? [] ].map((child) => child.textContent), platform)
+                    .toEqual([ "Appearance", "Sync", "Shortcuts" ]);
+            } finally {
+                mocks[platform] = false;
+            }
+        }
+    });
+
+    it("leaves the heading out when no page is admin-only", () => {
+        mocks.pages = PAGES;
+        const container = renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />);
+
+        expect(container.querySelector(".settings-navigation-heading")).toBeNull();
     });
 
     it("draws an empty list rather than failing when the subtree has nothing to show", () => {

@@ -43,6 +43,10 @@ export default class CompositeMessagingProvider implements MessagingProvider {
         this.ws.disconnectAllClients(reason);
     }
 
+    disconnectUserClients(userId: string, reason: string, ownSessionId?: string): void {
+        this.ws.disconnectUserClients(userId, reason, ownSessionId);
+    }
+
     disconnectSessionClients(sessionId: string, reason: string): void {
         this.ws.disconnectSessionClients(sessionId, reason);
     }
@@ -55,6 +59,18 @@ export default class CompositeMessagingProvider implements MessagingProvider {
     sendMessageToAllClients(message: WebSocketMessage): void {
         this.ipc.sendMessageToAllClients(message);
         this.ws.sendMessageToAllClients(message);
+    }
+
+    sendMessageToUserClients(userId: string | undefined, message: WebSocketMessage): void {
+        if (userId === undefined) {
+            this.ipc.sendMessageToAllClients(message);
+        }
+        this.ws.sendMessageToUserClients(userId, message);
+    }
+
+    sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
+        this.ipc.sendMessageToAllClients(getMessage(undefined));
+        this.ws.sendMessageByUser(getMessage);
     }
 
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {
@@ -70,6 +86,11 @@ export default class CompositeMessagingProvider implements MessagingProvider {
     getClientCount(): number {
         // Both concrete legs implement these unconditionally, so no optional-call guard.
         return this.ipc.getClientCount() + this.ws.getClientCount();
+    }
+
+    getUserClientCount(userId: string | undefined): number {
+        const ofWindows = userId === undefined ? this.ipc.getClientCount() : 0;
+        return ofWindows + this.ws.getUserClientCount(userId);
     }
 
     dispose(): void {

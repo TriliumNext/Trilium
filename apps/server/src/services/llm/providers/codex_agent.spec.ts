@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcpToolCallUpdate } from "./acp_agent.js";
 
 vi.mock("@triliumnext/core", () => ({
+    cls: { getUserId: () => undefined, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
     getLog: () => ({ info: vi.fn(), error: vi.fn() }),
     // buildSystemPrompt reads the workspace task states; none in this unit test.
     task_states: { getTaskStates: () => [] }

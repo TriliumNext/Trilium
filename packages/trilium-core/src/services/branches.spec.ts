@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import type BBranch from "../becca/entities/bbranch.js";
@@ -120,6 +120,8 @@ describe("branches service (real DB)", () => {
 
             expect(res.success).toBe(true);
             expect(res.branch.parentNoteId).toBe(targetParent.note.noteId);
+            // The first position, as the target had no children.
+            expect(res.branch.notePosition).toBe(10);
             // Target parent branch is expanded so the new placement is visible.
             expect(targetParent.branch.isExpanded).toBe(true);
         });
@@ -129,6 +131,8 @@ describe("branches service (real DB)", () => {
             const child = createNote("root");
 
             targetParent.branch.isExpanded = true;
+            const save = vi.spyOn(targetParent.branch, "save");
+            onTestFinished(() => save.mockRestore());
 
             const res = getContext().init(() =>
                 branchService.moveBranchToBranch(child.branch, targetParent.branch, "ignored-branch-id")
@@ -136,6 +140,7 @@ describe("branches service (real DB)", () => {
 
             expect(res.success).toBe(true);
             expect(targetParent.branch.isExpanded).toBe(true);
+            expect(save).not.toHaveBeenCalled();
         });
 
         it("expands the target on the no-op path since the result still reports success", () => {

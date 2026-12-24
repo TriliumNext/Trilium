@@ -9,6 +9,7 @@ import { getCrypto } from "../services/encryption/crypto.js";
 import { getLog } from "../services/log.js";
 import noteService from "../services/notes.js";
 import scriptService from "../services/script.js";
+import * as scriptTrust from "../services/script_trust.js";
 import SearchResult from "../services/search/search_result.js";
 import searchService from "../services/search/services/search.js";
 import { decodeUtf8, encodeBase64, encodeUtf8 } from "../services/utils/binary.js";
@@ -215,6 +216,12 @@ describe("share handlers", () => {
         // The page answers 200 and leaves out both embedded notes the credentials cannot read.
         expect(guesses("embeddingNote", basic("root:nope"))).toEqual([ 200, 1 ]);
         expect(guesses("lockedNote", basic("guest:welcome"))).toEqual([ 401, 0 ]);
+        expect(guesses("embeddingNote", basic("guest:welcome"))).toEqual([ 200, 0 ]);
+        // The password of another user's note is a guess, unless only admins can edit that note.
+        becca.getNoteOrThrow("otherShare").ownerId = "alice";
+        expect(guesses("lockedNote", basic("guest:welcome"))).toEqual([ 401, 0 ]);
+        vi.spyOn(scriptTrust, "canOnlyAdminsEdit").mockReturnValue(false);
+        expect(guesses("lockedNote", basic("guest:welcome"))).toEqual([ 401, 1 ]);
         expect(guesses("lockedNote", basic("root:hunter2"))).toEqual([ 200, 0 ]);
         expect(guesses("openNote", basic("root:nope"))).toEqual([ 200, 0 ]);
     });
@@ -478,6 +485,19 @@ describe("share handlers", () => {
         expect(html.headers["Content-Type"]).toBe("text/html");
         expect(html.headers).not.toHaveProperty("Content-Security-Policy");
         expect(html.body).toBe("<p>Raw</p>");
+    });
+
+    it("keeps the scripts of a page that others than admins can edit away from the session", () => {
+        buildShareTree([
+            { id: "memberHtml", content: "<p>Raw</p>", "#shareRaw": "" },
+            { "id": "memberPage", "content": "<p>host</p>", "~shareHtml": "memberSnippet" },
+            { id: "memberSnippet", type: "code", mime: "text/html", content: "<meta name=snippet>" }
+        ]);
+        vi.spyOn(scriptTrust, "canOnlyAdminsEdit").mockReturnValue(false);
+        for (const shareId of [ "memberHtml", "memberPage" ]) {
+            expect(request("/share/:shareId", { params: { shareId } }).headers["Content-Security-Policy"], shareId)
+                .toMatch(/^sandbox allow-scripts (?!.*allow-same-origin)/);
+        }
     });
 
     it("withholds an included note behind credentials until the request presents them", () => {

@@ -34,7 +34,7 @@ The table of contents of a PDF, Word, OpenDocument Text or EPUB file also appear
 *   Clicking on a heading will scroll the document to the position of the heading.
 *   As the document is scrolled, the heading being read is highlighted and the list scrolls to keep it in view. If that heading is hidden inside a collapsed section, the collapsed heading is highlighted instead.
 *   Nested items can be collapsed by pressing the corresponding <span class="tn-icon bx bx-chevron-down"></span> button.
-*   For a text or Markdown note, right-clicking a heading shows _Copy reference_, which copies a link that opens the note at that heading (see <a class="reference-link" href="../../../Note%20Types/Text/Block%20references.md">Block references</a>). If the note is [shared](../../../Advanced%20Usage/Sharing.md), _Copy public link_ copies the link to that heading on the shared page.
+*   For a text or Markdown note, right-clicking a heading shows _Copy reference_, which copies a link that opens the note at that heading (see <a class="reference-link" href="../../../Note%20Types/Text/Block%20references.md">Block references</a>). If the note is [published](../../../Advanced%20Usage/Publishing%20notes.md), _Copy public link_ copies the link to that heading on the published page.
 *   For a PDF, Word, OpenDocument Text or EPUB file, right-clicking a heading shows _Copy reference_ as well, without _Copy public link_.
 *   Hovering over a heading that can be linked shows a <span class="tn-icon bx bx-copy"></span> button at its end, which does the same as _Copy reference_.
 *   The copied link also works when pasted into another application, see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.

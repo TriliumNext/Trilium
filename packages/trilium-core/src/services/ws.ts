@@ -1,7 +1,10 @@
 import { type EntityChange, type SyncPullProgress, WebSocketMessage } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
+import { type Collaboration, initCollaboration } from "./collaboration.js";
 import * as cls from "./context.js";
+import eventService from "./events.js";
+import { filterEntityChanges, needsFiltering } from "./frontend_update_filter.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
 import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
@@ -10,34 +13,115 @@ import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
+import userService from "./user_service.js";
+import { LOG_TEXT_MAX_LENGTH, toLogText } from "./utils/index.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
 let messagingProvider!: MessagingProvider;
+let collaboration: Collaboration | undefined;
 let lastSyncedPush: number;
 
 function init() {
     messagingProvider = getMessagingProvider();
+    const sessions = initCollaboration(messagingProvider);
+    collaboration = sessions;
 
     messagingProvider.setClientMessageHandler(async (clientId, message: any) => {
         const log = getLog();
-        if (message.type === "log-error") {
-            log.info(`JS Error: ${message.error}\r\nStack: ${message.stack}`);
-        } else if (message.type === "log-info") {
-            log.info(`JS Info: ${message.info}`);
-        } else if (message.type === "ping") {
+        // While there are several users, a line names the one whose client sent the text.
+        const getSource = () => {
+            const userId = userService.hasSeveralUsers()
+                ? messagingProvider.getClientUserId?.(clientId) : undefined;
+            return userId ? ` of user '${userId}'` : "";
+        };
+        if (message?.type === "log-error") {
+            log.info(`JS Error${getSource()}: ${toClientLogText(message.error)}\r\n`
+                + `Stack: ${toClientLogText(message.stack)}`);
+        } else if (message?.type === "log-info") {
+            log.info(`JS Info${getSource()}: ${toClientLogText(message.info)}`);
+        } else if (message?.type === "ping") {
             await syncMutexService.doExclusively(() => {
                 messagingProvider.sendMessageToClient(clientId, buildPingMessage());
             });
+        } else if (typeof message?.type === "string" && message.type.startsWith("collab-")) {
+            sessions.handleMessage(clientId, message);
         } else {
-            log.error("Unrecognized message: ");
-            log.error(message);
+            log.error(`Unrecognized message${getSource()}: ${toLogText(JSON.stringify(message), 1000)}`);
         }
     });
 }
 
+/** What a client sent for the log, with its later lines indented so that none looks like an entry. */
+function toClientLogText(value: unknown) {
+    const text = typeof value === "string" ? value : String(JSON.stringify(value));
+    return text.slice(0, LOG_TEXT_MAX_LENGTH).split(/\r\n|\r|\n/)
+        .map((line, index) => (index > 0 && !/^\s/.test(line) ? "    " : "") + toLogText(line))
+        .join("\n");
+}
+
+eventService.subscribe(eventService.USER_OPTION_CHANGED, ({ userId, name, value }) => {
+    wsService.sendMessageToUser(userId, { type: "user-options", options: { [name]: value } });
+});
+
 function sendMessageToAllClients(message: WebSocketMessage) {
     if (messagingProvider) {
         messagingProvider.sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends a message to the open clients of one user, or of the primary admin without a `userId`. The
+ * clients without a user (the desktop app's window, `noAuthentication`) count as the primary admin's.
+ * While there is a single user, and on a transport without users, it goes to every client.
+ */
+function sendMessageToUser(userId: string | null | undefined, message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        const adminUserId = userService.getAdminUserId();
+        const recipientId = userId ?? adminUserId;
+        messagingProvider.sendMessageToUserClients(recipientId, message);
+        if (recipientId === adminUserId) {
+            messagingProvider.sendMessageToUserClients(undefined, message);
+        }
+    } else {
+        sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends each open client the message that `getMessage()` builds in a scope of the client's user, or
+ * of the primary admin for a client without one. While there is a single user, every client gets the
+ * message of a system scope.
+ */
+function sendMessageToEachUser(getMessage: () => WebSocketMessage) {
+    if (!messagingProvider) {
+        return;
+    }
+    if (!userService.hasSeveralUsers()) {
+        messagingProvider.sendMessageToAllClients(cls.initAsSystem(getMessage));
+        return;
+    }
+
+    const adminUserId = userService.getAdminUserId();
+    const getMessageFor = (userId: string | undefined) =>
+        cls.initAsUser(userId ?? adminUserId, getMessage);
+    if (messagingProvider.sendMessageByUser) {
+        messagingProvider.sendMessageByUser(getMessageFor);
+    } else {
+        messagingProvider.sendMessageToAllClients(getMessageFor(undefined));
+    }
+}
+
+/** Sends a message to the clients of every admin, on the same terms as {@link sendMessageToUser}. */
+function sendMessageToAdmins(message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        for (const user of userService.listUsers()) {
+            if (user.isAdmin) {
+                messagingProvider.sendMessageToUserClients(user.userId, message);
+            }
+        }
+        messagingProvider.sendMessageToUserClients(undefined, message);
+    } else {
+        sendMessageToAllClients(message);
     }
 }
 
@@ -209,15 +293,30 @@ function sendTransactionEntityChangesToAllClients() {
             return;
         }
 
-        const message = buildFrontendUpdateMessage(entityChangeIds);
+        // Every client reads the message, not only those of the user who made the changes.
+        const message = cls.runAsSystem(() => buildFrontendUpdateMessage(entityChangeIds));
 
         if (message) {
-            messagingProvider.sendMessageToAllClients(message);
+            sendFrontendUpdate(message);
         }
         if (entityChangeIds.length > 0) {
             notifyNotificationListeners();
         }
     }
+}
+
+/** Sends the message to every client, with only the changes that its user can see. */
+function sendFrontendUpdate(message: WebSocketMessage) {
+    if (message.type !== "frontend-update" || !needsFiltering(message.data.entityChanges)) {
+        messagingProvider.sendMessageToAllClients(message);
+        return;
+    }
+
+    const { data } = message;
+    sendMessageToEachUser(() => {
+        const entityChanges = filterEntityChanges(data.entityChanges);
+        return entityChanges === data.entityChanges ? message : { ...message, data: { ...data, entityChanges } };
+    });
 }
 
 /** Has the notification service look at the committed changes. A failure is logged by its code. */
@@ -268,13 +367,23 @@ function reloadFroca(reason: string) {
     sendMessageToAllClients({ type: "reload-froca", reason });
 }
 
+/** Has the user's open clients reload froca, after something changed which notes they can see. */
+function reloadFrocaForUser(userId: string, reason: string) {
+    messagingProvider?.sendMessageToUserClients?.(userId, { type: "reload-froca", reason });
+    // The editors of the user are in sessions with the access they had when they joined.
+    collaboration?.recheckUser(userId);
+}
+
 function setLastSyncedPush(entityChangeId: number) {
     lastSyncedPush = entityChangeId;
 }
 
-export default {
+const wsService = {
     init,
     sendMessageToAllClients,
+    sendMessageToUser,
+    sendMessageToAdmins,
+    sendMessageToEachUser,
     syncPushInProgress,
     syncPullInProgress,
     syncFinished,
@@ -283,5 +392,8 @@ export default {
     sendTransactionEntityChangesToAllClients,
     setLastSyncedPush,
     reloadFrontend,
-    reloadFroca
+    reloadFroca,
+    reloadFrocaForUser
 };
+
+export default wsService;

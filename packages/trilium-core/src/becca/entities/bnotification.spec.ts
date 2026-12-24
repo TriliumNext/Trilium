@@ -21,6 +21,7 @@ function row(overrides: Partial<NotificationRow> = {}): NotificationRow {
         isSensitive: false,
         producer: "client",
         content: JSON.stringify({ v: 1, title: "Title" }),
+        userId: null,
         utcDateCreated: AT,
         utcDateModified: AT,
         ...overrides

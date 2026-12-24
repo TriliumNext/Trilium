@@ -1,6 +1,6 @@
-import becca from "../../becca/becca";
+import becca from "../../becca/becca.js";
 
-import { RenderMarkdownResponse, ToMarkdownResponse } from "@triliumnext/commons";
+import { isPersonalLaunchBarNoteId, RenderMarkdownResponse, ToMarkdownResponse } from "@triliumnext/commons";
 import type { Request, Response } from "../../http_interface";
 
 import { ValidationError } from "../../errors.js";
@@ -37,7 +37,7 @@ function getIconUsage() {
     const iconClassToCountMap: Record<string, number> = {};
 
     for (const { value: iconClass, noteId } of becca.findAttributes("label", "iconClass")) {
-        if (noteId.startsWith("_")) {
+        if (noteId.startsWith("_") || isPersonalLaunchBarNoteId(noteId)) {
             continue; // ignore icons of "system" notes since they were not set by the user
         }
 

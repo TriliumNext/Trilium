@@ -1,7 +1,9 @@
+import type { CollabServerMessage } from "./collaboration.js";
 import type { LlmStreamChunk } from "./llm_api.js";
 import type { AlertPresentation } from "./notification_core_channels.js";
 import type { TransientNotification } from "./notifications.js";
 import type { ResourceDownloadProgress } from "./resources.js";
+import type { AccessRefusal } from "./server_api.js";
 
 export interface EntityChange {
     id?: number | null;
@@ -120,6 +122,8 @@ type TaskDefinition<T extends TaskType> = {
     taskType: T;
     data: TaskData<T>,
     message: string;
+    /** Set when the user is not allowed to do this, which the 403 of the request already explains. */
+    refusal?: AccessRefusal;
 } | {
     type: "taskSucceeded",
     taskId: string;
@@ -149,7 +153,7 @@ type AllTaskDefinitions =
     | TaskDefinition<"importNotes">
     | TaskDefinition<"importAttachments">;
 
-export type WebSocketMessage = AllTaskDefinitions | {
+export type WebSocketMessage = AllTaskDefinitions | CollabServerMessage | {
     type: "ping",
     /**
      * Live protected-session state of the backend, present on server→client pings. Lets the client
@@ -163,6 +167,10 @@ export type WebSocketMessage = AllTaskDefinitions | {
         lastSyncedPush: number,
         entityChanges: EntityChange[]
     }
+} | {
+    /** The preferences that the user of the client changed, by name. They have no entity change. */
+    type: "user-options",
+    options: Record<string, string>
 } | {
     type: "openNote",
     noteId: string

@@ -39,6 +39,7 @@ import type { ApiParams } from "./backend_script_api_interface.js";
 import { getBackup } from "./backup.js";
 import cloningService from "./cloning.js";
 import config from "./config.js";
+import { getUserId } from "./context.js";
 import dateNoteService from "./date_notes.js";
 import {
     createScriptSecretsApi, type ScriptSecretRun, type ScriptSecretsApi, type SecretBinding,
@@ -47,16 +48,17 @@ import {
 import log, { getLog } from "./log.js";
 import noteService from "./notes.js";
 import { createScriptNotificationApi } from "./notifications/script_api.js";
-import optionsService from "./options.js";
 import {
     createReminder, findReminders, listReminders, removeReminder
 } from "./reminders/api.js";
+import { getScriptUserId } from "./script_trust.js";
 import searchService from "./search/services/search.js";
 import type { SearchParams as CoreSearchParams } from "./search/services/types.js";
 import SpacedUpdate from "./spaced_update.js";
 import specialNotesService from "./special_notes.js";
 import { getSql } from "./sql/index";
 import treeService from "./tree.js";
+import { getLaunchBarNoteId, getScriptedLauncherId } from "./user_homes.js";
 import { escapeHtml, randomString, unescapeHtml } from "./utils/index";
 import ws from "./ws.js";
 import markdownExport from "./export/markdown.js";
@@ -337,7 +339,7 @@ function BackendScriptApi(
     this.getEtapiToken = (etapiTokenId) => becca.getEtapiToken(etapiTokenId);
     this.getEtapiTokens = () => becca.getEtapiTokens();
     this.getOption = (optionName) => becca.getOption(optionName);
-    this.getOptions = () => optionsService.getOptions();
+    this.getOptions = () => Object.values(becca.options);
 
     this.htmlToMarkdown = (html) => markdownExport.toMarkdown(html);
     this.markdownToHtml = (markdown) => markdownImport.renderToHtml(markdown, "");
@@ -351,7 +353,9 @@ function BackendScriptApi(
             searchParams.ignoreHoistedNote = true;
         }
 
-        const noteIds = searchService.findResultsWithQuery(query, new SearchContext(searchParams)).map((sr) => sr.noteId);
+        // Every backend script is trusted, but can run for the member whose change started it.
+        const searchContext = new SearchContext({ allowRegex: true, ...searchParams });
+        const noteIds = searchService.findResultsWithQuery(query, searchContext).map((sr) => sr.noteId);
 
         return becca.getNotes(noteIds);
     };
@@ -450,6 +454,7 @@ function BackendScriptApi(
         }
 
         const { noteId } = this.startNote;
+        const recipientId = getScriptUserId(this.startNote);
 
         this.logMessages[noteId] = this.logMessages[noteId] || [];
         this.logSpacedUpdates[noteId] =
@@ -458,7 +463,7 @@ function BackendScriptApi(
                 const messages = this.logMessages[noteId];
                 this.logMessages[noteId] = [];
 
-                ws.sendMessageToAllClients({
+                ws.sendMessageToUser(recipientId, {
                     type: "api-log-messages",
                     noteId,
                     messages
@@ -514,8 +519,8 @@ function BackendScriptApi(
             throw new Error("widgetNoteId is mandatory for launchers of type 'customWidget'");
         }
 
-        const parentNoteId = opts.isVisible ? "_lbVisibleLaunchers" : "_lbAvailableLaunchers";
-        const noteId = `al_${opts.id}`;
+        const parentNoteId = getLaunchBarNoteId(opts.isVisible ? "_lbVisibleLaunchers" : "_lbAvailableLaunchers");
+        const noteId = getScriptedLauncherId(`al_${opts.id}`);
 
         const launcherNote =
             becca.getNote(noteId) ||
@@ -571,7 +576,8 @@ function BackendScriptApi(
             script = _script.toString();
         }
 
-        ws.sendMessageToAllClients({
+        // Every client that gets the script runs it with the rights of its user.
+        ws.sendMessageToUser(getUserId() ?? this.currentNote.ownerId, {
             type: "execute-script",
             script,
             params: prepareParams(params),

@@ -63,7 +63,7 @@ Annotations are stored directly in the PDF. When modifications are made, Trilium
 
 Since modifications are automatically saved, there's no need to manually save the document after making modifications to the annotations.
 
-The benefit of “baked-in annotations” is that they are also accessible if downloading (for external use outside Trilium) or sharing the note.
+The benefit of “baked-in annotations” is that they are also accessible if downloading (for external use outside Trilium) or publishing the note.
 
 The downside is that the entire PDF needs to be sent back to the server, which can slow down performance for larger documents. If you encounter any issues from this system, feel free to [report it](../../Troubleshooting/Reporting%20issues.md).
 
@@ -107,11 +107,11 @@ Simply type text in the forms and they will be automatically saved.
 
 See the dedicated section on PDFs in <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md">Outline tab</a>.
 
-## Share functionality
+## Publishing
 
-PDFs can also be shared using the <a class="reference-link" href="../../Advanced%20Usage/Sharing.md">Sharing</a> feature. This will also use Trilium's customized PDF viewer.
+PDFs can also be published using the <a class="reference-link" href="../../Advanced%20Usage/Publishing%20notes.md">Publishing notes</a> feature. This will also use Trilium's customized PDF viewer.
 
-If you are using a reverse proxy on your server with strict access limitations for the share functionality, make sure that `[host].com/pdfjs` directory is accessible. Note that this directory is outside the `/share` route as it's common with the rest of the application.
+If you are using a reverse proxy on your server with strict access limitations for the publishing feature, make sure that `[host].com/pdfjs` directory is accessible. Note that this directory is outside the `/share` route as it's common with the rest of the application.
 
 ## OCR
 

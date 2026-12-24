@@ -132,6 +132,26 @@ async function processDownloadedBlob(blobId: string) {
     }
 }
 
+/** Applies the preferences that the user changed in this client or another, by name. */
+async function processUserOptions(changed: Record<string, string>) {
+    const loadResults = new LoadResults([]);
+    for (const [ name, value ] of Object.entries(changed)) {
+        if (name === "openNoteContexts") {
+            continue; // only noise
+        }
+        if (name.startsWith(PLUGIN_OPTION_PREFIX)) {
+            loadResults.addPluginOption(name);
+            continue;
+        }
+        options.set(name as OptionNames, value);
+        loadResults.addOption(name as OptionNames);
+    }
+
+    if (!loadResults.isEmpty()) {
+        await appContext.triggerEvent("entitiesReloaded", { loadResults });
+    }
+}
+
 function processNoteChange(loadResults: LoadResults, ec: EntityChange) {
     const note = froca.notes[ec.entityId];
 
@@ -438,5 +458,6 @@ export function getLoggableEntityChange(ec: EntityChange) {
 
 export default {
     processEntityChanges,
-    processDownloadedBlob
+    processDownloadedBlob,
+    processUserOptions
 };

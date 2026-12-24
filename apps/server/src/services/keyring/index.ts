@@ -66,7 +66,7 @@ export function raiseLockedNotice({ state, reason }: KeyringStatus, device: Keyr
     const deviceText = name
         ? t(`keyring.device-${device}-named`, { name })
         : t(`keyring.device-${device}`);
-    cls.init(() => {
+    cls.initAsSystem(() => {
         try {
             notifications.getNotificationService().create({
                 id: `trilium:keyring:locked:${device}`,

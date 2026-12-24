@@ -33,6 +33,7 @@ import * as iconPackService from "../services/icon_packs.js";
 import { getLog } from "../services/log.js";
 import options from "../services/options.js";
 import * as sanitize from "../services/sanitizer.js";
+import { ensureScriptTrusted } from "../services/script_trust.js";
 import * as task_states from "../services/task_states.js";
 import { decodeUtf8 } from "../services/utils/binary.js";
 import * as utils from "../services/utils/index.js";
@@ -368,6 +369,7 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
                 if (!shaca.canReadContent(childNote)) {
                     throw new Error(`Unable to read child note: ${path}.`);
                 }
+                ensureScriptTrusted(childNote, "backend");
 
                 const template = childNote.getContent();
                 if (typeof template !== "string") throw new Error("Invalid template content type.");
@@ -377,6 +379,7 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
 
             // Try to render user's template, w/ fallback to default view
             try {
+                ensureScriptTrusted(templateNote, "backend");
                 const content = templateNote.getContent();
                 if (typeof content === "string") {
                     return ejs.render(content, opts, { includer });
@@ -836,7 +839,7 @@ function renderRichContent(
 
     result.content = document.innerHTML;
 
-    if (!result.isEmpty && note.hasLabel("shareIndex")) {
+    if (!result.isEmpty && note.hasLabel("shareIndex") && shaca.shareIndexEnabled) {
         renderIndex(result);
     }
 }

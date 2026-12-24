@@ -9,7 +9,10 @@ import type {
     NotificationChannelState
 } from "@triliumnext/commons";
 
-import type { ActivationRecord, ChannelDefinition } from "../model.js";
+import { runAsSystem } from "../../context.js";
+import userService from "../../user_service.js";
+import { type ActivationRecord, type ChannelDefinition, NotificationError } from "../model.js";
+import { getReader, isReadableBy, type RecipientId } from "../recipients.js";
 import { getActivation, getDefinition, getRecords, isRevoked } from "./records.js";
 import { getChannelType } from "./registry.js";
 import {
@@ -51,21 +54,59 @@ export function getChannels(): Channel[] {
         channels.set(script.channelId, toScriptChannel(script));
     }
     for (const { channelId, content } of getRecords("channel")) {
-        if (!content.isDeleted && !channels.has(channelId)) {
+        if (!content.isDeleted) {
             channels.set(channelId, toBuiltInChannel(channelId, content));
         }
     }
     return [ ...channels.values() ];
 }
 
-/** A channel by its ID: a note that owns the label wins over a `channel` record of that ID. */
+/**
+ * A channel by its ID. A `channel` record wins over a labeled note of that ID, since whoever
+ * creates a note can choose its ID.
+ */
 export function getChannel(channelId: string): Channel | null {
-    const script = getScriptChannel(channelId);
-    if (script) {
-        return toScriptChannel(script);
-    }
     const definition = getDefinition(channelId);
-    return definition && !definition.isDeleted ? toBuiltInChannel(channelId, definition) : null;
+    if (definition && !definition.isDeleted) {
+        return toBuiltInChannel(channelId, definition);
+    }
+    const script = getScriptChannel(channelId);
+    return script ? toScriptChannel(script) : null;
+}
+
+/**
+ * The user whose notifications a channel forwards: the owner of a script's note, or the admin who
+ * created a built-in channel.
+ */
+export function getChannelUserId({ script, definition }: Channel): string {
+    return script?.note.ownerId ?? definition?.userId ?? userService.getAdminUserId();
+}
+
+/** The user of a channel, or `null` once they are deleted or, for a built-in one, no admin. */
+function getActiveUser(channel: Channel) {
+    const user = userService.getUserById(getChannelUserId(channel));
+    return user && (channel.kind === "script" || user.isAdmin) ? user : null;
+}
+
+/** Whether a channel forwards the notifications of a recipient: none without an active user. */
+export function isForwardedBy(channel: Channel, recipientId: RecipientId) {
+    if (!userService.hasSeveralUsers()) {
+        // The channels of the users who were deleted since stay off.
+        const creatorId = channel.definition?.userId;
+        return !creatorId || !userService.isDeletedUser(creatorId);
+    }
+    const user = getActiveUser(channel);
+    return !!user && isReadableBy({ userId: user.userId, isAdmin: !!user.isAdmin }, recipientId);
+}
+
+/**
+ * Whether the current scope can see and change a channel: that of the channel's active user, or of
+ * the primary admin when there is none.
+ */
+export function canManageChannel(channel: Channel) {
+    const reader = getReader();
+    const managerId = getActiveUser(channel)?.userId ?? userService.getAdminUserId();
+    return !reader || reader.userId === managerId;
 }
 
 /** The revision of what a channel runs now. */
@@ -75,6 +116,23 @@ export function getCurrentRevision(channel: Channel): CurrentRevision {
         return { revision: collected?.revision ?? null, collected };
     }
     return { revision: channel.definition ? getBuiltInRevision(channel.definition) : null };
+}
+
+/**
+ * Checks that the current scope can change a channel. What is left of one that is gone, its
+ * `activation` record, is for the primary admin.
+ *
+ * @throws NotificationError `not-found` for a channel that nobody or another user has.
+ */
+export function checkManageable(channelId: string) {
+    const channel = runAsSystem(() => getChannel(channelId));
+    const reader = getReader();
+    const canManage = channel
+        ? canManageChannel(channel)
+        : !!getActivation(channelId) && (!reader || reader.userId === userService.getAdminUserId());
+    if (!canManage) {
+        throw new NotificationError("not-found");
+    }
 }
 
 /** The revision of a built-in channel: a hash of the part of its configuration not secret. */

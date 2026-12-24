@@ -5,7 +5,7 @@ A relation is similar to a [label](Labels.md), but instead of having a text valu
 
 *   **Metadata Relationships for personal use**: For example, linking a book note to an author note.  
     This can be combined with <a class="reference-link" href="Promoted%20Attributes.md">Promoted Attributes</a> to make their display more user-friendly.
-*   **Configuration**: For configuring some notes such as <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a>, or configuring <a class="reference-link" href="../Sharing.md">Sharing</a> or <a class="reference-link" href="../Templates.md">Templates</a> (see the list below).
+*   **Configuration**: For configuring some notes such as <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a>, or configuring <a class="reference-link" href="../Publishing%20notes.md">Publishing notes</a> or <a class="reference-link" href="../Templates.md">Templates</a> (see the list below).
 *   **Scripting**: Attaching scripts to events or conditions related to the note.
 
 ## Creating a relation using the visual editor
@@ -45,9 +45,9 @@ These relations are supported and used internally by Trilium.
 | `inherit` | note's attributes will be inherited even without a parent-child relationship. See <a class="reference-link" href="../Templates.md">Templates</a> for a similar concept. See <a class="reference-link" href="Attribute%20Inheritance.md">Attribute Inheritance</a> in the documentation. |
 | `renderNote` | notes of type <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a> will be rendered using a code note (HTML or script) and it is necessary to point using this relation to which note should be rendered |
 | `widget` | Used in the context of custom <a class="reference-link" href="../../Scripting/Frontend%20Basics/Launch%20Bar%20Widgets.md">Launch Bar Widgets</a>, to refer to the widget that will be rendered. |
-| `shareCss` | CSS note which will be injected into the share page. CSS note must be in the shared sub-tree as well. Consider using `shareHiddenFromTree` and `shareOmitDefaultCss` as well. |
-| `shareJs` | JavaScript note which will be injected into the share page. JS note must be in the shared sub-tree as well. Consider using `shareHiddenFromTree`. |
-| `shareHtml` | HTML note which will be injected into the share page at locations specified by the `shareHtmlLocation` label. HTML note must be in the shared sub-tree as well. Consider using `shareHiddenFromTree`. |
-| `shareTemplate` | Embedded JavaScript note that will be used as the template for displaying the shared note. Falls back to the default template. Consider using `shareHiddenFromTree`. |
-| `shareFavicon` | Favicon note to be set in the shared page. Typically you want to set it to share root and make it inheritable. Favicon note must be in the shared sub-tree as well. Consider using `shareHiddenFromTree`. |
+| `shareCss` | CSS note which will be injected into the published page. CSS note must be in the published sub-tree as well. Consider using `shareHiddenFromTree` and `shareOmitDefaultCss` as well. |
+| `shareJs` | JavaScript note which will be injected into the published page. JS note must be in the published sub-tree as well. Consider using `shareHiddenFromTree`. |
+| `shareHtml` | HTML note which will be injected into the published page at locations specified by the `shareHtmlLocation` label. HTML note must be in the published sub-tree as well. Consider using `shareHiddenFromTree`. |
+| `shareTemplate` | Embedded JavaScript note that will be used as the template for displaying the published note. Falls back to the default template. Consider using `shareHiddenFromTree`. |
+| `shareFavicon` | Favicon note to be set in the published page. Typically you want to set it to the root of the published notes and make it inheritable. Favicon note must be in the published sub-tree as well. Consider using `shareHiddenFromTree`. |
 | `docxTemplate` | Word document (a File note) that the note is written into when it is exported as a Word document, taking its styles, headers, footers and page setup. Typically made inheritable. See <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a>. |

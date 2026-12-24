@@ -6,18 +6,20 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures.js";
 import { raiseReminderCards } from "../../test/reminder_cards.js";
 import cloningService from "../cloning.js";
-import { getContext } from "../context.js";
+import { getContext, initAsSystem } from "../context.js";
 import { getNotificationService } from "../notifications/index.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
+import permissionService from "../permission_service.js";
 import { getSql } from "../sql/index.js";
+import userService from "../user_service.js";
 import { dismissCard, snoozeCard, toCardRef } from "./answers.js";
 import { ReminderApiError } from "./api.js";
 import { isListEntryId, parseListTime, queryReminderList, readListQuery } from "./list.js";
@@ -54,7 +56,7 @@ beforeEach(() => {
         notifications: getNotificationService(),
         getSyncWait,
         sendToClients: (message) => messages.push(message),
-        runTask: async (task) => getContext().init(task),
+        runTask: async (task) => initAsSystem(task),
         yieldTask: async () => {}
     });
     setReminderIndex(index);
@@ -66,6 +68,35 @@ afterEach(() => {
     getNotificationService().stop();
     vi.useRealTimers();
     vi.restoreAllMocks();
+});
+
+/** Standalone has no users. */
+const isBrowserRuntime = typeof self !== "undefined";
+
+describe.skipIf(isBrowserRuntime)("queryReminderList for a member", () => {
+    it("lists only the reminders of the notes that the caller sees", async () => {
+        const suffix = Date.now();
+        const memberId = initAsSystem(() =>
+            userService.createUser(`list-member-${suffix}`, null, false));
+        onTestFinished(() => initAsSystem(() => userService.deleteUser(memberId)));
+        const shared = createNote("Shared", { reminder: "2027-03-16 10:00" });
+        const hidden = createNote("Hidden", { reminder: "2027-03-16 11:00" });
+        initAsSystem(() => permissionService.setUserAccess(shared.noteId, memberId, false));
+
+        const listAsMember = (body: ReminderListRequest = {}) => getContext().init(async () => {
+            getContext().set("userId", memberId);
+            return await queryReminderList(body);
+        });
+        const page = await listAsMember();
+        expect(page.entries.map((entry) => entry.noteId)).toEqual([ shared.noteId ]);
+        expect(page.counts.upcoming).toBe(1);
+        const ofHidden = await listAsMember({ ancestorNoteId: hidden.noteId })
+            .catch((e: unknown) => e);
+        expect(ofHidden).toBeInstanceOf(ReminderApiError);
+
+        const whole = await initAsSystem(async () => await queryReminderList({}));
+        expect(whole.counts.upcoming).toBe(2);
+    });
 });
 
 describe("queryReminderList", () => {
@@ -454,7 +485,7 @@ function createNote(title: string, options: NoteOptions = {}) {
     vi.setSystemTime(at(options.writtenAt ?? "2027-03-01T10:00"));
     const parentNoteId = options.parent?.noteId ?? (title === "List folder" ? "root"
         : folder.noteId);
-    const note = getContext().init(() => {
+    const note = initAsSystem(() => {
         const { note: created } = notes.createNewNote({ parentNoteId, title, content: "",
             type: "text" });
         if (options.reminder) {

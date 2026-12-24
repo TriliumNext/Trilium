@@ -488,6 +488,8 @@ const DEVICE_OPTIONS: Record<string, PlantedOptionValue> = {
     documentId: "keep",
     documentSecret: "keep",
     dbVersion: "keep",
+    // Written by `seedAdminUser()` from the users of this database. A peer has users of its own.
+    adminUserId: "keep",
     initialized: () => "true",
     lastSyncedPull: () => "0",
     lastSyncedPush: () => "0",
@@ -645,7 +647,7 @@ function getMfaMethodOfTheDevice(): string {
     const openId = getConfig().MultiFactorAuthentication;
     const isOpenIdConfigured =
         !!(openId?.oauthBaseUrl && openId.oauthClientId && openId.oauthClientSecret);
-    const hasAccount = !!getSql().getValue(/*sql*/`SELECT 1 FROM user_data
+    const hasAccount = !!getSql().getValue(/*sql*/`SELECT 1 FROM oauth_enrollment
         WHERE userIDEncryptedDataKey IS NOT NULL AND userIDEncryptedDataKey != ''`);
     return isOpenIdConfigured && hasAccount ? "oauth" : "totp";
 }
@@ -735,6 +737,23 @@ function getKeyboardDefaultOptions() {
         value: JSON.stringify(ka.defaultShortcuts),
         isSynced: false
     })) as DefaultOption[];
+}
+
+/** The value that a new database gives the option, or undefined for one without a fixed default. */
+export function getDefaultOptionValue(name: string): string | undefined {
+    if (name === "openNoteContexts") {
+        return JSON.stringify([ { notePath: "root", active: true } ]);
+    }
+    if (name === "hoistedNoteId") {
+        return "root";
+    }
+    const value = defaultOptions.find((option) => option.name === name)?.value;
+    return typeof value === "function" ? undefined : value;
+}
+
+/** Whether the name is of the shortcuts of an existing keyboard action. */
+export function isKeyboardShortcutOption(name: string) {
+    return getKeyboardDefaultOptions().some((option) => option.name === name);
 }
 
 let syncedFlagByOption: Map<OptionNames, boolean> | null = null;

@@ -1,5 +1,5 @@
 import type { WebSocketMessage } from "@triliumnext/commons";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
@@ -11,6 +11,7 @@ import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
+import userService from "./user_service.js";
 import dateUtils from "./utils/date.js";
 import { randomString } from "./utils/index.js";
 import ws from "./ws.js";
@@ -122,6 +123,9 @@ describe("ws service (real DB)", () => {
         const lengthBefore = sentAll.length;
         ws.syncFinished();
         cls.init(() => ws.sendTransactionEntityChangesToAllClients());
+        const getMessage = vi.fn((): WebSocketMessage => ({ type: "toast", message: "nobody" }));
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).not.toHaveBeenCalled();
         expect(sentAll.length).toBe(lengthBefore);
     });
 
@@ -138,8 +142,41 @@ describe("ws service (real DB)", () => {
         await handler("client-1", { type: "log-info", info: "i" });
         await handler("client-1", { type: "ping" });
         await handler("client-1", { type: "totally-unknown" });
+        await handler("client-1", { type: "collab-join", noteId: "root", memberId: "m", kind: "text" });
+
+        const lines: string[] = [];
+        const log = getLog();
+        const spies = [ vi.spyOn(log, "info"), vi.spyOn(log, "error") ];
+        for (const spy of spies) {
+            spy.mockImplementation((line) => void lines.push(String(line)));
+        }
+        const several = vi.spyOn(userService, "hasSeveralUsers").mockReturnValue(true);
+        onTestFinished(() => {
+            for (const spy of [ ...spies, several ]) {
+                spy.mockRestore();
+            }
+            Reflect.deleteProperty(fakeProvider, "getClientUserId");
+        });
+        Object.assign(fakeProvider, { getClientUserId: () => "alice" });
+        await handler("client-1", { type: "log-error", error: "bad\n12:00 Forged\u001b[31m", stack: "Error\n    at x\r\n12:00 Forged" });
+        await handler("client-1", { type: "log-info", info: { a: "\n" } });
+        await handler("client-1", { type: "log-info", info: "x".repeat(50_000) });
+        await handler("client-1", [ "\n12:00 Forged" ]);
+        await handler("client-1", null);
+        // A client's text starts no line of the log.
+        expect(lines[0]).toBe("JS Error of user 'alice': bad\n    12:00 Forged[U+001B][31m\r\n"
+            + "Stack: Error\n    at x\n    12:00 Forged");
+        expect(lines[1]).toBe(`JS Info of user 'alice': {"a":"\\n"}`);
+        expect(lines[2].length).toBeLessThan(11_000);
+        expect(lines.slice(3)).toEqual([
+            `Unrecognized message of user 'alice': ["\\n12:00 Forged"]`, "Unrecognized message of user 'alice': null"
+        ]);
 
         expect(sentToClient).toContainEqual({ clientId: "client-1", message: { type: "ping", protectedSessionAvailable: false } });
+        // This provider does not know the user of a connection, so it carries no sessions.
+        expect(sentToClient).toContainEqual({
+            clientId: "client-1", message: { type: "collab-denied", noteId: "root", memberId: "m" }
+        });
     });
 
     it("ping replies report the live protected-session state", async () => {
@@ -372,5 +409,80 @@ describe("ws service (real DB)", () => {
             ws.sendTransactionEntityChangesToAllClients();
         });
         expect(sentAll.length).toBe(before);
+    });
+
+    it("sends a message meant for admins to each of them, but to no other user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for admins" };
+
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const [ primaryAdminId, adminId, memberId ] = cls.initAsSystem(() => [
+            userService.getAdminUserId(),
+            userService.createUser("ws-second-admin-spec", null, true),
+            userService.createUser("ws-not-admin-spec", null, false)
+        ]);
+        onTestFinished(() => cls.initAsSystem(() => {
+            userService.deleteUser(adminId);
+            userService.deleteUser(memberId);
+        }));
+        sentAll.length = 0;
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).not.toContain(message);
+        // The connections without a user have the access of the primary admin.
+        expect(new Set(sendMessageToUserClients.mock.calls.map(([ userId ]) => userId)))
+            .toEqual(new Set([ primaryAdminId, adminId, undefined ]));
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+    });
+
+    it("builds one message for everyone, in a system scope, while there is a single user", () => {
+        const message: WebSocketMessage = { type: "toast", message: "for each user" };
+        const getMessage = vi.fn(() => {
+            expect(cls.isSystem()).toBe(true);
+            return message;
+        });
+        ws.sendMessageToEachUser(getMessage);
+        expect(getMessage).toHaveBeenCalledTimes(1);
+        expect(sentAll.filter((sent) => sent === message)).toHaveLength(1);
+    });
+
+    it("sends a message meant for one user to everyone only while there is a single user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for one user" };
+        const isBroadcast = () => sentAll.includes(message);
+
+        ws.sendMessageToUser("someone", message);
+        expect(isBroadcast()).toBe(true);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const memberId = cls.initAsSystem(() => userService.createUser("ws-recipient-spec", null, false));
+        onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(memberId)));
+        sentAll.length = 0;
+        ws.sendMessageToUser(memberId, message);
+        // Without a user, it goes to the primary admin, and to the connections without a user, which
+        // have the same access.
+        ws.sendMessageToUser(undefined, message);
+        expect(isBroadcast()).toBe(false);
+        expect(sendMessageToUserClients.mock.calls)
+            .toEqual([
+                [ memberId, message ],
+                [ cls.initAsSystem(() => userService.getAdminUserId()), message ],
+                [ undefined, message ]
+            ]);
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToUser(memberId, message);
+        expect(isBroadcast()).toBe(true);
     });
 });

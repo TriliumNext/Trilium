@@ -87,7 +87,9 @@ vi.mock("../../../services/options.js", () => ({
 }));
 
 // buildConfig reads the `_taskStates` hidden subtree via Froca; stub it out.
+const taskStatesState = vi.hoisted(() => ({ canEdit: true }));
 vi.mock("../../../services/task_states.js", () => ({
+    canEditTaskStates: () => taskStatesState.canEdit,
     getTaskStateDefinitions: async () => [],
     openCustomTaskStateConfig: () => {}
 }));
@@ -283,6 +285,17 @@ describe("CK config", () => {
         const translations = config.translations as Record<string, { dictionary: Record<string, string> }>[];
         // Ours is merged last, after CKEditor's own translations.
         expect(translations.at(-1)?.de.dictionary["Insert a table."]).toBe("Tabelle einfügen");
+    });
+
+    it("lets the editor open the task states only for a user who can edit them", async () => {
+        expect(await buildConfig(baseOpts())).toHaveProperty("editTaskStates", expect.any(Function));
+
+        taskStatesState.canEdit = false;
+        try {
+            expect((await buildConfig(baseOpts()) as Record<string, unknown>).editTaskStates).toBeUndefined();
+        } finally {
+            taskStatesState.canEdit = true;
+        }
     });
 
     it("offers the enabled languages of a code block, but no variants of a script", async () => {
@@ -666,6 +679,12 @@ describe("CK config - tables", () => {
 
         referenceLink?.renderTitle?.(element, "#root/n2", "Stored", content);
         expect(referenceLink?.getTitleSync?.("#root/n2", "Stored", content)).toBe("Title");
+        const getSavedTitle = vi.spyOn(linkService, "getSavedReferenceLinkTitle")
+            .mockReturnValue("Saved");
+        expect(referenceLink?.getSavedTitle?.("#root/n2", "Stored", content)).toBe("Saved");
+        expect(getSavedTitle).toHaveBeenCalledExactlyOnceWith(
+            "#root/n2", "n1", "Stored", content, false);
+        getSavedTitle.mockRestore();
         noteId = "n3";
         isExcerpt = true;
         referenceLink?.renderTitle?.(element, "#root/n2");

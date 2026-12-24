@@ -269,6 +269,7 @@ function rowOf(id: string, timeMs: number, overrides: Record<string, unknown> = 
         isSensitive: 0,
         producer: "client",
         content: JSON.stringify({ v: 1, title: "Synced title" }),
+        userId: null,
         utcDateCreated: at,
         utcDateModified: at,
         ...overrides

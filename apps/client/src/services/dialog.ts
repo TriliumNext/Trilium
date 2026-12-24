@@ -9,6 +9,7 @@ import { InfoExtraProps } from "../widgets/dialogs/info.jsx";
 import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { PromptDialogOptions } from "../widgets/dialogs/prompt.js";
 import { focusSavedElement, saveFocusedElement } from "./focus.js";
+import { t } from "./i18n.js";
 import keyboardActionsService from "./keyboard_actions.js";
 import type { NoteDeletionTarget } from "./note_deletion.js";
 import { loadBootstrap } from "../widgets/react/hooks/tooltip.js";
@@ -312,10 +313,16 @@ export async function prompt(props: PromptDialogOptions) {
  * Makes sure the resources `ids` are installed, asking to download those that are not and showing
  * the download.
  *
+ * Only admins can download, so a member is told to ask one.
+ *
  * @returns `true` once every resource is installed, `false` when the download was declined,
- *   canceled or failed.
+ *   canceled or failed, and always for a member.
  */
 export async function requireResources(ids: string[]) {
+    if (window.glob.currentUser?.isAdmin === false) {
+        await info(t("resource_download.admin_only"));
+        return false;
+    }
     const status = await server.get<ResourcesStatusResponse>(`resources?ids=${ids.map(encodeURIComponent).join(",")}`);
     if (status.resources.every(({ installed }) => installed)) {
         return true;

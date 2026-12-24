@@ -157,6 +157,17 @@ describe("the alerts card", () => {
         expect(soundRow(page)).toBeNull();
     });
 
+    it("hides the custom sound, which everyone hears, from a user who is not an admin", async () => {
+        window.glob.currentUser = { userId: "u", username: "u", isAdmin: false, avatarHue: 0 };
+        try {
+            const page = await open();
+            expect(toggleOf(page, "notification-sound").checked).toBe(true);
+            expect(soundRow(page)).toBeNull();
+        } finally {
+            window.glob.currentUser = undefined;
+        }
+    });
+
     it("offers Browse without a custom sound, and Reset to default with one", async () => {
         const unset = await open();
         expect(button(unset, "browse-notification-sound-button")).not.toBeNull();

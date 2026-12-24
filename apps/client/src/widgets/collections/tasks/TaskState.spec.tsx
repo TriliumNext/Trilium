@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
 const mocks = vi.hoisted(() => ({
+    canEditTaskStates: vi.fn(() => true),
     getTaskStateDefinitions: vi.fn(),
     openCustomTaskStateConfig: vi.fn()
 }));
@@ -171,6 +172,13 @@ describe("TaskState", () => {
         expect(edit.title).toBe("tasks_view.edit-task-states");
         edit.handler?.(edit, rightClick);
         expect(mocks.openCustomTaskStateConfig).toHaveBeenCalledOnce();
+
+        // A user who cannot edit the states gets only the states.
+        show.mockClear();
+        mocks.canEditTaskStates.mockReturnValueOnce(false);
+        renderCheckbox(task)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        expect(show.mock.calls[0]?.[0].items.map((item) => "title" in item ? item.title : item.kind))
+            .toEqual(states.map((item) => item.title));
 
         // The menu reads titles as markup, and a state's title is the title of its note.
         show.mockClear();

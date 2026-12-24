@@ -28,7 +28,7 @@ vi.mock("i18next", () => ({ t: (key: string) => key }));
 
 vi.mock("@triliumnext/core", () => ({
     cls: {
-        init<T>(callback: () => T): T {
+        initAsSystem<T>(callback: () => T): T {
             h.isInContext = true;
             try {
                 return callback();

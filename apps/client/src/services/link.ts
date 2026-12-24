@@ -615,6 +615,23 @@ function getReferenceLinkTitleSync(
         : note.title;
 }
 
+/**
+ * The title that a reference link to `href` gets in the saved content of the note `hostNoteId`. With
+ * several users, a link to another note keeps `storedTitle`: whoever reads the content might not be
+ * allowed to see the target, whose title the user who saves can read. A link shows the current title
+ * wherever the note is displayed.
+ */
+function getSavedReferenceLinkTitle(
+    href: string, hostNoteId: string | null | undefined, storedTitle?: string,
+    content?: ParentNode | null, isExcerpt = false
+) {
+    const { noteId, viewScope } = parseNavigationStateFromUrl(href);
+    if (window.glob.currentUser && (viewScope?.card || noteId) !== hostNoteId) {
+        return storedTitle || MISSING_NOTE_TITLE;
+    }
+    return getReferenceLinkTitleSync(href, storedTitle, content, isExcerpt);
+}
+
 /** What a reference link shows after the note title for the place in the note it points at. */
 export interface LinkTargetLabel {
     text: string;
@@ -833,6 +850,7 @@ export default {
     loadReferenceLinkTitle,
     getReferenceLinkTitle,
     getReferenceLinkTitleSync,
+    getSavedReferenceLinkTitle,
     calculateHash,
     calculateExtraWindowUrl,
     getBlockJump,

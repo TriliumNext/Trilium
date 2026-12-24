@@ -200,6 +200,8 @@ describe("activation records in sync", () => {
 
     it.each([ 1000, 1 ])("are written for the deletion of a template, in batches of %i",
         async (batchSize) => {
+        // The first check records the change of `adminUserId`, which `seedAdminUser()` leaves out.
+        await checkConsistency(instances.server);
         const a = instances.create("a");
         olderVersions.add(a);
         const folder = createNote(instances.server);

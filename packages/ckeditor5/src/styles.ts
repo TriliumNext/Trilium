@@ -10,6 +10,7 @@ import "ckeditor5/ckeditor5.css";
 // the client's theme-next stylesheet overrides parts of it with `!important`.
 import "./theme/blockquote.css";
 import "./theme/content_colors.css";
+import "./theme/collaboration.css";
 import "./theme/format_painter.css";
 import "./theme/resizable_widgets.css";
 import "./theme/mention.css";

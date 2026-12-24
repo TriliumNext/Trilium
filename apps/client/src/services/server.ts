@@ -1,4 +1,4 @@
-import type { StandaloneApi } from "@triliumnext/commons";
+import type { AccessRefusal, StandaloneApi } from "@triliumnext/commons";
 
 import { t } from "./i18n.js";
 import { getSetupAuthToken } from "./setup_auth.js";
@@ -630,6 +630,16 @@ async function localAjax(
     return { body: respBody, headers: respHeaders };
 }
 
+function getRefusalMessage(reason: AccessRefusal["reason"]) {
+    switch (reason) {
+        case "admin-only": return t("server.refused_admin_only");
+        case "foreign-note-placement": return t("server.refused_foreign_note_placement");
+        case "owner-only-sharing": return t("server.refused_owner_only_sharing");
+        case "untrusted-script": return t("server.refused_untrusted_script");
+        default: return t("server.refused_read_only_note");
+    }
+}
+
 async function reportError(method: string, url: string, statusCode: number, response: unknown) {
     let message = response;
 
@@ -644,6 +654,19 @@ async function reportError(method: string, url: string, statusCode: number, resp
     const toastService = (await import("./toast.js")).default;
 
     const messageStr = (typeof message === "string" ? message : JSON.stringify(message)) || "-";
+
+    const refusal = statusCode === 403 && response && typeof response === "object" ? response as Partial<AccessRefusal> : {};
+    if (refusal.reason) {
+        // One toast for all refusals, since an editor can send its save again and again.
+        toastService.showPersistent({
+            id: "access-refused",
+            icon: "bx bx-lock-alt",
+            message: getRefusalMessage(refusal.reason),
+            notes: refusal.noteId ? [ refusal.noteId ] : undefined,
+            timeout: 6000
+        });
+        return;
+    }
 
     if ([400, 404].includes(statusCode) && response && typeof response === "object") {
         toastService.showError(messageStr);

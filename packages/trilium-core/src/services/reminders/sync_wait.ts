@@ -149,8 +149,8 @@ export class SyncWait {
                 return true;
             }
 
-            const note = becca.notes[id];
-            for (const parent of note?.getParentNotes() ?? []) {
+            const note = becca.allNotes[id];
+            for (const parent of note?.allParents ?? []) {
                 pending.push(parent.noteId);
             }
             for (const relation of note?.getOwnedRelations() ?? []) {

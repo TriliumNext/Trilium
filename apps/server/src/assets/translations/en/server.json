@@ -215,9 +215,11 @@
   },
   "password": {
     "incorrect": "The password you entered is incorrect.",
+    "too-short": "Password must be at least {{length}} characters long.",
     "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
     "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
-    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
+    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read.",
+    "protected-session-shared": "The protected session stays open, because other users are in it. It ends once they leave it too, or when an admin ends it."
   },
   "set_password": {
     "title": "Set Password",
@@ -266,6 +268,10 @@
     "search_prefix": "Search:",
     "llm_chat_prefix": "Chat:"
   },
+  "user_homes": {
+    "users-title": "Users",
+    "shared-with-me-title": "Shared with me"
+  },
   "test_sync": {
     "not-configured": "Sync server host is not configured. Please configure sync first.",
     "successful": "Sync server handshake has been successful, sync has been started."
@@ -276,7 +282,7 @@
     "note-map-title": "Global Note Map",
     "sql-console-history-title": "SQL Console History",
     "llm-chat-history-title": "AI Chat History",
-    "shared-notes-title": "Shared Notes",
+    "shared-notes-title": "Published notes",
     "bulk-action-title": "Bulk Action",
     "task-states-title": "Task States",
     "task-state-none": "None",
@@ -335,6 +341,7 @@
     "password-title": "Password & Auth",
     "multi-factor-authentication-title": "MFA",
     "etapi-title": "ETAPI",
+    "users-title": "Users",
     "backup-title": "Backup",
     "database-title": "Database",
     "sync-title": "Sync",
@@ -561,7 +568,8 @@
     "db_not_initialized_server": "DB not initialized, please visit setup page - http://[your-server-host]:{{port}} to see instructions on how to initialize Trilium."
   },
   "script": {
-    "wrong-environment": "Cannot execute note \"{{- noteTitle}}\" ({{- noteId}}). This is a {{- actualEnv}} script, but execution was attempted in the {{- expectedEnv}}."
+    "wrong-environment": "Cannot execute note \"{{- noteTitle}}\" ({{- noteId}}). This is a {{- actualEnv}} script, but execution was attempted in the {{- expectedEnv}}.",
+    "untrusted": "Your script \"{{- noteTitle}}\" is blocked, because someone other than you or an admin can edit it or a script it includes."
   },
   "search": {
     "error": {
@@ -618,7 +626,7 @@
     "sql-console": "SQL console",
     "sql-console-warning": "The SQL console allows executing arbitrary SQL queries against the database.",
     "lan-access": "network access",
-    "lan-access-warning": "The app and your shared notes will be served over the network — reachable from a browser on this computer and from other devices on your local network."
+    "lan-access-warning": "The app and your published notes will be served over the network — reachable from a browser on this computer and from other devices on your local network."
   },
   "setup-window": {
     "getting-started": "Getting Started - Trilium Notes",
@@ -663,6 +671,13 @@
     "nothing-to-share": "Nothing to share: no text, link or files were received.",
     "rejected": "Share rejected: {{- reason}}",
     "other-page": "Only the system share menu can send content to this address."
+  },
+  "llm_chat_errors": {
+    "ai_disabled": "AI features are turned off. An administrator can turn them on in the options.",
+    "chat_unavailable": "This chat note does not exist or you do not have access to it.",
+    "model_unavailable": "This model is not available. Choose another one.",
+    "provider_failed": "The AI provider could not answer. An administrator can find the details in the backend log.",
+    "too_many_turns": "You can have {{limit}} AI answers running at the same time. Wait for one to finish, or stop it."
   },
   "llm_providers": {
     "flatpak_sandbox": "Trilium runs as a Flatpak, so it cannot start programs installed outside its sandbox, such as {{- cli}}. To use {{- cli}}:\n\n1. Install it on this computer and sign in to it from a terminal.\n2. Allow Trilium to start programs outside its sandbox by running this in a terminal:\n\n{{- grantCommand}}\n\n3. Restart Trilium.\n\nThis gives Trilium the same access to your computer as an installation outside Flatpak. To take it back, run:\n\n{{- revokeCommand}}"

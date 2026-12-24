@@ -10,18 +10,26 @@ import utils from "../services/utils.js";
 import eu from "./etapi_utils.js";
 import mappers from "./mappers.js";
 
+const MAX_HISTORY_ROWS = 500;
+
+type HistoryRow = RecentChangeRow & { ownerId?: string | null };
+
 function register(router: Router) {
     // GET /etapi/notes/history - must be registered before /etapi/notes/:noteId routes
     eu.route(router, "get", "/etapi/notes/history", (req, res, next) => {
         const ancestorNoteId = (req.query.ancestorNoteId as string) || "root";
 
-        let recentChanges: RecentChangeRow[];
+        // A member sees fewer rows than the query returns, so the limit applies after the filter.
+        const isMember = !!becca.getView();
+        const limit = isMember ? "" : `LIMIT ${MAX_HISTORY_ROWS}`;
+        let recentChanges: HistoryRow[];
 
         if (ancestorNoteId === "root") {
             // Optimized path: no ancestor filtering needed, fetch directly from DB
-            recentChanges = sql.getRows<RecentChangeRow>(`
+            recentChanges = sql.getRows<HistoryRow>(`
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -34,6 +42,7 @@ function register(router: Router) {
                 UNION ALL
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -45,6 +54,7 @@ function register(router: Router) {
                 UNION ALL
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -55,11 +65,11 @@ function register(router: Router) {
                 FROM notes
                 WHERE notes.isDeleted = 1
                 ORDER BY utcDate DESC
-                LIMIT 500`);
+                ${limit}`);
         } else {
             // Use recursive CTE to find all descendants, then filter at DB level
             // This pushes filtering to the database for much better performance
-            recentChanges = sql.getRows<RecentChangeRow>(`
+            recentChanges = sql.getRows<HistoryRow>(`
                 WITH RECURSIVE descendants(noteId) AS (
                     SELECT ?
                     UNION
@@ -69,6 +79,7 @@ function register(router: Router) {
                 )
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -82,6 +93,7 @@ function register(router: Router) {
                 UNION ALL
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -94,6 +106,7 @@ function register(router: Router) {
                 UNION ALL
                 SELECT
                     notes.noteId,
+                    notes.ownerId,
                     notes.isDeleted AS current_isDeleted,
                     notes.deleteId AS current_deleteId,
                     notes.title AS current_title,
@@ -104,10 +117,15 @@ function register(router: Router) {
                 FROM notes
                 WHERE notes.isDeleted = 1 AND notes.noteId IN (SELECT noteId FROM descendants)
                 ORDER BY utcDate DESC
-                LIMIT 500`, [ancestorNoteId]);
+                ${limit}`, [ancestorNoteId]);
+        }
+
+        if (isMember) {
+            recentChanges = recentChanges.filter(isVisible).slice(0, MAX_HISTORY_ROWS);
         }
 
         for (const change of recentChanges) {
+            delete change.ownerId;
             if (change.current_isProtected) {
                 change.title = change.current_title = "[protected]";
             }
@@ -150,7 +168,7 @@ function register(router: Router) {
 
         const noteRow = sql.getRow<NoteRow | null>("SELECT * FROM notes WHERE noteId = ?", [noteId]);
 
-        if (!noteRow) {
+        if (!noteRow || !isVisible({ noteId, ownerId: noteRow.ownerId, current_isDeleted: !!noteRow.isDeleted })) {
             throw new eu.EtapiError(404, "NOTE_NOT_FOUND", `Note '${noteId}' not found.`);
         }
 
@@ -197,6 +215,11 @@ function register(router: Router) {
 
         res.send(revision.getContent());
     });
+}
+
+/** Whether the owner of the request's token can see the note, which has left the Becca once deleted. */
+function isVisible({ noteId, ownerId, current_isDeleted }: Pick<HistoryRow, "noteId" | "ownerId" | "current_isDeleted">) {
+    return current_isDeleted ? becca.canSeeDeletedNote(ownerId) : becca.canSeeNote(noteId);
 }
 
 export default {

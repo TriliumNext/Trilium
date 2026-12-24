@@ -25,12 +25,14 @@ export default function OtherSettings() {
             <OptionsPageHeader />
             <CanvasSettings />
             <SearchSettings />
-            <SearchEngineSettings />
-            <NoteErasureTimeout />
-            <AttachmentErasureTimeout />
-            <RevisionSettings />
-            <HtmlImportTags />
-            <ShareSettings />
+            {window.glob.currentUser?.isAdmin !== false && <>
+                <SearchEngineSettings />
+                <NoteErasureTimeout />
+                <AttachmentErasureTimeout />
+                <RevisionSettings />
+                <HtmlImportTags />
+                <ShareSettings />
+            </>}
         </>
     );
 }

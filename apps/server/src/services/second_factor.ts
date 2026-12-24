@@ -77,7 +77,7 @@ export function startSecondFactor() {
     takeResetWords();
     const log = getLog();
 
-    cls.init(() => sql.transactional(() => {
+    cls.initAsSystem(() => sql.transactional(() => {
         const isSecretConverted = totpEncryptionService.convertLegacyTotpSecret();
         const areCodesConverted = recoveryCodeService.convertLegacyRecoveryCodes();
         if ((isSecretConverted || areCodesConverted) && getSecondFactorState() === "") {

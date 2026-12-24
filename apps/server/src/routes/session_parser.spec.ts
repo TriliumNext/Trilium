@@ -1,4 +1,4 @@
-import { cls, getLog } from "@triliumnext/core";
+import { cls, getLog, user_service } from "@triliumnext/core";
 import { createHmac } from "crypto";
 import express from "express";
 import type { SessionData } from "express-session";
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import sessionSecret from "../services/session_secret.js";
 import sql from "../services/sql.js";
-import sessionParser, { sessionStore, SQLiteSessionStore } from "./session_parser.js";
+import sessionParser, { revokeUserSessions, sessionStore, SQLiteSessionStore } from "./session_parser.js";
 
 const store = new SQLiteSessionStore();
 
@@ -34,7 +34,8 @@ function touch(sid: string, session: SessionData) {
 const baseSession = (expires?: Date) => ({
     cookie: expires ? { expires } : {},
     loggedIn: true,
-    sessionKind: "interactive"
+    sessionKind: "interactive",
+    userId: user_service.getAdminUserId()
 }) as unknown as SessionData;
 
 describe("SQLiteSessionStore", () => {
@@ -76,7 +77,8 @@ describe("sessionParser with a session revoked during a request", () => {
     it("does not bring the session back, while a new and a regenerated one are stored", async () => {
         const app = express();
         app.use(sessionParser);
-        const logIn = (req: express.Request) => Object.assign(req.session, { loggedIn: true, sessionKind: "interactive" });
+        const userId = user_service.getAdminUserId();
+        const logIn = (req: express.Request) => Object.assign(req.session, { loggedIn: true, sessionKind: "interactive", userId });
         app.get("/login", (req, res) => {
             logIn(req);
             res.json({ id: req.sessionID });
@@ -96,7 +98,7 @@ describe("sessionParser with a session revoked during a request", () => {
             res.json({ id: req.sessionID });
         });
         app.get("/revoke", (req, res) => {
-            cls.init(() => sql.execute("DELETE FROM sessions"));
+            cls.init(() => revokeUserSessions(userId, "spec"));
             req.session.ssoError = "not_enrolled";
             res.json({ id: req.sessionID });
         });
@@ -107,7 +109,7 @@ describe("sessionParser with a session revoked during a request", () => {
         const stored = (id: string) => sql.getValue<string>("SELECT data FROM sessions WHERE id = ?", [ id ]);
 
         const first = await ask("/login");
-        expect(stored(first.id)).toContain("interactive");
+        expect(stored(first.id)).toContain(userId);
         const second = await ask("/regenerate", first.cookie);
         expect(second.id).not.toBe(first.id);
         expect(stored(first.id)).toBeFalsy();

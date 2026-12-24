@@ -5,9 +5,23 @@ import becca from "../becca/becca";
 import BNote from "../becca/entities/bnote";
 import noteService from "../services/notes";
 import protected_session from "../services/protected_session";
+import userService from "../services/user_service";
 import BAttachment from "../becca/entities/battachment";
 import { unwrapStringOrBuffer } from "../services/utils/binary";
 import { getContentDisposition, getInlineContentHeaders, sanitizeSvg, SVG_CONTENT_SECURITY_POLICY } from "../services/utils/index";
+
+/**
+ * Wraps the handler of a route for admins, which answers a member with 403. The work of the
+ * instance itself, such as the desktop window or the setup wizard, passes.
+ *
+ * Applied where the route is registered. A route without it is open to every signed-in user.
+ */
+export function adminOnly<Args extends unknown[], Result>(handler: (...args: Args) => Result) {
+    return (...args: Args): Result => {
+        userService.ensureAdminAccess();
+        return handler(...args);
+    };
+}
 
 /** The result of `fn`, or the answer of 409 with the details of a {@link DetailedConflictError}. */
 export function answerConflict<T>(fn: () => T): T | [number, object] {

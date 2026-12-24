@@ -1,4 +1,4 @@
-import { WebSocketMessage } from "@triliumnext/commons";
+import { type CollabClientMessage, WebSocketMessage } from "@triliumnext/commons";
 
 import appContext from "../components/app_context.js";
 import type { EntityChange } from "../server_types.js";
@@ -12,6 +12,8 @@ import utils, { getErrorMessage, isPreAuthScreen } from "./utils.js";
 
 type MessageHandler = (message: WebSocketMessage) => void;
 let messageHandlers: MessageHandler[] = [];
+/** The handlers of {@link subscribeToConnection}. */
+const connectionHandlers: (() => void)[] = [];
 /** The listeners of {@link subscribeToReconnect}. */
 const reconnectListeners: (() => void)[] = [];
 
@@ -76,6 +78,16 @@ function logInfo(message: string) {
 window.logError = logError;
 window.logInfo = logInfo;
 
+/** Registers a handler that runs each time the WebSocket connects, the first time included. */
+export function subscribeToConnection(connectionHandler: () => void) {
+    connectionHandlers.push(connectionHandler);
+}
+
+/** Sends a message of a collaborative editing session, and returns whether it could be sent. */
+export function sendCollaborationMessage(message: CollabClientMessage) {
+    return sendOutgoing(message);
+}
+
 export function subscribeToMessages(messageHandler: MessageHandler) {
     messageHandlers.push(messageHandler);
 }
@@ -131,6 +143,8 @@ export async function dispatchMessage(message: WebSocketMessage) {
         await reloadFroca();
     } else if (messageType === "frontend-update") {
         await executeFrontendUpdate(msg.data.entityChanges);
+    } else if (message.type === "user-options") {
+        await frocaUpdater.processUserOptions(message.options);
     } else if (messageType === "sync-hash-check-failed") {
         // Not auto-dismissed after the usual few seconds: syncing stays broken until the user acts,
         // and the backend only reports it once (it would otherwise recur with every sync attempt).
@@ -362,6 +376,9 @@ function connectWebSocket() {
         // The backend admits a connection only when its first message is the page's CSRF token.
         ws.send(JSON.stringify({ type: "csrf-token", token: glob.csrfToken }));
         console.debug(utils.now(), `Connected to server ${webSocketUri} with WebSocket`);
+        for (const connectionHandler of connectionHandlers) {
+            connectionHandler();
+        }
     };
     ws.onmessage = handleWebSocketMessage;
     // Reconnection is done in sendPing(), except after a refused token.

@@ -9,6 +9,7 @@
  */
 
 import { REMINDER_GRANT_LABELS } from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import { isPersonalShortcutContainer } from "@triliumnext/commons/src/lib/launch_bar.js";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     minutesToReminderDuration,
@@ -480,13 +481,13 @@ export function getLeadTimeLimit(edge: ReminderEdge, endLeadLimit: number | null
     return edge === "start" ? MAX_LEAD_MINUTES : Math.min(endLeadLimit ?? 0, MAX_LEAD_MINUTES);
 }
 
-/** A note of Froca as the walk reads it. A search note is no parent. */
+/** A note of Froca as the walk reads it. A search note is no parent, nor are a user's bookmarks. */
 export function toWalkNote(note: FNote): WalkNote<FAttribute> {
     return {
         noteId: note.noteId,
         getOwnedAttributes: () => note.getOwnedAttributes(),
         getParents: () => note.getParentNotes()
-            .filter((parent) => parent.type !== "search")
+            .filter((parent) => parent.type !== "search" && !isPersonalShortcutContainer(parent.noteId))
             .map((parent) => ({
                 branchId: note.parentToBranch[parent.noteId], note: toWalkNote(parent)
             })),

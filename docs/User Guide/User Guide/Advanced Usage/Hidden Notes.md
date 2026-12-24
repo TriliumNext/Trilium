@@ -56,8 +56,8 @@ Here is a brief summary of all the notes within the hidden tree:
             <td><p>This section contains the templates for the creation of launchers in the&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>. It is not possible to create child notes here.</p><p>Theoretically some of the notes here can be customized, but there's not much benefit to be had in doing so.</p></td>
         </tr>
         <tr>
-            <td><a class="reference-link" href="#root/_hidden/_share">Shared Notes</a></td>
-            <td><p>This tree lists all of the notes that are <a href="Sharing.md">shared</a> publicly. It can be useful to track down which notes are shared regardless of their position in the note tree.</p><p>This section can be accessed without going to the hidden tree simply by going to the&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>&nbsp;and selecting <em>Advanced</em> → <em>Shared notes</em>.</p><p>Sub-notes cannot be created here.</p></td>
+            <td><a class="reference-link" href="#root/_hidden/_share">Published notes</a></td>
+            <td><p>This tree lists all of the notes that are <a href="Publishing%20notes.md">published</a>. It can be useful to track down which notes are published regardless of their position in the note tree.</p><p>This section can be accessed without going to the hidden tree simply by going to the&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>&nbsp;and selecting <em>Advanced</em> → <em>Published notes</em>.</p><p>Sub-notes cannot be created here.</p></td>
         </tr>
         <tr>
             <td><a class="reference-link" href="#root/_hidden/_lbRoot">Launch Bar</a></td>

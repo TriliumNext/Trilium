@@ -19,9 +19,14 @@ import {
 import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 
 import becca from "../../becca/becca.js";
+import type BNote from "../../becca/entities/bnote.js";
+import { captureActor } from "../context.js";
 import hoistedNoteService from "../hoisted_note.js";
 import { getLog } from "../log.js";
-import { formatUtcDateTime } from "../notifications/model.js";
+import {
+    formatUtcDateTime, getNotificationId, parseUtcDateTime
+} from "../notifications/model.js";
+import { canReadNotification, getReader, type Reader } from "../notifications/recipients.js";
 import { type DateRange, parseDatePeriod } from "../search/services/date_range.js";
 import { ReminderApiError, toReminderInfo } from "./api.js";
 import { type ReminderDefinition, walkReminderNote } from "./definitions.js";
@@ -76,7 +81,25 @@ interface Selection {
  */
 export async function queryReminderList(body: unknown): Promise<ReminderListPage> {
     const query = readListQuery(body, hoistedNoteService.getHoistedNoteId());
-    return await getReminderIndex().query((turn) => selectPage(turn, query));
+    const runAsCaller = captureActor();
+    // The turn reads the index for the instance, so what the caller can see is read apart.
+    return await getReminderIndex().query((turn) => {
+        const page = selectPage(turn, query, runAsCaller(() => becca.notes));
+        return { ...page, entries: withoutCardsOfOthers(page.entries, runAsCaller(getReader)) };
+    });
+}
+
+/** Leaves out the card of an entry that waits for the answer of another user. */
+function withoutCardsOfOthers(entries: ReminderListEntry[], reader: Reader | null) {
+    return entries.map((entry) => {
+        const { card, ...rest } = entry;
+        return card && !canReadNotification(findNotificationId(card), reader) ? rest : entry;
+    });
+}
+
+function findNotificationId({ id, raisedAt }: NonNullable<ReminderListEntry["card"]>) {
+    /* v8 ignore next -- a card has the date of its stored notification */
+    return getNotificationId(id, parseUtcDateTime(raisedAt) ?? 0);
 }
 
 /** A request of the list, checked; `invalid-input` for a field of another form. */
@@ -154,9 +177,11 @@ export function isListEntryId(value: unknown): value is string {
 }
 
 /** The page at the clock of the turn, checked against its notes, which a difference reads again. */
-function selectPage(turn: IndexTurn, query: ReminderListQuery): ReminderListPage {
+function selectPage(
+    turn: IndexTurn, query: ReminderListQuery, visibleNotes: Record<string, BNote>
+): ReminderListPage {
     for (let repairs = 0; ; repairs++) {
-        const selection = select(turn, query);
+        const selection = select(turn, query, visibleNotes);
         const { entries, differing } = buildEntries(turn, selection.entries);
         if (differing.length === 0) {
             return toPage(turn, selection, entries);
@@ -173,11 +198,14 @@ function selectPage(turn: IndexTurn, query: ReminderListQuery): ReminderListPage
 /**
  * One pass over the index: the entries of the subtree and the period that the search keeps, their
  * counts by status, and the page in a heap of the nearest entries. The earliest validity takes in
- * the entries outside the period, as the clock can move one into it.
+ * the entries outside the period, as the clock can move one into it. Entries of notes missing from
+ * `visibleNotes` count nowhere.
  */
-function select(turn: IndexTurn, query: ReminderListQuery): Selection {
+function select(
+    turn: IndexTurn, query: ReminderListQuery, visibleNotes: Record<string, BNote>
+): Selection {
     const { ancestorNoteId, words, statuses, isBackward, limit } = query;
-    if (ancestorNoteId !== "root" && !becca.notes[ancestorNoteId]) {
+    if (ancestorNoteId !== "root" && !visibleNotes[ancestorNoteId]) {
         throw new ReminderApiError("note-not-found");
     }
     const anchorMs = query.anchorMs ?? toInstants(turn, query.anchorPeriod)?.fromMs ?? turn.nowMs;
@@ -190,7 +218,7 @@ function select(turn: IndexTurn, query: ReminderListQuery): Selection {
     let inDirection = 0;
 
     for (const [ noteId, entries ] of turn.notes) {
-        const note = becca.notes[noteId];
+        const note = visibleNotes[noteId];
         if (!note || (ancestorNoteId !== "root" && noteId !== ancestorNoteId
             && !note.hasAncestor(ancestorNoteId))) {
             continue;

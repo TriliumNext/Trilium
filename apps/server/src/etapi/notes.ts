@@ -1,5 +1,4 @@
-import { type ExportFormat, note_service as noteService, NoteParams, search as searchService, SearchContext, SearchParams, TaskContext, zipExportService, zipImportService } from "@triliumnext/core";
-import { becca } from "@triliumnext/core";
+import { becca, type ExportFormat, ForbiddenError, note_service as noteService, NoteParams, search as searchService, SearchContext, SearchParams, TaskContext, zipExportService, zipImportService } from "@triliumnext/core";
 import type { Request, Router } from "express";
 import type { ParsedQs } from "qs";
 
@@ -82,6 +81,9 @@ function register(router: Router) {
                 branch: mappers.mapBranchToPojo(resp.branch)
             });
         } catch (e: any) {
+            if (e instanceof ForbiddenError) {
+                throw e;
+            }
             return eu.sendError(res, 500, eu.GENERIC_CODE, e.message);
         }
     });

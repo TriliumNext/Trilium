@@ -38,6 +38,8 @@ let held: Set<string>;
 let record: Set<string>;
 let isRecordFailing: boolean;
 let isCategoryOff: boolean;
+/** The recipients that `isCategoryOff()` was asked about. */
+let askedFor: unknown[];
 /** The clients that the transport counts. */
 let clients: number;
 /** What the core channel of the backend claims of each alert, and the alerts it was offered. */
@@ -59,6 +61,7 @@ beforeEach(() => {
     record = new Set();
     isRecordFailing = false;
     isCategoryOff = false;
+    askedFor = [];
     clients = 1;
     claim = {};
     offered = [];
@@ -146,6 +149,8 @@ describe("the summary of reminders", () => {
         expect(announce()).toBe(0);
         expect(announcements.has(card)).toBe(false);
         expect(summaries()).toEqual([]);
+        // Each user turns the category off for themselves; the card is for the admins.
+        expect(askedFor).toEqual([ null ]);
 
         isCategoryOff = false;
         expect(announce()).toBe(1);
@@ -314,7 +319,10 @@ function startInstance() {
     });
     announcements = new ReminderAnnouncements({
         notifications,
-        isCategoryOff: () => isCategoryOff,
+        isCategoryOff: (recipientId) => {
+            askedFor.push(recipientId);
+            return isCategoryOff;
+        },
         readAnnounced: () => new Set(record),
         writeAnnounced: (notificationIds) => {
             if (isRecordFailing) {

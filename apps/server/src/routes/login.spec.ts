@@ -10,15 +10,17 @@ import {
     events,
     initMessaging,
     options,
-    password as passwordService
+    password as passwordService,
+    user_service
 } from "@triliumnext/core";
 import { refreshAuth } from "../services/auth.js";
 import config from "../services/config.js";
 import { markAsInternalElectronRequest } from "../services/electron_request.js";
+import etapiTokens from "../services/etapi_tokens.js";
 import openID from "../services/open_id.js";
 import totp from "../services/totp.js";
 import loginRoute, { createLoginRateLimiter } from "./login.js";
-import { type SQLiteSessionStore } from "./session_parser.js";
+import { revokeUserSessions, type SQLiteSessionStore } from "./session_parser.js";
 
 const desktop = vi.hoisted(() => ({ isElectron: false }));
 vi.mock("../services/utils.js", async (orig) => ({
@@ -189,8 +191,8 @@ describe("Login Route test", () => {
     });
 
     it("refuses a login or a password sent by the page of another site, which would choose the account", async () => {
-        const body = { password: "demo1234", password1: "demo1234", password2: "demo1234" };
-        for (const url of [ "/login", "/set-password" ]) {
+        const body = { password: "demo1234", password1: "demo1234", password2: "demo1234", token: "none" };
+        for (const url of [ "/login", "/set-password", "/api/setup-account", "/api/setup-account/check" ]) {
             for (const site of [ "cross-site", "same-site" ]) {
                 const res = await supertest(app).post(url).set("Sec-Fetch-Site", site).send(body);
                 expect.soft(res.status, `${url} ${site}`).toBe(403);
@@ -215,6 +217,24 @@ describe("Login Route test", () => {
                 .post("/login")
                 .send(body)
                 .expect(401);
+        }
+    });
+
+    it("signs the admin in without a username only while no other user has a password", async () => {
+        const adminUsername = cls.init(() => user_service.getUserById(user_service.getAdminUserId())?.username);
+        expect(adminUsername).toBeTruthy();
+
+        await supertest(app).post("/login").send({ password: "demo1234" }).expect(302);
+
+        vi.spyOn(user_service, "hasUsersWithOwnPassword").mockReturnValue(true);
+        try {
+            for (const username of [ undefined, "", "  " ]) {
+                const res = await supertest(app).post("/login").send({ username, password: "demo1234" }).expect(401);
+                expect(res.body).toEqual({ success: false, factor: "password" });
+            }
+            await supertest(app).post("/login").send({ username: adminUsername, password: "demo1234" }).expect(302);
+        } finally {
+            vi.restoreAllMocks();
         }
     });
 
@@ -464,6 +484,7 @@ describe("Login Route test", () => {
     describe("Password change revokes sessions", () => {
         let originalHash: string;
         const disconnectAllClients = vi.fn();
+        const disconnectUserClients = vi.fn();
         const disconnectSessionClients = vi.fn();
 
         beforeAll(() => {
@@ -471,6 +492,7 @@ describe("Login Route test", () => {
             initMessaging({
                 attachToHttpServer() {},
                 disconnectAllClients,
+                disconnectUserClients,
                 disconnectSessionClients,
                 sendMessageToAllClients() {},
                 sendMessageToClient: () => false,
@@ -493,6 +515,30 @@ describe("Login Route test", () => {
             return cookie;
         }
 
+        it("signs a member in with their own password, and logs out only that member on revocation", async () => {
+            // Signs the admin in first: once a member has a password, the admin needs a username too.
+            const adminCookie = await logIn();
+            const username = `login-member-${Date.now()}`;
+            const userId = cls.init(() => user_service.createUser(username, null, false));
+            try {
+                const { token } = cls.init(() => user_service.createSetupLink(userId));
+                expect(await cls.init(() => user_service.completeSetup(token, "member1234"))).toBe(true);
+
+                await supertest(app).post("/login").send({ username, password: ["member1234"] }).expect(401);
+                const res = await supertest(app).post("/login").send({ username, password: "member1234" }).expect(302);
+                const memberCookie = res.headers["set-cookie"][0];
+                expect((await getSessionFromCookie(memberCookie)).session?.userId).toBe(userId);
+
+                cls.init(() => revokeUserSessions(userId, "spec"));
+
+                expect((await getSessionFromCookie(memberCookie)).session).toBeFalsy();
+                expect((await getSessionFromCookie(adminCookie)).session?.loggedIn).toBe(true);
+                expect(disconnectUserClients).toHaveBeenCalledWith(userId, "spec", undefined);
+            } finally {
+                cls.init(() => user_service.deleteUser(userId));
+            }
+        });
+
         it("closes the WebSocket connections of a session that logs out", async () => {
             const agent = supertest.agent(app);
             const res = await agent.post("/login").send({ password: "demo1234" }).expect(302);
@@ -503,6 +549,25 @@ describe("Login Route test", () => {
             await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
 
             expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
+        });
+
+        it("revokes the ETAPI tokens of the primary admin too, but only beside other users", () => {
+            const createToken = () => cls.initAsSystem(() => etapiTokens.createToken("spec")).authToken;
+            const changeHash = (hash: string) => cls.initAsSystem(() => options.setOption("passwordVerificationHash", hash));
+
+            const token = createToken();
+            changeHash("changed-alone");
+            expect(etapiTokens.isValidAuthHeader(token)).toBe(true);
+
+            const userId = cls.initAsSystem(() => user_service.createUser(`login-tokens-${Date.now()}`, null, false));
+            try {
+                const memberToken = cls.initAsUser(userId, () => etapiTokens.createToken("spec")).authToken;
+                changeHash("changed-beside-others");
+                expect(etapiTokens.isValidAuthHeader(token)).toBe(false);
+                expect(etapiTokens.isValidAuthHeader(memberToken)).toBe(true);
+            } finally {
+                cls.initAsSystem(() => user_service.deleteUser(userId));
+            }
         });
 
         it("keeps sessions when an unrelated option changes", async () => {

@@ -1,13 +1,12 @@
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
 
-import { becca } from "@triliumnext/core";
+import { AbstractBeccaEntity, becca, cls, ForbiddenError, getLog } from "@triliumnext/core";
+
 import { bindEmitter } from "../cls_provider.js";
 import type { ApiRequestHandler, SyncRouteRequestHandler } from "../routes/route_api.js";
-import { cls } from "@triliumnext/core";
 import config from "../services/config.js";
 import etapiTokenService from "../services/etapi_tokens.js";
-import { getLog } from "@triliumnext/core";
 import sql from "../services/sql.js";
 import type { EtapiAccess, EtapiPermission, ValidatorMap } from "./etapi-interface.js";
 const GENERIC_CODE = "GENERIC";
@@ -87,7 +86,7 @@ function processRequest<P extends ParamsDictionary>(req: Request<P>, res: Respon
         bindEmitter(req);
         bindEmitter(res);
 
-        const refusal = cls.init(() => {
+        const refusal = openScope(res, () => {
             cls.set("componentId", "etapi");
             cls.set("localNowDateTime", req.headers["trilium-local-now-datetime"]);
 
@@ -97,7 +96,8 @@ function processRequest<P extends ParamsDictionary>(req: Request<P>, res: Respon
             logRefusal(method, path, refusal);
             sendError(res, refusal.statusCode, refusal.code, refusal.message);
         }
-    } catch (e: any) {
+    } catch (thrown: any) {
+        const e = thrown instanceof ForbiddenError ? createAccessError(thrown) : thrown;
         if (isRefusal(e)) {
             logRefusal(method, path, e);
         } else {
@@ -111,6 +111,15 @@ function processRequest<P extends ParamsDictionary>(req: Request<P>, res: Respon
             sendError(res, 500, GENERIC_CODE, e.message);
         }
     }
+}
+
+/**
+ * Opens the scope of a request: that of the token's owner, or a system scope for the login and
+ * where authentication is turned off.
+ */
+function openScope<T>(res: Response, callback: () => T): T {
+    const access = res.locals.etapiAccess as EtapiAccess | undefined;
+    return access?.token ? etapiTokenService.runAsOwner(access.token, callback) : cls.initAsSystem(callback);
 }
 
 /**
@@ -174,6 +183,19 @@ function route<P extends ParamsDictionary>(
 function createPermissionError() {
     return new EtapiError(403, "PERMISSION_DENIED",
         "The token lacks the permission for this request.");
+}
+
+/** The refusal of a request that the owner of its token has no access for. */
+function createAccessError({ message }: ForbiddenError) {
+    return new EtapiError(403, "ACCESS_DENIED", message);
+}
+
+/** Wraps an error of the services with a status, except a refused access, which has its own. */
+function wrapError(e: unknown, statusCode: number) {
+    if (e instanceof ForbiddenError) {
+        return e;
+    }
+    return new EtapiError(statusCode, GENERIC_CODE, e instanceof Error ? e.message : String(e));
 }
 
 function NOT_AUTHENTICATED_ROUTE<P extends ParamsDictionary>(router: Router, method: HttpMethod, path: string, middleware: RequestHandler[], routeHandler: SyncRouteRequestHandler<P>) {
@@ -255,6 +277,10 @@ function validateAndPatch(target: any, source: any, allowedProperties: Validator
         }
     }
 
+    if (target instanceof AbstractBeccaEntity) {
+        target.ensureCanChange();
+    }
+
     // validation passed, let's patch
     for (const propName of Object.keys(source)) {
         target[propName] = source[propName];
@@ -266,8 +292,10 @@ export default {
     sendError,
     route,
     getAccess,
+    openScope,
     resolveAccess,
     createPermissionError,
+    wrapError,
     NOT_AUTHENTICATED_ROUTE,
     GENERIC_CODE,
     validateAndPatch,

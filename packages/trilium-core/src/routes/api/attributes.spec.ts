@@ -2,12 +2,19 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import becca from "../../becca/becca.js";
 import BAttribute from "../../becca/entities/battribute.js";
-import { getContext } from "../../services/context.js";
+import { getContext, initAsSystem } from "../../services/context.js";
+import noteService from "../../services/notes.js";
+import permissionService from "../../services/permission_service.js";
 import { getStateAttributeId } from "../../services/reminders/identity.js";
 import { parseReminderState, writeState } from "../../services/reminders/state.js";
 import { getSql } from "../../services/sql/index.js";
+import userHomes, { getHomeNoteId } from "../../services/user_homes.js";
+import userService from "../../services/user_service.js";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
+
+// Every scope of the browser runtime is a system scope, since it has no users.
+const isBrowserRuntime = typeof self !== "undefined";
 
 let api: CoreApiTester;
 
@@ -38,7 +45,7 @@ describe("Attributes API (core)", () => {
             const res = await api.get<AttrRow[]>(`/api/notes/${note.noteId}/attributes`);
             expect(res.body).toMatchObject([ { name: "reviewer", value: target.noteId } ]);
 
-            getContext().init(() => {
+            initAsSystem(() => {
                 const cached = becca.getNoteOrThrow(note.noteId);
                 expect(cached.getAttributes()[0]).toBeInstanceOf(BAttribute);
                 expect(cached.getRelationTarget("reviewer")?.noteId).toBe(target.noteId);
@@ -59,9 +66,67 @@ describe("Attributes API (core)", () => {
         });
 
         it("returns distinct values for an attribute name", async () => {
-            const res = await api.get("/api/attribute-values/docName");
+            const notes = [ await createTextNote(api), await createTextNote(api) ];
+            for (const [ index, value ] of [ "b", "a", "b", "" ].entries()) {
+                await api.post(`/api/notes/${notes[index % 2].noteId}/attributes`, {
+                    body: { type: "label", name: `specValues${index < 2 ? "" : ":x"}`, value }
+                });
+            }
+            await api.post(`/api/notes/${notes[1].noteId}/attributes`, { body: { type: "label", name: "specValues", value: "b" } });
+
+            const res = await api.get("/api/attribute-values/specValues");
             expect(res.status).toBe(200);
-            expect(Array.isArray(res.body)).toBe(true);
+            expect(res.body).toEqual([ "a", "b" ]);
+            expect((await api.get("/api/attribute-values/specValues:x")).body).toEqual([ "b" ]);
+        });
+
+        it.skipIf(isBrowserRuntime)("suggests names and values only from notes the user can see", async () => {
+            const [ member, admin ] = initAsSystem(() => {
+                const memberId = userService.createUser("attribute-suggestions", null, false);
+                userHomes.ensureUserNotes(memberId, "attribute-suggestions");
+                return [ { userId: memberId }, { userId: userService.getAdminUserId() } ];
+            });
+            const createNote = (ownerId: string, parentNoteId: string, value: string) => initAsSystem(() => {
+                const { note } = noteService.createNewNote({ parentNoteId, ownerId, title: value, type: "text", content: "" });
+                note.setLabel("specSecret", value);
+                note.setLabel(`specName_${value}`);
+                note.setRelation(`specLink_${value}`, "root");
+                return note;
+            });
+            const notes = [
+                createNote(admin.userId, "root", "hidden"), createNote(admin.userId, "root", "shared"),
+                createNote(member.userId, getHomeNoteId(member.userId), "own")
+            ];
+            initAsSystem(() => permissionService.setUserAccess(notes[1].noteId, member.userId, false));
+
+            const suggest = async (session: { userId: string }) => ({
+                values: (await api.get("/api/attribute-values/specSecret", { session })).body,
+                labels: (await api.get("/api/attribute-names", { session, query: { type: "label", query: "SPECNAME_" } })).body,
+                relations: (await api.get("/api/attribute-names", { session, query: { type: "relation", query: "specLink_" } })).body
+            });
+            const expected = (...values: string[]) => ({
+                values, labels: values.map((value) => `specName_${value}`), relations: values.map((value) => `specLink_${value}`)
+            });
+            try {
+                expect.soft(await suggest(member)).toEqual(expected("own", "shared"));
+                expect.soft(await suggest(admin)).toEqual(expected("hidden", "own", "shared"));
+            } finally {
+                initAsSystem(() => {
+                    for (const note of notes) {
+                        note.deleteNote();
+                    }
+                    userService.deleteUser(member.userId);
+                });
+            }
+            // Deleted attributes are no longer suggested.
+            expect(await suggest(admin)).toEqual(expected());
+        });
+
+        it("leaves out the attributes of the built-in help pages", async () => {
+            new BAttribute({ noteId: "root", type: "label", name: "specHelpOnly", value: "help" }).isVirtual = true;
+            expect(becca.findAttributes("label", "specHelpOnly")).toHaveLength(1);
+            expect((await api.get("/api/attribute-values/specHelpOnly")).body).toEqual([]);
+            expect((await api.get("/api/attribute-names", { query: { type: "label", query: "specHelpOnly" } })).body).toEqual([]);
         });
     });
 

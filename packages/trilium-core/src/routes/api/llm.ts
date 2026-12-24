@@ -19,6 +19,7 @@ import * as cls from "../../services/context.js";
 import { answerToolApproval } from "../../services/llm/tool_approval.js";
 import type { LlmProviderConfig } from "../../services/llm/types.js";
 import { getLog } from "../../services/log.js";
+import userService from "../../services/user_service.js";
 import { safeExtractMessageAndStackFromError } from "../../services/utils/index.js";
 import ws from "../../services/ws.js";
 
@@ -40,6 +41,7 @@ interface ChatStreamRequest {
  * not be saved yet, so credentials come in the request body rather than by id.
  */
 export async function getProviderModels(req: { body: ProviderCredentialsRequest }) {
+    userService.ensureAdminAccess();
     const { provider, apiKey, baseURL } = req.body;
     if (!provider) {
         throw new ValidationError("provider is required");
@@ -68,6 +70,7 @@ export async function getProviderModels(req: { body: ProviderCredentialsRequest 
  * wizard, before the configuration is saved.
  */
 export async function testSearchProvider(req: { body: ProviderCredentialsRequest }) {
+    userService.ensureAdminAccess();
     const { provider, apiKey, baseURL } = req.body ?? {};
     if (!provider) {
         throw new ValidationError("provider is required");
@@ -120,8 +123,8 @@ export function startChatStream(req: { body: ChatStreamRequest }) {
 
 /**
  * Pass on the user's answer to a tool call that waits in a running turn, whichever
- * transport streams it. `answered` is `false` when the turn has ended or the call
- * was already answered, which a second click or a stopped turn can cause.
+ * transport streams it. `answered` is `false` when the turn has ended, another
+ * user runs it, or the call was already answered, which a second click or a stopped turn can cause.
  */
 export function answerToolCall(req: { body: Partial<LlmToolApprovalAnswer> }) {
     const { streamId, toolCallId, approved, scope } = req.body ?? {};
@@ -131,7 +134,7 @@ export function answerToolCall(req: { body: Partial<LlmToolApprovalAnswer> }) {
     if (scope !== undefined && scope !== "chat") {
         throw new ValidationError("scope must be \"chat\" when given");
     }
-    return { answered: answerToolApproval(streamId, toolCallId, approved, scope) };
+    return { answered: answerToolApproval(streamId, toolCallId, approved, scope, cls.getUserId()) };
 }
 
 /** Stop a completion started by {@link startChatStream}; unknown ids are a no-op. */

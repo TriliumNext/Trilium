@@ -6,15 +6,23 @@
  * service runs or not.
  */
 
-import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLER, REMINDER_PRODUCER_NAME, type WebSocketMessage
+} from "@triliumnext/commons";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
+import { initAsSystem, runAsSystem } from "../context.js";
 import events from "../events.js";
 import { registerActionHandler } from "../notifications/actions.js";
-import { countClients, getNotificationService } from "../notifications/index.js";
+import {
+    countClients, getNotificationService, sendToRecipient
+} from "../notifications/index.js";
+import type { RecipientId } from "../notifications/recipients.js";
 import optionService from "../options.js";
 import syncOptions from "../sync_options.js";
+import userService from "../user_service.js";
 import ws from "../ws.js";
 import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
@@ -38,12 +46,14 @@ let isSubscribed = false;
  * notifications start. `initializeCore()` calls it.
  */
 export function initReminders() {
-    reminderHooks.recordRemoval = recordRemoval;
+    // The owner of the removed row can be a note that the user cannot write: deleting a template
+    // also deletes the relations of the notes that use it.
+    reminderHooks.recordRemoval = (removal) => runAsSystem(() => recordRemoval(removal));
     reminderHooks.mergeServiceLabel = mergeServiceLabel;
-    reminderHooks.takeAttributeWrite = (before, after) => {
+    reminderHooks.takeAttributeWrite = (before, after) => initAsSystem(() => {
         service?.onLocalAttributeWrite(before, after);
         findReminderIndex()?.onAttributeWrite(before, after);
-    };
+    });
     Object.assign(reminderHooks, SYNC_WAIT_RULES);
     subscribeSyncWait();
     subscribeService();
@@ -71,15 +81,27 @@ export function startReminders() {
         notifications: getNotificationService(),
         getSyncWait,
         hasSyncServer: () => syncOptions.isSyncSetup(),
-        isCategoryOff: () => isReminderCategoryOff(),
+        isCategoryOff: (recipientId) => isReminderCategoryOff(recipientId),
         readHeldSince,
         writeHeldSince,
         readAnnounced,
         writeAnnounced,
-        sendToClients: ws.sendMessageToAllClients,
+        sendToClients,
         getClientCount: countClients
     });
-    service.start();
+    // The service reads every note, and its timers keep the scope they are set in.
+    initAsSystem(() => service?.start());
+}
+
+/** Sends a message of the service, where each user gets only the IDs of notes that they can see. */
+function sendToClients(message: WebSocketMessage, recipientId?: RecipientId) {
+    if (message.type !== "reminder-status-changed" || !userService.hasSeveralUsers()) {
+        sendToRecipient(message, recipientId);
+        return;
+    }
+    ws.sendMessageToEachUser(() => ({
+        ...message, noteIds: message.noteIds.filter((noteId) => becca.canSeeNote(noteId))
+    }));
 }
 
 /** The reminder service that runs, or `null`. */
@@ -121,13 +143,16 @@ export function mergeServiceLabel(
 
 /**
  * Forwards the entity events and a converged sync to the service that runs, and the events that
- * change the list of reminders to its index. Subscribes once.
+ * change the list of reminders to its index. Both act for the instance, whoever made the change.
+ * Subscribes once.
  */
 function subscribeService() {
     if (isSubscribed) {
         return;
     }
     isSubscribed = true;
+    const subscribe = (event: string, listener: (data: any) => void) =>
+        events.subscribe(event, (data) => initAsSystem(() => listener(data)));
     const forwardLocal = (event: "created" | "changed" | "deleted") =>
         ({ entityName, entity }: { entityName: string; entity: { noteId?: string } }) => {
             // An attribute reaches the service with its stored row, through the rules above.
@@ -136,36 +161,42 @@ function subscribeService() {
                 findReminderIndex()?.onEntityEvent(event, entityName, entity);
             }
         };
-    events.subscribe(events.ENTITY_CREATED, forwardLocal("created"));
-    events.subscribe(events.ENTITY_CHANGED, forwardLocal("changed"));
-    events.subscribe(events.ENTITY_DELETED, forwardLocal("deleted"));
-    events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
+    subscribe(events.ENTITY_CREATED, forwardLocal("created"));
+    subscribe(events.ENTITY_CHANGED, forwardLocal("changed"));
+    subscribe(events.ENTITY_DELETED, forwardLocal("deleted"));
+    subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
         if (entityName === "options") {
             service?.onSyncedEntityChange(entityName, entityRow);
         }
         findReminderIndex()?.onSyncedChange(entityName, entityRow);
     });
-    events.subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName, entityId }) => {
+    subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName, entityId }) => {
         if (entityName === "notes") {
             service?.onSyncedEntityChange(entityName, { noteId: entityId });
         }
         findReminderIndex()?.onSyncedDeletion(entityName, entityId);
     });
-    events.subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
-    events.subscribe(events.ENTER_PROTECTED_SESSION, () => {
+    subscribe(events.USER_OPTION_CHANGED, ({ name }) => service?.onLocalEntityChange("options", { name }));
+    subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
+    subscribe(events.ENTER_PROTECTED_SESSION, () => {
         service?.onProtectedSessionOpened();
         findReminderIndex()?.onProtectedSession(true);
     });
-    events.subscribe(events.LEAVE_PROTECTED_SESSION,
+    subscribe(events.LEAVE_PROTECTED_SESSION,
         () => findReminderIndex()?.onProtectedSession(false));
-    events.subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
+    subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
 }
 
-/** Whether the user turned the category of reminders off. A value that does not parse: no. */
-export function isReminderCategoryOff() {
+/**
+ * Whether the recipient, or without one the acting user, turned the category of reminders off. A
+ * value that does not parse: no.
+ */
+export function isReminderCategoryOff(recipientId?: RecipientId) {
     try {
         const value: unknown = JSON.parse(
-            optionService.getOptionOrNull("notificationDisabledCategories") || "[]");
+            (recipientId === undefined
+                ? optionService.getOptionOrNull("notificationDisabledCategories")
+                : optionService.getOptionForUser("notificationDisabledCategories", recipientId)) || "[]");
         return Array.isArray(value) && value.includes("reminder");
     } catch {
         return false;

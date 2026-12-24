@@ -1,4 +1,5 @@
 import type {
+    AttributeRow,
     BranchRow,
     EtapiTokenRow,
     NoteRow,
@@ -15,6 +16,7 @@ import { getLog } from "../services/log.js";
 import { dbReady } from "../services/sql_init.js";
 import ws from "../services/ws.js";
 import becca from "./becca.js";
+import { invalidateNoteVisibility } from "./note_visibility.js";
 import type AbstractBeccaEntity from "./entities/abstract_becca_entity.js";
 import BAttribute from "./entities/battribute.js";
 import BBranch from "./entities/bbranch.js";
@@ -28,7 +30,7 @@ import BOption from "./entities/boption.js";
 import { getSql } from "../services/sql";
 import {
     getAndClearEntityChangeIds,
-    getContext,
+    initAsSystem,
     setEntityChangeIds
 } from "../services/context.js";
 import entityChangesService from "../services/entity_changes.js";
@@ -40,13 +42,23 @@ export const beccaLoaded = new Promise<void>(async (res, rej) => {
     const { initStartupOptions } = await import("../services/options_init.js");
 
     dbReady.then(() => {
-        getContext().init(() => {
-            load();
-            getSql().transactional(() => initStartupOptions());
-            res();
-        });
+        loadAtStartup(initStartupOptions);
+        res();
     });
 });
+
+/** Loads becca and applies the startup options, as the instance, once the database is ready. */
+export function loadAtStartup(initStartupOptions: () => void) {
+    initAsSystem(() => {
+        load();
+        getSql().transactional(() => initStartupOptions());
+    });
+}
+
+function hasColumn(table: string, column: string): boolean {
+    const cols = getSql().getColumn<string>("SELECT name FROM pragma_table_info(?)", [ table ]);
+    return cols.includes(column);
+}
 
 function load() {
     const start = Date.now();
@@ -59,8 +71,12 @@ function load() {
         // an object per row, and in one bulk read rather than a column at a time. Both
         // matter here: the load happens every run and blocks the app until it finishes.
 
+        // ownerId was added in migration 250; during the migration chain from older DBs the column
+        // may not exist yet. Detect at runtime so old JS migration modules (like 0220) can still call
+        // load() without crashing.
+        const noteColumns = hasColumn("notes", "ownerId") ? [...NOTE_COLUMNS, "ownerId"] : NOTE_COLUMNS;
         const notesFrom = /*sql*/`FROM notes WHERE isDeleted = 0`;
-        for (const row of sql.getRawRowsBulk(NOTE_COLUMNS, notesFrom)) {
+        for (const row of sql.getRawRowsBulk(noteColumns, notesFrom)) {
             new BNote().update(row).init();
         }
 
@@ -83,7 +99,9 @@ function load() {
             new BOption(row);
         }
 
-        for (const row of sql.getRows<EtapiTokenRow>(/*sql*/`SELECT etapiTokenId, name, tokenHash, utcDateCreated, utcDateModified FROM etapi_tokens WHERE isDeleted = 0`)) {
+        // Like `ownerId` above, `userId` was added in migration 250.
+        const tokenUserId = hasColumn("etapi_tokens", "userId") ? "userId" : "NULL AS userId";
+        for (const row of sql.getRows<EtapiTokenRow>(/*sql*/`SELECT etapiTokenId, name, tokenHash, ${tokenUserId}, utcDateCreated, utcDateModified FROM etapi_tokens WHERE isDeleted = 0`)) {
             new BEtapiToken(row);
         }
 
@@ -96,8 +114,8 @@ function load() {
 
     injectVirtualSubtrees();
 
-    for (const noteId in becca.notes) {
-        becca.notes[noteId].sortParents();
+    for (const noteId in becca.allNotes) {
+        becca.allNotes[noteId].sortParents();
     }
 
     becca.loaded = true;
@@ -150,7 +168,7 @@ function injectVirtualSubtrees() {
     let injectedAny = false;
 
     for (const provider of getVirtualNoteProviders()) {
-        if (!(provider.parentNoteId in becca.notes)) {
+        if (!(provider.parentNoteId in becca.allNotes)) {
             // E.g. the first load during initial database creation, which happens before the
             // hidden subtree exists; the post-dbReady load will inject.
             log.info(`Virtual note provider '${provider.namespace}': anchor note '${provider.parentNoteId}' not present, skipping injection.`);
@@ -163,9 +181,9 @@ function injectVirtualSubtrees() {
 
             // Sort the injected roots after the anchor's persisted children so their
             // notePositions don't collide.
-            const basePosition = becca.notes[provider.parentNoteId]
-                .getChildBranches()
-                .reduce((max, childBranch) => Math.max(max, childBranch?.notePosition ?? 0), 0);
+            const basePosition = becca.allNotes[provider.parentNoteId]
+                .getAllChildBranches()
+                .reduce((max, childBranch) => Math.max(max, childBranch.notePosition), 0);
 
             // Set before injecting: should injection throw mid-subtree, the already-injected
             // notes still need the target-relation backfill below.
@@ -198,7 +216,7 @@ function validateVirtualSubtree(provider: VirtualNoteProvider, items: VirtualSub
 }
 
 function injectVirtualItem(provider: VirtualNoteProvider, parentNoteId: string, item: VirtualSubtreeItem, defaultPosition: number) {
-    let note = becca.notes[item.id];
+    let note = becca.allNotes[item.id];
 
     if (note && !note.isVirtual && note.type !== undefined) {
         // A persisted note still occupies this ID (e.g. rows predating the migration that
@@ -240,7 +258,7 @@ function injectVirtualItem(provider: VirtualNoteProvider, parentNoteId: string, 
 
     const branchId = `${parentNoteId}_${item.id}`;
 
-    if (!becca.branches[branchId]) {
+    if (!becca.allBranches[branchId]) {
         const branch = new BBranch({
             branchId,
             noteId: item.id,
@@ -264,7 +282,7 @@ function injectVirtualItem(provider: VirtualNoteProvider, parentNoteId: string, 
         // pathological names (e.g. "x" colliding with an explicit "x_1") cannot overwrite.
         const baseAttributeId = `v_${item.id}_${def.type.charAt(0)}${def.name}`;
         let attributeId = baseAttributeId;
-        for (let suffix = 1; becca.attributes[attributeId]; suffix++) {
+        for (let suffix = 1; becca.allAttributes[attributeId]; suffix++) {
             attributeId = `${baseAttributeId}_${suffix}`;
         }
 
@@ -292,17 +310,17 @@ function injectVirtualItem(provider: VirtualNoteProvider, parentNoteId: string, 
  * injection fixes both.
  */
 function backfillVirtualTargetRelations() {
-    for (const attributeId in becca.attributes) {
-        const attribute = becca.attributes[attributeId];
+    for (const attributeId in becca.allAttributes) {
+        const attribute = becca.allAttributes[attributeId];
 
         if (attribute.type !== "relation" || !attribute.value) {
             continue;
         }
 
-        const targetNote = becca.notes[attribute.value];
+        const targetNote = becca.allNotes[attribute.value];
 
-        if (targetNote?.isVirtual && !targetNote.targetRelations.includes(attribute)) {
-            targetNote.targetRelations.push(attribute);
+        if (targetNote?.isVirtual && !targetNote.allTargetRelations.includes(attribute)) {
+            targetNote.allTargetRelations.push(attribute);
         }
     }
 }
@@ -333,7 +351,7 @@ function recoverFromRollback({ isReloadForced = false }: { isReloadForced?: bool
 
     if (entityChangeIds.length > 0 || isReloadForced) {
         getLog().info("Transaction rollback dirtied the becca, forcing reload.");
-        load();
+        initAsSystem(load);
     }
     entityChangesService.recalculateMaxEntityChangeId();
 }
@@ -412,39 +430,127 @@ eventService.subscribeBeccaLoader([eventService.ENTITY_DELETED, eventService.ENT
     }
 });
 
+/**
+ * Puts a cached entity back to its row after a refused write, or takes it out of the Becca when it
+ * has none. An earlier write of the same transaction is undone by `recoverFromRollback()`.
+ */
+function restoreEntity(entity: BNote | BBranch | BAttribute) {
+    const sql = getSql();
+    if (entity instanceof BAttribute) {
+        const row = entity.attributeId
+            ? sql.getRowOrNull<AttributeRow>("SELECT * FROM attributes WHERE attributeId = ? AND noteId = ? AND isDeleted = 0",
+                [ entity.attributeId, entity.noteId ])
+            : null;
+        detachAttribute(entity);
+        if (row) {
+            entity.updateFromRow(row);
+            entity.init();
+            attributeUpdated(entity);
+        }
+    } else if (entity instanceof BBranch) {
+        const row = entity.branchId
+            ? sql.getRowOrNull<BranchRow>("SELECT * FROM branches WHERE branchId = ? AND isDeleted = 0", [ entity.branchId ])
+            : null;
+        if (row) {
+            entity.updateFromRow(row);
+            branchUpdated(row);
+        } else {
+            detachBranch(entity);
+        }
+    } else if (entity instanceof BNote && becca.allNotes[entity.noteId] === entity) {
+        const row = sql.getRowOrNull<NoteRow>("SELECT * FROM notes WHERE noteId = ? AND isDeleted = 0", [ entity.noteId ]);
+        if (!row) {
+            noteDeleted(entity.noteId);
+        } else if (entity.allParentBranches.length > 0) {
+            entity.updateFromRow(row);
+            entity.invalidateThisCache();
+        } else {
+            // The entity took the place of the loaded note, whose relations are lost.
+            load();
+        }
+    }
+}
+
+function detachAttribute(attribute: BAttribute) {
+    const note = becca.allNotes[attribute.noteId];
+    if (note?.ownedAttributes.includes(attribute)) {
+        note.invalidateSubTree();
+        note.ownedAttributes = note.ownedAttributes.filter((other) => other !== attribute);
+    }
+    const target = attribute.type === "relation" ? becca.allNotes[attribute.value] : null;
+    if (target) {
+        target.allTargetRelations = target.allTargetRelations.filter((other) => other !== attribute);
+    }
+    if (becca.allAttributes[attribute.attributeId] === attribute) {
+        delete becca.allAttributes[attribute.attributeId];
+    }
+    becca.attributeIndex[`${attribute.type}-${attribute.name?.toLowerCase()}`]?.delete(attribute);
+    dropOrphanedSkeleton(note);
+}
+
+/** Takes out a branch without a row, leaving the stored one between the same two notes, if any. */
+function detachBranch(branch: BBranch) {
+    const child = becca.allNotes[branch.noteId];
+    const parent = becca.allNotes[branch.parentNoteId];
+    const key = `${branch.noteId}-${branch.parentNoteId}`;
+    delete becca.allChildParentToBranch[key];
+    if (branch.branchId && becca.allBranches[branch.branchId] === branch) {
+        delete becca.allBranches[branch.branchId];
+    }
+
+    if (child) {
+        child.allParentBranches = child.allParentBranches.filter((other) => other !== branch);
+        const stored = child.allParentBranches.find((other) => other.parentNoteId === branch.parentNoteId);
+        if (stored) {
+            becca.allChildParentToBranch[key] = stored;
+        } else {
+            child.allParents = child.allParents.filter((note) => note.noteId !== branch.parentNoteId);
+            if (parent) {
+                parent.allChildren = parent.allChildren.filter((note) => note.noteId !== branch.noteId);
+            }
+        }
+        child.invalidateSubTree();
+    }
+    invalidateNoteVisibility();
+    dropOrphanedSkeleton(child);
+    dropOrphanedSkeleton(parent);
+}
+
 function noteDeleted(noteId: string) {
-    delete becca.notes[noteId];
+    delete becca.allNotes[noteId];
 
     becca.dirtyNoteSetCache();
+    invalidateNoteVisibility();
 }
 
 function branchDeleted(branchId: string) {
-    const branch = becca.branches[branchId];
+    const branch = becca.allBranches[branchId];
 
     if (!branch) {
         return;
     }
 
-    const childNote = becca.notes[branch.noteId];
+    const childNote = becca.allNotes[branch.noteId];
 
     if (childNote) {
-        childNote.parents = childNote.parents.filter((parent) => parent.noteId !== branch.parentNoteId);
-        childNote.parentBranches = childNote.parentBranches.filter((parentBranch) => parentBranch.branchId !== branch.branchId);
+        childNote.allParents = childNote.allParents.filter((parent) => parent.noteId !== branch.parentNoteId);
+        childNote.allParentBranches = childNote.allParentBranches.filter((parentBranch) => parentBranch.branchId !== branch.branchId);
 
-        if (childNote.parents.length > 0) {
+        if (childNote.allParents.length > 0) {
             // subtree notes might lose some inherited attributes
             childNote.invalidateSubTree();
         }
     }
 
-    const parentNote = becca.notes[branch.parentNoteId];
+    const parentNote = becca.allNotes[branch.parentNoteId];
 
     if (parentNote) {
-        parentNote.children = parentNote.children.filter((child) => child.noteId !== branch.noteId);
+        parentNote.allChildren = parentNote.allChildren.filter((child) => child.noteId !== branch.noteId);
     }
 
-    delete becca.childParentToBranch[`${branch.noteId}-${branch.parentNoteId}`];
-    delete becca.branches[branchId];
+    delete becca.allChildParentToBranch[`${branch.noteId}-${branch.parentNoteId}`];
+    invalidateNoteVisibility();
+    delete becca.allBranches[branchId];
 
     dropOrphanedSkeleton(childNote);
     dropOrphanedSkeleton(parentNote);
@@ -455,14 +561,14 @@ function branchDeleted(branchId: string) {
  * row can no longer arrive when the note was erased before becca was loaded.
  */
 function dropOrphanedSkeleton(note: BNote | undefined) {
-    if (note && note.title === undefined && !note.parentBranches.length && !note.children.length
+    if (note && note.title === undefined && !note.allParentBranches.length && !note.allChildren.length
         && !note.ownedAttributes.length) {
         noteDeleted(note.noteId);
     }
 }
 
 function noteUpdated(entityRow: NoteRow) {
-    const note = becca.notes[entityRow.noteId];
+    const note = becca.allNotes[entityRow.noteId];
 
     if (note) {
         // TODO, this wouldn't have worked in the original implementation since the variable was named __flatTextCache.
@@ -475,7 +581,7 @@ function noteUpdated(entityRow: NoteRow) {
 }
 
 function branchUpdated(branchRow: BranchRow) {
-    const childNote = becca.notes[branchRow.noteId];
+    const childNote = becca.allNotes[branchRow.noteId];
 
     if (childNote) {
         childNote.__flatTextCache = null;
@@ -486,7 +592,7 @@ function branchUpdated(branchRow: BranchRow) {
         childNote.invalidateSubTree();
     }
 
-    const parentNote = becca.notes[branchRow.parentNoteId];
+    const parentNote = becca.allNotes[branchRow.parentNoteId];
 
     if (parentNote) {
         parentNote.sortChildren();
@@ -494,13 +600,13 @@ function branchUpdated(branchRow: BranchRow) {
 }
 
 function attributeDeleted(attributeId: string) {
-    const attribute = becca.attributes[attributeId];
+    const attribute = becca.allAttributes[attributeId];
 
     if (!attribute) {
         return;
     }
 
-    const note = becca.notes[attribute.noteId];
+    const note = becca.allNotes[attribute.noteId];
 
     if (note) {
         // first invalidate and only then remove the attribute (otherwise invalidation wouldn't be complete)
@@ -512,14 +618,14 @@ function attributeDeleted(attributeId: string) {
 
         note.ownedAttributes = note.ownedAttributes.filter((attr) => attr.attributeId !== attribute.attributeId);
 
-        const targetNote = attribute.targetNote;
+        const targetNote = attribute.type === "relation" ? becca.allNotes[attribute.value] : undefined;
 
         if (targetNote) {
-            targetNote.targetRelations = targetNote.targetRelations.filter((rel) => rel.attributeId !== attribute.attributeId);
+            targetNote.allTargetRelations = targetNote.allTargetRelations.filter((rel) => rel.attributeId !== attribute.attributeId);
         }
     }
 
-    delete becca.attributes[attribute.attributeId];
+    delete becca.allAttributes[attribute.attributeId];
 
     const key = `${attribute.type}-${attribute.name.toLowerCase()}`;
 
@@ -529,8 +635,8 @@ function attributeDeleted(attributeId: string) {
 }
 
 function attributeUpdated(attributeRow: BAttribute) {
-    const attribute = becca.attributes[attributeRow.attributeId];
-    const note = becca.notes[attributeRow.noteId];
+    const attribute = becca.allAttributes[attributeRow.attributeId];
+    const note = becca.allNotes[attributeRow.noteId];
 
     if (note) {
         if (attribute.isAffectingSubtree || note.isInherited()) {
@@ -545,7 +651,7 @@ function noteReorderingUpdated(branchIdList: number[]) {
     const parentNoteIds = new Set();
 
     for (const branchId in branchIdList) {
-        const branch = becca.branches[branchId];
+        const branch = becca.allBranches[branchId];
 
         if (branch) {
             branch.notePosition = branchIdList[branchId];
@@ -569,6 +675,12 @@ eventService.subscribeBeccaLoader(eventService.ENTER_PROTECTED_SESSION, () => {
 });
 
 eventService.subscribeBeccaLoader(eventService.LEAVE_PROTECTED_SESSION, load);
+
+eventService.subscribeBeccaLoader(eventService.WRITE_REFUSED, ({ entity }) => {
+    if (becca.loaded) {
+        initAsSystem(() => restoreEntity(entity));
+    }
+});
 
 eventService.subscribeBeccaLoader(eventService.WRITE_ROLLED_BACK, () =>
     recoverFromRollback({ isReloadForced: true }));

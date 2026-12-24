@@ -120,6 +120,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imageCompressionToolOptions: string;
     documentId: string;
     documentSecret: string;
+    adminUserId: string;
     passwordVerificationHash: string;
     passwordVerificationSalt: string;
     passwordDerivedKeySalt: string;
@@ -235,6 +236,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     effectiveSyncServerHost: string;
     /** Whether config.ini or an environment variable supplies the sync address. Read-only. */
     syncServerHostOverridden: boolean;
+    /** Whether sync is off because the server has several users. Read-only. */
+    isSyncOffForSeveralUsers: boolean;
     /** Whether the last sync of a device without a sync server did not finish. Read-only. */
     isLastSyncUnfinished: boolean;
     /**

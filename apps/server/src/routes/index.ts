@@ -1,5 +1,5 @@
-import { BootstrapDefinition } from "@triliumnext/commons";
-import { attributes, BNote, getSharedBootstrapItems, options as optionService, password as passwordService, routes, sql_init } from "@triliumnext/core";
+import type { BootstrapDefinition, CurrentUser } from "@triliumnext/commons";
+import { attributes, BNote, getSharedBootstrapItems, options as optionService, password as passwordService, routes, sql_init, user_homes, user_service } from "@triliumnext/core";
 import type { Request, Response } from "express";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -148,6 +148,7 @@ export function bootstrap(req: Request, res: Response) {
                 // Also shown for a factor that cannot be checked and for the words of the
                 // reset variable.
                 totpEnabled: getSecondFactorCheck() !== "none",
+                usernameEnabled: user_service.hasUsersWithOwnPassword(),
                 ssoError,
                 ssoConnectionFailed
             },
@@ -199,8 +200,16 @@ export function bootstrap(req: Request, res: Response) {
             && isElectronRenderer
             && (supportsBackgroundMaterial || isMac)
             && !nativeTitleBarVisible,
-        isMainWindow: view === "mobile" ? true : !req.query.extraWindow
+        isMainWindow: view === "mobile" ? true : !req.query.extraWindow,
+        currentUser: getCurrentUser(req.session.userId),
+        personalNoteIds: user_homes.getPersonalNoteIds(req.session.userId),
+        launchBarUserId: user_homes.getLaunchBarUserId(req.session.userId)
     } satisfies BootstrapDefinition);
+}
+
+function getCurrentUser(userId: string | undefined): CurrentUser | undefined {
+    const user = user_service.getSignedInUser(userId);
+    return user && userId ? { ...user, homeNoteId: user_homes.getTopLevelHomeNoteId(userId) } : user;
 }
 
 export function getView(req: Request): View {

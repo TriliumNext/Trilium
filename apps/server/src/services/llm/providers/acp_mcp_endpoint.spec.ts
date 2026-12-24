@@ -7,7 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const infoLogMock = vi.hoisted(() => vi.fn());
 const errorLogMock = vi.hoisted(() => vi.fn());
+/** Whom the current scope acts for, `undefined` for the instance. */
+const scope = vi.hoisted((): { userId: string | undefined } => ({ userId: undefined }));
 vi.mock("@triliumnext/core", () => ({
+    cls: {
+        getUserId: () => scope.userId,
+        isSystem: () => scope.userId === undefined,
+        captureActor: () => {
+            const { userId } = scope;
+            return () => userId;
+        }
+    },
     getLog: () => ({ info: infoLogMock, error: errorLogMock })
 }));
 
@@ -186,13 +196,34 @@ describe("ACP MCP endpoint", () => {
         expect(res.status).toBe(200);
         expect(res.body).toContain("trilium-notes-spec");
         // Codex runs a tool marked read-only without asking, which would skip the chat's approvals.
-        expect(createMcpServerMock).toHaveBeenCalledWith({ toolHints: false });
+        expect(createMcpServerMock).toHaveBeenCalledWith({ runAsCaller: expect.any(Function), toolHints: false });
 
         const mcpServer = mcpServers.at(-1);
         await vi.waitFor(() => {
             expect(transportClose).toHaveBeenCalled();
             expect(mcpServer?.close).toHaveBeenCalled();
         });
+    });
+
+    it("gives each user an address of their own, whose tools have that user's access", async () => {
+        const urlOf = (userId: string | undefined) => {
+            scope.userId = userId;
+            return getAcpMcpEndpointUrl().finally(() => {
+                scope.userId = undefined;
+            });
+        };
+        const first = await urlOf("first");
+        const second = await urlOf("second");
+        const system = await urlOf(undefined);
+        expect(second).not.toBe(first);
+        expect(new URL(second).origin).toBe(new URL(first).origin);
+        await expect(urlOf("first")).resolves.toBe(first);
+
+        for (const [ url, userId ] of [ [ first, "first" ], [ second, "second" ], [ system, undefined ] ]) {
+            await request(url ?? "");
+            const [ options ] = createMcpServerMock.mock.lastCall ?? [];
+            expect(options?.runAsCaller()).toBe(userId);
+        }
     });
 
     it("rejects a rebound Host and lets the bound one through", async () => {

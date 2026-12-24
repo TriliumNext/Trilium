@@ -67,9 +67,9 @@ The spreadsheet has support for the following features:
 
 We might consider adding [other features](https://docs.univer.ai/guides/sheets/features/filter) from Univer at some point. If there is a particular feature that can be added easily, it can be discussed over [GitHub Issues](../Troubleshooting/Reporting%20issues.md).
 
-### Share functionality
+### Publishing
 
-Spreadsheets can be [shared](../Advanced%20Usage/Sharing.md), case in which a best-effort HTML rendering of the spreadsheet is done:
+Spreadsheets can be [published](../Advanced%20Usage/Publishing%20notes.md), case in which a best-effort HTML rendering of the spreadsheet is done:
 
 *   Preserves basic formatting.
 *   Cells with formulas display the precalculated value instead of the formula.

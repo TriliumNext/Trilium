@@ -9,6 +9,121 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // What each user keeps for themselves: the preferences of every user but the primary admin, and
+    // the notes each user visited.
+    {
+        version: 254,
+        sql: /*sql*/`
+            CREATE TABLE IF NOT EXISTS "user_options" (
+                userId          TEXT NOT NULL,
+                name            TEXT NOT NULL,
+                value           TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL,
+                PRIMARY KEY (userId, name)
+            );
+            CREATE TABLE IF NOT EXISTS "user_recent_notes" (
+                userId         TEXT NOT NULL,
+                noteId         TEXT NOT NULL,
+                notePath       TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL,
+                PRIMARY KEY (userId, noteId)
+            );
+        `
+    },
+    // The user that a notification is for, NULL for the admins of the instance.
+    {
+        version: 253,
+        ignoreErrors: true,
+        sql: /*sql*/`
+            ALTER TABLE notifications ADD COLUMN userId TEXT DEFAULT NULL;
+        `
+    },
+    // One-time setup links for users: only a hash of the token is kept, with its expiry.
+    {
+        version: 252,
+        sql: /*sql*/`
+            ALTER TABLE users ADD COLUMN setupTokenHash TEXT DEFAULT NULL;
+            ALTER TABLE users ADD COLUMN setupTokenExpiresAt TEXT DEFAULT NULL;
+        `
+    },
+    // Add note_permissions table (note sharing ACL, users and groups).
+    {
+        version: 251,
+        ignoreErrors: true,
+        sql: /*sql*/`
+            CREATE TABLE IF NOT EXISTS "note_permissions" (
+                permissionId    TEXT PRIMARY KEY NOT NULL,
+                noteId          TEXT NOT NULL,
+                userId          TEXT,
+                groupId         TEXT,
+                canRead         INT NOT NULL DEFAULT 1,
+                canWrite        INT NOT NULL DEFAULT 0,
+                dateCreated     TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL,
+                FOREIGN KEY (noteId)   REFERENCES notes(noteId),
+                FOREIGN KEY (userId)   REFERENCES users(userId),
+                FOREIGN KEY (groupId)  REFERENCES user_groups(groupId),
+                CHECK (userId IS NOT NULL OR groupId IS NOT NULL)
+            );
+            CREATE INDEX IF NOT EXISTS IDX_note_permissions_noteId  ON note_permissions(noteId);
+            CREATE INDEX IF NOT EXISTS IDX_note_permissions_userId  ON note_permissions(userId);
+            CREATE INDEX IF NOT EXISTS IDX_note_permissions_groupId ON note_permissions(groupId);
+        `
+    },
+    // Add multi-user identity tables (users, user_groups, user_group_members)
+    // and nullable ownership columns on notes/entity_changes/etapi_tokens.
+    // Admin-user seeding and user_data teardown happen in sql_init.ts after
+    // migrations complete, where the SQL instance is guaranteed to be set.
+    {
+        version: 250,
+        ignoreErrors: true,
+        sql: /*sql*/`
+            CREATE TABLE IF NOT EXISTS "users" (
+                userId          TEXT PRIMARY KEY NOT NULL,
+                username        TEXT NOT NULL,
+                email           TEXT,
+                passwordHash    TEXT,
+                passwordSalt    TEXT,
+                isAdmin         INT NOT NULL DEFAULT 0,
+                isDeleted       INT NOT NULL DEFAULT 0,
+                dateCreated     TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IDX_users_username_active
+                ON users(username) WHERE isDeleted = 0;
+            CREATE INDEX IF NOT EXISTS IDX_users_email ON users(email);
+            CREATE TABLE IF NOT EXISTS "user_groups" (
+                groupId         TEXT PRIMARY KEY NOT NULL,
+                name            TEXT UNIQUE NOT NULL,
+                dateCreated     TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS "user_group_members" (
+                userId      TEXT NOT NULL,
+                groupId     TEXT NOT NULL,
+                dateCreated TEXT NOT NULL,
+                PRIMARY KEY (userId, groupId),
+                FOREIGN KEY (userId)  REFERENCES users(userId),
+                FOREIGN KEY (groupId) REFERENCES user_groups(groupId)
+            );
+            ALTER TABLE notes          ADD COLUMN ownerId TEXT DEFAULT NULL;
+            ALTER TABLE entity_changes ADD COLUMN userId  TEXT DEFAULT NULL;
+            ALTER TABLE etapi_tokens   ADD COLUMN userId  TEXT DEFAULT NULL;
+            CREATE TABLE IF NOT EXISTS "oauth_enrollment" (
+                id                      INTEGER PRIMARY KEY NOT NULL DEFAULT 0,
+                userIDVerificationHash  TEXT NOT NULL,
+                salt                    TEXT NOT NULL,
+                derivedKey              TEXT NOT NULL,
+                userIDEncryptedDataKey  TEXT NOT NULL
+            );
+            INSERT OR IGNORE INTO oauth_enrollment (id, userIDVerificationHash, salt, derivedKey, userIDEncryptedDataKey)
+                SELECT 0, userIDVerificationHash, salt, derivedKey, userIDEncryptedDataKey
+                FROM user_data
+                WHERE userIDEncryptedDataKey IS NOT NULL AND userIDEncryptedDataKey != ''
+                LIMIT 1;
+            DROP TABLE IF EXISTS user_data;
+        `
+    },
     // Converts the themes of code blocks from those of highlight.js to those of CodeMirror. Some
     // have the same ID there and some a close match. The others become VS Code Light or Dark, and
     // "No syntax highlighting" the themes that match the app.

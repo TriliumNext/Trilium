@@ -70,6 +70,7 @@
 /packages/commons/src/lib/image_mimes.ts
 /packages/commons/src/lib/katex_macros.ts
 /packages/commons/src/lib/keyboard_shortcut_display.ts
+/packages/commons/src/lib/launch_bar.ts
 /packages/commons/src/lib/link_embed.ts
 /packages/commons/src/lib/link_embed_dom.ts
 /packages/commons/src/lib/link_embed_markup.ts
@@ -164,6 +165,7 @@
 /src/services/in_app_help.ts
 /src/services/keyboard_actions.ts
 /src/services/keyboard_shortcut_display.ts
+/src/services/launch_bar.ts
 /src/services/link.ts
 /src/services/link_embed.ts
 /src/services/load_results.ts

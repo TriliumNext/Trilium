@@ -1,4 +1,4 @@
-import { getLog, options } from "@triliumnext/core";
+import { getLog, options, user_service } from "@triliumnext/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type { Session } from "express-openid-connect";
 
@@ -44,22 +44,30 @@ function isOpenIDEnabled() {
 }
 
 function isUserSaved() {
-    const data = sql.getValue<string>("SELECT isSetup FROM user_data;");
-    return data === "true";
+    return openIDEncryption.isSubjectIdentifierSaved();
+}
+
+/** The primary admin, the one user that an OpenID account signs in. */
+function getAdminUser() {
+    return sql.getRowOrNull<{ username: string; email: string | null }>(
+        "SELECT username, email FROM users WHERE userId = ? AND isAdmin = 1 AND isDeleted = 0",
+        [ user_service.getAdminUserId() ]
+    );
 }
 
 function getUsername() {
-    const username = sql.getValue<string>("SELECT username FROM user_data;");
-    return username;
+    return getAdminUser()?.username ?? null;
 }
 
 function getUserEmail() {
-    const email = sql.getValue<string>("SELECT email FROM user_data;");
-    return email;
+    return getAdminUser()?.email ?? null;
 }
 
 function clearSavedUser() {
-    sql.execute("DELETE FROM user_data");
+    sql.transactional(() => {
+        sql.execute("DELETE FROM oauth_enrollment");
+        openIDEncryption.updateAdminProfile("admin", null);
+    });
     return {
         success: true,
         message: "Account data removed."
@@ -226,12 +234,14 @@ function generateOAuthConfig(
                 }
             } else {
                 // No account is enrolled yet. Binding the identity is only allowed when the request comes
-                // from an already-authenticated session — i.e. the owner enrolling from Settings. A
+                // from the session of the primary admin — i.e. the owner enrolling from Settings. A
                 // sign-in from an anonymous session is refused so a stranger can't claim the instance by
-                // simply being the first to authenticate. A sync session is refused too, since
+                // simply being the first to authenticate, and so is that of another user, since the
+                // account signs in as the primary admin. A sync session is refused too, since
                 // anyone holding a copy of the database can open one.
-                if (!isInteractiveSession(req.session)) {
-                    getLog().info("OAuth enrollment rejected: sign-in attempted before an account was enrolled.");
+                if (!isInteractiveSession(req.session)
+                    || req.session.userId !== user_service.getAdminUserId()) {
+                    getLog().info("OAuth enrollment rejected: the sign-in did not come from the primary admin.");
                     req.session.ssoError = "not_enrolled";
                     return session;
                 }
@@ -267,7 +277,7 @@ function generateOAuthConfig(
                 return session;
             }
 
-            markLoggedIn(req.session, "interactive");
+            markLoggedIn(req.session, "interactive", user_service.getAdminUserId());
             req.session.lastAuthState = {
                 totpEnabled: false,
                 ssoEnabled: true

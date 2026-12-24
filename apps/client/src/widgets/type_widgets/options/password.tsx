@@ -20,28 +20,30 @@ import { isElectron, isStandalone } from "../../../services/utils";
 import { ExtendedAdmonition } from "../../react/Admonition";
 import Button from "../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
-import FormGroup from "../../react/FormGroup";
 import FormSelect from "../../react/FormSelect";
 import FormText from "../../react/FormText";
-import FormTextBox from "../../react/FormTextBox";
 import { useTriliumOption } from "../../react/hooks/options";
-import Modal from "../../react/Modal";
 import RawHtml from "../../react/RawHtml";
+import ChangePasswordModal from "./components/ChangePasswordModal";
 import { type CredentialsRequest, useCredentialsPrompt } from "./components/CredentialsModal";
 import MfaStatusBadge, { MfaStatusTone } from "./components/MfaStatusBadge";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 import TimeSelector from "./components/TimeSelector";
 import { TotpSettings } from "./totp";
 
+const RESET_URL = "password/reset?really=yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes";
+
 export default function PasswordSettings() {
+    // Both belong to the one user who signs in with the instance password.
+    const isPrimaryAdmin = window.glob.currentUser?.isPrimaryAdmin !== false;
     return (
         <>
             <OptionsPageHeader />
             {/* Sign-in, two-factor and OAuth are the server's: the desktop app authenticates
                 differently, and the standalone build has no routes for them. */}
-            {!isElectron() && !isStandalone && <SignInMethod />}
-            <ChangePassword />
-            <ProtectedSessionTimeout />
+            {!isElectron() && !isStandalone && isPrimaryAdmin && <SignInMethod />}
+            {isPrimaryAdmin && <ChangePassword />}
+            {window.glob.currentUser?.isAdmin !== false && <ProtectedSessionTimeout />}
             {!isStandalone && <SecurityRecordsCard />}
         </>
     );
@@ -49,6 +51,7 @@ export default function PasswordSettings() {
 
 function ChangePassword() {
     const [showModal, setShowModal] = useState(false);
+    const [showResetModal, setShowResetModal] = useState(false);
 
     return (<>
         <Card heading={t("password.heading")}>
@@ -80,7 +83,12 @@ function ChangePassword() {
                             return;
                         }
 
-                        await server.post("password/reset?really=yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes");
+                        const { code } = await server.post<ChangePasswordResponse>(RESET_URL);
+                        if (code === "new-password-required") {
+                            setShowResetModal(true);
+                            return;
+                        }
+
                         toast.showError(t("password.reset_success_message"));
                     }}
                 />
@@ -88,100 +96,51 @@ function ChangePassword() {
         </Card>
 
         {createPortal(
-            <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} />,
+            <>
+                <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} onChange={changeInstancePassword} />
+                <ChangePasswordModal
+                    show={showResetModal} isReset
+                    onHidden={() => setShowResetModal(false)}
+                    onChange={(_, newPassword) => resetInstancePassword(newPassword)}
+                />
+            </>,
             document.body
         )}
     </>);
 }
 
-interface ChangePasswordModalProps {
-    show: boolean;
-    onHidden: () => void;
+async function changeInstancePassword(currentPassword: string, newPassword: string) {
+    let result: ChangePasswordResponse;
+    try {
+        result = await server.post<ChangePasswordResponse>("password/change", {
+            current_password: currentPassword,
+            new_password: newPassword
+        });
+    } catch {
+        // The server's message, such as that of a wrong password, is already shown as a toast.
+        return false;
+    }
+
+    if (result.success) {
+        toast.showMessage(t("password.password_changed_success"));
+    } else if (result.code === "data-key-unreadable") {
+        toast.showError(t("password.data_key_unreadable"));
+    } else if (result.message) {
+        toast.showError(result.message);
+    }
+    return result.success;
 }
 
-function ChangePasswordModal({ show, onHidden }: ChangePasswordModalProps) {
-    const [oldPassword, setOldPassword] = useState("");
-    const [newPassword1, setNewPassword1] = useState("");
-    const [newPassword2, setNewPassword2] = useState("");
+async function resetInstancePassword(newPassword: string) {
+    try {
+        await server.post(RESET_URL, { new_password: newPassword });
+    } catch {
+        // The server's message is already shown as a toast.
+        return false;
+    }
 
-    const handleSubmit = async () => {
-        if (newPassword1 !== newPassword2) {
-            toast.showError(t("password.password_mismatch"));
-            return;
-        }
-
-        let result: ChangePasswordResponse;
-        try {
-            result = await server.post<ChangePasswordResponse>("password/change", {
-                current_password: oldPassword,
-                new_password: newPassword1
-            });
-        } catch {
-            // The server's message, such as that of a wrong password, is already shown as a toast.
-            return;
-        }
-
-        if (result.success) {
-            onHidden();
-            setOldPassword("");
-            setNewPassword1("");
-            setNewPassword2("");
-            toast.showMessage(t("password.password_changed_success"));
-        } else if (result.code === "data-key-unreadable") {
-            toast.showError(t("password.data_key_unreadable"));
-        } else if (result.message) {
-            toast.showError(result.message);
-        }
-    };
-
-    const handleHidden = () => {
-        setOldPassword("");
-        setNewPassword1("");
-        setNewPassword2("");
-        onHidden();
-    };
-
-    return (
-        <Modal
-            show={show}
-            onHidden={handleHidden}
-            onSubmit={handleSubmit}
-            title={t("password.change_password_heading")}
-            className="change-password-modal"
-            size="md"
-            stackable
-            footer={
-                <>
-                    <Button text={t("password.cancel")} onClick={handleHidden} />
-                    <Button text={t("password.change_password")} kind="primary" />
-                </>
-            }
-        >
-            <FormGroup name="old-password" label={t("password.old_password")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={oldPassword}
-                    onChange={setOldPassword}
-                />
-            </FormGroup>
-
-            <FormGroup name="new-password1" label={t("password.new_password")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={newPassword1}
-                    onChange={setNewPassword1}
-                />
-            </FormGroup>
-
-            <FormGroup name="new-password2" label={t("password.new_password_confirmation")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={newPassword2}
-                    onChange={setNewPassword2}
-                />
-            </FormGroup>
-        </Modal>
-    );
+    toast.showMessage(t("password.password_changed_success"));
+    return true;
 }
 
 function ProtectedSessionTimeout() {

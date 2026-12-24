@@ -20,7 +20,7 @@ When the titles of a block do not fit on their row, a <span class="tn-icon bx bx
 *   To scroll the titles, click one of the buttons. Holding a button down scrolls the titles continuously until it is released.
 *   On a touch screen, the titles can also be swiped sideways.
 
-Whenever another tab is shown (for example by clicking its title, by moving the cursor into it or by following a link to it), the row scrolls so that its whole title is visible. This works the same while editing, in read-only notes and on shared pages.
+Whenever another tab is shown (for example by clicking its title, by moving the cursor into it or by following a link to it), the row scrolls so that its whole title is visible. This works the same while editing, in read-only notes and on published pages.
 
 ## Editing tabs
 
@@ -83,7 +83,7 @@ When a tabs block and a <a class="reference-link" href="Multicolumn%20layout.md"
 
 ## Reading tabs
 
-In <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md">Read-Only Notes</a> and on <a class="reference-link" href="../../Advanced%20Usage/Sharing.md">Sharing</a>, tabs blocks work as tabs as well:
+In <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md">Read-Only Notes</a> and on [published pages](../../Advanced%20Usage/Publishing%20notes.md), tabs blocks work as tabs as well:
 
 *   To show a tab, click its title, or focus it and press <kbd>Enter</kbd> or <kbd>Space</kbd>.
 *   To move between the titles of a block, use the arrow keys, <kbd>Home</kbd> and <kbd>End</kbd>.
@@ -102,7 +102,7 @@ A link can point to a single tab, much like a link to a block (see <a class="re
 
 The link shows the title of the note, followed by the title of the tab. Clicking it opens the note, shows the tab and flashes it. As with any block reference, the link can be turned into an <a class="reference-link" href="Include%20Note.md">Include Note</a> that shows only that tab.
 
-Links to a tab can be copied only from a note being edited. On a [shared page](../../Advanced%20Usage/Sharing.md), such a link opens the whole note.
+Links to a tab can be copied only from a note being edited. On a [published page](../../Advanced%20Usage/Publishing%20notes.md), such a link opens the whole note.
 
 ## Content in hidden tabs
 
@@ -111,7 +111,7 @@ Content inside a tab that is not showing is still reachable (both while editing 
 *   searching the note with <kbd>Ctrl</kbd>+<kbd>F</kbd> highlights a match inside it;
 *   a link points to an anchor or a block inside it (see <a class="reference-link" href="Anchors.md">Anchors</a> and <a class="reference-link" href="Block%20references.md">Block references</a>);
 *   an entry of the <a class="reference-link" href="Table%20of%20contents.md">Table of contents</a> or the <a class="reference-link" href="Highlights%20list.md">Highlights list</a> points inside it;
-*   on a shared page, the address of the page points to a heading or an anchor inside it.
+*   on a published page, the address of the page points to a heading or an anchor inside it.
 
 Tab titles are not headings, so they do not appear in the table of contents; headings inside a panel do.
 

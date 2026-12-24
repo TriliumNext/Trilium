@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import $ from "jquery";
 
@@ -1091,6 +1091,25 @@ describe("getReferenceLinkTitle / getReferenceLinkTitleSync", () => {
         );
         expect(title).toBe("[missing attachment]");
         getAttachmentOfNote.mockRestore();
+    });
+
+    it("getSavedReferenceLinkTitle gives no title of another note once there are several users", () => {
+        const host = buildNote({ title: "Host" });
+        const secret = buildNote({ title: "Secret" });
+        const save = (noteId: string, query = "", storedTitle?: string) => linkService
+            .getSavedReferenceLinkTitle(`#root/${noteId}${query}`, host.noteId, storedTitle);
+
+        expect(save(secret.noteId, "", "Old")).toBe("Secret");
+
+        window.glob.currentUser = {
+            userId: "alice", username: "alice", isAdmin: true
+        } as typeof window.glob.currentUser;
+        onTestFinished(() => { delete window.glob.currentUser; });
+        expect(save(secret.noteId, "", "Old")).toBe("Old");
+        expect(save(secret.noteId)).toBe("[missing note]");
+        // A card is another note than the one in the path.
+        expect(save(host.noteId, `?card=${secret.noteId}`)).toBe("[missing note]");
+        expect(save(host.noteId, "", "Old")).toBe("Host");
     });
 
     it("getReferenceLinkTitleSync covers missing note, attachments and bookmark variants", () => {

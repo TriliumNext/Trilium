@@ -56,8 +56,7 @@ function cloneNoteToBranch(noteId: string, parentBranchId: string, prefix?: stri
 
     const ret = cloneNoteToParentNote(noteId, parentBranch.noteId, prefix);
 
-    parentBranch.isExpanded = true; // the new target should be expanded, so it immediately shows up to the user
-    parentBranch.save();
+    parentBranch.expandIfWritable();
 
     return ret;
 }

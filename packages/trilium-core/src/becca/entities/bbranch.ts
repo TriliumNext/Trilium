@@ -1,6 +1,6 @@
 
 
-import type { BranchRow } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, type BranchRow, getPersonalLaunchBarNoteId, getSystemLaunchBarNoteId } from "@triliumnext/commons";
 
 import dateUtils from "../../services/utils/date";
 import handlers from "../../services/handlers.js";
@@ -8,7 +8,8 @@ import { getLog } from "../../services/log.js";
 import TaskContext from "../../services/task_context.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import BNote from "./bnote.js";
-import { getHoistedNoteId } from "../../services/context";
+import { getHoistedNoteId, getUserId } from "../../services/context";
+import { invalidateNoteVisibility, isOpenContainer } from "../note_visibility.js";
 import { randomString } from "../../services/utils";
 
 /**
@@ -45,7 +46,12 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         }
 
         this.updateFromRow(row);
+        this.ensureKeyIsFree(`${this.parentNoteId}_${this.noteId}`);
         this.init();
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId && row.parentNoteId === this.parentNoteId;
     }
 
     updateFromRow(row: BranchRow) {
@@ -65,16 +71,29 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
     }
 
     override init() {
-        if (this.branchId) {
-            this.becca.branches[this.branchId] = this;
+        // A new branch also needs write access to its note: below a note the member owns, a clone of
+        // a note they can only read would become writable. Checked before the branch joins the Becca,
+        // where the view would already count the note as writable through it. A note outside the
+        // Becca is a deleted note that `notes.undeleteNote()` restores after checking its owner.
+        // A bookmark gives no access, so it only needs a note the member can see.
+        const isVisibleBookmark = this.parentNoteId === getPersonalLaunchBarNoteId(BOOKMARKS_NOTE_ID, getUserId() ?? "")
+            && this.noteId in this.becca.notes;
+        if (!this.branchId && this.noteId in this.becca.allNotes && !isVisibleBookmark) {
+            this.becca.ensureCanWriteNote(this.noteId);
+            this.becca.ensureCanPlaceNote(this.noteId, this.parentNoteId);
         }
 
-        this.becca.childParentToBranch[`${this.noteId}-${this.parentNoteId}`] = this;
+        if (this.branchId) {
+            this.becca.allBranches[this.branchId] = this;
+        }
+
+        this.becca.allChildParentToBranch[`${this.noteId}-${this.parentNoteId}`] = this;
+        invalidateNoteVisibility();
 
         const childNote = this.childNote;
 
-        if (!childNote.parentBranches.includes(this)) {
-            childNote.parentBranches.push(this);
+        if (!childNote.allParentBranches.includes(this)) {
+            childNote.allParentBranches.push(this);
         }
 
         if (this.noteId === "root") {
@@ -83,23 +102,29 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
         const parentNote = this.parentNote;
         if (parentNote) {
-            if (!childNote.parents.includes(parentNote)) {
-                childNote.parents.push(parentNote);
+            if (!childNote.allParents.includes(parentNote)) {
+                childNote.allParents.push(parentNote);
             }
 
-            if (!parentNote.children.includes(childNote)) {
-                parentNote.children.push(childNote);
+            if (!parentNote.allChildren.includes(childNote)) {
+                parentNote.allChildren.push(childNote);
             }
         }
     }
 
     get childNote(): BNote {
-        if (!(this.noteId in this.becca.notes)) {
+        // A virtual branch can lead to a note that exists only in a member's view, such as Shared with me.
+        const viewOnly = this.isVirtual && !(this.noteId in this.becca.allNotes) ? this.becca.notes[this.noteId] : undefined;
+        if (viewOnly) {
+            return viewOnly;
+        }
+
+        if (!(this.noteId in this.becca.allNotes)) {
             // entities can come out of order in sync/import, create skeleton which will be filled later
             this.becca.addNote(this.noteId, new BNote({ noteId: this.noteId }));
         }
 
-        return this.becca.notes[this.noteId];
+        return this.becca.allNotes[this.noteId];
     }
 
     getNote(): BNote {
@@ -108,16 +133,17 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
     /** @returns root branch will have undefined parent, all other branches have to have a parent note */
     get parentNote(): BNote | undefined {
-        if (!(this.parentNoteId in this.becca.notes) && this.parentNoteId !== "none") {
+        // A virtual branch can hang below a note that exists only in a member's view, such as Shared with me.
+        if (!(this.parentNoteId in this.becca.allNotes) && this.parentNoteId !== "none" && !this.isVirtual) {
             // entities can come out of order in sync/import, create skeleton which will be filled later
             this.becca.addNote(this.parentNoteId, new BNote({ noteId: this.parentNoteId }));
         }
 
-        return this.becca.notes[this.parentNoteId];
+        return this.becca.allNotes[this.parentNoteId] ?? this.becca.notes[this.parentNoteId];
     }
 
     override get isDeleted() {
-        return this.branchId == undefined || !(this.branchId in this.becca.branches);
+        return this.branchId == undefined || !(this.branchId in this.becca.allBranches);
     }
 
     /**
@@ -128,7 +154,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
      * of deletion should not act as a clone.
      */
     get isWeak() {
-        return ["_share", "_lbBookmarks"].includes(this.parentNoteId);
+        return this.parentNoteId === "_share" || getSystemLaunchBarNoteId(this.parentNoteId) === BOOKMARKS_NOTE_ID;
     }
 
     /**
@@ -152,9 +178,11 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         const note = this.getNote();
 
         if (!taskContext.noteDeletionHandlerTriggered) {
-            const parentBranches = note.getParentBranches();
+            const parentBranches = note.allParentBranches;
 
             if (parentBranches.length === 1 && parentBranches[0] === this) {
+                // The script would run before `markAsDeleted()` refuses the deletion.
+                this.ensureWritable("delete");
                 // needs to be run before branches and attributes are deleted and thus attached relations disappear
                 handlers.runAttachedRelations(note, "runOnNoteDeletion", note);
             }
@@ -166,30 +194,32 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
         this.markAsDeleted(deleteId);
 
-        const notDeletedBranches = note.getStrongParentBranches();
+        // Every branch counts, including those the current scope cannot see: a member who removes
+        // their copy of a shared note leaves the note where its owner keeps it.
+        const notDeletedBranches = note.allParentBranches.filter((branch) => !branch.isWeak);
 
         if (notDeletedBranches.length === 0) {
-            for (const weakBranch of note.getParentBranches()) {
+            // Set before the children go: removing this branch already rebuilt the views, and the
+            // write checks of what follows rely on it (`AbstractBeccaEntity.ensureWritable()`).
+            this.becca.allNotes[note.noteId].isBeingDeleted = true;
+
+            for (const weakBranch of note.allParentBranches) {
                 weakBranch.markAsDeleted(deleteId);
             }
 
-            for (const childBranch of note.getChildBranches()) {
-                if (childBranch) {
-                    childBranch.deleteBranch(deleteId, taskContext);
-                }
+            for (const childBranch of note.getAllChildBranches()) {
+                childBranch.deleteBranch(deleteId, taskContext);
             }
 
             // first delete children and then parent - this will show up better in recent changes
 
             getLog().info(`Deleting note '${note.noteId}'`);
 
-            this.becca.notes[note.noteId].isBeingDeleted = true;
-
             for (const attribute of note.getOwnedAttributes().slice()) {
                 attribute.markAsDeleted(deleteId);
             }
 
-            for (const relation of note.getTargetRelations()) {
+            for (const relation of note.allTargetRelations) {
                 relation.markAsDeleted(deleteId);
             }
 
@@ -203,6 +233,40 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         }
         return false;
 
+    }
+
+    /**
+     * A branch belongs to its parent: creating, moving or removing one changes the parent's children.
+     * A note that is being deleted also leaves parents that the user cannot write, such as the
+     * bookmarks of another user.
+     */
+    protected override getWriteAccessNoteId(action: "save" | "delete") {
+        if (action === "delete" && this.becca.allNotes[this.noteId]?.isBeingDeleted) {
+            return null;
+        }
+        return isOpenContainer(this.parentNoteId) ? this.noteId : this.parentNoteId;
+    }
+
+    /** A branch directly below `_share` makes its note public, which takes more than write access to the note. */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        if (this.parentNoteId === "_share" && this.getWriteAccessNoteId(action)) {
+            this.becca.ensureCanShareNote(this.noteId);
+        }
+    }
+
+    /**
+     * Expands the branch so that a note just placed below it shows up. Leaves alone a branch that the
+     * user cannot save, such as one that exists only in their view, so that the placement still succeeds.
+     */
+    expandIfWritable() {
+        const noteId = this.getWriteAccessNoteId("save");
+        if (this.isExpanded || this.isVirtual || (noteId && !this.becca.canWriteNote(noteId))) {
+            return;
+        }
+
+        this.isExpanded = true;
+        this.save();
     }
 
     override beforeSaving() {
@@ -226,11 +290,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
             let maxNotePos = 0;
 
             if (this.parentNote) {
-                for (const childBranch of this.parentNote.getChildBranches()) {
-                    if (!childBranch) {
-                        continue;
-                    }
-
+                for (const childBranch of this.parentNote.getAllChildBranches()) {
                     if (
                         maxNotePos < childBranch.notePosition &&
                         childBranch.noteId !== "_hidden" // hidden has a very large notePosition to always stay last
@@ -255,7 +315,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
         super.beforeSaving();
 
-        this.becca.branches[this.branchId] = this;
+        this.becca.allBranches[this.branchId] = this;
     }
 
     getPojo() {

@@ -1,4 +1,4 @@
-import { cls, getLog, options } from "@triliumnext/core";
+import { cls, getLog, options, user_service } from "@triliumnext/core";
 import express, { type Express, type NextFunction, type Request as ExpressRequest, type RequestHandler, type Response as ExpressResponse } from "express";
 import { auth } from "express-openid-connect";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
@@ -101,22 +101,71 @@ describe("open_id", () => {
         expect(openID.getSSOIssuerIcon()).toBe("");
     });
 
-    it("isUserSaved and getOAuthStatus read user_data", () => {
+    it("isUserSaved reflects oauth_enrollment and getOAuthStatus reads from users", () => {
+        expect(openID.isUserSaved()).toBe(false);
+
         cls.init(() => {
             sql.transactional(() => {
-                sql.execute("DELETE FROM user_data");
-                sql.upsert("user_data", "tmpID", {
-                    tmpID: 0,
-                    isSetup: "true",
-                    username: "Alice",
-                    email: "alice@example.com"
+                sql.execute(
+                    "UPDATE users SET username = 'Alice', email = 'alice@example.com' WHERE isAdmin = 1 AND isDeleted = 0"
+                );
+                sql.upsert("oauth_enrollment", "id", {
+                    id: 0,
+                    userIDVerificationHash: "hash",
+                    salt: "salt",
+                    derivedKey: "dk",
+                    userIDEncryptedDataKey: "edk"
                 });
             });
         });
+
         expect(openID.isUserSaved()).toBe(true);
         const status = openID.getOAuthStatus();
         expect(status.name).toBe("Alice");
         expect(status.email).toBe("alice@example.com");
+    });
+
+    it("getOAuthStatus reports no name or email when no admin user exists", () => {
+        const adminIds = sql.getColumn<string>("SELECT userId FROM users WHERE isAdmin = 1 AND isDeleted = 0");
+        const setAdmin = (isAdmin: number) => cls.init(() => {
+            for (const userId of adminIds) {
+                sql.execute("UPDATE users SET isAdmin = ? WHERE userId = ?", [ isAdmin, userId ]);
+            }
+        });
+
+        setAdmin(0);
+        try {
+            const status = openID.getOAuthStatus();
+            expect([ status.name, status.email ]).toEqual([ null, null ]);
+        } finally {
+            setAdmin(1);
+        }
+    });
+
+    it("reads and clears the account of the primary admin alone, whose name stays once there are others", () => {
+        const adminId = user_service.getAdminUserId();
+        const original = sql.getRow<{ username: string }>("SELECT username, email FROM users WHERE userId = ?", [ adminId ]);
+        const others = [ "admin", "status-spec-admin" ].map((username) => {
+            cls.init(() => sql.execute("UPDATE users SET username = 'chosen-name', email = 'me@example.com' WHERE userId = ?", [ adminId ]));
+            return cls.init(() => user_service.createUser(username, "other@example.com", true));
+        });
+        try {
+            // The oldest row is what an unordered query finds first.
+            cls.init(() => sql.execute("UPDATE users SET dateCreated = '2000' WHERE userId = ?", [ others[0] ]));
+            expect(openID.getOAuthStatus()).toMatchObject({ name: "chosen-name", email: "me@example.com" });
+
+            cls.init(() => openID.clearSavedUser());
+
+            expect(user_service.getUserById(adminId)).toMatchObject({ username: "chosen-name", email: null });
+            expect(others.map((userId) => user_service.getUserById(userId)?.email)).toEqual([ "other@example.com", "other@example.com" ]);
+        } finally {
+            cls.init(() => {
+                for (const userId of others) {
+                    user_service.deleteUser(userId);
+                }
+                sql.execute("UPDATE users SET username = ? WHERE userId = ?", [ original.username, adminId ]);
+            });
+        }
     });
 
     it("getOAuthStatus surfaces the configured issuer details", () => {
@@ -127,7 +176,18 @@ describe("open_id", () => {
         expect(status.issuerIcon).toBe("icon.png");
     });
 
-    it("clearSavedUser empties user_data", () => {
+    it("clearSavedUser removes the oauth_enrollment row", () => {
+        cls.init(() => {
+            sql.transactional(() => {
+                sql.upsert("oauth_enrollment", "id", {
+                    id: 0,
+                    userIDVerificationHash: "hash",
+                    salt: "salt",
+                    derivedKey: "dk",
+                    userIDEncryptedDataKey: "edk"
+                });
+            });
+        });
         const result = cls.init(() => openID.clearSavedUser());
         expect(result.success).toBe(true);
         expect(openID.isUserSaved()).toBe(false);
@@ -257,7 +317,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockResolvedValue({})
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
             const session = { marker: 3 } as never;
 
@@ -276,7 +336,7 @@ describe("open_id", () => {
             const fetchUserInfo = vi.fn().mockResolvedValue({ name: "Alice", email: "alice@example.com" });
             const req = {
                 oidc: { user: { sub: "sub-1" }, fetchUserInfo },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 7 } as never);
@@ -294,7 +354,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockRejectedValue(new Error("network down"))
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 8 } as never);
@@ -312,7 +372,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockRejectedValue("userinfo endpoint down")
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 10 } as never);
@@ -336,6 +396,30 @@ describe("open_id", () => {
             expect(saveSpy).not.toHaveBeenCalled();
             expect((req as { session: { ssoError?: string } }).session.ssoError)
                 .toBe("not_enrolled");
+        });
+
+        it("refuses enrollment from the session of anyone but the primary admin", async () => {
+            const cfg = buildConfig();
+            vi.spyOn(openIDEncryption, "isSubjectIdentifierSaved").mockReturnValue(false);
+            const saveSpy = vi.spyOn(openIDEncryption, "saveUser").mockReturnValue(true);
+            for (const isAdmin of [ false, true ]) {
+                const userId = cls.init(() => user_service.createUser(`enroll-spec-${isAdmin}`, null, isAdmin));
+                const session = sessionWith({ loggedIn: true, sessionKind: "interactive", userId });
+                const req = {
+                    oidc: {
+                        user: { sub: "other", name: "Other", email: "other@example.com" },
+                        fetchUserInfo: vi.fn().mockResolvedValue({})
+                    },
+                    session
+                } as never;
+
+                await cfg.afterCallback(req, {} as never, { marker: 12 } as never);
+                cls.init(() => user_service.deleteUser(userId));
+
+                expect(saveSpy).not.toHaveBeenCalled();
+                // They stay signed in as themselves, not as the primary admin.
+                expect(session).toMatchObject({ ssoError: "not_enrolled", userId });
+            }
         });
 
         it("refuses enrollment from an unauthenticated session (no first-login claim)", async () => {

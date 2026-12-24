@@ -4,14 +4,18 @@
  * The notification service of this database with its adapters, the host of its core channels, and
  * the built-in notices of the security records.
  */
-import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@triliumnext/commons";
+import {
+    NOTIFICATION_CATEGORIES, type NotificationCategory, type WebSocketMessage
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
+import { initAsSystem, runAsSystem } from "../context.js";
 import events from "../events.js";
 import { getLog } from "../log.js";
 import { getMessagingProvider, isMessagingInitialized } from "../messaging/index.js";
 import optionService from "../options.js";
 import { getLastSyncedBatchTime } from "../sync_update.js";
+import userService from "../user_service.js";
 import ws from "../ws.js";
 import { DeliveryRecord, MemoryRecordPort } from "./channels/delivery_record.js";
 import NotificationForwarder, {
@@ -20,6 +24,7 @@ import NotificationForwarder, {
 import type { DeliveryRecordPort } from "./channels/types.js";
 import { type BackendNotificationChannel, BackendNotificationHost } from "./core_channels.js";
 import { getNotificationErrorCode } from "./model.js";
+import { getRecipientUserIds, type RecipientId } from "./recipients.js";
 import NotificationService, { type NotificationProducer } from "./service.js";
 import * as store from "./store.js";
 
@@ -41,10 +46,11 @@ export function getNotificationService() {
     service ??= new NotificationService({
         store,
         transport: {
-            send: (message) => ws.sendMessageToAllClients(message),
+            send: sendToRecipient,
+            sendToEach,
             getClientCount: countClients
         },
-        settings: { isCategoryOff: (category) => getDisabledCategories().includes(category) },
+        settings: { isCategoryOff: (category, recipientId) => getDisabledCategories(recipientId).includes(category) },
         getLastSyncedBatchTime: () => getLastSyncedBatchTime(),
         onReleased: () => getNotificationForwarder().onReleased()
     });
@@ -78,9 +84,51 @@ export function registerCoreChannel(channel: BackendNotificationChannel) {
     return getBackendNotificationHost().register(channel);
 }
 
-/** The clients connected to this backend. Without a messaging provider, none is. */
-export function countClients() {
-    return isMessagingInitialized() ? getMessagingProvider().getClientCount?.() ?? 1 : 0;
+/**
+ * The clients connected to this backend, or those of a recipient. Without a messaging provider,
+ * none is, and one that cannot tell users apart counts them all.
+ */
+export function countClients(recipientId?: RecipientId) {
+    if (!isMessagingInitialized()) {
+        return 0;
+    }
+    const provider = getMessagingProvider();
+    if (recipientId === undefined || !provider.getUserClientCount
+        || !userService.hasSeveralUsers()) {
+        return provider.getClientCount?.() ?? 1;
+    }
+    let count = 0;
+    for (const userId of getRecipientUserIds(recipientId)) {
+        count += provider.getUserClientCount(userId);
+    }
+    return count;
+}
+
+/** Sends each client the message for its user, or every client the same with a single user. */
+function sendToEach(getMessage: () => WebSocketMessage) {
+    if (userService.hasSeveralUsers()) {
+        ws.sendMessageToEachUser(getMessage);
+    } else {
+        ws.sendMessageToAllClients(initAsSystem(getMessage));
+    }
+}
+
+/** Sends a message to the clients of a recipient, or to every client without one. */
+export function sendToRecipient(message: WebSocketMessage, recipientId?: RecipientId) {
+    if (recipientId === undefined || !userService.hasSeveralUsers()) {
+        ws.sendMessageToAllClients(message);
+    } else if (recipientId === null) {
+        ws.sendMessageToAdmins(message);
+    } else {
+        ws.sendMessageToUser(recipientId, message);
+    }
+}
+
+/** Erases the notifications for a user, whom an admin deletes. */
+export function eraseNotificationsOfUser(userId: string) {
+    store.eraseNotifications(store.getStoredNotifications()
+        .filter((notification) => notification.userId === userId)
+        .map(({ notificationId }) => notificationId));
 }
 
 /** Sets where the delivery record is kept. A host calls it before `startNotifications()`. */
@@ -93,8 +141,8 @@ export function getNotificationForwarder() {
     forwarder ??= new NotificationForwarder({
         record: new DeliveryRecord(recordPort, getEntityChangeMark),
         transport: {
-            send: (message) => ws.sendMessageToAllClients(message),
-            getClientCount: () => getMessagingProvider().getClientCount?.() ?? 1
+            send: sendToRecipient,
+            getClientCount: countClients
         },
         notices: {
             raise: raiseChannelNotice,
@@ -110,9 +158,11 @@ export function getNotificationForwarder() {
 
 /** Starts the service and the forwarder, once Becca has loaded. */
 export function startNotifications() {
-    getNotificationService().start();
-    void getNotificationForwarder().start().catch(() => {
-        getLog().error("The notification channels could not start: internal.");
+    initAsSystem(() => {
+        getNotificationService().start();
+        void getNotificationForwarder().start().catch(() => {
+            getLog().error("The notification channels could not start: internal.");
+        });
     });
 }
 
@@ -141,14 +191,14 @@ export function raiseWrongCodeNotice(count: number) {
 
 function raiseSecurityNotice(notice: { id: string; title: string; description: string }) {
     try {
-        getNotificationService().create({
+        runAsSystem(() => getNotificationService().create({
             ...notice,
             category: "security",
             type: "standard",
             attentionLevel: "high",
             icon: "bx bx-shield-quarter",
             link: SIGN_IN_SETTINGS_LINK
-        }, SECURITY_PRODUCER);
+        }, SECURITY_PRODUCER));
     } catch (e) {
         const code = getNotificationErrorCode(e);
         getLog().error(`Could not raise the notice ${notice.id}: ${code}.`);
@@ -156,7 +206,9 @@ function raiseSecurityNotice(notice: { id: string; title: string; description: s
 }
 
 /** Raises the notice of a channel that stops, or of forwarding that pauses. It is never forwarded. */
-function raiseChannelNotice({ category = "general", ...notice }: ChannelNotice) {
+function raiseChannelNotice(
+    { category = "general", recipientId, ...notice }: ChannelNotice
+) {
     try {
         getNotificationService().create({
             ...notice,
@@ -164,7 +216,7 @@ function raiseChannelNotice({ category = "general", ...notice }: ChannelNotice) 
             type: "standard",
             attentionLevel: "medium",
             icon: "bx bx-broadcast"
-        }, CHANNELS_PRODUCER);
+        }, CHANNELS_PRODUCER, { recipientId });
     } catch (e) {
         const code = getNotificationErrorCode(e);
         getLog().error(`Could not raise the notice ${notice.id}: ${code}.`);
@@ -191,11 +243,11 @@ function subscribeToFeedEvents(listener: () => void) {
         });
 }
 
-/** The categories that the synced option turns off. A value that does not parse turns none off. */
-function getDisabledCategories(): NotificationCategory[] {
+/** The categories that the recipient turned off. A value that does not parse turns none off. */
+function getDisabledCategories(recipientId: RecipientId): NotificationCategory[] {
     try {
         const value: unknown = JSON.parse(
-            optionService.getOptionOrNull("notificationDisabledCategories") || "[]");
+            optionService.getOptionForUser("notificationDisabledCategories", recipientId) || "[]");
         return Array.isArray(value)
             ? NOTIFICATION_CATEGORIES.filter((category) => value.includes(category))
             : [];

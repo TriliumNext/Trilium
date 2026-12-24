@@ -70,6 +70,6 @@ The original key comes back only when it is written again, since the replaced on
 3.  Change the password in <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Password & Auth_. The new password can be the same as the old one: the change writes the key again.
 4.  Let the device sync again. The key it wrote reaches every other device.
 
-## Sharing Protected Notes
+## Publishing Protected Notes
 
-Protected notes cannot be shared in the same way as regular notes. Their encryption ensures that only authorized users with the correct password can access them.
+Protected notes cannot be published in the same way as regular notes. Their encryption ensures that only authorized users with the correct password can access them.

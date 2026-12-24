@@ -16,6 +16,7 @@ import BAttribute from "../../becca/entities/battribute.js";
 import BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import * as cls from "../context.js";
+import optionService from "../options.js";
 import attributeService from "../../services/attributes.js";
 import { getLog } from "../../services/log.js";
 import noteService from "../../services/notes.js";
@@ -808,6 +809,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
                 note.mime = mime;
                 note.title = noteTitle;
                 note.isProtected = isProtected;
+                note.ownerId = cls.getUserId() ?? optionService.getOptionOrNull("adminUserId");
                 note.save();
             }
 

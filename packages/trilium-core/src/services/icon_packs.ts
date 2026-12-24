@@ -5,10 +5,12 @@ import {
 import becca from "../becca/becca";
 import type BAttachment from "../becca/entities/battachment";
 import type BNote from "../becca/entities/bnote";
+import { isVisitorScope } from "../becca/note_visibility";
 import boxiconsManifest from "./icon_pack_boxicons-v2.json" with { type: "json" };
 import brandsManifest from "./icon_pack_brands.json" with { type: "json" };
 import textEditorManifest from "./icon_pack_text_editor.json" with { type: "json" };
 import { getLog } from "./log";
+import { isTrustedByCurrentUser } from "./script_trust";
 import search from "./search/services/search";
 import {
     decodeCssEscapes, escapeCssString, isDev, safeExtractMessageAndStackFromError
@@ -103,12 +105,13 @@ export function getIconPacks() {
     ];
 
     // Custom packs are notes, which a search cannot find before becca is loaded (e.g. during setup).
-    if (!becca.loaded) {
+    // A visitor without a session sees no notes, and could not download their fonts either.
+    if (!becca.loaded || isVisitorScope()) {
         return builtinIconPacks;
     }
 
     const usedPrefixes = new Set<string>(builtinIconPacks.map((iconPack) => iconPack.prefix));
-    const customIconPacks = search.searchNotes("#iconPack")
+    const customIconPacks = search.searchNotes("#iconPack").filter((note) => isTrustedByCurrentUser(note.noteId))
         .filter(note => !note.isProtected)
         .map(iconPackNote => processIconPack(iconPackNote))
         .filter(iconPack => {

@@ -7,7 +7,9 @@ import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import { type ByteRange, parseRangeHeader } from "../routes/partial_content.js";
 import attributeService from "../services/attributes.js";
+import { initAsSystem } from "../services/context.js";
 import { getCrypto } from "../services/encryption/crypto.js";
+import { canOnlyAdminsEdit } from "../services/script_trust.js";
 import searchService from "../services/search/services/search.js";
 import SearchContext from "../services/search/search_context.js";
 import * as sanitize from "../services/sanitizer.js";
@@ -72,6 +74,8 @@ export function getShareRoute(path: ShareRoutePath): ShareRoute {
 /**
  * Runs a share handler, turning the replies its access checks raise into the handler's own result.
  * Every transport adapter dispatches through this rather than calling {@link ShareRoute.handle}.
+ * A visitor is not a user, and the `#share` labels decide what is published, so the handler runs
+ * as a system scope.
  */
 export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareReply {
     if (!isShareReady()) {
@@ -83,10 +87,12 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
     }
 
     try {
-        shacaLoader.ensureLoad();
+        return initAsSystem(() => {
+            shacaLoader.ensureLoad();
 
-        const canRead = (note: SNote) => hasCredentialAccess(note, req);
-        return shaca.withContentReader(canRead, () => route.handle(req));
+            const canRead = (note: SNote) => hasCredentialAccess(note, req);
+            return shaca.withContentReader(canRead, () => route.handle(req));
+        });
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
             return e.reply;
@@ -148,9 +154,11 @@ function getShareNote(req: ShareRequest): ShareReply {
     const note = shaca.notes[shareId];
     if (typeof req.query.raw === "undefined") {
         checkNoteAccess(note.noteId, req);
-        const link = getShareLink(note, sanitize.sanitizeUrl).href;
-        if (link !== `./${note.noteId}`) {
-            return { status: 302, headers: {}, redirect: link };
+        const { href, isExternal } = getShareLink(note, sanitize.sanitizeUrl);
+        // A member's note does not send visitors to another site from an address of the instance.
+        const canRedirect = !isExternal || canOnlyAdminsEdit(note.noteId);
+        if (canRedirect && href !== `./${note.noteId}`) {
+            return { status: 302, headers: {}, redirect: href };
         }
     }
     return renderNote(note, req);
@@ -183,6 +191,8 @@ function renderNote(note: SNote | undefined, req: ShareRequest): ShareReply {
         if (isSvgMime(note.mime)) {
             headers["Content-Security-Policy"] = utils.SVG_CONTENT_SECURITY_POLICY;
             headers["X-Content-Type-Options"] = "nosniff";
+        } else if (!canOnlyAdminsEdit(note.noteId)) {
+            headers["Content-Security-Policy"] = MEMBER_SCRIPT_POLICY;
         }
 
         headers["Content-Type"] = note.mime;
@@ -191,12 +201,27 @@ function renderNote(note: SNote | undefined, req: ShareRequest): ShareReply {
     }
 
     headers["Content-Type"] = "text/html; charset=utf-8";
+    if (hasScriptOfMember(note)) {
+        headers["Content-Security-Policy"] = MEMBER_SCRIPT_POLICY;
+    }
 
     return {
         status: 200,
         headers,
         body: renderNoteContent(note, (embeddedNote) => isAccessible(embeddedNote, req))
     };
+}
+
+/**
+ * The policy of a page with code that a member can edit. Without `allow-same-origin`, the code
+ * cannot use the session of the user who opens the page.
+ */
+const MEMBER_SCRIPT_POLICY = "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox";
+
+/** Whether someone other than the admins can edit the `~shareJs` or `~shareHtml` code of the page. */
+function hasScriptOfMember(note: SNote) {
+    return [ ...note.getRelations("shareJs"), ...note.getRelations("shareHtml") ]
+        .some((relation) => !canOnlyAdminsEdit(relation.note.noteId) || !canOnlyAdminsEdit(relation.value));
 }
 
 function getNote(req: ShareRequest): ShareReply {
@@ -687,25 +712,39 @@ function hasCredentialAccess(note: SNote, req: ShareRequest) {
         return true;
     }
 
-    reportGuess(req, given);
+    reportGuess(req, note, given);
     return false;
 }
 
-/** Requests whose refused credentials were already checked against every `#shareCredentials` label. */
-const checkedGuesses = new WeakSet<ShareRequest>();
+/**
+ * The owners of the notes that refused the credentials of a request, which were checked for a
+ * guess. The credentials of a request whose guess was reported are not checked again.
+ */
+const checkedOwners = new WeakMap<ShareRequest, Set<string | null>>();
+const reportedGuesses = new WeakSet<ShareRequest>();
 
 /**
  * Calls `req.onCredentialGuess()` unless the credentials match some `#shareCredentials` label,
- * which a visitor of another share sends without guessing. Only the first refusal of a request is
- * checked, since a filtered list refuses the same credentials once per note.
+ * which a visitor of another share sends without guessing. That label has to be on a note that only
+ * admins can edit or of the owner of the refused `note`, so that nobody else can register a guess.
+ * A filtered list refuses the same credentials once per note, so each owner is checked once.
  */
-function reportGuess(req: ShareRequest, given: Uint8Array | null) {
-    if (!req.onCredentialGuess || checkedGuesses.has(req)) {
+function reportGuess(req: ShareRequest, note: SNote, given: Uint8Array | null) {
+    if (!req.onCredentialGuess || reportedGuesses.has(req)) {
         return;
     }
-    checkedGuesses.add(req);
+    const ownerId = becca.getNote(note.noteId)?.ownerId ?? null;
+    const owners = checkedOwners.get(req) ?? new Set<string | null>();
+    if (owners.has(ownerId)) {
+        return;
+    }
+    checkedOwners.set(req, owners.add(ownerId));
 
-    if (!given || !matchesAny(given, becca.findAttributes("label", "shareCredentials"))) {
+    const isKnown = !!given && becca.findAttributes("label", "shareCredentials")
+        .some((label) => matchesAny(given, [ label ])
+            && ((label.note.ownerId ?? null) === ownerId || canOnlyAdminsEdit(label.noteId)));
+    if (!isKnown) {
+        reportedGuesses.add(req);
         req.onCredentialGuess();
     }
 }

@@ -246,8 +246,9 @@ describe("the options of the device", () => {
 
         const local = created.filter(({ isSynced }) => !isSynced).map(({ name }) => name);
         expect(local.filter((name) => !isDeviceOption(name))).toEqual([]);
+        // `seedAdminUser()` writes `adminUserId` into the table itself.
         expect(getDeviceOptionNames().filter((name) => !local.includes(name as OptionNames)))
-            .toEqual([]);
+            .toEqual([ "adminUserId" ]);
         expect(created.filter(({ isSynced, name }) => isSynced && isDeviceOption(name)))
             .toEqual([]);
     });
@@ -416,7 +417,9 @@ describe("the start step", () => {
             }
         });
         cls.init(() => getSql().execute(
-            "INSERT INTO user_data (tmpID, userIDEncryptedDataKey) VALUES (0, 'key')"));
+            `INSERT INTO oauth_enrollment
+                (id, userIDVerificationHash, salt, derivedKey, userIDEncryptedDataKey)
+            VALUES (0, 'hash', 'salt', 'derived', 'key')`));
         try {
             plant("mfaMethod", "", "row");
             plant("recoveryCodesEncrypted", "codes", "none");
@@ -428,7 +431,7 @@ describe("the start step", () => {
             expect(stored("encryptedRecoveryCodes").value).toBe("true");
         } finally {
             initConfig(config);
-            cls.init(() => getSql().execute("DELETE FROM user_data"));
+            cls.init(() => getSql().execute("DELETE FROM oauth_enrollment"));
         }
 
         plant("mfaMethod", "", "row");

@@ -120,8 +120,9 @@ export function reportProcessError(kind: ProcessErrorKind, error: unknown) {
         }
 
         // The stack goes along for the user to copy into a bug report; the client keeps it behind a
-        // details step so the notification itself stays readable.
-        ws.sendMessageToAllClients({ type: "unhandled-error", message, stack });
+        // details step so the notification itself stays readable. Only admins get it, since the
+        // message and the stack can name notes and paths of the server.
+        ws.sendMessageToAdmins({ type: "unhandled-error", message, stack });
     } catch (e: unknown) {
         // This is the handler of last resort, so a throw from inside it has nowhere left to go and would
         // terminate the process with an error about the error. Fall back to the console, and keep a

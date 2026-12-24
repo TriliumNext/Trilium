@@ -1,4 +1,4 @@
-import { routes } from "@triliumnext/core";
+import { routeHelpers, routes } from "@triliumnext/core";
 import express from "express";
 
 import etapiAppInfoRoutes from "../etapi/app_info.js";
@@ -35,14 +35,17 @@ import notificationEmailRoute from "./api/notification_email.js";
 import notificationSecretsRoute from "./api/notification_secrets.js";
 import ocrRoute from "./api/ocr.js";
 import onenoteImportRoute from "./api/onenote_import.js";
+import permissionsApiRoute from "./api/permissions.js";
 import recoveryCodes from './api/recovery_codes.js';
 import resourcesRoute from "./api/resources.js";
 import scriptSecretsRoute from "./api/script_secrets.js";
 import senderRoute from "./api/sender.js";
+import setupAccountRoute from "./api/setup_account.js";
 import setupRestoreRoute from "./api/setup_restore.js";
 import shareTargetRoute from "./api/share_target.js";
 import systemInfoRoute, { checkCpuArchMismatch } from "./api/system_info.js";
 import totp from './api/totp.js';
+import usersApiRoute from "./api/users.js";
 import { doubleCsrfProtection as csrfMiddleware } from "./csrf_protection.js";
 import * as indexRoute from "./index.js";
 import loginRoute, { createLoginRateLimiter, rejectOtherSites } from "./login.js";
@@ -58,6 +61,8 @@ const GET = "get",
     PATCH = "patch",
     DEL = "delete";
 
+const { adminOnly } = routeHelpers;
+
 function register(app: express.Application) {
     route(GET, "/login", [auth.checkAppInitialized, auth.checkPasswordSet], loginRoute.loginPage);
     route(GET, "/set-password", [auth.checkAppInitialized, auth.checkPasswordNotSet], loginRoute.setPasswordPage);
@@ -70,6 +75,11 @@ function register(app: express.Application) {
     asyncRoute(PST, "/set-password",
         [rejectOtherSites, auth.checkAppInitialized, auth.checkPasswordNotSet, loginRateLimiter],
         loginRoute.setPassword, null);
+
+    // A user's setup link, opened before they have a password and so without a session. Both take
+    // the token in the body, which, unlike the URL, stays out of the request log.
+    asyncRoute(PST, "/api/setup-account/check", [rejectOtherSites, loginRateLimiter], setupAccountRoute.getSetupAccount, apiResultHandler);
+    asyncRoute(PST, "/api/setup-account", [rejectOtherSites, loginRateLimiter], setupAccountRoute.completeSetupAccount, apiResultHandler);
 
     // Restoring a backup, which only the setup screen offers: `checkAppNotInitialized` is what keeps
     // it from ever running against a live database, since before the database exists there is no
@@ -97,52 +107,53 @@ function register(app: express.Application) {
         auth.checkCredentials
     ];
 
-    apiRoute(GET, '/api/totp/generate', totp.generateSecret);
-    apiRoute(PST, '/api/totp/verify', totp.verifySecret);
-    route(PST, '/api/totp/enable', withCredentials, totp.enableSecret, apiResultHandler);
-    apiRoute(GET, '/api/totp/status', totp.getTOTPStatus);
-    route(PST, '/api/totp/reset', withCredentials, totp.resetTOTP, apiResultHandler);
-    route(PUT, '/api/totp/method', withCredentials, totp.setMethod, apiResultHandler);
+    apiRoute(GET, '/api/totp/generate', adminOnly(totp.generateSecret));
+    apiRoute(PST, '/api/totp/verify', adminOnly(totp.verifySecret));
+    route(PST, '/api/totp/enable', withCredentials, adminOnly(totp.enableSecret), apiResultHandler);
+    apiRoute(GET, '/api/totp/status', adminOnly(totp.getTOTPStatus));
+    route(PST, '/api/totp/reset', withCredentials, adminOnly(totp.resetTOTP), apiResultHandler);
+    route(PUT, '/api/totp/method', withCredentials, adminOnly(totp.setMethod), apiResultHandler);
 
-    apiRoute(GET, '/api/oauth/status', openID.getOAuthStatus);
-    asyncApiRoute(GET, '/api/oauth/validate', openID.isTokenValid);
-    route(PST, '/api/oauth/disconnect', withCredentials, openID.clearSavedUser, apiResultHandler);
+    apiRoute(GET, '/api/oauth/status', adminOnly(openID.getOAuthStatus));
+    asyncApiRoute(GET, '/api/oauth/validate', adminOnly(openID.isTokenValid));
+    route(PST, '/api/oauth/disconnect', withCredentials, adminOnly(openID.clearSavedUser),
+        apiResultHandler);
 
     route(PST, '/api/totp_recovery/regenerate', withCredentials,
-        recoveryCodes.regenerateRecoveryCodes, apiResultHandler);
-    apiRoute(GET, '/api/totp_recovery/enabled', recoveryCodes.checkForRecoveryKeys);
-    apiRoute(GET, '/api/totp_recovery/used', recoveryCodes.getUsedRecoveryCodes);
-    apiRoute(GET, '/api/sign-in/records', totp.getSignInRecords);
+        adminOnly(recoveryCodes.regenerateRecoveryCodes), apiResultHandler);
+    apiRoute(GET, '/api/totp_recovery/enabled', adminOnly(recoveryCodes.checkForRecoveryKeys));
+    apiRoute(GET, '/api/totp_recovery/used', adminOnly(recoveryCodes.getUsedRecoveryCodes));
+    apiRoute(GET, '/api/sign-in/records', adminOnly(totp.getSignInRecords));
 
     route(PST, '/api/database/download-token', withCredentials,
-        downloadTokenRoute.issueDownloadToken, apiResultHandler);
+        adminOnly(downloadTokenRoute.issueDownloadToken), apiResultHandler);
 
     // The secrets of a webhook channel, in the keyring. A change needs the signed-in session alone.
     asyncApiRoute(GET, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.getSecret);
+        adminOnly(notificationSecretsRoute.getSecret));
     asyncApiRoute(PUT, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.putSecret);
+        adminOnly(notificationSecretsRoute.putSecret));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.deleteSecret);
+        adminOnly(notificationSecretsRoute.deleteSecret));
     // The mail settings of an email channel, in the keyring, and a sign-in that sends nothing.
     asyncApiRoute(GET, "/api/notification-channels/email-host",
-        notificationEmailRoute.getEmailHost);
+        adminOnly(notificationEmailRoute.getEmailHost));
     asyncApiRoute(GET, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.getEmail);
+        adminOnly(notificationEmailRoute.getEmail));
     asyncApiRoute(PUT, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.putEmail);
+        adminOnly(notificationEmailRoute.putEmail));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.deleteEmail);
+        adminOnly(notificationEmailRoute.deleteEmail));
     asyncApiRoute(PST, "/api/notification-channels/:channelId/email/check",
-        notificationEmailRoute.checkEmail);
+        adminOnly(notificationEmailRoute.checkEmail));
     asyncApiRoute(GET, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.getEmailOAuth);
+        adminOnly(notificationEmailRoute.getEmailOAuth));
     asyncApiRoute(PST, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.startEmailOAuth);
+        adminOnly(notificationEmailRoute.startEmailOAuth));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth/pending",
-        notificationEmailRoute.cancelEmailOAuth);
+        adminOnly(notificationEmailRoute.cancelEmailOAuth));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.signOutEmail);
+        adminOnly(notificationEmailRoute.signOutEmail));
     // A navigation of the browser, which checks its session itself and writes its own answer.
     asyncRoute(GET, "/api/notification-channels/oauth/callback", [],
         notificationEmailRoute.completeEmailOAuth);
@@ -150,19 +161,20 @@ function register(app: express.Application) {
         notificationEmailRoute.showEmailOAuthDone);
 
     // The keyring, and the secrets of backend scripts. A confirmation can check the password.
-    asyncApiRoute(GET, "/api/keyring/status", keyringRoute.getStatus);
-    asyncApiRoute(PST, "/api/keyring/confirmations", keyringRoute.requestConfirmation);
+    asyncApiRoute(GET, "/api/keyring/status", adminOnly(keyringRoute.getStatus));
+    asyncApiRoute(PST, "/api/keyring/confirmations", adminOnly(keyringRoute.requestConfirmation));
     asyncRoute(PST, "/api/keyring/confirmations/:ticket",
-        [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], keyringRoute.confirm,
+        [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], adminOnly(keyringRoute.confirm),
         apiResultHandler);
-    asyncApiRoute(GET, "/api/script-secrets", scriptSecretsRoute.list);
+    asyncApiRoute(GET, "/api/script-secrets", adminOnly(scriptSecretsRoute.list));
     asyncApiRoute(PUT, "/api/script-secrets/script/:noteId/secrets/:name",
-        scriptSecretsRoute.putSecret);
+        adminOnly(scriptSecretsRoute.putSecret));
     asyncApiRoute(DEL, "/api/script-secrets/script/:noteId/secrets/:name",
-        scriptSecretsRoute.deleteSecret);
+        adminOnly(scriptSecretsRoute.deleteSecret));
     asyncApiRoute(DEL, "/api/script-secrets/script/:noteId/approval",
-        scriptSecretsRoute.withdrawApproval);
-    asyncApiRoute(GET, "/api/script-secrets/script/:noteId/review", scriptSecretsRoute.getReview);
+        adminOnly(scriptSecretsRoute.withdrawApproval));
+    asyncApiRoute(GET, "/api/script-secrets/script/:noteId/review",
+        adminOnly(scriptSecretsRoute.getReview));
 
     routes.buildSharedApiRoutes({
         route,
@@ -186,20 +198,21 @@ function register(app: express.Application) {
         csrfMiddleware
     });
 
-    apiRoute(PST, "/api/notes/:noteId/save-to-tmp-dir", filesRoute.saveNoteToTmpDir);
-    apiRoute(PST, "/api/notes/:noteId/upload-modified-file", filesRoute.uploadModifiedFileToNote);
+    // Only the desktop app opens files this way. The routes write to the disk and answer with a path.
+    apiRoute(PST, "/api/notes/:noteId/save-to-tmp-dir", adminOnly(filesRoute.saveNoteToTmpDir));
+    apiRoute(PST, "/api/notes/:noteId/upload-modified-file", adminOnly(filesRoute.uploadModifiedFileToNote));
 
-    apiRoute(PST, "/api/attachments/:attachmentId/save-to-tmp-dir", filesRoute.saveAttachmentToTmpDir);
-    apiRoute(PST, "/api/attachments/:attachmentId/upload-modified-file", filesRoute.uploadModifiedFileToAttachment);
+    apiRoute(PST, "/api/attachments/:attachmentId/save-to-tmp-dir", adminOnly(filesRoute.saveAttachmentToTmpDir));
+    apiRoute(PST, "/api/attachments/:attachmentId/upload-modified-file", adminOnly(filesRoute.uploadModifiedFileToAttachment));
 
     // Node only: standalone reads third-party files with the page's `fetch`, under CORS.
     apiRoute(PST, "/api/link-embed/media-proxy", mediaProxyRoute.createProxy);
     asyncRoute(GET, "/api/link-embed/media-proxy/:token", [auth.checkApiAuthOrElectron],
         mediaProxyRoute.streamProxy, null);
 
-    apiRoute(GET, "/api/metrics", metricsRoute.getMetrics);
+    apiRoute(GET, "/api/metrics", adminOnly(metricsRoute.getMetrics));
     asyncApiRoute(GET, "/api/system-checks", systemInfoRoute.systemChecks);
-    apiRoute(GET, "/api/network-addresses", systemInfoRoute.getNetworkAddresses);
+    apiRoute(GET, "/api/network-addresses", adminOnly(systemInfoRoute.getNetworkAddresses));
 
     // docker health check
     route(GET, "/api/health-check", [], () => ({ status: "ok" }), apiResultHandler);
@@ -212,6 +225,23 @@ function register(app: express.Application) {
     apiRoute(PATCH, "/api/etapi-tokens/:etapiTokenId", etapiTokensApiRoutes.patchToken);
     apiRoute(DEL, "/api/etapi-tokens/:etapiTokenId", etapiTokensApiRoutes.deleteToken);
 
+    apiRoute(GET, "/api/users",             usersApiRoute.getUsers);
+    apiRoute(PST, "/api/users",             usersApiRoute.createUser);
+    apiRoute(PATCH, "/api/users/:userId",   usersApiRoute.updateUser);
+    apiRoute(PST, "/api/users/:userId/setup-link", usersApiRoute.createSetupLink);
+    apiRoute(DEL, "/api/users/:userId/etapi-tokens", usersApiRoute.revokeTokens);
+    apiRoute(DEL, "/api/users/:userId",     usersApiRoute.deleteUser);
+    asyncRoute(PST, "/api/users/me/password",
+        [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], usersApiRoute.changeOwnPassword,
+        apiResultHandler);
+
+    apiRoute(GET,  "/api/notes/:noteId/permissions",        permissionsApiRoute.listPermissions);
+    apiRoute(PST,  "/api/permissions",                      permissionsApiRoute.createPermission);
+    apiRoute(DEL,  "/api/permissions/:permissionId",        permissionsApiRoute.deletePermission);
+    apiRoute(GET,  "/api/notes/:noteId/access",             permissionsApiRoute.getNoteAccess);
+    apiRoute(PUT,  "/api/notes/:noteId/access/:userId",     permissionsApiRoute.setNoteAccess);
+    apiRoute(DEL,  "/api/notes/:noteId/access/:userId",     permissionsApiRoute.removeNoteAccess);
+
     // The desktop clipper serves the extension on this computer without a token; a server needs one.
     const clipperMiddleware = isElectron ? [desktopClipperAuth] : [auth.checkEtapiToken];
 
@@ -222,12 +252,12 @@ function register(app: express.Application) {
     route(PST, "/api/clipper/open/:noteId", clipperMiddleware, clipperRoute.openNote, apiResultHandler);
     asyncRoute(GET, "/api/clipper/notes-by-url/:noteUrl", clipperMiddleware, clipperRoute.findNotesByUrl, apiResultHandler);
 
-    asyncRoute(PST, "/api/database/anonymize/:type", [auth.checkApiAuthOrElectron, csrfMiddleware], databaseRoute.anonymize, apiResultHandler);
-    apiRoute(GET, "/api/database/anonymized-databases", databaseRoute.getExistingAnonymizedDatabases);
+    asyncRoute(PST, "/api/database/anonymize/:type", [auth.checkApiAuthOrElectron, csrfMiddleware], adminOnly(databaseRoute.anonymize), apiResultHandler);
+    apiRoute(GET, "/api/database/anonymized-databases", adminOnly(databaseRoute.getExistingAnonymizedDatabases));
     route(GET, "/api/database/anonymized/download",
         [auth.checkApiAuthOrElectron, checkDownloadToken("anonymized")],
-        databaseRoute.downloadAnonymizedDatabase);
-    apiRoute(DEL, "/api/database/anonymized", databaseRoute.deleteAnonymizedDatabase);
+        adminOnly(databaseRoute.downloadAnonymizedDatabase));
+    apiRoute(DEL, "/api/database/anonymized", adminOnly(databaseRoute.deleteAnonymizedDatabase));
 
     if (process.env.TRILIUM_INTEGRATION_TEST === "memory") {
         asyncRoute(PST, "/api/database/rebuild/", [auth.checkApiAuthOrElectron], databaseRoute.rebuildIntegrationTestDatabase, apiResultHandler);
@@ -235,12 +265,12 @@ function register(app: express.Application) {
 
     // backup routes (backups, backup-database, backup/download) are in core
     // VACUUM requires execution outside of transaction
-    asyncRoute(PST, "/api/database/vacuum-database", [auth.checkApiAuthOrElectron, csrfMiddleware], databaseRoute.vacuumDatabase, apiResultHandler);
-    apiRoute(GET, "/api/database/compaction-estimate", databaseRoute.getCompactionEstimate);
+    asyncRoute(PST, "/api/database/vacuum-database", [auth.checkApiAuthOrElectron, csrfMiddleware], adminOnly(databaseRoute.vacuumDatabase), apiResultHandler);
+    apiRoute(GET, "/api/database/compaction-estimate", adminOnly(databaseRoute.getCompactionEstimate));
 
-    asyncRoute(PST, "/api/database/find-and-fix-consistency-issues", [auth.checkApiAuthOrElectron, csrfMiddleware], databaseRoute.findAndFixConsistencyIssues, apiResultHandler);
+    asyncRoute(PST, "/api/database/find-and-fix-consistency-issues", [auth.checkApiAuthOrElectron, csrfMiddleware], adminOnly(databaseRoute.findAndFixConsistencyIssues), apiResultHandler);
 
-    apiRoute(GET, "/api/database/check-integrity", databaseRoute.checkIntegrity);
+    apiRoute(GET, "/api/database/check-integrity", adminOnly(databaseRoute.checkIntegrity));
 
     // LLM chat endpoints
     asyncRoute(PST, "/api/llm-chat/stream", [auth.checkApiAuthOrElectron, csrfMiddleware], llmChatRoute.streamChat, null);
@@ -286,8 +316,8 @@ function register(app: express.Application) {
     // OCR API
     asyncApiRoute(PST, "/api/ocr/process-note/:noteId", ocrRoute.processNoteOCR);
     asyncApiRoute(PST, "/api/ocr/process-attachment/:attachmentId", ocrRoute.processAttachmentOCR);
-    asyncApiRoute(PST, "/api/ocr/batch-process", ocrRoute.batchProcessOCR);
-    asyncApiRoute(GET, "/api/ocr/batch-progress", ocrRoute.getBatchProgress);
+    asyncApiRoute(PST, "/api/ocr/batch-process", adminOnly(ocrRoute.batchProcessOCR));
+    asyncApiRoute(GET, "/api/ocr/batch-progress", adminOnly(ocrRoute.getBatchProgress));
 
     asyncApiRoute(GET, "/api/resources", resourcesRoute.getStatus);
     apiRoute(PST, "/api/resources/download", resourcesRoute.startDownload);

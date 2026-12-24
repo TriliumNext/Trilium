@@ -192,7 +192,7 @@ _Always light_, at the bottom of the same submenu, shows the note in the colors 
 
 ## Previews
 
-Wherever a handwriting note appears outside its own editor, it is shown as a picture: in the previews of <a class="reference-link" href="../Collections.md">Collections</a>, and when it is inserted as an image into a <a class="reference-link" href="Text.md">Text</a> note (including a shared one). The picture shows the first page, or all the ink, the images and the text boxes of an infinite canvas, and is updated each time the note is saved. The text of a text box is shown line by line as in the note, in its fonts and colors; the bullets and the numbers of lists, the borders of tables and the images inside a text box are left out. Ink in the _Text color_ turns light when the picture is viewed in a dark theme, and the pages of a PDF are inverted as in the note, while images keep their colors.
+Wherever a handwriting note appears outside its own editor, it is shown as a picture: in the previews of <a class="reference-link" href="../Collections.md">Collections</a>, and when it is inserted as an image into a <a class="reference-link" href="Text.md">Text</a> note (including a published one). The picture shows the first page, or all the ink, the images and the text boxes of an infinite canvas, and is updated each time the note is saved. The text of a text box is shown line by line as in the note, in its fonts and colors; the bullets and the numbers of lists, the borders of tables and the images inside a text box are left out. Ink in the _Text color_ turns light when the picture is viewed in a dark theme, and the pages of a PDF are inverted as in the note, while images keep their colors.
 
 ## Printing
 
@@ -314,7 +314,7 @@ The panel stays on for every handwriting note until the application is reloaded.
 *   A shape becomes ordinary ink once the pen is lifted: it can be moved and resized with the _Select_ tool like any ink, but not reshaped.
 *   An arrow is recognized only when it is drawn in a single stroke, in the order described above.
 *   Handwriting is not converted to text, so [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) does not find what is written.
-*   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [shared](../Advanced%20Usage/Sharing.md) on a page of its own is not displayed.
+*   Outside the note itself, only a picture of the first page is shown (see _Previews_ above), and a handwriting note [published](../Advanced%20Usage/Publishing%20notes.md) on a page of its own is not displayed.
 *   The buttons of a pen work only if the tablet driver reports them as mouse buttons. A button mapped to a keystroke has no effect.
 *   On an iPad or iPhone with a 120 Hz screen, Safari shows web pages at 60 frames per second, so the ink trails the pen further than in a native app. To draw at 120 frames per second, open _Settings_ → _Apps_ → _Safari_ → _Advanced_ → _Feature Flags_ on the device, turn off _Prefer Page Rendering Updates near 60fps_, and force-quit Safari. The flag applies to every website in Safari.
 *   Images cannot be cropped, and always lie under the ink.

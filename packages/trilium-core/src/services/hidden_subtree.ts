@@ -1,10 +1,14 @@
-import { type HiddenSubtreeItem, RESOURCES_NOTE_ID } from "@triliumnext/commons";
+import {
+    getPersonalLaunchBarNoteId, HIDDEN_USERS_NOTE_ID, type HiddenSubtreeItem, isPersonalLaunchBarNoteId,
+    LAUNCH_BAR_ROOT_NOTE_IDS, RESOURCES_NOTE_ID, USER_HIDDEN_NOTE_ID_PREFIX
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
+import { runAsSystem } from "./context.js";
 import buildLaunchBarConfig from "./hidden_subtree_launcherbar.js";
 import buildHiddenSubtreeTemplates from "./hidden_subtree_templates.js";
 import migrationService from "./migration.js";
@@ -12,6 +16,7 @@ import noteService from "./notes.js";
 import { getLog } from "./log.js";
 import { getSql } from "./sql/index.js";
 import { seedDefaultTaskStates } from "./task_states.js";
+import { getUserHiddenNoteId, isReplacedByPersonalNotes } from "./user_homes.js";
 
 export const LBTPL_ROOT = "_lbTplRoot";
 export const LBTPL_BASE = "_lbTplBase";
@@ -22,6 +27,9 @@ export const LBTPL_COMMAND = "_lbTplLauncherCommand";
 export const LBTPL_SCRIPT = "_lbTplLauncherScript";
 export const LBTPL_SPACER = "_lbTplSpacer";
 export const LBTPL_CUSTOM_WIDGET = "_lbTplCustomWidget";
+
+/** The English title that `_share` had before sharing was renamed to publishing. */
+const OLD_SHARE_ROOT_TITLE = "Shared Notes";
 
 /*
  * Hidden subtree is generated as a "predictable structure" which means that it avoids generating random IDs to always
@@ -333,6 +341,9 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     // gives each page the position its place here implies, so one moved since is
                     // put back at the next start. Reordering them is therefore this list alone.
                     // A page since withdrawn is left standing beside the one that replaced it.
+                    //
+                    // `#adminOnly` marks a page on which a member can change nothing. On a server
+                    // the client lists these last, under the heading "Administration".
 
                     // Personalization
                     { id: "_optionsAppearance", title: t("hidden-subtree.appearance-title"), type: "contentWidget", icon: "bx-layout" },
@@ -345,35 +356,38 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsCodeNotes", title: t("hidden-subtree.code-notes-title"), type: "contentWidget", icon: "bx-code" },
                     { id: "_optionsHandwriting", title: t("hidden-subtree.handwriting-title"), type: "contentWidget", icon: "bx-pen" },
                     { id: "_optionsImages", title: "Images", type: "contentWidget", enforceDeleted: true },
-                    { id: "_optionsMedia", title: t("hidden-subtree.images-title"), type: "contentWidget", icon: "bx-image" },
+                    { id: "_optionsMedia", title: t("hidden-subtree.images-title"), type: "contentWidget", icon: "bx-image", attributes: [{ type: "label", name: "adminOnly" }] },
                     { id: "_optionsContentManager", title: t("hidden-subtree.content-manager-title"), type: "contentWidget", icon: "bx-package" },
                     { id: "_optionsSpellcheck", title: t("hidden-subtree.spellcheck-title"), type: "contentWidget", icon: "bx-check-double", attributes: [{ type: "label", name: "electronOnly" }] },
                     { id: "_optionsTranscription", title: t("hidden-subtree.transcription-title"), type: "contentWidget", icon: "bx-microphone", attributes: [{ type: "label", name: "electronOnly" }, { type: "label", name: "beta" }] },
                     
                     // Integrations
                     { id: "_optionsAi", title: "AI Chat", type: "contentWidget", enforceDeleted: true },
-                    { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot" },
+                    { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot", attributes: [{ type: "label", name: "adminOnly" }] },
                     {
                         id: "_optionsNotifications", title: t("hidden-subtree.notifications-title"),
                         type: "contentWidget", icon: "bx-bell"
                     },
 
                     // Infrastructure, security
-                    { id: "_optionsSync", title: t("hidden-subtree.sync-title"), type: "contentWidget", icon: "bx-wifi" },
+                    { id: "_optionsSync", title: t("hidden-subtree.sync-title"), type: "contentWidget", icon: "bx-wifi", attributes: [{ type: "label", name: "adminOnly" }] },
                     // ETAPI answers a token that another program sends over HTTP, which the
                     // standalone build cannot receive.
                     { id: "_optionsEtapi", title: t("hidden-subtree.etapi-title"), type: "contentWidget", icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }] },
-                    { id: "_optionsBackup", title: t("hidden-subtree.backup-title"), type: "contentWidget", icon: "bx-data" },
-                    { id: "_optionsDatabase", title: t("hidden-subtree.database-title"), type: "contentWidget", icon: "bx-hdd" },
-                    { id: "_optionsResources", title: t("hidden-subtree.resources-title"), type: "contentWidget", icon: "bx-download", attributes: [{ type: "label", name: "notInStandalone" }] },
-                    { id: "_optionsSecurity", title: t("hidden-subtree.security-title"), type: "contentWidget", icon: "bx-shield" },
+                    { id: "_optionsBackup", title: t("hidden-subtree.backup-title"), type: "contentWidget", icon: "bx-data", attributes: [{ type: "label", name: "adminOnly" }] },
+                    { id: "_optionsDatabase", title: t("hidden-subtree.database-title"), type: "contentWidget", icon: "bx-hdd", attributes: [{ type: "label", name: "adminOnly" }] },
+                    { id: "_optionsResources", title: t("hidden-subtree.resources-title"), type: "contentWidget", icon: "bx-download", attributes: [{ type: "label", name: "adminOnly" }, { type: "label", name: "notInStandalone" }] },
+                    { id: "_optionsSecurity", title: t("hidden-subtree.security-title"), type: "contentWidget", icon: "bx-shield", attributes: [{ type: "label", name: "adminOnly" }] },
                     { id: "_optionsMFA", title: t("hidden-subtree.multi-factor-authentication-title"), type: "contentWidget", enforceDeleted: true },
                     // `enforceAttributes` removes the `#notInStandalone` label that earlier versions wrote.
-                    { id: "_optionsPassword", title: t("hidden-subtree.password-title"), type: "contentWidget", icon: "bx-lock", enforceAttributes: true },
+                    { id: "_optionsPassword", title: t("hidden-subtree.password-title"), type: "contentWidget", icon: "bx-lock", enforceAttributes: true, attributes: [{ type: "label", name: "adminOnly" }] },
                     
                     // Miscellaneous
                     { id: "_optionsOther", title: t("hidden-subtree.other"), type: "contentWidget", icon: "bx-dots-horizontal" },
-                    { id: "_optionsAdvanced", title: t("hidden-subtree.advanced-title"), type: "contentWidget" }
+                    { id: "_optionsAdvanced", title: t("hidden-subtree.advanced-title"), type: "contentWidget", attributes: [{ type: "label", name: "adminOnly" }] },
+
+                    // Users
+                    { id: "_optionsUsers", title: t("hidden-subtree.users-title"), type: "contentWidget", icon: "bx-group", attributes: [{ type: "label", name: "serverOnly" }, { type: "label", name: "notInStandalone" }, { type: "label", name: "adminOnly" }] }
                 ]
             },
             buildHiddenSubtreeTemplates()
@@ -383,6 +397,8 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
 
 interface CheckHiddenExtraOpts {
     restoreNames?: boolean;
+    /** The owner of the notes created. Without it, they belong to whoever the scope acts for. */
+    ownerId?: string;
 }
 
 function checkHiddenSubtree(force = false, extraOpts: CheckHiddenExtraOpts = {}) {
@@ -406,7 +422,38 @@ function checkHiddenSubtree(force = false, extraOpts: CheckHiddenExtraOpts = {})
         if (!taskStatesExisted) {
             seedDefaultTaskStates();
         }
+
+        for (const { noteId } of becca.getNote(HIDDEN_USERS_NOTE_ID)?.getChildNotes() ?? []) {
+            if (noteId.startsWith(USER_HIDDEN_NOTE_ID_PREFIX)) {
+                checkUserLaunchBar(noteId.slice(USER_HIDDEN_NOTE_ID_PREFIX.length), extraOpts);
+            }
+        }
     });
+}
+
+/**
+ * Creates what is missing from the user's own launch bar, in the default layout. Launchers that the
+ * user moved stay where they are.
+ */
+function checkUserLaunchBar(userId: string, extraOpts: CheckHiddenExtraOpts = {}) {
+    hiddenSubtreeDefinition ??= buildHiddenSubtreeDefinition();
+
+    /* v8 ignore next -- the definition of `_hidden` always has children */
+    for (const item of hiddenSubtreeDefinition.children ?? []) {
+        if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(item.id)) {
+            // The user does not see every launcher that the check finds or creates.
+            runAsSystem(() => checkHiddenSubtreeRecursively(
+                getUserHiddenNoteId(userId), toPersonalLaunchBarItem(item, userId), { ...extraOpts, ownerId: userId }));
+        }
+    }
+}
+
+function toPersonalLaunchBarItem(item: HiddenSubtreeItem, userId: string): HiddenSubtreeItem {
+    return {
+        ...item,
+        id: getPersonalLaunchBarNoteId(item.id, userId),
+        children: item.children?.map((child) => toPersonalLaunchBarItem(child, userId))
+    };
 }
 
 /**
@@ -448,7 +495,7 @@ function checkHiddenSubtreeRecursively(
         throw new Error(`Item does not contain mandatory properties: ${JSON.stringify(item)}`);
     }
 
-    if (item.id.charAt(0) !== "_") {
+    if (item.id.charAt(0) !== "_" && !isPersonalLaunchBarNoteId(item.id)) {
         throw new Error(`ID has to start with underscore, given '${item.id}'`);
     }
 
@@ -461,6 +508,10 @@ function checkHiddenSubtreeRecursively(
         return;
     }
 
+    if (!note && isReplacedByPersonalNotes(item.id)) {
+        return;
+    }
+
     if (!note) {
         // Missing item, add it.
         ({ note, branch } = noteService.createNewNote({
@@ -469,6 +520,7 @@ function checkHiddenSubtreeRecursively(
             type: item.type,
             mime: item.mime,
             parentNoteId,
+            ownerId: extraOpts.ownerId,
             content: item.content ?? "",
             ignoreForbiddenParents: true
         }));
@@ -554,8 +606,9 @@ function checkHiddenSubtreeRecursively(
         }
     }
 
-    const shouldRestoreNames = extraOpts.restoreNames || item.id.startsWith("_lb") || item.id.startsWith("_template");
-    if (shouldRestoreNames && note.title !== item.title) {
+    const shouldRestoreNames = extraOpts.restoreNames || item.id.startsWith("_lb") || isPersonalLaunchBarNoteId(item.id) || item.id.startsWith("_template");
+    const hasOldTitle = item.id === "_share" && note.title === OLD_SHARE_ROOT_TITLE;
+    if ((shouldRestoreNames || hasOldTitle) && note.title !== item.title) {
         note.title = item.title;
         note.save();
     }
@@ -645,5 +698,6 @@ function checkHiddenSubtreeRecursively(
 }
 
 export default {
-    checkHiddenSubtree
+    checkHiddenSubtree,
+    checkUserLaunchBar
 };

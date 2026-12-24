@@ -50,14 +50,17 @@ import {
     NotificationError,
     parseChannelRecord
 } from "../model.js";
+import type { RecipientId } from "../recipients.js";
 import * as store from "../store.js";
 import { hashTemplate } from "./body_template.js";
 import {
     type Channel,
     getChannel,
     getChannels,
+    getChannelUserId,
     getCurrentRevision,
-    isChannelHeld
+    isChannelHeld,
+    isForwardedBy
 } from "./catalog.js";
 import {
     type DeliveryEntry,
@@ -165,6 +168,8 @@ interface CheckedAttempt extends CheckedTest {
 /** A built-in notice of a channel that stops, or of the forwarding of this instance. */
 export interface ChannelNotice {
     id: string;
+    /** The user of the channel; `null` for a notice about the instance, which the admins get. */
+    recipientId: RecipientId;
     title: string;
     description: string;
     link: string;
@@ -183,9 +188,10 @@ export interface NoticePort {
 }
 
 export interface ForwarderTransport {
-    send(message: WebSocketMessage): void;
-    /** The clients connected to this backend. */
-    getClientCount(): number;
+    /** Sends a message to the clients of a user. */
+    send(message: WebSocketMessage, userId: string): void;
+    /** The connected clients of a user. */
+    getClientCount(userId: string): number;
 }
 
 export interface ForwarderDependencies {
@@ -407,7 +413,7 @@ export default class NotificationForwarder {
 
         const notification = store.getNotification(notificationId);
         if (notification && isForwarded(notification)) {
-            this.writeDeliveries([ notification ], Date.now());
+            cls.runAsSystem(() => this.writeDeliveries([ notification ], Date.now()));
             this.armDueTimer();
         }
     }
@@ -450,7 +456,7 @@ export default class NotificationForwarder {
 
         const nowMs = Date.now();
         const result = await this.record.run((draft) => {
-            const found = cls.init(() => this.findMissingDeliveries(nowMs));
+            const found = cls.initAsSystem(() => this.findMissingDeliveries(nowMs));
             const waiting = ledger.getOpenDeliveries().map(({ deliveryKey }) => deliveryKey);
             const owed = [ ...waiting, ...found.map(({ deliveryKey }) => deliveryKey) ];
             // What the user skips ends as skipped, and what went out before stays sent.
@@ -464,7 +470,7 @@ export default class NotificationForwarder {
                 }
             }
             if (confirmed.includes("move")) {
-                cls.init(() => this.takeDatabase(draft, true));
+                cls.initAsSystem(() => this.takeDatabase(draft, true));
             }
             if (confirmed.includes("restore")) {
                 // The restored database is the new baseline, so the next start does not pause.
@@ -512,9 +518,7 @@ export default class NotificationForwarder {
      */
     async pauseFor(cause: NotificationPauseCause) {
         this.pauseCauses.add(cause);
-        this.runTimed("notice", () => this.raiseNotice(getInstanceNoticeId("paused"),
-            t("notifications.forwarding-paused-title"),
-            t("notifications.forwarding-paused-description"), SETTINGS_LINK));
+        this.runTimed("notice", () => this.raiseInstanceNotice("paused"));
         const nowMs = Date.now();
         await this.record.run((draft) => {
             const causes = new Set(draft.pause?.causes ?? []);
@@ -598,14 +602,14 @@ export default class NotificationForwarder {
         this.checkRate(`enable:${channelId}`, ENABLINGS_PER_HOUR, HOUR);
         return this.runSwitching(async () => {
             if (check) {
-                cls.init(check);
+                cls.initAsSystem(check);
             }
             const activationId = randomString(16);
             const sequence = this.getNextSequence();
             const result = await this.record.run(() => undefined,
                 [ { channelId, activationId, sequence, isRevoked: false } ]);
 
-            cls.init(() => getSql().transactional(() => writeActivation(activationId, sequence)));
+            cls.initAsSystem(() => getSql().transactional(() => writeActivation(activationId, sequence)));
             this.runTimed("notice",
                 () => this.dismissNotice(getChannelNoticeId(channelId, "disabled")));
             this.afterSwitch(channelId);
@@ -629,7 +633,7 @@ export default class NotificationForwarder {
                 }
             }, [ { channelId, activationId: null, sequence, isRevoked: true } ]);
 
-            cls.init(() => getSql().transactional(() => writeDisabling(sequence)));
+            cls.initAsSystem(() => getSql().transactional(() => writeDisabling(sequence)));
             if (activationId !== null && isForwardingInstance()) {
                 this.runTimed("notice", () => this.raiseChannelNotice(channelId, "disabled"));
             }
@@ -902,9 +906,7 @@ export default class NotificationForwarder {
         this.isOpening = true;
         if (!await this.record.load()) {
             this.runTimed("notice", () => {
-                this.raiseNotice(getInstanceNoticeId("record"),
-                    t("notifications.forwarding-record-title"),
-                    t("notifications.forwarding-record-description"), SETTINGS_LINK);
+                this.raiseInstanceNotice("record");
                 for (const channel of getChannels()) {
                     if (channel.runsOn === "backend") {
                         this.writeChannelStatus(channel.channelId, { lastErrorCode: "record" });
@@ -948,13 +950,11 @@ export default class NotificationForwarder {
                 draft.mark = getEntityChangeMark();
             }
             if (!isMissing) {
-                cls.init(() => this.takeDatabase(draft, false));
+                cls.initAsSystem(() => this.takeDatabase(draft, false));
             }
         });
         if (this.isPaused()) {
-            this.runTimed("notice", () => this.raiseNotice(getInstanceNoticeId("paused"),
-                t("notifications.forwarding-paused-title"),
-                t("notifications.forwarding-paused-description"), SETTINGS_LINK));
+            this.runTimed("notice", () => this.raiseInstanceNotice("paused"));
         }
 
         this.runTimed("start", () => {
@@ -1000,6 +1000,9 @@ export default class NotificationForwarder {
                 continue;
             }
             for (const active of channels) {
+                if (!isForwardedBy(active.channel, notification.userId)) {
+                    continue;
+                }
                 const delivery = this.toDelivery(notification, active);
                 const entry = this.record.getState()?.entries.get(delivery.deliveryKey);
                 if (!ledger.getDelivery(delivery.deliveryKey) && entry?.endedAtMs === undefined) {
@@ -1023,6 +1026,9 @@ export default class NotificationForwarder {
         const entries = this.record.getState()?.entries;
         for (const notification of candidates) {
             for (const active of channels) {
+                if (!isForwardedBy(active.channel, notification.userId)) {
+                    continue;
+                }
                 const delivery = this.toDelivery(notification, active);
                 if (entries?.get(delivery.deliveryKey)?.endedAtMs === undefined) {
                     ledger.insertDelivery(delivery, nowMs);
@@ -1283,7 +1289,8 @@ export default class NotificationForwarder {
             this.endIfDecided(delivery, checked);
             return;
         }
-        if (this.transport.getClientCount() === 0) {
+        const userId = getChannelUserId(checked.channel);
+        if (this.transport.getClientCount(userId) === 0) {
             ledger.finishDelivery(delivery.deliveryKey, "skipped", "no-client", nowMs);
             return;
         }
@@ -1294,7 +1301,7 @@ export default class NotificationForwarder {
             type: "notification-forward",
             deliveryKey: delivery.deliveryKey,
             channelId: delivery.channelId
-        });
+        }, userId);
     }
 
     /**
@@ -1639,7 +1646,7 @@ export default class NotificationForwarder {
         const bundle = getBackendBundle(current.collected);
         const { key, attempt, signal } = delivery;
         try {
-            const result: unknown = cls.init(() => runBundle(bundle, {
+            const result: unknown = cls.initAsSystem(() => runBundle(bundle, {
                 notification: payload,
                 delivery: { key, attempt, signal },
                 channelSettings
@@ -1681,6 +1688,7 @@ export default class NotificationForwarder {
         const channel = getChannel(delivery.channelId);
         const activation = channel ? getActivation(channel.channelId) : null;
         if (!channel || !activation || activation.activationId !== delivery.activationId
+            || !isForwardedBy(channel, notification.userId)
             || isRevoked(delivery.activationId)
             || !this.record.isLive(channel.channelId, delivery.activationId)) {
             return { end: { status: "skipped", reason: "disabled" } };
@@ -2181,7 +2189,11 @@ export default class NotificationForwarder {
         // Through `link`, a protected channel note makes the notice sensitive, which seals its text.
         const description = t(`notifications.channel-${cause}-description`,
             { title: channel?.title ?? channelId });
-        this.raiseNotice(getChannelNoticeId(channelId, cause), title, description, link);
+        this.raiseNotice({
+            id: getChannelNoticeId(channelId, cause),
+            recipientId: channel ? getChannelUserId(channel) : null,
+            title, description, link
+        });
     }
 
     /**
@@ -2197,6 +2209,7 @@ export default class NotificationForwarder {
         }
         this.notices.raise({
             id,
+            recipientId: getChannelUserId(channel),
             title: t("notifications.channel-replaced-title"),
             description: t("notifications.channel-replaced-description", { title: channel.title }),
             link: SETTINGS_LINK,
@@ -2204,10 +2217,22 @@ export default class NotificationForwarder {
         });
     }
 
+    /** Raises a notice about the forwarding of the instance, for the admins. */
+    private raiseInstanceNotice(cause: "paused" | "record") {
+        this.raiseNotice({
+            id: getInstanceNoticeId(cause),
+            recipientId: null,
+            title: t(`notifications.forwarding-${cause}-title`),
+            description: t(`notifications.forwarding-${cause}-description`),
+            link: SETTINGS_LINK
+        });
+    }
+
     /**
      * Raises a notice once while its cause lasts, and a new generation of it once an hour at most.
      */
-    private raiseNotice(id: string, title: string, description: string, link: string) {
+    private raiseNotice(notice: ChannelNotice) {
+        const { id } = notice;
         if (this.raisedNotices.has(id) || this.notices.isShown(id)) {
             this.raisedNotices.add(id);
             return;
@@ -2217,7 +2242,7 @@ export default class NotificationForwarder {
             return;
         }
         this.raisedNotices.add(id);
-        this.notices.raise({ id, title, description, link });
+        this.notices.raise(notice);
     }
 
     private dismissNotice(id: string) {
@@ -2263,7 +2288,7 @@ export default class NotificationForwarder {
     /** Runs work in a CLS context, and logs its error by a code. */
     private runTimed<T>(task: string, fn: () => T): T | undefined {
         try {
-            return cls.init(fn);
+            return cls.initAsSystem(fn);
         } catch (e) {
             const code = getNotificationErrorCode(e);
             getLog().error(`Notification channel task ${task} failed: ${code}.`);

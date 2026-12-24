@@ -470,7 +470,7 @@ export function readStoredOption(
  * the note, inheritable or not, to the note that owns the relation.
  */
 export function isTakenAsTemplate(noteId: string) {
-    return !!becca.notes[noteId]?.getTargetRelations()
+    return !!becca.allNotes[noteId]?.allTargetRelations
         .some(({ name }) => name === "template" || name === "inherit");
 }
 

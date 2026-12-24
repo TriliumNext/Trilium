@@ -1,14 +1,17 @@
 "use strict";
 
-import type { ProgressPhase, TaskData, TaskResult, TaskType, WebSocketMessage } from "@triliumnext/commons";
+import type { AccessRefusal, ProgressPhase, TaskData, TaskResult, TaskType, WebSocketMessage } from "@triliumnext/commons";
+import { getUserId } from "./context.js";
 import ws from "./ws.js";
 
-// taskId => TaskContext
+/** The contexts by user and task ID, since the client chooses the task ID. */
 const taskContexts: Record<string, TaskContext<any>> = {};
 
 class TaskContext<T extends TaskType> {
     private taskId: string;
     private taskType: TaskType;
+    /** Who started the task and is told about it, or `undefined` for a task of the instance. */
+    private readonly userId = getUserId();
     private progressCount: number;
     private totalCount: number | null;
     private phase: ProgressPhase | null;
@@ -38,11 +41,12 @@ class TaskContext<T extends TaskType> {
     }
 
     static getInstance<T extends TaskType>(taskId: string, taskType: T, data: TaskData<T>): TaskContext<T> {
-        if (!taskContexts[taskId]) {
-            taskContexts[taskId] = new TaskContext(taskId, taskType, data);
+        const key = `${getUserId() ?? ""}/${taskId}`;
+        if (!taskContexts[key]) {
+            taskContexts[key] = new TaskContext(taskId, taskType, data);
         }
 
-        return taskContexts[taskId];
+        return taskContexts[key];
     }
 
     /**
@@ -128,7 +132,7 @@ class TaskContext<T extends TaskType> {
         }
         this.lastSentCountTs = Date.now();
 
-        ws.sendMessageToAllClients({
+        ws.sendMessageToUser(this.userId, {
             type: "taskProgressCount",
             taskId: this.taskId,
             taskType: this.taskType,
@@ -139,18 +143,19 @@ class TaskContext<T extends TaskType> {
         } as WebSocketMessage);
     }
 
-    reportError(message: string) {
-        ws.sendMessageToAllClients({
+    reportError(message: string, refusal?: AccessRefusal) {
+        ws.sendMessageToUser(this.userId, {
             type: "taskError",
             taskId: this.taskId,
             taskType: this.taskType,
             data: this.data,
-            message
+            message,
+            ...(refusal ? { refusal } : {})
         } as WebSocketMessage);
     }
 
     taskSucceeded(result: TaskResult<T>) {
-        ws.sendMessageToAllClients({
+        ws.sendMessageToUser(this.userId, {
             type: "taskSucceeded",
             taskId: this.taskId,
             taskType: this.taskType,

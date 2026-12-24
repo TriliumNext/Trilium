@@ -23,7 +23,7 @@ function register(router: Router, loginMiddleware: RequestHandler[]) {
 
             // `verifyTOTP()` and `verifyRecoveryCode()` write options when they accept a code, and
             // middleware runs before `processRequest()` opens a CLS context.
-            const refusal = await cls.init(() => verifyLoginCredentials(password, totpToken));
+            const refusal = await cls.initAsSystem(() => verifyLoginCredentials(password, totpToken));
             if (refusal?.factor === "password") {
                 eu.sendError(res, 401, "WRONG_PASSWORD", "Wrong password.");
                 return;

@@ -1791,7 +1791,8 @@ function saveCard(
         tag: formatReminderTag({ form: "due", key: definition.key, occurrence }),
         noteId: note.noteId, category: "reminder", type: "persistent", attentionLevel: "high",
         isSensitive: false, producer: REMINDER_PRODUCER_NAME,
-        content: JSON.stringify({ v: 1, description: "Card" }), utcDateCreated: raisedAt,
+        content: JSON.stringify({ v: 1, description: "Card" }), userId: null,
+        utcDateCreated: raisedAt,
         utcDateModified: raisedAt
     }).save());
     return becca.notifications[notificationId];

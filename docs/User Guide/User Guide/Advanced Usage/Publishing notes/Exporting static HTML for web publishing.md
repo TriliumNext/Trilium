@@ -1,7 +1,7 @@
 # Exporting static HTML for web publishing
-As described in <a class="reference-link" href="../Sharing.md">Sharing</a>, Trilium can act as a public server in which the shared notes are displayed in read-only mode. While this can work in most cases, it's generally not meant for high-traffic websites and since it's running on a Node.js server it can be potentially exploited.
+As described in <a class="reference-link" href="../Publishing%20notes.md">Publishing notes</a>, Trilium can act as a public server in which the published notes are displayed in read-only mode. While this can work in most cases, it's generally not meant for high-traffic websites and since it's running on a Node.js server it can be potentially exploited.
 
-Another alternative is to generate static HTML files (just like other static site generators such as [MkDocs](https://www.mkdocs.org/)). Since the normal HTML ZIP export does not contain any styling or additional functionality, Trilium provides a way to export the same layout and style as the <a class="reference-link" href="../Sharing.md">Sharing</a> function into static HTML files.
+Another alternative is to generate static HTML files (just like other static site generators such as [MkDocs](https://www.mkdocs.org/)). Since the normal HTML ZIP export does not contain any styling or additional functionality, Trilium provides a way to export the same layout and style as the <a class="reference-link" href="../Publishing%20notes.md">Publishing notes</a> function into static HTML files.
 
 Apart from the enhanced security, these HTML files are also easy to deploy on “serverless” deployments such as GitHub Pages or CloudFlare Pages and cache very easily.
 
@@ -10,11 +10,11 @@ Apart from the enhanced security, these HTML files are also easy to deploy on �
 > 
 > The process is [automated](https://github.com/TriliumNext/Trilium/blob/main/apps/edit-docs/src/build-docs.ts) by importing the Markdown documentation and exporting it via a script to the static web format.
 
-## Differences from normal sharing
+## Differences from normal publishing
 
-Apart from normal <a class="reference-link" href="../Sharing.md">Sharing</a>, exporting to static HTML files comes with a few subtle differences:
+Apart from normal <a class="reference-link" href="../Publishing%20notes.md">Publishing notes</a>, exporting to static HTML files comes with a few subtle differences:
 
-*   The URL structure is different. Where in normal sharing it's something along the way of `example.com/share/noteid`, the notes follow an hierarchical structure, such as `docs.triliumnotes.org/user-guide/concepts/navigation/tree-concepts`.
+*   The URL structure is different. Where in normal publishing it's something along the way of `example.com/share/noteid`, the notes follow an hierarchical structure, such as `docs.triliumnotes.org/user-guide/concepts/navigation/tree-concepts`.
 *   The `favicon.ico` is not handled automatically, it needs to be manually added on the server after the export is generated.
 *   The “Last updated” for notes is not available.
 *   The search functionality works slightly different since the normal one requires an active API to work. In the static export, search still works but uses a different mechanism so results might be different.

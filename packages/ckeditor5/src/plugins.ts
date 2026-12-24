@@ -8,6 +8,7 @@ import AdaptiveColors from "./plugins/adaptive_colors.js";
 import AutoLink from "./plugins/autolink/autolink.js";
 import ChildNotePlugin from "./plugins/child_note.js";
 import ClipboardPasteTarget from "./plugins/clipboard_paste_target.js";
+import Collaboration from "./plugins/collaboration.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
 import UploadimagePlugin from "./plugins/uploadimage.js";
 import ItalicAsEmPlugin from "./plugins/italic_as_em.js";
@@ -126,6 +127,7 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     IndentBlockShortcutPlugin,
     MarkdownImportPlugin,
     ContentEmbed,
+    Collaboration,
     BlockReference,
     InlineIcon,
     LinkEmbed,

@@ -196,6 +196,104 @@ export interface PostTokensResponse {
     authToken: string;
 }
 
+/** The IDs of the notes that hold what a user keeps out of their tree. */
+export interface PersonalNoteIds {
+    /** Holds the AI chats. */
+    llmChat: string;
+    /** Holds the search history. */
+    search: string;
+    /** The search note that links reuse, which exists once a link opened a search. */
+    linkSearch: string;
+    /** Holds the actions last chosen in the bulk actions dialog. */
+    bulkAction: string;
+    /** Holds notes that scripts keep out of the user's sight. Scripts that name `_userHidden` still get that note. */
+    userHidden: string;
+    /** Holds the words the user added to the spell checker of the desktop app. */
+    customDictionary: string;
+}
+
+/** The signed-in user, as the global menu shows them. */
+export interface CurrentUser {
+    userId: string;
+    username: string;
+    isAdmin: boolean;
+    /** Whether this is the primary admin, who signs in with the instance password. */
+    isPrimaryAdmin?: boolean;
+    /** The user's avatar hue, from `getAvatarHues()`, so it matches the one on the Users page. */
+    avatarHue: number;
+    /**
+     * The member's home note, which tops their tree as "My notes" in place of `root`. Admins have
+     * none: they see the whole tree.
+     */
+    homeNoteId?: string;
+}
+
+/** A row of `GET /api/users`. */
+export interface UserListItem {
+    userId: string;
+    username: string;
+    email: string | null;
+    isAdmin: boolean;
+    /** The primary admin, seeded on startup, which every login currently signs in as. */
+    isPrimaryAdmin: boolean;
+    /** Whether this is the user the request was made as. */
+    isCurrentUser: boolean;
+    /** Whether the user has chosen a password through a setup link. */
+    hasPassword: boolean;
+    /** When the user's current setup link stops working; `null` when there is none. */
+    setupLinkExpiresAt: string | null;
+    dateCreated: string;
+}
+
+/** A user as the access dialog shows them. */
+export interface NoteAccessUser {
+    userId: string;
+    username: string;
+    /** From `getAvatarHues()`, so it matches the one on the Users page. */
+    avatarHue: number;
+}
+
+/** A user's grant on the note itself; access inherited from an ancestor is not listed. */
+export interface NoteAccessGrant extends NoteAccessUser {
+    canWrite: boolean;
+}
+
+/** The response of `GET /api/notes/:noteId/access`. */
+export interface NoteAccessResponse {
+    /** `null` when the owner was deleted. */
+    owner: NoteAccessUser | null;
+    grants: NoteAccessGrant[];
+    /** The users who can be given access: everyone except admins, who see every note, and the owner. */
+    users: NoteAccessUser[];
+}
+
+/**
+ * A one-time link letting a user choose their password. The token is only ever shown when the link
+ * is created; the server keeps a hash of it.
+ */
+export interface SetupLinkResponse {
+    token: string;
+    expiresAt: string;
+}
+
+/** What `POST /api/setup-account/check` tells the setup screen about a valid link. */
+export interface SetupAccountInfo {
+    username: string;
+    expiresAt: string;
+}
+
+/** The fields `POST /api/users` and `PATCH /api/users/:userId` accept. */
+export interface UserInput {
+    username: string;
+    email: string | null;
+    isAdmin: boolean;
+}
+
+export interface CreateUserResponse {
+    userId: string;
+    setupLink: SetupLinkResponse;
+}
+
 export interface BackupDatabaseNowResponse {
     backupFile: string;
 }
@@ -237,9 +335,10 @@ export interface ExistingBackupsResponse {
 /**
  * Why a right password was refused: `data-key-unreadable` when the data key of protected notes does
  * not open with it, `password-not-restored` when the password row was emptied and a different
- * password was sent.
+ * password was sent. `new-password-required` when a reset has to bring the new password, since
+ * others can sign in.
  */
-export type PasswordFailureCode = "data-key-unreadable" | "password-not-restored";
+export type PasswordFailureCode = "data-key-unreadable" | "password-not-restored" | "new-password-required";
 
 export type ChangePasswordResponse = Response & { code?: PasswordFailureCode };
 
@@ -1193,6 +1292,14 @@ export interface InboxTargetResponse {
     title?: string;
 }
 
+/** The answer of `GET /api/special-notes/journal-weeks`. */
+export interface JournalWeeksResponse {
+    /** Whether the journal has week notes, through `#enableWeekNote`. */
+    enabled: boolean;
+    /** The weeks that have a note, such as `2026-W04`. */
+    weeks: string[];
+}
+
 /** A font file note carrying `#customFont`, as the font picker in the options lists it. */
 export interface UserFont {
     noteId: string;
@@ -1274,6 +1381,13 @@ export interface ConvertToHandwritingResponse {
 export type SaveSqlConsoleResponse = CloneResponse;
 
 export type SaveLlmChatResponse = CloneResponse;
+
+/** Why a request got a 403, in the body beside its `message`, so that the client can explain it to the user. */
+export interface AccessRefusal {
+    reason: "read-only-note" | "admin-only" | "foreign-note-placement" | "owner-only-sharing" | "untrusted-script";
+    /** The note that the user cannot write, place there, share or run, left out when they cannot see it either. */
+    noteId?: string;
+}
 
 export interface BacklinkCountResponse {
     count: number;
@@ -1493,6 +1607,11 @@ export type BootstrapDefinition = {
         ssoIssuerIcon?: string;
         /** Whether a TOTP second factor is required. */
         totpEnabled: boolean;
+        /**
+         * Whether users other than the primary admin can sign in, in which case the screen asks
+         * everyone, the primary admin included, for a username.
+         */
+        usernameEnabled?: boolean;
         /** One-shot SSO error from a failed OIDC round-trip ("wrong_account" / "not_enrolled"). */
         ssoError?: string | false;
         /**
@@ -1562,6 +1681,15 @@ export type BootstrapDefinition = {
     appCssNoteIds: string[];
     isDev: boolean;
     isMainWindow: boolean;
+    /** Who is signed in, sent only once users other than the primary admin can sign in. */
+    currentUser?: CurrentUser;
+    /** The user's personal notes. Absent on standalone, which uses the system notes, such as `_search`. */
+    personalNoteIds?: PersonalNoteIds;
+    /**
+     * The user whose own launch bar the client shows. Absent while there is only one user, and on
+     * standalone, which both use the launch bar of the system notes.
+     */
+    launchBarUserId?: string;
     isProtectedSessionAvailable: boolean;
     triliumVersion: string;
     appPath: string;

@@ -59,21 +59,7 @@ export async function changePassword(
         };
     }
 
-    const verificationSalt = randomSecureToken(32);
-    const derivedKeySalt = randomSecureToken(32);
-    const verificationHash = encodeBase64(
-        await scryptService.getScryptHash(newPassword, verificationSalt)
-    );
-    const passwordDerivedKey = await scryptService.getScryptHash(newPassword, derivedKeySalt);
-    const encryptedDataKey = dataEncryption.encrypt(passwordDerivedKey, dataKey);
-
-    getSql().transactional(() => {
-        options.setOption("passwordVerificationSalt", verificationSalt);
-        options.setOption("passwordDerivedKeySalt", derivedKeySalt);
-        options.setOption("encryptedDataKey", encryptedDataKey);
-        options.setOption("passwordVerificationHash", verificationHash);
-    });
-
+    await storePassword(newPassword, dataKey);
     leaveProtectedSession();
 
     return {
@@ -160,6 +146,38 @@ export function resetPassword(): ChangePasswordResponse {
     };
 }
 
+/**
+ * Replaces a forgotten password together with the data key, so that no request finds the instance
+ * without a password in between, as after {@link resetPassword}.
+ * WARNING: This makes all protected notes inaccessible.
+ */
+export async function replaceLostPassword(newPassword: string): Promise<ChangePasswordResponse> {
+    await storePassword(newPassword, getCrypto().randomBytes(16));
+    leaveProtectedSession();
+
+    return {
+        success: true
+    };
+}
+
+/** Writes the hash of a password and the data key it opens, all in one transaction. */
+async function storePassword(password: string, dataKey: Uint8Array) {
+    const verificationSalt = randomSecureToken(32);
+    const derivedKeySalt = randomSecureToken(32);
+    const verificationHash = encodeBase64(
+        await scryptService.getScryptHash(password, verificationSalt)
+    );
+    const passwordDerivedKey = await scryptService.getScryptHash(password, derivedKeySalt);
+    const encryptedDataKey = dataEncryption.encrypt(passwordDerivedKey, dataKey);
+
+    getSql().transactional(() => {
+        options.setOption("passwordVerificationSalt", verificationSalt);
+        options.setOption("passwordDerivedKeySalt", derivedKeySalt);
+        options.setOption("encryptedDataKey", encryptedDataKey);
+        options.setOption("passwordVerificationHash", verificationHash);
+    });
+}
+
 function leaveProtectedSession() {
     if (protectedSessionService.isProtectedSessionAvailable()) {
         protectedSessionService.resetDataKey();
@@ -200,5 +218,6 @@ export default {
     changePassword,
     setPassword,
     resetPassword,
+    replaceLostPassword,
     startProtectedSessionEndOnPasswordChange
 };

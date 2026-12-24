@@ -228,6 +228,7 @@ export type CommandMappings = {
     toggleArchivedNotes: CommandData;
     sortChildNotes: ContextMenuCommandData;
     copyNoteLink: ContextMenuCommandData;
+    showNoteAccess: ContextMenuCommandData;
     copyNotePathToClipboard: ContextMenuCommandData;
     recentChangesInSubtree: ContextMenuCommandData;
     cutNotesToClipboard: ContextMenuCommandData;
@@ -276,6 +277,7 @@ export type CommandMappings = {
     replaceMisspelling: CommandData;
 
     showPasswordNotSet: CommandData;
+    showChangePasswordDialog: CommandData;
     showProtectedSessionPasswordDialog: CommandData;
     showProtectSubtreeDialog: CommandData & { noteId: string; protect: boolean };
     showUploadAttachmentsDialog: CommandData & { noteId: string };

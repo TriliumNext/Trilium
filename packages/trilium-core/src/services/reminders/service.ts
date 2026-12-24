@@ -13,9 +13,11 @@ import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import * as cls from "../context.js";
 import { getLog } from "../log.js";
+import { getNoteRecipientId, type RecipientId } from "../notifications/recipients.js";
 import type NotificationService from "../notifications/service.js";
 import type { ProducerGate } from "../notifications/service.js";
 import * as store from "../notifications/store.js";
+import userService from "../user_service.js";
 import {
     CandidateQueue,
     type CardEntry,
@@ -88,15 +90,15 @@ export interface ReminderServiceDependencies {
     notifications: NotificationService;
     getSyncWait(): SyncWait;
     hasSyncServer(): boolean;
-    isCategoryOff(): boolean;
+    isCategoryOff(recipientId: RecipientId): boolean;
     readHeldSince(): Map<string, number>;
     writeHeldSince(entries: Map<string, number>): void;
     readAnnounced(): Set<string>;
     writeAnnounced(notificationIds: Iterable<string>): void;
-    /** Sends a message to every client of this backend. */
-    sendToClients(message: WebSocketMessage): void;
-    /** The clients connected to this backend. */
-    getClientCount(): number;
+    /** Sends a message to the clients of a recipient, or to every client without one. */
+    sendToClients(message: WebSocketMessage, recipientId?: RecipientId): void;
+    /** The connected clients of a recipient, or all of them without one. */
+    getClientCount(recipientId?: RecipientId): number;
 }
 
 /**
@@ -123,7 +125,6 @@ interface BuildStats {
 interface SliceSettings {
     definitions: { zone: string; allDayTime: string };
     commit: CommitSettings;
-    isCategoryOff: boolean;
 }
 
 export default class ReminderService {
@@ -535,7 +536,7 @@ export default class ReminderService {
 
     private onTimer() {
         this.timer = null;
-        cls.init(() => {
+        cls.initAsSystem(() => {
             const nowMs = Date.now();
             if (isClockJump(nowMs, this.timerArmedMs, this.timerAtMs)) {
                 getLog().info("Reminders: a tick found the clock moved by more than two minutes: "
@@ -740,15 +741,19 @@ export default class ReminderService {
         { canEndUnresolved, isNoteWaiting }: { canEndUnresolved: boolean; isNoteWaiting: boolean }
     ) {
         const { id, noteId } = target;
+        const recipientId = getNoteRecipientId(noteId);
+        const isStoreFull = store.isStoreFullFor(recipientId, this.storedCount);
         const result = commitReminder(target, {
             nowMs,
             notifications: this.deps.notifications,
             settings: settings.commit,
             capacity: {
-                isCategoryOff: settings.isCategoryOff,
+                isCategoryOff: this.deps.isCategoryOff(recipientId),
                 hasFreeSlot: this.limits.hasFreeSlot(),
-                isStoreFull: this.storedCount >= NOTIFICATION_LIVE_LIMIT,
-                isParkedAtStore: this.limits.hasParked("store"),
+                isStoreFull,
+                // Another user's reminders can be parked while this one's store has room.
+                isParkedAtStore: this.limits.hasParked("store")
+                    && (isStoreFull || !userService.hasSeveralUsers()),
                 paceLeft: this.limits.getPaceLeft(nowMs)
             },
             isNoteWaiting,
@@ -877,26 +882,35 @@ export default class ReminderService {
             }
         }
         if (newest) {
-            this.raiseNotice(buildFaultNotice(noteId, newest.code, newest.writtenAtMs), nowMs);
+            this.raiseNotice(buildFaultNotice(noteId, newest.code, newest.writtenAtMs), nowMs,
+                getNoteRecipientId(noteId));
             this.faultNotices.add(noteId);
             getLog().info(
                 `Reminders: a reminder of note ${noteId} cannot be read: ${newest.code}.`);
         }
     }
 
-    private raiseNotice(input: ReturnType<typeof buildCapNotice>, nowMs: number) {
+    /** Raises a notice for a recipient, or for the admins without one. */
+    private raiseNotice(
+        input: ReturnType<typeof buildCapNotice>, nowMs: number, recipientId: RecipientId = null
+    ) {
         try {
             const { outcome } = this.deps.notifications.create(input, REMINDER_PRODUCER,
-                { whenOverBudget: "refuse", whenStored: "return", nowMs });
+                { whenOverBudget: "refuse", whenStored: "return", nowMs, recipientId });
             this.limits.drawPace(nowMs, Number(outcome === "new"));
         } catch {
             getLog().error("Reminders: a notice could not be raised: internal.");
         }
     }
 
-    /** Wakes the reminders parked at the store's limit, the earliest due first, as many as fit. */
+    /**
+     * Wakes the reminders parked at the store's limit, the earliest due first, as many as fit. With
+     * several users it wakes them all, since the limit counts for each user.
+     */
     private wakeParkedAtStore() {
-        const room = NOTIFICATION_LIVE_LIMIT - this.storedCount;
+        const room = userService.hasSeveralUsers()
+            ? Infinity
+            : NOTIFICATION_LIVE_LIMIT - this.storedCount;
         for (const { noteId } of this.limits.takeParked("store", room)) {
             this.pending.add(noteId);
         }
@@ -1038,8 +1052,7 @@ export default class ReminderService {
                 zone: getReminderZone(definitions.zone),
                 allDayTime: readAllDayTime(definitions.allDayTime),
                 text: { locale, zone: definitions.zone }
-            },
-            isCategoryOff: this.deps.isCategoryOff()
+            }
         };
     }
 

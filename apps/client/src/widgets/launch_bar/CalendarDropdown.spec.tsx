@@ -12,7 +12,6 @@ import CalendarDropdown from "./CalendarDropdown";
 const mocks = vi.hoisted(() => ({
     /** The `#dateNote` of the active note. */
     dateNote: null as string | null,
-    calendarRoots: [] as unknown[],
     contextMenu: { dismissedByLastPress: false },
     openCalendarContextMenu: vi.fn()
 }));
@@ -30,9 +29,6 @@ vi.mock("../../components/app_context", () => ({
 vi.mock("../../menus/context_menu", () => ({ default: mocks.contextMenu }));
 vi.mock("./calendar_context_menu", () => ({
     openCalendarContextMenu: mocks.openCalendarContextMenu
-}));
-vi.mock("../../services/search", () => ({
-    default: { searchForNotes: () => Promise.resolve(mocks.calendarRoots) }
 }));
 vi.mock("../../services/date_notes", () => ({
     default: {
@@ -256,19 +252,15 @@ async function renderWithWeekNotes() {
     options.load({
         firstDayOfWeek: 1, firstWeekOfYear: 0, minDaysInFirstWeek: 4
     } as Parameters<typeof options.load>[0]);
-    mocks.calendarRoots = [ { hasLabel: (name: string) => name === "enableWeekNote" } ];
     vi.mocked(date_notes.getDayNote).mockClear();
     vi.mocked(date_notes.getWeekNote).mockClear();
-    vi.spyOn(server, "get").mockResolvedValue([] as never);
-    try {
-        act(() => render(
-            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
-        await vi.waitFor(() => {
-            expect(host.querySelector("a.calendar-week-number")).not.toBeNull();
-        });
-    } finally {
-        mocks.calendarRoots = [];
-    }
+    vi.spyOn(server, "get").mockImplementation(async (url) =>
+        (url === "special-notes/journal-weeks" ? { enabled: true, weeks: [] } : {}) as never);
+    act(() => render(
+        <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+    await vi.waitFor(() => {
+        expect(host.querySelector("a.calendar-week-number")).not.toBeNull();
+    });
     return {
         day: (date: string) =>
             host.querySelector<HTMLElement>(`[data-calendar-date="${date}"]`),

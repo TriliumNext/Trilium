@@ -4,9 +4,12 @@ import os from "os";
 import path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+/** The user whose request the provider answers. */
+const currentUser = vi.hoisted((): { id: string | undefined } => ({ id: undefined }));
 const errorLogMock = vi.hoisted(() => vi.fn());
 const infoLogMock = vi.hoisted(() => vi.fn());
 vi.mock("@triliumnext/core", () => ({
+    cls: { getUserId: () => currentUser.id, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
     getLog: () => ({ info: infoLogMock, error: errorLogMock }),
     // buildSystemPrompt reads the workspace task states; none in this unit test.
     task_states: { getTaskStates: () => [] }
@@ -723,6 +726,25 @@ describe("CopilotAgentProvider.chatChunks", () => {
         expect(fs.existsSync(path.join(AGENT_CWD, ".git", "refs"))).toBe(true);
     });
 
+    it("gives each user of a chat a session of their own, and keeps the other's", async () => {
+        const provider = new CopilotAgentProvider();
+        const followUp = [ userMessage("hi"), assistantMessage(""), userMessage("more") ];
+        const methodsOf = async (userId: string, messages: typeof followUp) => {
+            currentUser.id = userId;
+            FakeAcpClient.newSessionId = `sess-${userId}`;
+            FakeAcpClient.current?.clearRequests();
+            await collect(provider.chatChunks(messages, { chatNoteId: "shared" }));
+            return FakeAcpClient.current?.requests.map(r => r.method).filter(m => m !== "initialize");
+        };
+        try {
+            await methodsOf("alice", [ userMessage("hi") ]);
+            expect(await methodsOf("bob", followUp)).toEqual([ "session/new", "session/prompt" ]);
+            expect(await methodsOf("alice", followUp)).toEqual([ "session/prompt" ]);
+        } finally {
+            currentUser.id = undefined;
+        }
+    });
+
     it("evicts the oldest mapping once more chat notes are tracked than the limit", async () => {
         const provider = new CopilotAgentProvider();
         // One more than MAX_TRACKED_SESSIONS (200), so "lru-0" falls out.
@@ -901,6 +923,24 @@ describe("CopilotAgentProvider.generateTitle", () => {
         expect(methods).toEqual(["initialize", "session/new", "session/set_model", "session/prompt", "session/prompt", "session/prompt"]);
         const prompt = FakeAcpClient.current?.requests.find(r => r.method === "session/prompt")?.params as { prompt: { text: string }[] };
         expect(prompt.prompt[0].text).toContain("earlier messages in this conversation do not apply");
+    });
+
+    it("names the chats of each user in a session of their own", async () => {
+        const provider = new CopilotAgentProvider();
+        const sessionOf = async (userId: string) => {
+            currentUser.id = userId;
+            FakeAcpClient.newSessionId = `sess-${userId}`;
+            await provider.generateTitle(`a message of ${userId}`);
+            const prompt = FakeAcpClient.current?.requests.findLast(r => r.method === "session/prompt");
+            return (prompt?.params as { sessionId: string }).sessionId;
+        };
+        try {
+            expect([ await sessionOf("alice"), await sessionOf("bob"), await sessionOf("alice") ])
+                .toEqual([ "sess-alice", "sess-bob", "sess-alice" ]);
+            expect(FakeAcpClient.current?.requests.filter(r => r.method === "session/new")).toHaveLength(2);
+        } finally {
+            currentUser.id = undefined;
+        }
     });
 
     it("replaces the title session when it is full, failed, or its process ended, closing it where the agent can", async () => {

@@ -16,6 +16,9 @@ import type {
     BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
 import type { ClockSample } from "@triliumnext/core/src/services/notifications/feed_watcher.js";
+import {
+    canReadNotification, type Reader
+} from "@triliumnext/core/src/services/notifications/recipients.js";
 import type { Response } from "express";
 
 import eu from "./etapi_utils.js";
@@ -24,7 +27,7 @@ import mappers from "./mappers.js";
 /** A notification of a list answer: its JSON in the answer, and the hash of that JSON. */
 export interface ListEntry {
     /** The fields that `matchesNotificationFilter()` reads. */
-    fields: Pick<TriliumNotification, "tag" | "category" | "state">;
+    fields: Pick<TriliumNotification, "notificationId" | "tag" | "category" | "state">;
     json: string;
     hash: string;
 }
@@ -33,6 +36,8 @@ export interface ListEntry {
 export interface WaitRequest {
     res: Response;
     filter: NotificationFilter;
+    /** The user of the token with their current rights, whose notifications the selection takes. */
+    getReader(): Reader | null;
     /** The version of the selection that the caller has. */
     version: string;
     waitMs: number;
@@ -52,6 +57,8 @@ export interface NotificationWaitsDependencies {
 type Refusal = InstanceType<typeof eu.EtapiError>;
 
 interface Waiter extends WaitRequest {
+    /** The user of the token, `undefined` while there is a single user. */
+    userId: string | undefined;
     /** The latest time of the answer, on the monotonic clock. */
     deadline: number;
     onClose(): void;
@@ -63,8 +70,9 @@ interface Selection {
     version: string;
 }
 
-/** The most waiting requests of one token, and of the server. */
+/** The most waiting requests of one token, of one user while there are several, and of the server. */
 const TOKEN_WAIT_LIMIT = 10;
+const USER_WAIT_LIMIT = 20;
 const SERVER_WAIT_LIMIT = 100;
 
 /** The entry of each notification object, which a port reuses while its fields stay the same. */
@@ -92,15 +100,17 @@ export default class NotificationWaits {
      */
     wait(request: WaitRequest, nowMs: number) {
         const view = this.dependencies.getPort().getView({ nowMs });
-        const selection = select(request.filter, () => view, new Map());
+        const selection = select(request, () => view, new Map());
         if (selection.version !== request.version) {
             sendList(request.res, selection.entries, selection.version);
             return;
         }
 
-        this.checkBounds(request);
+        const userId = request.getReader()?.userId;
+        this.checkBounds(request, userId);
         const waiter: Waiter = {
             ...request,
+            userId,
             deadline: performance.now() + request.waitMs,
             onClose: () => {
                 this.remove(waiter);
@@ -129,32 +139,30 @@ export default class NotificationWaits {
             ? () => {
                 throw change.error;
             }
-            : () => change.feed.notifications;
+            : () => this.dependencies.getPort().getView({ nowMs: Date.now() });
         this.answer([ ...this.waiters ], readView, monotonicMs);
         this.arm();
     }
 
     /**
-     * Refuses a request when its token or the server has reached its limit of waiting requests.
-     * `Retry-After` is the time to the earliest deadline of the full limit, or the later of the
-     * two when both are full: a free place of the server does not help a token at its limit.
+     * Refuses a request when its token, its user or the server has reached its limit of waiting
+     * requests. `Retry-After` is the time to the earliest deadline of the full limit, or the latest
+     * of several full ones: a free place of the server does not help a token at its limit.
      */
-    private checkBounds(request: WaitRequest) {
+    private checkBounds(request: WaitRequest, userId: string | undefined) {
         const waiters = [ ...this.waiters ];
         const ofToken = waiters.filter(({ tokenId }) => tokenId === request.tokenId);
-        const isTokenFull = ofToken.length >= TOKEN_WAIT_LIMIT;
-        const isServerFull = waiters.length >= SERVER_WAIT_LIMIT;
-        if (!isTokenFull && !isServerFull) {
+        const ofUser = waiters.filter((waiter) => userId !== undefined && waiter.userId === userId);
+        const full = [
+            { waiting: ofToken, limit: TOKEN_WAIT_LIMIT },
+            { waiting: ofUser, limit: USER_WAIT_LIMIT },
+            { waiting: waiters, limit: SERVER_WAIT_LIMIT }
+        ].filter(({ waiting, limit }) => waiting.length >= limit);
+        if (full.length === 0) {
             return;
         }
 
-        let freeAt = 0;
-        if (isTokenFull) {
-            freeAt = getEarliestDeadline(ofToken);
-        }
-        if (isServerFull) {
-            freeAt = Math.max(freeAt, getEarliestDeadline(waiters));
-        }
+        const freeAt = Math.max(...full.map(({ waiting }) => getEarliestDeadline(waiting)));
         const seconds = Math.max(1, Math.ceil((freeAt - performance.now()) / 1000));
         request.res.set("Retry-After", String(seconds));
         throw new eu.EtapiError(429, "NOTIFICATION_WAIT_LIMIT",
@@ -220,7 +228,7 @@ export default class NotificationWaits {
                     continue;
                 }
 
-                const selection = select(waiter.filter, readView, selections);
+                const selection = select(waiter, readView, selections);
                 if (selection.version !== waiter.version) {
                     this.remove(waiter);
                     sendList(waiter.res, selection.entries, selection.version);
@@ -255,8 +263,8 @@ export function toListEntry(notification: TriliumNotification): ListEntry {
     let entry = listEntries.get(notification);
     if (!entry) {
         const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
-        const { tag, category, state } = notification;
-        entry = { fields: { tag, category, state }, json, hash: utils.hashedBlobId(json) };
+        const { notificationId, tag, category, state } = notification;
+        entry = { fields: { notificationId, tag, category, state }, json, hash: utils.hashedBlobId(json) };
         listEntries.set(notification, entry);
     }
     return entry;
@@ -287,19 +295,21 @@ export function sendUnchanged(res: Response) {
 }
 
 /**
- * The selection of a filter, cut once for each distinct filter of a comparison. The view is read
- * at the first selection that needs it.
+ * The selection of a request, cut once for each distinct user and filter of a comparison. The view
+ * is read at the first selection that needs it.
  */
 function select(
-    filter: NotificationFilter,
+    { filter, getReader }: Pick<WaitRequest, "filter" | "getReader">,
     readView: () => readonly TriliumNotification[],
     selections: Map<string, Selection>
 ) {
-    const key = JSON.stringify([ filter.tag, filter.category, filter.state ]);
+    const reader = getReader();
+    const key = JSON.stringify([ reader?.userId, filter.tag, filter.category, filter.state ]);
     let selection = selections.get(key);
     if (!selection) {
         const entries = readView().map(toListEntry)
-            .filter(({ fields }) => matchesNotificationFilter(fields, filter));
+            .filter(({ fields }) => matchesNotificationFilter(fields, filter)
+                && canReadNotification(fields.notificationId, reader));
         selection = { entries, version: getListVersion(entries) };
         selections.set(key, selection);
     }

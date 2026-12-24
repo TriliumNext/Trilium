@@ -8,7 +8,7 @@ import { vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import BNotification from "../becca/entities/bnotification.js";
-import { getContext } from "../services/context.js";
+import { getContext, initAsSystem } from "../services/context.js";
 import {
     formatUtcDateTime,
     getNotificationId,
@@ -45,10 +45,10 @@ export function codeOf(run: () => unknown) {
 
 /**
  * Stores persistent notifications of a script, raised an hour before `nowMs`, which the history
- * never trims.
+ * never trims. They are for the user `userId`, or for the instance without one.
  */
-export function fillNotificationStore(count: number, nowMs: number) {
-    getContext().init(() => getSql().transactional(() => {
+export function fillNotificationStore(count: number, nowMs: number, userId: string | null = null) {
+    initAsSystem(() => getSql().transactional(() => {
         for (let index = 0; index < count; index++) {
             const timeMs = nowMs - HOUR_MS - index;
             const raisedAt = formatUtcDateTime(timeMs);
@@ -56,7 +56,8 @@ export function fillNotificationStore(count: number, nowMs: number) {
                 notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
                 raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
                 attentionLevel: "low", isSensitive: false, producer: "script:filler",
-                content: JSON.stringify({ v: 1, title: "Filler" }), utcDateCreated: raisedAt,
+                content: JSON.stringify({ v: 1, title: "Filler" }), userId,
+                utcDateCreated: raisedAt,
                 utcDateModified: raisedAt
             }).save();
         }

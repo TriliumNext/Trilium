@@ -2,6 +2,8 @@
 
 import optionService from "./options.js";
 import config from "./config.js";
+import sqlInit from "./sql_init.js";
+import userService from "./user_service.js";
 import { normalizeUrl } from "./utils/index.js";
 
 /*
@@ -15,7 +17,19 @@ function get(name: keyof typeof config.Sync) {
     return (config["Sync"] && config["Sync"][name]) || optionService.getOption(name);
 }
 
+/** Why an instance with several users refuses to sync, as told to a sync client and in the log. */
+export const SEVERAL_USERS_MESSAGE = "Sync is turned off while the server has several users.";
+
+/**
+ * Whether sync is off, in both directions, because the instance has several users: it copies the
+ * notes of all of them, but neither the users nor what they share.
+ */
+function isOffForSeveralUsers() {
+    return sqlInit.schemaExists() && userService.hasSeveralUsers();
+}
+
 export default {
+    isOffForSeveralUsers,
     // env variable is the easiest way to guarantee we won't overwrite prod data during development
     // after copying prod document/data directory
     getSyncServerHost: () => {
@@ -28,7 +42,7 @@ export default {
 
         // special value "disabled" is here to support a use case where the document is configured with sync server,
         // and we need to override it with config from config.ini
-        return !!syncServerHost && syncServerHost !== "disabled";
+        return !!syncServerHost && syncServerHost !== "disabled" && !isOffForSeveralUsers();
     },
     getSyncTimeout: () => {
         // Config.ini values are in raw milliseconds (backward compat with old configs)

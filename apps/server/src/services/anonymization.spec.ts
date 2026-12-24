@@ -50,7 +50,10 @@ const MARKERS = {
     recoveryKey: "MARKER-RECOVERY-KEY",
     recoveryIv: "MARKER-RECOVERY-IV",
     openIdUser: "MARKER-OPENID-USER",
+    user: "MARKER-USER",
     session: "MARKER-SESSION-DATA",
+    userOption: "MARKER-USER-OPTION",
+    visitedNote: "MARKER-VISITED-NOTE",
     notification: "MARKER-NOTIFICATION",
     mark: "MARKER-MARK-ID",
     privateText: "MARKER-PRIVATE-TEXT",
@@ -103,8 +106,21 @@ function openLiveDatabase() {
 
     db.prepare(/*sql*/`INSERT INTO blobs (blobId, content, dateModified, utcDateModified)
         VALUES (?, ?, '', '')`).run("blob1", MARKERS.blobContent.repeat(1000));
-    db.prepare("INSERT INTO user_data (tmpID, username, email, salt) VALUES (0, ?, ?, ?)")
-        .run(MARKERS.openIdUser, MARKERS.openIdUser, MARKERS.openIdUser);
+    db.prepare(/*sql*/`INSERT INTO oauth_enrollment
+        (id, userIDVerificationHash, salt, derivedKey, userIDEncryptedDataKey)
+        VALUES (0, @value, @value, @value, @value)`).run({ value: MARKERS.openIdUser });
+    const insertUser = db.prepare(/*sql*/`INSERT INTO users (userId, username, email, passwordHash,
+        passwordSalt, setupTokenHash, setupTokenExpiresAt, dateCreated, utcDateModified)
+        VALUES (@userId, @userId || @value, @value, @value, @value, @value, @value, '', '')`);
+    for (const userId of [ "u1", "u2" ]) {
+        insertUser.run({ userId, value: MARKERS.user });
+    }
+    db.prepare(/*sql*/`INSERT INTO user_groups (groupId, name, dateCreated, utcDateModified)
+        VALUES ('g1', ?, '', '')`).run(MARKERS.user);
+    db.prepare(/*sql*/`INSERT INTO user_options (userId, name, value, utcDateModified)
+        VALUES ('u2', 'pdfSignatures', ?, '')`).run(MARKERS.userOption);
+    db.prepare(/*sql*/`INSERT INTO user_recent_notes (userId, noteId, notePath, utcDateCreated)
+        VALUES ('u2', 'n1', ?, '')`).run(MARKERS.visitedNote);
     db.prepare("INSERT INTO sessions (id, data, expires) VALUES (?, ?, 0)")
         .run("session1", MARKERS.session);
     db.prepare(/*sql*/`INSERT INTO keyring (owner, name, keyId, value, revision, utcDateModified)
@@ -284,8 +300,12 @@ describe("createAnonymizedCopy", () => {
                 expect(value(name), name).toBe("");
             }
             expect(value("encryptedRecoveryCodes")).toBe("false");
-            expect(count("user_data")).toBe(0);
-            expect(count("sessions")).toBe(0);
+            expect(count("oauth_enrollment")).toBe(0);
+            expect(copy.prepare("SELECT username FROM users ORDER BY userId").pluck().all())
+                .toEqual([ "user-u1", "user-u2" ]);
+            for (const table of [ "sessions", "user_options", "user_recent_notes" ]) {
+                expect(count(table), table).toBe(0);
+            }
             expect(count("keyring")).toBe(0);
             for (const table of NOTIFICATION_TABLES) {
                 expect(count(table), table).toBe(0);

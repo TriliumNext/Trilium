@@ -197,8 +197,8 @@ can call any of them.
 
 ## Documentation
 
-User-facing share behavior is documented in `docs/User Guide/User Guide/Advanced Usage/Sharing.md`
-(feature list, attribute reference, OpenGraph table) and `Sharing/Custom share template.md`
+User-facing share behavior is documented in `docs/User Guide/User Guide/Advanced Usage/Publishing notes.md`
+(feature list, attribute reference, OpenGraph table) and `Publishing notes/Custom template for published notes.md`
 (template variables). Update them in the same commit, then run the `writing-documentation`
 skill's `docs.mjs sync` and `check` **from the repository root** — a shell sitting inside
 `docs/User Guide` makes the sync fail halfway on Windows and delete hundreds of files.

@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
+import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import FormTextBox from "../../react/FormTextBox";
@@ -12,10 +13,17 @@ import OptionsPageHeader from "./components/OptionsPageHeader";
 import TimeSelector from "./components/TimeSelector";
 
 export default function SyncOptions() {
+    const [ isOffForSeveralUsers ] = useTriliumOptionBool("isSyncOffForSeveralUsers");
+
     return (
         <>
             <OptionsPageHeader helpUrl="cbkrhQjrkKrh" />
-            <SyncConfiguration />
+            {isOffForSeveralUsers
+                ? <>
+                    <Admonition type="note">{t("sync_2.off_for_several_users")}</Admonition>
+                    <UnfinishedSync syncServerHost="" />
+                </>
+                : <SyncConfiguration />}
         </>
     );
 }

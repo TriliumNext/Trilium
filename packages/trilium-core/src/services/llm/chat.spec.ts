@@ -1,5 +1,5 @@
 import type { LlmMessage, LlmStreamChunk } from "@triliumnext/commons";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
     configured: true,
@@ -7,6 +7,8 @@ const state = vi.hoisted(() => ({
     availableModels: [{ id: "m1", name: "Model One", isDefault: true }] as { id: string; name: string; isDefault?: boolean }[],
     /** What `getSelectedModel()` finds in the stored provider configuration. */
     selectedModel: undefined as { id: string; name: string; attachmentKinds?: string[] } | undefined,
+    /** The models the admin selected for the provider. */
+    selectedModels: undefined as { id: string; name: string; isDefault?: boolean }[] | undefined,
     chatThrows: undefined as unknown,
     /** When true the fake provider is chunk-native, and records the signal it was handed. */
     chunkNative: false,
@@ -67,6 +69,7 @@ vi.mock("./index.js", () => {
     return {
         hasConfiguredProviders: () => state.configured,
         getSelectedModel: () => state.selectedModel,
+        getProviderSetup: () => ({ selectedModels: state.selectedModels }),
         getSearchProviderSetup: (id: string | undefined) => (id === "s1" ? { id: "s1", provider: "tavily", apiKey: "tk" } : undefined),
         getProvider: (id: string) => { state.providerIdRequested = id; return makeProvider(`id:${id}`); },
         getProviderByType: (type: string) => { state.providerTypeRequested = type; return makeProvider(`type:${type}`); }
@@ -92,7 +95,14 @@ vi.mock("../log.js", async (importOriginal) => ({
     getLog: () => ({ error: errorMock, info: vi.fn(), warn: vi.fn() })
 }));
 
-import { runChat } from "./chat.js";
+import becca from "../../becca/becca.js";
+import { initAsSystem, initAsUser } from "../context.js";
+import noteService from "../notes.js";
+import optionService from "../options.js";
+import { getPlatform } from "../platform.js";
+import userHomes, { getHomeNoteId } from "../user_homes.js";
+import userService from "../user_service.js";
+import { MAX_MEMBER_TURNS, runChat } from "./chat.js";
 import type { StreamOptions } from "./stream.js";
 import { answerToolApproval } from "./tool_approval.js";
 import type { LlmProviderConfig } from "./types.js";
@@ -125,6 +135,7 @@ describe("runChat", () => {
             chunks: [],
             availableModels: [{ id: "m1", name: "Model One", isDefault: true }],
             selectedModel: undefined,
+            selectedModels: undefined,
             describesTurns: false,
             describeTurnArgs: undefined,
             streamOptions: undefined,
@@ -388,5 +399,132 @@ describe("runChat", () => {
                 .toEqual([{ type: "done" }]);
             expect(errorMock).toHaveBeenCalledWith(expect.stringContaining("Failed to generate chat title"));
         });
+    });
+});
+
+describe("runChat for the members of an instance", () => {
+    // Standalone has no users, so every turn there is the instance's.
+    const itWithUsers = (name: string, run: () => Promise<void>) => it(name, async (context) => {
+        if (getPlatform().isStandalone) context.skip();
+        await run();
+    });
+    let memberId = "";
+    let adminId = "";
+    let foreignNoteId = "";
+    let ownNoteId = "";
+
+    beforeAll(() => initAsSystem(() => {
+        adminId = userService.getAdminUserId();
+        memberId = userService.createUser("chat-member", null, false);
+        userHomes.ensureUserNotes(memberId, "chat-member");
+        const create = (parentNoteId: string, ownerId: string) => noteService.createNewNote({
+            parentNoteId, ownerId, title: "Chat", type: "llmChat", content: "{}"
+        }).note.noteId;
+        foreignNoteId = create("root", adminId);
+        ownNoteId = create(getHomeNoteId(memberId), memberId);
+        optionService.setOption("aiEnabled", "true");
+    }));
+
+    afterAll(() => initAsSystem(() => {
+        becca.getNoteOrThrow(foreignNoteId).deleteNote();
+        userService.deleteUser(memberId);
+        optionService.setOption("aiEnabled", "false");
+    }));
+
+    afterEach(() => {
+        Object.assign(state, { chunks: [], selectedModels: undefined, chatConfig: undefined, chatThrows: undefined, chunkNative: false, asksApproval: false });
+        errorMock.mockClear();
+    });
+
+    const collectAs = (userId: string, config: object = {}) => initAsUser(userId, () => collect(HELLO, config));
+    const refused = [ { type: "error", error: expect.any(String) } ];
+
+    itWithUsers("refuses a member once an admin has turned AI off", async () => {
+        state.chunks = [ { type: "done" } ];
+        expect(await collectAs(memberId)).toEqual(state.chunks);
+
+        initAsSystem(() => optionService.setOption("aiEnabled", "false"));
+        try {
+            state.chatConfig = undefined;
+            expect(await collectAs(memberId)).toEqual(refused);
+            expect(state.chatConfig).toBeUndefined();
+            expect(await collectAs(adminId)).toEqual(state.chunks);
+        } finally {
+            initAsSystem(() => optionService.setOption("aiEnabled", "true"));
+        }
+    });
+
+    itWithUsers("keeps a member to the models the admin selected, and falls back to one of them", async () => {
+        state.selectedModels = [ { id: "cheap", name: "Cheap" } ];
+        expect(await collectAs(memberId, { model: "expensive" })).toEqual(refused);
+        expect(state.chatConfig).toBeUndefined();
+
+        await collectAs(memberId, { model: "cheap" });
+        expect(state.chatConfig).toMatchObject({ model: "cheap" });
+        await collectAs(memberId);
+        expect(state.chatConfig).toMatchObject({ model: "cheap" });
+        await collectAs(adminId, { model: "expensive" });
+        expect(state.chatConfig).toMatchObject({ model: "expensive" });
+    });
+
+    itWithUsers("refuses a chat note the member cannot read", async () => {
+        state.chunks = [ { type: "done" } ];
+        expect(await collectAs(memberId, { chatNoteId: foreignNoteId })).toEqual(refused);
+        expect(state.chatConfig).toBeUndefined();
+        expect(await collectAs(memberId, { chatNoteId: ownNoteId })).toEqual(state.chunks);
+        expect(await collectAs(adminId, { chatNoteId: foreignNoteId })).toEqual(state.chunks);
+    });
+
+    itWithUsers("gives a member a plain message for a provider's failure, and the log and admins the details", async () => {
+        const failure: LlmStreamChunk = {
+            type: "error", error: "connect ECONNREFUSED 10.0.0.5:11434",
+            errorDetails: { statusCode: 401, url: "http://10.0.0.5:11434/v1", responseBody: "key sk-secret" }
+        };
+        state.chunks = [ failure ];
+        const chunks = await collectAs(memberId);
+        expect(chunks).toEqual([ { type: "error", error: expect.any(String), errorDetails: { statusCode: 401 } } ]);
+        expect(JSON.stringify(chunks)).not.toMatch(/10\.0\.0\.5|sk-secret/);
+        expect(errorMock).toHaveBeenCalledWith(expect.stringContaining("sk-secret"));
+        expect(await collectAs(adminId)).toEqual([ failure ]);
+        state.chunks = [ { type: "error", error: "connect ECONNREFUSED 10.0.0.5:11434" } ];
+        expect(await collectAs(memberId)).toEqual([ { type: "error", error: expect.not.stringContaining("10.0.0.5") } ]);
+
+        state.chatThrows = new Error("spawn /opt/agent ENOENT");
+        expect(JSON.stringify(await collectAs(memberId))).not.toContain("/opt/agent");
+        expect(await collectAs(adminId)).toEqual([ { type: "error", error: "spawn /opt/agent ENOENT" } ]);
+    });
+
+    itWithUsers("limits the turns a member runs at once, and frees one that ends or is stopped", async () => {
+        state.chunkNative = true;
+        state.asksApproval = true;
+        const start = async (userId: string, streamId: string, signal?: AbortSignal) => {
+            const turn = initAsUser(userId, () => runChat(streamId, HELLO, {}, signal));
+            return { turn, first: (await initAsUser(userId, () => turn.next())).value as LlmStreamChunk };
+        };
+        const controller = new AbortController();
+        const running = [ await start(memberId, "m0", controller.signal) ];
+        for (let i = 1; i < MAX_MEMBER_TURNS; i++) running.push(await start(memberId, `m${i}`));
+        expect(running.map(({ first }) => first.type)).toEqual(running.map(() => "tool_use"));
+
+        expect((await start(memberId, "over")).first).toEqual(refused[0]);
+        const admins = await start(adminId, "admin");
+        expect(admins.first.type).toBe("tool_use");
+
+        await running[1].turn.return(undefined);
+        const next = await start(memberId, "next");
+        expect(next.first.type).toBe("tool_use");
+        expect((await start(memberId, "over")).first.type).toBe("error");
+        controller.abort();
+        const afterStop = await start(memberId, "after-stop");
+        expect(afterStop.first.type).toBe("tool_use");
+
+        for (const { turn } of [ ...running, admins, next, afterStop ]) await turn.return(undefined);
+
+        // A turn that was stopped before it started takes no place.
+        for (let i = 0; i <= MAX_MEMBER_TURNS; i++) {
+            const { turn, first } = await start(memberId, `stopped${i}`, AbortSignal.abort());
+            expect(first?.type).not.toBe("error");
+            await turn.return(undefined);
+        }
     });
 });

@@ -1001,6 +1001,7 @@ describe("SVG downloads (default export)", () => {
 describe("isLaunchBarConfig", () => {
     it("recognizes the launch bar config note ids", () => {
         expect(isLaunchBarConfig("_lbRoot")).toBe(true);
+        expect(isLaunchBarConfig("lbVisibleLaunchers_alice1")).toBe(true);
         expect(isLaunchBarConfig("_lbMobileVisibleLaunchers")).toBe(true);
         expect(isLaunchBarConfig("someOtherNote")).toBe(false);
     });

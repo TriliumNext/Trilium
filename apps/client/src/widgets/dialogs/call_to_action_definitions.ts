@@ -61,7 +61,8 @@ const CALL_TO_ACTIONS: CallToAction[] = [
         id: "scripting_disabled",
         title: t("call_to_action.scripting_disabled_title"),
         message: t("call_to_action.scripting_disabled_message"),
-        enabled: () => !options.is("backendScriptingEnabled") && options.is("hasUserBackendScripts"),
+        enabled: () => window.glob.currentUser?.isAdmin !== false
+            && !options.is("backendScriptingEnabled") && options.is("hasUserBackendScripts"),
         buttons: [
             {
                 text: t("call_to_action.scripting_disabled_button"),

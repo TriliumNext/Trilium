@@ -1,6 +1,7 @@
 import type { Request } from "../../http_interface";
 import becca from "../../becca/becca.js";
 import bulkActionService from "../../services/bulk_actions.js";
+import { ensureActingUserPersonalNote } from "../../services/user_homes.js";
 
 function execute(req: Request) {
     const { noteIds, includeDescendants, actions } = req.body;
@@ -10,16 +11,10 @@ function execute(req: Request) {
 
     const affectedNoteIds = getAffectedNoteIds(noteIds, includeDescendants);
 
-    const bulkActionNote = becca.getNoteOrThrow("_bulkAction");
-
     if (actions && actions.length > 0) {
-        for (const action of actions) {
-            if (!action.name) {
-                throw new Error("Action must have a name");
-            }
-        }
         bulkActionService.executeActions(actions, affectedNoteIds);
     } else {
+        const bulkActionNote = becca.getNoteOrThrow(ensureActingUserPersonalNote("bulkAction"));
         bulkActionService.executeActionsFromNote(bulkActionNote, affectedNoteIds);
     }
 }

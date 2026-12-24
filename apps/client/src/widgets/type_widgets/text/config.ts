@@ -43,7 +43,7 @@ import { sanitizeNoteContentHtml } from "../../../services/sanitize_content.js";
 import server from "../../../services/server.js";
 import { getSourceEmbedTypeByLanguage, SOURCE_EMBED_TYPES } from "../../../services/source_embeds.js";
 import { detectCodeLanguage } from "../../../services/syntax_highlight.js";
-import { getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states.js";
+import { canEditTaskStates, getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states.js";
 import { isMac, isMobile } from "../../../services/utils.js";
 import { resolveContentLanguage } from "../../../utils/formatters.js";
 import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers.js";
@@ -277,6 +277,9 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             getTitleSync: (href, storedTitle, content) => linkService.getReferenceLinkTitleSync(
                 href, storedTitle, content, opts.isExcerpt?.()
             ),
+            getSavedTitle: (href, storedTitle, content) => linkService.getSavedReferenceLinkTitle(
+                href, opts.getNoteId?.(), storedTitle, content, opts.isExcerpt?.()
+            ),
             renderTitle: (element, href, storedTitle, content) => {
                 void linkService.loadReferenceLinkTitle(
                     $(element), href, opts.getNoteId?.(), storedTitle, content, opts.isExcerpt?.()
@@ -346,7 +349,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
 
     // User-configurable todo task states (from the `_taskStates` hidden subtree).
     (config as Record<string, unknown>).taskStates = await getTaskStateDefinitions();
-    (config as Record<string, unknown>).editTaskStates = openCustomTaskStateConfig;
+    (config as Record<string, unknown>).editTaskStates = canEditTaskStates() ? openCustomTaskStateConfig : undefined;
 
     // Renders a keystroke a plugin mentions in a hint. The editor's own strings translate through
     // its dictionary (see `messages.ts` in the ckeditor5 package), but the key names inside a

@@ -21,7 +21,7 @@ A link to blocks of a text or Markdown note is converted the same way, with _Con
 
 The box size sets how much of the included note is shown, and whether the box can be resized.
 
-*   _Compact_ shows a single row instead of the content: the note's icon, its title with the path to the note above it, and buttons to act on the note. The included note is never rendered, so wherever the note is shown outside the editor, such as in print, in a tooltip or on a shared page, a _Compact_ include appears as a link to the included note. An included audio file is the exception: its _Compact_ box is a row of player controls, without a title until _Show title_ is turned on.
+*   _Compact_ shows a single row instead of the content: the note's icon, its title with the path to the note above it, and buttons to act on the note. The included note is never rendered, so wherever the note is shown outside the editor, such as in print, in a tooltip or on a published page, a _Compact_ include appears as a link to the included note. An included audio file is the exception: its _Compact_ box is a row of player controls, without a title until _Show title_ is turned on.
 *   _Resizable_ shows the content in a box that can be resized to any width and height (see _Resizing_ below). Text scrolls inside the box, while a picture, a diagram or a video is scaled down to fit it. Until it is resized, the box takes the full width of the note and about 20 lines of height.
 *   _Full_ shows the whole content, at the full width of the note.
 *   _Expandable_ shows only the title until its <span class="tn-icon bx bx-chevron-right"></span> arrow is pressed. In a read-only note, a click anywhere on the title row other than its buttons and link expands or collapses it as well. It takes the full width of the note, and its height can be resized once it is expanded.
@@ -107,15 +107,15 @@ An include whose note or attachment no longer exists, for example because it was
 
 Content added by a newer version of Trilium, which this version cannot show, appears the same way with the <span class="tn-icon bx bx-error"></span> icon. Editing the note keeps that content unchanged, so it shows again once Trilium is updated.
 
-## Included notes in the share functionality
+## Included notes in the publishing feature
 
-If a [shared note](../../Advanced%20Usage/Sharing.md) contains one or more included notes, they will be displayed in the content of the note as if they were part of the note itself. An include resized narrower than the note keeps its width and its position. On a narrow screen, an include with a position other than _Align center_ takes the full width. The caption of an include is shown under the included content. An _Expandable_ include shows its title and stays collapsed until it is clicked, with its caption under the title until then. Its headings are left out of the page's table of contents. A _Compact_ include is shown as a link to the included note instead, and so is an include that would show a note already shown around it, such as a note that includes itself. The same goes for a printed or exported note.
+If a [published note](../../Advanced%20Usage/Publishing%20notes.md) contains one or more included notes, they will be displayed in the content of the note as if they were part of the note itself. An include resized narrower than the note keeps its width and its position. On a narrow screen, an include with a position other than _Align center_ takes the full width. The caption of an include is shown under the included content. An _Expandable_ include shows its title and stays collapsed until it is clicked, with its caption under the title until then. Its headings are left out of the page's table of contents. A _Compact_ include is shown as a link to the included note instead, and so is an include that would show a note already shown around it, such as a note that includes itself. The same goes for a printed or exported note.
 
 An included video or audio file, whether a note or an attachment, plays in the browser's player.
 
-For this to work, the included notes must also be shared. However, they can still be hidden from the note tree via `#shareHiddenFromTree`.
+For this to work, the included notes must also be published. However, they can still be hidden from the note tree via `#shareHiddenFromTree`.
 
-An include whose note or attachment is missing or not shared shows _This content is not available_ in its place, and so does content added by a newer version of Trilium.
+An include whose note or attachment is missing or not published shows _This content is not available_ in its place, and so does content added by a newer version of Trilium.
 
 ## Interactive notes
 
@@ -196,12 +196,12 @@ A drawing canvas is an Excalidraw canvas, like the one of a <a class="reference-
 *   In the compact interface, the buttons for the selection are on a rail at the side of the screen while the canvas has the focus, so they stay in reach wherever the canvas is scrolled: <span class="tn-icon bx bx-palette"></span> _Edit_ opens the properties of the selected shapes or of the chosen tool in a panel at the bottom of the screen, above the formatting toolbar, <span class="tn-icon bx bx-duplicate"></span> _Duplicate_ and <span class="tn-icon bx bx-trash"></span> _Delete_ act on the selected shapes, and <span class="tn-icon bx bx-check"></span> _Done_ finishes a line or an arrow drawn point by point. The rail shows only the buttons that apply, and leaves when none does. The properties close when the selection is cleared, and open again only with _Edit_. In fullscreen, these buttons are at the bottom of the canvas instead.
 *   Pictures added to the drawing are stored in the same attachment. A converted image is kept as an image attachment of the note instead, named with a generated code.
 *   In a [read-only note](../../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md), the drawing shows as a still picture too, with a gray box in its place until it is drawn.
-*   On a [shared page](../../Advanced%20Usage/Sharing.md), the drawing is shown as the same picture, in light or dark colors to match the page. Each change to the drawing saves this picture as an SVG image attachment of the note, also named with a generated code, which the list of attachments shows under _Generated by Trilium_.
+*   On a [published page](../../Advanced%20Usage/Publishing%20notes.md), the drawing is shown as the same picture, in light or dark colors to match the page. Each change to the drawing saves this picture as an SVG image attachment of the note, also named with a generated code, which the list of attachments shows under _Generated by Trilium_.
 
 ### Limitations
 
 *   The Excalidraw shape library is not saved for a drawing canvas.
 *   Outside the editor, for example in a tooltip, when printing or in the list of attachments, the drawing is shown as a picture.
-*   A drawing has no picture for shared pages until its first change, except one converted from an image. Until then, for example for an attached `.excalidraw` file, a shared page shows a link to download the drawing instead.
-*   In Safari, the picture of a drawing on a shared page follows the light or dark appearance of the system rather than the theme chosen on the page.
+*   A drawing has no picture for published pages until its first change, except one converted from an image. Until then, for example for an attached `.excalidraw` file, a published page shows a link to download the drawing instead.
+*   In Safari, the picture of a drawing on a published page follows the light or dark appearance of the system rather than the theme chosen on the page.
 *   A copy of a drawing canvas pasted in the same note shares the drawing with the original, zoom and position included. A copy pasted in another note gets a drawing of its own.

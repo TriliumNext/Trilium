@@ -299,6 +299,7 @@ function makeNotification(id: string, notificationId: string) {
     return new BNotification({
         notificationId, id, raisedAt: at, tag: null, noteId: null, category: "general",
         type: "standard", attentionLevel: "low", isSensitive: false, producer: "client",
-        content: JSON.stringify({ v: 1, title: "Title" }), utcDateCreated: at, utcDateModified: at
+        content: JSON.stringify({ v: 1, title: "Title" }), userId: null,
+        utcDateCreated: at, utcDateModified: at
     });
 }

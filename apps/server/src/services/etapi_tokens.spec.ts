@@ -1,5 +1,5 @@
-import { cls } from "@triliumnext/core";
-import { beforeAll, describe, expect, it } from "vitest";
+import { BEtapiToken, cls, ForbiddenError, user_service } from "@triliumnext/core";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import etapiTokens from "./etapi_tokens.js";
 import sql_init from "./sql_init.js";
@@ -99,6 +99,52 @@ describe("etapi_tokens", () => {
                 expect([ ...etapiTokens.getPermissions(holder) ].sort())
                     .toEqual([ "notifications:read", "notifications:write" ]);
             }
+        });
+    });
+
+    describe("getOwner + runAsOwner", () => {
+        const tokenOf = (userId?: string) => new BEtapiToken({ name: "Owned", tokenHash: "h", userId });
+        const readScope = () => ({ isSystem: cls.isSystem(), userId: cls.getUserId() });
+
+        it("acts for the instance when a single user does not know the token's user", () => {
+            for (const token of [ tokenOf(), tokenOf("user-of-another-instance") ]) {
+                expect(etapiTokens.getOwner(token)).toEqual({});
+                expect(etapiTokens.runAsOwner(token, readScope)).toEqual({ isSystem: true, userId: undefined });
+            }
+        });
+
+        it("acts for the token's user, and refuses the token once they are deleted", () => {
+            const userId = cls.initAsSystem(() => user_service.createUser("etapi-owner-spec", null, false));
+            const token = tokenOf(userId);
+            try {
+                expect(etapiTokens.runAsOwner(token, readScope)).toEqual({ isSystem: false, userId });
+                // With several users, nobody can tell whose this token is.
+                expect(etapiTokens.getOwner(tokenOf())).toBeNull();
+            } finally {
+                cls.initAsSystem(() => user_service.deleteUser(userId));
+            }
+
+            const callback = vi.fn();
+            expect(etapiTokens.getOwner(token)).toBeNull();
+            expect(() => etapiTokens.runAsOwner(token, callback)).toThrow(ForbiddenError);
+            expect(callback).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("deleteTokensOfUser", () => {
+        it("deletes every token of the user, whoever asks, and no other", () => {
+            const userId = cls.initAsSystem(() => user_service.createUser("etapi-delete-spec", null, false));
+            const create = () => etapiTokens.createToken("Owned").authToken;
+            const own = [ cls.initAsUser(userId, create), cls.initAsUser(userId, create) ];
+            const other = cls.initAsSystem(create);
+            const areValid = () => [ ...own, other ].map((token) => etapiTokens.isValidAuthHeader(token));
+            expect(areValid()).toEqual([ true, true, true ]);
+
+            // Completing a setup link has no user in its scope.
+            cls.init(() => etapiTokens.deleteTokensOfUser(userId));
+
+            expect(areValid()).toEqual([ false, false, true ]);
+            cls.initAsSystem(() => user_service.deleteUser(userId));
         });
     });
 

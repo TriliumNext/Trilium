@@ -89,6 +89,13 @@ describe("date_notes", () => {
         ]);
     });
 
+    it("findDayNoteId reads the day from the notes of its month", async () => {
+        const get = vi.spyOn(server, "get").mockResolvedValue({ "2025-05-29": "day1" });
+        expect(await dateNotes.findDayNoteId("2025-05-29")).toBe("day1");
+        expect(await dateNotes.findDayNoteId("2025-05-30")).toBeUndefined();
+        expect(get).toHaveBeenCalledWith("special-notes/notes-for-month/2025-05");
+    });
+
     it("getDayNote omits calendarRootId when not provided", async () => {
         const note = buildNote({ title: "Day" });
         server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;

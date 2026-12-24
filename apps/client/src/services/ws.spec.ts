@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({
 const showUnhandledError = vi.hoisted(() => vi.fn());
 const bundle = vi.hoisted(() => ({ getAndExecuteBundle: vi.fn() }));
 const appCtx = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
-const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}) }));
+const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}), processUserOptions: vi.fn(async () => {}) }));
 const utilsCtrl = vi.hoisted(() => ({
     reloadFrontendApp: vi.fn(),
     timeLimit: vi.fn(async (p: Promise<unknown>, _ms?: number) => p)
@@ -95,6 +95,9 @@ describe("dispatchMessage", () => {
         expect(reloadAllSpy).toHaveBeenCalledTimes(1);
         expect(appCtx.triggerEvent).toHaveBeenCalledWith("frocaReloaded", {});
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
+
+        await ws.dispatchMessage({ type: "user-options", options: { treeFontSize: "120" } });
+        expect(frocaUpdater.processUserOptions.mock.calls).toEqual([ [ { treeFontSize: "120" } ] ]);
 
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
         // An older backend names no sectors.
@@ -465,8 +468,11 @@ describe("WebSocket transport", () => {
         // ws: scheme derived from non-https origin + host + pathname
         expect(lastSocket.url.startsWith("ws:")).toBe(true);
 
-        // onopen just logs (debug) and onmessage dispatches a parsed message
+        // onopen logs (debug) and tells the subscribers, and onmessage dispatches a parsed message
+        const onConnection = vi.fn();
+        ws.subscribeToConnection(onConnection);
         lastSocket.onopen?.();
+        expect(onConnection).toHaveBeenCalledOnce();
         const handled: string[] = [];
         ws.subscribeToMessages((m) => handled.push((m as any).type));
         lastSocket.onmessage?.({ data: JSON.stringify({ type: "ping" }) } as MessageEvent<string>);
@@ -741,6 +747,10 @@ describe("WebSocket transport", () => {
         ws.logError("socket-error");
         const payload = JSON.parse(lastSocket.sent.at(-1)!);
         expect(payload).toMatchObject({ type: "log-error", error: "socket-error" });
+
+        const join = { type: "collab-join", noteId: "note", memberId: "member", kind: "text" } as const;
+        expect(ws.sendCollaborationMessage(join)).toBe(true);
+        expect(JSON.parse(lastSocket.sent.at(-1) ?? "")).toEqual(join);
     });
 
     it("sendOutgoing returns false (no message sent) when the socket is not open and no IPC bridge exists", async () => {

@@ -25,5 +25,5 @@ async function chooseBackupLocation(): Promise<NativeDirectoryPickResult> {
 }
 
 function storeBackupLocation(directory: string) {
-    cls.init(() => optionService.setOption("customDbBackupDir", directory));
+    cls.initAsSystem(() => optionService.setOption("customDbBackupDir", directory));
 }

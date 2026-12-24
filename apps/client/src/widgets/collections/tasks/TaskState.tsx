@@ -14,7 +14,7 @@ import attributes from "../../../services/attributes";
 import cssClassManager from "../../../services/css_class_manager";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
-import { getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states";
+import { canEditTaskStates, getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states";
 import { menuName } from "../../../services/utils";
 import FormDropdownList from "../../react/FormDropdownList";
 import { useTriliumEvent } from "../../react/hooks/events";
@@ -174,8 +174,16 @@ function openTaskStateMenu(e: MouseEvent, task: FNote, current: string, states: 
     });
 }
 
-/** The states that a task can take, with `current` checked, then the item that edits them. */
+/**
+ * The states that a task can take, with `current` checked, then the item that edits them for a user
+ * who can.
+ */
 function getStateMenuItems<T>(task: FNote, current: string, states: TaskStateDef[]): MenuItem<T>[] {
+    const editItems: MenuItem<T>[] = canEditTaskStates() ? [
+        { kind: "separator" },
+        { title: t("tasks_view.edit-task-states"), uiIcon: "bx bx-pencil", handler: openCustomTaskStateConfig }
+    ] : [];
+
     return [
         ...getActiveTaskStates(states).map((state) => ({
             title: menuName(state.title),
@@ -184,8 +192,7 @@ function getStateMenuItems<T>(task: FNote, current: string, states: TaskStateDef
             checked: state.name === current,
             handler: () => void setTaskState(task, state.name, states)
         })),
-        { kind: "separator" },
-        { title: t("tasks_view.edit-task-states"), uiIcon: "bx bx-pencil", handler: openCustomTaskStateConfig }
+        ...editItems
     ];
 }
 

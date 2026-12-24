@@ -1,9 +1,9 @@
 import { Writable } from "node:stream";
 
-import { HttpError } from "../errors";
+import { ForbiddenError, HttpError } from "../errors";
 import type { ResponseLocals } from "../http_interface";
 import * as routes from "../routes";
-import { getContext } from "../services/context";
+import { getContext, initAsSystem } from "../services/context";
 import entityChanges from "../services/entity_changes";
 import { getSql } from "../services/sql/index";
 
@@ -43,6 +43,7 @@ interface ApiRequest {
     method: string;
     file?: unknown;
     originalUrl: string;
+    session?: { userId?: string };
     /** Express-style case-insensitive header accessor (used by e.g. the sync routes). */
     get(name: string): string | undefined;
 }
@@ -73,6 +74,8 @@ export interface RequestOptions {
      * update, import) be exercised in-process without a real multipart request.
      */
     file?: unknown;
+    /** The signed-in session, whose `userId` the route's scope acts for, as `internalRoute` does on the server. */
+    session?: { userId?: string };
 }
 
 function pathToRegex(path: string): { pattern: RegExp; paramNames: string[] } {
@@ -196,7 +199,7 @@ export class CoreApiTester {
         const apiRoute = (method: HttpMethod, path: string, handler: Handler) =>
             this.add(method, path, async (req) => {
                 const mockRes = createMockResponse();
-                const result = await getContext().init(() => {
+                const result = await openScope(req)(() => {
                     seedContext(req);
                     return getSql().transactional(() => handler(req, mockRes));
                 });
@@ -205,7 +208,7 @@ export class CoreApiTester {
 
         const asyncApiRoute = (method: HttpMethod, path: string, handler: Handler) =>
             this.add(method, path, async (req) => {
-                const result = await getContext().init(async () => {
+                const result = await openScope(req)(async () => {
                     seedContext(req);
                     return await handler(req);
                 });
@@ -223,11 +226,11 @@ export class CoreApiTester {
                     const mockRes = createMockResponse();
                     const invoke = () => handler(req, mockRes);
                     const result = transactional
-                        ? await getContext().init(() => {
+                        ? await openScope(req)(() => {
                             seedContext(req);
                             return getSql().transactional(invoke);
                         })
-                        : await getContext().init(async () => {
+                        : await openScope(req)(async () => {
                             seedContext(req);
                             return await invoke();
                         });
@@ -308,6 +311,7 @@ export class CoreApiTester {
                 method: upperMethod,
                 originalUrl: url.pathname + url.search,
                 file: opts.file,
+                session: opts.session,
                 get: (name: string) => lowerHeaders[name.toLowerCase()]
             };
 
@@ -317,7 +321,8 @@ export class CoreApiTester {
                 const status = e instanceof HttpError ? e.statusCode : 500;
                 /* v8 ignore next -- route handlers throw Error instances */
                 const message = e instanceof Error ? e.message : String(e);
-                return { status, headers: {}, body: { message } as T };
+                const refusal = e instanceof ForbiddenError ? e.refusal : undefined;
+                return { status, headers: {}, body: { message, ...refusal } as T };
             }
         }
 
@@ -348,6 +353,14 @@ export class CoreApiTester {
 }
 
 /**
+ * Picks the scope a request runs in, the way `route_api.ts` does: a request without a user acts for
+ * the instance, as on an instance without authentication.
+ */
+function openScope(req: ApiRequest): <T>(callback: () => T) => T {
+    return req.session?.userId ? (callback) => getContext().init(callback) : initAsSystem;
+}
+
+/**
  * Seeds the execution context from the `trilium-*` request headers, the way both real adapters do
  * (`route_api.ts` on Express, `browser_routes.ts` in standalone). Routes that read the hoisted note
  * through `cls.getHoistedNoteId()` need this to see anything other than "root".
@@ -357,4 +370,5 @@ function seedContext(req: ApiRequest) {
     ctx.set("componentId", req.get("trilium-component-id"));
     ctx.set("localNowDateTime", req.get("trilium-local-now-datetime"));
     ctx.set("hoistedNoteId", req.get("trilium-hoisted-note-id") || "root");
+    ctx.set("userId", req.session?.userId);
 }

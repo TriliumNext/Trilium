@@ -11,7 +11,8 @@ import { ValidationError } from "../../errors.js";
 function getEffectiveNoteAttributes(req: Request<{ noteId: string }>) {
     const note = becca.getNote(req.params.noteId);
 
-    return note?.getAttributes();
+    // A note also inherits from notes that the user cannot see.
+    return note?.getAttributes().filter((attribute) => becca.canSeeNote(attribute.noteId));
 }
 
 function updateNoteAttribute(req: Request<{ noteId: string }>) {
@@ -42,6 +43,8 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
                 attributeId: newAttribute ? newAttribute.attributeId : null
             };
         }
+
+        attribute.ensureCanChange();
     } else {
         if (body.type === "relation" && !body.value?.trim()) {
             return {};
@@ -71,8 +74,8 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
     } satisfies UpdateAttributeResponse;
 }
 
-function setNoteAttribute(req: Request) {
-    const noteId = req.params.noteId;
+function setNoteAttribute(req: Request<{ noteId: string }>) {
+    const { noteId } = becca.getNoteOrThrow(req.params.noteId);
     const body = req.body;
     checkWritable(body.name);
 
@@ -84,6 +87,7 @@ function setNoteAttribute(req: Request) {
         if (!attr) {
             throw new ValidationError(`Missing attribute with ID ${attributeId}.`);
         }
+        attr.ensureCanChange();
         attr.value = body.value;
         attr.save();
     } else {
@@ -217,13 +221,9 @@ function getAttributeNames(req: Request) {
     return attributeService.getAttributeNames(type, query);
 }
 
-function getValuesForAttribute(req: Request) {
-    const attributeName = req.params.attributeName;
-    if (typeof attributeName === "string" && isReminderServiceLabel(attributeName)) {
-        return [];
-    }
-
-    return getSql().getColumn("SELECT DISTINCT value FROM attributes WHERE isDeleted = 0 AND name = ? AND type = 'label' AND value != '' ORDER BY value", [attributeName]);
+function getValuesForAttribute(req: Request<{ attributeName: string }>) {
+    const { attributeName } = req.params;
+    return isReminderServiceLabel(attributeName) ? [] : attributeService.getLabelValues(attributeName);
 }
 
 function createRelation(req: Request<{ noteId: string; targetNoteId: string; name: string }>) {

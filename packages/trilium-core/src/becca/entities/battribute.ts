@@ -6,11 +6,20 @@ import dateUtils from "../../services/utils/date";
 import { isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
 import type { AttributeRow, AttributeType } from "@triliumnext/commons";
 import reminderHooks, { type StoredAttributeRow } from "../../services/reminders/hooks.js";
+import { ForbiddenError, ValidationError } from "../../errors.js";
+import { getUserId } from "../../services/context";
 import { getSql } from "../../services/sql/index.js";
 import { normalize, sanitizeAttributeName } from "../../services/utils/index.js";
 
 /** Passed to `save()` by the reminder code, the only writer of the labels of its service. */
 export const REMINDER_WRITE: unique symbol = Symbol("reminder write");
+
+/** In lower case, as these are looked up without regard to case. */
+const OWNER_ONLY_ATTRIBUTES = new Set([
+    "customrequesthandler", "customresourceprovider", "sharecredentials",
+    "inbox", "clipperinbox", "calendarroot", "searchhome", "sqlconsolehome", "llmchathome",
+    "workspaceinbox", "workspacecalendarroot", "workspacesearchhome", "workspacellmchathome"
+]);
 
 interface SavingOpts {
     skipValidation?: boolean;
@@ -56,7 +65,26 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         }
 
         this.updateFromRow(row);
+        this.ensureCanJoin();
         this.init();
+    }
+
+    /** Refuses, before the attribute is in the Becca, what a save would refuse only after. */
+    private ensureCanJoin() {
+        if (!this.becca.getView()) {
+            return;
+        }
+
+        this.ensureKeyIsFree();
+        // The notes that the relation leads to give this note their attributes, whether seen or not.
+        if (this.type === "relation" && this.value in this.becca.allNotes && !(this.value in this.becca.notes)
+                && !this.becca.allNotes[this.value].isBeingRestored) {
+            throw new ValidationError(`Cannot save relation '${this.name}' of note '${this.noteId}' since it targets not existing note '${this.value}'.`);
+        }
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId;
     }
 
     updateFromRow(row: AttributeRow) {
@@ -82,24 +110,24 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
     override init() {
         if (this.attributeId) {
-            this.becca.attributes[this.attributeId] = this;
+            this.becca.allAttributes[this.attributeId] = this;
         }
 
-        if (!(this.noteId in this.becca.notes)) {
+        if (!(this.noteId in this.becca.allNotes)) {
             // entities can come out of order in sync, create skeleton which will be filled later
             this.becca.addNote(this.noteId, new BNote({ noteId: this.noteId }));
         }
 
-        this.becca.notes[this.noteId].ownedAttributes.push(this);
+        this.becca.allNotes[this.noteId].ownedAttributes.push(this);
 
         const key = `${this.type}-${this.name.toLowerCase()}`;
         this.becca.attributeIndex[key] ??= new Set();
         this.becca.attributeIndex[key].add(this);
 
-        const targetNote = this.targetNote;
+        const targetNote = this.type === "relation" ? this.becca.allNotes[this.value] : undefined;
 
         if (targetNote) {
-            targetNote.targetRelations.push(this);
+            targetNote.allTargetRelations.push(this);
         }
     }
 
@@ -143,7 +171,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     get note() {
-        return this.becca.notes[this.noteId];
+        return this.becca.allNotes[this.noteId];
     }
 
     get targetNote() {
@@ -153,7 +181,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     getNote() {
-        const note = this.becca.getNote(this.noteId);
+        const note = this.becca.allNotes[this.noteId];
 
         if (!note) {
             throw new Error(`Note '${this.noteId}' of attribute '${this.attributeId}', type '${this.type}', name '${this.name}' does not exist.`);
@@ -193,7 +221,39 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     override get isDeleted() {
-        return !(this.attributeId in this.becca.attributes);
+        return !(this.attributeId in this.becca.allAttributes);
+    }
+
+    /**
+     * An attribute belongs to the note that holds it. A relation to a note that is being deleted or
+     * restored goes and comes back with it, though its note can be one the user cannot write.
+     */
+    protected override getWriteAccessNoteId(action: "save" | "delete") {
+        const target = this.type === "relation" ? this.becca.allNotes[this.value] : undefined;
+        if (action === "delete" ? target?.isBeingDeleted : target?.isBeingRestored) {
+            return null;
+        }
+        return this.noteId;
+    }
+
+    /**
+     * Labels that publish a note, or make it the place where Trilium puts what its owner creates,
+     * take more than write access to the note, as sharing it does.
+     */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        const noteId = this.getWriteAccessNoteId(action);
+        if (!noteId || this.becca.allNotes[noteId]?.isBeingDeleted || !this.becca.getView()
+                || this.becca.allNotes[noteId]?.ownerId === getUserId()) {
+            return;
+        }
+
+        const before = this.attributeId ? readStoredRow(this.attributeId) : null;
+        const isUnchanged = action === "save" && !!before && !before.isDeleted && before.type === this.type && before.name === this.name
+            && before.value === this.value && !!before.isInheritable === this.isInheritable;
+        if (!isUnchanged && [ this.name, before?.name ].some((name) => name && isOwnerOnlyAttribute(name))) {
+            throw new ForbiddenError(`Only the owner of note '${noteId}' and admins can change its attribute '${this.name}'.`);
+        }
     }
 
     /**
@@ -228,7 +288,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
      */
     override markAsDeleted(deleteId: string | null = null) {
         // A record on a note that is being deleted would outlive the note.
-        if (this.becca.notes[this.noteId]?.isBeingDeleted) {
+        if (this.becca.allNotes[this.noteId]?.isBeingDeleted) {
             super.markAsDeleted(deleteId);
             return;
         }
@@ -247,7 +307,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         // Virtual notes (e.g. the in-app help) are not user-customizable, so no persisted
         // attribute may be attached to them. (Relations *pointing to* virtual notes from
         // regular notes are fine — this guards the owning note only.)
-        if (this.becca.notes[this.noteId]?.isVirtual) {
+        if (this.becca.allNotes[this.noteId]?.isVirtual) {
             throw new Error(`Cannot save attribute '${this.name}' for note '${this.noteId}': attributes of virtual notes cannot be modified.`);
         }
 
@@ -283,7 +343,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         this.normalizedName = normalize(this.name);
         this.normalizedValue = normalize(this.value);
 
-        this.becca.attributes[this.attributeId] = this;
+        this.becca.allAttributes[this.attributeId] = this;
     }
 
     getPojo() {
@@ -311,6 +371,12 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
             utcDateModified: this.utcDateModified
         });
     }
+}
+
+/** Also covers a `child:` attribute, which every new child note gets as its own. */
+function isOwnerOnlyAttribute(name: string) {
+    const copiedName = name.replace(/^(child:)+/, "");
+    return /^share[A-Z]/.test(copiedName) || OWNER_ONLY_ATTRIBUTES.has(copiedName.toLowerCase());
 }
 
 function readStoredRow(attributeId: string) {

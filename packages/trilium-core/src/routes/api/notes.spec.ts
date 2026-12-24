@@ -1,19 +1,21 @@
 import type {
-    BlocksConflictResponse, CreateReferenceResponse, MarkedHeadingsResponse, NoteBlocksResponse,
-    NoteReferencesResponse, NoteSaveBase, SaveConflictResponse, SavedAttachmentRow,
+    BlocksConflictResponse, CreateReferenceResponse, DeleteNotesPreview, MarkedHeadingsResponse,
+    NoteBlocksResponse, NoteReferencesResponse, NoteSaveBase, SaveConflictResponse, SavedAttachmentRow,
     SaveNoteBlocksResponse, SaveNoteDataRequest, SaveNoteDataResponse
 } from "@triliumnext/commons";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../../becca/becca";
 import { load } from "../../becca/becca_loader";
-import { getContext } from "../../services/context";
+import { getContext, initAsSystem } from "../../services/context";
 import eraseService from "../../services/erase";
 import noteService from "../../services/notes";
 import {
     readContent, type ReferenceProvider, registerReferenceProvider, unregisterReferenceProvider
 } from "../../services/references/index";
 import { getSql } from "../../services/sql/index";
+import userHomes, { getUserHiddenNoteId } from "../../services/user_homes";
+import userService from "../../services/user_service";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../../services/virtual_notes";
 import ws from "../../services/ws";
 import { createTextNote } from "../../test/api_fixtures";
@@ -24,6 +26,8 @@ import { CoreApiTester } from "../../test/api_tester";
  * so this spec runs under both the node and standalone (WASM) suites.
  */
 let api: CoreApiTester;
+
+const isBrowserRuntime = typeof self !== "undefined";
 
 function countNoteRevisions(noteId: string) {
     return getSql().getValue<number>("SELECT COUNT(*) FROM revisions WHERE noteId = ?", [ noteId ]);
@@ -172,6 +176,18 @@ describe("Notes API (core)", () => {
             });
             expect(res.status).toBe(200);
             expect(res.body.title).toBe("After");
+        });
+
+        it("refuses to rename a user's home or hidden note, which keep their user's name", async () => {
+            const userId = initAsSystem(() => userService.createUser("title-home-spec", null, false));
+            onTestFinished(() => initAsSystem(() => userService.deleteUser(userId)));
+            const home = initAsSystem(() => userHomes.ensureUserNotes(userId, "title-home-spec"));
+
+            for (const noteId of [ home.noteId, getUserHiddenNoteId(userId) ]) {
+                const res = await api.put(`/api/notes/${noteId}/title`, { body: { title: "Renamed" } });
+                expect(res.status, noteId).toBe(400);
+                expect(initAsSystem(() => becca.getNoteOrThrow(noteId).title)).toBe("title-home-spec");
+            }
         });
 
         it("updates note content", async () => {
@@ -1240,7 +1256,7 @@ describe("Notes API (core)", () => {
         });
 
         it("reports the caller's total, and announces the erasing phase", async () => {
-            const progress = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const progress = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
 
             try {
                 const { branchId } = await createTextNote(api, { title: "Progress-reported" });
@@ -1256,7 +1272,7 @@ describe("Notes API (core)", () => {
                 expect(res.status).toBe(204);
 
                 const counts = progress.mock.calls
-                    .map(([ message ]) => message)
+                    .map(([ , message ]) => message)
                     .filter((message) => message.type === "taskProgressCount");
 
                 // The first message leaves the constructor before the total is known; every later
@@ -1271,7 +1287,7 @@ describe("Notes API (core)", () => {
 
         it("tells the task system when it fails, and keeps the selection", async () => {
             const { noteId, branchId } = await createTextNote(api, { title: "Delete that fails" });
-            const messages = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const messages = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
             const erase = vi.spyOn(eraseService, "eraseNotesWithDeleteIds")
                 .mockImplementation(() => {
                     throw new Error("erase blew up");
@@ -1287,7 +1303,7 @@ describe("Notes API (core)", () => {
                 });
                 expect(res.status).toBe(500);
 
-                const sent = messages.mock.calls.map(([ message ]) => message);
+                const sent = messages.mock.calls.map(([ , message ]) => message);
 
                 // Without a terminal message the client's progress toast stays up, and it has no
                 // close button of its own.
@@ -1330,7 +1346,7 @@ describe("Notes API (core)", () => {
 
         it("reports a failure that is not an Error", async () => {
             const { branchId } = await createTextNote(api, { title: "Delete that throws a string" });
-            const messages = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const messages = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
             const erase = vi.spyOn(eraseService, "eraseNotesWithDeleteIds")
                 .mockImplementation(() => {
                     throw "plain failure";
@@ -1341,7 +1357,7 @@ describe("Notes API (core)", () => {
                     body: { branchIdsToDelete: [ branchId ], eraseNotes: true, taskId: "test-batch-string" }
                 });
                 expect(res.status).toBe(500);
-                expect(messages.mock.calls.map(([ message ]) => message)).toContainEqual(expect.objectContaining({
+                expect(messages.mock.calls.map(([ , message ]) => message)).toContainEqual(expect.objectContaining({
                     type: "taskError", message: expect.stringContaining("plain failure")
                 }));
             } finally {
@@ -1596,6 +1612,47 @@ describe("Notes API (core)", () => {
             );
             expect(res.status).toBe(200);
             expect(res.body.noteIdsToBeDeleted).toEqual([]);
+        });
+    });
+
+    // On standalone every scope is a system scope, which sees every note.
+    describe.skipIf(isBrowserRuntime)("delete preview for a member", () => {
+        it("leaves out relations of hidden notes and keeps notes placed under a hidden parent", async () => {
+            const memberId = initAsSystem(() => userService.createUser("delete-preview-spec", null, false));
+            onTestFinished(() => initAsSystem(() => userService.deleteUser(memberId)));
+            const home = initAsSystem(() => userHomes.ensureUserNotes(memberId, "delete-preview-spec"));
+            const parent = await createTextNote(api, { parentNoteId: home.noteId, title: "Member parent" });
+            const child = await createTextNote(api, { parentNoteId: parent.noteId, title: "Member child" });
+            const kept = await createTextNote(api, { parentNoteId: parent.noteId, title: "Kept elsewhere" });
+            const visible = await createTextNote(api, { parentNoteId: home.noteId, title: "Member source" });
+            const hidden = await createTextNote(api, { title: "Hidden source" });
+
+            for (const source of [ visible, hidden ]) {
+                const relation = await api.put(
+                    `/api/notes/${source.noteId}/relations/refToChild/to/${child.noteId}`, { body: {} });
+                expect(relation.status).toBeLessThan(300);
+            }
+            const clone = await api.put(`/api/notes/${kept.noteId}/clone-to-note/${hidden.noteId}`, { body: {} });
+            expect(clone.status).toBe(200);
+
+            const preview = (branchId: string, deleteAllClones: boolean, session?: { userId: string }) =>
+                api.post<DeleteNotesPreview>("/api/delete-notes-preview", {
+                    body: { branchIdsToDelete: [ branchId ], deleteAllClones }, session
+                });
+            const session = { userId: memberId };
+
+            const asMember = await preview(parent.branchId, false, session);
+            expect(asMember.status).toBe(200);
+            expect.soft(asMember.body.brokenRelations.map((relation) => relation.noteId)).toEqual([ visible.noteId ]);
+            expect.soft(asMember.body.noteIdsToBeDeleted.sort()).toEqual([ parent.noteId, child.noteId ].sort());
+
+            // Deleting every clone removes only the placements the member can see.
+            const allClones = await preview(kept.branchId, true, session);
+            expect.soft(allClones.body.noteIdsToBeDeleted).toEqual([]);
+
+            const asSystem = await preview(parent.branchId, false);
+            expect(asSystem.body.brokenRelations.map((relation) => relation.noteId).sort())
+                .toEqual([ visible.noteId, hidden.noteId ].sort());
         });
     });
 

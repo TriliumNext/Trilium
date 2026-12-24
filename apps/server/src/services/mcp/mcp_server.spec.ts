@@ -29,15 +29,21 @@ const mockCls = {
         clsCalls.init++;
         return cb();
     }),
+    initAsSystem: vi.fn((cb: () => unknown) => {
+        clsCalls.init++;
+        return cb();
+    }),
     set: vi.fn((key: string, value: unknown) => clsCalls.set.push([key, value]))
 };
+const ensureActingUserExists = vi.fn();
 
 vi.mock("@triliumnext/core", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@triliumnext/core")>();
     return {
         ...actual,
         cls: mockCls,
-        app_info: { ...actual.app_info, appVersion: "9.9.9-test" }
+        app_info: { ...actual.app_info, appVersion: "9.9.9-test" },
+        user_service: { ensureActingUserExists }
     };
 });
 
@@ -64,6 +70,12 @@ vi.mock("@triliumnext/core/src/services/llm/tools/index.js", () => ({
 
 const { createMcpServer } = await import("./mcp_server.js");
 
+const callerRuns = vi.fn();
+function runAsCaller<T>(callback: () => T): T {
+    callerRuns();
+    return callback();
+}
+
 beforeEach(() => {
     registered.length = 0;
     clsCalls.init = 0;
@@ -76,7 +88,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("createMcpServer", () => {
     it("registers every tool from all registries, after resolving the lazy ones", async () => {
-        const server = await createMcpServer();
+        const server = await createMcpServer({ runAsCaller });
 
         expect(server).toBeInstanceOf(FakeMcpServer);
         expect((server as any).info).toMatchObject({ name: "trilium-notes", version: "9.9.9-test" });
@@ -85,7 +97,7 @@ describe("createMcpServer", () => {
     });
 
     it("runs a read-only tool inside CLS without a transaction", async () => {
-        await createMcpServer();
+        await createMcpServer({ runAsCaller });
         const read = registered.find((r) => r.name === "read_tool")!;
 
         const result = read.callback({ foo: 1 });
@@ -93,11 +105,14 @@ describe("createMcpServer", () => {
         expect(readExecute).toHaveBeenCalledWith({ foo: 1 });
         expect(mockSql.transactional).not.toHaveBeenCalled();
         expect(mockCls.set).toHaveBeenCalledWith("componentId", "mcp");
+        expect(callerRuns).toHaveBeenCalledTimes(1);
+        expect(mockCls.initAsSystem).not.toHaveBeenCalled();
+        expect(mockCls.init).not.toHaveBeenCalled();
         expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: "read" }) }] });
     });
 
     it("runs a mutating tool inside CLS + a transaction", async () => {
-        await createMcpServer();
+        await createMcpServer({ runAsCaller });
         const mutate = registered.find((r) => r.name === "mutate_tool")!;
 
         const result = mutate.callback({ bar: 2 });
@@ -107,8 +122,22 @@ describe("createMcpServer", () => {
         expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: "mutate" }) }] });
     });
 
+    it("runs no tool for a user who was deleted while the agent worked for them", async () => {
+        await createMcpServer({ runAsCaller });
+        const tools = registered.filter((r) => [ "read_tool", "mutate_tool" ].includes(r.name));
+        expect(tools).toHaveLength(2);
+
+        for (const { callback } of tools) {
+            ensureActingUserExists.mockImplementationOnce(() => { throw new Error("deleted"); });
+            expect(() => callback({})).toThrow("deleted");
+            expect(callback({})).not.toHaveProperty("isError");
+        }
+        expect(readExecute).toHaveBeenCalledTimes(1);
+        expect(mutateExecute).toHaveBeenCalledTimes(1);
+    });
+
     it("flags the { error } a tool returns as a failed call", async () => {
-        await createMcpServer();
+        await createMcpServer({ runAsCaller });
         const fail = registered.find((r) => r.name === "fail_tool");
         expect(fail).toBeDefined();
 
@@ -121,7 +150,7 @@ describe("createMcpServer", () => {
 
 describe("tool annotations", () => {
     it("tells the client which tools only read, which only add and which overwrite or remove", async () => {
-        await createMcpServer();
+        await createMcpServer({ runAsCaller });
         const annotationsOf = (name: string) => registered.find((r) => r.name === name)?.config.annotations;
 
         expect(annotationsOf("read_tool")).toEqual({ readOnlyHint: true, openWorldHint: false });
@@ -130,7 +159,7 @@ describe("tool annotations", () => {
     });
 
     it("leaves the hints out when asked to", async () => {
-        await createMcpServer({ toolHints: false });
+        await createMcpServer({ runAsCaller, toolHints: false });
 
         expect(registered.map((r) => r.name)).toContain("read_tool");
         expect(registered.map((r) => r.config.annotations)).toEqual(registered.map(() => undefined));
@@ -141,7 +170,7 @@ describe("tool annotations", () => {
         const { reminderTools } = await import("@triliumnext/core/src/services/llm/tools/reminder_tools.js");
         allToolRegistries.push(reminderTools);
         try {
-            await createMcpServer();
+            await createMcpServer({ runAsCaller });
         } finally {
             allToolRegistries.pop();
         }

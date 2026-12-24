@@ -126,7 +126,7 @@ A longhand label, a shorthand item, or both.
 
 ## A new synced option
 
-- [ ] The recipe of CLAUDE.md, "Storing User Preferences": type, default, `ALLOWED_OPTIONS`, a
+- [ ] The recipe of CLAUDE.md, "Storing User Preferences": type, default, `PREFERENCE_OPTIONS`, a
       control in the _Reminders_ card, its strings.
 - [ ] A default that a start creates is dated at the epoch, so it does not replace another
       device's value.

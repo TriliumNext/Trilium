@@ -20,7 +20,7 @@
  */
 
 import { LLM_REASONING_EFFORTS, type LlmAttachmentKind, type LlmMessage, type LlmMessagePart, type LlmReasoningEffort, type LlmStreamChunk } from "@triliumnext/commons";
-import { getLog } from "@triliumnext/core";
+import { cls, getLog } from "@triliumnext/core";
 import { attachmentPlaceholder, resolveAttachmentPart } from "@triliumnext/core/src/services/llm/attachment_content.js";
 import { buildNoteHint } from "@triliumnext/core/src/services/llm/note_hint.js";
 import { buildSystemPrompt } from "@triliumnext/core/src/services/llm/system_prompt.js";
@@ -34,7 +34,7 @@ import dataDirs from "../../data_dir.js";
 import { AcpClient, AcpError } from "./acp_client.js";
 import { AcpClientPool, type AcpLease, type AcpPoolConnection } from "./acp_client_pool.js";
 import { getAcpMcpEndpointUrl } from "./acp_mcp_endpoint.js";
-import { buildHistoryReplay, buildTitlePrompt, cleanTitle, hashTranscript, MAX_TITLES_PER_SESSION } from "./transcript.js";
+import { buildHistoryReplay, buildTitlePrompt, chatSessionKey, cleanTitle, hashTranscript, MAX_TITLES_PER_SESSION } from "./transcript.js";
 
 /** How an ACP provider starts its agent subprocess. */
 export interface AcpLaunchSpec {
@@ -167,7 +167,7 @@ interface SessionEntry {
  */
 interface ProviderState {
     /**
-     * chatNoteId → ACP session. In-memory only: the CLI's sessions live on this
+     * `chatSessionKey()` → ACP session. In-memory only: the CLI's sessions live on this
      * host, so the mapping must not sync across devices. Losing it (e.g. on
      * restart) is fine — the provider reseeds a fresh session from the
      * transcript the client sends.
@@ -178,10 +178,15 @@ interface ProviderState {
     agentCwd?: string;
     /** The agent process shared by chat turns and titles. */
     pool: AcpClientPool;
-    /** The session titles are generated in. */
-    titleSession?: TitleSession;
+    /** What each user's titles are generated in, by user ID; `undefined` is the instance. */
+    titlesByUser: Map<string | undefined, UserTitles>;
+}
+
+/** The titles of one user, whose session holds the messages that it named. */
+interface UserTitles {
+    session?: TitleSession;
     /** Settles when the title in progress does; a session answers one prompt at a time. */
-    titleQueue: Promise<unknown>;
+    queue: Promise<unknown>;
 }
 
 interface TitleSession {
@@ -462,7 +467,8 @@ export abstract class AcpAgentProvider implements LlmProvider {
         const sessionsByChatNote = this.state().sessionsByChatNote;
         const history = conversation.slice(0, -1);
         const historyHash = hashTranscript(history);
-        const stored = config.chatNoteId ? sessionsByChatNote.get(config.chatNoteId) : undefined;
+        const sessionKey = chatSessionKey(config.chatNoteId, cls.getUserId());
+        const stored = sessionKey ? sessionsByChatNote.get(sessionKey) : undefined;
         const resume = stored && stored.transcriptHash === historyHash ? stored.sessionId : undefined;
 
         // A config that does not mention the note tools does not get them, as `base_provider` reads
@@ -634,8 +640,8 @@ export abstract class AcpAgentProvider implements LlmProvider {
             // session's real history is unknown — recording a hash here would
             // let a later turn resume a session that diverged from the
             // transcript. Forgetting it just reseeds a fresh one.
-            if (config.chatNoteId && !signal?.aborted) {
-                rememberSession(sessionsByChatNote, config.chatNoteId, {
+            if (sessionKey && !signal?.aborted) {
+                rememberSession(sessionsByChatNote, sessionKey, {
                     sessionId,
                     transcriptHash: hashTranscript([
                         ...conversation,
@@ -661,17 +667,20 @@ export abstract class AcpAgentProvider implements LlmProvider {
     }
 
     /**
-     * Name a chat after its first message, in the session titles share. Titles
-     * take turns, because a session answers one prompt at a time.
+     * Name a chat after its first message, in the session the user's titles share.
+     * Titles take turns, because a session answers one prompt at a time.
      */
     async generateTitle(firstMessage: string): Promise<string> {
-        const state = this.state();
-        const title = state.titleQueue.then(() => this.requestTitle(firstMessage));
-        state.titleQueue = title;
+        const { titlesByUser } = this.state();
+        const userId = cls.getUserId();
+        const titles = titlesByUser.get(userId) ?? { queue: Promise.resolve() };
+        titlesByUser.set(userId, titles);
+        const title = titles.queue.then(() => this.requestTitle(titles, firstMessage));
+        titles.queue = title;
         return title;
     }
 
-    private async requestTitle(firstMessage: string): Promise<string> {
+    private async requestTitle(titles: UserTitles, firstMessage: string): Promise<string> {
         const pool = this.state().pool;
         let lease: AcpLease | undefined;
         let sessionId: string | undefined;
@@ -679,7 +688,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
         try {
             let title = "";
             lease = await pool.acquire(connection => this.connect(connection));
-            sessionId = await this.titleSessionFor(lease);
+            sessionId = await this.titleSessionFor(titles, lease);
             pool.attach(sessionId, {
                 onUpdate: params => {
                     const update = (params as AcpSessionUpdate).update;
@@ -707,7 +716,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
             }
             // A failed prompt leaves the session in an unknown state.
             if (lease && sessionId && !answered) {
-                await this.retireTitleSession(lease);
+                await this.retireTitleSession(titles, lease);
             }
             if (lease) {
                 pool.release();
@@ -716,18 +725,17 @@ export abstract class AcpAgentProvider implements LlmProvider {
     }
 
     /**
-     * The title session on the lease's process, opening one on the title model
+     * The user's title session on the lease's process, opening one on the title model
      * when the process has none or the current one reached
      * {@link MAX_TITLES_PER_SESSION}.
      */
-    private async titleSessionFor(lease: AcpLease): Promise<string> {
-        const state = this.state();
-        const current = state.titleSession;
+    private async titleSessionFor(titles: UserTitles, lease: AcpLease): Promise<string> {
+        const current = titles.session;
         if (current?.generation === lease.generation && current.titles < MAX_TITLES_PER_SESSION) {
             current.titles++;
             return current.sessionId;
         }
-        await this.retireTitleSession(lease);
+        await this.retireTitleSession(titles, lease);
 
         const { sessionId } = await this.createSession(lease.client, { cwd: this.agentCwd(), mcpServers: [] }, false, SESSION_TIMEOUT_MS);
         const titleModel = this.titleModelId();
@@ -738,15 +746,14 @@ export abstract class AcpAgentProvider implements LlmProvider {
                 // Title generation works on any model; ignore selection failures.
             }
         }
-        state.titleSession = { sessionId, generation: lease.generation, titles: 1 };
+        titles.session = { sessionId, generation: lease.generation, titles: 1 };
         return sessionId;
     }
 
     /** Stop using the title session, closing it when its process is the lease's and the agent supports that. */
-    private async retireTitleSession(lease: AcpLease): Promise<void> {
-        const state = this.state();
-        const retired = state.titleSession;
-        state.titleSession = undefined;
+    private async retireTitleSession(titles: UserTitles, lease: AcpLease): Promise<void> {
+        const retired = titles.session;
+        titles.session = undefined;
         if (retired?.generation === lease.generation && sessionClosers.has(lease.client)) {
             await this.closeAgentSession(lease.client, retired.sessionId);
         }
@@ -870,7 +877,7 @@ export abstract class AcpAgentProvider implements LlmProvider {
     private state(): ProviderState {
         let state = stateByProvider.get(this.name);
         if (!state) {
-            state = { sessionsByChatNote: new Map(), pool: new AcpClientPool(this.logLabel), titleQueue: Promise.resolve() };
+            state = { sessionsByChatNote: new Map(), pool: new AcpClientPool(this.logLabel), titlesByUser: new Map() };
             stateByProvider.set(this.name, state);
         }
         return state;
@@ -1139,10 +1146,10 @@ export interface AcpToolCallUpdate {
     [key: string]: unknown;
 }
 
-function rememberSession(sessionsByChatNote: Map<string, SessionEntry>, chatNoteId: string, entry: SessionEntry) {
+function rememberSession(sessionsByChatNote: Map<string, SessionEntry>, sessionKey: string, entry: SessionEntry) {
     // Refresh insertion order so the oldest mapping is evicted first.
-    sessionsByChatNote.delete(chatNoteId);
-    sessionsByChatNote.set(chatNoteId, entry);
+    sessionsByChatNote.delete(sessionKey);
+    sessionsByChatNote.set(sessionKey, entry);
     if (sessionsByChatNote.size > MAX_TRACKED_SESSIONS) {
         for (const oldest of sessionsByChatNote.keys()) {
             sessionsByChatNote.delete(oldest);

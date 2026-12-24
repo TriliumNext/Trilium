@@ -734,7 +734,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     /** Runs a step of the channel in a CLS context, and logs a throw by the step and a code. */
     private guard(step: string, run: () => void) {
         try {
-            cls.init(run);
+            cls.initAsSystem(run);
         } catch (e) {
             getLog().error(`System notifications: the step ${step} failed: `
                 + `${getNotificationErrorCode(e)}.`);

@@ -114,6 +114,12 @@ describe("the date that a way carries", () => {
         attribute("search", "label", "reminder", "", 1, true);
         attribute("root", "label", "archived", "", 1, true);
         attribute("child", "relation", "template", "missingNote", 1);
+        // Nor does what a user puts on their bookmarks or launch bar reach the notes there.
+        for (const container of [ "lbBookmarks_alice", "lbVisibleLaunchers_alice" ]) {
+            note(container);
+            branch("child", container, 1);
+            attribute(container, "label", "reminder", "", 1, true);
+        }
         note("unsaved");
         new BBranch({ noteId: "child", parentNoteId: "unsaved", notePosition: 0, prefix: null,
             isExpanded: false, utcDateModified: date(1) } as BranchRow);

@@ -7,6 +7,24 @@ import { getExtensionForMime, MIME_TYPES_DICT, type MimeTypeDefinition } from ".
 import { isOfficeMimeType, XLSX_MIME } from "./office.js";
 import { NoteType } from "./rows.js";
 
+/**
+ * The note that holds one home note per user, seen only by admins. It has no `_` prefix, which
+ * would make it a system note, because the homes below it hold user content.
+ */
+export const USERS_NOTE_ID = "users";
+
+/** What a home's note ID starts with, followed by the user's ID. */
+export const HOME_NOTE_ID_PREFIX = "home_";
+
+/** The system note below `_hidden` that holds one hidden note per user with a home. */
+export const HIDDEN_USERS_NOTE_ID = "_users";
+
+/**
+ * What the ID of a user's hidden note starts with, followed by the user's ID. It has no `_` prefix,
+ * since every member sees the system notes, and a hidden note is only for its owner.
+ */
+export const USER_HIDDEN_NOTE_ID_PREFIX = "hidden_";
+
 export const NOTE_TYPE_ICONS = {
     file: "bx bx-file",
     image: "bx bx-image",
@@ -256,7 +274,7 @@ export function getNoteIcon({
         return "bx bx-home-alt-2";
     }
     if (noteId === "_share") {
-        return "bx bx-share-alt";
+        return "bx bx-world";
     } else if (type === "text") {
         // A place on a map is written onto a note deliberately, so it outranks the folder icon the
         // note picks up from having children.

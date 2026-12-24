@@ -82,6 +82,8 @@ export interface EtapiTokenRow {
     etapiTokenId?: string;
     name: string;
     tokenHash: string;
+    /** The user whose access the token has. */
+    userId?: string | null;
     utcDateCreated?: string;
     utcDateModified?: string;
     isDeleted?: boolean;
@@ -102,6 +104,8 @@ export interface NotificationRow {
     producer: string;
     /** JSON of a `NotificationContent`. */
     content: string;
+    /** The user that the notification is for, `null` for the admins of the instance. */
+    userId: string | null;
     utcDateCreated: string;
     utcDateModified: string;
 }
@@ -210,5 +214,6 @@ export interface NoteRow {
     utcDateCreated?: string;
     utcDateModified?: string;
     content?: string | Uint8Array;
+    ownerId?: string | null;
 }
 

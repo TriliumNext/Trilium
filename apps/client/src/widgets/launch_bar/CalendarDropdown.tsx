@@ -1,15 +1,14 @@
 import "./CalendarWidget.css";
 
+import type { JournalWeeksResponse } from "@triliumnext/commons";
 import type { RefObject } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
-import FNote from "../../entities/fnote";
 import contextMenu from "../../menus/context_menu";
 import date_notes from "../../services/date_notes";
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import search from "../../services/search";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isDesktop } from "../../services/utils";
@@ -33,23 +32,11 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
     const [ view, setView ] = useState<CalendarView>("days");
     const [ enableWeekNotes, setEnableWeekNotes ] = useState(false);
     const [ weekNotes, setWeekNotes ] = useState<string[]>([]);
-    const calendarRootRef = useRef<FNote | undefined>(undefined);
 
     async function checkEnableWeekNotes() {
-        if (!calendarRootRef.current) {
-            const notes = await search.searchForNotes("#calendarRoot");
-            if (!notes.length) return;
-            calendarRootRef.current = notes[0];
-        }
-
-        if (!calendarRootRef.current) return;
-
-        const enableWeekNotes = calendarRootRef.current.hasLabel("enableWeekNote");
-        setEnableWeekNotes(enableWeekNotes);
-
-        if (enableWeekNotes) {
-            server.get<string[]>(`attribute-values/weekNote`).then(setWeekNotes);
-        }
+        const { enabled, weeks } = await server.get<JournalWeeksResponse>("special-notes/journal-weeks");
+        setEnableWeekNotes(enabled);
+        setWeekNotes(weeks);
     }
 
     // Before the paint, so the dropdown never shows without its dates.

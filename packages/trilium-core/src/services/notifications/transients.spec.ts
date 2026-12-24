@@ -7,19 +7,19 @@ import TransientNotifications, { type TransientProducer } from "./transients.js"
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0, 0);
 const SECOND = 1000;
 const CLIENT_A: TransientProducer = {
-    name: "client", key: "client:a", isBuiltIn: false, expires: true
+    name: "client", key: "client:a", isBuiltIn: false, expires: true, recipientId: null
 };
 const CLIENT_B: TransientProducer = {
-    name: "client", key: "client:b", isBuiltIn: false, expires: true
+    name: "client", key: "client:b", isBuiltIn: false, expires: true, recipientId: null
 };
 const SCRIPT: TransientProducer = {
-    name: "script:spec0script", key: "script:spec0script", isBuiltIn: false, expires: false
+    name: "script:spec0script", key: "script:spec0script", isBuiltIn: false, expires: false, recipientId: null
 };
 const BUILT_IN: TransientProducer = {
-    name: "trilium:spec", key: "trilium:spec", isBuiltIn: true, expires: false
+    name: "trilium:spec", key: "trilium:spec", isBuiltIn: true, expires: false, recipientId: null
 };
 const ETAPI: TransientProducer = {
-    name: "etapi:specTokenAaa", key: "etapi:specTokenAaa", isBuiltIn: false, expires: true
+    name: "etapi:specTokenAaa", key: "etapi:specTokenAaa", isBuiltIn: false, expires: true, recipientId: null
 };
 
 type TransientMessage = Extract<WebSocketMessage, { type: "transient-notifications" }>;

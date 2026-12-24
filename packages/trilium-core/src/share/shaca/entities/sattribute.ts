@@ -1,5 +1,6 @@
 "use strict";
 
+import { canOnlyAdminsEdit } from "../../../services/script_trust.js";
 import AbstractShacaEntity from "./abstract_shaca_entity.js";
 import type { SAttributeRow } from "./rows.js";
 import type SNote from "./snote.js";
@@ -48,18 +49,19 @@ class SAttribute extends AbstractShacaEntity {
             this.claimAlias(this.value.trim());
         }
 
-        if (this.type === "label" && this.name === "shareRoot") {
+        // The landing page and the index stand for the whole instance, so members do not set them.
+        if (this.type === "label" && this.name === "shareRoot" && canOnlyAdminsEdit(this.noteId)) {
             this.shaca.shareRootNote = this.note;
         }
 
-        if (this.type === "label" && this.name === "shareIndex") {
+        if (this.type === "label" && this.name === "shareIndex" && canOnlyAdminsEdit(this.noteId)) {
             this.shaca.shareIndexEnabled = true;
         }
     }
 
     /**
-     * Takes `alias` for the note, unless it is the ID of a shared note or an older
-     * label has it.
+     * Takes `alias` for the note, unless it is the ID of a shared note or a label that goes first
+     * has it: one of a note that only admins can edit, then the oldest one.
      */
     private claimAlias(alias: string) {
         if (!alias || Object.hasOwn(this.shaca.notes, alias)) {
@@ -67,13 +69,17 @@ class SAttribute extends AbstractShacaEntity {
         }
 
         const holder = this.shaca.aliasLabels[alias];
-        if (!holder || this.isOlderThan(holder)) {
+        if (!holder || this.goesBefore(holder)) {
             this.shaca.aliasLabels[alias] = this;
             this.shaca.aliasToNote[alias] = this.note;
         }
     }
 
-    private isOlderThan(other: SAttribute) {
+    private goesBefore(other: SAttribute) {
+        const isTrusted = canOnlyAdminsEdit(this.noteId);
+        if (isTrusted !== canOnlyAdminsEdit(other.noteId)) {
+            return isTrusted;
+        }
         return this.utcDateModified === other.utcDateModified
             ? this.attributeId < other.attributeId
             : this.utcDateModified < other.utcDateModified;

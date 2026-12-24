@@ -6,7 +6,11 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // The states come from notes under `_taskStates`, which the fixtures lack: the defaults stand in.
 vi.mock("../../../services/task_states", async () => {
     const { DEFAULT_TASK_STATES } = await import("@triliumnext/commons/src/lib/task_states.js");
-    return { getTaskStateDefinitions: async () => DEFAULT_TASK_STATES, openCustomTaskStateConfig: vi.fn() };
+    return {
+        canEditTaskStates: () => true,
+        getTaskStateDefinitions: async () => DEFAULT_TASK_STATES,
+        openCustomTaskStateConfig: vi.fn()
+    };
 });
 
 /** The note's editor, which drags the whole app in: a stand-in that listens as a real one does. */

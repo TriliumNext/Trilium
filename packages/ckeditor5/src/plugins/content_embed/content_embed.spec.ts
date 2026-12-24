@@ -1085,7 +1085,8 @@ describe("ContentEmbed with attachments", () => {
 
         expect(getAttachmentHref).toHaveBeenCalledWith("att1");
         await vi.waitFor(() => expect(getModelData(editor.model, { withoutSelection: true }))
-            .toBe(`<paragraph><reference href="${LINK_HREF}"></reference></paragraph>`));
+            .toBe(`<paragraph><reference href="${LINK_HREF}"`
+                + ` storedTitle="report.pdf"></reference></paragraph>`));
 
         editor.setData("<figure class=\"include-note\" data-note-id=\"noteX\""
             + " data-box-size=\"resizable\"></figure>");
@@ -1094,7 +1095,8 @@ describe("ContentEmbed with attachments", () => {
         editor.execute(CONVERT_EMBED_TO_LINK_COMMAND);
 
         await vi.waitFor(() => expect(getModelData(editor.model, { withoutSelection: true }))
-            .toBe("<paragraph><reference href=\"#root/noteX\"></reference></paragraph>"));
+            .toBe("<paragraph><reference href=\"#root/noteX\" storedTitle=\"report.pdf\">"
+                + "</reference></paragraph>"));
         expect(getAttachmentHref).toHaveBeenCalledOnce();
     });
 
@@ -1170,7 +1172,8 @@ describe("ContentEmbed with attachments", () => {
         await editor.execute(CONVERT_EMBED_TO_LINK_COMMAND);
         expect(getModelData(editor.model, { withoutSelection: true })).toBe(
             "<paragraph>before</paragraph>"
-            + `<paragraph><reference href="${LINK_HREF}"></reference></paragraph>`
+            + `<paragraph><reference href="${LINK_HREF}" storedTitle="report.pdf"></reference>`
+            + "</paragraph>"
         );
     });
 

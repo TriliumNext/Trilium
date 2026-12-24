@@ -17,6 +17,9 @@ export type CsrfTokenCheck = (req: IncomingMessage, token: unknown) => boolean;
 export const CSRF_REFUSED_CLOSE_CODE = 4403;
 /** How long a new connection has to send the page's CSRF token. */
 const CSRF_TOKEN_DEADLINE_MS = 10 * 1000;
+/** How many messages that write to the log a connection can send per window. The rest is dropped. */
+const LOGGED_MESSAGE_LIMIT = 100;
+const LOGGED_MESSAGE_WINDOW_MS = 60 * 1000;
 
 /**
  * A messaging provider that serves clients over the TCP HTTP listener. www.ts passes it the
@@ -34,17 +37,14 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
+    /** The same, for the connections of one user. Those of the session `ownSessionId` get no reload. */
+    disconnectUserClients(userId: string, reason: string, ownSessionId?: string): void;
     /** The same, for the connections of one session. */
     disconnectSessionClients(sessionId: string, reason: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
     return typeof (provider as Partial<HttpAttachableMessagingProvider>).attachToHttpServer === "function";
-}
-
-interface ClientEntry {
-    ws: WebSocket;
-    sessionId?: string;
 }
 
 /**
@@ -59,12 +59,28 @@ interface ClientEntry {
  * renderer keeps talking over IPC. Without that opt-in the desktop binds no WS
  * endpoint. See `apps/desktop/src/composite_messaging_provider.ts`.
  */
+interface ClientEntry {
+    ws: WebSocket;
+    userId?: string;
+    sessionId?: string;
+}
+
+/** A connection from its opening on, which `clientMap` holds only once it is admitted. */
+interface Connection extends ClientEntry {
+    id: string;
+    /** A closed connection is refused at once, since `ws` delivers messages until the other side closes. */
+    admission: "pending" | "admitted" | "refused";
+    deadline?: ReturnType<typeof setTimeout>;
+    /** The messages that wrote to the log since `startedAt`. */
+    logged: { startedAt: number; count: number };
+}
+
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
     private webSocketServer!: WebSocketServer;
     private clientMap = new Map<string, ClientEntry>();
-    /** The connections that have not sent their CSRF token yet, which get no messages. */
-    private pendingClients = new Map<string, ClientEntry>();
+    private connections = new Set<Connection>();
     private clientMessageHandler?: ClientMessageHandler;
+    private disconnectHandlers: ((clientId: string) => void)[] = [];
 
     attachToHttpServer(
         httpServer: HttpServer,
@@ -90,21 +106,27 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         this.webSocketServer.on("connection", (ws, req) => {
             const id = randomString(10);
             (ws as any).id = id;
-            let admission: "pending" | "admitted" | "refused" = "pending";
-            const entry: ClientEntry = { ws, sessionId: (req as express.Request).sessionID };
-            this.pendingClients.set(id, entry);
+            const connection: Connection = {
+                id,
+                ws,
+                userId: (req as any).session?.userId,
+                sessionId: (req as express.Request).sessionID,
+                admission: "pending",
+                logged: { startedAt: 0, count: 0 }
+            };
+            this.connections.add(connection);
 
             // The cookie comes with every page of the site, another port or a sibling subdomain
             // included, so a connection is admitted only once it sends the page's CSRF token.
             const refuse = (reason: string) => {
-                admission = "refused";
+                connection.admission = "refused";
                 getLog().info(`WebSocket connection refused: ${reason}.`);
                 ws.close(CSRF_REFUSED_CLOSE_CODE, "CSRF token refused");
             };
-            const deadline = setTimeout(
+            connection.deadline = setTimeout(
                 () => refuse("no CSRF token in time"), CSRF_TOKEN_DEADLINE_MS);
 
-            console.log(`websocket client connected`);
+            console.log(`websocket client connected (clientId=${id})`);
 
             ws.on("error", (error) => {
                 // A protocol error on a single connection (e.g. WS_ERR_INVALID_CLOSE_CODE from a
@@ -113,35 +135,40 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 // exception and crashes the whole process. Log and drop the connection instead.
                 // https://github.com/TriliumNext/Trilium/issues/9598
                 console.error("WebSocket connection error:", error);
-                this.clientMap.delete(id);
+                this.removeClient(id);
             });
 
             ws.on("message", (messageJson) => {
-                if (admission === "refused") {
+                if (connection.admission === "refused") {
                     return;
                 }
-                if (admission === "pending") {
-                    clearTimeout(deadline);
-                    if (!this.pendingClients.delete(id)) {
-                        refuse("its session ended");
-                    } else if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
-                        admission = "admitted";
-                        this.clientMap.set(id, entry);
+                if (connection.admission === "pending") {
+                    clearTimeout(connection.deadline);
+                    if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
+                        connection.admission = "admitted";
+                        this.clientMap.set(id, connection);
                     } else {
                         refuse("wrong CSRF token");
                     }
                     return;
                 }
 
+                const message = parseMessage(messageJson);
+                if (isLoggedMessage(message) && !countLoggedMessage(connection)) {
+                    return;
+                }
+
                 void (async () => {
                     try {
-                        const message = JSON.parse(messageJson as any);
+                        if (message === undefined) {
+                            throw new SyntaxError("The message is not JSON.");
+                        }
 
                         if (this.clientMessageHandler) {
                             await this.clientMessageHandler(id, message);
                         }
                     } catch (e) {
-                        // A malformed message (invalid JSON) or a failing handler must not
+                        // A malformed message (not JSON) or a failing handler must not
                         // crash the process via an unhandled rejection on this floating promise.
                         console.error("Failed to process websocket message:", e);
                     }
@@ -149,9 +176,9 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             });
 
             ws.on("close", () => {
-                clearTimeout(deadline);
-                this.pendingClients.delete(id);
-                this.clientMap.delete(id);
+                clearTimeout(connection.deadline);
+                this.connections.delete(connection);
+                this.removeClient(id);
             });
         });
 
@@ -159,6 +186,23 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             // https://github.com/zadam/trilium/issues/3374#issuecomment-1341053765
             console.log(error);
         });
+    }
+
+    private removeClient(id: string) {
+        if (!this.clientMap.delete(id)) {
+            return;
+        }
+        for (const handler of this.disconnectHandlers) {
+            handler(id);
+        }
+    }
+
+    getClientUserId(clientId: string): string | undefined {
+        return this.clientMap.get(clientId)?.userId;
+    }
+
+    onClientDisconnected(handler: (clientId: string) => void): void {
+        this.disconnectHandlers.push(handler);
     }
 
     /**
@@ -184,31 +228,82 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         }
     }
 
+    sendMessageToUserClients(userId: string | undefined, message: WebSocketMessage): void {
+        const jsonStr = JSON.stringify(message);
+        for (const entry of this.clientMap.values()) {
+            if (entry.userId === userId && entry.ws.readyState === WebSocket.OPEN) {
+                entry.ws.send(jsonStr);
+            }
+        }
+    }
+
+    sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
+        const jsonByUser = new Map<string | undefined, string | null>();
+        // Users with the same access share a message, which is then serialized once.
+        const jsonByMessage = new Map<WebSocketMessage, string>();
+
+        for (const { ws, userId } of this.clientMap.values()) {
+            if (ws.readyState !== WebSocket.OPEN) {
+                continue;
+            }
+
+            let jsonStr: string | null | undefined = jsonByUser.get(userId);
+            if (jsonStr === undefined) {
+                try {
+                    const message = getMessage(userId);
+                    jsonStr = jsonByMessage.get(message) ?? JSON.stringify(message);
+                    jsonByMessage.set(message, jsonStr);
+                } catch (e) {
+                    // The others still get theirs, for example when this user was just deleted.
+                    getLog().error(`Could not build a message for user ${userId}: ${e}`);
+                    jsonStr = null;
+                }
+                jsonByUser.set(userId, jsonStr);
+            }
+            if (jsonStr !== null) {
+                ws.send(jsonStr);
+            }
+        }
+    }
+
     /**
      * Asks every client to reload, then closes its connection. `verifyClient` checks the session
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
     disconnectAllClients(reason: string): void {
-        this.pendingClients.clear();
-        for (const client of this.webSocketServer?.clients ?? []) {
-            this.disconnect(client, reason);
+        for (const connection of this.connections) {
+            this.disconnect(connection, reason);
         }
     }
 
-    disconnectSessionClients(sessionId: string, reason: string): void {
-        for (const [ id, entry ] of [ ...this.pendingClients, ...this.clientMap ]) {
-            if (entry.sessionId === sessionId) {
-                this.pendingClients.delete(id);
-                this.disconnect(entry.ws, reason);
+    /** Like {@link disconnectAllClients}, for the connections of one user. */
+    disconnectUserClients(userId: string, reason: string, ownSessionId?: string): void {
+        for (const connection of this.connections) {
+            if (connection.userId === userId) {
+                const isOwn = !!ownSessionId && connection.sessionId === ownSessionId;
+                this.disconnect(connection, isOwn ? undefined : reason);
             }
         }
     }
 
-    private disconnect(ws: WebSocket, reason: string) {
-        if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage));
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        for (const connection of this.connections) {
+            if (connection.sessionId === sessionId) {
+                this.disconnect(connection, reason);
+            }
         }
+    }
+
+    /** Closes a connection and stops serving it at once, after asking for a reload if there is a reason. */
+    private disconnect(connection: Connection, reloadReason?: string) {
+        const { id, ws } = connection;
+        if (reloadReason && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "reload-frontend", reason: reloadReason } satisfies WebSocketMessage));
+        }
+        clearTimeout(connection.deadline);
+        connection.admission = "refused";
         ws.close();
+        this.removeClient(id);
     }
 
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {
@@ -225,18 +320,49 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         return this.clientMap.size;
     }
 
+    getUserClientCount(userId: string | undefined): number {
+        return [ ...this.clientMap.values() ].filter((client) => client.userId === userId).length;
+    }
+
     dispose(): void {
         this.webSocketServer?.close();
         this.clientMap.clear();
+        this.connections.clear();
     }
 }
 
 /** The token of a connection's first message, `{ type: "csrf-token", token }`. */
 function readCsrfToken(messageJson: unknown): unknown {
+    const message = parseMessage(messageJson);
+    return message?.type === "csrf-token" ? message.token : undefined;
+}
+
+/** The parsed message, or `undefined` when it is not JSON. */
+function parseMessage(messageJson: unknown) {
     try {
-        const message = JSON.parse(String(messageJson));
-        return message?.type === "csrf-token" ? message.token : undefined;
+        return JSON.parse(String(messageJson));
     } catch {
         return undefined;
     }
+}
+
+/** Whether the message ends up in the log, as also one that is malformed or of an unknown type does. */
+function isLoggedMessage(message: { type?: unknown } | null | undefined) {
+    const type = message?.type;
+    return typeof type !== "string" || !(type === "ping" || type.startsWith("collab-"));
+}
+
+/** Counts a message that writes to the log, and returns whether the limit still allows it. */
+function countLoggedMessage({ id, userId, logged }: Connection) {
+    const now = Date.now();
+    if (now - logged.startedAt >= LOGGED_MESSAGE_WINDOW_MS) {
+        logged.startedAt = now;
+        logged.count = 0;
+    }
+
+    logged.count++;
+    if (logged.count === LOGGED_MESSAGE_LIMIT + 1) {
+        getLog().error(`Client ${id} of user ${userId} sends too many messages for the log, the next ones are dropped.`);
+    }
+    return logged.count <= LOGGED_MESSAGE_LIMIT;
 }

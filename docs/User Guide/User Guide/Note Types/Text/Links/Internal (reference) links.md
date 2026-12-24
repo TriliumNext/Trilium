@@ -29,6 +29,7 @@ There are two link types, depending on the _Link title_ field of the dialog:
     1.  This is sometimes also called "reference link".
     2.  The icon of the linked note will also be displayed.
     3.  If the linked note is deleted, the link keeps the last title it showed, in red and with a <span class="tn-icon bx bx-x"></span> icon instead of the note icon. Clicking it while editing opens the _Fix link_ dialog, which searches for that title; picking a note, or creating a new one, replaces the link with one to that note.
+    4.  On a server with <a class="reference-link" href="../../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, the link still displays the current title to everyone who has access to the linked note. The others see the title that the note had when the link was added, as do exported files.
 2.  When a link title is typed, the link shows that text instead.
     1.  This will create a traditional hyperlink, where the text of the link can be different from the note title.
 

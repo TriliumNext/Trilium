@@ -38,12 +38,16 @@ import FeedWatcher, {
     type ClockSample, type FeedService, type FeedWatcherDependencies
 } from "./feed_watcher.js";
 import { getNotificationErrorCode } from "./model.js";
+import { runAsPrimaryAdmin } from "./recipients.js";
 import type NotificationService from "./service.js";
 
 /** The port of a channel of a backend host. Every call returns its value at once. */
 export interface BackendNotificationPort extends CoreNotificationPort {
     getFeed(options?: { nowMs?: number }): NotificationFeed;
-    /** The stored view alone, without the names of tokens, from the kept read of the watcher. */
+    /**
+     * The stored view alone, without the names of tokens, from the kept read of the watcher. It has
+     * the notifications of every user: `canReadNotification()` tells which of them a user sees.
+     */
     getView(options?: { nowMs?: number }): readonly TriliumNotification[];
     /** The current generation of an ID. @throws NotificationError for an ID of another form. */
     find(id: string, options?: { nowMs?: number }): TriliumNotification | null;
@@ -353,7 +357,7 @@ export class BackendNotificationHost {
         clearTimeout(pending.timer);
         const runSettled = () => {
             try {
-                cls.init(() => pending.onSettled(settlement));
+                cls.initAsSystem(() => pending.onSettled(settlement));
             } catch (e) {
                 getLog().error("An alert of the core notification channels failed to settle: "
                     + `${getNotificationErrorCode(e)}.`);
@@ -376,7 +380,7 @@ export class BackendNotificationHost {
             getFeed: ({ nowMs = Date.now() } = {}) => this.watcher.getFeed({ nowMs }),
             getView: ({ nowMs = Date.now() } = {}) => this.watcher.getView({ nowMs }),
             find: (id, { nowMs = Date.now() } = {}) =>
-                service().getById(id, { isPublicOnly: true, nowMs }),
+                runAsPrimaryAdmin(() => service().getById(id, { isPublicOnly: true, nowMs })),
             subscribe: (listener) => {
                 const unsubscribe = this.watcher.subscribe((change) =>
                     runListener(channel.id, listener, change));
@@ -388,26 +392,28 @@ export class BackendNotificationHost {
                 return end;
             },
             wakeIfDue: (sample) => this.watcher.wakeIfDue(sample),
-            setState: (refs, state) => getSql().transactional(() => {
+            setState: (refs, state) => runAsPrimaryAdmin(() => getSql().transactional(() => {
                 for (const batch of toBatches(refs)) {
                     service().setState(batch, state);
                 }
-            }),
-            dismiss: (refs, reason) => getSql().transactional(() => {
+            })),
+            dismiss: (refs, reason) => runAsPrimaryAdmin(() => getSql().transactional(() => {
                 let refused = 0;
                 for (const batch of toBatches(refs)) {
                     refused += service().dismiss(batch, reason).refused;
                 }
                 return { refused };
-            }),
-            markMatching: (filter, state, reach) => service().markMatching(filter, state, reach),
-            dismissMatching: (filter, reach) => service().dismissMatching(filter, reach),
+            })),
+            markMatching: (filter, state, reach) =>
+                runAsPrimaryAdmin(() => service().markMatching(filter, state, reach)),
+            dismissMatching: (filter, reach) =>
+                runAsPrimaryAdmin(() => service().dismissMatching(filter, reach)),
             getActions: (notification) => getBackendActions(notification),
             invoke: (target, action, { input = {}, nowMs = Date.now() } = {}) =>
-                invokeBackendAction(target, action, {
+                runAsPrimaryAdmin(() => invokeBackendAction(target, action, {
                     input, actor: channel.actor, channelId: channel.id, nowMs,
                     find: (id) => service().getById(id, { isPublicOnly: true, nowMs })
-                }),
+                })),
             confirmAlert: (key) => this.endClaim(channel.id, key, true),
             releaseAlert: (key) => this.endClaim(channel.id, key, false)
         };

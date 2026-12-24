@@ -1,15 +1,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type BNote from "../becca/entities/bnote.js";
-import { getContext } from "./context.js";
+import { getContext, initAsSystem, initAsUser } from "./context.js";
 import imageService from "./image.js";
 import { downloadImages, downloadPictureToAttachment, storeLinkPreviewPictures } from "./image_download.js";
 import { getLog } from "./log.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
+import { getPlatform } from "./platform.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
 import { getSql } from "./sql/index.js";
+import userHomes, { getHomeNoteId } from "./user_homes.js";
+import userService from "./user_service.js";
 
 /**
  * Runs against the real in-memory fixture DB booted by the server suite setup, through which
@@ -351,6 +354,55 @@ describe("downloadImages (real DB)", () => {
         } finally {
             vi.useRealTimers();
             vi.restoreAllMocks();
+        }
+    });
+
+    it("keeps the downloads of one user apart from another's", async (context) => {
+        // Standalone has no users.
+        if (getPlatform().isStandalone) context.skip();
+        const [ aliceId, bobId ] = initAsSystem(() => [ "alice", "bob" ].map((name) => {
+            const userId = userService.createUser(`pictures-${name}`, null, false);
+            userHomes.ensureUserNotes(userId, `pictures-${name}`);
+            return userId;
+        }));
+        const url = freshUrl();
+        const stuckUrl = freshUrl();
+        const content = `<p><img src="${url}"></p>`;
+        const create = (userId: string, body: string) => initAsUser(userId, () => noteService.createNewNote({
+            parentNoteId: getHomeNoteId(userId), title: "Pictures", type: "text", content: body
+        }).note);
+        const alices = create(aliceId, content);
+        const bobs = create(bobId, content);
+        const previously = optionService.getOptionBool("downloadImagesAutomatically");
+        initAsSystem(() => optionService.setOption("downloadImagesAutomatically", "true"));
+        vi.useFakeTimers();
+
+        try {
+            // A server that never answers holds up the note that names it, and no other.
+            holdBack = (asking) => asking === stuckUrl;
+            initAsUser(aliceId, () => downloadImages(alices.noteId, `<p><img src="${stuckUrl}"></p>`));
+            initAsUser(aliceId, () => downloadImages(alices.noteId, content));
+            // Fake timers run their callbacks in the scope that advances them.
+            await initAsUser(aliceId, () => vi.advanceTimersByTimeAsync(10_000));
+            initAsUser(bobId, () => downloadImages(bobs.noteId, content));
+            await initAsUser(bobId, () => vi.advanceTimersByTimeAsync(10_000));
+
+            expect(asked).toEqual([ stuckUrl, url, url ]);
+            for (const [ userId, note ] of [ [ aliceId, alices ], [ bobId, bobs ] ] as const) {
+                initAsUser(userId, () => {
+                    const [ attachment ] = note.getAttachments();
+                    expect(attachment.ownerId).toBe(note.noteId);
+                    expect(String(note.getContent())).toContain(`src="api/attachments/${attachment.attachmentId}/image/`);
+                });
+            }
+        } finally {
+            vi.useRealTimers();
+            holdBack = () => false;
+            initAsSystem(() => {
+                optionService.setOption("downloadImagesAutomatically", String(previously));
+                userService.deleteUser(aliceId);
+                userService.deleteUser(bobId);
+            });
         }
     });
 

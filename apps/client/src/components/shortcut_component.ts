@@ -31,14 +31,25 @@ export default class ShortcutComponent extends Component implements EventListene
     }
 
     async entitiesReloadedEvent({ loadResults }: EventData<"entitiesReloaded">) {
+        const changed: AttributeRow[] = [];
         for (const attr of loadResults.getAttributeRows()) {
             if (attr.type === "label" && attr.name === "keyboardShortcut" && attr.noteId) {
                 const note = await froca.getNote(attr.noteId);
                 // launcher shortcuts are handled specifically
-                if (note && attr && note.type !== "launcher") {
-                    this.bindNoteShortcutHandler(attr);
+                if (note && note.type !== "launcher") {
+                    changed.push(attr);
                 }
             }
+        }
+        if (!changed.length) {
+            return;
+        }
+
+        // The server leaves out the shortcuts that other users set.
+        const listed = await server.get<AttributeRow[]>("keyboard-shortcuts-for-notes");
+        const listedIds = new Set(listed.map(({ attributeId }) => attributeId));
+        for (const attr of changed) {
+            this.bindNoteShortcutHandler({ ...attr, isDeleted: attr.isDeleted || !listedIds.has(attr.attributeId) });
         }
     }
 }

@@ -33,6 +33,7 @@ import {
     sealPrivateText
 } from "./protected_text.js";
 import NotificationService, {
+    type Budget,
     type CreateOptions,
     isEtapiTokenId,
     type NotificationProducer,
@@ -157,6 +158,7 @@ function rowOf(id: string, timeMs: number, overrides: Record<string, unknown> = 
         isSensitive: 0,
         producer: "client",
         content: JSON.stringify({ v: 1, title: "Stored title" }),
+        userId: null,
         utcDateCreated: at,
         utcDateModified: at,
         ...overrides
@@ -713,38 +715,42 @@ describe("the limit on what an instance admits", () => {
 });
 
 describe("budgets", () => {
+    /** The budget of a key, whose producer is the part before the colon. */
+    const budgetOf = (key: string, isBuiltIn = false): Budget =>
+        ({ key, producer: key.split(":")[0], recipientId: null, isBuiltIn });
+
     it("counts 30 a minute per producer, 120 for those not built in, and 500 a day", () => {
         const budgets = new RaiseBudgets();
         const drawMany = (key: string, count: number, isBuiltIn = false, atMs = NOW) => {
             for (let index = 0; index < count; index++) {
-                budgets.draw(key, key.split(":")[0], isBuiltIn, atMs);
+                budgets.draw(budgetOf(key, isBuiltIn), atMs);
             }
         };
 
         drawMany("client:a", 30);
-        expect(budgets.check("client:a", false, NOW)).toBe("budget");
-        expect(budgets.check("client:a", false, NOW + MINUTE)).toBeNull();
+        expect(budgets.check(budgetOf("client:a"), NOW)).toBe("budget");
+        expect(budgets.check(budgetOf("client:a"), NOW + MINUTE)).toBeNull();
         drawMany("client:b", 30);
         drawMany("script:c", 30);
         drawMany("script:d", 29);
-        expect(budgets.check("script:e", false, NOW)).toBeNull();
+        expect(budgets.check(budgetOf("script:e"), NOW)).toBeNull();
         drawMany("script:d", 1);
-        expect(budgets.check("script:e", false, NOW)).toBe("budget");
-        expect(budgets.check("trilium:x", true, NOW)).toBeNull();
+        expect(budgets.check(budgetOf("script:e"), NOW)).toBe("budget");
+        expect(budgets.check(budgetOf("trilium:x", true), NOW)).toBeNull();
         drawMany("trilium:x", 30, true);
-        expect(budgets.check("trilium:x", true, NOW)).toBe("budget");
+        expect(budgets.check(budgetOf("trilium:x", true), NOW)).toBe("budget");
         expect(budgets.getWait("trilium:x", NOW + 10 * SECOND)).toBe(50 * SECOND);
 
         for (let minute = 1; minute < 17; minute++) {
             drawMany("script:c", 30, false, NOW + minute * MINUTE);
         }
-        expect(budgets.check("script:c", false, NOW + 17 * MINUTE)).toBe("daily-budget");
+        expect(budgets.check(budgetOf("script:c"), NOW + 17 * MINUTE)).toBe("daily-budget");
         expect(budgets.getDailyBudgetReached(NOW + 17 * MINUTE)).toEqual([ "script" ]);
-        expect(budgets.check("script:c", false, NOW + DAY + MINUTE)).toBeNull();
+        expect(budgets.check(budgetOf("script:c"), NOW + DAY + MINUTE)).toBeNull();
         expect(budgets.getWait("trilium:y", NOW)).toBe(0);
 
         // A draw forgets the producers whose draws have all left the day.
-        budgets.draw("script:f", "script", false, NOW + DAY + 17 * MINUTE);
+        budgets.draw(budgetOf("script:f"), NOW + DAY + 17 * MINUTE);
         expect([ ...getDayDraws(budgets).keys() ]).toEqual([ "script:f" ]);
     });
 
@@ -753,10 +759,11 @@ describe("budgets", () => {
         expect(budgets.getDailyBudgetChangeMs(NOW)).toBeNull();
         // 500 raises of each of two producers, one a minute apart, the later one in reverse order.
         for (let index = 0; index < 500; index++) {
-            budgets.draw("script:a", "script:a", false, NOW + index * SECOND);
-            budgets.draw("client:b", "client", false, NOW + MINUTE + (499 - index) * SECOND);
+            budgets.draw(budgetOf("script:a"), NOW + index * SECOND);
+            budgets.draw(budgetOf("client:b"),
+                NOW + MINUTE + (499 - index) * SECOND);
         }
-        budgets.draw("script:c", "script:c", false, NOW);
+        budgets.draw(budgetOf("script:c"), NOW);
         const atMs = NOW + 600 * SECOND;
         expect(budgets.getDailyBudgetChangeMs(atMs)).toBe(NOW + DAY);
         expect(budgets.getDailyBudgetChangeMs(NOW + DAY)).toBe(NOW + MINUTE + DAY);
@@ -766,10 +773,10 @@ describe("budgets", () => {
         // The service gives both from its own budgets.
         const ofService = (service as unknown as { budgets: RaiseBudgets }).budgets;
         for (let index = 0; index < 500; index++) {
-            ofService.draw("script:spec0script", "script:spec0script", false, NOW - index);
+            ofService.draw(budgetOf("script:spec0script"), NOW - index);
         }
         expect(service.getDailyBudgets()).toEqual({
-            reached: [ "script:spec0script" ], nextChangeMs: NOW - 499 + DAY
+            reached: [ "script" ], nextChangeMs: NOW - 499 + DAY
         });
         expect(service.getDailyBudgets({ nowMs: NOW + DAY })).toEqual({
             reached: [], nextChangeMs: null

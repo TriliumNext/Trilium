@@ -22,6 +22,7 @@ import TranscriptionSettings from "./options/transcription";
 import ResourcesSettings from "./options/resources";
 import LlmSettings from "./options/llm";
 import NotificationSettings from "./options/notifications";
+import UserSettings from "./options/users";
 import "./ContentWidget.css";
 import { t } from "../../services/i18n";
 import BackendLog from "./code/BackendLog";
@@ -29,7 +30,7 @@ import ReminderList from "./reminder_list";
 import SpaceUsage from "./space_usage";
 
 export type OptionPages = "_optionsAppearance" | "_optionsShortcuts" | "_optionsTextNotes" | "_optionsCodeNotes" | "_optionsHandwriting" | "_optionsContentManager" | "_optionsMedia" | "_optionsSpellcheck" | "_optionsTranscription" | "_optionsPassword" | "_optionsEtapi" | "_optionsBackup" | "_optionsDatabase" | "_optionsResources" | "_optionsSync" | "_optionsDesktop" | "_optionsOther" | "_optionsLocalization" | "_optionsSecurity" | "_optionsAdvanced" | "_optionsLlm"
-    | "_optionsNotifications";
+    | "_optionsNotifications" | "_optionsUsers";
 
 /** The tool notes that a page of their own shows. */
 type ToolNotes = "_backendLog" | "_spaceUsage" | "_reminderList";
@@ -60,6 +61,7 @@ export const CONTENT_WIDGETS: Record<OptionPages | ToolNotes, ContentPage> = {
     _optionsAdvanced: AdvancedSettings,
     _optionsLlm: LlmSettings,
     _optionsNotifications: NotificationSettings,
+    _optionsUsers: UserSettings,
     _backendLog: BackendLog,
     _spaceUsage: SpaceUsage,
     _reminderList: ReminderList

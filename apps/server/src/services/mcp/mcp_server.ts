@@ -8,13 +8,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isToolErrorResult } from "@triliumnext/commons";
-import { app_info as appInfo } from "@triliumnext/core";
-import { cls } from "@triliumnext/core";
-
+import { app_info as appInfo, cls, user_service } from "@triliumnext/core";
 import { allToolRegistries, resolveToolRegistries } from "@triliumnext/core/src/services/llm/tools/index.js";
 import type { ToolDefinition } from "@triliumnext/core/src/services/llm/tools/tool_registry.js";
 
 import sql from "../sql.js";
+
+/** Runs a tool call in a new scope with the access of whoever the agent works for. */
+type RunAsCaller = <T>(callback: () => T) => T;
 
 /**
  * Register a tool definition on the MCP server.
@@ -24,7 +25,7 @@ import sql from "../sql.js";
  * the client which tools only read and which overwrite or remove, so it can
  * decide what to ask the user about.
  */
-function registerTool(server: McpServer, name: string, def: ToolDefinition, toolHints: boolean) {
+function registerTool(server: McpServer, name: string, def: ToolDefinition, runAsCaller: RunAsCaller, toolHints: boolean) {
     const annotations = def.mutates
         ? { readOnlyHint: false, destructiveHint: def.additive !== true, openWorldHint: false }
         : { readOnlyHint: true, openWorldHint: false };
@@ -33,8 +34,9 @@ function registerTool(server: McpServer, name: string, def: ToolDefinition, tool
         inputSchema: def.inputSchema,
         annotations: toolHints ? annotations : undefined
     }, (args: any): CallToolResult => {
-        const result = cls.init(() => {
+        const result = runAsCaller(() => {
             cls.set("componentId", "mcp");
+            user_service.ensureActingUserExists();
 
             return def.mutates
                 ? sql.transactional(() => def.execute(args))
@@ -51,7 +53,7 @@ function registerTool(server: McpServer, name: string, def: ToolDefinition, tool
  * Build Trilium's MCP server. An in-chat agent's server sets `toolHints: false`: the chat's
  * approvals decide its calls, and Codex runs a tool marked read-only without asking.
  */
-export async function createMcpServer({ toolHints = true }: { toolHints?: boolean } = {}): Promise<McpServer> {
+export async function createMcpServer({ runAsCaller, toolHints = true }: { runAsCaller: RunAsCaller; toolHints?: boolean }): Promise<McpServer> {
     // Host-registered registries (the User Guide tools) load lazily; the array
     // is complete only after this resolves.
     await resolveToolRegistries();
@@ -63,7 +65,7 @@ export async function createMcpServer({ toolHints = true }: { toolHints?: boolea
 
     for (const registry of allToolRegistries) {
         for (const [name, def] of registry) {
-            registerTool(server, name, def, toolHints);
+            registerTool(server, name, def, runAsCaller, toolHints);
         }
     }
 

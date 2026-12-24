@@ -56,6 +56,7 @@ function storeRow(id: string, timeMs: number, overrides: Partial<NotificationRow
     const at = formatUtcDateTime(timeMs);
     const row: NotificationRow = {
         ...input(id, timeMs),
+        userId: null,
         notificationId: getNotificationId(id, timeMs),
         utcDateCreated: at,
         utcDateModified: at,
@@ -108,6 +109,7 @@ describe("raise", () => {
         const at = formatUtcDateTime(NOW - HOUR);
         expect(notification).toMatchObject({
             notificationId: getNotificationId(id, NOW - HOUR),
+            userId: null,
             utcDateCreated: at,
             utcDateModified: at
         });

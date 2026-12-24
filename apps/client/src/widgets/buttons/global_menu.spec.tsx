@@ -40,7 +40,9 @@ vi.mock("./GlobalMenuItems", async (importOriginal) => {
 // Import AFTER the mocks (vi.mock is hoisted, but the import must resolve the mocked deps).
 import type { UserTheme } from "@triliumnext/commons";
 
+import type Component from "../../components/component";
 import server from "../../services/server";
+import { ParentComponent } from "../react/react_utils";
 import GlobalMenu from "./global_menu";
 
 let container: HTMLDivElement | undefined;
@@ -222,6 +224,26 @@ describe("GlobalMenu", () => {
         expect(advanced.slice(0, 2).map((row) => row?.split(/\s/)[0])).toEqual([ "global_menu.show_shared_notes_subtree", "global_menu.show_space_usage" ]);
     });
 
+    it("leaves the backend log and the SQL console out of a member's Advanced", async () => {
+        const adminKeys = [ "global_menu.show_backend_log", "global_menu.open_sql_console", "global_menu.open_sql_console_history" ];
+        const shownKeys = async () => {
+            const { advanced } = await openAdvanced();
+            render(null, container ?? document.body);
+            expect(advanced.some((row) => row?.startsWith("global_menu.reload_frontend"))).toBe(true);
+            return adminKeys.filter((key) => advanced.some((row) => row?.split(/\s/)[0] === key));
+        };
+
+        try {
+            for (const isAdmin of [ true, false ]) {
+                window.glob = { ...window.glob, currentUser: { userId: "u", username: "u", isAdmin, avatarHue: 0 } };
+                expect(await shownKeys()).toEqual(isAdmin ? adminKeys : []);
+            }
+        } finally {
+            window.glob = { ...window.glob, currentUser: undefined };
+        }
+        expect(await shownKeys()).toEqual(adminKeys);
+    });
+
     it("moves what a phone rarely needs into Advanced, and leaves out what it cannot use", async () => {
         ctrl.mobile = true;
         const { topLevel, advanced } = await openAdvanced();
@@ -288,5 +310,89 @@ describe("GlobalMenu", () => {
         for (const key of movedKeys) {
             expect(phone.topLevel.some((row) => row?.startsWith(key))).toBe(false);
         }
+    });
+
+    describe("the signed-in user", () => {
+        const triggerCommand = vi.fn();
+
+        afterEach(() => {
+            window.glob = { ...window.glob, currentUser: undefined };
+            triggerCommand.mockReset();
+        });
+
+        async function openMenu() {
+            await act(async () => {
+                if (container) render(
+                    <ParentComponent.Provider value={{ triggerCommand } as unknown as Component}>
+                        <GlobalMenu isHorizontalLayout />
+                    </ParentComponent.Provider>, container);
+            });
+            await act(async () => container?.querySelector<HTMLButtonElement>("button.global-menu-button")?.click());
+            await vi.waitFor(() => expect(popup()).not.toBeNull());
+            return popup()?.querySelector(".tn-menu-scroll");
+        }
+
+        it("heads the menu with the user's avatar, name and role, and logs out from there", async () => {
+            window.glob = { ...window.glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 120 } };
+            const scroll = await openMenu();
+            await vi.waitFor(() => expect(scroll?.querySelector(".user-avatar")).not.toBeNull());
+
+            const account = scroll?.firstElementChild;
+            expect(account?.querySelector(".global-menu-account")).not.toBeNull();
+            const avatar = account?.querySelector<HTMLElement>(".user-avatar");
+            expect(avatar?.textContent).toBe("AL");
+            expect(avatar?.style.getPropertyValue("--user-avatar-hue")).toBe("120");
+            expect(account?.querySelector(".global-menu-account-name")?.textContent).toBe("alice");
+            expect(account?.querySelector(".global-menu-account-role")?.textContent).toBe("users.role_user");
+
+            // The account row carries the way out, so the menu has no second one.
+            expect(rows(scroll)).not.toContain("global_menu.logout");
+            // Icon buttons, which the keys reach as the row's way in.
+            expect(account?.querySelectorAll("button")).toHaveLength(2);
+            const logout = account?.querySelector<HTMLButtonElement>("button.icon-action.bx-log-out");
+            expect(logout).not.toBeNull();
+            expect(logout?.textContent).toBe("");
+            expect(logout?.getAttribute("tabindex")).toBe("0");
+            await act(async () => logout?.click());
+            expect(triggerCommand).toHaveBeenCalledWith("logout");
+        });
+
+        it("offers to change the user's own password, which for the primary admin is on the Password page", async () => {
+            for (const [ isPrimaryAdmin, command ] of [
+                [ false, [ "showChangePasswordDialog" ] ],
+                [ true, [ "showOptions", { section: "_optionsPassword" } ] ]
+            ] as const) {
+                window.glob = { ...window.glob, currentUser: { userId: "olivia", username: "olivia", isAdmin: true, isPrimaryAdmin, avatarHue: 120 } };
+                const button = (await openMenu())?.querySelector<HTMLButtonElement>(".global-menu-account button.bx-key");
+                expect(button).toBeTruthy();
+                await act(async () => button?.click());
+                expect(triggerCommand).toHaveBeenLastCalledWith(...command);
+                render(null, container ?? document.body);
+            }
+        });
+
+        it("stays open when the account row is clicked anywhere but its button", async () => {
+            window.glob = { ...window.glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 120 } };
+            const scroll = await openMenu();
+            await vi.waitFor(() => expect(scroll?.querySelector(".user-avatar")).not.toBeNull());
+
+            for (const selector of [ ".global-menu-account", ".user-avatar", ".global-menu-account-name", ".global-menu-account-role" ]) {
+                const target = scroll?.querySelector<HTMLElement>(selector);
+                expect(target, selector).not.toBeNull();
+                await act(async () => target?.click());
+                expect(popup(), selector).not.toBeNull();
+            }
+        });
+
+        it("names an admin's role, and shows no account row on a single-user instance", async () => {
+            window.glob = { ...window.glob, currentUser: { userId: "admin", username: "admin", isAdmin: true, avatarHue: 210 } };
+            expect((await openMenu())?.querySelector(".global-menu-account-role")?.textContent).toBe("users.role_admin");
+            render(null, container ?? document.body);
+
+            window.glob = { ...window.glob, currentUser: undefined };
+            const scroll = await openMenu();
+            expect(scroll?.querySelector(".global-menu-account")).toBeNull();
+            expect(rows(scroll)).toContain("global_menu.logout");
+        });
     });
 });

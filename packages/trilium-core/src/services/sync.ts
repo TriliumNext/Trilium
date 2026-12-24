@@ -16,7 +16,7 @@ import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import syncMutexService from "./sync_mutex.js";
-import syncOptions from "./sync_options.js";
+import syncOptions, { SEVERAL_USERS_MESSAGE } from "./sync_options.js";
 import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
@@ -131,6 +131,9 @@ async function sync() {
     try {
         let lastSyncContext: SyncContext | null = null;
         const result = await syncMutexService.doExclusively(async () => {
+            if (syncOptions.isOffForSeveralUsers()) {
+                return { success: false, errorCode: "NOT_CONFIGURED", message: SEVERAL_USERS_MESSAGE };
+            }
             if (!syncOptions.isSyncSetup()) {
                 return { success: false, errorCode: "NOT_CONFIGURED", message: "Sync not configured" };
             }
@@ -220,6 +223,12 @@ async function sync() {
 
         return result;
     } catch (e: any) {
+        if (e instanceof SyncTurnedOffError) {
+            getLog().info(e.message);
+            ws.syncFailed();
+            return { success: false, errorCode: "NOT_CONFIGURED", message: e.message };
+        }
+
         // we're dynamically switching whether we're using proxy or not based on whether we encountered error with the current method
         proxyToggle = !proxyToggle;
 
@@ -725,6 +734,11 @@ async function pushChanges(syncContext: SyncContext) {
     let lastSyncedPush: number | null | undefined = getLastSyncedPush();
 
     while (true) {
+        // A second user can be added while the run waits for the sync server.
+        if (syncOptions.isOffForSeveralUsers()) {
+            throw new SyncTurnedOffError(SEVERAL_USERS_MESSAGE);
+        }
+
         const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
@@ -781,6 +795,9 @@ async function pushChanges(syncContext: SyncContext) {
         }
     }
 }
+
+/** Ends a sync run because the instance got a second user meanwhile. */
+class SyncTurnedOffError extends Error {}
 
 /**
  * Sends the content of each blob in `records` that `getEntityChangeRecords()` left out for upload to
@@ -1304,10 +1321,10 @@ function getTotalPullCount() {
 
 function startSyncTimer() {
     becca_loader.beccaLoaded.then(() => {
-        setInterval(cls.wrap(sync), 60000);
+        setInterval(cls.wrapAsSystem(sync), 60000);
 
         // kickoff initial sync immediately
-        setTimeout(cls.wrap(sync), 5000);
+        setTimeout(cls.wrapAsSystem(sync), 5000);
 
         // called just so ws.setLastSyncedPush() is called
         getLastSyncedPush();

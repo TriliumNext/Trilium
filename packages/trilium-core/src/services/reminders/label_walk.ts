@@ -9,6 +9,7 @@
  * attribute first.
  */
 
+import { isPersonalShortcutContainer } from "@triliumnext/commons";
 import {
     createWalkPass,
     isTemplateMarker,
@@ -72,7 +73,7 @@ export function walkNoteAttributes(
     noteId: string,
     pass: LabelWalkPass = createLabelWalkPass()
 ): ReachingAttribute[] | null {
-    const note = becca.notes[noteId];
+    const note = becca.allNotes[noteId];
     const list = note ? walkAttributes(toWalkNote(note, pass), pass.walk) : null;
     if (!note || !list) {
         return null;
@@ -98,7 +99,7 @@ export function collectWalkInputs(noteIds: Iterable<string>): Set<string> {
             continue;
         }
         inputs.add(noteId);
-        const note = becca.notes[noteId];
+        const note = becca.allNotes[noteId];
         if (!note) {
             continue;
         }
@@ -106,7 +107,7 @@ export function collectWalkInputs(noteIds: Iterable<string>): Set<string> {
             pending.push(parent.noteId);
         }
         for (const relation of note.getOwnedAttributes()) {
-            if (isTemplateRelation(relation) && becca.notes[relation.value]) {
+            if (isTemplateRelation(relation) && becca.allNotes[relation.value]) {
                 pending.push(relation.value);
             }
         }
@@ -271,7 +272,7 @@ function collectNotes(start: BNote, pass: LabelWalkPass) {
             pending.push(parent);
         }
         for (const relation of note.getOwnedAttributes()) {
-            const template = isTemplateRelation(relation) ? becca.notes[relation.value] : null;
+            const template = isTemplateRelation(relation) ? becca.allNotes[relation.value] : null;
             if (template) {
                 pending.push(template);
             }
@@ -282,7 +283,8 @@ function collectNotes(start: BNote, pass: LabelWalkPass) {
 
 /**
  * The steps to the parents that the walk reads: none above the root and the hidden root, none to
- * a search note, and none through a branch that is not saved yet.
+ * a search note or a user's bookmarks or launch bar, where another user can place the note, and
+ * none through a branch that is not saved yet.
  */
 function getParentSteps(note: BNote): ParentStep[] {
     if (note.noteId === "root" || note.noteId === "_hidden") {
@@ -290,9 +292,10 @@ function getParentSteps(note: BNote): ParentStep[] {
     }
 
     const steps: ParentStep[] = [];
-    for (const branch of note.getParentBranches()) {
+    for (const branch of note.allParentBranches) {
         const { branchId, parentNote: parent } = branch;
-        if (branchId && parent && parent.type !== "search") {
+        if (branchId && parent && parent.type !== "search"
+            && !isPersonalShortcutContainer(parent.noteId)) {
             steps.push({ branchId, branchMs: readDateMs(branch), parent });
         }
     }
@@ -312,7 +315,7 @@ function toWalkNote(note: BNote, pass: LabelWalkPass): WalkNote<BAttribute> {
         getParents: () => getParentSteps(note).map(({ branchId, parent }) =>
             ({ branchId, note: toWalkNote(parent, pass) })),
         getTarget: (noteId) => {
-            const target = becca.notes[noteId];
+            const target = becca.allNotes[noteId];
             return target ? toWalkNote(target, pass) : null;
         }
     };

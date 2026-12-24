@@ -1,6 +1,8 @@
 # Notification channels
 A notification channel forwards important notifications outside Trilium, for example by email, or to a push service that shows them on your phone.
 
+On a server with [multiple users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), a channel forwards only the notifications of the user it belongs to, and only administrators can add email channels and webhooks.
+
 ## Setting up an email channel
 
 An email channel sends each notification as a plain text email, through the mail server of your email account. See <a class="reference-link" href="Notification%20channels/Email%20channels.md">Email channels</a>.

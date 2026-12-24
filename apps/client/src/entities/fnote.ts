@@ -1,7 +1,12 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
-import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId, isPersonalShortcutContainer } from "@triliumnext/commons/src/lib/launch_bar.js";
+import {
+    getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime,
+    USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
+} from "@triliumnext/commons/src/lib/notes.js";
 
 import cssClassManager from "../services/css_class_manager.js";
+import { t } from "../services/i18n.js";
 import type { Froca } from "../services/froca-interface.js";
 import noteAttributeCache from "../services/note_attribute_cache.js";
 import { getPluginNoteTypeIcon } from "../plugins/plugins.js";
@@ -32,8 +37,19 @@ export interface FNoteRow {
     type: NoteType;
     mime: string;
     blobId: string;
-    /** Sent only as `false`, for a virtual note whose provider cannot save content. */
+    /**
+     * Sent only as `false`, for a note that the user cannot write and for a virtual note whose
+     * provider cannot save content.
+     */
     isContentWritable?: boolean;
+    /** Sent only as `true`, for a note that exists only in the server's cache. */
+    isVirtual?: boolean;
+    /** Sent only by the tree load, and only for a note with grants. */
+    accessUsernames?: string[];
+    /** Left out of the rows the client rebuilds from its own cache. */
+    ownerId?: string | null;
+    /** Whether a parent that the user cannot see publishes the note, or undefined if not known. */
+    isSharedByHiddenParent?: boolean;
 }
 
 export interface NoteMetaData {
@@ -50,7 +66,7 @@ export default class FNote {
     private froca: Froca;
 
     noteId!: string;
-    title!: string;
+    private storedTitle = "";
     isProtected!: boolean;
     type!: NoteType;
     mime!: string;
@@ -58,6 +74,14 @@ export default class FNote {
     blobId!: string;
     /** `false` for a note that no editing mode can unlock, such as a page of the in-app help. */
     isContentWritable!: boolean;
+    /** For a note such as a help page, which takes no children and cannot be moved or cloned. */
+    isVirtual!: boolean;
+    /** The users given access to this note itself, by username; set by `froca.addResp()`. */
+    accessUsernames: string[] = [];
+    /** The user who owns the note, who manages access to it along with the admins. */
+    ownerId: string | null = null;
+    /** Whether a parent that the user cannot see, and froca does not hold, publishes the note. */
+    isSharedByHiddenParent = false;
 
     attributes: string[];
     targetRelations: string[];
@@ -92,6 +116,47 @@ export default class FNote {
         this.update(row);
     }
 
+    /**
+     * The signed-in member's home reads "My notes"; it is stored under their username, which the
+     * Users note lists. Looked up on each read, since froca loads notes before the translations.
+     */
+    get title(): string {
+        return this.noteId === window.glob?.currentUser?.homeNoteId
+            ? t("note_tree.my_notes")
+            : this.storedTitle;
+    }
+
+    set title(title: string) {
+        this.storedTitle = title;
+    }
+
+    /**
+     * Whether "Access..." is offered for the note. `currentUser` is set only once someone besides the
+     * primary admin can sign in. Only admins and the note's owner manage its access. Nobody can give
+     * access to `root`, system notes, homes, users' hidden notes, launch bars or the Users note, as the
+     * server refuses them. The server looks a home up among the users, while this only reads the ID: a note
+     * given a `home_` or `hidden_` ID of its own just loses the menu entry.
+     */
+    isAccessManageable() {
+        const currentUser = window.glob?.currentUser;
+        return !!currentUser
+            && this.noteId !== "root"
+            && !this.noteId.startsWith("_")
+            && !isPersonalLaunchBarNoteId(this.noteId)
+            && !isUserNoteId(this.noteId)
+            && this.noteId !== USERS_NOTE_ID
+            && (currentUser.isAdmin || this.ownerId === currentUser.userId);
+    }
+
+    /**
+     * Whether the user can share the note publicly and stop sharing it. With several users, only
+     * admins and the note's owner can.
+     */
+    isPublicSharingAllowed() {
+        const currentUser = window.glob?.currentUser;
+        return !currentUser || currentUser.isAdmin || this.ownerId === currentUser.userId;
+    }
+
     update(row: FNoteRow) {
         this.noteId = row.noteId;
         this.isProtected = !!row.isProtected;
@@ -104,8 +169,16 @@ export default class FNote {
         this.title = row.title ?? "";
         this.mime = row.mime ?? "";
 
+        if (row.ownerId !== undefined) {
+            this.ownerId = row.ownerId;
+        }
+        if (row.isSharedByHiddenParent !== undefined) {
+            this.isSharedByHiddenParent = row.isSharedByHiddenParent;
+        }
+
         this.blobId = row.blobId;
         this.isContentWritable = row.isContentWritable ?? true;
+        this.isVirtual = row.isVirtual ?? false;
     }
 
     addParent(parentNoteId: string, branchId: string, sort = true) {
@@ -219,7 +292,7 @@ export default class FNote {
      */
     getRealParentNotes() {
         return this.getParentNotes().filter((parent) =>
-            parent.noteId !== "_share" && parent.noteId !== "_lbBookmarks" && parent.type !== "search");
+            parent.noteId !== "_share" && getSystemLaunchBarNoteId(parent.noteId) !== BOOKMARKS_NOTE_ID && parent.type !== "search");
     }
 
     // will sort the parents so that non-search & non-archived are first and archived at the end
@@ -246,10 +319,22 @@ export default class FNote {
         return this.hasAttribute("label", "archived");
     }
 
+    /** Whether it is a system note and the signed-in user is not an admin, as the server enforces. */
+    get isReadOnlySystemNote() {
+        return this.noteId.startsWith("_") && window.glob?.currentUser?.isAdmin === false;
+    }
+
     get isMetadataReadOnly() {
-        return utils.isLaunchBarConfig(this.noteId)
+        return !this.isContentWritable
+            || this.isReadOnlySystemNote
+            || utils.isLaunchBarConfig(this.noteId)
             || this.noteId.startsWith("_help_")
             || this.noteId.startsWith("_options");
+    }
+
+    /** Whether the title cannot be edited: a user's home and hidden note follow their user's name, as the server enforces. */
+    get isTitleReadOnly() {
+        return this.isMetadataReadOnly || isUserNoteId(this.noteId);
     }
 
     getChildNoteIds() {
@@ -376,7 +461,8 @@ export default class FNote {
             if (this.noteId !== "root" && this.noteId !== "_hidden") {
                 for (const parentNote of this.getParentNotes()) {
                     // these virtual parent-child relationships are also loaded into froca
-                    if (parentNote.type !== "search") {
+                    if (parentNote.type !== "search"
+                        && (this.type === "launcher" || !isPersonalShortcutContainer(parentNote.noteId))) {
                         attrArrs.push(parentNote.__getInheritableAttributes(newPath));
                     }
                 }
@@ -999,8 +1085,12 @@ export default class FNote {
     }
 
     isShared() {
+        if (this.isSharedByHiddenParent) {
+            return true;
+        }
+
         for (const parentNoteId of this.parents) {
-            if (parentNoteId === "root" || parentNoteId === "none") {
+            if (parentNoteId === "root" || parentNoteId === "none" || isPersonalShortcutContainer(parentNoteId)) {
                 continue;
             }
 
@@ -1030,8 +1120,9 @@ export default class FNote {
         return this.noteId.startsWith("_options");
     }
 
+    /** Whether the note opens as an SQL console. For a user who is not an admin it is plain code. */
     isTriliumSqlite() {
-        return this.mime === "text/x-sqlite;schema=trilium";
+        return this.mime === "text/x-sqlite;schema=trilium" && window.glob?.currentUser?.isAdmin !== false;
     }
 
     isMarkdown() {
@@ -1061,4 +1152,9 @@ export default class FNote {
     async getMetadata() {
         return await server.get<NoteMetaData>(`notes/${this.noteId}/metadata`);
     }
+}
+
+/** Whether the ID is that of a user's home or hidden note. */
+function isUserNoteId(noteId: string) {
+    return noteId.startsWith(HOME_NOTE_ID_PREFIX) || noteId.startsWith(USER_HIDDEN_NOTE_ID_PREFIX);
 }

@@ -4,10 +4,13 @@ import {
     device_records,
     enterSetupMode,
     leaveSetupMode,
+    note_service,
     options,
     password as passwordService,
     password_encryption as passwordEncryptionService,
-    resetSetupAuth
+    resetSetupAuth,
+    user_homes,
+    user_service
 } from "@triliumnext/core";
 import { withServerTexts } from "@triliumnext/core/src/test/translations.js";
 import type { NextFunction, Request, Response } from "express";
@@ -209,6 +212,43 @@ describe("Auth", () => {
             cls.init(() => options.setOption("redirectBareDomain", "false"));
         });
 
+        it("checkAuth ignores a shareRoot that a member can edit", () => {
+            vi.spyOn(totp, "isTotpEnabled").mockReturnValue(false);
+            vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
+            const [ memberId, memberNote ] = cls.initAsSystem(() => {
+                options.setOption("redirectBareDomain", "true");
+                const userId = user_service.createUser("share-root-member", null, false);
+                const { note } = note_service.createNewNote({
+                    parentNoteId: user_homes.ensureUserNotes(userId, "share-root-member").noteId,
+                    ownerId: userId, title: "Mine", content: "", type: "text"
+                });
+                note.addLabel("shareRoot");
+                return [ userId, note ] as const;
+            });
+            const visitRoot = () => {
+                const res = makeRes();
+                auth.checkAuth(makeReq({ path: "/", session: { loggedIn: false } }), res as never, vi.fn());
+                return res.redirectedTo;
+            };
+            try {
+                // The test database has a share root of the admin, found by a real lookup.
+                const [ adminNote ] = cls.initAsSystem(() => attributes.getNotesWithLabel("shareRoot"))
+                    .filter((note) => note.ownerId !== memberId);
+                expect(adminNote).toBeDefined();
+                const labelSpy = vi.spyOn(attributes, "getNotesWithLabel").mockReturnValue([ memberNote ]);
+                expect(visitRoot()).toBeUndefined();
+
+                labelSpy.mockReturnValue([ memberNote, adminNote ]);
+                expect(visitRoot()).toBe("share");
+            } finally {
+                cls.initAsSystem(() => {
+                    memberNote.deleteNote();
+                    user_service.deleteUser(memberId);
+                    options.setOption("redirectBareDomain", "false");
+                });
+            }
+        });
+
         it("checkAuth limits the bare-domain redirect to bare root requests (#10552)", () => {
             vi.spyOn(totp, "isTotpEnabled").mockReturnValue(false);
             vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
@@ -222,6 +262,13 @@ describe("Auth", () => {
             auth.checkAuth(makeReq({ path: "/", query: { login: "" }, session: { loggedIn: false } }), resLogin as never, nextLogin);
             expect(nextLogin).toHaveBeenCalled();
             expect(resLogin.redirectedTo).toBeUndefined();
+
+            // A user's setup link also opens on the root, and is followed before they can log in.
+            const resSetup = makeRes();
+            const nextSetup = vi.fn();
+            auth.checkAuth(makeReq({ path: "/", query: { setupAccount: "tok" }, session: { loggedIn: false } }), resSetup as never, nextSetup);
+            expect(nextSetup).toHaveBeenCalled();
+            expect(resSetup.redirectedTo).toBeUndefined();
 
             // SPA sub-requests such as /bootstrap must fall through too, or the login
             // screen can never render its `loggedIn: false` payload.
@@ -245,6 +292,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy
                     }
@@ -263,6 +311,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy: destroyErr
                     }
@@ -284,6 +333,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: true }
                     },
                     oidc: { isAuthenticated: () => true }
@@ -321,6 +371,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save
             };
@@ -347,6 +398,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save: (cb: (err?: unknown) => void) => cb(saveError)
             };
@@ -370,6 +422,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false }
                     }
                 }),
@@ -422,11 +475,62 @@ describe("Auth", () => {
             // logged in -> next
             const next3 = vi.fn();
             auth.checkApiAuth(
-                makeReq({ session: { loggedIn: true, sessionKind: "interactive" } }),
+                makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } }),
                 makeRes() as never,
                 next3
             );
             expect(next3).toHaveBeenCalled();
+        });
+
+        it("treats a logged-in session with no user as logged out, while one with a user passes", () => {
+            for (const check of [ auth.checkApiAuth, auth.checkApiAuthOrElectron ]) {
+                const refused = makeRes();
+                const refusedNext = vi.fn();
+                check(makeReq({ session: { loggedIn: true, sessionKind: "interactive" } }), refused as never, refusedNext);
+                expect(refused.statusCode).toBe(401);
+                expect(refusedNext).not.toHaveBeenCalled();
+
+                const session = { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() };
+                const next = vi.fn();
+                check(makeReq({ session }), makeRes() as never, next);
+                expect(next).toHaveBeenCalled();
+            }
+
+            // A page load takes the logged-out path, which serves the login screen, instead of
+            // treating the auth-state change as a logged-in session's.
+            vi.spyOn(totp, "isTotpEnabled").mockReturnValue(true);
+            vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
+            const destroy = vi.fn();
+            const next = vi.fn();
+            auth.checkAuth(
+                makeReq({ session: { loggedIn: true, sessionKind: "interactive", lastAuthState: { totpEnabled: false, ssoEnabled: false }, destroy } }),
+                makeRes() as never,
+                next
+            );
+            expect(destroy).not.toHaveBeenCalled();
+            expect(next).toHaveBeenCalled();
+        });
+
+        it("isSystemRequest trusts the desktop renderer, no authentication, setup and a sync peer, not a session alone", () => {
+            expect(auth.isSystemRequest(makeReq({ session: { loggedIn: true, sessionKind: "interactive" } }))).toBe(false);
+            expect(auth.isSystemRequest(makeReq({ session: { loggedIn: true, sessionKind: "sync" } }))).toBe(true);
+
+            const electronReq = makeReq();
+            markAsInternalElectronRequest(electronReq as object);
+            expect(auth.isSystemRequest(electronReq)).toBe(true);
+
+            const dbSpy = vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            expect(auth.isSystemRequest(makeReq())).toBe(true);
+            dbSpy.mockRestore();
+
+            config.General.noAuthentication = true;
+            refreshAuth();
+            try {
+                expect(auth.isSystemRequest(makeReq())).toBe(true);
+            } finally {
+                config.General.noAuthentication = false;
+                refreshAuth();
+            }
         });
 
         it("checkApiAuth refuses a sync session and a logged-in session without a kind", () => {
@@ -447,7 +551,7 @@ describe("Auth", () => {
 
             expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "sync" } })))
                 .toBe("passed");
-            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive" } })))
+            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } })))
                 .toBe(401);
             expect(pass(makeReq({ session: { loggedIn: true } }))).toBe(401);
 
@@ -512,15 +616,20 @@ describe("Auth", () => {
             spy.mockRestore();
         });
 
-        it("checkEtapiToken accepts a valid token header and rejects an invalid one", () => {
+        it("checkEtapiToken accepts a valid token header for the instance and rejects an invalid one", () => {
             const { authToken } = cls.init(() => etapiTokens.createToken("auth-spec-token"));
             const next = vi.fn();
-            auth.checkEtapiToken(makeReq({ headers: { authorization: authToken } }), makeRes() as never, next);
+            const tokenReq = makeReq({ headers: { authorization: authToken } });
+            expect(auth.isSystemRequest(tokenReq)).toBe(false);
+            auth.checkEtapiToken(tokenReq, makeRes() as never, next);
             expect(next).toHaveBeenCalled();
+            expect(auth.isSystemRequest(tokenReq)).toBe(true);
 
             const res = makeRes();
-            auth.checkEtapiToken(makeReq({ headers: { authorization: "bogus_token" } }), res as never, vi.fn());
+            const bogusReq = makeReq({ headers: { authorization: "bogus_token" } });
+            auth.checkEtapiToken(bogusReq, res as never, vi.fn());
             expect(res.statusCode).toBe(401);
+            expect(auth.isSystemRequest(bogusReq)).toBe(false);
         });
 
         it("checkCredentials walks DB/password/header/verification branches", async () => {
@@ -593,7 +702,11 @@ describe("Auth", () => {
         it("checkCredentials calls next when async verification succeeds", async () => {
             vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(true);
             vi.spyOn(passwordService, "isPasswordSet").mockReturnValue(true);
-            vi.spyOn(passwordEncryptionService, "verifyPassword").mockResolvedValue(true as never);
+            let verifiedAsSystem: boolean | undefined;
+            vi.spyOn(passwordEncryptionService, "verifyPassword").mockImplementation(async () => {
+                verifiedAsSystem = cls.isSystem();
+                return true as never;
+            });
 
             const cred = Buffer.from("user:correctpass").toString("base64");
             const next = vi.fn();
@@ -601,6 +714,8 @@ describe("Auth", () => {
             await auth.checkCredentials(makeReq({ headers: { "trilium-cred": cred } }), makeRes() as never, next);
 
             expect(next).toHaveBeenCalled();
+            // Nobody is signed in yet, so the instance checks its own password.
+            expect(verifiedAsSystem).toBe(true);
         });
 
         it("checkCredentials requires a valid second factor when TOTP is enabled", async () => {

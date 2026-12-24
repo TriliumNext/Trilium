@@ -90,7 +90,8 @@ export function peerRow(id: string, timeMs: number, producer: string, title: str
         tag: null as string | null, noteId: null as string | null, category: "general",
         type: "standard",
         attentionLevel: "medium", isSensitive: 0, producer,
-        content: JSON.stringify({ v: 1, title }), utcDateCreated: at, utcDateModified: at
+        content: JSON.stringify({ v: 1, title }), userId: null,
+        utcDateCreated: at, utcDateModified: at
     };
 }
 

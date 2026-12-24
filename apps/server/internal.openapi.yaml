@@ -114,6 +114,9 @@ paths:
               type: object
               required: [password]
               properties:
+                username:
+                  type: string
+                  description: Empty, or the primary admin's username, signs in with the instance password.
                 password:
                   type: string
                   format: password
@@ -3411,10 +3414,19 @@ paths:
           required: true
           schema:
             type: string
-            example: yesIReallyWantToResetMyPassword
+            example: yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                new_password:
+                  type: string
+                  description: The new password, required while users other than the primary admin can sign in.
       responses:
-        '204':
-          description: Password reset
+        '200':
+          description: Whether the password was reset. Without a required `new_password`, the `code` is `new-password-required`.
 
   # Sync
   /api/sync/test:
@@ -4431,6 +4443,27 @@ paths:
                 items:
                   $ref: '#/components/schemas/Note'
                   
+  /api/special-notes/journal-weeks:
+    get:
+      tags: [Special Notes]
+      summary: List the weeks of the user's journal that have a week note
+      operationId: getJournalWeeks
+      responses:
+        '200':
+          description: Whether the journal has week notes, and the weeks that have one
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  weeks:
+                    type: array
+                    items:
+                      type: string
+                      example: "2024-W11"
+
   /api/special-notes/quarters/{quarter}:
     get:
       tags: [Special Notes]

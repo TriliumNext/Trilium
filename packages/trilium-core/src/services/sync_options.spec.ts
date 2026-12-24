@@ -55,6 +55,8 @@ describe("syncOptions.getSyncTimeout", () => {
 
 describe("syncOptions.isSyncSetup", () => {
     let isSyncSetup: () => boolean;
+    let hasSeveralUsers: boolean;
+    let schemaExists: boolean;
     let getOptionOrNullMock: ReturnType<typeof vi.fn>;
     let mockSyncConfig: Record<string, string | undefined>;
 
@@ -62,6 +64,17 @@ describe("syncOptions.isSyncSetup", () => {
         vi.resetModules();
         mockSyncConfig = {};
         getOptionOrNullMock = vi.fn();
+        hasSeveralUsers = false;
+        schemaExists = true;
+        vi.doMock("./sql_init.js", () => ({ default: { schemaExists: () => schemaExists } }));
+        vi.doMock("./user_service.js", () => ({
+            default: {
+                hasSeveralUsers: () => {
+                    if (!schemaExists) throw new Error("no such table: users");
+                    return hasSeveralUsers;
+                }
+            }
+        }));
 
         vi.doMock("./config.js", () => ({ default: { Sync: mockSyncConfig } }));
         vi.doMock("./options.js", () => ({
@@ -82,6 +95,15 @@ describe("syncOptions.isSyncSetup", () => {
     it("reports sync as not set up when the option does not exist yet", () => {
         getOptionOrNullMock.mockReturnValue(null);
         expect(isSyncSetup()).toBe(false);
+    });
+
+    it("is off while there are several users, and does not ask before the database exists", () => {
+        mockSyncConfig.syncServerHost = "https://sync.example.com";
+        hasSeveralUsers = true;
+        expect(isSyncSetup()).toBe(false);
+
+        schemaExists = false;
+        expect(isSyncSetup()).toBe(true);
     });
 
     it("follows the stored host, and the config override ahead of it", () => {

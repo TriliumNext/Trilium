@@ -28,6 +28,11 @@ class BEtapiToken extends AbstractBeccaEntity<BEtapiToken> {
     etapiTokenId?: string;
     name!: string;
     tokenHash!: string;
+    /**
+     * The user whose access the token has. It is not hashed, since a synced instance without users
+     * does not know it.
+     */
+    userId?: string | null;
     private _isDeleted?: boolean;
 
     constructor(row?: EtapiTokenRow) {
@@ -49,6 +54,7 @@ class BEtapiToken extends AbstractBeccaEntity<BEtapiToken> {
         this.etapiTokenId = row.etapiTokenId;
         this.name = row.name;
         this.tokenHash = row.tokenHash;
+        this.userId = row.userId ?? this.userId;
         this.utcDateCreated = row.utcDateCreated || dateUtils.utcNowDateTime();
         this.utcDateModified = row.utcDateModified || this.utcDateCreated;
         this._isDeleted = !!row.isDeleted;
@@ -69,6 +75,7 @@ class BEtapiToken extends AbstractBeccaEntity<BEtapiToken> {
             etapiTokenId: this.etapiTokenId,
             name: this.name,
             tokenHash: this.tokenHash,
+            userId: this.userId,
             utcDateCreated: this.utcDateCreated,
             utcDateModified: this.utcDateModified,
             isDeleted: this.isDeleted

@@ -537,6 +537,7 @@ function getDefaultKeyboardActions() {
             iconClass: "bx bx-data",
             defaultShortcuts: ["Alt+O"],
             description: t("keyboard_actions.show-sql-console"),
+            isAdminOnly: true,
             scope: "window"
         },
         {
@@ -545,6 +546,7 @@ function getDefaultKeyboardActions() {
             iconClass: "bx bx-receipt",
             defaultShortcuts: [],
             description: t("keyboard_actions.show-backend-log"),
+            isAdminOnly: true,
             scope: "window"
         },
         {

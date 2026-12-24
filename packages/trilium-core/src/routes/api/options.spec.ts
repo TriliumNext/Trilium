@@ -5,10 +5,11 @@ import becca from "../../becca/becca";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
-import { getContext } from "../../services/context";
+import { getContext, initAsSystem } from "../../services/context";
 import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -209,6 +210,26 @@ describe("Options API (core)", () => {
             .toBe("false");
     });
 
+    it.skipIf(typeof self !== "undefined")("turns sync off while there are several users", async () => {
+        const read = async () => {
+            const { body } = await api.get<Record<string, string>>("/api/options");
+            return [ body.isSyncOffForSeveralUsers, body.effectiveSyncServerHost ];
+        };
+        mockSyncServerHost("https://sync.example.com");
+        expect(await read()).toEqual([ "false", "https://sync.example.com" ]);
+
+        const userId = initAsSystem(() => userService.createUser("sync-off", null, false));
+        try {
+            expect(await read()).toEqual([ "true", "" ]);
+            const { body } = await api.post<{ success: boolean, message: string }>("/api/sync/now");
+            expect(body.success).toBe(false);
+            expect(body.message).toContain("several users");
+        } finally {
+            initAsSystem(() => userService.deleteUser(userId));
+        }
+        expect(await read()).toEqual([ "false", "https://sync.example.com" ]);
+    });
+
     it("says whether the second factor is legacy", async () => {
         const getOptionMap = optionService.getOptionMap.bind(optionService);
         const withState = (secondFactorState: string) => vi.spyOn(optionService, "getOptionMap")
@@ -344,13 +365,15 @@ describe("Options API (core)", () => {
     });
 
     it("covers the isAllowed prefix/suffix branches", async () => {
-        // starts with keyboardShortcuts
-        expect((await api.put("/api/options/keyboardShortcutsFoo/x")).status).toBe(204);
+        // starts with keyboardShortcuts, for an action that exists
+        const shortcuts = encodeURIComponent("[\"Ctrl+Alt+7\"]");
+        expect((await api.put(`/api/options/keyboardShortcutsFoo/${shortcuts}`)).status).toBe(400);
+        expect((await api.put(`/api/options/keyboardShortcutsJumpToNote/${shortcuts}`)).status).toBe(204);
         // ends with Collapsed
         expect((await api.put("/api/options/somethingCollapsed/y")).status).toBe(204);
         // starts with hideArchivedNotes
         expect((await api.put("/api/options/hideArchivedNotes_main/true")).status).toBe(204);
-        expect(getOptionValue("keyboardShortcutsFoo")).toBe("x");
+        expect(getOptionValue("keyboardShortcutsJumpToNote")).toBe("[\"Ctrl+Alt+7\"]");
     });
 
     it("updates multiple options via PUT /api/options (map body)", async () => {

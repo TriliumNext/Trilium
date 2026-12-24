@@ -241,7 +241,7 @@ export class ReminderIndex {
 
     constructor(dependencies: ReminderIndexDependencies) {
         this.deps = {
-            runTask: (task) => whenDatabaseFree(() => cls.init(task)),
+            runTask: (task) => whenDatabaseFree(() => cls.initAsSystem(task)),
             yieldTask: () => new Promise((resolve) => setTimeout(resolve, 0)),
             ...dependencies
         };

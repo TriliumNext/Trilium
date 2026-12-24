@@ -172,8 +172,13 @@ describe("Plugin type widget", () => {
         expect(container.textContent).toBe("missing");
 
         requireResources.mockResolvedValue(true);
-        getResources.mockResolvedValue({ installed: true, key: "k1" });
+        getResources.mockResolvedValueOnce({ installed: false, key: "k1" })
+            .mockResolvedValue({ installed: true, key: "k1" });
         await act(async () => expect(await resource?.download()).toBe(true));
+        expect(requireResources).toHaveBeenCalledTimes(2);
+        // What someone else has downloaded since is used without asking.
+        await act(async () => expect(await resource?.download()).toBe(true));
+        expect(requireResources).toHaveBeenCalledTimes(2);
         expect(container.textContent).toBe("installed");
         expect(resource?.url).toBe(`${appRoot}api/plugins/my_plugin/resources/big_editor/k1/${rootSegment}/`);
 
@@ -376,6 +381,7 @@ describe("Plugin type widget", () => {
         await late;
         vi.useRealTimers();
 
+        vi.mocked(server.getWithSilentErrors).mockResolvedValueOnce({ installed: false, key: "k1" });
         await sendFromFrame({ type: "download", id: 7, resourceId: "big_editor" });
         await vi.waitFor(() => expect(received).toContainEqual({ type: "downloaded", id: 7, installed: true }));
         expect(requireResources).toHaveBeenCalledWith([ "plugin.boxed.big-editor" ]);

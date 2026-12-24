@@ -7,9 +7,11 @@ import eraseService from "./erase.js";
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import cloningService from "./cloning.js";
+import { ValidationError } from "../errors.js";
 import { getLog } from "./log";
 import noteFormatConversionService from "./note_format_conversion.js";
 import { executeBundle } from "./script.js";
+import { ensureCanRunBackendCode, ensureScriptTrusted } from "./script_trust.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { randomString } from "./utils/index.js";
 
@@ -155,9 +157,18 @@ const ACTION_HANDLERS: ActionHandlerMap = {
     }
 } as const;
 
+/** The actions of the note, inherited ones included, each with the note that holds its label. */
 function getActions(note: BNote) {
     return note
         .getLabels("action")
+        // An action changes notes with the rights of whoever runs it, also when a template or a
+        // parent brings it in.
+        .map((actionLabel) => {
+            if (actionLabel.noteId !== note.noteId) {
+                ensureScriptTrusted({ noteId: actionLabel.noteId }, "frontend");
+            }
+            return actionLabel;
+        })
         .map((actionLabel) => {
             let action;
 
@@ -168,12 +179,12 @@ function getActions(note: BNote) {
                 return null;
             }
 
-            if (!(action.name in ACTION_HANDLERS)) {
-                getLog().error(`Cannot find '${action.name}' search action handler, skipping.`);
+            if (!isActionName(action?.name)) {
+                getLog().error(`Cannot find '${action?.name}' search action handler, skipping.`);
                 return null;
             }
 
-            return action as BulkAction;
+            return { action: action as BulkAction, sourceNoteId: actionLabel.noteId };
         })
         .filter((a) => !!a);
 }
@@ -185,10 +196,31 @@ function getActions(note: BNote) {
  */
 function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
     const actions = getActions(note);
-    return executeActions(actions, noteIds);
+    for (const { action, sourceNoteId } of actions) {
+        if (action.name === "executeScript") {
+            ensureScriptTrusted(note, "backend");
+            ensureScriptTrusted({ noteId: sourceNoteId }, "backend");
+        }
+    }
+    return executeActions(actions.map(({ action }) => action), noteIds);
+}
+
+/** Whether the name is one of an action. An array would pass as a key while no comparison matches it. */
+function isActionName(name: unknown): name is BulkAction["name"] {
+    return typeof name === "string" && Object.hasOwn(ACTION_HANDLERS, name);
 }
 
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
+    for (const action of actions) {
+        const name: unknown = action?.name;
+        if (!isActionName(name)) {
+            throw new ValidationError(`Unknown bulk action '${String(name)}'.`);
+        }
+    }
+    if (actions.some((action) => action.name === "executeScript")) {
+        ensureCanRunBackendCode();
+    }
+
     for (const resultNoteId of noteIds) {
         const resultNote = becca.getNote(resultNoteId);
 

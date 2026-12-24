@@ -46,8 +46,8 @@ function register(router: Router) {
             const branch = new BBranch(params).save();
 
             res.status(201).json(mappers.mapBranchToPojo(branch));
-        } catch (e: any) {
-            throw new eu.EtapiError(400, eu.GENERIC_CODE, e.message);
+        } catch (e: unknown) {
+            throw eu.wrapError(e, 400);
         }
         
     });

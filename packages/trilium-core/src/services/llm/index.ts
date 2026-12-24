@@ -206,6 +206,11 @@ export async function listProviderModels(provider: string, apiKey: string, baseU
     return models.map(model => ({ ...model, recommended: recommended.has(model.id) }));
 }
 
+/** The configuration that `getProvider(providerId)` or `getProviderByType(providerType)` uses. */
+export function getProviderSetup(providerId: string | undefined, providerType: string): LlmProviderSetup | undefined {
+    return getConfiguredProviders().find(c => providerId ? c.id === providerId : c.provider === providerType);
+}
+
 /**
  * Find the model a chat is targeting within its provider config's stored
  * selection — the denormalized source of display name and pricing for the

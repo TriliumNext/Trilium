@@ -42,6 +42,18 @@ describe("ensureReminderZone", () => {
         expect(ws.handlers.size).toBe(0);
     });
 
+    it("leaves it to an admin on a server with several users", async () => {
+        const save = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        const originalUser = window.glob.currentUser;
+        window.glob.currentUser = { userId: "u", username: "u", isAdmin: false, avatarHue: 0 };
+        try {
+            await ensureReminderZone();
+            expect(save).not.toHaveBeenCalled();
+        } finally {
+            window.glob.currentUser = originalUser;
+        }
+    });
+
     it("with a sync server, writes it once the first sync has finished", async () => {
         values.effectiveSyncServerHost = SYNC_SERVER;
         const save = vi.spyOn(options, "save").mockResolvedValue(undefined);

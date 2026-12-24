@@ -1,6 +1,6 @@
 "use strict";
 
-import { parseSortCriteria, type SortCriterion } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, parseSortCriteria, type SortCriterion } from "@triliumnext/commons";
 
 import { getLog } from "./log.js";
 import { compareSortValues } from "./utils/sort_values.js";
@@ -9,6 +9,7 @@ import entityChangesService from "./entity_changes.js";
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import { getSql } from "./sql/index.js";
+import { getActingUserHomeNoteId } from "./user_homes.js";
 
 export interface ValidationResponse {
     branch: BBranch | null;
@@ -17,13 +18,18 @@ export interface ValidationResponse {
 }
 
 function validateParentChild(parentNoteId: string, childNoteId: string, branchId: string | null = null): ValidationResponse {
-    if (["root", "_hidden", "_share", "_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(childNoteId)) {
+    if (["root", "_hidden", "_share", "_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers"]
+        .includes(getSystemLaunchBarNoteId(childNoteId))) {
         return { branch: null, success: false, message: `Cannot change this note's location.` };
     }
 
     if (parentNoteId === "none") {
         // this shouldn't happen
         return { branch: null, success: false, message: `Cannot move anything into 'none' parent.` };
+    }
+
+    if (parentNoteId === "root" && getActingUserHomeNoteId()) {
+        return { branch: null, success: false, message: "Notes can only be moved or cloned into your home note, not next to it." };
     }
 
     // Virtual notes (e.g. the in-app help) exist only in becca — a persisted branch
@@ -57,7 +63,7 @@ function validateParentChild(parentNoteId: string, childNoteId: string, branchId
         };
     }
 
-    if (parentNoteId !== "_lbBookmarks" && becca.getNote(parentNoteId)?.type === "launcher") {
+    if (getSystemLaunchBarNoteId(parentNoteId) !== BOOKMARKS_NOTE_ID && becca.getNote(parentNoteId)?.type === "launcher") {
         return {
             branch: null,
             success: false,

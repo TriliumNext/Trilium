@@ -46,8 +46,8 @@ function register(router: Router) {
             const attr = attributeService.createAttribute(params);
 
             res.status(201).json(mappers.mapAttributeToPojo(attr));
-        } catch (e: any) {
-            throw new eu.EtapiError(500, eu.GENERIC_CODE, e.message);
+        } catch (e: unknown) {
+            throw eu.wrapError(e, 500);
         }
     });
 
@@ -67,7 +67,9 @@ function register(router: Router) {
         if (attribute.type === "label") {
             eu.validateAndPatch(attribute, req.body, ALLOWED_PROPERTIES_FOR_PATCH_LABEL);
         } else if (attribute.type === "relation") {
-            eu.getAndCheckNote(req.body.value);
+            if (req.body.value !== undefined) {
+                eu.getAndCheckNote(req.body.value);
+            }
 
             eu.validateAndPatch(attribute, req.body, ALLOWED_PROPERTIES_FOR_PATCH_RELATION);
         }

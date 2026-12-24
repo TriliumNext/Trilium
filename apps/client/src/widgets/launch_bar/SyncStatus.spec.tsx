@@ -103,6 +103,24 @@ describe("SyncStatus", () => {
         expect(mocks.syncNow).toHaveBeenCalledTimes(1);
     });
 
+    it("is left out for a member, who cannot start a sync", () => {
+        const originalGlob = window.glob;
+        window.glob = { ...originalGlob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
+        try {
+            mount();
+            expect(icon()).toBeNull();
+        } finally {
+            window.glob = originalGlob;
+        }
+    });
+
+    it("is left out while the server has several users, which turns sync off", () => {
+        mocks.options.isSyncOffForSeveralUsers = "true";
+        mocks.options.syncServerHostOverridden = "false";
+        mount();
+        expect(icon()).toBeNull();
+    });
+
     it("names the sync state without naming the server", () => {
         mount();
 

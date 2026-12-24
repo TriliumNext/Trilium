@@ -1,10 +1,12 @@
 import type { ScriptRequest, ScriptResponse } from "@triliumnext/commons/src/lib/script_api.js";
 
 import becca from "../becca/becca";
+import type BAttribute from "../becca/entities/battribute";
 import type BNote from "../becca/entities/bnote";
 import type { Request, Response } from "../http_interface";
 import { getLog } from "../services/log";
 import scriptService from "../services/script";
+import { canOnlyAdminsEdit } from "../services/script_trust";
 import { getSql } from "../services/sql/index";
 import { normalizeCustomHandlerPattern, safeExtractMessageAndStackFromError, toLogText } from "../services/utils/index";
 import { downloadNoteInt } from "./helpers";
@@ -18,7 +20,9 @@ export type CustomRequestResponse = Response & ScriptResponse;
 
 /**
  * Answers a `/custom/` request from the first `customRequestHandler` or `customResourceProvider`
- * note whose pattern matches `path`, and writes a 404 when none does.
+ * note whose pattern matches `path`, and writes a 404 when none does. Of a note that others than
+ * admins can edit, the pattern is never compiled, since matching it can block the backend: such a
+ * note only serves its content, at the exact path of its label, and after the notes of the admins.
  *
  * @param path the path below `/custom/`, without a leading slash.
  * @param isScriptingEnabled reads the host's backend-scripting toggle. A request handler executes a
@@ -34,6 +38,17 @@ export function handleCustomRequest(
         + "AND name IN ('customRequestHandler', 'customResourceProvider')"
     );
 
+    const answer = (attr: BAttribute, match: RegExpMatchArray) => {
+        // The query above reads only the two handler labels.
+        if (attr.name === "customRequestHandler") {
+            return runHandler(attr.getNote(), path, match, req, res, isScriptingEnabled);
+        }
+
+        // Sent as a download, so that a browser never opens a user's page in the origin of the app.
+        downloadNoteInt(attr.noteId, res);
+    };
+
+    let memberResource: BAttribute | undefined;
     for (const attributeId of attributeIds) {
         const attr = becca.getAttribute(attributeId);
 
@@ -41,24 +56,31 @@ export function handleCustomRequest(
             continue;
         }
 
-        const match = matchPath(path, attr.value, attr.attributeId);
-
-        if (!match) {
+        if (!canOnlyAdminsEdit(attr.noteId)) {
+            if (attr.name === "customResourceProvider" && trimSlashes(attr.value) === trimSlashes(path)) {
+                memberResource ??= attr;
+            }
             continue;
         }
 
-        // Only the first matching handler runs. The query above reads only the two handler labels.
-        if (attr.name === "customRequestHandler") {
-            return runHandler(attr.getNote(), path, match, req, res, isScriptingEnabled);
-        }
+        const match = matchPath(path, attr.value, attr.attributeId);
 
-        downloadNoteInt(attr.noteId, res);
-        return;
+        if (match) {
+            return answer(attr, match);
+        }
+    }
+
+    if (memberResource) {
+        return downloadNoteInt(memberResource.noteId, res);
     }
 
     getLog().info(`No handler matched for custom '${toLogText(path)}' request.`);
     res.setHeader("Content-Type", "text/plain").status(404)
         .send(`No handler matched for custom '${path}' request.`);
+}
+
+function trimSlashes(path: string) {
+    return path.trim().replace(/^\//, "").replace(/\/$/, "");
 }
 
 /**

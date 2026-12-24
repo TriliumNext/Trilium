@@ -2,6 +2,7 @@ import type { NoteType } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import froca from "../services/froca.js";
+import { t } from "../services/i18n.js";
 import noteAttributeCache from "../services/note_attribute_cache.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import search from "../services/search.js";
@@ -12,6 +13,10 @@ import FAttribute from "./fattribute.js";
 import FBlob from "./fblob.js";
 import FBranch from "./fbranch.js";
 import FNote, { type FNoteRow } from "./fnote.js";
+
+vi.mock("../services/i18n.js", () => ({
+    t: vi.fn((key: string) => key)
+}));
 
 vi.mock("../services/search.js", () => ({
     default: {
@@ -33,6 +38,87 @@ vi.mock("../services/protected_session_holder.js", () => ({
 
 afterEach(() => {
     vi.restoreAllMocks();
+});
+
+describe("FNote title", () => {
+    it("shows the signed-in member's home as My notes, and other homes by their own title", () => {
+        window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, homeNoteId: "home_alice" };
+        try {
+            const home = new FNote(froca, { noteId: "home_alice", title: "alice", type: "text", mime: "text/html", isProtected: false, blobId: "" } as FNoteRow);
+            const otherHome = new FNote(froca, { noteId: "home_bob", title: "bob", type: "text", mime: "text/html", isProtected: false, blobId: "" } as FNoteRow);
+
+            expect(home.title).toBe("note_tree.my_notes");
+            expect(otherHome.title).toBe("bob");
+
+            // froca can load notes before the translations, when `t()` still returns nothing.
+            vi.mocked(t).mockReturnValue(undefined as unknown as string);
+            const loadedEarly = new FNote(froca, { noteId: "home_alice", title: "alice", type: "text", mime: "text/html", isProtected: false, blobId: "" } as FNoteRow);
+            vi.mocked(t).mockImplementation(((key: string) => key) as typeof t);
+            expect(loadedEarly.title).toBe("note_tree.my_notes");
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+});
+
+describe("FNote access", () => {
+    const row = (noteId: string, ownerId?: string) => ({ noteId, title: noteId, type: "text", mime: "text/html", isProtected: false, blobId: "", ownerId }) as FNoteRow;
+
+    it("can have its access managed once others can sign in, except root, system notes, homes and the Users note", () => {
+        const project = new FNote(froca, row("project", "alice"));
+        expect(project.isAccessManageable()).toBe(false);
+
+        window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, homeNoteId: "home_alice" };
+        try {
+            expect(project.isAccessManageable()).toBe(true);
+            expect(new FNote(froca, row("root", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("_hidden", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("home_alice", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("hidden_alice", "alice")).isAccessManageable()).toBe(false);
+        } finally {
+            delete window.glob.currentUser;
+        }
+
+        // An admin sees every home and the Users note, none of which can be shared either.
+        window.glob.currentUser = { userId: "olivia", username: "olivia", isAdmin: true, avatarHue: 0 };
+        try {
+            expect(project.isAccessManageable()).toBe(true);
+            expect(new FNote(froca, row("home_alice", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("users", "olivia")).isAccessManageable()).toBe(false);
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+
+    it("can be shared publicly by its owner and admins, and by anyone where there are no users", () => {
+        const project = new FNote(froca, row("project", "alice"));
+        expect(project.isPublicSharingAllowed()).toBe(true);
+
+        try {
+            for (const [ userId, isAdmin, isAllowed ] of [
+                [ "alice", false, true ], [ "olivia", true, true ], [ "bob", false, false ]
+            ] as const) {
+                window.glob.currentUser = { userId, username: userId, isAdmin, avatarHue: 0 };
+                expect(project.isPublicSharingAllowed(), userId).toBe(isAllowed);
+            }
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+
+    it("leaves the access of a note shared with a member to its owner", () => {
+        const shared = new FNote(froca, row("shared", "bob"));
+        window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, homeNoteId: "home_alice" };
+        try {
+            expect(shared.isAccessManageable()).toBe(false);
+
+            // A row the client rebuilds itself carries no owner, which leaves the known one standing.
+            shared.update({ noteId: "shared", title: "renamed", type: "text", mime: "text/html", isProtected: false, blobId: "" });
+            expect(shared.ownerId).toBe("bob");
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
 });
 
 describe("FNote tree wiring", () => {
@@ -218,6 +304,19 @@ describe("FNote branches & children", () => {
         }
 
         expect(cloned.getRealParentNotes().map((n) => n.noteId)).toEqual([ first.noteId, second.noteId ]);
+    });
+
+    it("takes no attributes from a user's bookmarks and launch bar, except as a launcher", () => {
+        const isInheritable = { "#fromBar(inheritable)": "yes" };
+        for (const [ index, id ] of [ "lbBookmarks_u1", "lbVisibleLaunchers_u1" ].entries()) {
+            buildNote({ id, title: id, ...isInheritable, children: [
+                { id: `barNote${index}`, title: "Note" }, { id: `barLauncher${index}`, title: "Launcher", type: "launcher" }
+            ] });
+            // `buildNote()` fills the cache with an inheritance of its own.
+            noteAttributeCache.invalidate();
+            expect(froca.notes[`barNote${index}`]?.hasLabel("fromBar")).toBe(false);
+            expect(froca.notes[`barLauncher${index}`]?.hasLabel("fromBar")).toBe(true);
+        }
     });
 
     it("lists a limited number of paths for a note below many clones", () => {
@@ -1229,13 +1328,18 @@ describe("FNote target relations, blob alias, toString, dto", () => {
 });
 
 describe("FNote system-note predicates", () => {
-    it("isArchived / isMetadataReadOnly / isOptions / isLaunchBarConfig", () => {
+    it("isArchived / isMetadataReadOnly / isTitleReadOnly / isOptions / isLaunchBarConfig", () => {
         expect(buildNote({ title: "arch", "#archived": "" }).isArchived).toBe(true);
 
         expect(makeNote({ noteId: "_lbRoot" }).isMetadataReadOnly).toBe(true);
         expect(makeNote({ noteId: "_help_xyz" }).isMetadataReadOnly).toBe(true);
         expect(makeNote({ noteId: "_optionsAppearance" }).isMetadataReadOnly).toBe(true);
         expect(makeNote({ noteId: "regularNote" }).isMetadataReadOnly).toBe(false);
+        expect(makeNote({ noteId: "home_alice" }).isMetadataReadOnly).toBe(false);
+        expect(makeNote({ noteId: "home_alice" }).isTitleReadOnly).toBe(true);
+        expect(makeNote({ noteId: "hidden_alice" }).isTitleReadOnly).toBe(true);
+        expect(makeNote({ noteId: "_lbRoot" }).isTitleReadOnly).toBe(true);
+        expect(makeNote({ noteId: "regularNote" }).isTitleReadOnly).toBe(false);
 
         expect(makeNote({ noteId: "_optionsX" }).isOptions()).toBe(true);
         expect(makeNote({ noteId: "plain" }).isOptions()).toBe(false);
@@ -1243,6 +1347,24 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ type: "launcher" }).isLaunchBarConfig()).toBe(true);
         expect(makeNote({ noteId: "_lbRoot" }).isLaunchBarConfig()).toBe(true);
         expect(makeNote({ noteId: "plain", type: "text" }).isLaunchBarConfig()).toBe(false);
+    });
+
+    it("keeps the title and icon of system notes read-only for a user who is not an admin", () => {
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(!isAdmin);
+            expect(makeNote({ noteId: "ownNote" }).isMetadataReadOnly).toBe(false);
+        }
+        window.glob.currentUser = undefined;
+        expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(false);
+    });
+
+    it("keeps the title and icon of a note that the user cannot write read-only", () => {
+        const root = makeNote({ noteId: "root" });
+        expect(root.isTitleReadOnly).toBe(false);
+        root.isContentWritable = false;
+        expect(root.isMetadataReadOnly).toBe(true);
+        expect(root.isTitleReadOnly).toBe(true);
     });
 
     it("mime/type predicates: js, jsx, html, markdown, sqlite, trilium script", () => {
@@ -1262,6 +1384,11 @@ describe("FNote system-note predicates", () => {
 
         expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumSqlite()).toBe(false);
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(isAdmin);
+        }
+        window.glob.currentUser = undefined;
 
         expect(makeNote({ mime: "application/javascript;env=backend" }).isTriliumScript()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumScript()).toBe(false);
@@ -1341,6 +1468,35 @@ describe("FNote executeScript", () => {
 });
 
 describe("FNote isShared", () => {
+    it("is shared, with what is below it, when the server says a hidden parent publishes it", () => {
+        const child = buildNote({ id: "hiddenShareChild", title: "Child" });
+        const parent = buildNote({ id: "hiddenShareParent", title: "Parent", children: [] });
+        child.addParent(parent.noteId, "hiddenShareBranch", false);
+        const row = {
+            noteId: parent.noteId, title: "Parent", type: "text", mime: "text/html",
+            isProtected: false, blobId: ""
+        } as const;
+        expect(child.isShared()).toBe(false);
+
+        parent.update({ ...row, isSharedByHiddenParent: true });
+        expect(parent.isShared()).toBe(true);
+        expect(child.isShared()).toBe(true);
+
+        // A row without the flag, as after an edit, says nothing about it.
+        parent.update(row);
+        expect(parent.isShared()).toBe(true);
+        parent.update({ ...row, isSharedByHiddenParent: false });
+        expect(child.isShared()).toBe(false);
+    });
+
+    it("is not shared by a user's public bookmarks", () => {
+        const bookmarks = buildNote({ id: "lbBookmarks_u2", title: "Bookmarks", children: [ { id: "bookmarkedNote", title: "Note" } ] });
+        bookmarks.addParent("_share", "_share_lbBookmarks_u2", false);
+        buildNote({ id: "_share", title: "share" });
+        expect(bookmarks.isShared()).toBe(true);
+        expect(froca.notes["bookmarkedNote"]?.isShared()).toBe(false);
+    });
+
     it("recurses up the parent chain to detect _share membership and skips root/none/search", () => {
         const shareRoot = buildNote({ id: "_share", title: "share" });
         const shared = buildNote({ id: "sharedNote", title: "shared" });

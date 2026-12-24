@@ -6,8 +6,9 @@ import searchService from "./search/services/search.js";
 import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import type BNote from "../becca/entities/bnote.js";
-import { getSql } from "./sql/index.js";
 import attribute_formatter from "./attribute_formatter.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
+import userService from "./user_service.js";
 
 const ATTRIBUTE_TYPES = new Set(["label", "relation"]);
 
@@ -17,6 +18,14 @@ function getNotesWithLabel(name: string, value?: string): BNote[] {
         includeArchivedNotes: true,
         ignoreHoistedNote: true
     });
+}
+
+/**
+ * The notes with the label that can take effect in the client of the current user, such as an
+ * `#appCss` note: those that nobody but the user and admins can edit.
+ */
+function getTrustedNotesWithLabel(name: string, value?: string): BNote[] {
+    return getNotesWithLabel(name, value).filter((note) => isTrustedByCurrentUser(note.noteId));
 }
 
 // TODO: should be in search service
@@ -33,6 +42,21 @@ function getNoteWithLabel(name: string, value?: string): BNote | null {
     for (const attr of attrs) {
         if (attr.value.toLowerCase() === value) {
             return attr.getNote();
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The note that the acting user labeled for a purpose, such as `#inbox`. Notes of other users are left
+ * out, which the user can see when they are shared or as an admin.
+ */
+function getOwnNoteWithLabel(name: string): BNote | null {
+    for (const label of becca.findAttributes("label", name)) {
+        const note = label.getNote();
+        if (userService.isOwnedByActingUser(note.ownerId)) {
+            return note;
         }
     }
 
@@ -61,17 +85,30 @@ function createAttribute(attribute: AttributeRow) {
     return new BAttribute(attribute).save();
 }
 
+/** The attribute names to suggest, from the notes that the user can see and the built-in ones. */
 function getAttributeNames(type: string, nameLike: string) {
-    const names = getSql().getColumn<string>(
-        /*sql*/`SELECT DISTINCT name
-            FROM attributes
-            WHERE isDeleted = 0
-                AND type = ?
-                AND name LIKE ?`,
-        [type, `%${nameLike.toLowerCase()}%`]
-    );
+    const searchedName = nameLike.toLowerCase();
+    const names = new Set<string>();
+    for (const attribute of becca.findAttributesWithPrefix(type, "")) {
+        // The attributes of the help pages are virtual.
+        if (!attribute.isVirtual && attribute.name.toLowerCase().includes(searchedName)) {
+            names.add(attribute.name);
+        }
+    }
 
-    return completeAttributeNames(names, type, nameLike);
+    return completeAttributeNames([ ...names ], type, nameLike);
+}
+
+/** The values to suggest for a label, sorted, from the notes that the user can see. */
+function getLabelValues(name: string) {
+    const values = new Set<string>();
+    for (const label of becca.findAttributes("label", name)) {
+        if (!label.isVirtual && label.value) {
+            values.add(label.value);
+        }
+    }
+
+    return [ ...values ].sort();
 }
 
 /**
@@ -120,12 +157,15 @@ function isAttributeDangerous(type: string, name: string): boolean {
 
 export default {
     getNotesWithLabel,
+    getTrustedNotesWithLabel,
     getNoteWithLabel,
+    getOwnNoteWithLabel,
     createLabel,
     createRelation,
     createAttribute,
     getAttributeNames,
     completeAttributeNames,
+    getLabelValues,
     isAttributeType,
     isAttributeDangerous
 };

@@ -117,12 +117,31 @@ export async function downloadPictureToAttachment(
     }
 }
 
-/** The attachment that holds the picture of a URL. */
-const attachmentIds = new Map<string, string>();
-/** The download of each URL asked for so far, settled ones included. */
-const downloads = new Map<string, Promise<void>>();
+/** The pictures that one user's notes name. */
+interface UserDownloads {
+    /** The attachment that holds the picture of a URL. */
+    attachmentIds: Map<string, string>;
+    /** The download of each URL asked for so far, settled ones included. */
+    downloads: Map<string, Promise<void>>;
+}
 
-async function downloadImage(noteId: string, imageUrl: string) {
+/**
+ * The downloads of each user, by user ID, and under an empty ID those of nobody in particular. They
+ * are kept apart because the attachment of a picture belongs to a note that others might not see.
+ */
+const downloadsByUser = new Map<string, UserDownloads>();
+
+function getUserDownloads(): UserDownloads {
+    const userId = cls.getUserId() ?? "";
+    let userDownloads = downloadsByUser.get(userId);
+    if (!userDownloads) {
+        userDownloads = { attachmentIds: new Map(), downloads: new Map() };
+        downloadsByUser.set(userId, userDownloads);
+    }
+    return userDownloads;
+}
+
+async function downloadImage(noteId: string, imageUrl: string, attachmentIds: Map<string, string>) {
     const unescapedUrl = unescapeHtml(imageUrl);
 
     // SSRF protection: only allow http(s) URLs and block file:// and other schemes.
@@ -183,6 +202,7 @@ function replaceUrl(content: string, url: string, attachment: { attachmentId?: s
 export function downloadImages(noteId: string, content: string) {
     const imageRe = new RegExp(`<img[^>]{0,${MAX_ATTRIBUTES_BEFORE_SRC}}?\\ssrc=['"]([^'">]+)['"]`, "gi");
     let imageMatch;
+    const { attachmentIds, downloads } = getUserDownloads();
     /** The downloads that this content waits for, by URL. */
     const awaited = new Map<string, Promise<void>>();
 
@@ -226,7 +246,7 @@ export function downloadImages(noteId: string, content: string) {
 
             // this is done asynchronously, it would be too slow to wait for the download
             // given that save can be triggered very often
-            const download = downloads.get(url) ?? downloadImage(noteId, url);
+            const download = downloads.get(url) ?? downloadImage(noteId, url, attachmentIds);
             downloads.set(url, download);
             awaited.set(url, download);
         }

@@ -1,9 +1,8 @@
 import { deferred, LOCALES } from "@triliumnext/commons";
-import { becca, becca_loader, binary_utils, cls, getSql, hidden_subtree as hiddenSubtreeService, i18n, note_service as notes, TaskContext } from "@triliumnext/core";
+import { becca, becca_loader, binary_utils, branches, cls, getSql, hidden_subtree as hiddenSubtreeService, i18n, note_service as notes, TaskContext } from "@triliumnext/core";
 import protectedSessionService from "@triliumnext/core/src/services/protected_session.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import branches from "./branches.js";
 import sql_init from "./sql_init.js";
 
 describe("Hidden Subtree", () => {
@@ -124,7 +123,7 @@ describe("Hidden Subtree", () => {
 
         it("can restore names in all languages", async () => {
             const done = deferred<void>();
-            cls.wrap(async () => {
+            cls.wrapAsSystem(async () => {
                 for (const locale of LOCALES) {
                     if (locale.contentOnly) {
                         continue;

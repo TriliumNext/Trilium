@@ -5,6 +5,7 @@ import "jquery.fancytree/dist/modules/jquery.fancytree.filter.js";
 import "../stylesheets/tree.css";
 import "./note_tree.css";
 
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
     GEO_LOCATION_ATTRIBUTE, MAP_POSITION_ATTRIBUTE
 } from "@triliumnext/commons/src/lib/notes.js";
@@ -20,6 +21,7 @@ import froca from "../services/froca.js";
 import hoistedNoteService from "../services/hoisted_note.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
+import { getLaunchersRoot } from "../services/launch_bar.js";
 import linkService from "../services/link.js";
 import type LoadResults from "../services/load_results.js";
 import type { AttributeRow, BranchRow } from "../services/load_results.js";
@@ -100,6 +102,15 @@ const TPL = /*html*/`
 
     .tree .hidden-node-is-hidden {
         display: none;
+    }
+
+    .tree.tree-roots-at-top > .ui-fancytree > li:first-child > span.fancytree-node {
+        display: none;
+    }
+
+    .tree.tree-roots-at-top > .ui-fancytree > li:first-child > ul,
+    :is(#left-pane, .tree-popup-sidebar) .tree.tree-roots-at-top > .ui-fancytree > li:first-child > ul {
+        padding-inline-start: 0;
     }
     </style>
 
@@ -187,6 +198,9 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
         this.$widget = $(TPL);
         this.$tree = this.$widget.find(".tree");
         this.$treeActions = this.$widget.find(".tree-actions");
+
+        // A member's tree starts at their home and Shared with me, so `root` stays loaded but unseen.
+        this.$tree.toggleClass("tree-roots-at-top", !!window.glob.currentUser?.homeNoteId);
 
         this.$tree.on("mousedown", (e: JQuery.MouseDownEvent) => {
             const target = e.target as HTMLElement;
@@ -408,21 +422,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             beforeActivate: (event, data) => {
                 const { node } = data;
 
-                // hidden subtree is hidden hackily - we want it to be present in the tree so that we can switch to it
-                // without reloading the whole tree, but we want it to be hidden when hoisted to root. FancyTree allows
-                // filtering the display only by ascendant - i.e. if the root is visible, all the descendants are as well.
-                // We solve it by hiding the hidden subtree via CSS (class "hidden-node-is-hidden"),
-                // but then we need to prevent activating it, e.g. by keyboard
-
-                if (hoistedNoteService.getHoistedNoteId() === "_hidden") {
-                    // if we're hoisted in hidden subtree, we want to avoid crossing to "visible" tree,
-                    // which could happen via UP key from hidden root
-
-                    if (node.data.noteId === "root") return false;
-                } else {
-                    // we're not hoisted to hidden subtree, the only way to cross is via DOWN key to the hidden root
-                    if (node.data.noteId === "_hidden") return false;
-                }
+                if (!this.canActivate(node.data.noteId)) return false;
 
                 // Synchronously disable fancytree's activeVisible before it checks it in nodeSetActive,
                 // preventing the automatic makeVisible/scrollIntoView call on direct tree interaction.
@@ -491,7 +491,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                         return false;
                     } else if (node.data.noteType === "search") {
                         return false;
-                    } else if (node.data.noteId === "_lbRoot") {
+                    } else if (getSystemLaunchBarNoteId(node.data.noteId) === "_lbRoot") {
                         return false;
                     } else if (node.data.noteId.startsWith("_options") || node.data.noteId.startsWith("_help")) {
                         return false;
@@ -501,7 +501,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                         return ["over"];
                     } else if (node.data.noteType === "launcher") {
                         return ["before", "after"];
-                    } else if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(node.data.noteId)) {
+                    } else if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(getSystemLaunchBarNoteId(node.data.noteId))) {
                         return ["over"];
                     }
                     return true;
@@ -710,6 +710,31 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                 treeContextMenu.show(e);
             });
         }
+    }
+
+    /**
+     * Whether keyboard navigation can land on the note: the CSS-hidden nodes stay in the tree but must
+     * not become active.
+     */
+    canActivate(noteId: string) {
+        // hidden subtree is hidden hackily - we want it to be present in the tree so that we can switch to it
+        // without reloading the whole tree, but we want it to be hidden when hoisted to root. FancyTree allows
+        // filtering the display only by ascendant - i.e. if the root is visible, all the descendants are as well.
+        // We solve it by hiding the hidden subtree via CSS (class "hidden-node-is-hidden"),
+        // but then we need to prevent activating it, e.g. by keyboard
+        if (hoistedNoteService.getHoistedNoteId() === "_hidden") {
+            // if we're hoisted in hidden subtree, we want to avoid crossing to "visible" tree,
+            // which could happen via UP key from hidden root
+            return noteId !== "root";
+        }
+
+        // A member's root row is hidden as well (`tree-roots-at-top`), reachable by the LEFT or UP key.
+        if (noteId === "root" && this.$tree.hasClass("tree-roots-at-top")) {
+            return false;
+        }
+
+        // we're not hoisted to hidden subtree, the only way to cross is via DOWN key to the hidden root
+        return noteId !== "_hidden";
     }
 
     prepareRootNode() {
@@ -1846,22 +1871,26 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
     }
 
     moveLauncherToVisibleCommand({ selectedOrActiveBranchIds }: CommandListenerData<"moveLauncherToVisible">) {
-        this.#moveLaunchers(selectedOrActiveBranchIds, "_lbVisibleLaunchers", "_lbMobileVisibleLaunchers");
+        this.#moveLaunchers(selectedOrActiveBranchIds, "Visible");
     }
 
     moveLauncherToAvailableCommand({ selectedOrActiveBranchIds }: CommandListenerData<"moveLauncherToAvailable">) {
-        this.#moveLaunchers(selectedOrActiveBranchIds, "_lbAvailableLaunchers", "_lbMobileAvailableLaunchers");
+        this.#moveLaunchers(selectedOrActiveBranchIds, "Available");
     }
 
-    #moveLaunchers(selectedOrActiveBranchIds: string[], desktopParent: string, mobileParent: string) {
-        const desktopLaunchersToMove = selectedOrActiveBranchIds.filter((branchId) => !branchId.startsWith("_lbMobile"));
-        if (desktopLaunchersToMove) {
-            branchService.moveToParentNote(desktopLaunchersToMove, `_lbRoot_${  desktopParent}`, this.componentId);
+    /** Moves each launcher within the launch bar it is in, which can be the desktop's or the mobile one. */
+    #moveLaunchers(selectedOrActiveBranchIds: string[], section: "Visible" | "Available") {
+        const branchIdsByTarget = new Map<string, string[]>();
+        for (const branchId of selectedOrActiveBranchIds) {
+            const parentNoteId = froca.getBranch(branchId)?.parentNoteId;
+            if (!parentNoteId) continue;
+
+            const targetBranchId = getLaunchersRoot(parentNoteId, section).branchId;
+            branchIdsByTarget.set(targetBranchId, [ ...branchIdsByTarget.get(targetBranchId) ?? [], branchId ]);
         }
 
-        const mobileLaunchersToMove = selectedOrActiveBranchIds.filter((branchId) => branchId.startsWith("_lbMobile"));
-        if (mobileLaunchersToMove) {
-            branchService.moveToParentNote(mobileLaunchersToMove, `_lbMobileRoot_${mobileParent}`, this.componentId);
+        for (const [ targetBranchId, branchIds ] of branchIdsByTarget) {
+            branchService.moveToParentNote(branchIds, targetBranchId, this.componentId);
         }
     }
 
@@ -1911,7 +1940,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
 }
 
-function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
+export function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
     const createChildTemplate = document.createElement("span");
     createChildTemplate.className = "tree-item-button tn-icon add-note-button bx bx-plus";
     createChildTemplate.title = t("note_tree.create-child-note");
@@ -1966,6 +1995,7 @@ function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
             && !note.isOptions()
             && !note.isLaunchBarConfig()
             && !note.noteId.startsWith("_help")
+            && !note.isVirtual
             && !isSubtreeHidden
             && !node.extraClasses.includes("spotlighted-node")
         ) {
@@ -2001,6 +2031,12 @@ function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
             const $sharedIndicator = $(`<span class="note-indicator-icon shared-indicator"></span>`);
             $sharedIndicator.attr("title", tooltipText);
             $span.find(".fancytree-title").append($sharedIndicator);
+        }
+
+        if (note.accessUsernames.length > 0) {
+            const $accessIndicator = $(`<span class="note-indicator-icon access-indicator"></span>`);
+            $accessIndicator.attr("title", t("note_tree.access-indicator-tooltip", { usernames: note.accessUsernames.join(", ") }));
+            $span.find(".fancytree-title").append($accessIndicator);
         }
 
         // Add a badge with the number of items if it hides children.

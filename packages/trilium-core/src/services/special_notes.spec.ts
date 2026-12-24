@@ -1,13 +1,17 @@
 import { LINK_SEARCH_NOTE_ID } from "@triliumnext/commons";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import attributeService from "./attributes.js";
-import { getContext } from "./context.js";
+import { getContext, initAsSystem, initAsUser } from "./context.js";
+import dateNoteService from "./date_notes.js";
 import hoistedNoteService from "./hoisted_note.js";
 import noteService from "./notes.js";
+import permissionService from "./permission_service.js";
 import specialNotes from "./special_notes.js";
+import userHomes, { getHomeNoteId } from "./user_homes.js";
+import userService from "./user_service.js";
 import { unwrapStringOrBuffer } from "./utils/binary.js";
 
 /**
@@ -74,7 +78,7 @@ describe("special_notes (core, real DB)", () => {
         it("uses an explicit #sqlConsoleHome target note when present", async () => {
             // A real, root-anchored note used as the clone target.
             const home = becca.getNoteOrThrow("root").getChildNotes()[0];
-            vi.spyOn(attributeService, "getNoteWithLabel").mockReturnValue(home);
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockReturnValue(home);
 
             const note = getContext().init(() => specialNotes.createSqlConsole());
             const result = await getContext().init(() => specialNotes.saveSqlConsole(note.noteId));
@@ -243,7 +247,7 @@ describe("special_notes (core, real DB)", () => {
 
         it("returns the #inbox-labelled note when at the root workspace", () => {
             const inbox = becca.getNoteOrThrow("root").getChildNotes()[0];
-            vi.spyOn(attributeService, "getNoteWithLabel").mockReturnValue(inbox);
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockReturnValue(inbox);
 
             const result = specialNotes.getInboxNote("2026-05-29");
             expect(result.noteId).toBe(inbox.noteId);
@@ -251,7 +255,7 @@ describe("special_notes (core, real DB)", () => {
 
         it("falls back to the day note when no #inbox label exists at the root", () => {
             // A journal has to exist, or the capture stays at the top level instead.
-            vi.spyOn(attributeService, "getNoteWithLabel").mockImplementation((name: string) =>
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockImplementation((name: string) =>
                 name === "calendarRoot" ? becca.getNoteOrThrow("root").getChildNotes()[0] : null);
 
             // getDayNote may create the day note, so it needs a CLS context.
@@ -319,7 +323,7 @@ describe("special_notes (core, real DB)", () => {
     describe("getInboxTarget", () => {
         it("names the #inbox note at the root workspace", () => {
             const inbox = becca.getNoteOrThrow("root").getChildNotes()[0];
-            vi.spyOn(attributeService, "getNoteWithLabel").mockReturnValue(inbox);
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockReturnValue(inbox);
 
             expect(specialNotes.getInboxTarget()).toEqual({
                 kind: "inbox",
@@ -329,7 +333,7 @@ describe("special_notes (core, real DB)", () => {
         });
 
         it("reports the day note without creating it", () => {
-            vi.spyOn(attributeService, "getNoteWithLabel").mockImplementation((name: string) =>
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockImplementation((name: string) =>
                 name === "calendarRoot" ? becca.getNoteOrThrow("root").getChildNotes()[0] : null);
             const noteCountBefore = Object.keys(becca.notes).length;
 
@@ -341,7 +345,7 @@ describe("special_notes (core, real DB)", () => {
 
         it("keeps a capture at the top level when the journal has been deleted, rather than rebuilding it", () => {
             // Nulls both labels this path consults, #inbox and #calendarRoot.
-            vi.spyOn(attributeService, "getNoteWithLabel").mockReturnValue(null);
+            vi.spyOn(attributeService, "getOwnNoteWithLabel").mockReturnValue(null);
             const noteCountBefore = Object.keys(becca.notes).length;
 
             expect(specialNotes.getInboxTarget()).toMatchObject({ kind: "root", noteId: "root" });
@@ -673,6 +677,78 @@ describe("special_notes (core, real DB)", () => {
                 vi.restoreAllMocks();
                 expectClonedUnder({}, fallbackId);
             });
+        });
+    });
+
+    describe("with several users", () => {
+        const LABELS = [ "inbox", "calendarRoot", "searchHome", "llmChatHome", "sqlConsoleHome" ];
+        const users: Record<"owner" | "guest", string> = { owner: "", guest: "" };
+        const ownNotes: Record<string, string> = {};
+        let adminId = "";
+
+        beforeAll(() => {
+            initAsSystem(() => {
+                adminId = userService.getAdminUserId();
+                for (const name of [ "owner", "guest" ] as const) {
+                    users[name] = userService.createUser(`special-${name}`, null, false);
+                    userHomes.ensureUserNotes(users[name], `special-${name}`);
+                }
+                for (const label of LABELS) {
+                    // The lookups must skip the notes of the owner, so no others may come first.
+                    for (const { noteId } of [ ...becca.findAttributes("label", label) ]) {
+                        becca.getNoteOrThrow(noteId).removeLabel(label);
+                    }
+                    const { note } = noteService.createNewNote({
+                        parentNoteId: getHomeNoteId(users.owner), ownerId: users.owner, title: label, type: "text", content: ""
+                    });
+                    note.setLabel(label);
+                    ownNotes[label] = note.noteId;
+                }
+                permissionService.setUserAccess(getHomeNoteId(users.owner), users.guest, true);
+            });
+        });
+
+        afterAll(() => initAsSystem(() => {
+            for (const noteId of Object.values(ownNotes)) {
+                becca.getNoteOrThrow(noteId).deleteNote();
+            }
+            userService.deleteUser(users.owner);
+            userService.deleteUser(users.guest);
+        }));
+
+        /** The places that Trilium picks for the user in CLS, by the note that each one lands below. */
+        async function pickPlaces() {
+            const parentOf = (branchId?: string) => becca.getBranchOrThrow(branchId ?? "").parentNoteId;
+            const search = specialNotes.createSearchNote("q", "");
+            const chat = specialNotes.createLlmChat();
+            return {
+                inbox: specialNotes.getInboxNote("2026-04-01").noteId,
+                calendarRoot: dateNoteService.getDayNote("2026-04-02").noteId,
+                searchHome: parentOf(specialNotes.saveSearchNote(search.noteId).branchId),
+                llmChatHome: parentOf(specialNotes.saveLlmChat(chat.noteId).branchId)
+            };
+        }
+
+        const isBelow = (noteId: string, ancestorNoteId: string) => initAsSystem(() =>
+            noteId === ancestorNoteId || becca.getNoteOrThrow(noteId).hasAncestor(ancestorNoteId));
+
+        it("uses the user's own inbox, journal and homes", async () => {
+            for (const [ label, noteId ] of Object.entries(await initAsUser(users.owner, pickPlaces))) {
+                expect.soft(isBelow(noteId, ownNotes[label]), label).toBe(true);
+            }
+        });
+
+        it("leaves out those of others, seen through a share or as an admin", async () => {
+            for (const userId of [ users.guest, adminId ]) {
+                expect.soft(initAsUser(userId, () => specialNotes.getInboxTarget().kind)).not.toBe("inbox");
+                for (const [ label, noteId ] of Object.entries(await initAsUser(userId, pickPlaces))) {
+                    expect.soft(isBelow(noteId, getHomeNoteId(users.owner)), label).toBe(false);
+                }
+            }
+
+            const sqlConsole = initAsUser(adminId, () => specialNotes.createSqlConsole());
+            await initAsUser(adminId, () => specialNotes.saveSqlConsole(sqlConsole.noteId));
+            expect(isBelow(sqlConsole.noteId, getHomeNoteId(users.owner))).toBe(false);
         });
     });
 });

@@ -67,9 +67,11 @@ function LocalizationOptions() {
 
     return (
         <Card heading={t("i18n.title")}>
-            <OptionCardSection name="language" label={t("i18n.language")}>
-                <LocaleSelector locales={uiLocales} currentValue={locale} onChange={setLocale} />
-            </OptionCardSection>
+            {window.glob.currentUser?.isAdmin !== false && (
+                <OptionCardSection name="language" label={t("i18n.language")}>
+                    <LocaleSelector locales={uiLocales} currentValue={locale} onChange={setLocale} />
+                </OptionCardSection>
+            )}
 
             <OptionCardSection name="formatting-locale" label={t("i18n.formatting-locale")}>
                 <LocaleSelector

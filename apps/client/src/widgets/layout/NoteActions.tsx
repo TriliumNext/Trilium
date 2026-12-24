@@ -4,6 +4,7 @@ import type {
     ConvertNoteFormatResponse, ConvertToAttachmentResponse,
     ToggleInParentResponse
 } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID } from "@triliumnext/commons/src/lib/launch_bar.js";
 import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
@@ -18,6 +19,7 @@ import { isPluginNoteTypeDrawn } from "../../plugins/plugins";
 import branches from "../../services/branches";
 import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
+import { getLaunchBarNoteId } from "../../services/launch_bar";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isElectron as getIsElectron, isMobile as getIsMobile } from "../../services/utils";
@@ -299,6 +301,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     isInPopup: boolean;
 }) {
     const itemToFocusRef = useRef<HTMLLIElement>(null);
+    const parentComponent = useContext(ParentComponent);
     const [ isBookmarked, setIsBookmarked ] = useNoteBookmarkState(note);
     const [ isShared, switchShareState ] = useShareState(note);
     const [ isTemplate, setIsTemplate ] = useNoteLabelBoolean(note, "template");
@@ -347,13 +350,20 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     </>;
 
     const shared = <FormListToggleableItem
-        icon="bx bx-share-alt"
+        icon="bx bx-world"
         title={t("shared_switch.shared")}
         currentValue={isShared} onChange={switchShareState}
         helpPage="R9pX4DGra2Vt"
-        disabled={["root", "_share", "_hidden"].includes(note?.noteId ?? "") || note?.noteId.startsWith("_options")}
+        disabled={["root", "_share", "_hidden"].includes(note?.noteId ?? "") || note?.noteId.startsWith("_options") || !note.isPublicSharingAllowed()}
         itemRef={itemToFocusRef}
     />;
+    const access = note.isAccessManageable() && (
+        <CommandItem icon="bx bx-user-plus" text={t("note_actions.access")}
+            command={() => parentComponent?.triggerCommand("showNoteAccess", {
+                noteId: note.noteId,
+                selectedOrActiveBranchIds: []
+            })} />
+    );
     const protect = <FormListToggleableItem
         icon="bx bx-lock-alt"
         title={t("protect_note.toggle-on")}
@@ -372,6 +382,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
             {protect}
             <FormDropdownSubmenu icon="bx bx-slider-alt" title={t("note_actions.note_settings")}>
                 {shared}
+                {access}
                 {bookmark}
                 <FormDropdownDivider />
                 {settings}
@@ -381,6 +392,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
 
     return <>
         {shared}
+        {access}
         {protect}
         {bookmark}
         <FormDropdownDivider />
@@ -576,13 +588,13 @@ function ConvertDocumentToText({ note }: { note: FNote }) {
 export function useNoteBookmarkState(note: FNote | null | undefined) {
     const [ isBookmarked, setIsBookmarked ] = useState<boolean>(false);
     const refreshState = useCallback(() => {
-        const isBookmarked = note && !!note.getParentBranches().find((b) => b.parentNoteId === "_lbBookmarks");
+        const isBookmarked = note && !!note.getParentBranches().find((b) => b.parentNoteId === getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
         setIsBookmarked(!!isBookmarked);
     }, [ note ]);
 
     const changeHandler = useCallback(async (shouldBookmark: boolean) => {
         if (!note) return;
-        const resp = await server.put<ToggleInParentResponse>(`notes/${note.noteId}/toggle-in-parent/_lbBookmarks/${shouldBookmark}`);
+        const resp = await server.put<ToggleInParentResponse>(`notes/${note.noteId}/toggle-in-parent/${getLaunchBarNoteId(BOOKMARKS_NOTE_ID)}/${shouldBookmark}`);
 
         if (!resp.success && "message" in resp) {
             toast.showError(resp.message);

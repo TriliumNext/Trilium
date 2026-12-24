@@ -1,6 +1,8 @@
 # Custom Request Handler
 Trilium provides a mechanism for [scripts](../Scripting.md) to open a public REST endpoint. This opens a way for various integrations with other services - a simple example would be creating new note from Slack by issuing a slash command (e.g. `/trilium buy milk`).
 
+On a server with <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, a handler runs only if the script belongs to an administrator.
+
 ## Create note from outside Trilium
 
 Let's take a look at an example. The goal is to provide a REST endpoint to which we can send title and content and Trilium will create a note.

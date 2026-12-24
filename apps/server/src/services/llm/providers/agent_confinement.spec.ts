@@ -53,14 +53,14 @@ describe("the confinement of the agent programs", () => {
         }
     });
 
-    it("has Antigravity's hook pass a read inside the working folder or the brain folder", () => {
+    it("has Antigravity's hook pass a read inside the working folder or the session's brain folder", () => {
         for (const target of [
             "notes/plan.md",
             path.join(dirs.workspace, "x.md"),
-            path.join(dirs.home, "antigravity-acp", "brain", "tools.md")
+            path.join(dirs.home, "antigravity-acp", "brain", "06ad", "tools.md")
         ]) {
             const decision = decideAntigravityToolCall(
-                { toolCall: { name: "view_file", args: { path: target, pattern: "Note: TODO" } } },
+                { toolCall: { name: "view_file", args: { path: target, pattern: "Note: TODO" } }, conversationId: "06ad" },
                 dirs, { realpath: identity });
             expect(decision.decision, target).toBe("allow");
         }

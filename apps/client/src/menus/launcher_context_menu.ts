@@ -1,8 +1,11 @@
+import { isPersonalLaunchBarNoteId, LAUNCH_BAR_ROOT_NOTE_IDS } from "@triliumnext/commons/src/lib/launch_bar.js";
+
 import type { ContextMenuCommandData,FilteredCommandNames } from "../components/app_context.js";
 import type { SelectMenuItemEventListener } from "../components/events.js";
 import dialogService from "../services/dialog.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
+import { isAvailableLaunchersRoot, isVisibleLaunchersRoot } from "../services/launch_bar.js";
 import server from "../services/server.js";
 import treeService from "../services/tree.js";
 import type NoteTreeWidget from "../widgets/note_tree.js";
@@ -32,12 +35,15 @@ export default class LauncherContextMenu implements SelectMenuItemEventListener<
         const note = this.node.data.noteId ? await froca.getNote(this.node.data.noteId) : null;
         const parentNoteId = this.node.getParent().data.noteId;
 
-        const isVisibleRoot = note?.noteId === "_lbVisibleLaunchers" || note?.noteId === "_lbMobileVisibleLaunchers";
-        const isAvailableRoot = note?.noteId === "_lbAvailableLaunchers" || note?.noteId === "_lbMobileAvailableLaunchers";
-        const isVisibleItem = parentNoteId === "_lbVisibleLaunchers" || parentNoteId === "_lbMobileVisibleLaunchers";
-        const isAvailableItem = parentNoteId === "_lbAvailableLaunchers" || parentNoteId === "_lbMobileAvailableLaunchers";
+        const isVisibleRoot = isVisibleLaunchersRoot(note?.noteId);
+        const isAvailableRoot = isAvailableLaunchersRoot(note?.noteId);
+        const isVisibleItem = isVisibleLaunchersRoot(parentNoteId);
+        const isAvailableItem = isAvailableLaunchersRoot(parentNoteId);
         const isItem = isVisibleItem || isAvailableItem;
-        const canBeDeleted = !note?.noteId.startsWith("_"); // fixed notes can't be deleted
+        // Fixed notes come back when deleted, except a launch bar that the users' own ones replaced.
+        const isReplaced = !!window.glob.launchBarUserId && !!window.glob.currentUser?.isAdmin
+            && !!note && LAUNCH_BAR_ROOT_NOTE_IDS.includes(note.noteId);
+        const canBeDeleted = isReplaced || (!note?.noteId.startsWith("_") && !isPersonalLaunchBarNoteId(note?.noteId ?? ""));
         const canBeReset = !canBeDeleted && note?.isLaunchBarConfig();
 
         const items: (MenuItem<LauncherCommandNames> | null)[] = [

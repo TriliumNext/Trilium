@@ -1,10 +1,12 @@
 import "./BookmarkButtons.css";
 
+import { BOOKMARKS_NOTE_ID } from "@triliumnext/commons/src/lib/launch_bar.js";
 import { CSSProperties } from "preact";
 import { useContext, useMemo } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import { t } from "../../services/i18n";
+import { getLaunchBarNoteId } from "../../services/launch_bar";
 import { useChildNotes, useNoteLabelBoolean } from "../react/hooks/note";
 import { preloadLazyModule, useLazyModule } from "../react/LazyComponent";
 import ResponsiveContainer from "../react/ResponsiveContainer";
@@ -14,7 +16,6 @@ import {
     useLauncherIconAndTitle
 } from "./launch_bar_widgets";
 
-const PARENT_NOTE_ID = "_lbBookmarks";
 /** The most children a menu lists without a filter input above them. */
 export const MAX_UNFILTERED_CHILDREN = 15;
 
@@ -25,7 +26,7 @@ export default function BookmarkButtons({ launcherNote }: LauncherNoteProps) {
         flexDirection: isHorizontalLayout ? "row" : "column",
         contain: "none"
     }), [ isHorizontalLayout ]);
-    const childNotes = useChildNotes(PARENT_NOTE_ID);
+    const childNotes = useChildNotes(getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
     const bookmarks = childNotes?.map(childNote => <SingleBookmark key={childNote.noteId} note={childNote} />);
     const showContextMenu = launcherContextMenuHandler(launcherNote);
 

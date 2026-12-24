@@ -5,8 +5,12 @@ import {
     isSetupAuthorized,
     options,
     password as passwordService,
-    password_encryption as passwordEncryptionService
+    password_encryption as passwordEncryptionService,
+    SEVERAL_USERS_MESSAGE,
+    sync_options as syncOptions,
+    user_service
 } from "@triliumnext/core";
+import { canOnlyAdminsEdit } from "@triliumnext/core/src/services/script_trust.js";
 import type { NextFunction, Request, Response } from "express";
 import { t } from "i18next";
 
@@ -67,15 +71,18 @@ function checkAuth(req: Request, res: Response, next: NextFunction) {
         // screen is served by the SPA at the root too, so an explicit login navigation
         // (GET /login redirects here with a `?login` marker) and SPA sub-requests such
         // as /bootstrap must fall through to it — otherwise enabling the option locks
-        // the owner out of the instance entirely (#10552).
-        const isBareRootRequest = req.path === "/" && req.query.login === undefined;
+        // the owner out of the instance entirely (#10552). A user's setup link lands on the root too.
+        const isBareRootRequest = req.path === "/" && req.query.login === undefined
+            && req.query.setupAccount === undefined;
 
         if (hasRedirectBareDomain && isBareRootRequest) {
             // Only redirect to the share page when a share root is actually configured.
             // Otherwise (e.g. the owner's session expired before they set one up) fall back
             // to the login screen rather than stranding the user on a 404. See #7869.
-            const shareRootNotes = attributes.getNotesWithLabel("shareRoot");
-            if (shareRootNotes.length > 0) {
+            // A share root that a member can edit is ignored, since the redirect affects every visitor.
+            const hasShareRoot = cls.initAsSystem(() =>
+                attributes.getNotesWithLabel("shareRoot").some((note) => canOnlyAdminsEdit(note.noteId)));
+            if (hasShareRoot) {
                 res.redirect("share");
                 return;
             }
@@ -156,6 +163,21 @@ function readSetupAuthToken(req: Request): string | undefined {
     return typeof token === "string" ? token : undefined;
 }
 
+/** The user a request acts for: the owner of its ETAPI token, or whoever signed in to its session. */
+function getRequestUserId(req: Request): string | undefined {
+    return isTokenClientRequest(req) ? getTokenClientUserId(req) : req.session?.userId;
+}
+
+/**
+ * Whether a request without a user acts for the instance itself: the desktop app's own renderer, a
+ * token client (`markAsTokenClientRequest()`), an instance without authentication, an instance
+ * still being set up, or a sync peer.
+ */
+function isSystemRequest(req: Request): boolean {
+    return isInternalElectronRequest(req) || isTokenClientRequest(req) || noAuthentication
+        || isSyncSession(req.session) || mayPassAsUninitialized(req);
+}
+
 // for electron things which need network stuff
 //  currently, we're doing that for file upload because handling form data seems to be difficult
 function checkApiAuthOrElectron(req: Request, res: Response, next: NextFunction) {
@@ -201,7 +223,17 @@ function checkApiAuth(req: Request, res: Response, next: NextFunction) {
  * initialized.
  */
 function checkSyncAuth(req: Request, res: Response, next: NextFunction) {
-    if (mayPassAsUninitialized(req) || isInternalElectronRequest(req) || noAuthentication) {
+    if (mayPassAsUninitialized(req)) {
+        return next();
+    }
+
+    // Also ends the session of a sync client that logged in before the second user was added.
+    if (syncOptions.isOffForSeveralUsers()) {
+        res.setHeader("Content-Type", "text/plain").status(403).send(SEVERAL_USERS_MESSAGE);
+        return;
+    }
+
+    if (isInternalElectronRequest(req) || noAuthentication) {
         return next();
     }
 
@@ -272,7 +304,10 @@ function checkSetupAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 function checkEtapiToken(req: Request, res: Response, next: NextFunction) {
-    if (etapiTokenService.isValidAuthHeader(req.headers.authorization)) {
+    const token = etapiTokenService.getTokenByAuthHeader(req.headers.authorization);
+    const owner = token && etapiTokenService.getOwner(token);
+    if (owner) {
+        markAsTokenClientRequest(req, owner.userId);
         next();
     } else {
         reject(req, res, "Token not found");
@@ -317,7 +352,7 @@ async function checkCredentials(req: Request, res: Response, next: NextFunction)
 
     // Middleware runs before the route opens a CLS context, and `verifyTOTP()` and
     // `verifyRecoveryCode()` write options when they accept a code.
-    const refusal = await cls.init(() => verifyLoginCredentials(password, totpToken));
+    const refusal = await cls.initAsSystem(() => verifyLoginCredentials(password, totpToken));
     if (refusal?.factor === "password") {
         res.setHeader("Content-Type", "text/plain").status(401).send("Incorrect password");
         getLog().warn(`Wrong password from ${req.ip}, rejecting.`);
@@ -394,6 +429,28 @@ export async function verifyLoginCredentials(
 }
 
 /**
+ * Verifies the login of the user with `username`, or of the primary admin without one. Users other
+ * than the primary admin have a password of their own and no second factor, since the TOTP of the
+ * instance is on the admin's device.
+ */
+export async function verifyUserLogin(
+    username: string,
+    password: unknown,
+    totpToken: unknown
+): Promise<{ userId: string } | { refusal: LoginRefusal }> {
+    const adminUserId = user_service.getAdminUserId();
+    if (!username || user_service.getUserById(adminUserId)?.username === username) {
+        const refusal = await verifyLoginCredentials(password, totpToken);
+        return refusal ? { refusal } : { userId: adminUserId };
+    }
+
+    const user = typeof password === "string"
+        ? await user_service.verifyUserPassword(username, password)
+        : null;
+    return user ? { userId: user.userId } : { refusal: { factor: "password" } };
+}
+
+/**
  * Checks what the login asks for after a right password. Wrong TOTP codes are counted for the whole
  * server, and five in a row start a wait. A value shaped like a recovery code is neither counted
  * nor held back by a wait, since it carries 128 bits.
@@ -446,5 +503,28 @@ export default {
     checkApiAuthOrElectron,
     checkSyncAuth,
     checkEtapiToken,
-    checkCredentials
+    checkCredentials,
+    getRequestUserId,
+    isSystemRequest
 };
+
+/** Keyed by a symbol so that no header or body a client sends can set it. */
+const TOKEN_CLIENT_REQUEST = Symbol("trilium-token-client-request");
+
+/**
+ * Marks a request that authenticates without a session: the clipper or the sender with an ETAPI
+ * token, which acts for `userId`, the owner of the token. Without a `userId` it acts for the
+ * instance, as the desktop clipper on this computer does.
+ */
+export function markAsTokenClientRequest(req: Request, userId?: string) {
+    (req as unknown as Record<symbol, unknown>)[TOKEN_CLIENT_REQUEST] = { userId };
+}
+
+function isTokenClientRequest(req: Request) {
+    return TOKEN_CLIENT_REQUEST in req;
+}
+
+function getTokenClientUserId(req: Request) {
+    const client = (req as unknown as Record<symbol, { userId?: string } | undefined>)[TOKEN_CLIENT_REQUEST];
+    return client?.userId;
+}

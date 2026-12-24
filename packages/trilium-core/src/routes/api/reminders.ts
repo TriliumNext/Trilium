@@ -23,6 +23,7 @@ import type {
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
 import { formatUtcDateTime } from "../../services/notifications/model.js";
+import { runAsPrimaryAdmin } from "../../services/notifications/recipients.js";
 import {
     createReminder,
     findReminders,
@@ -158,7 +159,8 @@ function remove(req: Request) {
 
 /** `ReminderListRequest`: a page of the list of reminders. It only reads. */
 function list(req: Request) {
-    return runAsyncMethod((): Promise<ReminderListPage> => queryReminderList(req.body));
+    return runAsyncMethod((): Promise<ReminderListPage> =>
+        runAsPrimaryAdmin(() => queryReminderList(req.body)));
 }
 
 /** `{ noteIds }`: the status of each note's reminders, for the reminder icon of the tree. */
@@ -246,7 +248,7 @@ function answer<T>(run: () => T): T | [ number, ReminderErrorBody ] {
     }
 
     try {
-        return run();
+        return runAsPrimaryAdmin(run);
     } catch (e) {
         if (e instanceof ReminderAnswerError) {
             return refuse(e.code);

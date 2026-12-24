@@ -217,6 +217,13 @@ describe("readMarkRoot and addVisibilityReach", () => {
         const reach = new LabelReach();
         reach.add(becca.getNoteOrThrow("top"), true);
         expect(sorted(reach.noteIds)).toEqual([ "clone", "search", "top" ]);
+
+        // So does it at a user's bookmarks.
+        makeNote("lbBookmarks_alice");
+        makeNote("bookmarked", { parents: [ "lbBookmarks_alice" ] });
+        const ofBookmarks = new LabelReach();
+        ofBookmarks.add(becca.getNoteOrThrow("lbBookmarks_alice"), true);
+        expect(sorted(ofBookmarks.noteIds)).toEqual([ "lbBookmarks_alice" ]);
     });
 
     it("lets LabelReach take the takers from a function, as Becca's lists give them", () => {
@@ -421,7 +428,8 @@ function generation({ tag, producer = REMINDER_PRODUCER_NAME, noteId = "n1" }:
     return new BNotification({
         notificationId: "row1", id: ID, raisedAt: "2026-12-14 07:00:00.000Z", tag, noteId,
         category: "reminder", type: "persistent", attentionLevel: "high", isSensitive: false,
-        producer, content: "{}", utcDateCreated: "2026-12-14 07:00:00.000Z",
+        producer, content: "{}", userId: null,
+        utcDateCreated: "2026-12-14 07:00:00.000Z",
         utcDateModified: "2026-12-14 07:00:00.000Z"
     });
 }

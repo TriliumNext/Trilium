@@ -44,7 +44,9 @@ import HostedBalloon from '../../hosted_balloon.js';
 import PositionedWidgets, {
 	getPositionAttributes, getPositionOfView, NO_POSITIONS, POSITIONS, type PositionValue
 } from '../positioned_widgets.js';
-import { getAttachmentId, getNoteId } from '../referencelink.js';
+import {
+	getAttachmentId, getNoteId, getReferenceTitleSync, referenceAttributes
+} from '../referencelink.js';
 import ResizableWidgets, { SIZE_ATTRIBUTES } from '../resizable_widgets/resizable_widgets.js';
 import {
 	deleteWidget, markWidgetOfSelection, restoreRendererFocusOnInput
@@ -1354,7 +1356,9 @@ class ConvertEmbedToLinkCommand extends Command {
 		}
 
 		editor.model.change( writer => {
-			const reference = writer.createElement( 'reference', { href } );
+			const reference = writer.createElement(
+				'reference', referenceAttributes( href, getReferenceTitleSync( editor, href ) )
+			);
 			const paragraph = writer.createElement( 'paragraph' );
 			writer.append( reference, paragraph );
 			writer.insert( paragraph, writer.createPositionBefore( embed ) );

@@ -1,4 +1,4 @@
-import { getLog, options as optionService } from "@triliumnext/core";
+import { BEtapiToken, getLog, options as optionService } from "@triliumnext/core";
 import express from "express";
 import supertest from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,10 +20,12 @@ vi.mock("@modelcontextprotocol/sdk/server/streamableHttp.js", () => ({
 import etapiTokenService from "../services/etapi_tokens.js";
 import { createMcpRateLimiter, register, resolveMcpAccess } from "./mcp.js";
 
+const TOKEN = new BEtapiToken();
+
 describe("MCP request handling", () => {
     beforeEach(() => {
         vi.spyOn(optionService, "getOptionOrNull").mockReturnValue("true");
-        vi.spyOn(etapiTokenService, "isValidAuthHeader").mockReturnValue(true);
+        vi.spyOn(etapiTokenService, "getTokenByAuthHeader").mockReturnValue(TOKEN);
     });
     afterEach(() => {
         vi.restoreAllMocks();
@@ -38,7 +40,7 @@ describe("MCP request handling", () => {
     }
 
     it("turns a request without a valid token away before setting anything up", async () => {
-        vi.spyOn(etapiTokenService, "isValidAuthHeader").mockReturnValue(false);
+        vi.spyOn(etapiTokenService, "getTokenByAuthHeader").mockReturnValue(null);
 
         const res = await supertest(buildMcpApp()).post("/mcp").expect(401);
 
@@ -105,7 +107,7 @@ describe("createMcpRateLimiter", () => {
         // reconnect, so the response never reaches `finish`. A limiter that counts the hit up
         // front and refunds it on `finish` never refunds these, and locks the valid token out
         // once 10 have piled up.
-        vi.spyOn(etapiTokenService, "isValidAuthHeader").mockReturnValue(true);
+        vi.spyOn(etapiTokenService, "getTokenByAuthHeader").mockReturnValue(TOKEN);
         const { app, handled } = buildApp((_req, res) => res.socket?.destroy());
 
         const statuses = await sendRepeatedly(app, 15);
@@ -115,7 +117,7 @@ describe("createMcpRateLimiter", () => {
     });
 
     it("caps failed authentications and keeps rejecting past the limit", async () => {
-        vi.spyOn(etapiTokenService, "isValidAuthHeader").mockReturnValue(false);
+        vi.spyOn(etapiTokenService, "getTokenByAuthHeader").mockReturnValue(null);
         const { app, handled } = buildApp((_req, res) => { res.status(401).json({ error: "nope" }); });
 
         const statuses = await sendRepeatedly(app, 12);
@@ -126,7 +128,7 @@ describe("createMcpRateLimiter", () => {
 
     it("does not spend the budget while MCP is disabled, since nothing there is an attempt at the credential", async () => {
         vi.spyOn(optionService, "getOptionOrNull").mockReturnValue("false");
-        vi.spyOn(etapiTokenService, "isValidAuthHeader").mockReturnValue(false);
+        vi.spyOn(etapiTokenService, "getTokenByAuthHeader").mockReturnValue(null);
         const { app } = buildApp((_req, res) => { res.status(403).json({ error: "off" }); });
 
         const statuses = await sendRepeatedly(app, 12);

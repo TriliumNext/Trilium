@@ -1,11 +1,10 @@
-import { ForbiddenError, password as passwordService, ValidationError } from "@triliumnext/core";
+import { ForbiddenError, getLog, password as passwordService, user_service, ValidationError } from "@triliumnext/core";
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from "express-rate-limit";
 
-import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
+import { type LoginRefusal, verifyUserLogin } from "../services/auth.js";
 import { isInternalElectronRequest } from "../services/electron_request.js";
 import openIDEncryption from '../services/encryption/open_id_encryption.js';
-import { getLog } from "@triliumnext/core";
 import { markLoggedIn, markLoggedOut } from "../services/login_session.js";
 import openID from '../services/open_id.js';
 import totp from '../services/totp.js';
@@ -66,15 +65,21 @@ async function login(req: Request, res: Response) {
         return;
     }
 
-    const submittedPassword = req.body.password;
-    const submittedTotpToken = req.body.totpToken;
+    const submittedUsername = typeof req.body.username === "string" ? req.body.username.trim() : "";
 
-    const refusal = await verifyLoginCredentials(submittedPassword, submittedTotpToken);
-    if (refusal) {
-        sendLoginError(req, res, refusal);
+    // The screen asks for no username while only the primary admin can sign in.
+    if (!submittedUsername && user_service.hasUsersWithOwnPassword()) {
+        sendLoginError(req, res, { factor: "password" });
         return;
     }
 
+    const result = await verifyUserLogin(submittedUsername, req.body.password, req.body.totpToken);
+    if ("refusal" in result) {
+        sendLoginError(req, res, result.refusal);
+        return;
+    }
+
+    const { userId } = result;
     const rememberMe = req.body.rememberMe;
 
     req.session.regenerate(() => {
@@ -90,7 +95,7 @@ async function login(req: Request, res: Response) {
             ssoEnabled: openID.isOpenIDEnabled()
         };
 
-        markLoggedIn(req.session, "interactive");
+        markLoggedIn(req.session, "interactive", userId);
         // The client submits via fetch (following this redirect, which applies the new
         // session cookie) and then navigates to the app. The 302 also keeps the login
         // rate limiter skipping successful attempts (it only counts >= 400 responses).
@@ -143,7 +148,8 @@ export function rejectOtherSites(req: Request, res: Response, next: NextFunction
 
 /**
  * Caps password guessing per IP across every route that checks a credential: `/login`,
- * `/api/login/*`, `/api/password/change`, `/api/setup/auth` and the ETAPI login.
+ * `/api/login/*`, `/api/password/change`, `/api/users/me/password`, `/api/setup/auth` and the ETAPI
+ * login.
  *
  * `skipSuccessfulRequests` refunds the hit from a `res.on("finish")` handler, and
  * express-rate-limit decides what to refund with `requestWasSuccessful`, which defaults to

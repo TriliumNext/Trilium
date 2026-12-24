@@ -258,10 +258,11 @@ export function useLlmChat(
     const [enableNoteTools, setEnableNoteTools] = useState(defaultEnableNoteTools);
     const [enableExtendedThinking, setEnableExtendedThinking] = useState(false);
     const [reasoningEffort, setReasoningEffort] = useState<LlmReasoningEffort | undefined>(undefined);
-    const [allowedTools, setAllowedTools] = useState<string[]>([]);
+    const [listedTools, setAllowedTools] = useState<string[]>([]);
     const [permissionMode, setPermissionMode] = useState<LlmPermissionMode>(rememberedPermissionMode);
     const [contextNoteId, setContextNoteId] = useState<string | undefined>(initialContextNoteId);
     const [chatNoteId, setChatNoteIdState] = useState<string | undefined>(initialChatNoteId);
+    const allowedTools = useMemo(() => withoutForeignGrants(listedTools, chatNoteId), [listedTools, chatNoteId]);
     const [lastPromptTokens, setLastPromptTokens] = useState<number>(0);
     // The reply to the last prompt is part of the *next* prompt, so the context indicator
     // has to count it too — `lastPromptTokens` alone understates by a whole reply.
@@ -581,7 +582,7 @@ export function useLlmChat(
             setEnableExtendedThinking(content.enableExtendedThinking);
         }
         setReasoningEffort(LLM_REASONING_EFFORTS.find(level => level === content.reasoningEffort));
-        setPermissionMode(LLM_PERMISSION_MODES.find(mode => mode === content.permissionMode) ?? rememberedPermissionMode());
+        setPermissionMode(restoredPermissionMode(content.permissionMode));
         setAllowedTools(Array.isArray(content.allowedTools)
             ? content.allowedTools.filter((name): name is string => typeof name === "string")
             : []);
@@ -884,6 +885,12 @@ export function useLlmChat(
                     setTargetBlocks([...contentBlocks]);
                 },
                 onToolResult: (toolCallId, _toolName, result, isError) => {
+                    // The server declines a call that waits for too long.
+                    const waiting = toolApprovalAnswersRef.current.get(toolCallId);
+                    if (waiting && waiting.answering === undefined) {
+                        waiting.settle(false);
+                    }
+
                     // Replace the matching block with a new object so Preact sees the change.
                     for (let i = contentBlocks.length - 1; i >= 0; i--) {
                         const block = contentBlocks[i];
@@ -1051,7 +1058,8 @@ export function useLlmChat(
         }
 
         if (approved && scope === "chat" && chatNoteIdRef.current === chatNoteId) {
-            setAllowedTools(tools => (tools.includes(waiting.toolName) ? tools : [ ...tools, waiting.toolName ]));
+            grantTool(chatNoteId, waiting.toolName);
+            setAllowedTools(tools => [ ...tools.filter(tool => tool !== waiting.toolName), waiting.toolName ]);
         }
         if (toolApprovalAnswersRef.current.get(toolCallId) !== waiting) return;
 
@@ -1066,6 +1074,7 @@ export function useLlmChat(
     }, []);
 
     const revokeAllowedTool = useCallback((toolName: string) => {
+        toolsGrantedHere.get(chatNoteIdRef.current)?.delete(toolName);
         setAllowedTools(tools => tools.filter(tool => tool !== toolName));
     }, []);
 
@@ -1170,4 +1179,44 @@ export function useLlmChat(
 function rememberedPermissionMode(): LlmPermissionMode {
     const remembered = optionService.get("llmPermissionMode");
     return LLM_PERMISSION_MODES.find(mode => mode === remembered) ?? "ask_before_changes";
+}
+
+/** The permission modes, from the one that asks the most. */
+const MODES_BY_STRICTNESS: LlmPermissionMode[] = [ "always_ask", "ask_before_changes", "dont_ask" ];
+
+/**
+ * The mode a stored chat continues in. On an instance with several users, someone else could have
+ * stored it, so it can only make the chat ask more than the user's own mode does.
+ */
+function restoredPermissionMode(stored: LlmPermissionMode | undefined): LlmPermissionMode {
+    const own = rememberedPermissionMode();
+    const known = LLM_PERMISSION_MODES.find(mode => mode === stored) ?? own;
+    if (!hasSeveralUsers()) {
+        return known;
+    }
+    return MODES_BY_STRICTNESS.find(mode => mode === known || mode === own) ?? own;
+}
+
+/** The tools that the user allowed since the page loaded, by the chat note they allowed them for. */
+const toolsGrantedHere = new Map<string | undefined, Set<string>>();
+
+function grantTool(chatNoteId: string | undefined, toolName: string) {
+    const tools = toolsGrantedHere.get(chatNoteId) ?? new Set<string>();
+    toolsGrantedHere.set(chatNoteId, tools.add(toolName));
+}
+
+/**
+ * The allowed tools of a chat that count for the user. On an instance with several users, someone
+ * else could have written the list of the note, so only the tools the user allowed here do.
+ */
+function withoutForeignGrants(toolNames: string[], chatNoteId: string | undefined): string[] {
+    if (!hasSeveralUsers()) {
+        return toolNames;
+    }
+    return toolNames.filter(toolName => toolsGrantedHere.get(chatNoteId)?.has(toolName));
+}
+
+/** The server names the current user only once a second user can sign in. */
+function hasSeveralUsers(): boolean {
+    return !!window.glob?.currentUser;
 }

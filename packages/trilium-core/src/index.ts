@@ -121,6 +121,8 @@ export { getCrypto } from "./services/encryption/crypto";
 
 export { default as attribute_formatter} from "./services/attribute_formatter";
 export { default as attributes } from "./services/attributes";
+export { default as user_service, type User as UserRecord, PrimaryAdminDeletionError, PrimaryAdminDemotionError } from "./services/user_service";
+export { default as user_homes } from "./services/user_homes";
 
 // Messaging system
 export * from "./services/messaging/index";
@@ -128,6 +130,7 @@ export type { MessagingProvider, ServerMessagingProvider, MessageClient, Message
 
 export { default as becca } from "./becca/becca";
 export { default as becca_loader } from "./becca/becca_loader";
+export { default as permission_service } from "./services/permission_service";
 export { default as becca_service } from "./becca/becca_service";
 export { default as entity_constructor } from "./becca/entity_constructor";
 export { default as similarity } from "./becca/similarity";
@@ -156,7 +159,7 @@ export { assertScriptingEnabled, assertSqlConsoleEnabled, isScriptingEnabled } f
 export * as routes from "./routes";
 export { default as ws } from "./services/ws";
 export { default as request } from "./services/request";
-export { default as sync_options } from "./services/sync_options";
+export { default as sync_options, SEVERAL_USERS_MESSAGE } from "./services/sync_options";
 export { default as sync_update } from "./services/sync_update";
 export { default as sync } from "./services/sync";
 export { default as consistency_checks } from "./services/consistency_checks";

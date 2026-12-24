@@ -16,6 +16,8 @@ export default class Shaca {
     /** true if the index of all shared subtrees is enabled */
     shareIndexEnabled!: boolean;
     loaded!: boolean;
+    /** What `getNoteVisibilityVersion()` returned when the cache was loaded from the database. */
+    loadedVersion?: number;
     /** Decides which notes the share request being handled can read; `null` outside a request. */
     private canReadNote: ((note: SNote) => boolean) | null = null;
 
@@ -38,6 +40,7 @@ export default class Shaca {
         this.shareIndexEnabled = false;
 
         this.loaded = false;
+        this.loadedVersion = undefined;
     }
 
     getNote(noteId: string) {

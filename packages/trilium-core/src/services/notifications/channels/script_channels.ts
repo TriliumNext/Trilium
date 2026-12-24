@@ -16,6 +16,7 @@ import {
 import becca from "../../../becca/becca.js";
 import type BAttribute from "../../../becca/entities/battribute.js";
 import type BNote from "../../../becca/entities/bnote.js";
+import { runAsUser } from "../../context.js";
 import { getCrypto } from "../../encryption/crypto.js";
 import {
     type Bundle,
@@ -24,6 +25,7 @@ import {
     type ScriptRecordNote,
     toBundle
 } from "../../script.js";
+import userService from "../../user_service.js";
 import { encodeBase64 } from "../../utils/binary.js";
 import type { AttributeSnapshot } from "../model.js";
 
@@ -83,11 +85,20 @@ export function isChannelNote(note: BNote) {
 }
 
 /**
- * Collects the record of a channel and its two revisions.
+ * Collects the record of a channel and its two revisions, with the rights of the owner of its note,
+ * whose browsers or backend it runs in. Nobody has the rights of a deleted owner.
  *
- * @returns `null` when a note of the bundle has content that is not available.
+ * @returns `null` when a note of the bundle has content that is not available, or must not run for
+ *          the owner.
  */
 export function collectChannel(channel: ScriptChannel): CollectedChannel | null {
+    const { ownerId } = channel.note;
+    return ownerId && userService.hasSeveralUsers() && userService.getUserById(ownerId)
+        ? runAsUser(ownerId, () => collectInScope(channel))
+        : collectInScope(channel);
+}
+
+function collectInScope(channel: ScriptChannel): CollectedChannel | null {
     const notes = new Map<string, BNote | null>();
     const widgetNotes = new Map<string, BNote | null>();
     let record: ChannelRecord;

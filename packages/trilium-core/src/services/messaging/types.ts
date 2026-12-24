@@ -57,9 +57,32 @@ export interface MessagingProvider {
     onMessage?(handler: MessageHandler): () => void;
 
     /**
+     * Sends a message only to the connections of a user, or with `undefined` to those without one, as
+     * in {@link sendMessageByUser}. Not all transports support per-user routing (e.g. IPC has a
+     * single renderer), so this is optional.
+     */
+    sendMessageToUserClients?(userId: string | undefined, message: WebSocketMessage): void;
+
+    /**
+     * Sends each connection the message for its user. `getMessage` runs once per user, and once with
+     * `undefined` for the connections without one, which belong to an instance without authentication
+     * or to the desktop app.
+     */
+    sendMessageByUser?(getMessage: (userId: string | undefined) => WebSocketMessage): void;
+
+    /** The user of a connection, for a transport whose connections belong to users. */
+    getClientUserId?(clientId: string): string | undefined;
+
+    /** Registers a handler that runs when a connection closes. */
+    onClientDisconnected?(handler: (clientId: string) => void): void;
+
+    /**
      * Get the number of connected clients.
      */
     getClientCount?(): number;
+
+    /** The connected clients of a user, or with `undefined` those without one. */
+    getUserClientCount?(userId: string | undefined): number;
 
     /**
      * Called when the provider should clean up resources.

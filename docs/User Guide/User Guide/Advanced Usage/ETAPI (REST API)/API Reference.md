@@ -3499,7 +3499,7 @@ Every answer has a `version`, which names its content: two answers with the same
     </div>
     </div>
 
-=== "429: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
+=== "429: the token, its user, or the server has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
 
     **Response headers**
 
@@ -5702,7 +5702,7 @@ returns information about the running Trilium instance
     | `syncVersion` | `integer (int32)`  <br>Sync protocol version |
     | `buildDate` | `string (date-time)`  <br>build date |
     | `buildRevision` | `string`  <br>git build revision |
-    | `dataDirectory` | `string`  <br>data directory where Trilium stores files |
+    | `dataDirectory` | `string`  <br>data directory where Trilium stores files. Only for a token of an administrator. |
     | `clipperProtocolVersion` | `string`  <br>version of the supported Trilium Web Clipper protocol |
     | `utcDateTime` | `string`  <br>current UTC date time |
 
@@ -5756,7 +5756,7 @@ returns information about the running Trilium instance
 
 `PUT /backup/{backupName}` · `createBackup`
 
-Create a database backup under a given name
+Create a database backup under a given name. On a server with several users, the token must be of an administrator.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -5771,6 +5771,33 @@ Create a database backup under a given name
 === "204: backup has been created"
 
     No content.
+
+=== "403: the user of the token is not an administrator (`ACCESS_DENIED`)"
+
+    *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `status`  <br>_required_ | `integer (int32)`  <br>HTTP status, identical to the one given in HTTP response |
+    | `code`  <br>_required_ | `string`  <br>stable string constant |
+    | `message`  <br>_required_ | `string`  <br>Human readable error, potentially with more details, |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "status": 400,
+        "code": "NOTE_IS_PROTECTED",
+        "message": "Note 'evnnmvHTCgIn' is protected and cannot be modified through ETAPI"
+    }
+    ```
+
+    </div>
+    </div>
 
 === "default: unexpected error"
 
@@ -5827,7 +5854,7 @@ Installs a plugin package (a `.triliumplugin` file), replacing an installed plug
     {}
     ```
 
-=== "403: plugins are disabled on this instance"
+=== "403: plugins are disabled on this instance (`PLUGINS_DISABLED`), or the user of the token is not an administrator (`ACCESS_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -5888,6 +5915,8 @@ Installs a plugin package (a `.triliumplugin` file), replacing an installed plug
 Returns instance and database metrics for monitoring: note, attachment, revision, branch, attribute and blob counts, note and attachment type breakdowns, version information and database size. Counts only — no note titles, content or attributes.
 
 The same data is served by GET /api/metrics to the web session.
+
+On a server with several users, the token must be of an administrator; another one is refused with 403 (`ACCESS_DENIED`).
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -6187,7 +6216,7 @@ Example: `2021-12-31 19:18:11.930Z`
 | `syncVersion` | `integer (int32)`  <br>Sync protocol version |
 | `buildDate` | `string (date-time)`  <br>build date |
 | `buildRevision` | `string`  <br>git build revision |
-| `dataDirectory` | `string`  <br>data directory where Trilium stores files |
+| `dataDirectory` | `string`  <br>data directory where Trilium stores files. Only for a token of an administrator. |
 | `clipperProtocolVersion` | `string`  <br>version of the supported Trilium Web Clipper protocol |
 | `utcDateTime` | `string`  <br>current UTC date time |
 

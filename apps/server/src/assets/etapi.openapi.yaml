@@ -1259,7 +1259,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Error"
                 "429":
-                    description: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
+                    description: the token, its user, or the server has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
                     headers:
                         Retry-After:
                             description: an estimate of the seconds until a place can be free. Another client can take it first.
@@ -1914,12 +1914,18 @@ paths:
                   $ref: "#/components/schemas/StringId"
         put:
             summary: Create a backup
-            description: Create a database backup under a given name
+            description: Create a database backup under a given name. On a server with several users, the token must be of an administrator.
             tags: [Application]
             operationId: createBackup
             responses:
                 "204":
                     description: backup has been created
+                "403":
+                    description: the user of the token is not an administrator (`ACCESS_DENIED`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 default:
                     description: unexpected error
                     content:
@@ -1955,7 +1961,7 @@ paths:
                             schema:
                                 type: object
                 "403":
-                    description: plugins are disabled on this instance
+                    description: plugins are disabled on this instance (`PLUGINS_DISABLED`), or the user of the token is not an administrator (`ACCESS_DENIED`)
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -1975,6 +1981,9 @@ paths:
                 information and database size. Counts only — no note titles, content or attributes.
 
                 The same data is served by GET /api/metrics to the web session.
+
+                On a server with several users, the token must be of an administrator; another
+                one is refused with 403 (`ACCESS_DENIED`).
             tags: [Application]
             operationId: getMetrics
             parameters:
@@ -2362,7 +2371,7 @@ components:
                     example: 23daaa2387a0655685377f0a541d154aeec2aae8
                 dataDirectory:
                     type: string
-                    description: data directory where Trilium stores files
+                    description: data directory where Trilium stores files. Only for a token of an administrator.
                     example: /home/user/data
                 clipperProtocolVersion:
                     type: string

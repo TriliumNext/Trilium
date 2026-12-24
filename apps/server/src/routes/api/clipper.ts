@@ -1,5 +1,9 @@
 import { escapeHtml, extractYouTubeVideoId, type LinkEmbedMetadata } from "@triliumnext/commons";
-import { app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote, date_notes as dateNoteService, date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize, search as searchService, storeFavicon, ValidationError, ws } from "@triliumnext/core";
+import {
+    app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote, cls,
+    date_notes as dateNoteService, date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize,
+    search as searchService, storeFavicon, user_service as userService, ValidationError, ws
+} from "@triliumnext/core";
 import type { Request } from "express";
 import { parse } from "node-html-parser";
 import path from "path";
@@ -76,11 +80,12 @@ function findClippingNote(pageUrl: string, clipType: string | null) {
         )
     );
 
-    return clipType ? notes.find((note) => note.getOwnedLabelValue("clipType") === clipType) : notes[0];
+    return notes.find((note) => userService.isOwnedByActingUser(note.ownerId)
+        && (!clipType || note.getOwnedLabelValue("clipType") === clipType));
 }
 
 async function getClipperInboxNote() {
-    const clipperInbox = attributeService.getNoteWithLabel("clipperInbox");
+    const clipperInbox = attributeService.getOwnNoteWithLabel("clipperInbox");
     if (clipperInbox) {
         return clipperInbox;
     }
@@ -367,7 +372,7 @@ function renderLinkPreview(
 
 function openNote(req: Request<{ noteId: string }>) {
     if (utils.isElectron) {
-        ws.sendMessageToAllClients({
+        ws.sendMessageToUser(cls.getUserId(), {
             type: "openNote",
             noteId: req.params.noteId
         });
