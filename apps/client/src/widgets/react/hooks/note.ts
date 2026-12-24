@@ -200,6 +200,20 @@ export function useNoteLabelInt(note: FNote | undefined | null, labelName: Filte
     ];
 }
 
+/**
+ * Renders the component again when an attribute that reaches `note` changes, for a component that
+ * reads the attributes itself. Returns the number of these changes, as a dependency of an effect.
+ */
+export function useAttributeRevision(note: FNote | null | undefined) {
+    const [ revision, setRevision ] = useState(0);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
+            setRevision((current) => current + 1);
+        }
+    });
+    return revision;
+}
+
 export function useNoteBlob<T extends { content: string } = FBlob>(note: FNote | null | undefined, componentId?: string, opts?: {
     /** Publish the fetch progress as `contentLoad` context data on the given note context, so
      * the note detail can show a loading state instead of the previous note's content. Should

@@ -1,4 +1,4 @@
-import type { CKTextEditor, InlineEmbedSource } from "@triliumnext/ckeditor5";
+import type { CKTextEditor, EmbedEdge, InlineEmbedSource } from "@triliumnext/ckeditor5";
 import type { LinkPreviewData, LinkPreviewPlayer } from "@triliumnext/commons";
 import { attachmentIcon } from "@triliumnext/commons/src/lib/attachment_roles.js";
 import { getEmbedKey, MEDIA_EMBED_CLASS } from "@triliumnext/commons/src/lib/content_embeds.js";
@@ -19,15 +19,19 @@ import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import link, { ViewScope } from "../../../services/link";
 import { renderEmbedPreview } from "../../../services/link_embed";
+import { openUrlExternally } from "../../../services/open";
 import { getInlineEmbedType } from "../../../services/source_embeds";
-import utils from "../../../services/utils";
+import utils, { loadOnce } from "../../../services/utils";
 import { getExternalMediaSource } from "../file/media_source";
 import type { InlineSourceSaves } from "./attachment_saves";
-import { watchContentEmbedTools } from "./content_embed_tools";
+import {
+    enterContentEmbed, MountedEmbedContext, watchContentEmbedTools
+} from "./content_embed_tools";
 import ContentEmbed, {
     CompactContentEmbed, ContentEmbedError, getNoteActions
 } from "./ContentEmbed";
 import type EmbedHistories from "./embed_history";
+import { mountInTurn, mountWaitingEmbeds } from "./mount_turns";
 
 interface EmbeddedNoteOptions {
     /** Saves the changes that the content makes to the note, such as a code note. */
@@ -239,7 +243,9 @@ interface InlineEmbedOptions extends Pick<EmbeddedNoteOptions, "isNested"> {
 
 /**
  * Fills an embed box with what an embed that keeps its source in the note shows, through the
- * component of the `SourceEmbedType` of its language. The box has no title row.
+ * component of the `InlineEmbedType` of its language. The box has no title row. A type with a
+ * placeholder shows that first, and its component mounts in its turn, unless the box shows
+ * content already or takes the focus.
  */
 export async function loadInlineEmbed(
     source: InlineEmbedSource,
@@ -251,20 +257,48 @@ export async function loadInlineEmbed(
     const el = $el[0];
     const [ component, { InlineSourceEmbed } ] = await Promise.all([
         type.load(),
-        CONTENT_RENDERERS.file.sourceEmbed()
+        loadSourceEmbed()
     ]);
     const $renderedContent = $('<div class="rendered-content">');
     const container = $('<div class="source-embed">').appendTo($renderedContent)[0];
-    await content_renderer.mountInteractiveWidget(
-        h(InlineSourceEmbed, { source, component, saves, histories }), container);
-
+    const content = h(InlineSourceEmbed, { source, component, saves, histories });
     const box = h(ContentEmbed, {
         boxSize: boxSize ?? getEmbedBoxSize(el),
         content: $renderedContent[0],
         contentType: type.contentType,
         ...(isFocused ? { isFocusedOnMount: true } : {})
     });
-    await mountEmbedBox(el, box, { content: $renderedContent, isNested });
+
+    const getEmbed = () => el.closest<HTMLElement>(".include-note");
+    const embed = getEmbed();
+    const canWait = !!embed && !isFocused && !isNested && !el.hasChildNodes();
+    const placeholder = canWait ? await type.renderPlaceholder?.(source, embed) : undefined;
+    if (!placeholder) {
+        await content_renderer.mountInteractiveWidget(content, container);
+        await mountEmbedBox(el, box, { content: $renderedContent, isNested });
+        return;
+    }
+
+    const $placeholder = $('<div class="source-embed">').append(placeholder);
+    $(container).replaceWith($placeholder);
+    await mountEmbedBox(el, box, { content: $renderedContent });
+    // The embed can have moved into another element by its turn.
+    await mountInTurn($placeholder[0], container, () => content_renderer.mountInteractiveWidget(
+        h(MountedEmbedContext.Provider, { value: getEmbed() }, content), container));
+}
+
+const loadSourceEmbed = loadOnce(() => CONTENT_RENDERERS.file.sourceEmbed());
+
+/**
+ * Puts the caret at `edge` of the content of `embed`, as `enterContentEmbed()` does. Content that
+ * still waits for its turn mounts first, and takes the caret after the next frame.
+ */
+export function enterEmbed(embed: HTMLElement, edge: EmbedEdge) {
+    if (enterContentEmbed(embed, edge)) return true;
+
+    const mounting = mountWaitingEmbeds([ embed ]);
+    void mounting?.then(() => enterContentEmbed(embed, edge));
+    return mounting !== null;
 }
 
 /** Fills an embed box with the error of an embed of an unknown kind. */
@@ -460,11 +494,19 @@ export function watchContentEmbeds(container: HTMLElement, editor?: CKTextEditor
     const observer = new MutationObserver(disposeRemoved);
     observer.observe(container, { childList: true, subtree: true });
     // The toolbar of an embed reads the buttons of its content when the editor updates, so
-    // content that adds them after its embed was selected has the editor update again.
-    const stopWatchingTools = watchContentEmbedTools(container, () => editor?.ui.update());
+    // content that adds them after its embed was selected has the editor update again. Each
+    // update lays out the page, so the embeds that load in one frame share one.
+    let frame: number | null = null;
+    const stopWatchingTools = watchContentEmbedTools(container, () => {
+        frame ??= requestAnimationFrame(() => {
+            frame = null;
+            editor?.ui.update();
+        });
+    });
 
     return () => {
         stopWatchingTools();
+        if (frame !== null) cancelAnimationFrame(frame);
         disposeRemoved(observer.takeRecords());
         observer.disconnect();
         content_renderer.disposeInteractiveContent($(container));
@@ -638,7 +680,7 @@ async function openImageInCurrentTab($img: JQuery<HTMLElement>) {
     if (parsedImage) {
         appContext.tabManager.getActiveContext()?.setNote(parsedImage.noteId, { viewScope: parsedImage.viewScope });
     } else {
-        window.open($img.prop("src"), "_blank");
+        openUrlExternally($img.prop("src"));
     }
 }
 
@@ -648,7 +690,7 @@ async function openImageInNewTab($img: JQuery<HTMLElement>, activate: boolean = 
     if (parsedImage) {
         appContext.tabManager.openTabWithNoteWithHoisting(parsedImage.noteId, { activate, viewScope: parsedImage.viewScope });
     } else {
-        window.open($img.prop("src"), "_blank");
+        openUrlExternally($img.prop("src"));
     }
 }
 

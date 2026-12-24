@@ -2,10 +2,10 @@
  * @module
  *
  * The list of reminders (M0 plan 3.5): the query of `POST /api/reminders/list` over the index. In
- * the last task of its turn, at that task's clock, the query takes the subtree and the search,
- * counts every entry in one pass and keeps its page in a heap of `limit` entries. Then it builds
- * the entries of the page from their sources, and reads again a note whose entries differ from
- * the index before it answers.
+ * the last task of its turn, at that task's clock, the query takes the subtree, the search and the
+ * period, counts every entry in one pass and keeps its page in a heap of `limit` entries. Then it
+ * builds the entries of the page from their sources, and reads again a note whose entries differ
+ * from the index before it answers.
  */
 
 import { compareText, isPlainObject } from "@triliumnext/commons";
@@ -27,6 +27,7 @@ import {
     formatUtcDateTime, getNotificationId, parseUtcDateTime
 } from "../notifications/model.js";
 import { canReadNotification, getReader, type Reader } from "../notifications/recipients.js";
+import { type DateRange, parseDatePeriod } from "../search/services/date_range.js";
 import { ReminderApiError, toReminderInfo } from "./api.js";
 import { type ReminderDefinition, walkReminderNote } from "./definitions.js";
 import { isReminderCategoryOff } from "./index.js";
@@ -55,7 +56,10 @@ export interface ReminderListQuery {
     isBackward: boolean;
     cursor: { timeMs: number; id: string } | null;
     anchorMs: number | null;
+    /** The period whose start is the anchor, in place of `anchorMs`. */
+    anchorPeriod: DateRange | null;
     anchorId: string | null;
+    period: DateRange | null;
     limit: number;
 }
 
@@ -105,7 +109,7 @@ export function readListQuery(body: unknown, hoistedNoteId: string): ReminderLis
         throw new ReminderApiError("invalid-input");
     }
     const { statuses, search, ancestorNoteId, ignoreHoistedNote, direction, cursor, anchor,
-        anchorId, limit } = fields;
+        anchorId, period, limit } = fields;
 
     if (statuses !== undefined && !(Array.isArray(statuses)
         && statuses.every((status) => STATUSES.includes(status as ReminderListStatus)))) {
@@ -126,9 +130,12 @@ export function readListQuery(body: unknown, hoistedNoteId: string): ReminderLis
         throw new ReminderApiError("invalid-input");
     }
 
-    const anchorMs = anchor === undefined ? null : parseListTime(anchor);
-    if ((anchor !== undefined && anchorMs === null)
-        || (anchorId !== undefined && (anchor === undefined || !isListEntryId(anchorId)))) {
+    const anchorMs = parseListTime(anchor);
+    const anchorPeriod = readPeriod(anchor);
+    const periodRange = readPeriod(period);
+    if ((anchor !== undefined && anchorMs === null && anchorPeriod === null)
+        || (anchorId !== undefined && (anchorMs === null || !isListEntryId(anchorId)))
+        || (period !== undefined && periodRange === null)) {
         throw new ReminderApiError("invalid-input");
     }
     return {
@@ -140,7 +147,9 @@ export function readListQuery(body: unknown, hoistedNoteId: string): ReminderLis
         isBackward: direction === "backward",
         cursor: readCursor(cursor),
         anchorMs,
+        anchorPeriod,
         anchorId: typeof anchorId === "string" ? anchorId : null,
+        period: periodRange,
         limit: checkedLimit
     };
 }
@@ -155,6 +164,10 @@ export function parseListTime(value: unknown): number | null {
     }
     const timeMs = Date.parse(value.replace(" ", "T"));
     return Number.isFinite(timeMs) && formatUtcDateTime(timeMs) === value ? timeMs : null;
+}
+
+function readPeriod(value: unknown) {
+    return typeof value === "string" ? parseDatePeriod(value) : null;
 }
 
 /** Whether an ID is one of an entry: a notification ID, or `off:` and a definition. */
@@ -183,9 +196,10 @@ function selectPage(
 }
 
 /**
- * One pass over the index: the entries of the subtree that the search keeps, their counts by
- * status and their earliest validity, and the page in a heap of the nearest entries. Entries of
- * notes missing from `visibleNotes` count nowhere.
+ * One pass over the index: the entries of the subtree and the period that the search keeps, their
+ * counts by status, and the page in a heap of the nearest entries. The earliest validity takes in
+ * the entries outside the period, as the clock can move one into it. Entries of notes missing from
+ * `visibleNotes` count nowhere.
  */
 function select(
     turn: IndexTurn, query: ReminderListQuery, visibleNotes: Record<string, BNote>
@@ -194,8 +208,9 @@ function select(
     if (ancestorNoteId !== "root" && !visibleNotes[ancestorNoteId]) {
         throw new ReminderApiError("note-not-found");
     }
-    const anchorMs = query.anchorMs ?? turn.nowMs;
+    const anchorMs = query.anchorMs ?? toInstants(turn, query.anchorPeriod)?.fromMs ?? turn.nowMs;
     const isInDirection = getDirectionTest(query, anchorMs);
+    const period = toInstants(turn, query.period);
     const heap = new NearestHeap(limit, isBackward);
     const counts: Record<ReminderListStatus, number> = { upcoming: 0, overdue: 0, dismissed: 0,
         off: 0 };
@@ -214,7 +229,8 @@ function select(
                 continue;
             }
             validUntilMs = Math.min(validUntilMs, entry.validUntilMs);
-            if (entry.status === null) {
+            if (entry.status === null
+                || (period && (entry.timeMs < period.fromMs || entry.timeMs >= period.untilMs))) {
                 continue;
             }
             counts[entry.status]++;
@@ -227,6 +243,13 @@ function select(
     return {
         entries: heap.toSorted(), hasMore: inDirection > limit, anchorMs, counts, validUntilMs
     };
+}
+
+/** A period as instants, `untilMs` excluded. `null` without a zone, when the list is empty. */
+function toInstants({ zone }: IndexTurn, period: DateRange | null) {
+    return zone && period
+        ? { fromMs: zone.toInstant(period.from), untilMs: zone.toInstant(period.to + 1) }
+        : null;
 }
 
 /**

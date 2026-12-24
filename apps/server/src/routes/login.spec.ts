@@ -189,6 +189,18 @@ describe("Login Route test", () => {
         expect(res.headers.location).toBe("./?login");
     });
 
+    it("refuses a login or a password sent by the page of another site, which would choose the account", async () => {
+        const body = { password: "demo1234", password1: "demo1234", password2: "demo1234", token: "none" };
+        for (const url of [ "/login", "/set-password", "/api/setup-account", "/api/setup-account/check" ]) {
+            for (const site of [ "cross-site", "same-site" ]) {
+                const res = await supertest(app).post(url).set("Sec-Fetch-Site", site).send(body);
+                expect.soft(res.status, `${url} ${site}`).toBe(403);
+                expect.soft(res.headers["set-cookie"], url).toBeUndefined();
+            }
+        }
+        await supertest(app).post("/login").set("Sec-Fetch-Site", "same-origin").send(body).expect(302);
+    });
+
     it("returns a 401 status, when login fails with wrong password", async () => {
 
         await supertest(app)
@@ -472,6 +484,7 @@ describe("Login Route test", () => {
         let originalHash: string;
         const disconnectAllClients = vi.fn();
         const disconnectUserClients = vi.fn();
+        const disconnectSessionClients = vi.fn();
 
         beforeAll(() => {
             originalHash = cls.init(() => options.getOption("passwordVerificationHash"));
@@ -479,6 +492,7 @@ describe("Login Route test", () => {
                 attachToHttpServer() {},
                 disconnectAllClients,
                 disconnectUserClients,
+                disconnectSessionClients,
                 sendMessageToAllClients() {},
                 sendMessageToClient: () => false,
                 setClientMessageHandler() {}
@@ -524,6 +538,18 @@ describe("Login Route test", () => {
             }
         });
 
+        it("closes the WebSocket connections of a session that logs out", async () => {
+            const agent = supertest.agent(app);
+            const res = await agent.post("/login").send({ password: "demo1234" }).expect(302);
+            const sessionId = decodeURIComponent(res.headers["set-cookie"][0].split(";")[0].split("=")[1]).slice(2).split(".")[0];
+            const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+            expect(disconnectSessionClients).not.toHaveBeenCalled();
+
+            await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
+
+            expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
+        });
+
         it("keeps sessions when an unrelated option changes", async () => {
             const cookie = await logIn();
             cls.init(() => options.setOption("redirectBareDomain", "false"));
@@ -555,6 +581,33 @@ describe("Login Route test", () => {
         });
     });
 }, 100_000);
+
+// Runs last: it spends the budget of failed logins, which the apps of this file share.
+describe("password checks of a signed-in session", () => {
+    it("limit how often the password can be guessed", async () => {
+        const { default: buildApp } = await import("../app.js");
+        const agent = supertest.agent(await buildApp());
+        await agent.post("/login").send({ password: "demo1234" }).expect(302);
+        const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+        const guess = async () => {
+            const statuses: number[] = [];
+            for (const [ url, body ] of [
+                [ "/api/login/protected", { password: "a guess" } ],
+                [ "/api/password/change", { current_password: "a guess", new_password: "new12345" } ]
+            ] as const) {
+                statuses.push((await agent.post(url).set("x-csrf-token", csrfToken).send(body)).status);
+            }
+            return statuses;
+        };
+
+        // The logins refused by the specs above count too, so only the end is certain.
+        expect(await guess()).toEqual([ 400, 400 ]);
+        for (let i = 0; i < 5; i++) {
+            await guess();
+        }
+        expect(await guess()).toEqual([ 429, 429 ]);
+    });
+});
 
 const MAX_REDIRECT_HOPS = 5;
 

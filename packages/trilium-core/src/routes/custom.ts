@@ -8,7 +8,7 @@ import { getLog } from "../services/log";
 import scriptService from "../services/script";
 import { canOnlyAdminsEdit } from "../services/script_trust";
 import { getSql } from "../services/sql/index";
-import { normalizeCustomHandlerPattern, safeExtractMessageAndStackFromError } from "../services/utils/index";
+import { normalizeCustomHandlerPattern, safeExtractMessageAndStackFromError, toLogText } from "../services/utils/index";
 import { downloadNoteInt } from "./helpers";
 
 /**
@@ -71,10 +71,9 @@ export function handleCustomRequest(
         return answer(editableByOthers.attr, editableByOthers.match);
     }
 
-    const message = `No handler matched for custom '${path}' request.`;
-
-    getLog().info(message);
-    res.setHeader("Content-Type", "text/plain").status(404).send(message);
+    getLog().info(`No handler matched for custom '${toLogText(path)}' request.`);
+    res.setHeader("Content-Type", "text/plain").status(404)
+        .send(`No handler matched for custom '${path}' request.`);
 }
 
 /**
@@ -93,7 +92,7 @@ function matchPath(path: string, pattern: string, attributeId: string): RegExpMa
         }
     } catch (e: unknown) {
         const [errMessage, errStack] = safeExtractMessageAndStackFromError(e);
-        getLog().error(`Testing path for label '${attributeId}', regex '${pattern}' failed with error: ${errMessage}, stack: ${errStack}`);
+        getLog().error(`Testing path for label '${attributeId}', regex '${toLogText(pattern)}' failed with error: ${errMessage}, stack: ${errStack}`);
     }
 
     return null;
@@ -110,7 +109,7 @@ function runHandler(
         return;
     }
 
-    getLog().info(`Handling custom request '${path}' with note '${note.noteId}'`);
+    getLog().info(`Handling custom request '${toLogText(path)}' with note '${note.noteId}'`);
 
     try {
         return scriptService.executeNote(note, {

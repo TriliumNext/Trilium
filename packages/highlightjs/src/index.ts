@@ -1,110 +1,35 @@
-import hljs from "highlight.js/lib/core";
 import type { MimeType } from "@triliumnext/commons";
 import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
-import syntaxDefinitions from "./syntax_highlighting.js";
-import { type Theme } from "./themes.js";
-import { type HighlightOptions } from "highlight.js";
-export type { HighlightResult, AutoHighlightResult } from "highlight.js";
+import hljs from "highlight.js/lib/core";
 
-export { default as Themes, type Theme, type ThemeVariant, getThemeVariant } from "./themes.js";
+import grammars from "./syntax_highlighting.js";
 
-const registeredMimeTypes = new Set<string>();
-const unsupportedMimeTypes = new Set<string>();
-let highlightingThemeEl: HTMLStyleElement | null = null;
-let lastSync: Promise<void> = Promise.resolve();
+/**
+ * The most characters that {@link detectLanguage} reads. The time that each grammar takes grows
+ * with them, up to half a minute for a long hex dump, and more code matches more languages.
+ */
+const SAMPLE_LENGTH = 2000;
 
-export async function ensureMimeTypes(mimeTypes: MimeType[]) {
-    for (const mimeType of mimeTypes) {
-        if (!mimeType.enabled) {
-            continue;
+/** Loads the grammars that {@link detectLanguage} needs to detect `mimeTypes`. */
+export async function loadGrammars(mimeTypes: readonly MimeType[]) {
+    await Promise.all(mimeTypes.map(async ({ mime }) => {
+        const language = normalizeMimeTypeForCKEditor(mime);
+        if (hljs.getLanguage(language)) return;
+
+        const grammar = await grammars[language]?.();
+        if (grammar) {
+            hljs.registerLanguage(language, grammar.default);
         }
-
-        const mime = normalizeMimeTypeForCKEditor(mimeType.mime);
-        if (registeredMimeTypes.has(mime)) {
-            continue;
-        }
-
-        const loader = syntaxDefinitions[mime];
-        if (!loader) {
-            unsupportedMimeTypes.add(mime);
-            continue;
-        }
-
-        const language = (await loader()).default;
-        hljs.registerLanguage(mime, language);
-        registeredMimeTypes.add(mime);
-    }
+    }));
 }
 
 /**
- * Makes the registered languages match `mimeTypes`: registers the enabled ones, like
- * {@link ensureMimeTypes}, and unregisters the disabled ones that are registered. Calls run one
- * after another, so a language import still pending from an earlier call cannot register a
- * language that a later call disabled.
+ * The language that `code` reads as, among those of `mimeTypes` that {@link loadGrammars} has
+ * loaded a grammar for, as a CKEditor code block language such as `text-x-python`. `null` for code
+ * that reads as none of them. Of long code, only the first {@link SAMPLE_LENGTH} characters count.
  */
-export function syncMimeTypes(mimeTypes: MimeType[]): Promise<void> {
-    const sync = lastSync.then(() => applyMimeTypes(mimeTypes));
-    lastSync = sync.catch(() => undefined);
-    return sync;
+export function detectLanguage(code: string, mimeTypes: readonly MimeType[]): string | null {
+    // Languages that share a grammar tie, and the first of them in the list wins.
+    const languages = mimeTypes.map(({ mime }) => normalizeMimeTypeForCKEditor(mime));
+    return hljs.highlightAuto(code.slice(0, SAMPLE_LENGTH), languages).language ?? null;
 }
-
-async function applyMimeTypes(mimeTypes: MimeType[]) {
-    for (const mimeType of mimeTypes) {
-        const mime = normalizeMimeTypeForCKEditor(mimeType.mime);
-        if (!mimeType.enabled && registeredMimeTypes.has(mime)) {
-            hljs.unregisterLanguage(mime);
-            registeredMimeTypes.delete(mime);
-        }
-    }
-
-    await ensureMimeTypes(mimeTypes);
-}
-
-export function highlight(code: string, options: HighlightOptions) {
-    if (unsupportedMimeTypes.has(options.language)) {
-        return null;
-    }
-
-    if (!registeredMimeTypes.has(options.language)) {
-        console.warn(`Unable to find highlighting for ${options.language}.`);
-        return null;
-    }
-
-    return hljs.highlight(code, options);
-}
-
-export function normalizeThemeCss(themeCss: string): string {
-    const themeSelectorScopedToCodeTag = /\bcode\s+\.hljs-/.test(themeCss);
-    if (themeSelectorScopedToCodeTag) {
-        themeCss = themeCss.replace(/\bcode\.hljs/g, ".hljs");
-        themeCss = themeCss.replace(/\bcode\s+\.hljs-/g, ".hljs .hljs-");
-    }
-
-    // Increase the specificity of the HLJS selector to render properly within CKEditor without the need of patching the library.
-    themeCss = themeCss.replace(
-        /^\.hljs\s*\{/m,
-        ".hljs, .ck-content pre.hljs {",
-    );
-
-    return themeCss;
-}
-
-export async function loadTheme(theme: "none" | Theme) {
-    if (theme === "none") {
-        if (highlightingThemeEl) {
-            highlightingThemeEl.remove();
-            highlightingThemeEl = null;
-        }
-        return;
-    }
-
-    if (!highlightingThemeEl) {
-        highlightingThemeEl = document.createElement("style");
-        document.querySelector("head")?.append(highlightingThemeEl);
-    }
-
-    const themeCss = (await theme.load()).default as string;
-    highlightingThemeEl.textContent = normalizeThemeCss(themeCss);
-}
-
-export const { getLanguage, highlightAuto } = hljs;

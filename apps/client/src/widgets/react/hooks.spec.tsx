@@ -15,7 +15,8 @@ import { highlightedTexts } from "../../test/highlights";
 import { setupHoldContextMenu } from "../hold_context_menu";
 import {
     type DelayedVisibilityPhase, useBodyClass, useDelayedVisibility, useDocumentFocus,
-    useFocusWithin, useHoldContextMenu, useMediaQuery, useParentClass, useUniqueName, useWhenShown
+    useFocusWithin, useHoldContextMenu, useKeyboardFocus, useMediaQuery, useParentClass,
+    useUniqueName, useWhenShown
 } from "./hooks/dom";
 import { useNoteLabelBoolean } from "./hooks/note";
 import { useDetachedNoteContext, useNoteContext } from "./hooks/note_context";
@@ -154,6 +155,99 @@ describe("useNoteContext", () => {
         // Every render that sees the new path sees its note, so nothing paints a frame in between.
         expect(rendered.filter((entry) => entry.startsWith("root/switchedTo"))).toEqual([ "root/switchedTo switchedTo" ]);
         act(() => render(null, container));
+    });
+});
+
+describe("useKeyboardFocus", () => {
+    let container: HTMLElement;
+    let hasKeyboardFocus: boolean | undefined;
+
+    function KeyboardFocusProbe() {
+        const ref = useRef<HTMLDivElement>(null);
+        hasKeyboardFocus = useKeyboardFocus(ref, ".code");
+        return (
+            <div ref={ref}>
+                <div className="code" tabIndex={0} />
+                <button />
+            </div>
+        );
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        act(() => render(<KeyboardFocusProbe />, container));
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+        vi.useRealTimers();
+    });
+
+    function getElement(selector: string) {
+        const element = container.querySelector<HTMLElement>(selector);
+        if (!element) throw new Error(`Expected ${selector}.`);
+        return element;
+    }
+
+    /** Presses the mouse on `element`, which takes the focus before any timer runs. */
+    function press(element: HTMLElement) {
+        act(() => {
+            element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            element.focus();
+            vi.runAllTimers();
+        });
+    }
+
+    it("tells the focus that the keyboard gives from the focus of a press", () => {
+        const code = getElement(".code");
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => code.blur());
+        expect(hasKeyboardFocus).toBe(false);
+
+        press(code);
+        expect(document.activeElement).toBe(code);
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => code.blur());
+
+        // A press on the focused element ends it.
+        act(() => code.focus());
+        expect(hasKeyboardFocus).toBe(true);
+        press(code);
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("leaves out the elements that do not match", () => {
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+        act(() => getElement(".code").focus());
+        expect(hasKeyboardFocus).toBe(true);
+        act(() => getElement("button").focus());
+        expect(hasKeyboardFocus).toBe(false);
+    });
+
+    it("keeps its value while another window has the focus", () => {
+        const code = getElement(".code");
+        // The document keeps its active element, which gets the events all the same.
+        const switchWindow = () => act(() => {
+            for (const type of [ "focusout", "focusin" ]) {
+                code.dispatchEvent(new FocusEvent(type, { bubbles: true }));
+            }
+        });
+
+        press(code);
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(false);
+
+        act(() => code.blur());
+        act(() => code.focus());
+        switchWindow();
+        expect(hasKeyboardFocus).toBe(true);
     });
 });
 

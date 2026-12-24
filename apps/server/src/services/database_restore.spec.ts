@@ -54,6 +54,7 @@ import type ServerBackupService from "../backup_provider.js";
 import dataDir from "./data_dir.js";
 import {
     adoptBackupPassphrase,
+    describeSize,
     exchangeDatabaseFiles,
     getRestoreProgress,
     logRestore,
@@ -899,5 +900,15 @@ describe("putting a restored database in place", () => {
             .rejects.toMatchObject({ reason: "not-a-database" });
 
         expect(db.log()).toContain("failed at the 'staging' step");
+    });
+});
+
+describe("describeSize", () => {
+    it("moves up a unit when the rounded value reaches 1024", () => {
+        expect(describeSize(512)).toBe("512 bytes");
+        expect(describeSize(1536)).toBe("1.5 KiB");
+        expect(describeSize(1024 * 1024 - 52)).toBe("1023.9 KiB");
+        expect(describeSize(1024 * 1024 - 1)).toBe("1.0 MiB");
+        expect(describeSize(1024 ** 3 - 1)).toBe("1.0 GiB");
     });
 });

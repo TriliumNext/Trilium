@@ -366,8 +366,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * لـ [nriver](https://github.com/nriver): لعمله على تدويل التطبيق (دعم اللغات).
 * لـ [Thomas Frei](https://github.com/thfrei): لعمله الأصلي على "اللوحة"
   (Canvas).
-* لـ [antoniotejada](https://github.com/nriver): لأداة تمييز الصيغة البرمجية
-  (Syntax highlight) الأصلية.
 * لـ [Tabler Icons](https://tabler.io/icons): لأيقونات شريط النظام.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

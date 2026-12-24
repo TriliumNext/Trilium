@@ -28,6 +28,7 @@ import utils, {
     isPWA,
     isTreeStacked,
     isWindows,
+    loadOnce,
     mapToKeyValueArray,
     menuName,
     NARROW_LAYOUT,
@@ -286,6 +287,17 @@ describe("isHtmlEmpty", () => {
         expect(isHtmlEmpty(`<p data-trilium-block-id="p">&nbsp;</p>`)).toBe(false);
         expect(isHtmlEmpty(`<hr data-trilium-block-id="r">`)).toBe(false);
         expect(isHtmlEmpty("<p>&nbsp;</p><hr>")).toBe(true);
+    });
+
+    it("parses the markup outside the page, where it loads no media and runs no handlers", () => {
+        const setInnerHtml = vi.spyOn(Element.prototype, "innerHTML", "set");
+        expect(isHtmlEmpty("<image src=x onerror=alert(1)><audio src=x onerror=alert(1)></audio>"))
+            .toBe(true);
+        expect(isHtmlEmpty("<audio src=x></audio>text")).toBe(false);
+        const usesPage = setInnerHtml.mock.contexts
+            .some((element) => (element as Element).ownerDocument === document);
+        expect(usesPage).toBe(false);
+        setInnerHtml.mockRestore();
     });
 
     it("logs and returns false for a non-string input", () => {
@@ -1176,6 +1188,21 @@ describe("isPreAuthScreen", () => {
     it("does NOT flag an unset glob (unit-test / unknown state) — strict === false keeps eager loads working", () => {
         setGlob({});
         expect(isPreAuthScreen()).toBe(false);
+    });
+});
+
+describe("loadOnce", () => {
+    it("keeps what it loads, and loads again only after a failure", async () => {
+        const load = vi.fn(async () => ({}));
+        load.mockRejectedValueOnce(new Error("offline"));
+        const loadModule = loadOnce(load);
+        expect(load).not.toHaveBeenCalled();
+
+        await expect(Promise.all([ loadModule(), loadModule() ])).rejects.toThrow("offline");
+        expect(load).toHaveBeenCalledTimes(1);
+        const module = await loadModule();
+        expect(await loadModule()).toBe(module);
+        expect(load).toHaveBeenCalledTimes(2);
     });
 });
 

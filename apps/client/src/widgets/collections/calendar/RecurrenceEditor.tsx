@@ -1,17 +1,12 @@
 import "./RecurrenceEditor.css";
 
-import { RECURRENCE_EXCEPTION_LABEL } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
-import { useState } from "preact/hooks";
-
 import FNote from "../../../entities/fnote";
-import attributes from "../../../services/attributes";
 import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
 import { formatDateTime } from "../../../utils/formatters";
 import Chip from "../../react/Chip";
 import FormCheckbox from "../../react/FormCheckbox";
-import { useTriliumEvent } from "../../react/hooks/events";
-import { useNoteLabel } from "../../react/hooks/note";
+import { useAttributeRevision, useNoteLabel } from "../../react/hooks/note";
 import { restoreOccurrence } from "./api";
 import { EventField } from "./EventField";
 import { useEventLabel } from "./hooks";
@@ -76,13 +71,7 @@ function YearCountField({ note }: { note: FNote }) {
  */
 function SkippedDatesField({ note }: { note: FNote }) {
     // `useNoteLabel()` keeps one value, which two removals in a row leave the same.
-    const [ , setRevision ] = useState(0);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        if (loadResults.getAttributeRows().some((attr) => attr.type === "label"
-            && attr.name === RECURRENCE_EXCEPTION_LABEL && attributes.isAffecting(attr, note))) {
-            setRevision((revision) => revision + 1);
-        }
-    });
+    useAttributeRevision(note);
     const dates = readRecurrenceExceptions(note);
     if (!dates.length) return null;
 

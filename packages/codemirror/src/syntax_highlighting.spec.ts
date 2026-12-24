@@ -3,11 +3,13 @@ import {
 } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { classHighlighter } from "@lezer/highlight";
+import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { SupportedMimeTypes } from "@triliumnext/commons";
 import { describe, expect, it, vi } from "vitest";
 
-import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import byMimeType, {
+    GUTTER_MIME_TYPES, loadLanguage, MIME_ALIASES
+} from "./syntax_highlighting.js";
 
 const entries = Object.entries(byMimeType) as [SupportedMimeTypes, (typeof byMimeType)[SupportedMimeTypes]][];
 const loadable = entries.filter((entry): entry is [SupportedMimeTypes, NonNullable<typeof entry[1]>] => entry[1] !== null);
@@ -33,7 +35,9 @@ describe("byMimeType", () => {
 
         const syntax = await loader();
         expect(syntax).toBeTruthy();
-        expect(() => stateFor(syntax)).not.toThrow();
+        const view = new EditorView({ state: stateFor(syntax) });
+        expect(!!view.dom.querySelector(".cm-gutter")).toBe(GUTTER_MIME_TYPES.has(mime));
+        view.destroy();
     });
 
     it("maps aliased MIME types onto a language that exists in the map", () => {
@@ -59,6 +63,37 @@ describe("byMimeType", () => {
 
         const { mariaDB } = await import("@codemirror/legacy-modes/mode/sql");
         expect(await byMimeType["text/x-mariadb"]?.()).toBe(mariaDB);
+    });
+
+    it("ends a quoted XQuery name at the end of its line, also in Markdown", async () => {
+        const load = async (mime: string) => {
+            const language = await loadLanguage(mime);
+            if (!language) throw new Error(`Expected a language for ${mime}.`);
+            return (code: string) => {
+                const tokens: [string, string][] = [];
+                const tree = language.parser.parse(code);
+                highlightTree(tree, classHighlighter, (from, to, classes) => {
+                    tokens.push([ code.slice(from, to), classes ]);
+                });
+                return tokens;
+            };
+        };
+
+        const getTokens = await load("application/xquery");
+        const variable = "tok-variableName";
+        expect(getTokens(`$"open ; 1\n"a"`))
+            .toEqual([ [ `$"open ; 1`, variable ], [ `"a"`, "tok-string" ] ]);
+        expect(getTokens(`$"a":b 1`)).toEqual([ [ `$"a":b`, variable ], [ "1", "tok-atom" ] ]);
+        // The second line ends the string.
+        expect(getTokens(`"a\n$" 1`))
+            .toEqual([ [ `"a`, "tok-string" ], [ `$"`, "tok-string" ], [ "1", "tok-atom" ] ]);
+        // In the text of an element, `$` starts no name, and the end tag ends the text.
+        expect(getTokens(`<p>US$"</p>\n1`).slice(-1)).toEqual([ [ "1", "tok-atom" ] ]);
+
+        // The language of a code block in Markdown loads on its first use.
+        const getMarkdownTokens = await load("text/x-markdown");
+        await vi.waitFor(() => expect(getMarkdownTokens("```xquery\nlet $\"a\n1\n```"))
+            .toEqual(expect.arrayContaining([ [ `$"a`, variable ], [ "1", "tok-atom" ] ])));
     });
 
     it("highlights PEG.js with its grammar and Literate Haskell as Haskell", async () => {

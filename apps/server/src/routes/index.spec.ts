@@ -250,6 +250,32 @@ describe("bootstrap payloads", () => {
         expect(windows.body().hasBackgroundEffects).toBe(true);
     });
 
+    it("tells the state of the instance only to a client that is signed in", () => {
+        const instanceState = {
+            isProtectedSessionAvailable: true,
+            maxEntityChangeIdAtLoad: 12,
+            maxEntityChangeSyncIdAtLoad: 10,
+            documentIdHash: "a-hash"
+        };
+        state.current.sharedItems = { theme: "next", ...instanceState };
+        const serve = (overrides: Parameters<typeof makeReq>[0]) => {
+            const { res, body } = makeRes();
+            bootstrap(makeReq(overrides), res);
+            return body();
+        };
+        expect(serve({ internal: true })).toMatchObject({ theme: "next", ...instanceState });
+
+        const hidden = {
+            isProtectedSessionAvailable: false,
+            maxEntityChangeIdAtLoad: undefined,
+            maxEntityChangeSyncIdAtLoad: undefined,
+            documentIdHash: undefined
+        };
+        expect(serve({})).toMatchObject({ theme: "next", loggedIn: false, ...hidden });
+        state.current.isPasswordSet = false;
+        expect(serve({})).toMatchObject({ theme: "next", passwordSet: false, ...hidden });
+    });
+
     it("asks a browser to set a password while none is set, unless authentication is off", () => {
         state.current.isPasswordSet = false;
 

@@ -474,19 +474,49 @@ describe("WebSocketMessagingProvider", () => {
             expect([ sockets.bob.closed, sockets.anonymous.closed ]).toEqual([ false, false ]);
         });
 
-        it("disconnectUserClients leaves the connections of the session to keep", () => {
+        function connectSessions() {
             const { server } = init();
-            const kept = makeSocket(OPEN);
-            const other = makeSocket(OPEN);
-            for (const [ sessionID, socket ] of [ [ "this-browser", kept ], [ "other-browser", other ] ] as const) {
+            const here = makeSocket(OPEN);
+            const elsewhere = makeSocket(OPEN);
+            for (const [ sessionID, socket ] of [ [ "this-browser", here ], [ "other-browser", elsewhere ] ] as const) {
                 randomStringMock.mockReturnValueOnce(sessionID);
                 admit(server, socket, { sessionID, session: { userId: "alice" } });
             }
+            return { here, elsewhere };
+        }
+
+        it("disconnectUserClients leaves the connections of the session to keep", () => {
+            const { here, elsewhere } = connectSessions();
 
             provider.disconnectUserClients("alice", "password changed", "this-browser");
 
-            expect([ kept.closed, other.closed ]).toEqual([ false, true ]);
-            expect(kept.sent).toEqual([]);
+            expect([ here.closed, elsewhere.closed ]).toEqual([ false, true ]);
+            expect(here.sent).toEqual([]);
+        });
+
+        it("disconnectSessionClients reloads and closes only those of one session", () => {
+            const { here, elsewhere } = connectSessions();
+
+            provider.disconnectSessionClients("this-browser", "logged out");
+
+            expect([ here.closed, elsewhere.closed ]).toEqual([ true, false ]);
+            expect(here.sent.map((data) => JSON.parse(data))).toEqual([
+                { type: "reload-frontend", reason: "logged out" }
+            ]);
+            expect(elsewhere.sent).toEqual([]);
+        });
+
+        it("closes a connection that has not sent its CSRF token, and never admits it", () => {
+            const { server } = init();
+            const pending = makeSocket(OPEN);
+            server.clients.add(pending);
+            server.emit("connection", pending, { sessionID: "this-browser" });
+
+            provider.disconnectSessionClients("this-browser", "logged out");
+            expect(pending.closed).toBe(true);
+            // A message that was on its way when the session ended.
+            pending.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
+            expect(provider.getClientCount()).toBe(0);
         });
     });
 

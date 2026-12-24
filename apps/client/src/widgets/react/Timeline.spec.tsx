@@ -10,6 +10,7 @@ vi.mock("../../services/i18n", () => ({
 }));
 
 import options from "../../services/options";
+import { stubVibration } from "../../test/dom_events";
 import { withTimeZone } from "../../test/time_zone";
 import Timeline, {
     formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupingLabel, getTimelineGroupKey,
@@ -839,6 +840,390 @@ describe("Timeline", () => {
             expect(scene.row("i1500")?.tabIndex).toBe(0);
             expect(scene.isWhollyInView("i1500")).toBe(true);
         });
+
+        it("scrolls smoothly to an item and then focuses it, stops for the user, and jumps "
+            + "without motion", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            act(() => scene.timeline()?.scrollToItem("i2500",
+                { align: 0.15, focus: true, behavior: "smooth" }));
+            expect(scene.scroller.scrollTop).toBe(0);
+            const positions = runFrames(scene);
+            expect(positions.length).toBeGreaterThan(5);
+            expect(positions).toEqual([ ...positions ].sort((a, b) => a - b));
+            expect(scene.boxOf("i2500")?.top).toBe(60);
+            expect(focusedKey()).toBe("i2500");
+
+            // A scroll of the user stops it.
+            act(() => scene.timeline()?.scrollToItem("i100", { behavior: "smooth" }));
+            runFrames(scene, 2);
+            const position = scene.scroller.scrollTop;
+            expect(position).toBeLessThan(positions[positions.length - 1]);
+            scene.scrollUser(position + 500);
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(position + 500);
+
+            // So does a key.
+            act(() => scene.timeline()?.scrollToItem("i100", { behavior: "smooth" }));
+            runFrames(scene, 2);
+            scene.press("ArrowDown");
+            const afterKey = scene.scroller.scrollTop;
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(afterKey);
+            expect(scene.isWhollyInView("i100")).toBe(false);
+
+            document.body.classList.add("motion-disabled");
+            act(() => scene.timeline()?.scrollToItem("i100",
+                { align: 0.15, behavior: "smooth" }));
+            document.body.classList.remove("motion-disabled");
+            expect(frames).toHaveLength(0);
+            scene.measure();
+            expect(scene.boxOf("i100")?.top).toBe(60);
+        });
+    });
+
+    describe("collapsed groups", () => {
+        /** 20 groups of 30 items: 1,250 px each, and 50 px each while collapsed. */
+        const twenty = () => makeGroups(Array.from({ length: 20 }, () => 30));
+        const isCollapsed = (scene: Scene) => scene.root.classList.contains("timeline-collapsed");
+
+        it("shows only the headers, as buttons with a dot of which one is a tab stop", () => {
+            const onItemContextMenu = vi.fn();
+            const { root } = mount({ groups: makeGroups([ 2, 3 ]), isCollapsed: true,
+                headingLevel: 6, onItemContextMenu });
+            expect(root.classList.contains("timeline-collapsed")).toBe(true);
+            expect(itemRows(root)).toHaveLength(0);
+            expect(root.querySelectorAll("ol")).toHaveLength(0);
+            const headers = [ ...root.querySelectorAll("h6.timeline-header") ];
+            expect(headers.map((header) => [ header.textContent,
+                header.classList.contains("timeline-header-first"),
+                header.classList.contains("timeline-header-last") ]))
+                .toEqual([ [ "Day 0", true, false ], [ "Day 1", false, true ] ]);
+            expect(headingButtons(root).map((button) => [ button.type, button.tabIndex,
+                button.getAttribute("aria-expanded"), button.firstElementChild?.className ]))
+                .toEqual([ [ "button", 0, "false", "timeline-dot" ],
+                    [ "button", -1, "false", "timeline-dot" ] ]);
+            act(() => {
+                headingButtons(root)[1].dispatchEvent(new MouseEvent("contextmenu",
+                    { bubbles: true }));
+            });
+            expect(onItemContextMenu).not.toHaveBeenCalled();
+        });
+
+        it("expands at a clicked header, with the header at the top and its first item focused",
+            () => {
+                const onCollapsedChange = vi.fn();
+                const scene = mount({ groups: makeGroups([ 30, 30, 30 ]), onCollapsedChange });
+                scene.rerender({ isCollapsed: true });
+                const button = scene.heading("Day 1");
+                // Chromium focuses a button that is pressed, Safari does not.
+                act(() => button?.focus());
+                act(() => button?.click());
+                scene.measure();
+                expect(isCollapsed(scene)).toBe(false);
+                expect(scene.scroller.scrollTop).toBe(1250);
+                expect(focusedKey()).toBe("i30");
+                expect(onCollapsedChange).toHaveBeenCalledExactlyOnceWith(false);
+
+                const safari = mount({ groups: makeGroups([ 30, 30, 30 ]), isCollapsed: true });
+                act(() => safari.heading("Day 2")?.click());
+                expect(safari.row("i60")).not.toBeNull();
+                expect(safari.root.contains(document.activeElement)).toBe(false);
+            });
+
+        it("moves between the headers with the keys, and expands at the focused one on Enter",
+            () => {
+                const scene = mount({ groups: makeGroups([ 5, 5, 5, 5 ]), isCollapsed: true });
+                act(() => scene.heading("Day 0")?.focus());
+                scene.press("ArrowDown");
+                scene.press("ArrowDown");
+                expect(focusedHeading()).toBe("Day 2");
+                expect(headingButtons(scene.root).map((button) => button.tabIndex))
+                    .toEqual([ -1, -1, 0, -1 ]);
+                scene.press("End");
+                expect(focusedHeading()).toBe("Day 3");
+                scene.press("Home");
+                scene.press("ArrowDown");
+                expect(focusedHeading()).toBe("Day 1");
+                expect(scene.press("Enter")).toBe(true);
+                expect(isCollapsed(scene)).toBe(false);
+                expect(focusedKey()).toBe("i5");
+            });
+
+        it("collapses on Ctrl and the wheel down with the group under the pointer in place, and "
+            + "expands on a turn up at the header under it", () => {
+            const onCollapsedChange = vi.fn();
+            const scene = mount({ groups: twenty(), onCollapsedChange });
+            // Day 9 is stuck at the top, and the header of Day 10 is 200 px below it.
+            scene.scrollUser(12_300);
+            expect(scene.wheel({ deltaY: 100, clientY: 300 })).toBe(true);
+            expect(isCollapsed(scene)).toBe(true);
+            expect(scene.headingTop("Day 10")).toBe(200);
+            expect(onCollapsedChange).toHaveBeenCalledExactlyOnceWith(true);
+
+            // A further turn with Ctrl is canceled too; a turn without Ctrl is not.
+            expect(scene.wheel({ deltaY: 100, clientY: 300 })).toBe(true);
+            expect(scene.wheel({ deltaY: 100, clientY: 300, ctrlKey: false })).toBe(false);
+            expect(onCollapsedChange).toHaveBeenCalledTimes(1);
+
+            expect(scene.wheel({ deltaY: -100, clientY: 320 })).toBe(true);
+            expect(isCollapsed(scene)).toBe(false);
+            expect(scene.scroller.scrollTop).toBe(15_000);
+            expect(onCollapsedChange).toHaveBeenLastCalledWith(false);
+        });
+
+        it("collapses on a pinch of two fingers and expands on a spread, at the point between "
+            + "them", () => {
+            const scene = mount({ groups: twenty() });
+            scene.scrollUser(12_300);
+            scene.touch("touchstart", [ [ 100, 250 ], [ 100, 350 ] ]);
+            scene.touch("touchmove", [ [ 100, 255 ], [ 100, 345 ] ]);
+            expect(isCollapsed(scene)).toBe(false);
+            scene.touch("touchmove", [ [ 100, 270 ], [ 100, 330 ] ]);
+            scene.touch("touchend", []);
+            expect(isCollapsed(scene)).toBe(true);
+            expect(scene.headingTop("Day 10")).toBe(200);
+
+            scene.touch("touchstart", [ [ 100, 300 ] ]);
+            scene.touch("touchmove", [ [ 100, 100 ] ]);
+            scene.touch("touchend", []);
+            expect(isCollapsed(scene)).toBe(true);
+
+            scene.touch("touchstart", [ [ 100, 300 ], [ 100, 340 ] ]);
+            scene.touch("touchmove", [ [ 100, 290 ], [ 100, 350 ] ]);
+            expect(isCollapsed(scene)).toBe(false);
+            expect(scene.scroller.scrollTop).toBe(15_000);
+        });
+
+        it("follows the pinch events of Safari, and keeps Safari from zooming the page", () => {
+            Object.defineProperty(window, "ongesturestart", { configurable: true, value: null });
+            try {
+                const scene = mount({ groups: twenty() });
+                scene.scrollUser(12_300);
+                expect(scene.gesture("gesturestart", 1, 300)).toBe(true);
+                expect(scene.gesture("gesturechange", 0.9, 300)).toBe(true);
+                expect(isCollapsed(scene)).toBe(false);
+                scene.gesture("gesturechange", 0.7, 300);
+                expect(scene.headingTop("Day 10")).toBe(200);
+
+                scene.gesture("gesturestart", 1, 320);
+                scene.gesture("gesturechange", 1.3, 320);
+                expect(isCollapsed(scene)).toBe(false);
+                expect(scene.scroller.scrollTop).toBe(15_000);
+            } finally {
+                Reflect.deleteProperty(window, "ongesturestart");
+            }
+        });
+
+        it("follows isCollapsed at the group at the top, and leaves a focus outside alone", () => {
+            const onCollapsedChange = vi.fn();
+            const scene = mount({ groups: twenty(), onCollapsedChange });
+            scene.scrollUser(6400);
+            const outside = document.createElement("button");
+            document.body.append(outside);
+            act(() => outside.focus());
+            scene.rerender({ isCollapsed: true });
+            expect(scene.headingTop("Day 5")).toBe(3);
+            scene.rerender({ isCollapsed: false });
+            expect(scene.scroller.scrollTop).toBe(6250);
+            expect(document.activeElement).toBe(outside);
+            expect(onCollapsedChange).not.toHaveBeenCalled();
+            outside.remove();
+        });
+
+        it("expands to an item that scrollToItem asks for, and focuses it", () => {
+            const onCollapsedChange = vi.fn();
+            const scene = mount({ groups: makeGroups([ 1000, 1000 ]), onCollapsedChange });
+            scene.rerender({ isCollapsed: true });
+            act(() => scene.timeline()?.scrollToItem("missing"));
+            expect(isCollapsed(scene)).toBe(true);
+            // The last scroll before the groups are drawn again wins.
+            act(() => {
+                scene.timeline()?.scrollToItem("i1200");
+                scene.timeline()?.scrollToItem("i1500", { align: 0.15, focus: true });
+            });
+            scene.measure();
+            expect(isCollapsed(scene)).toBe(false);
+            expect(scene.boxOf("i1500")?.top).toBe(60);
+            expect(focusedKey()).toBe("i1500");
+            expect(onCollapsedChange).toHaveBeenCalledExactlyOnceWith(false);
+        });
+
+        it("keeps the item of scrollToItem waiting while the scroller has no height", () => {
+            const scene = mount({ groups: makeGroups([ 1000, 1000 ]), isCollapsed: true,
+                viewHeight: 0 });
+            act(() => scene.timeline()?.scrollToItem("i1500", { align: "center", focus: true }));
+            scene.measure();
+            expect(isCollapsed(scene)).toBe(false);
+            expect(scene.scroller.scrollTop).toBe(0);
+            expect(focusedKey()).toBeNull();
+
+            scene.resizeView(400);
+            scene.measure();
+            expect(scene.boxOf("i1500")?.top).toBe(180);
+            expect(focusedKey()).toBe("i1500");
+        });
+
+        it("reports the items under the headers in view, again as items join a group, and the "
+            + "items in view once expanded", async () => {
+                const onRangeChange = vi.fn();
+                const groups = makeGroups(Array.from({ length: 20 }, () => 10));
+                const scene = mount({ groups, onRangeChange });
+                const last = () => onRangeChange.mock.calls.at(-1)?.[0] as TimelineRange;
+                const expanded = last();
+                expect(expanded).toEqual(
+                    { firstItem: 0, lastItem: 8, itemCount: 200, reachableCount: 200 });
+                scene.rerender({ isCollapsed: true });
+                expect(last()).toEqual(
+                    { firstItem: 0, lastItem: 79, itemCount: 200, reachableCount: 200 });
+                scene.rerender({ isCollapsed: false });
+                expect(last()).toEqual(expanded);
+
+                scene.rerender({ isCollapsed: true });
+                scene.scrollUser(600);
+                expect(last()).toEqual(
+                    { firstItem: 120, lastItem: 199, itemCount: 200, reachableCount: 200 });
+
+                // Items that join the last group add no header, so no row changes its size.
+                const calls = onRangeChange.mock.calls.length;
+                scene.update([ ...groups.slice(0, 19),
+                    { ...groups[19], items: [ ...groups[19].items, item("x1"), item("x2") ] } ]);
+                await Promise.resolve();
+                expect(onRangeChange).toHaveBeenCalledTimes(calls + 1);
+                expect(last()).toEqual(
+                    { firstItem: 120, lastItem: 201, itemCount: 202, reachableCount: 202 });
+            });
+
+        it("gives the focus of a row to the header of its group, and draws a window of many "
+            + "headers", () => {
+            const scene = mount({ groups: twenty() });
+            scene.scrollUser(1500);
+            focusRow(scene, "i40");
+            scene.wheel({ deltaY: 100, clientY: 220 });
+            expect(focusedHeading()).toBe("Day 1");
+            expect(scene.heading("Day 1")?.tabIndex).toBe(0);
+
+            const long = mount({ groups: makeGroups(Array.from({ length: 3000 }, () => 1)),
+                isCollapsed: true });
+            expect(headingButtons(long.root).length).toBeLessThan(100);
+        });
+
+        it("forgets the follow of End when the groups collapse", () => {
+            vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+            // The browser lays out 2 million px, so End stops in the first group.
+            const scene = mount({ groups: makeGroups([ 50_000, 50_000 ]), heightLimit: 2_000_000 });
+            focusRow(scene, "i0");
+            scene.press("End");
+            scene.wheel({ deltaY: 100, clientY: 100 });
+            act(() => scene.heading("Day 0")?.click());
+            scene.measure();
+            expect(focusedKey()).toBe("i0");
+
+            // Taller rows move the cap, which End's follow would chase.
+            for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), 60);
+            scene.measure();
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            scene.measure();
+            expect(focusedKey()).toBe("i0");
+            expect(scene.scroller.scrollTop).toBe(0);
+        });
+
+        it("keeps its headers in place while groups arrive before them", () => {
+            const groups = makeGroups(Array.from({ length: 20 }, () => 2));
+            const scene = mount({ groups, isCollapsed: true, keepPositionAtStart: true });
+            scene.update([ group("new", [ item("n1") ]), ...groups ]);
+            expect(scene.headingTop("Day 0")).toBe(0);
+            expect(scene.headingTop("Day new")).toBe(-50);
+        });
+    });
+
+    describe("the tick on mobile", () => {
+        // Each group is 250 px tall: a header of 50 px and five items of 40 px.
+        let device: typeof window.glob.device;
+        beforeEach(() => {
+            device = window.glob.device;
+            window.glob.device = "mobile";
+        });
+        afterEach(() => {
+            window.glob.device = device;
+        });
+
+        it("ticks as a scroll of the user puts another header at the top", () => {
+            const vibrate = stubVibration();
+            const scene = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            scene.scrollUser(249);
+            expect(vibrate).not.toHaveBeenCalled();
+            scene.scrollUser(250);
+            expect(vibrate).toHaveBeenCalledTimes(1);
+            scene.scrollUser(499);
+            scene.scrollUser(249);
+            expect(vibrate).toHaveBeenCalledTimes(2);
+            // Past two headers in one `scroll` event, one tick.
+            scene.scrollUser(600);
+            expect(vibrate).toHaveBeenCalledTimes(3);
+
+            window.glob.device = "desktop";
+            const desktop = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            desktop.scrollUser(600);
+            expect(vibrate).toHaveBeenCalledTimes(3);
+        });
+
+        it("gives no tick for a move of its own: a scroll to an item, a smooth one, a key", () => {
+            const vibrate = stubVibration();
+            const scene = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            act(() => scene.timeline()?.scrollToItem("i19"));
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(600);
+            act(() => scene.timeline()?.scrollToItem("i0", { behavior: "smooth" }));
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(0);
+            focusRow(scene, "i0");
+            scene.press("End");
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(600);
+            expect(vibrate).not.toHaveBeenCalled();
+
+            scene.scrollUser(400);
+            expect(vibrate).toHaveBeenCalledTimes(1);
+        });
+
+        it("gives no tick for a change of the data or the heights, or while collapsed", () => {
+            const vibrate = stubVibration();
+            const groups = makeGroups(Array<number>(12).fill(5));
+            const scene = mount({ groups });
+            act(() => scene.timeline()?.scrollToItem("i59"));
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(2600);
+
+            // The browser moves the view to the end of the shorter timeline, and its `scroll`
+            // event comes before the callback of the observer.
+            scene.update(groups.slice(0, 10));
+            scene.setScrollTop(scene.scroller.scrollTop);
+            scene.dispatchScroll();
+            const observer = findObserver(scene.root);
+            act(() => observer?.callback([], observer as unknown as ResizeObserver));
+            expect(scene.scroller.scrollTop).toBe(2100);
+            scene.scrollUser(2080);
+
+            // The rows above grow, and a correction keeps the rows in view in place.
+            for (const key of [ "i0", "i1", "i2", "i3", "i4" ]) scene.heights.set(key, 140);
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBe(2580);
+            scene.scrollUser(2600);
+
+            scene.rerender({ isCollapsed: true });
+            scene.scrollUser(0);
+            scene.scrollUser(100);
+            act(() => scene.heading("Day 2")?.click());
+            scene.dispatchScroll();
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBe(1000);
+            expect(vibrate).not.toHaveBeenCalled();
+
+            scene.scrollUser(1250);
+            expect(vibrate).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe("the layout", () => {
@@ -853,6 +1238,8 @@ describe("Timeline", () => {
 /** The current test's layout, read by the stubs of the prototypes. */
 let scene: Scene | null = null;
 const frames: FrameRequestCallback[] = [];
+/** The time that `runFrames()` gives the last frame, which only grows. */
+let frameTime = 0;
 
 class FakeResizeObserver {
     static instances: FakeResizeObserver[] = [];
@@ -953,6 +1340,9 @@ function mount(options: SceneOptions) {
     const scrollerRef = { current: null as HTMLElement | null };
     const timelineRef = { current: null as TimelineHandle | null };
 
+    let currentProps = props;
+    let data = groups;
+
     const current = {
         above,
         heights: new Map(Object.entries(heights)),
@@ -962,7 +1352,8 @@ function mount(options: SceneOptions) {
         },
         rectOf(element: Element) {
             if (element === current.scroller) return new DOMRect(0, 0, 500, height);
-            const row = element.closest(".timeline-item, .timeline-header");
+            const row = element.closest(
+                ".timeline-item, .timeline-header-button, .timeline-header");
             const box = row && layout().boxes.get(row);
             if (!box) return undefined;
             const top = above + box.top - scrollTop;
@@ -970,6 +1361,13 @@ function mount(options: SceneOptions) {
             return new DOMRect(40, top + 4, 100, 20);
         },
         row: (key: string) => itemRows(current.root).find((row) => keyOf(row) === key) ?? null,
+        /** The button of a collapsed group's header. */
+        heading: (label: string) => headingButtons(current.root)
+            .find((button) => button.textContent === label) ?? null,
+        headingTop(label: string) {
+            const button = current.heading(label);
+            return button ? current.rectOf(button)?.top : undefined;
+        },
         boxOf(key: string) {
             const row = current.row(key);
             return row ? current.rectOf(row) : undefined;
@@ -1076,8 +1474,49 @@ function mount(options: SceneOptions) {
             current.measure();
         },
         update(next: TimelineGroup<Data>[]) {
+            data = next;
             act(() => render(view(next), container));
             current.measure();
+        },
+        /** Renders again with other props of the timeline. */
+        rerender(next: Partial<TimelineProps<Data>>) {
+            currentProps = { ...currentProps, ...next };
+            act(() => render(view(data), container));
+            current.measure();
+        },
+        /** A turn of the wheel over the rows, with Ctrl unless `ctrlKey` is false. */
+        wheel({ ctrlKey = true, clientY = 0, ...init }: WheelEventInit) {
+            const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+            // happy-dom's WheelEvent extends UIEvent, without `ctrlKey`, `clientX` or `clientY`.
+            Object.defineProperties(event, {
+                ctrlKey: { value: ctrlKey }, clientX: { value: 100 }, clientY: { value: clientY }
+            });
+            act(() => {
+                current.root.dispatchEvent(event);
+            });
+            current.measure();
+            return event.defaultPrevented;
+        },
+        /** A touch event with fingers at client points. */
+        touch(type: string, points: [ number, number ][]) {
+            const touches = points.map(([ clientX, clientY ], identifier) =>
+                new Touch({ identifier, target: current.root, clientX, clientY }));
+            act(() => {
+                current.root.dispatchEvent(new TouchEvent(type, { bubbles: true, touches }));
+            });
+            current.measure();
+        },
+        /** A pinch event of Safari, at the scale of the pinch since its start. */
+        gesture(type: string, scale: number, clientY: number) {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperties(event, {
+                scale: { value: scale }, clientX: { value: 100 }, clientY: { value: clientY }
+            });
+            act(() => {
+                current.root.dispatchEvent(event);
+            });
+            current.measure();
+            return event.defaultPrevented;
         }
     };
 
@@ -1117,7 +1556,7 @@ function mount(options: SceneOptions) {
                 <Timeline<Data>
                     label="Changes"
                     renderItem={renderBody}
-                    {...props}
+                    {...currentProps}
                     groups={data}
                     scrollElementRef={isScrollerNamed ? scrollerRef : undefined}
                     timelineRef={timelineRef}
@@ -1156,8 +1595,12 @@ function layoutTimeline(root: HTMLElement, heightOf: (element: Element) => numbe
         if (element.classList.contains("timeline-spacer")) {
             height += parseFloat((element as HTMLElement).style.height || "0");
         } else if (element.matches(".timeline-header, .timeline-item")) {
-            boxes.set(element, { top: height, height: heightOf(element) });
-            height += heightOf(element);
+            const box = { top: height, height: heightOf(element) };
+            boxes.set(element, box);
+            // The button of a collapsed header fills the header.
+            const button = element.querySelector(":scope > .timeline-header-button");
+            if (button) boxes.set(button, box);
+            height += box.height;
         } else if (element.classList.contains("timeline-notice")) {
             height += 30;
         } else if (element.matches(".timeline-group, .timeline-items")) {
@@ -1223,6 +1666,15 @@ function itemRows(root: HTMLElement) {
     return [ ...root.querySelectorAll<HTMLElement>(".timeline-item") ];
 }
 
+function headingButtons(root: HTMLElement) {
+    return [ ...root.querySelectorAll<HTMLButtonElement>(".timeline-header-button") ];
+}
+
+/** The label of the collapsed header whose button has the focus. */
+function focusedHeading() {
+    return document.activeElement?.closest(".timeline-header")?.textContent ?? null;
+}
+
 function keyOf(element: Element) {
     return element.querySelector<HTMLElement>("[data-key]")?.dataset.key ?? "";
 }
@@ -1230,6 +1682,24 @@ function keyOf(element: Element) {
 function focusedKey() {
     const row = document.activeElement?.closest(".timeline-item");
     return row ? keyOf(row) : null;
+}
+
+/**
+ * Runs the queued animation frames 16 ms apart, with a `scroll` event and a layout after each,
+ * until none is queued or `limit` frames ran. Returns the scroll position after each frame.
+ */
+function runFrames(current: Scene, limit = 200) {
+    const positions: number[] = [];
+    for (let count = 0; count < limit && frames.length > 0; count++) {
+        frameTime += 16;
+        act(() => {
+            for (const frame of frames.splice(0)) frame(frameTime);
+        });
+        current.dispatchScroll();
+        current.measure();
+        positions.push(current.scroller.scrollTop);
+    }
+    return positions;
 }
 
 function focusRow(current: Scene, key: string) {

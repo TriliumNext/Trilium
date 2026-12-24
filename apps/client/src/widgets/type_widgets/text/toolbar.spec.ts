@@ -101,26 +101,10 @@ describe("the Insert group", () => {
     });
 });
 
-describe("the extended code block", () => {
-    afterEach(() => experimentalState.enabled.clear());
-
-    it("has no button of its own: the code block button makes one while its feature is on", () => {
-        const getToolbars = () => [
-            buildClassicToolbar(false, true).toolbar.items,
-            buildFloatingToolbar(true).blockToolbar
-        ];
-        const before = JSON.stringify([ getToolbars(), getInsertGroups() ]);
-
-        experimentalState.enabled.add("extendedCodeBlocks");
-        expect(JSON.stringify([ getToolbars(), getInsertGroups() ])).toBe(before);
-        for (const items of getToolbars()) {
-            expect(items).toContain("codeBlock");
-        }
-        for (const items of getInsertGroups()) {
-            expect(items).toContain("multicolumnLayout");
-            expect(items).not.toContain("extendedCodeBlock");
-        }
-        // The mobile toolbar offers the code block in its Insert group.
+describe("the code block button", () => {
+    it("is on every toolbar, in the Insert group of the mobile one", () => {
+        expect(buildClassicToolbar(false, true).toolbar.items).toContain("codeBlock");
+        expect(buildFloatingToolbar(true).blockToolbar).toContain("codeBlock");
         expect(getInsertGroups()[2]).toContain("codeBlock");
     });
 });

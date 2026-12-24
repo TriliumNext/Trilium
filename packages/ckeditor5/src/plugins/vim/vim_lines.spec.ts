@@ -42,15 +42,15 @@ describe("LineIndex", () => {
             + "<paragraph>one<softBreak></softBreak>two<softBreak></softBreak></paragraph>"
             + `${IMAGE}<horizontalLine></horizontalLine>`
             + "<paragraph>x<imageInline src=\"b.png\"></imageInline>y</paragraph>"
-            + "<codeBlock language=\"plaintext\">c1<softBreak></softBreak>c2</codeBlock>");
+            + "<contentEmbed language=\"text-plain\" source=\"code\"></contentEmbed>");
         expect(texts(lines)).toEqual([
             "Title", "one", "two", "", OBJECT_CHARACTER, OBJECT_CHARACTER, `x${OBJECT_CHARACTER}y`,
-                "c1", "c2"
+            OBJECT_CHARACTER
         ]);
-        expect(lines.lastLine).toBe(8);
-        expect(lines.getText(9)).toBe("");
+        expect(lines.lastLine).toBe(7);
+        expect(lines.getText(8)).toBe("");
         expect(lines.getElement(4)).toBe(child(2));
-        expect(lines.getElement(9)).toBeUndefined();
+        expect(lines.getElement(8)).toBeUndefined();
     });
 
     it("reads containers in reading order", async () => {

@@ -255,10 +255,10 @@ export function getBlockPosition(
 
 /**
  * Replaces `range`, which holds `oldText`, with `text`. A line break in `text`, `\n` or `\r`,
- * splits the block, or adds a soft break in a code block or a title. The new text takes the
- * formatting of the text it replaces, as typed text would. Returns the position after the new
- * text, where the changes that follow it, such as those of autoformat, leave it, or `null` when
- * nothing changed: an object is never replaced by text.
+ * splits the block, or adds a soft break in a title. The new text takes the formatting of the text
+ * it replaces, as typed text would. Returns the position after the new text, where the changes that
+ * follow it, such as those of autoformat, leave it, or `null` when nothing changed: an object is
+ * never replaced by text.
  */
 export function replaceText(
     editor: Editor, range: ModelRange, text: string, oldText: string
@@ -423,11 +423,11 @@ function insertLines(
     return current;
 }
 
-/** Splits the block at `position`, or adds a soft break in a code block and in a title. */
+/** Splits the block at `position`, or adds a soft break in a title. */
 function insertBreak(writer: ModelWriter, position: ModelPosition): ModelPosition {
     const block = position.parent as ModelElement;
     const isSplittable = block.is("element") && !block.is("rootElement")
-        && !block.is("element", "codeBlock") && !isTitle(writer.model.schema, block);
+        && !isTitle(writer.model.schema, block);
     if (isSplittable) {
         const { position: between } = writer.split(position);
         return writer.createPositionAt(between.nodeAfter as ModelElement, 0);
@@ -582,14 +582,12 @@ export function joinLine(
 
 /**
  * Whether `next`, the block after `current`, joins `current` as Backspace would merge it, by its
- * content moving in: neither is a list item or a code block, which Backspace treats in ways of
- * their own, `current` is not empty, which Backspace removes instead, and it takes every node of
- * `next`.
+ * content moving in: neither is a list item, which Backspace treats in a way of its own, `current`
+ * is not empty, which Backspace removes instead, and it takes every node of `next`.
  */
 function canMoveInto(editor: Editor, current: ModelElement, next: ModelElement): boolean {
     const schema = editor.model.schema;
-    const isPlain = (block: ModelElement) =>
-        !block.hasAttribute("listItemId") && !block.is("element", "codeBlock");
+    const isPlain = (block: ModelElement) => !block.hasAttribute("listItemId");
     return current.nextSibling === next && !current.isEmpty && isPlain(current) && isPlain(next)
         && [ ...next.getChildren() ].every((child) => schema.checkChild(current, child));
 }

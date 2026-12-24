@@ -50,8 +50,9 @@ export function apiResultHandler(req: express.Request, res: express.Response, re
 
 function send(res: express.Response, statusCode: number, response: unknown) {
     if (typeof response === "string") {
-        if (statusCode >= 400) {
-            res.setHeader("Content-Type", "text/plain");
+        // Express sends a string as HTML, which a browser that opens the URL would render.
+        if (statusCode >= 400 || !res.hasHeader("Content-Type")) {
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
         }
 
         res.status(statusCode).send(response);

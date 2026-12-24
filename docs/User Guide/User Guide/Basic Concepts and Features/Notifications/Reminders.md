@@ -251,7 +251,7 @@ The options of such a reminder are labels of their own. The popup of the event i
 
 ### Reminders for every event of a calendar
 
-To make every event of a calendar remind, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the calendar (see <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>). These switches add `#reminder` labels to the calendar note and make them inheritable. The _Reminder defaults_ section of the _Calendar properties_ dialog has the same switches, and also sets the time of the notifications, the title prefix, the priority and the other options for all the events.
+To make every event of a calendar remind, turn on _Start of every event_ or _End of every event_ under _Remind for_, in the settings of the calendar (see <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>). These switches add `#reminder` labels to the calendar note and make them inheritable. The _Reminder defaults_ section of the _Calendar properties_ dialog has the same switches, and also sets the time of the notifications, the title prefix, the priority and the other options for all the events.
 
 These labels can also be added to the calendar note by hand, as inheritable labels (see <a class="reference-link" href="../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a>). For example, for a calendar of birthdays:
 
@@ -273,7 +273,7 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 When a reminder is due, its notification shows the title of the note and the description of the reminder. To answer it, use one of its buttons:
 
-*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or from 10 minutes if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day. In the number field, press <kbd>F4</kbd> to open the duration picker, and <kbd>Page Down</kbd> or <kbd>Page Up</kbd> to switch to the next or previous unit.
+*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or from 10 minutes if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day. A duration picker opens under the number field. In the field, press <kbd>F4</kbd> to close the picker or open it again, and <kbd>Page Down</kbd> or <kbd>Page Up</kbd> to switch to the next or previous unit.
 *   When you are done, press _Dismiss_.
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
@@ -326,7 +326,7 @@ The same entry appears when you remove a reminder, archive its note, or change t
 
 To see the reminders of all your notes in one list, open the <a class="reference-link" href="Reminder%20list.md">Reminder list</a>.
 
-To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
+To find the notes that have a reminder on a date or in a range of dates, use `note.hasReminderFor()` in the search. For example, `note.hasReminderFor(TODAY -> TODAY+6)` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 
 In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder. The color of the icon shows the state of the reminder:
 
@@ -392,7 +392,7 @@ for (const reminder of reminders) {
 }
 ```
 
-The range is written the same way as `note.reminder` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. A reminder that notifies about the start and about the end appears twice, once for each notification. The `notifyBefore` field of a result is `"start"` or `"end"`. The options are:
+The range is written the same way as the value of `note.hasReminderFor()` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. A reminder that notifies about the start and about the end appears twice, once for each notification. The `notifyBefore` field of a result is `"start"` or `"end"`. The options are:
 
 *   `includeDismissed: true` also returns a date that was already dismissed.
 *   `includeAdvanceNotification: true` also finds a reminder at the calculated time of its notification: the start minus `notifyBeforeStartMinutes`, or the end minus `notifyBeforeEndMinutes`.

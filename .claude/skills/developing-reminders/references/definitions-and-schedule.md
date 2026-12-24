@@ -317,11 +317,13 @@ all-day time, the answer, `effectiveSince` and now:
 
 ## The search by reminder date
 
-`note.reminder = <range>` (`search/services/reminder_range.ts`,
-`search/expressions/reminder_comparison.ts`) finds the notes whose reminders, as
+`note.hasReminderFor(<range>)` is a search function: an entry of `SEARCH_FUNCTIONS`
+(`search/services/search_functions.ts`), whose expression is in
+`search/expressions/reminder_comparison.ts`. It finds the notes whose reminders, as
 `readNoteReminders()` gives them, have an occurrence in the range:
 
-- **The range** is two local times, both included, from `parseReminderRange()`: a date, a date
+- **The range** is two local times, both included, from `parseDateRange()`
+  (`search/services/date_range.ts`), which `note.isEditedOn()` reads too: a date, a date
   and time, a time, a month, a year or `NOW`/`TODAY`/`MONTH`/`YEAR` with an offset, alone or two
   joined by `->` or `→`. "Today" and "now" are those of the process clock (`readProcessClock()`),
   as `resolveConstantOperand()` reads them for the other comparisons, not the reminder zone.
@@ -332,7 +334,7 @@ all-day time, the answer, `effectiveSince` and now:
   least, or when its advance time lies in the range: the anchor of the definition (`getAnchorOffset()`)
   minus the lead time, on the wall clock. The edge `start` matches by its advance time only with
   a lead time above zero, since a notification at the start lies in the span; the edge `end`
-  always does, since the span excludes the end, so `note.reminder = 2027-03-16 11:30` finds a
+  always does, since the span excludes the end, so `note.hasReminderFor(2027-03-16 11:30)` finds a
   meeting from 10:00 to 11:30 that notifies at its end. The advance time is not the due time,
   which counts the minutes of a lead time as real time: the two differ across a clock change. The scheduler can ring at another minute on the
   night of a clock change; the search answers the calculation that the User Guide describes.
@@ -348,12 +350,16 @@ all-day time, the answer, `effectiveSince` and now:
 - **One state per query** (`ReminderQueryState`, made by `parse()`): the clock, the candidates,
   the options and the reminders of each note are read once, at their first use, for every
   comparison of the query and both passes of a progressive search. An empty input reads none.
-- **A query in error finds no note** once it compares `reminder`: the branch counts itself in
-  `SearchContext.strictClauseCount` before it refuses, and `usesReminderProperty()` reads the
-  lexer's tokens for the comparisons that the parser never reaches (a bracket without its pair,
-  an error earlier in the level). `findResultsWithQuery()` compares `errorCount` before and
-  after, so the error of an earlier query on a reused context refuses nothing.
-- **Share pages** (`noteFilter` set) refuse the property, and with it the whole query.
+- **A query in error finds no note** once it calls a search function: `parseFunction()` of
+  `parse.ts` counts the call in `SearchContext.strictClauseCount` before it refuses, and
+  `usesSearchFunction()` reads the lexer's tokens for the calls that the parser never reaches (a
+  bracket without its pair, an error earlier in the level). `findResultsWithQuery()` compares
+  `errorCount` before and after, so the error of an earlier query on a reused context refuses
+  nothing.
+- **The call takes the range as one value.** An operator after the name or after the brackets, a
+  second value after a comma and brackets inside the value are each an error of the query.
+- **Share pages** (`noteFilter` set) refuse the function (`buildHasReminderFor()`), and with it
+  the whole query.
 
 A change of the schedule, the definitions, the walk or the candidates changes what the search
 finds as well as what the service raises (see [checklists.md](checklists.md)).

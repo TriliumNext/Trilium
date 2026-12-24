@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { addContentDisposer, type ContentEditor } from "../../../services/content_renderer";
 import options from "../../../services/options";
+import { buildCodeViewTextEditor, buildVimPlugin } from "../../../test/content_embed";
 import { buildNote } from "../../../test/easy-froca";
 import {
     type ContentEmbedToolProvider, enterContentEmbed, getContentEmbedTools
@@ -15,7 +16,7 @@ import {
 import {
     EditableEmbedContent, type EditableEmbedOptions, type EmbeddedCaretEditor, EmbedPreview,
     NestedEmbedContext, useEditableEmbed, useEmbedCaretNavigation, useEmbedEditors,
-    useEmbedPreview
+    useEmbedPreview, useTextNoteVimMode
 } from "./editable_embed";
 import { useNestedEditor } from "./nested_editor";
 
@@ -274,6 +275,28 @@ describe("useNestedEditor", () => {
         split.remove();
         otherSplit.remove();
         button.remove();
+    });
+});
+
+describe("useTextNoteVimMode", () => {
+    it("follows the Vim mode of the text note around it until it unmounts", () => {
+        const vim = buildVimPlugin();
+        const { editable } = buildCodeViewTextEditor({ TriliumVim: vim });
+        const container = editable.appendChild(document.createElement("div"));
+        function Probe() {
+            const ref = useRef<HTMLDivElement>(null);
+            return <div ref={ref}>{String(useTextNoteVimMode(ref))}</div>;
+        }
+
+        act(() => render(<Probe />, container));
+        expect(container.textContent).toBe("false");
+        act(() => vim.setMode("normal"));
+        expect(container.textContent).toBe("true");
+        act(() => vim.setMode(null));
+        expect(container.textContent).toBe("false");
+
+        act(() => render(null, container));
+        expect(vim.listeners.size).toBe(0);
     });
 });
 

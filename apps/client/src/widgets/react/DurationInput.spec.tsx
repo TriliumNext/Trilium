@@ -76,17 +76,16 @@ describe("DurationInput", () => {
             });
             expect([ ...field.unit.options ].map((option) => [ option.value, option.disabled ]))
                 .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", true ] ]);
-            field.type("75");
+            field.type("100");
             field.pickUnit("hours");
             field.type("5");
             expect(field.onChange.mock.calls).toEqual([
-                [ { amount: 60, unit: "minutes" } ], [ { amount: 2, unit: "hours" } ]
+                [ { amount: 90, unit: "minutes" } ], [ { amount: 2, unit: "hours" } ]
             ]);
             expect(field.box.value).toBe("2");
 
             // The picker offers the same units and amounts.
             act(() => field.box.focus());
-            field.press("F4");
             await field.waitForPicker();
             const valuesOf = (name: "amount" | "unit", selector = "") =>
                 [ ...popupColumn(name)?.querySelectorAll(`[data-picker-offset]${selector}`) ?? [] ]
@@ -98,6 +97,32 @@ describe("DurationInput", () => {
                 .toEqual([ "duration_picker.days:2" ]);
             expect(valuesOf("amount", ":not(.picker-column-value-disabled)")).toEqual([ "1", "2" ]);
         });
+
+    it("takes amounts past the ranges of the picker, up to the largest amounts given", async () => {
+        const field = renderField({ amount: 10, unit: "days" }, {
+            units: LEAD_TIME_UNITS, maxAmounts: { minutes: 5000, hours: 100, days: 40 }
+        });
+        field.type("90");
+        field.press("PageUp");
+        field.type("90");
+        field.pickUnit("minutes");
+        field.type("6000");
+        field.type("90");
+        expect(field.onChange.mock.calls).toEqual([
+            [ { amount: 40, unit: "days" } ], [ { amount: 40, unit: "hours" } ],
+            [ { amount: 90, unit: "hours" } ], [ { amount: 90, unit: "minutes" } ],
+            [ { amount: 5000, unit: "minutes" } ], [ { amount: 90, unit: "minutes" } ]
+        ]);
+
+        // The picker shows its own largest amount, and reports nothing by itself.
+        field.onChange.mockClear();
+        act(() => field.box.focus());
+        await field.waitForPicker();
+        expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("60");
+        act(() => field.box.blur());
+        expect(field.box.value).toBe("90");
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
 
     it("shows an amount outside the range of its unit as it is, until it changes", () => {
         const field = renderField({ amount: 90, unit: "minutes" });
@@ -123,12 +148,10 @@ describe("DurationInput", () => {
         const button = field.button();
         expect(button?.getAttribute("aria-label")).toBe("duration_picker.open_picker");
         expect(button?.tabIndex).toBe(-1);
-        // Only the button opens it on a desktop.
-        act(() => field.root().click());
-        expect(button?.getAttribute("aria-expanded")).toBe("false");
         field.type("12");
         act(() => button?.click());
         await field.waitForPicker();
+        expect(document.activeElement).toBe(field.box);
         expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("12");
 
         act(() => popupColumn("amount")?.querySelector<HTMLElement>("[data-picker-offset='29']")
@@ -142,10 +165,108 @@ describe("DurationInput", () => {
         expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("24");
     });
 
-    it("opens and closes the picker with F4, Alt+Down and Alt+Up from the box", async () => {
+    it("opens the picker when the box takes the focus, which stays in it", async () => {
+        const outside = createButton();
         const field = renderField({ amount: 10, unit: "minutes" });
         act(() => field.box.focus());
+        await field.waitForPicker();
+        expect(document.activeElement).toBe(field.box);
+        // Typing goes on beside the open picker, which follows it.
+        field.type("25");
+        expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("25");
+        expect(field.isOpen()).toBe(true);
+
+        act(() => outside.focus());
+        expect(field.isOpen()).toBe(false);
+        act(() => field.box.focus());
+        expect(field.isOpen()).toBe(true);
+    });
+
+    it("stays closed when the focus comes back to the box, until a click on it", async () => {
+        const field = renderField({ amount: 10, unit: "minutes" });
+        act(() => field.box.focus());
+        await field.waitForPicker();
+        act(() => popupColumn("amount")?.focus());
+        pressOn(popupColumn("amount"), "Escape");
+        expect([ document.activeElement === field.box, field.isOpen() ]).toEqual([ true, false ]);
+
+        // From another window.
+        const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        act(() => {
+            field.box.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        hasFocus.mockRestore();
+        act(() => {
+            field.box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        });
+        expect(field.isOpen()).toBe(false);
+
+        act(() => field.box.click());
+        expect(field.isOpen()).toBe(true);
+        // A click in the open field leaves the picker open.
+        act(() => field.box.click());
+        expect(field.isOpen()).toBe(true);
+    });
+
+    it("leaves a press on the list of units to the list, which closes the picker", async () => {
+        const field = renderField({ amount: 10, unit: "minutes" });
+        const pressList = () => act(() => {
+            field.unit.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            field.unit.focus();
+        });
+        pressList();
+        expect(field.isOpen()).toBe(false);
+
+        act(() => field.box.focus());
+        await field.waitForPicker();
+        // Tab keeps the picker open, as the focus stays in the field.
+        act(() => field.unit.focus());
+        expect(field.isOpen()).toBe(true);
+        pressList();
+        expect(field.isOpen()).toBe(false);
+    });
+
+    it("closes the picker at Enter in the box, which goes on to the host", async () => {
+        const field = renderField({ amount: 10, unit: "minutes" });
+        const onKeyDown = vi.fn();
+        field.root().parentElement?.addEventListener("keydown", onKeyDown);
+        act(() => field.box.focus());
+        await field.waitForPicker();
+        expect(field.press("Enter").defaultPrevented).toBe(false);
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
+        expect(field.isOpen()).toBe(false);
+    });
+
+    it("closes the picker at Escape in the box, even as it loads, and keeps the key from a dialog",
+        async () => {
+            const field = renderField({ amount: 10, unit: "minutes" });
+            const onKeyDown = vi.fn();
+            field.root().parentElement?.addEventListener("keydown", onKeyDown);
+            act(() => {
+                field.box.focus();
+                field.press("Escape");
+            });
+            expect([ document.activeElement === field.box, field.isOpen() ])
+                .toEqual([ true, false ]);
+            act(() => field.box.click());
+            await field.waitForPicker();
+            field.press("Escape");
+            expect([ document.activeElement === field.box, field.isOpen() ])
+                .toEqual([ true, false ]);
+            expect(onKeyDown).not.toHaveBeenCalled();
+
+            // With the picker closed, the key goes on to the dialog.
+            expect(field.press("Escape").defaultPrevented).toBe(false);
+            expect(onKeyDown).toHaveBeenCalledTimes(1);
+        });
+
+    it("closes and opens the picker with F4, Alt+Down and Alt+Up from the box", async () => {
+        const field = renderField({ amount: 10, unit: "minutes" });
+        act(() => field.box.focus());
+        await field.waitForPicker();
         expect(field.press("F4").defaultPrevented).toBe(true);
+        expect(picker()).toBeNull();
+        field.press("F4");
         await field.waitForPicker();
         expect(document.activeElement).toBe(field.box);
         field.press("F4");
@@ -228,16 +349,13 @@ describe("DurationInput", () => {
 
     it("closes the picker when the focus leaves the field and the picker", async () => {
         const field = renderField({ amount: 10, unit: "minutes" });
-        const outside = document.createElement("button");
-        document.body.append(outside);
+        const outside = createButton();
         act(() => field.box.focus());
-        field.press("F4");
         await field.waitForPicker();
         act(() => field.unit.focus());
         expect(picker()).not.toBeNull();
         act(() => outside.focus());
         expect(picker()).toBeNull();
-        outside.remove();
     });
 
     describe("on mobile", () => {
@@ -257,21 +375,23 @@ describe("DurationInput", () => {
             vi.mocked(window.matchMedia).mockRestore();
         });
 
-        it("keeps the field, which only shows the value, and opens the picker as a bottom sheet "
-            + "from a tap on it", async () => {
-            const field = renderField({ amount: 10, unit: "minutes" }, {
-                label: "Remind before", id: "lead-time"
-            });
-            expect([ field.box.hasAttribute("inert"), field.unit.hasAttribute("inert") ])
-                .toEqual([ true, true ]);
-            // The button is the control, which a label names.
-            const button = field.button();
-            expect([ button?.id, button?.tabIndex, button?.getAttribute("aria-label") ])
-                .toEqual([ "lead-time", 0, "Remind before" ]);
-            expect(field.box.id).toBe("");
+        it("shows the field of the desktop layout, which takes no typing, and opens the picker as "
+            + "a bottom sheet when the box takes the focus", async () => {
+            const props = { label: "Remind before", id: "lead-time" };
+            const field = renderField({ amount: 10, unit: "minutes" }, props);
+            const formOf = ({ box, unit, button }: typeof field) => [
+                box.readOnly, unit.hasAttribute("inert"), box.id, box.getAttribute("aria-label"),
+                button()?.tabIndex, button()?.getAttribute("aria-label")
+            ];
+            const names = [ "lead-time", "Remind before", -1, "duration_picker.open_picker" ];
+            expect(formOf(field)).toEqual([ true, true, ...names ]);
+            window.glob.device = "desktop";
+            expect(formOf(renderField({ amount: 10, unit: "minutes" }, props)))
+                .toEqual([ false, false, ...names ]);
+            window.glob.device = "mobile";
 
-            // The box and the list are inert, so a tap on them lands on the frame.
-            act(() => field.root().click());
+            const button = field.button();
+            act(() => field.box.focus());
             await field.waitForPicker();
             expect(document.querySelector(".duration-input-popup")?.classList)
                 .toContain("mobile-bottom-menu");
@@ -284,25 +404,19 @@ describe("DurationInput", () => {
             expect(button?.getAttribute("aria-expanded")).toBe("false");
         });
 
-        it("gives the focus back to the button after Escape and after Tab at the end of the picker",
-            async () => {
-                const field = renderField({ amount: 10, unit: "minutes" });
-                act(() => field.root().click());
-                await field.waitForPicker();
-                act(() => popupColumn("unit")?.focus());
-                expect(pressOn(popupColumn("unit"), "Tab").defaultPrevented).toBe(true);
-                expect(document.activeElement).toBe(field.button());
-
-                act(() => popupColumn("amount")?.focus());
-                pressOn(popupColumn("amount"), "Escape");
-                expect(picker()).toBeNull();
-                expect(document.activeElement).toBe(field.button());
-            });
-
-        it("opens nothing from a tap on a disabled field", () => {
-            const field = renderField({ amount: 10, unit: "minutes" }, { disabled: true });
+        it("opens the picker from a tap on the list too, which lands on the frame", async () => {
+            const field = renderField({ amount: 10, unit: "minutes" });
             act(() => field.root().click());
-            expect(field.button()?.getAttribute("aria-expanded")).toBe("false");
+            await field.waitForPicker();
+            expect(document.activeElement).toBe(field.box);
+            act(() => popupColumn("amount")?.focus());
+            pressOn(popupColumn("amount"), "Escape");
+            expect([ document.activeElement === field.box, field.isOpen() ])
+                .toEqual([ true, false ]);
+
+            const disabled = renderField({ amount: 10, unit: "minutes" }, { disabled: true });
+            act(() => disabled.root().click());
+            expect(disabled.isOpen()).toBe(false);
         });
     });
 });
@@ -342,6 +456,10 @@ function renderField(
         button() {
             return root().querySelector<HTMLButtonElement>(".duration-input-button");
         },
+        isOpen() {
+            return root().querySelector(".duration-input-button")
+                ?.getAttribute("aria-expanded") === "true";
+        },
         type(text: string) {
             act(() => {
                 box.value = text;
@@ -370,6 +488,13 @@ function renderField(
     };
 }
 
+/** A button beside the field, which takes the focus from it. */
+function createButton() {
+    const button = document.createElement("button");
+    renderInto(<div />).append(button);
+    return button;
+}
+
 function pressOn(target: Element | null | undefined, key: string, init: KeyboardEventInit = {}) {
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
     act(() => {
@@ -380,7 +505,7 @@ function pressOn(target: Element | null | undefined, key: string, init: Keyboard
 
 /** The picker of the dropdown, which the dropdown puts in the page's body. */
 function picker() {
-    return document.querySelector<HTMLElement>(".duration-input-dialog .duration-picker");
+    return document.querySelector<HTMLElement>(".duration-input-popup .duration-picker");
 }
 
 function popupColumn(name: "amount" | "unit") {

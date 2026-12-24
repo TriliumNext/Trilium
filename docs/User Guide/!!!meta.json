@@ -5684,12 +5684,12 @@
                                             "dataFileName": "Developer-specific formatting_image.jpg"
                                         },
                                         {
-                                            "attachmentId": "V9BY5v8WX15Q",
+                                            "attachmentId": "KaNqiEsfiDHe",
                                             "title": "image.png",
                                             "role": "image",
-                                            "mime": "image/jpg",
+                                            "mime": "image/png",
                                             "position": 10,
-                                            "dataFileName": "1_Developer-specific formatting_image.jpg"
+                                            "dataFileName": "Developer-specific formatting_image.png"
                                         }
                                     ],
                                     "dirFileName": "Developer-specific formatting",
@@ -5730,12 +5730,12 @@
                                             "dataFileName": "Code blocks.md",
                                             "attachments": [
                                                 {
-                                                    "attachmentId": "DyHSLO958cdd",
+                                                    "attachmentId": "84Weup3GmOBa",
                                                     "title": "image.png",
                                                     "role": "image",
-                                                    "mime": "image/jpg",
+                                                    "mime": "image/png",
                                                     "position": 10,
-                                                    "dataFileName": "Code blocks_image.jpg"
+                                                    "dataFileName": "Code blocks_image.png"
                                                 }
                                             ]
                                         }

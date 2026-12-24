@@ -3,7 +3,8 @@ import { MIME_TYPES_DICT } from "@triliumnext/commons/src/lib/mime_type.js";
 import { getMimeIcon, NOTE_TYPE_ICONS } from "@triliumnext/commons/src/lib/notes.js";
 import { ALLOWED_NOTE_TYPES } from "@triliumnext/commons/src/lib/rows.js";
 import {
-    allowedSearchOperators, blankSearchQuotes, readSearchPath, SEARCH_NOTE_PATH, type SearchPathEnd
+    allowedSearchOperators, blankSearchQuotes, readSearchFunction, readSearchPath, SEARCH_NOTE_PATH,
+    type SearchFunctionName, type SearchPathEnd
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 
 import { t } from "../../services/i18n";
@@ -43,6 +44,7 @@ export interface SearchEntry extends CommandEntry {
  * the syntax hardest to recall — the label and relation names in the database, and the values a
  * label or a property is compared against. `explicit` is set where the user asked with Ctrl-Space.
  * `query` is the whole query up to the cursor, which the lexer reads across lines.
+ * Between the parentheses of a search function, it offers the dates for the value.
  */
 export function searchCompletionAt(
     before: string, explicit: boolean, query = before
@@ -70,6 +72,14 @@ export function searchCompletionAt(
         const from = attribute.from + (attribute.text[1] === "!" ? 2 : 1);
 
         return { kind: "attributes", type: attribute.text[0] === "#" ? "label" : "relation", from, query: before.slice(from) };
+    }
+
+    // Between the parentheses of a search function, only its values can be completed.
+    const call = callBefore(query);
+    if (call) {
+        const dates = callValues(call);
+        return dates && !dates.typed.includes("\n")
+            ? entries(context, dates.key, context.pos - dates.typed.length, dates.entries) : null;
     }
 
     // A path decides by what it ends at; a `#label` operand is read on its own.
@@ -142,9 +152,15 @@ const COMPARISON_BEFORE = new RegExp(
         + "([^=#~()]*)$",
     "i"
 );
-/** A word that ends an operand of `note.reminder`, as `joinOperandTokens()` ends it. */
-const OPERAND_END_WORD = /(?:^|\s)(?:and|or|not|orderby|limit|note)(?![^\s.])/i;
-/** The arrows of a range of reminder dates. */
+/**
+ * The last call of a search function up to the cursor, read on the text with its quotes blanked:
+ * what comes before it, its path, which starts a word, and its values so far.
+ */
+const CALL_BEFORE = new RegExp(
+    `^([^]*)(?:(?<![^\\s(])|(?<=^=))((?:note|~${SEGMENT}+)(?:\\.${SEGMENT}+)*)\\s*\\(([^#~()]*)$`,
+    "i"
+);
+/** The arrows of a range of dates. */
 const ARROW = /->|→/;
 /** `orderBy` or `limit` as a word; right after an operator it is a value, after `.` a segment. */
 const SORT_WORD = /(?<![^\s()]|[=!*<>%~.]\s*)(?:orderby|limit)(?![^\s()])/iy;
@@ -189,6 +205,15 @@ interface Comparison {
     bareOperand: string;
 }
 
+/** The call of a search function that the cursor is in, read as the lexer reads it. */
+interface FunctionCall {
+    name: SearchFunctionName;
+    /** The values up to the cursor, as written. */
+    values: string;
+    /** The values with what the lexer reads as quoted blanked out, at the same length. */
+    bareValues: string;
+}
+
 /** A list of values and the part of a value typed so far, which a pick replaces. */
 interface ValueBeingTyped {
     key: string;
@@ -223,6 +248,27 @@ function comparisonBefore(before: string): Comparison | null {
     };
 }
 
+/**
+ * The last call of a search function up to the cursor, whose bracket is still open. It is a call
+ * only where the lexer reads one, as for `comparisonBefore()`.
+ */
+function callBefore(before: string): FunctionCall | null {
+    const { bare, expressionStart } = blankSearchQuotes(before);
+    const match = CALL_BEFORE.exec(bare);
+    if (!match) {
+        return null;
+    }
+    const pathStart = match[1].length;
+    if (pathStart < expressionStart || pathStart > sortStart(before, bare, expressionStart)) {
+        return null;
+    }
+    const [ , , path, bareValues ] = match;
+    const name = readSearchFunction(path.split("."));
+    return name
+        ? { name, values: before.slice(before.length - bareValues.length), bareValues }
+        : null;
+}
+
 /** Where the sort keys of the top level start, as `parse()` reads them, or the text's length. */
 function sortStart(before: string, bare: string, expressionStart: number) {
     let depth = 0;
@@ -245,7 +291,7 @@ function sortStart(before: string, bare: string, expressionStart: number) {
 /** The values that the end of a path offers: a label's, a property's, or none for a relation. */
 function comparisonValues(comparison: Comparison): ValueBeingTyped | null {
     const { path, operator, end, operand } = comparison;
-    // Values follow only an operator that the path takes: `=` alone for a reminder.
+    // Values follow only an operator that the path takes.
     if (allowedSearchOperators(path)?.has(operator) === false) {
         return null;
     }
@@ -282,14 +328,10 @@ function labelValueBeingTyped(query: string): ValueBeingTyped | null {
 }
 
 /**
- * The values a note property is compared against, for the properties holding a closed set of them,
- * and the dates of a reminder. The rest (a title, a count) are the user's to type.
+ * The values that a note property is compared against, for a property with a closed set of
+ * values. Returns `null` for the other properties, such as a title or a count.
  */
 function propertyValueBeingTyped(property: string, comparison: Comparison): ValueBeingTyped | null {
-    if (property === "reminder") {
-        return reminderValueBeingTyped(comparison);
-    }
-
     const fetched = FETCHED_PROPERTY_VALUES.get(property);
     const values = PROPERTY_VALUES.get(property);
     const value = (fetched || values) && valueBeingTyped(comparison.operand);
@@ -308,41 +350,41 @@ function propertyValueBeingTyped(property: string, comparison: Comparison): Valu
     return offered.length ? { ...value, key, entries: () => offered } : null;
 }
 
-/** The dates offered for the start of a reminder's range, or for its end after an arrow. */
-function reminderValueBeingTyped(comparison: Comparison): ValueBeingTyped | null {
-    const side = reminderSide(comparison);
+/**
+ * The dates offered for the value of a search function: the start of a range of dates, or its end
+ * after an arrow.
+ */
+function callValues({ name, values, bareValues }: FunctionCall): ValueBeingTyped | null {
+    // Each function takes one value, so nothing is offered after a comma.
+    const side = bareValues.includes(",") ? null : rangeSide(values, bareValues);
     if (!side) {
         return null;
     }
-    const isEnd = side.side === "end";
-    // An arrow is a finished operator, so the end opens right after it.
-    const value = isEnd && side.tail === "" ? { typed: "", quote: "" } : valueBeingTyped(side.tail);
+    // The dates are offered right after the bracket or an arrow, before a character is typed.
+    const value = side.tail === "" ? { typed: "", quote: "" } : valueBeingTyped(side.tail);
     if (!value) {
         return null;
     }
 
-    const values = reminderValues().filter(({ label }) => !isEnd || label !== REMINDER_RANGE);
-    const offered = toEntries(values, value.quote);
-    const key = isEnd ? "property:reminder:end" : "property:reminder";
+    const dates = FUNCTION_DATES[name]().filter(({ label }) => !side.isEnd || !ARROW.test(label));
+    const offered = toEntries(dates, value.quote);
+    const key = side.isEnd ? `function:${name}:end` : `function:${name}`;
     return offered.length ? { ...value, key, entries: () => offered } : null;
 }
 
-/** The tail of a reminder's operand that values are offered for, and which side of its range. */
-function reminderSide({ operand, bareOperand }: Comparison) {
-    if (OPERAND_END_WORD.test(bareOperand)) {
-        return null;
-    }
-    const unicode = bareOperand.lastIndexOf("→");
-    const ascii = bareOperand.lastIndexOf("->");
+/** The tail of a range of dates that values are offered for, and whether it is the end. */
+function rangeSide(values: string, bareValues: string) {
+    const unicode = bareValues.lastIndexOf("→");
+    const ascii = bareValues.lastIndexOf("->");
     if (unicode < 0 && ascii < 0) {
-        return { side: "start", tail: operand };
+        return { isEnd: false, tail: values };
     }
     // A range has one arrow, with a start before it.
     const arrowAt = Math.max(unicode, ascii);
-    if (operand.slice(0, arrowAt).trim() === "" || ARROW.test(bareOperand.slice(0, arrowAt))) {
+    if (values.slice(0, arrowAt).trim() === "" || ARROW.test(bareValues.slice(0, arrowAt))) {
         return null;
     }
-    return { side: "end", tail: operand.slice(unicode > ascii ? unicode + 1 : ascii + 2) };
+    return { isEnd: true, tail: values.slice(unicode > ascii ? unicode + 1 : ascii + 2) };
 }
 
 /**
@@ -469,19 +511,32 @@ function dateValues(): PropertyValue[] {
     ].map((value) => ({ ...value, icon: "bx bx-calendar", verbatim: true }));
 }
 
-/** The range that `reminderValues()` offers for the start of a reminder's range alone. */
-const REMINDER_RANGE = "today -> today+6";
+/** The dates that each search function is called with. A range is offered for the start alone. */
+const FUNCTION_DATES: Record<SearchFunctionName, () => PropertyValue[]> = {
+    isEditedOn: editDates,
+    hasReminderFor: reminderDates
+};
 
-/**
- * The dates a reminder is searched by. Reminders lie ahead, so the offsets count forward, where
- * those of `dateValues()` count back.
- */
-function reminderValues(): PropertyValue[] {
+/** The dates offered for `note.isEditedOn()`: the current ones and offsets into the past. */
+function editDates(): PropertyValue[] {
+    return [
+        { label: "today", detail: t("search_completion.date_today") },
+        { label: "today-1", detail: t("search_completion.date_today_offset") },
+        { label: "today-6 -> today", detail: t("search_completion.reminder_range") },
+        { label: "month", detail: t("search_completion.date_month") },
+        { label: "month-1", detail: t("search_completion.date_month_offset") },
+        { label: "year", detail: t("search_completion.date_year") },
+        { label: "year-1", detail: t("search_completion.date_year_offset") }
+    ].map((value) => ({ ...value, icon: "bx bx-calendar", verbatim: true }));
+}
+
+/** The dates offered for `note.hasReminderFor()`: the current ones and offsets into the future. */
+function reminderDates(): PropertyValue[] {
     return [
         { label: "now", detail: t("search_completion.date_now") },
         { label: "today", detail: t("search_completion.date_today") },
         { label: "today+7", detail: t("search_completion.date_today_ahead") },
-        { label: REMINDER_RANGE, detail: t("search_completion.reminder_range") },
+        { label: "today -> today+6", detail: t("search_completion.reminder_range") },
         { label: "month", detail: t("search_completion.date_month") },
         { label: "month+1", detail: t("search_completion.date_month_ahead") },
         { label: "year", detail: t("search_completion.date_year") }
@@ -642,9 +697,13 @@ function segmentEntries(sortKey: boolean): SearchEntry[] {
 
     return segments.map((segment) => {
         const { icon, detail } = SEGMENTS[segment];
-        return entry(segment, detail ? t(detail) : undefined, `bx ${icon}`);
+        // A function is inserted with its opening bracket, where the list of its dates opens.
+        const insert = FUNCTION_SEGMENTS.has(segment) ? `${segment}(` : segment;
+        return entry(segment, detail ? t(detail) : undefined, `bx ${icon}`, insert);
     });
 }
+
+const FUNCTION_SEGMENTS: ReadonlySet<string> = new Set(SEARCH_NOTE_PATH.functions);
 
 type NotePathSegment = (typeof SEARCH_NOTE_PATH)[keyof typeof SEARCH_NOTE_PATH][number];
 
@@ -694,7 +753,8 @@ const SEGMENTS: Record<NotePathSegment, { icon: string; detail?: string }> = {
     content: { icon: "bx-file", detail: "search_completion.property_content" },
     rawContent: { icon: "bx-code", detail: "search_completion.property_raw_content" },
     text: { icon: "bx-text", detail: "search_completion.property_text" },
-    reminder: { icon: "bx-alarm", detail: "search_completion.property_reminder" },
+    isEditedOn: { icon: "bx-calendar-edit", detail: "search_completion.function_is_edited_on" },
+    hasReminderFor: { icon: "bx-alarm", detail: "search_completion.property_reminder" },
     parents: { icon: "bx-up-arrow-alt", detail: "search_completion.property_parents" },
     children: { icon: "bx-sitemap", detail: "search_completion.property_children" },
     ancestors: { icon: "bx-git-branch", detail: "search_completion.property_ancestors" },

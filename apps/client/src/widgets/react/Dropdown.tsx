@@ -129,6 +129,11 @@ export interface DropdownPanelProps extends DropdownProps {
      * default.
      */
     hasPopup?: "true" | "dialog";
+    /**
+     * Whether an Escape closes the panel, asked for each key, as for one that the field beside the
+     * panel handles itself. Every Escape does by default.
+     */
+    escapeDismisses?(e: KeyboardEvent): boolean;
     /** Called once the popup is placed and shown, when its content can first take the focus. */
     onPlaced?(): void;
 }
@@ -196,11 +201,12 @@ export default function Dropdown(props: DropdownProps) {
 
 /**
  * A popup under a toggle for content other than a menu's rows, such as a picker, a form or a
- * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s,
- * except from an element that lists them in `data-menu-keys`, as a date grid does.
+ * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s
+ * and its elements with `data-list-item`, except from an element that lists the keys in
+ * `data-menu-keys`, as a date grid does.
  */
 export function DropdownPanel({
-    scrollable, keepOpenSelector, hasPopup = "true", onPlaced, ...props
+    scrollable, keepOpenSelector, hasPopup = "true", escapeDismisses, onPlaced, ...props
 }: DropdownPanelProps) {
     return (
         <DropdownToggle
@@ -217,6 +223,7 @@ export function DropdownPanel({
                     className={clsx("dropdown-menu show", className, bottomSheet && "mobile-bottom-menu")}
                     startAt={startAt}
                     keepOpenSelector={keepOpenSelector}
+                    escapeDismisses={escapeDismisses}
                     onDismiss={dismiss}
                     onPlaced={onPlaced}
                 >

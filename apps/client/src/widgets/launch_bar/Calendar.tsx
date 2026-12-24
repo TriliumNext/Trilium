@@ -11,7 +11,7 @@ import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import server from "../../services/server";
-import { isMobile } from "../../services/utils";
+import { isCtrlKey, isMobile } from "../../services/utils";
 import {
     clampTime, type DateValueLimits, formatTime, getDateValueLimits, getTimeLimitsOfDay, getToday,
     isTimeValue, narrowLimits, parseTime, type TimeLimits, WHOLE_DAY
@@ -19,16 +19,17 @@ import {
 import { formatDayName } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
+import { useHoldContextMenu } from "../react/hooks/dom";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages, { vibrateTick } from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
-import { useWheelSteps } from "../react/zoom_pan";
+import { getZoomKeyStep, useWheelSteps, useZoomSteps } from "../react/zoom_pan";
 import CalendarTime, { focusTimeColumns } from "./CalendarTime";
 import {
-    clampMonth, type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
-    scrollYearsPage, useCapturedKeys, YearsView
+    clampMonth, type DateLimits, findCell, getPinchDistance, type GridSize, isInside, isModified,
+    isOutsideLimits, MonthsView, scrollYearsPage, useCapturedKeys, YearsView
 } from "./CalendarViews";
 
 interface DateNotesForMonth {
@@ -66,11 +67,24 @@ export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
 /** What the calendar shows: the days of a month, the months of a year, or the years. */
 export type CalendarView = "days" | "months" | "years";
 
+/** A day, a month or a year of a calendar. */
+export interface CalendarPeriod {
+    unit: "day" | "month" | "year";
+    /** The period as `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
+    value: string;
+    /** The path of the day note of a day that has one, with `markDayNotes`. */
+    notePath?: string;
+    /** Set for the period that the header label names, which is the one shown. */
+    isHeaderLabel?: boolean;
+}
+
 /** A part of a calendar with time columns: the views of the dates, or the time columns. */
 export type CalendarPart = "date" | "time";
 
 /** The level of each view. A view has a cell for each period that a lower view shows. */
 const VIEW_LEVELS: Record<CalendarView, number> = { days: 0, months: 1, years: 2 };
+/** The views by their level. */
+const VIEWS: CalendarView[] = [ "days", "months", "years" ];
 
 /** The tooltips of the arrows in the header, before and after, in each view. */
 const ARROW_TITLES: Record<CalendarView, [ string, string ]> = {
@@ -92,6 +106,13 @@ export interface CalendarArgs {
     onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>): void;
     onWeekClicked?: (week: string, e: TargetedMouseEvent<HTMLAnchorElement>) => void;
     weekNotes: string[];
+    /**
+     * Called on a right-click or a long press on a day, a month or a year that is not disabled, or
+     * on the header label, which stands for the month or the year shown. The years view has no
+     * period for its label. Ctrl with a right-click on a day note opens it in quick edit instead,
+     * as on any link.
+     */
+    onPeriodContextMenu?(period: CalendarPeriod, e: MouseEvent): void;
     /** Whether days that have a day note are marked, which reads each shown month's day notes. */
     markDayNotes?: boolean;
     /**
@@ -129,13 +150,13 @@ export interface CalendarArgs {
     /** The last value that a click can pick, as `minDate`. 9999-12-31 without it. */
     maxDate?: string;
     /**
-     * The view shown, `days` by default. The header label, Backspace and a click on a month or a
-     * year switch to another view, which stays until `view` changes.
+     * The view shown, `days` by default. The header label, Backspace, a zoom and a click on a
+     * month or a year switch to another view, which stays until `view` changes.
      */
     view?: CalendarView;
     /**
-     * Receives the view that the header label, Backspace or a click on a month or a year switched
-     * to.
+     * Receives the view that the header label, Backspace, a zoom or a click on a month or a year
+     * switched to.
      */
     onViewChanged?(view: CalendarView): void;
     /**
@@ -203,10 +224,13 @@ interface DaysArgs extends CalendarArgs {
  * view fills the area of the days, so the calendar keeps its size. A switch to a higher view zooms
  * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
  * Backspace switches to the higher view, and in the header, Page Up and Page Down move to the
- * period before and after. The focus in a view starts on its active cell, or else on its first
- * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views,
- * or with `shownPart` one part at a time. On a device that can vibrate, a step to another month or
- * year gives a tick, as does each row of years that a scroll brings to the top; a pick does not.
+ * period before and after. Zooming out switches to the higher view and zooming in to the lower one,
+ * on the same month: a pinch, a turn of the wheel with Ctrl, or Ctrl+Minus and Ctrl+Plus. The focus
+ * in a view starts on its active cell, or else on its first cell that is not disabled. With
+ * `hasTime`, columns to pick a time are shown beside the views, or with `shownPart` one part at a
+ * time. On a device that can vibrate, a step to another month or year gives a tick, as does each
+ * view that a zoom switches to and each row of years that a scroll brings to the top; a pick does
+ * not.
  */
 export default function Calendar(args: CalendarArgs) {
     const month = args.date.startOf("month");
@@ -219,16 +243,17 @@ export default function Calendar(args: CalendarArgs) {
     const yearsRef = useRef<HTMLDivElement>(null);
     const labelRef = useRef<HTMLButtonElement>(null);
     const viewRefs = { days: daysRef, months: monthsRef, years: yearsRef };
-    const { from } = useViewZoom(view, {
+    const shownViews = useViewZoom(view, {
         levels: VIEW_LEVELS,
-        areaRef,
         getView: (shown) => viewRefs[shown].current,
         getCell: (upper) => (upper === "months"
             ? findCell(monthsRef.current, `[data-calendar-month="${month.format("YYYY-MM")}"]`)
             : findCell(yearsRef.current, `[data-calendar-year="${month.year()}"]`))
     });
+    const periodMenuProps = usePeriodContextMenu(args.onPeriodContextMenu, (target) => (
+        isInside(labelRef.current, target) ? getLabelPeriod(view, month) : getCellPeriod(target)));
     const requestFocus = useViewFocus(view, viewRefs);
-    const isShown = (shown: CalendarView) => shown === view || shown === from;
+    const isShown = (shown: CalendarView) => shownViews.includes(shown);
     const activeDate = getActiveDate(args);
     const valueLimits = getValueLimits(args);
     const limits = getDateLimits(valueLimits);
@@ -257,6 +282,14 @@ export default function Calendar(args: CalendarArgs) {
         onMonthChanged(clampMonth(stepped, limits));
     });
 
+    /** Switches the view for a step of a zoom, with a tick. */
+    const zoomView = (direction: 1 | -1) => {
+        if (switchView(direction)) vibrateTick();
+    };
+    // The parent of the views, as it also contains the header.
+    useZoomSteps(() => areaRef.current?.parentElement ?? null, zoomView,
+        () => getPinchDistance(areaRef.current));
+
     useEffect(() => {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
     }, []);
@@ -264,9 +297,14 @@ export default function Calendar(args: CalendarArgs) {
     // Each view handles Page Up and Page Down on its own cells.
     useCapturedKeys((e) => {
         const isInHeader = isInside(headerRef.current, e.target);
-        if (isModified(e) || (!isInHeader && !isInside(areaRef.current, e.target))) return;
-        if (e.key === "Backspace" && view !== "years") {
-            showUpperView();
+        if (!isInHeader && !isInside(areaRef.current, e.target)) return;
+        const zoomStep = getZoomKeyStep(e);
+        if (zoomStep !== 0) {
+            zoomView(zoomStep);
+        } else if (isModified(e)) {
+            return;
+        } else if (e.key === "Backspace" && view !== "years") {
+            switchView(1);
         } else if (isInHeader && (e.key === "PageUp" || e.key === "PageDown")) {
             stepPeriod(e.key === "PageUp" ? -1 : 1);
         } else {
@@ -299,14 +337,17 @@ export default function Calendar(args: CalendarArgs) {
         showView("months");
     }
 
-    /** Switches from the days to the months, and from the months to the years. */
-    function showUpperView() {
+    /** Switches to the view a level up (1) or down (-1). Returns whether there is one. */
+    function switchView(direction: 1 | -1) {
+        const next = VIEWS[VIEW_LEVELS[view] + direction];
+        if (!next) return false;
         const focused = document.activeElement;
         // The label does nothing in the years view, so the focus moves on to the years.
-        const isLabelFocused = view === "months" && focused === labelRef.current;
+        const isLabelFocused = next === "years" && focused === labelRef.current;
         // Without motion, the view left unmounts at once, so `useViewFocus()` misses the focus.
         if (isLabelFocused || isInside(viewRefs[view].current, focused)) requestFocus();
-        showView(view === "days" ? "months" : "years");
+        showView(next);
+        return true;
     }
 
     /** Moves to the month, the year or the page of years before or after, within the limits. */
@@ -320,11 +361,16 @@ export default function Calendar(args: CalendarArgs) {
             {args.hasHeader && (
                 <CalendarHeader
                     view={view} month={month} headerRef={headerRef} labelRef={labelRef}
-                    onLabelClicked={showUpperView} onStep={stepPeriod}
+                    onLabelClicked={() => switchView(1)} onStep={stepPeriod}
                     canStepBack={canStep(-1)} canStepOn={canStep(1)}
+                    periodMenuProps={periodMenuProps}
                 />
             )}
-            <div ref={areaRef} className={clsx("calendar-views", from && "calendar-views-zooming")}>
+            <div
+                ref={areaRef} {...periodMenuProps}
+                className={clsx("calendar-views",
+                    shownViews.length > 1 && "calendar-views-zooming")}
+            >
                 <div
                     ref={daysRef} inert={view !== "days"}
                     className={clsx("calendar-pane", "calendar-days-view",
@@ -406,13 +452,14 @@ export interface MonthCalendarProps {
     /** The last day of the range, as `YYYY-MM-DD`. */
     endDate?: string;
     /**
-     * The view shown, `days` by default. The header label, Backspace, a click on a month and a
-     * click on a year switch to another view, which stays until `view` changes.
+     * The view shown, `days` by default. The header label, Backspace, a zoom (a pinch, a turn of
+     * the wheel with Ctrl, or Ctrl+Plus and Ctrl+Minus), a click on a month and a click on a year
+     * switch to another view, which stays until `view` changes.
      */
     view?: CalendarView;
     /**
-     * Receives the view that the header label, Backspace or a click on a month or a year switched
-     * to.
+     * Receives the view that the header label, Backspace, a zoom or a click on a month or a year
+     * switched to.
      */
     onViewChanged?(view: CalendarView): void;
     /** Whether the calendar has its header, with the arrows and the label. On by default. */
@@ -677,6 +724,63 @@ function usePartFocus(
 }
 
 /**
+ * The listeners of the header and of the views that call `onPeriodContextMenu` for the period under
+ * a right-click or a press that is held, or `undefined` without it. A press on anything else, such
+ * as an arrow of the header, keeps its click however long it is.
+ */
+function usePeriodContextMenu(
+    onPeriodContextMenu: CalendarArgs["onPeriodContextMenu"],
+    getPeriod: (target: EventTarget | null) => CalendarPeriod | null
+) {
+    const hold = useHoldContextMenu((e) => {
+        const period = getPeriod(e.target);
+        if (period) onPeriodContextMenu?.(period, e);
+    });
+    if (!onPeriodContextMenu) return undefined;
+
+    return {
+        ...hold,
+        onPointerDown(e: PointerEvent) {
+            if (getPeriod(e.target)) hold.onPointerDown(e);
+        },
+        onContextMenu(e: MouseEvent) {
+            const period = getPeriod(e.target);
+            if (!period || (period.notePath && isCtrlKey(e))) return;
+            // A listener of the document opens the menu of links for a day note.
+            e.preventDefault();
+            e.stopPropagation();
+            hold.onContextMenu(e);
+        }
+    };
+}
+
+/** The period of the cell that contains `target`, or `null` for a disabled cell and for none. */
+function getCellPeriod(target: EventTarget | null): CalendarPeriod | null {
+    const cell = target instanceof Element
+        ? target.closest<HTMLElement>(".calendar-date:not(.calendar-date-disabled)")
+        : null;
+    const { calendarDate, calendarMonth, calendarYear, href } = cell?.dataset ?? {};
+    if (calendarDate) {
+        return { unit: "day", value: calendarDate, ...(href ? { notePath: href.slice(1) } : {}) };
+    }
+    if (calendarMonth) return { unit: "month", value: calendarMonth };
+    if (calendarYear) return { unit: "year", value: calendarYear };
+    return null;
+}
+
+/** The period that the header label names in `view`. */
+function getLabelPeriod(view: CalendarView, month: Dayjs): CalendarPeriod | null {
+    switch (view) {
+        case "days":
+            return { unit: "month", value: month.format("YYYY-MM"), isHeaderLabel: true };
+        case "months":
+            return { unit: "year", value: String(month.year()), isHeaderLabel: true };
+        case "years":
+            return null;
+    }
+}
+
+/**
  * Fits the time columns in `rowRef` to the height of the calendar beside them through their font
  * size: the sizes of a column are in `em`, so all of it scales. It fits them again when the
  * calendar changes size, as when a font loads or the theme changes.
@@ -714,6 +818,7 @@ interface CalendarHeaderProps {
     canStepBack: boolean;
     /** Whether the limits allow the period after. */
     canStepOn: boolean;
+    periodMenuProps: ReturnType<typeof usePeriodContextMenu>;
 }
 
 /**
@@ -723,7 +828,8 @@ interface CalendarHeaderProps {
  * is a polite live region, so that a screen reader reads the new month.
  */
 function CalendarHeader({
-    view, month, headerRef, labelRef, onLabelClicked, onStep, canStepBack, canStepOn
+    view, month, headerRef, labelRef, onLabelClicked, onStep, canStepBack, canStepOn,
+    periodMenuProps
 }: CalendarHeaderProps) {
     const [ previousTitle, nextTitle ] = ARROW_TITLES[view];
     const labelTitle = getLabelTitle(view);
@@ -736,7 +842,7 @@ function CalendarHeader({
     }), [ labelTitle ]));
 
     return (
-        <div ref={headerRef} className="calendar-header">
+        <div ref={headerRef} className="calendar-header" {...periodMenuProps}>
             <HeaderArrow
                 icon="bx bx-chevron-left" text={previousTitle} shortcut="PageUp"
                 isDisabled={!canStepBack} onClick={() => onStep(-1)}
@@ -1134,11 +1240,6 @@ function toValue(day: Dayjs | null | undefined, time: string | undefined) {
     if (!day) return undefined;
     const date = day.format("YYYY-MM-DD");
     return time && isTimeValue(time) ? `${date}T${time}` : date;
-}
-
-/** Whether `target` is a node inside `root`. */
-function isInside(root: HTMLElement | null, target: EventTarget | null) {
-    return target instanceof Node && !!root?.contains(target);
 }
 
 /** `target` if it is a day of the grid in `body`. */

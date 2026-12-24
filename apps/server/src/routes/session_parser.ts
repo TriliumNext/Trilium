@@ -24,6 +24,16 @@ export const SESSION_COOKIE_EXPIRY = 24 * 60 * 60 * 1000; // 24 hours
 
 export class SQLiteSessionStore extends Store {
 
+    /** The sessions of the running requests that have a row in the store, or had one. */
+    private storedSessions = new WeakSet<object>();
+
+    /** Called by `express-session` with what `get()` read. */
+    createSession(req: express.Request, data: session.SessionData) {
+        const session = super.createSession(req, data);
+        this.storedSessions.add(session);
+        return session;
+    }
+
     get(sid: string, callback: (err: any, session?: session.SessionData | null) => void): void {
         if (!sqlInit.isDbInitialized()) {
             return callback(null, null);
@@ -42,6 +52,10 @@ export class SQLiteSessionStore extends Store {
         }
     }
 
+    /**
+     * Only a new session gets a row. One that was stored before is updated, so that a request which
+     * was running when its session was revoked does not store it again.
+     */
     set(id: string, session: session.SessionData, callback?: (err?: any) => void): void {
         if (!sqlInit.isDbInitialized()) {
             return callback?.();
@@ -53,11 +67,16 @@ export class SQLiteSessionStore extends Store {
                 : Date.now() + SESSION_COOKIE_EXPIRY;
             const data = JSON.stringify(session);
 
-            sql.upsert("sessions", "id", {
-                id,
-                expires,
-                data
-            });
+            if (this.storedSessions.has(session)) {
+                sql.execute(/*sql*/`UPDATE sessions SET expires = ?, data = ? WHERE id = ?`, [expires, data, id]);
+            } else {
+                sql.upsert("sessions", "id", {
+                    id,
+                    expires,
+                    data
+                });
+                this.storedSessions.add(session);
+            }
             callback?.();
         } catch (e) {
             getLog().error(e);
@@ -277,6 +296,14 @@ export function revokeUserSessions(userId: string, reason: string, keptSessionId
     const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
     if (messaging && isHttpAttachableMessagingProvider(messaging)) {
         messaging.disconnectUserClients(userId, reason, keptSessionId);
+    }
+}
+
+/** Drops the WebSocket connections of a session that ended, and has its pages reload. */
+export function disconnectSession(sessionId: string, reason: string) {
+    const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
+    if (messaging && isHttpAttachableMessagingProvider(messaging)) {
+        messaging.disconnectSessionClients(sessionId, reason);
     }
 }
 

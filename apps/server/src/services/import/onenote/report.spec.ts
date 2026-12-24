@@ -41,6 +41,11 @@ describe("formatSize", () => {
         expect(formatSize(12 * 1024)).toBe("12 KiB");
         expect(formatSize(2 * 1024 * 1024)).toBe("2 MiB");
     });
+
+    it("moves up a unit when the rounded value reaches 1024", () => {
+        expect(formatSize(1024 * 1024 - 1)).toBe("1 MiB");
+        expect(formatSize(1024 * 1024 - 52)).toBe("1023.9 KiB");
+    });
 });
 
 describe("renderImportReport", () => {

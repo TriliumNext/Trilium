@@ -29,9 +29,9 @@ On the <a class="reference-link" href="../Installation%20%26%20Setup/Mobile%20F
 
 Trilium supports syntax highlighting for many languages, but by default displays only some of them. To change which languages are offered, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Code Notes_ and find _Available MIME types in the dropdown_. Here you can:
 
-*   Add a language by pressing the <span class="tn-icon bx bx-plus"></span> _Add another language_ button, which also shows how many languages are left, and then selecting it. While picking, hover a language to see where it is syntax highlighted.
+*   Add a language by pressing the <span class="tn-icon bx bx-plus"></span> _Add another language_ button, which also shows how many languages are left, and then selecting it. While picking, hover a language to see whether it has syntax highlighting.
 *   Press the <span class="tn-icon bx bx-x"></span> button beside a language, or select it and press <kbd>Delete</kbd>, to remove it from the list. _Plain text_ cannot be removed.
-*   See where each language is syntax highlighted: the _Code blocks_ badge stands for code blocks in text notes, the _Code notes_ badge for code notes.
+*   See which languages have syntax highlighting, by the _Syntax highlighting_ badge.
 
 The languages are listed in the same order wherever you choose one: the language menu in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">Status bar</a>, the _Code_ submenu when creating a note, and the language of a code block. By default, the list is sorted alphabetically, with _Plain text_ first. To use an order of your own:
 
@@ -117,9 +117,10 @@ Since Trilium 0.94.0 the colors of code notes can be customized by going <a cla
 
 A code note or a code file shown without its editor, such as in an <a class="reference-link" href="Text/Include%20Note.md">Include Note</a>, on the cards of <a class="reference-link" href="../Collections.md">Collections</a> or in a tooltip, uses the same colors and line numbers as the editor does. A printout uses the _Light theme_. A [published page](../Advanced%20Usage/Publishing%20notes.md) uses the VS Code light or dark theme, following the mode of the page.
 
+The code blocks of text notes have the same color schemes to choose from, but in a setting of their own. For more information, see <a class="reference-link" href="Text/Developer-specific%20formatting/Code%20blocks.md">Code blocks</a>.
+
 > [!NOTE]
-> **Why are there only a few themes whereas the code block themes for text notes have a lot?**  
-> The reason is that Code notes use a different technology than the one used in Text notes, and as such there is a more limited selection of themes. If you find a CodeMirror 6 (not 5) theme that you would like to use, let us know and we might consider adding it to the set of default themes. There is no possibility of adding new themes (at least for now), since the themes are defined in JavaScript and not at CSS level.
+> There is no possibility of adding new themes (at least for now), since the themes are defined in JavaScript and not at CSS level. If you find a CodeMirror 6 (not 5) theme that you would like to use, let us know and we might consider adding it to the set of default themes.
 
 ## Downloading a code note
 

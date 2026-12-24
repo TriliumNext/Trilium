@@ -49,7 +49,8 @@ export interface SearchParams {
     noteFilter?: (note: BNote) => boolean;
     /**
      * Limits the notes the query reads to unprotected ones, as {@link noteFilter} does, even while
-     * the protected session is open. Unlike `noteFilter`, it keeps `note.reminder` available.
+     * the protected session is open. Unlike `noteFilter`, it keeps `note.hasReminderFor()`
+     * available.
      */
     excludeProtected?: boolean;
 }

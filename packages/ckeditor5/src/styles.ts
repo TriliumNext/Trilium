@@ -10,7 +10,6 @@ import "ckeditor5/ckeditor5.css";
 // the client's theme-next stylesheet overrides parts of it with `!important`.
 import "./theme/blockquote.css";
 import "./theme/content_colors.css";
-import "./theme/code_block_toolbar.css";
 import "./theme/collaboration.css";
 import "./theme/format_painter.css";
 import "./theme/resizable_widgets.css";
@@ -30,7 +29,6 @@ import "./theme/footnotes.css";
 import "./theme/footnotes_editing.css";
 import "./plugins/snippets/theme/snippets.css";
 import "./plugins/ai_assistant/theme/ai_assistant.css";
-import "./theme/code_block_insert_paragraph.css";
 import "./theme/content_embed_tools.css";
 import "./theme/block_reference.css";
 import "./theme/collapsible_headings.css";

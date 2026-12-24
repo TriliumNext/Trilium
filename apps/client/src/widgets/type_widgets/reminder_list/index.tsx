@@ -16,16 +16,16 @@ import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import type { ReminderListItem } from "../../../services/reminder_list";
 import toast from "../../../services/toast";
+import { isMobile } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
-import Chip from "../../react/Chip";
 import Dropdown from "../../react/Dropdown";
 import { useDebouncedValue } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useTriliumOption } from "../../react/hooks/options";
 import LinkButton from "../../react/LinkButton";
 import NoItems from "../../react/NoItems";
-import NoteLink from "../../react/NoteLink";
+import { NewNoteLink } from "../../react/NoteLink";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import Timeline, {
@@ -37,7 +37,7 @@ import type { TypeWidgetProps } from "../type_widget";
 import ReminderEntry, { LastOccurrenceEnds, ReminderListContext } from "./entry";
 import { type LonghandSnapshot, openEntryMenu, takeLonghandSnapshot } from "./entry_menu";
 import {
-    buildReminderGroups, NOW_KEY, type ReminderRow, WallClockCache
+    buildReminderGroups, isNowBelow, NOW_KEY, type ReminderRow, WallClockCache
 } from "./timeline_model";
 import {
     type ReminderAnchor, type ReminderPages, type ReminderQuery, useReminderPages
@@ -54,7 +54,8 @@ type StatusFilter = "all" | Exclude<ReminderListStatus, "off">;
 
 /**
  * The list of reminders, a tool note in a tab: a header with the search, the statuses and the
- * grouping, then the reminders of the subtree on a timeline around _Now_.
+ * grouping, then the reminders of the subtree on a timeline around _Now_, or around the period of
+ * the view scope.
  */
 export default function ReminderListPage({ note, noteContext, viewScope }: TypeWidgetProps) {
     const ancestorNoteId = viewScope?.ancestorNoteId;
@@ -73,10 +74,11 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const grouping = TIMELINE_GROUPINGS.find((value) => value === storedGrouping) ?? "month";
     const query = useMemo(() => (isSearchRefused ? null : toQuery(status, search, subtree)),
         [ isSearchRefused, status, search, subtree ]);
-    const { pages, state } = useReminderPages(query);
+    const { pages, state } = useReminderPages(query, viewScope?.period);
     const { entries, zone } = state;
     const nowMs = usePageClock(pages, entries);
     const [ range, setRange ] = useState<TimelineRange | null>(null);
+    const [ isCollapsed, setIsCollapsed ] = useState(false);
     const [ targetId, setTargetId ] = useState<string | null>(null);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const timelineRef = useRef<TimelineHandle | null>(null);
@@ -136,14 +138,14 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
         : null), [ nowMs, wallNow, zone, lastEnds, jump, openMenu ]);
 
     const nowIndex = items.findIndex(({ key }) => key === NOW_KEY);
-    const isNowShown = nowIndex >= 0 && !!range
+    const isNowShown = !isCollapsed && nowIndex >= 0 && !!range
         && nowIndex >= range.firstItem && nowIndex <= range.lastItem;
     const hasTimeline = !isSearchRefused && state.phase === "ready" && !!zone
         && entries.length > 0;
 
     function goToNow() {
         if (nowIndex >= 0) {
-            timelineRef.current?.scrollToItem(NOW_KEY, { align: NOW_ALIGN });
+            timelineRef.current?.scrollToItem(NOW_KEY, { align: NOW_ALIGN, behavior: "smooth" });
         } else {
             pages.reanchor(null);
         }
@@ -177,20 +179,19 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                 </Dropdown>
                 {ancestorNoteId && (
                     <Admonition type="note" className="reminder-list-subtree">
-                        <Trans
-                            i18nKey="reminder_list.subtree_notice"
-                            components={{
-                                note: (
-                                    <Chip
-                                        removeButtonText={t("reminder_list.show_all")}
-                                        onRemove={() => void noteContext?.setNote(
-                                            noteContext.notePath ?? note.noteId,
-                                            { viewScope: {} })}
-                                    >
-                                        <NoteLink notePath={ancestorNoteId} showNoteIcon />
-                                    </Chip>
-                                )
-                            }}
+                        <div className="reminder-list-subtree-text">
+                            <Trans
+                                i18nKey="reminder_list.subtree_notice"
+                                components={{
+                                    note: <NewNoteLink notePath={ancestorNoteId} showNoteIcon />
+                                }}
+                            />
+                        </div>
+                        <Button
+                            text={t("reminder_list.show_all")}
+                            size="small"
+                            onClick={() => void noteContext?.setNote(
+                                noteContext.notePath ?? note.noteId, { viewScope: {} })}
                         />
                     </Admonition>
                 )}
@@ -213,6 +214,8 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                                 scrollElementRef={scrollerRef}
                                 isWindowed
                                 keepPositionAtStart
+                                isCollapsed={isCollapsed}
+                                onCollapsedChange={setIsCollapsed}
                                 timelineRef={timelineRef}
                                 onRangeChange={(next) => {
                                     setRange(next);
@@ -241,18 +244,26 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                     {hasTimeline && (
                         <div className="reminder-list-now-row">
                             {!isNowShown && (
-                                <OverlayControlGroup>
-                                    <OverlayControlButton
-                                        icon="bx-chevron-up"
-                                        title={t("reminder_list.go_to_now")}
-                                        onClick={goToNow}
-                                    />
-                                </OverlayControlGroup>
+                                <GoToNowButton
+                                    isBelow={isNowBelow(nowIndex, range, entries, nowMs)}
+                                    onClick={goToNow}
+                                />
                             )}
                         </div>
                     )}
                 </div>
             </div>
+            {hasTimeline && !isMobile() && (
+                <OverlayControlGroup placement="bottom-end" className="reminder-list-collapse">
+                    <OverlayControlButton
+                        icon={isCollapsed ? "bx-expand-alt" : "bx-collapse-alt"}
+                        title={isCollapsed
+                            ? t("timeline.expand_groups")
+                            : t("timeline.collapse_groups")}
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                    />
+                </OverlayControlGroup>
+            )}
         </div>
     );
 }
@@ -293,6 +304,23 @@ function ListState({ pages, phase, isSearchRefused, hasZone, hasSearch }: ListSt
             text={hasSearch ? t("reminder_list.empty_search") : t("reminder_list.empty")}
         />
     );
+}
+
+/**
+ * The button that scrolls to _Now_. On mobile, a fade behind it receives the taps that miss it, so
+ * they do not open the entries under it.
+ */
+function GoToNowButton({ isBelow, onClick }: { isBelow: boolean, onClick: () => void }) {
+    const button = (
+        <OverlayControlGroup>
+            <OverlayControlButton
+                icon={isBelow ? "bx-chevron-down" : "bx-chevron-up"}
+                title={t("reminder_list.go_to_now")}
+                onClick={onClick}
+            />
+        </OverlayControlGroup>
+    );
+    return isMobile() ? <div className="reminder-list-now-fade">{button}</div> : button;
 }
 
 /** The body of an item: an entry, or _Now_ with its line. */
@@ -359,8 +387,10 @@ function useLonghandSnapshots(serial: number, entries: readonly ReminderListItem
 
 /**
  * After a load that replaced the entries: the top of _Now_ at 15% of the view for a load that
- * ends on it, or the target of a jump in the center with the focus. A target that the load lacks
- * gives the first entry of the forward page, where the target was, and a toast.
+ * ends on it, the first entry of a period or after it at the top of the view, or the target of a
+ * jump in the center with the focus. A period after the last entry gives the end of the list. A
+ * target that the load lacks gives the first entry of the forward page, where the target was, and
+ * a toast.
  */
 function useScrollAfterLoad(
     state: ReturnType<typeof useReminderPages>["state"],
@@ -379,6 +409,11 @@ function useScrollAfterLoad(
         const hasKey = (key: string) => items.some((item) => item.key === key);
         if (replacement.kind === "clock" && hasKey(NOW_KEY)) {
             timeline.scrollToItem(NOW_KEY, { align: NOW_ALIGN });
+        } else if (replacement.kind === "period") {
+            const key = state.forwardStartId ?? items.at(-1)?.key;
+            if (key) {
+                timeline.scrollToItem(key, { align: "start" });
+            }
         } else if (replacement.kind === "target") {
             const { id } = replacement.anchor;
             if (hasKey(id)) {

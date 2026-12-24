@@ -5,6 +5,7 @@ import dialog from "../services/dialog.js";
 import froca from "../services/froca.js";
 import server from "../services/server.js";
 import toastService from "../services/toast.js";
+import ws from "../services/ws.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
 import Entrypoints from "./entrypoints.js";
@@ -72,6 +73,7 @@ describe("logoutCommand", () => {
 
     it("submits a CSRF-protected form navigation to the logout route", () => {
         const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
+        const closeForLogout = vi.spyOn(ws, "closeForLogout").mockImplementation(() => {});
 
         entrypoints.logoutCommand();
 
@@ -82,6 +84,7 @@ describe("logoutCommand", () => {
         expect(form?.querySelector("input[name='x-csrf-token']")?.getAttribute("value"))
             .toBe("csrf-test-token");
         expect(submit).toHaveBeenCalledOnce();
+        expect(closeForLogout).toHaveBeenCalledBefore(submit);
 
         // The route resolves against the page like every other request, so a sub-path
         // deployment keeps its prefix.

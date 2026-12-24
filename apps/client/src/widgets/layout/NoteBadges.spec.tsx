@@ -267,6 +267,14 @@ describe("ClippedNoteBadge", () => {
         ]);
     });
 
+    it("links no address that would run script", async () => {
+        const details = await openDetails({
+            "#pageUrl": "javascript://www.example.com/%0Aalert(1)", "#pageAuthor": "Ada Lovelace"
+        });
+        expect(details.querySelector(".clipped-note-source a")?.getAttribute("href"))
+            .toBe("about:blank");
+    });
+
     it("stays open for a click inside, so its text can be selected", async () => {
         const details = await openDetails({ "#pageUrl": PAGE_URL, "#pageAuthor": "Ada Lovelace" });
 

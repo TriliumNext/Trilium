@@ -144,13 +144,11 @@ function loadContent(note: FNote) {
  * renderer loads with the first Markdown label: this module is on the startup path.
  */
 async function renderMarkdown(source: string) {
-    const [ { renderToHtml }, { default: DOMPurify } ] = await Promise.all([
+    const [ { renderToHtml }, { sanitizeNoteContentHtml } ] = await Promise.all([
         import("@triliumnext/commons/src/lib/markdown_renderer.js"),
-        import("dompurify")
+        import("./sanitize_content.js")
     ]);
-    return renderToHtml(source, "", {
-        sanitize: (html) => DOMPurify.sanitize(html), demoteH1: false
-    });
+    return renderToHtml(source, "", { sanitize: sanitizeNoteContentHtml, demoteH1: false });
 }
 
 /**

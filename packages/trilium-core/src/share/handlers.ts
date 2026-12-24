@@ -145,14 +145,13 @@ function getShareRoot(req: ShareRequest): ShareReply {
 
 function getShareNote(req: ShareRequest): ShareReply {
     const shareId = req.params.shareId ?? "";
-    const aliasedNote = shaca.aliasToNote[shareId];
-    if (aliasedNote) {
-        return renderNote(aliasedNote, req);
+    if (!Object.hasOwn(shaca.notes, shareId)) {
+        return renderNote(shaca.aliasToNote[shareId], req);
     }
 
     // An app view links a note it knows only by ID to `./<noteId>`, which lands on its own link.
     const note = shaca.notes[shareId];
-    if (note && typeof req.query.raw === "undefined") {
+    if (typeof req.query.raw === "undefined") {
         checkNoteAccess(note.noteId, req);
         const link = getShareLink(note, sanitize.sanitizeUrl).href;
         if (link !== `./${note.noteId}`) {
@@ -201,7 +200,7 @@ function renderNote(note: SNote | undefined, req: ShareRequest): ShareReply {
     return {
         status: 200,
         headers,
-        body: renderNoteContent(note, (embeddedNote) => hasCredentialAccess(embeddedNote, req))
+        body: renderNoteContent(note, (embeddedNote) => isAccessible(embeddedNote, req))
     };
 }
 
@@ -219,10 +218,10 @@ function getNote(req: ShareRequest): ShareReply {
  */
 function loadTree(req: ShareRequest): ShareReply {
     const noteIds = String(req.query.noteIds ?? "").split(",").filter(Boolean);
-    const canAccess = (note: SNote) => hasCredentialAccess(note, req);
+    const canAccess = (note: SNote) => isAccessible(note, req);
     const notes = noteIds.flatMap((noteId) => {
         const note = shaca.getNote(noteId);
-        return note ? [ note ] : [];
+        return note && canAccess(note) ? [ note ] : [];
     });
     return jsonReply(200, buildFrocaRows(notes, canAccess));
 }
@@ -275,7 +274,7 @@ function getScriptBundle(req: ShareRequest): ShareReply {
 /** Whether the shared note `noteId` is one the caller can read. */
 function isReadable(noteId: string, req: ShareRequest) {
     const note = shaca.getNote(noteId);
-    return !!note && !note.isProtected && hasCredentialAccess(note, req);
+    return !!note && !note.isProtected && isAccessible(note, req);
 }
 
 /**
@@ -564,7 +563,7 @@ function readableBy(req: ShareRequest) {
         let readable = decided.get(note.noteId);
         if (readable === undefined) {
             const sharedNote = shaca.notes[note.noteId];
-            readable = !!sharedNote && !sharedNote.isProtected && hasCredentialAccess(sharedNote, req);
+            readable = !!sharedNote && !sharedNote.isProtected && isAccessible(sharedNote, req);
             decided.set(note.noteId, readable);
         }
         return readable;
@@ -606,7 +605,7 @@ function checkNoteAccess(noteId: string, req: ShareRequest): SNote {
         throw new ShareReplyError(jsonReply(404, { message: `Note '${noteId}' not found.` }));
     }
 
-    if (noteId === "_share" && !shaca.shareIndexEnabled) {
+    if (isDisabledIndex(note)) {
         throw new ShareReplyError(jsonReply(403, { message: `Accessing share index is forbidden.` }));
     }
 
@@ -615,6 +614,16 @@ function checkNoteAccess(noteId: string, req: ShareRequest): SNote {
     }
 
     return note;
+}
+
+/** Whether the note is one that `checkNoteAccess()` lets the caller read. */
+function isAccessible(note: SNote, req: ShareRequest) {
+    return !isDisabledIndex(note) && hasCredentialAccess(note, req);
+}
+
+/** Whether the note is the share root, whose children are every share, while no index is enabled. */
+function isDisabledIndex(note: SNote) {
+    return note.noteId === shareRoot.SHARE_ROOT_NOTE_ID && !shaca.shareIndexEnabled;
 }
 
 /**

@@ -61,7 +61,7 @@ export function ensureCanRunBackendCode() {
 
 /**
  * Whether the instance has or had a user who is not an admin. What a deleted user wrote stays
- * untrusted. A database from before migration 249 has no `users` table, and so no such user.
+ * untrusted. A database from before migration 250 has no `users` table, and so no such user.
  */
 function hasNonAdmins() {
     try {

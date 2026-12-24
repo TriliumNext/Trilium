@@ -1,20 +1,27 @@
+import type { InlineEmbedSource } from "@triliumnext/ckeditor5";
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { SharedHistory } from "@triliumnext/codemirror";
+import { renderStaticEditor } from "@triliumnext/codemirror/src/static_editor.js";
+import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
 import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import type { ContentEditor } from "../../../services/content_renderer";
+import { getEmbedCodeView } from "../../../services/content_renderer_text";
+import options from "../../../services/options";
+import { getEffectiveCodeBlockTheme } from "../../../services/syntax_highlight";
 import { CodeMirrorFindTarget } from "../../find_in_code";
 import { useNoteLabelOptionalBool } from "../../react/hooks/note";
 import { useTriliumOptionBool } from "../../react/hooks/options";
-import { registerEmbedFindTarget } from "../text/content_embed_tools";
+import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
+import { MountedEmbedContext, registerEmbedFindTarget } from "../text/content_embed_tools";
 import {
     CaretNavigationContext, useEmbedCaretNavigation, useTextNoteVimMode
 } from "../text/editable_embed";
 import type { ContentHistory } from "../text/embed_history";
-import { CodeEditor } from "./Code";
+import { CodeEditor, getCodeTheme } from "./Code";
 
 export interface CodeEmbedEditorProps {
     note: FNote | null;
@@ -26,6 +33,8 @@ export interface CodeEmbedEditorProps {
     history?: ContentHistory;
     content: string;
     mime: string;
+    /** The options that set what the props leave out. Defaults to those of code notes. */
+    codeOptions?: CodeOptions;
     /** The tab width, or `undefined` to follow the global option. */
     tabWidth: number | undefined;
     /** Whether to indent with tabs, or `undefined` to follow the global option. */
@@ -49,9 +58,11 @@ export interface CodeEmbedEditorProps {
     /**
      * Whether Enter and Backspace act as in a code block: Enter past blank lines at the start or
      * the end of the content starts a paragraph beside the embed, and Backspace in empty content
-     * turns the embed into a paragraph.
+     * turns the embed into a paragraph. Without an `editor`, the arrow keys scroll the code.
      */
     hasCodeBlockKeys?: boolean;
+    /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
+    hasLanguageService?: boolean;
 }
 
 /**
@@ -59,8 +70,9 @@ export interface CodeEmbedEditorProps {
  * `editor`, the content is read-only.
  */
 export default function CodeEmbedEditor({
-    note, ownerNote, editor, history, content, mime, tabWidth, useTabs, wrapLines, hasLineNumbers,
-    languageLabel, viewRef, isShown = true, onClose, onChange, onReady, hasCodeBlockKeys
+    note, ownerNote, editor, history, content, mime, codeOptions, tabWidth, useTabs, wrapLines,
+    hasLineNumbers, languageLabel, viewRef, isShown = true, onClose, onChange, onReady,
+    hasCodeBlockKeys, hasLanguageService
 }: CodeEmbedEditorProps) {
     const isLoadingRef = useRef(false);
     const containerRef = useRef<HTMLPreElement>(null);
@@ -69,6 +81,7 @@ export default function CodeEmbedEditor({
     const [ vimKeymapEnabled ] = useTriliumOptionBool("vimKeymapEnabled");
     const [ noteWrapLines ] = useNoteLabelOptionalBool(note, "wrapLines");
     const lineWrapping = wrapLines ?? noteWrapLines;
+    const isCreatedOnMount = useContext(MountedEmbedContext) !== null;
     // The effects below wait for this state rather than read `viewRef`: a render of this component
     // before the effects flush runs them ahead of the effect of `CodeMirror` that creates the view.
     const [ view, setView ] = useState<VanillaCodeMirror | null>(null);
@@ -93,8 +106,7 @@ export default function CodeEmbedEditor({
         };
     }, [ view, isShown ]);
 
-    // Runs after the effects of `CodeMirror`, which empties the document as it mounts, and before
-    // the editor first paints.
+    // Loads each later `content` before the page paints. The editor starts with the first one.
     useLayoutEffect(() => {
         if (!view || view.getText() === content) return;
 
@@ -147,12 +159,17 @@ export default function CodeEmbedEditor({
             editorRef={viewRef}
             containerRef={containerRef}
             className={clsx("code-embed-editor", !editor && "read-only")}
+            isCreatedOnMount={isCreatedOnMount}
+            doc={content}
             mime={mime}
+            codeOptions={codeOptions}
             completions={editor && { note, ownerNote }}
             vimKeybindings={textNoteVimMode ?? vimKeymapEnabled}
             readOnly={!editor}
+            hasArrowKeyScrolling={hasCodeBlockKeys}
             lineNumbers={hasLineNumbers}
             languageLabel={languageLabel}
+            hasLanguageService={hasLanguageService}
             onInitialized={() => setView(viewRef.current)}
             onContentChanged={() => handleChangeRef.current()}
             {...(tabWidth !== undefined && { indentSize: tabWidth })}
@@ -160,6 +177,30 @@ export default function CodeEmbedEditor({
             {...(lineWrapping != null && { lineWrapping })}
         />
     );
+}
+
+/**
+ * Renders the code of `source`, an extended code block in `embed`, in the layout of
+ * `InlineCodeEmbed` and without its colors. It holds the place of the component until that mounts.
+ */
+export async function renderCodeEmbedPlaceholder(source: InlineEmbedSource, embed: HTMLElement) {
+    const isEditing = !source.isReadOnly() && embed.dataset.editable === "true";
+    const { isCodeWrapped, hasCodeLineNumbers } = getEmbedCodeView(embed);
+    const tabWidth = embed.dataset.codeTabWidth || options.get(CODE_BLOCK_OPTIONS.tabWidth);
+
+    const editor = document.createElement("pre");
+    editor.className = clsx("code-embed-editor", !isEditing && "read-only");
+    editor.append(await renderStaticEditor(source.getSource(), {
+        theme: getCodeTheme(getEffectiveCodeBlockTheme()),
+        mime: getMimeTypeFromCKEditorLanguage(source.language),
+        lineWrapping: isCodeWrapped ?? options.is(CODE_BLOCK_OPTIONS.wrapLines),
+        lineNumbers: hasCodeLineNumbers ?? options.is(CODE_BLOCK_OPTIONS.lineNumbers),
+        indentSize: parseInt(tabWidth, 10) || 4
+    }));
+    const content = document.createElement("div");
+    content.className = clsx("code-embed-content", !isEditing && "has-copy-button");
+    content.append(editor);
+    return content;
 }
 
 export interface EmbedSourcePaneProps

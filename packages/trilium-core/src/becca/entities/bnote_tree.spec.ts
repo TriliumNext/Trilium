@@ -541,6 +541,30 @@ describe("BNote tree / note-path / subtree methods (real DB)", () => {
         });
     });
 
+    describe("a note below many clones", () => {
+        it("lists a limited number of paths, and still finds each note above it", () => {
+            // Both notes of each level are below both notes of the level above, 2^22 paths in all.
+            const top = detachedNote("pathsTop", [ becca.getNoteOrThrow("root") ]);
+            const created = [ top ];
+            let level = [ top ];
+            for (let depth = 0; depth < 22; depth++) {
+                level = [ 0, 1 ].map((index) => detachedNote(`paths${depth}_${index}`, level));
+                created.push(...level);
+            }
+            const start = Date.now();
+            const paths = level[0].getAllNotePaths();
+            const isBelowEach = created.slice(0, -1).every((note) => level[0].isDescendantOfNote(note.noteId));
+            expect(Date.now() - start).toBeLessThan(500);
+            expect(paths[0].slice(0, 2)).toEqual([ "root", "pathsTop" ]);
+            expect(paths[0].at(-1)).toBe(level[0].noteId);
+            expect(isBelowEach).toBe(true);
+            expect(level[0].isDescendantOfNote(level[1].noteId)).toBe(false);
+            for (const note of created) {
+                delete becca.notes[note.noteId];
+            }
+        });
+    });
+
     describe("compareNotePathRecords (pure ordering)", () => {
         const npr = (o: { isInHoistedSubTree?: boolean; isArchived?: boolean; isHidden?: boolean; notePath?: string[] }) => ({
             notePath: o.notePath ?? ["root", "x"],

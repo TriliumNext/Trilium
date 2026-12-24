@@ -270,7 +270,7 @@ let members: { version: number; exist: boolean } | null = null;
 
 /**
  * Whether any user is not an admin; without one, no scope reads a filtered Becca. A database from
- * before migration 249 has no `users` table, and so no members.
+ * before migration 250 has no `users` table, and so no members.
  */
 export function hasMembers() {
     if (members?.version !== version) {

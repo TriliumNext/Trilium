@@ -124,9 +124,10 @@ describe("the code note editor settings", () => {
 
         // A segment of its own, holding the editor rather than a control beside a label — and a
         // padded one, so the sample sits in the card the way a code block sits in a note.
-        const preview = host.querySelector(".code-note-preview");
+        const preview = host.querySelector(".code-theme-sample");
         expect(preview?.className).not.toContain("tn-no-padding");
-        expect(preview?.querySelector(".note-detail-readonly-code-content")).not.toBeNull();
+        const sample = preview?.querySelector(".note-detail-readonly-code-content");
+        expect(sample?.classList.contains("code-block-sample")).toBe(false);
     });
 
     it("keeps word wrapping on the editor card, where it belongs with the rest of the editing settings", () => {

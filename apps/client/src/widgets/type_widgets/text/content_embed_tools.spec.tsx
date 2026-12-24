@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, registerContentEmbedTools, registerEmbedFindTarget,
-    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
+    type ContentEmbedToolProvider, MountedEmbedContext, registerContentEmbedTools,
+    registerEmbedFindTarget, useContentEmbedDisplayMode, watchContentEmbedTools,
+    watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -93,6 +94,26 @@ describe("useContentEmbedDisplayMode", () => {
         expect((await mountProbe(document.createElement("div"))).mode).toBeNull();
     });
 
+    it("has the mode in the first render of content that mounts in the embed", () => {
+        const figure = document.createElement("figure");
+        figure.className = "include-note";
+        figure.dataset.displayMode = "source";
+        document.body.append(figure);
+        containers.push(figure);
+        const modes: (string | null)[] = [];
+        function Probe() {
+            const ref = useRef<HTMLDivElement>(null);
+            modes.push(useContentEmbedDisplayMode(ref));
+            return <div ref={ref} />;
+        }
+
+        act(() => render(
+            <MountedEmbedContext.Provider value={figure}><Probe /></MountedEmbedContext.Provider>,
+            figure
+        ));
+        expect(modes).toEqual([ "source" ]);
+    });
+
     it("finds the embed that content rendered apart joins later", async () => {
         const container = document.createElement("div");
         const probe = await mountProbe(container, false);
@@ -114,6 +135,39 @@ describe("useContentEmbedDisplayMode", () => {
         });
         expect(probe.mode).toBe("split");
         figure.remove();
+    });
+
+    it("follows the content into the new element of an embed that moves", async () => {
+        const [ before, after ] = [ "source", "preview" ].map((displayMode) => {
+            const figure = document.createElement("figure");
+            figure.className = "include-note";
+            figure.dataset.displayMode = displayMode;
+            document.body.append(figure);
+            containers.push(figure);
+            return figure;
+        });
+        const content = before.appendChild(document.createElement("div"));
+        const probe = await mountProbe(content, false);
+        expect(probe.mode).toBe("source");
+
+        await act(async () => {
+            after.append(content);
+            await Promise.resolve();
+        });
+        expect(probe.mode).toBe("preview");
+
+        // The text editor can reuse the old element for another embed.
+        await act(async () => {
+            before.dataset.displayMode = "split";
+            await Promise.resolve();
+        });
+        expect(probe.mode).toBe("preview");
+
+        await act(async () => {
+            after.dataset.displayMode = "split";
+            await Promise.resolve();
+        });
+        expect(probe.mode).toBe("split");
     });
 });
 

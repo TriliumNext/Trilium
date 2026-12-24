@@ -14,6 +14,7 @@ import { isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../servi
 import ActionButton from "./ActionButton";
 import { useMediaQuery, useSyncedRef } from "./hooks/dom";
 import { setBootstrapModal, suspendModalFocusTraps } from "./modal_focustrap";
+import { isInsideOrOwned } from "./open_popups";
 import { ContainerVisibilityContext } from "./react_utils";
 
 // `openDialog()` then shows a dialog of this component without waiting for Bootstrap to load.
@@ -207,8 +208,11 @@ export default function Modal({
             onHidden();
             // A dialog opened while this one was closing keeps focus, or its focus-trap would
             // pull it to its first field.
-            const focusedModal = document.activeElement?.closest(".modal");
+            const focused = document.activeElement;
+            const focusedModal = focused?.closest(".modal");
             if (focusedModal && focusedModal !== modalElement) return;
+            // So does a popup opened from elsewhere, such as by a command of the command palette.
+            if (focused?.closest(".tn-popup") && !isInsideOrOwned(modalElement, focused)) return;
 
             if (elementToFocus.current && "focus" in elementToFocus.current) {
                 (elementToFocus.current as HTMLElement).focus();

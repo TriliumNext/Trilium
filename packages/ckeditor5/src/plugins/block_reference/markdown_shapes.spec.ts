@@ -1,20 +1,21 @@
 import { collectBlocks, compareBlockIds } from "@triliumnext/commons/src/lib/block_keys.js";
 import { renderToHtml } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import {
-    BlockQuote, CodeBlock, Essentials, Heading, HorizontalLine, Image, ImageInline, List, Paragraph,
-    Table, TodoList
+    BlockQuote, Essentials, Heading, HorizontalLine, Image, ImageInline, List, Paragraph, Table,
+    TodoList
 } from "ckeditor5";
 import { describe, expect, it } from "vitest";
 
 import { createTestEditor } from "../../../test/editor-kit.js";
 import Admonition from "../admonition/admonition.js";
+import ExtendedCodeBlock from "../content_embed/extended_code_block.js";
 import Math from "../math/math.js";
 import Tabs from "../tabs/tabs.js";
 import BlockReference from "./block_reference.js";
 
 const PLUGINS = [
-    Essentials, Paragraph, Heading, List, TodoList, BlockQuote, CodeBlock, Table, HorizontalLine,
-    Image, ImageInline, Admonition, Tabs, Math, BlockReference
+    Essentials, Paragraph, Heading, List, TodoList, BlockQuote, ExtendedCodeBlock, Table,
+    HorizontalLine, Image, ImageInline, Admonition, Tabs, Math, BlockReference
 ];
 
 /** Math renders its source as text, in place of an engine. */

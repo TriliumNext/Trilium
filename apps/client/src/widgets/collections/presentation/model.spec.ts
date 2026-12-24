@@ -172,6 +172,10 @@ describe("Presentation model with web views", () => {
             children: [
                 { id: "webHttps", title: "Site", type: "webView", "#webViewSrc": "https://example.com/page" },
                 { id: "webScript", title: "Script", type: "webView", "#webViewSrc": "javascript:alert(1)" },
+                {
+                    id: "webOwn", title: "Own", type: "webView",
+                    "#webViewSrc": `${window.location.origin}/share/a?raw`
+                },
                 { id: "webBlank", title: "Blank", type: "webView" }
             ]
         });
@@ -181,6 +185,7 @@ describe("Presentation model with web views", () => {
         expect(slides.map(({ noteId, webViewSrc, content }) => ({ noteId, webViewSrc, content }))).toStrictEqual([
             { noteId: "webHttps", webViewSrc: "https://example.com/page", content: { __html: "" } },
             { noteId: "webScript", webViewSrc: undefined, content: { __html: "" } },
+            { noteId: "webOwn", webViewSrc: undefined, content: { __html: "" } },
             { noteId: "webBlank", webViewSrc: undefined, content: { __html: "" } }
         ]);
     });
@@ -297,6 +302,34 @@ describe("renderSlideContent", () => {
 
         expect(withSlideTextClass(".ck-content aside, body .ck-content.type-code, .ck-content-x {}"))
             .toBe(":is(.ck-content, .slide-text) aside, body :is(.ck-content, .slide-text).type-code, .ck-content-x {}");
+    });
+
+    it("shows the code of text and Markdown slides as previews, without copy buttons", async () => {
+        const text = `<pre><code class="language-text-x-python">x = 1</code></pre>`;
+        const presentation = buildNote({
+            title: "Code",
+            "#viewType": "presentation",
+            children: [
+                { id: "codeTextSlide", title: "Text", content: text },
+                {
+                    id: "codeMarkdownSlide", title: "Markdown", type: "code",
+                    mime: "text/x-markdown", content: "```python\nx = 1\n```"
+                }
+            ]
+        });
+        const { slides } = await buildPresentationModel(presentation);
+
+        for (const { __html: html } of [
+            ...slides.map(({ content }) => content),
+            await renderSlideContent(froca.notes["codeTextSlide"], text)
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            const code = container.querySelector("pre.code-block-preview > code");
+            expect(code?.textContent).toBe("x = 1");
+            expect(code?.querySelector(".code-preview-line span")?.className).toMatch(/^t\d+$/);
+            expect(container.querySelector("button")).toBeNull();
+        }
     });
 
     it("keeps the diagram labels the renderer draws, and still sanitizes the note's own HTML", async () => {

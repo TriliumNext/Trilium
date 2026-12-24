@@ -18,6 +18,7 @@ interface BootstrapFocusTrap {
     activate(): void;
     deactivate(): void;
     _isActive: boolean;
+    _config: { autofocus: boolean; trapElement: HTMLElement };
 }
 
 /**
@@ -54,7 +55,17 @@ export function suspendModalFocusTraps(exceptElement?: HTMLElement | null): () =
 
     return () => {
         for (const focustrap of suspended) {
-            focustrap.activate();
+            reactivate(focustrap);
         }
     };
+}
+
+/** Turns a focus-trap on again, and leaves the focus where it is if its dialog has it. */
+function reactivate(focustrap: BootstrapFocusTrap) {
+    const config = focustrap._config;
+    const { autofocus } = config;
+    // With `autofocus`, `activate()` focuses the dialog itself.
+    config.autofocus = autofocus && !config.trapElement.contains(document.activeElement);
+    focustrap.activate();
+    config.autofocus = autofocus;
 }

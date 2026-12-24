@@ -30,6 +30,10 @@
     text-align: end;
 }
 
+.duration-input-mobile > .duration-input-amount {
+    caret-color: transparent;
+}
+
 .dropdown-menu.duration-input-popup {
     --padding: 8px;
     padding: 8px;

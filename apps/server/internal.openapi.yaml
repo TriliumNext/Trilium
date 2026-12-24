@@ -243,8 +243,10 @@ paths:
       responses:
         '200':
           description: Protected session entered
-        '401':
+        '400':
           description: Invalid password
+        '429':
+          description: Too many wrong passwords from this address
           
   /api/logout/protected:
     post:

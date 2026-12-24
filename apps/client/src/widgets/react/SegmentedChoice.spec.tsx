@@ -228,12 +228,14 @@ describe("SegmentedChoice", () => {
             expect(container.querySelector(".tn-segmented-choice-expanded")).toBeNull();
         });
 
-        it("shows a count beside the name rather than as a badge, the menu line having room for it", () => {
+        it("shows a count as plain text at the end of its menu line, not as a badge", () => {
             isMobileMock.mockReturnValue(true);
             renderOpened(<SegmentedChoice options={options({ count: 3 })} currentValue="user" onChange={() => {}} collapseOnMobile />);
 
             const items = menuItems();
-            expect(items.map((item) => item.querySelector("small")?.textContent)).toStrictEqual([ "3", "7" ]);
+            expect(items.map((item) => item.querySelector(".menu-trailing-text")?.textContent))
+                .toStrictEqual([ "3", "7" ]);
+            expect(items.map((item) => item.querySelector("small"))).toStrictEqual([ null, null ]);
             expect(container.querySelectorAll(".tn-segmented-choice-count")).toHaveLength(0);
         });
     });

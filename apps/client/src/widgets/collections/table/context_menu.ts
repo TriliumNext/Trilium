@@ -244,7 +244,7 @@ function buildColumnItems(tabulator: Tabulator) {
         const { title } = column.getDefinition();
 
         items.push({
-            title,
+            title: escapeHtml(title),
             checked: column.isVisible(),
             uiIcon: "bx bx-empty",
             handler: () => column.toggle()

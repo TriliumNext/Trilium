@@ -19,6 +19,7 @@
 .calendar-dropdown-widget {
     margin: 0 auto;
     width: 400px;
+    touch-action: pan-x pan-y;
 }
 
 .calendar-dropdown-widget .calendar-btn {

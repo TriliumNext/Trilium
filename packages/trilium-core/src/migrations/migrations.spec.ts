@@ -42,7 +42,7 @@ describe("migrations", () => {
 
         expect(migration && "sql" in migration).toBe(true);
         const statements = statementsOf(migration && "sql" in migration ? migration.sql : "");
-        // Migration 252 adds the user to the table of an existing database.
+        // Migration 253 adds the user to the table of an existing database.
         expect(statements).toEqual(statementsOf(schema).map((statement) =>
             statement.replace(", userId TEXT DEFAULT NULL )", " )")));
         expect(statements.filter((statement) => statement.startsWith("CREATE TABLE")))
@@ -102,5 +102,48 @@ describe("migrations", () => {
         expect(sql.getValue(`SELECT COUNT(*) FROM entity_changes
             WHERE entityName = 'options' AND entityId IN (${placeholders})`, names)).toBe(0);
         expect(sql.getValue("SELECT COUNT(*) FROM sessions")).toBe(0);
+    });
+
+    it("keeps, renames or replaces the theme of code blocks, by its light or dark variant", () => {
+        const migration = MIGRATIONS.find(({ version }) => version === 249);
+        expect(migration && "sql" in migration).toBe(true);
+        const sql = getSql();
+        const names = [ "codeBlockThemeMatchesApp", "codeBlockTheme", "codeBlockThemeLight",
+            "codeBlockThemeDark" ];
+        const convert = (values: readonly string[]) => {
+            for (const [ index, name ] of names.entries()) {
+                sql.execute(`INSERT OR REPLACE INTO options (name, value, isSynced, utcDateModified)
+                    VALUES (?, ?, 0, '2026-01-01 00:00:00.000Z')`, [ name, values[index] ]);
+            }
+            sql.executeScript(migration && "sql" in migration ? migration.sql : "");
+            return names.map((name) =>
+                sql.getValue("SELECT value FROM options WHERE name = ?", [ name ]));
+        };
+
+        // The defaults before the migration, and those after it.
+        const defaults = [ "true", "default:vs-code-dark", "default:vs-code-light",
+            "default:vs-code-dark" ];
+        expect(convert([ "true", "default:stackoverflow-dark", "default:stackoverflow-light",
+            "default:stackoverflow-dark" ])).toEqual(defaults);
+        expect(convert(defaults)).toEqual(defaults);
+        // Themes that CodeMirror has under the same ID or another, then themes it does not have.
+        const kept = [
+            "catppuccin-frappe", "catppuccin-latte", "catppuccin-macchiato", "catppuccin-mocha",
+            "github-dark", "monokai", "nord", "rose-pine-dawn", "vs-code-dark", "vs-code-light"
+        ].map((id) => [ id, id ]);
+        const renamed = [
+            [ "github", "github-light" ], [ "github-dark-dimmed", "github-dark" ],
+            [ "androidstudio", "android-studio" ], [ "monokai-sublime", "monokai" ],
+            [ "atom-one-dark", "one-dark" ], [ "atom-one-dark-reasonable", "one-dark" ],
+            [ "tokyo-night-light", "tokyo-night-day" ], [ "tokyo-night-dark", "tokyo-night-storm" ]
+        ];
+        for (const [ before, after ] of [ ...kept, ...renamed ]) {
+            const inEachSlot = (id: string) => [ "false", ...Array(3).fill(`default:${id}`) ];
+            expect(convert(inEachSlot(before)), before).toEqual(inEachSlot(after));
+        }
+        expect(convert([ "false", "default:xcode", "default:docco", "default:agate" ])).toEqual([
+            "false", "default:vs-code-light", "default:vs-code-light", "default:vs-code-dark" ]);
+        // No syntax highlighting.
+        expect(convert([ "false", "none", "default:vs", "default:vs2015" ])).toEqual(defaults);
     });
 });

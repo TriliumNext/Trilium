@@ -379,8 +379,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [nriver](https://github.com/nriver) за работу по интернационализации.
 * [Thomas Frei](https://github.com/thfrei) за его оригинальную работу над
   Холстом.
-* [antoniotejada](https://github.com/nriver) за оригинальный виджет подсветки
-  синтаксиса.
 * [Tabler Icons](https://tabler.io/icons) за системные иконки.
 *   Значки приложений в диалоговом окне импорта взяты из:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) для

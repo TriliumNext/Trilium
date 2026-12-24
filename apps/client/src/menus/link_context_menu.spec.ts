@@ -536,6 +536,17 @@ describe("openContextMenu", () => {
         expect(items.slice(-2)).toEqual([ { kind: "separator" }, extra ]);
     });
 
+    it("tells its host of an item picked, before the choice runs", async () => {
+        const order: string[] = [];
+        mocks.triggerCommand.mockImplementationOnce((name: string) => void order.push(name));
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [],
+            () => order.push("selected"));
+        const { selectMenuItemHandler } = mocks.show.mock.calls[0][0];
+        expect(order).toEqual([]);
+        selectMenuItemHandler({ command: "openNoteInPopup" });
+        expect(order).toEqual([ "selected", "openInPopup" ]);
+    });
+
     it("asks for the actions of a read-only note in a pane showing one", async () => {
         const attachment = { attachmentId: "att-1" };
         mocks.getAttachmentOfNote.mockResolvedValue(attachment);

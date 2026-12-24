@@ -308,6 +308,37 @@ describe("queryReminderList", () => {
             expect(byTime.hasMore).toBe(true);
         });
 
+    it("lists and counts the entries of a period, and begins at the start of one", async () => {
+        // The clock of Bucharest is 2 hours ahead of UTC in January and 3 in April.
+        createNote("Periods", { labels: [ "2027-03-31 23:59 | March", "2027-04-01 00:00 | First",
+            "2027-04-30 23:59 | Last", "2027-05-01 00:00 | May", "2028-01-01 00:00 | 2028" ]
+            .map((value): [ string, string ] => [ "reminder", value ]) });
+        const read = async (body: ReminderListRequest) => {
+            const page = await list(body, "2027-03-01T10:00");
+            return { page, found: page.entries.map(({ reminder }) => reminder.description) };
+        };
+
+        const month = await read({ period: "2027-04" });
+        expect(month.found).toEqual([ "First", "Last" ]);
+        expect(month.page.counts).toEqual({ upcoming: 2, overdue: 0, dismissed: 0, off: 0 });
+        // An entry outside the period can move into it.
+        expect(month.page.validUntil).toBe(utc("2027-03-31T23:59"));
+        expect((await read({ period: "2027-04-01" })).found).toEqual([ "First" ]);
+        expect((await read({ period: "2027" })).found)
+            .toEqual([ "March", "First", "Last", "May" ]);
+        expect((await read({ period: "2027-04-02" })).found).toEqual([]);
+        expect((await read({ period: "2028", statuses: [] })).page.counts.upcoming).toBe(1);
+
+        const forward = await read({ anchor: "2027-04" });
+        expect(forward.found).toEqual([ "First", "Last", "May", "2028" ]);
+        expect(forward.page.anchor).toBe(utc("2027-04-01T00:00"));
+        expect(forward.page.counts.upcoming).toBe(5);
+        expect((await read({ anchor: "2027-04", direction: "backward" })).found)
+            .toEqual([ "March" ]);
+        expect((await read({ anchor: "2028" })).found).toEqual([ "2028" ]);
+        expect((await read({ anchor: "2027-05-01" })).found).toEqual([ "May", "2028" ]);
+    });
+
     it("gives the validity of a page without entries and of a silent entry", async () => {
         createNote("Ahead", { reminder: "2027-03-16 09:00", writtenAt: "2027-03-16T09:02" });
         const page = await list({}, "2027-03-16T07:30");
@@ -326,6 +357,8 @@ describe("queryReminderList", () => {
         expect(page.entries).toEqual([]);
         expect(page.zone).toBeUndefined();
         expect(page.isCategoryOff).toBe(true);
+        expect(await list({ period: "2027", anchor: "2027" }))
+            .toMatchObject({ entries: [], anchor: utc("2027-03-01T10:00") });
     });
 
     it("reads again a note whose source changed without an event, before it answers", async () => {
@@ -415,7 +448,9 @@ describe("readListQuery", () => {
             { anchor: "2027-03-16T09:00:00.000Z" },
             { anchorId: "x", anchor: utc("2027-03-16T09:00") },
             { anchorId: "trilium:reminders:aaaaaaaaaaaaaaaaaaaa" }, { limit: 0 }, { limit: 501 },
-            { limit: 1.5 } ]) {
+            { limit: 1.5 }, { period: 2027 }, { period: "TODAY" }, { period: "2027-02-30" },
+            { period: "2027 -> 2028" }, { anchor: "2027-13" },
+            { anchor: "2027-03", anchorId: "trilium:reminders:aaaaaaaaaaaaaaaaaaaa" } ]) {
             expect(refused(body), JSON.stringify(body)).toBe("invalid-input");
         }
         expect(readListQuery({ search: `${"x".repeat(1000)}  ` }, "root").words).toHaveLength(1);

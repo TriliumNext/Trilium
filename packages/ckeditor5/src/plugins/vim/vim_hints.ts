@@ -50,7 +50,7 @@ export interface PendingCommand {
 
 /** The block that `ip` and `ap` take at the cursor, by the innermost container rule. */
 export type ParagraphObjectKind = "paragraph" | "listItem" | "heading" | "quote" | "admonition"
-    | "codeBlock" | "box" | "collapsibleTitle" | "collapsibleBody" | "widget";
+    | "box" | "collapsibleTitle" | "collapsibleBody" | "widget";
 
 /** What the hints read from the editor. Each is called only for the keys that need it. */
 export interface HintContext {
@@ -304,8 +304,6 @@ function getParagraphObjectDescription(
             return isInner ? t("its paragraphs") : t("the whole quote");
         case "admonition":
             return isInner ? t("its paragraphs") : t("the whole admonition");
-        case "codeBlock":
-            return isInner ? t("its lines") : t("the code block");
         case "box":
             return t("its content");
         case "collapsibleTitle":

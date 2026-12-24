@@ -23,6 +23,7 @@ vi.mock("../../../services/link", async (importOriginal) => ({
 
 import appContext from "../../../components/app_context";
 import options from "../../../services/options";
+import { escapeHtml } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
 import { formatLabelDate } from "../../attribute_widgets/label_value_display";
 import { preloadDropdownPopups } from "../../react/Dropdown";
@@ -218,6 +219,28 @@ describe("buildColumnDefinitions — typed columns", () => {
         });
 
         expect(rowNumberColumn).toMatchObject({ title: "#", hozAlign: "center", headerHozAlign: "center" });
+    });
+
+    it("shows and prints every column title as text", () => {
+        const markup = "<img src=x onerror=alert(1)>";
+        const columns = buildColumnDefinitions({
+            info: [
+                { name: "aliased", type: "text", title: markup },
+                { name: "unnamed", type: "text", title: "" }
+            ],
+            movableRows: false,
+            // Tabulator reads the stored title of any column back itself.
+            existingColumnData: [ { field: "title", title: markup } ],
+            rowNumberHint: 1
+        });
+
+        expect(columns.length).toBeGreaterThan(5);
+        for (const { field, titleFormatter } of columns) {
+            expect(titleFormatter, field).toBe("plaintext");
+        }
+        const column = (field: string) => columns.find((candidate) => candidate.field === field);
+        expect(column("labels.aliased")?.titleHtmlOutput).toBe(escapeHtml(markup));
+        expect(column("labels.unnamed")?.title).toBe("unnamed");
     });
 
     it("hands a url column's href through the scheme guard rather than linking the value as stored", () => {
@@ -585,6 +608,16 @@ describe("buildColumnDefinitions — date and time columns", () => {
         return event;
     }
 
+    /** Waits for the calendar that the focus of a date field opens, and returns a day of it. */
+    async function openedDay() {
+        return await vi.waitFor(() => {
+            const day = document.querySelector<HTMLElement>(
+                ".picker-input-dialog[id] [data-calendar-date]");
+            expect(day).not.toBeNull();
+            return day as HTMLElement;
+        }, { timeout: 4000 });
+    }
+
     /** The text of a field, with the narrow no-break space before AM and PM as a space. */
     const textOf = (input: HTMLInputElement) => input.value.replace(/\s/g, " ");
     const messageOf = (input: HTMLInputElement) =>
@@ -632,13 +665,15 @@ describe("buildColumnDefinitions — date and time columns", () => {
         expect(changed.ends[0]).toEqual([ "success", "2026-12-24" ]);
         expect(changed.ends.filter(([ end ]) => end === "success")).toHaveLength(1);
 
-        const unchanged = await editCell("time", "07:30");
+        const unchanged = await editCell("date", "2026-12-20");
+        await openedDay();
         press(unchanged.input, "Enter");
         expect(unchanged.ends).toEqual([ [ "cancel" ] ]);
     });
 
     it("ends the edit at once on Escape, and keeps the key from the table", async () => {
         const { input, ends, tableKeys } = await editCell("date", "2026-12-20");
+        await openedDay();
         type(input, "01/01/2030");
         press(input, "Escape");
         expect(ends).toEqual([ [ "cancel" ] ]);
@@ -697,13 +732,7 @@ describe("buildColumnDefinitions — date and time columns", () => {
 
     it("keeps the edit with the focus in its dropdown, which closes with the editor", async () => {
         const { cell, input, ends } = await editCell("date", "2026-12-20");
-        press(input, "F4");
-        const day = await vi.waitFor(() => {
-            const found = document.querySelector<HTMLElement>(
-                ".picker-input-dialog [data-calendar-date]");
-            expect(found).not.toBeNull();
-            return found as HTMLElement;
-        });
+        const day = await openedDay();
         act(() => day.focus());
         expect(ends).toEqual([]);
 

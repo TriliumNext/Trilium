@@ -304,10 +304,9 @@ export function OptionCardSection(props: OptionCardSectionProps) {
  * A switch moved below its label would cost a whole row and break the line the labels are read
  * down. A bare figure is small enough to stay; one carrying a unit beside it is not. A chevron is
  * no control at all but the mark of a row that leads somewhere, and keeps its place at every width.
- * On mobile, a date or time field is a button that opens its picker, styled as a combo.
  */
 const SMALL_CONTROLS = ".switch-widget, .icon-action, .tn-card-option-actions, select, .dropdown,"
-    + " .tn-card-section-chevron, input[type=\"number\"], .picker-input-mobile";
+    + " .tn-card-section-chevron, input[type=\"number\"]";
 
 function holdsSmallControl(element: HTMLElement) {
     for (const child of element.children) {

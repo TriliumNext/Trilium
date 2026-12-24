@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommandNames } from "../../../components/app_context";
 import contextMenu, { type ContextMenuOptions, type MenuItem } from "../../../menus/context_menu";
 import {
-    type ContentEmbedMenu, ContentEmbedMenus, type ContentEmbedMenusOptions, useContentEmbedMenus
+    type ContentEmbedCommand, type ContentEmbedMenu, ContentEmbedMenus,
+    type ContentEmbedMenusOptions, useContentEmbedMenus
 } from "./content_embed_menus";
 import { getContentEmbedTools } from "./content_embed_tools";
 
@@ -59,7 +60,21 @@ describe("ContentEmbedMenus", () => {
         unsubscribe();
         menus.setMenus([ LANGUAGE ]);
         expect(listener).toHaveBeenCalledTimes(2);
-        menus.execute();
+    });
+
+    it("shows a button for each command before the menus, which runs it", () => {
+        const menus = new ContentEmbedMenus({ current: null });
+        const command = buildCommand();
+        menus.setMenus([ WIDTH ], [], [ command ]);
+        expect(menus.getTools()).toEqual([
+            { id: "indent", label: "Indent", icon: "<svg></svg>", group: "commands" },
+            expect.objectContaining({ id: "width", group: "menus" })
+        ]);
+
+        menus.execute("indent");
+        expect(command.run).toHaveBeenCalledOnce();
+        menus.execute("width");
+        expect(command.run).toHaveBeenCalledOnce();
     });
 
     it("opens a menu below its button, and keeps the text editor around the embed focused", () => {
@@ -173,12 +188,28 @@ describe("useContentEmbedMenus", () => {
         ));
         expect(getContentEmbedTools(figure)).toBe(editable);
     });
+
+    it("offers its commands, under the title that the mobile toolbar shows", () => {
+        const { figure, root } = buildEmbed();
+        const show = (commands?: ContentEmbedCommand[]) => act(() => render(
+            <Harness menus={[]} root={root} options={{ commands, toolbarTitle: "Code" }} />, root
+        ));
+
+        show([ buildCommand() ]);
+        const tools = getContentEmbedTools(figure);
+        expect(tools?.toolbarTitle).toBe("Code");
+        expect(tools?.getTools().map((tool) => tool.id)).toEqual([ "indent" ]);
+
+        show();
+        expect(getContentEmbedTools(figure)).toBe(tools);
+        expect(tools?.getTools()).toEqual([]);
+    });
 });
 
 interface HarnessProps {
     menus: ContentEmbedMenu[];
     menuItems?: MenuItem<CommandNames>[];
-    options?: ContentEmbedMenusOptions;
+    options?: ContentEmbedMenusOptions & { commands?: ContentEmbedCommand[] };
     root?: HTMLElement;
 }
 
@@ -202,6 +233,10 @@ function buildEmbed(editor?: unknown) {
     document.body.append(editable);
     elements.push(root, editable);
     return { figure, root };
+}
+
+function buildCommand(): ContentEmbedCommand {
+    return { id: "indent", title: "Indent", icon: "<svg></svg>", run: vi.fn() };
 }
 
 function buildAnchor(left: number, bottom: number) {

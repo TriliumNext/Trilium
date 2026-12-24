@@ -925,12 +925,15 @@ export default class NotificationForwarder {
         this.runTimed("notice", () => this.dismissNotice(getInstanceNoticeId("record")));
 
         const state = this.record.getState();
+        const isMissing = this.record.wasMissing();
+        const isBehind = !isMissing && !!state && getEntityChangeMark() < state.mark;
         const causes: NotificationPauseCause[] = [];
-        if (this.record.wasMissing()) {
+        if (isMissing) {
             if (this.runTimed("start", () => holdsDeliveryState())) {
                 causes.push("move");
             }
-        } else if (state && getEntityChangeMark() < state.mark) {
+        } else if (isBehind && (this.runTimed("start", () => holdsDeliveryState()) ?? true)) {
+            // Forwarding also pauses when the check fails and returns `undefined`.
             causes.push("restore");
         }
         for (const cause of causes) {
@@ -938,11 +941,13 @@ export default class NotificationForwarder {
         }
 
         const nowMs = Date.now();
-        const isMissing = this.record.wasMissing();
         await this.record.run((draft) => {
             if (causes.length > 0) {
                 const merged = new Set([ ...draft.pause?.causes ?? [], ...causes ]);
                 draft.pause = { causes: [ ...merged ], sinceMs: draft.pause?.sinceMs ?? nowMs };
+            } else if (isBehind) {
+                // Without a cause, this database is the baseline of the next restore check.
+                draft.mark = getEntityChangeMark();
             }
             if (!isMissing) {
                 cls.initAsSystem(() => this.takeDatabase(draft, false));

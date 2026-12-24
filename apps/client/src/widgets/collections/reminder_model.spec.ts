@@ -351,25 +351,25 @@ describe("planReminderWrites", () => {
 
 describe("custom lead times", () => {
     it("show in the largest unit that holds them as a whole number", () => {
-        expect(getLeadTimeUnit(minutes(0))).toBe("m");
-        expect(getLeadTimeUnit(minutes(45))).toBe("m");
-        expect(getLeadTimeUnit(minutes(90))).toBe("m");
-        expect(getLeadTimeUnit(minutes(120))).toBe("h");
-        expect(getLeadTimeUnit({ days: 2, minutes: 0 })).toBe("d");
-        expect(getLeadTimeUnit({ days: 1, minutes: 30 })).toBe("m");
+        expect(getLeadTimeUnit(minutes(0))).toBe("minutes");
+        expect(getLeadTimeUnit(minutes(45))).toBe("minutes");
+        expect(getLeadTimeUnit(minutes(90))).toBe("minutes");
+        expect(getLeadTimeUnit(minutes(120))).toBe("hours");
+        expect(getLeadTimeUnit({ days: 2, minutes: 0 })).toBe("days");
+        expect(getLeadTimeUnit({ days: 1, minutes: 30 })).toBe("minutes");
 
-        expect(toLeadTimeAmount(minutes(120), "h")).toBe(2);
-        expect(toLeadTimeAmount(minutes(90), "h")).toBeNull();
-        expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "d")).toBe(1);
-        expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "m")).toBeNull();
-        expect(toLeadTimeAmount({ days: 1, minutes: 30 }, "m")).toBe(1470);
-        expect(toLeadTimeAmount(minutes(45), "m")).toBe(45);
+        expect(toLeadTimeAmount(minutes(120), "hours")).toBe(2);
+        expect(toLeadTimeAmount(minutes(90), "hours")).toBeNull();
+        expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "days")).toBe(1);
+        expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "minutes")).toBeNull();
+        expect(toLeadTimeAmount({ days: 1, minutes: 30 }, "minutes")).toBe(1470);
+        expect(toLeadTimeAmount(minutes(45), "minutes")).toBe(45);
     });
 
     it("count a day as a calendar day, and the end's as at most the length of the event", () => {
-        expect(fromLeadTimeAmount(2, "d")).toEqual({ days: 2, minutes: 0 });
-        expect(fromLeadTimeAmount(3, "h")).toEqual(minutes(180));
-        expect(fromLeadTimeAmount(45, "m")).toEqual(minutes(45));
+        expect(fromLeadTimeAmount(2, "days")).toEqual({ days: 2, minutes: 0 });
+        expect(fromLeadTimeAmount(3, "hours")).toEqual(minutes(180));
+        expect(fromLeadTimeAmount(45, "minutes")).toEqual(minutes(45));
 
         expect(getLeadTimeLimit("start", null)).toBe(MAX_LEAD_MINUTES);
         expect(getLeadTimeLimit("end", 90)).toBe(90);

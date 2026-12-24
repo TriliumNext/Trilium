@@ -39,6 +39,19 @@ describe("Attributes API (core)", () => {
             expect(res.body.some((a) => a.name === "docName")).toBe(true);
         });
 
+        it("leaves the cached attributes of the note as they are", async () => {
+            const [ note, target ] = [ await createTextNote(api), await createTextNote(api) ];
+            getContext().init(() => becca.getNoteOrThrow(note.noteId).setRelation("reviewer", target.noteId));
+            const res = await api.get<AttrRow[]>(`/api/notes/${note.noteId}/attributes`);
+            expect(res.body).toMatchObject([ { name: "reviewer", value: target.noteId } ]);
+
+            initAsSystem(() => {
+                const cached = becca.getNoteOrThrow(note.noteId);
+                expect(cached.getAttributes()[0]).toBeInstanceOf(BAttribute);
+                expect(cached.getRelationTarget("reviewer")?.noteId).toBe(target.noteId);
+            });
+        });
+
         it("returns attribute names filtered by type and query", async () => {
             const res = await api.get("/api/attribute-names", {
                 query: { type: "label", query: "" }

@@ -57,7 +57,7 @@ export function LaunchBarActionButton({ className, launcherNote, onContextMenu, 
 type LaunchBarDropdownButtonProps = Pick<
     DropdownPanelProps, "title" | "children" | "onShown" | "ready" | "autoClose" | "dropdownRef"
         | "buttonProps" | "filterable" | "keepOrder" | "dropdownContainerClassName"
-        | "keepOpenSelector"
+        | "keepOpenSelector" | "dropdownContainerRef" | "onHidden" | "onPlaced"
 > & {
     launcherNote?: FNote,
     /** The launch bar section that shows the button. See `ShowLauncherContextMenuOptions`. */

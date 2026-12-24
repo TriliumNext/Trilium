@@ -3,6 +3,8 @@ Notifications tell you about things that need your attention, such as a security
 
 Click the <span class="tn-icon bx bx-bell"></span> bell near the right end of the tab bar to see your notifications. On a phone, tap the bell in the <a class="reference-link" href="UI%20Elements/Launch%20Bar.md">Launch Bar</a>. On a tablet, the bell is in the tab bar, as on the desktop.
 
+You can also open and close the list with a keyboard shortcut, which has no keys by default. To set them, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Shortcuts_ and look for _Toggle Notification Panel_. The shortcut does nothing in <a class="reference-link" href="Zen%20mode.md">Zen mode</a>, which hides the bell.
+
 A number on the bell counts the notifications you haven't seen yet. A dot means you've seen them all, but some are still unread.
 
 ## Reading and clearing notifications
@@ -27,6 +29,14 @@ To remove one anyway, right-click it, select <span class="tn-icon bx bx-x-circle
 ## Operations in progress
 
 An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses. While an operation can't tell how far along it is, a highlight runs around the bell's outline. In the desktop application, the Trilium icon in the taskbar of Windows or in the Dock of macOS shows the progress too.
+
+## Keyboard navigation
+
+*   <kbd>↑</kbd> and <kbd>↓</kbd> move between the notifications in the list, including the operations in progress. Pressing <kbd>↓</kbd> on the bell opens the list at the first notification.
+*   <kbd>←</kbd> and <kbd>→</kbd> move between a notification, its buttons and the dot that marks it as read. Pressing <kbd>Enter</kbd> on one of them works like clicking it.
+*   Pressing <kbd>Enter</kbd> on a notification opens its note, when it has one.
+*   Pressing <kbd>Space</kbd> on a notification marks it as read.
+*   Pressing <kbd>Delete</kbd> removes the notification. A notification that needs an answer stays in the list.
 
 ## Toasts and sound
 
@@ -71,7 +81,7 @@ System notifications have these limitations:
 
 ## Configuration
 
-To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_. These settings apply to all your devices, except _System notifications_.
+To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_, or right-click the bell and select <span class="tn-icon bx bx-cog"></span> _Notification settings_. These settings apply to all your devices, except _System notifications_.
 
 ### Sound
 

@@ -4,13 +4,19 @@ import * as clipboard from "../services/clipboard_ext.js";
 import dateNoteService from "../services/date_notes.js";
 import froca from "../services/froca.js";
 import openService from "../services/open.js";
+import options from "../services/options.js";
+import protectedSessionService from "../services/protected_session.js";
 import searchService from "../services/search.js";
+import { collectShortcutHints } from "../services/shortcut_hints.js";
 import utils from "../services/utils.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext, { type CommandListenerData } from "./app_context.js";
+import type Component from "./component.js";
 import type NoteContext from "./note_context.js";
 import RootCommandExecutor from "./root_command_executor.js";
 import type TabManager from "./tab_manager.js";
+
+vi.mock("../services/shortcut_hints.js", () => ({ collectShortcutHints: vi.fn(() => []) }));
 
 describe("openNoteCustomCommand", () => {
     const executor = new RootCommandExecutor();
@@ -131,6 +137,23 @@ describe("search notes of the signed-in user", () => {
     });
 });
 
+describe("showReminderListCommand", () => {
+    it("opens the list in a new tab, of a subtree or at a period when given one", async () => {
+        const openTabWithNoteWithHoisting = vi.fn();
+        appContext.tabManager = { openTabWithNoteWithHoisting } as unknown as TabManager;
+        const show = async (data: { ancestorNoteId?: string; period?: string }) => {
+            await new RootCommandExecutor()
+                .showReminderListCommand(data as CommandListenerData<"showReminderList">);
+            const [ noteId, options ] = openTabWithNoteWithHoisting.mock.lastCall ?? [];
+            expect([ noteId, options.activate ]).toEqual([ "_reminderList", true ]);
+            return options.viewScope;
+        };
+        expect(await show({})).toBeNull();
+        expect(await show({ ancestorNoteId: "n1" })).toEqual({ ancestorNoteId: "n1" });
+        expect(await show({ period: "2027-03-16" })).toEqual({ period: "2027-03-16" });
+    });
+});
+
 describe("showLaunchBarSubtreeCommand", () => {
     it("opens the launch bar of the layout in use, hoisted", async () => {
         vi.spyOn(utils, "getLaunchBarRootId").mockReturnValue("_lbRoot");
@@ -160,5 +183,216 @@ describe("toggleRibbonTabNoteMapCommand", () => {
         notePath = null;
         new RootCommandExecutor().toggleRibbonTabNoteMapCommand();
         expect(triggerCommand).toHaveBeenCalledOnce();
+    });
+});
+
+describe("commands that act on the open tabs", () => {
+    const executor = new RootCommandExecutor();
+    const openTab = vi.fn();
+    const openContext = vi.fn();
+    const activateTab = vi.fn();
+    let activeContext: Partial<NoteContext> | undefined;
+    let commandContext: Partial<NoteContext> | undefined;
+    let mainContexts: { ntxId: string }[];
+    let triggerEvent: ReturnType<typeof vi.spyOn>;
+    let triggerCommand: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+        vi.restoreAllMocks();
+        vi.clearAllMocks();
+        openTab.mockResolvedValue({ ntxId: "opened" });
+        activeContext = undefined;
+        commandContext = undefined;
+        mainContexts = [];
+        appContext.tabManager = {
+            getActiveContext: () => activeContext,
+            getActiveContextNotePath: () => activeContext?.notePath,
+            getCommandContext: () => commandContext,
+            getMainNoteContexts: () => mainContexts,
+            openTabWithNoteWithHoisting: openTab,
+            openContextWithNote: openContext,
+            activateTabContext: activateTab
+        } as unknown as TabManager;
+        triggerEvent = vi.spyOn(appContext, "triggerEvent").mockResolvedValue(undefined);
+        triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+    });
+
+    it("unlocks a read-only note, unless its content cannot be written", () => {
+        const viewScope: NonNullable<NoteContext["viewScope"]> = {};
+        const note = (isContentWritable: boolean) => ({ isContentWritable }) as NoteContext["note"];
+
+        executor.editReadOnlyNoteCommand();
+        activeContext = { viewScope, note: note(false) };
+        executor.editReadOnlyNoteCommand();
+        expect(viewScope.readOnlyTemporarilyDisabled).toBeUndefined();
+        expect(triggerEvent).not.toHaveBeenCalled();
+
+        activeContext = { viewScope, note: note(true) };
+        executor.editReadOnlyNoteCommand();
+        expect(viewScope.readOnlyTemporarilyDisabled).toBe(true);
+        expect(triggerEvent).toHaveBeenCalledExactlyOnceWith(
+            "readOnlyTemporarilyDisabled", { noteContext: activeContext });
+    });
+
+    it("collects the shortcut hints of the focused component, or of the active type widget", async () => {
+        const focused = { componentId: "focused" } as Component;
+        const typeWidget = { componentId: "type-widget" };
+        activeContext = { getTypeWidget: async () => typeWidget } as unknown as NoteContext;
+        const getComponentByEl = vi.spyOn(appContext, "getComponentByEl").mockReturnValue(focused);
+
+        await executor.showShortcutHintsCommand();
+        expect(collectShortcutHints).toHaveBeenLastCalledWith(focused);
+        expect(triggerEvent).toHaveBeenCalledExactlyOnceWith("shortcutHintsRequested", { sections: [] });
+
+        getComponentByEl.mockReturnValue(undefined as never);
+        await executor.showShortcutHintsCommand();
+        expect(collectShortcutHints).toHaveBeenLastCalledWith(typeWidget);
+    });
+
+    it("opens a new SQL console and focuses it, or nothing when none was created", async () => {
+        const createSqlConsole = vi.spyOn(dateNoteService, "createSqlConsole").mockResolvedValue(null);
+        await executor.showSQLConsoleCommand();
+        expect(openTab).not.toHaveBeenCalled();
+
+        createSqlConsole.mockResolvedValue(buildNote({ id: "sqlNote", title: "SQL" }));
+        await executor.showSQLConsoleCommand();
+        expect(openTab).toHaveBeenCalledExactlyOnceWith("sqlNote", { activate: true });
+        expect(triggerEvent).toHaveBeenCalledExactlyOnceWith("focusOnDetail", { ntxId: "opened" });
+    });
+
+    it("runs a search before opening it, limited to the subtree it is given", async () => {
+        const createSearchNote = vi.spyOn(dateNoteService, "createSearchNote").mockResolvedValue(null);
+        const loadSearchNote = vi.spyOn(froca, "loadSearchNote").mockResolvedValue(undefined);
+        await executor.searchNotesCommand({ searchString: "q" } as CommandListenerData<"searchNotes">);
+        expect(createSearchNote).toHaveBeenLastCalledWith({ searchString: "q", ancestorNoteId: undefined });
+        expect(openTab).not.toHaveBeenCalled();
+
+        createSearchNote.mockResolvedValue(buildNote({ id: "searchNote", title: "Search", type: "search" }));
+        await executor.searchInSubtreeCommand(
+            { notePath: "root/parent/child" } as CommandListenerData<"searchInSubtree">);
+        await vi.waitFor(() => expect(openTab).toHaveBeenCalledExactlyOnceWith("searchNote", { activate: true }));
+        expect(createSearchNote).toHaveBeenLastCalledWith({ searchString: undefined, ancestorNoteId: "child" });
+        expect(loadSearchNote.mock.invocationCallOrder[0]).toBeLessThan(openTab.mock.invocationCallOrder[0]);
+    });
+
+    it("acts on the note of the command's pane, and does nothing without one", async () => {
+        const openExternally = vi.spyOn(openService, "openNoteExternally").mockResolvedValue(undefined);
+        const openOnServer = vi.spyOn(openService, "openNoteOnServer").mockResolvedValue(undefined);
+        const runAll = async () => {
+            const data = { ntxId: "ntx1" } as never;
+            executor.openNoteExternallyCommand(data);
+            executor.openNoteOnServerCommand(data);
+            executor.showNoteOCRTextCommand(data);
+            await executor.showNoteSourceCommand(data);
+            await executor.showAttachmentsCommand(data);
+            await executor.showAttachmentDetailCommand();
+        };
+
+        await runAll();
+        for (const spy of [ openExternally, openOnServer, triggerCommand, openTab ]) {
+            expect(spy).not.toHaveBeenCalled();
+        }
+
+        const note = buildNote({ id: "file1", title: "Report", type: "file", mime: "application/pdf" });
+        commandContext = { note, noteId: "file1", notePath: "root/file1" };
+        activeContext = { notePath: "root/active" };
+        await runAll();
+        expect(openExternally).toHaveBeenCalledExactlyOnceWith("file1", "application/pdf");
+        expect(openOnServer).toHaveBeenCalledExactlyOnceWith("file1");
+        expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("showOcrTextDialog", {
+            textUrl: "ocr/notes/file1/text", processUrl: "ocr/process-note/file1"
+        });
+        expect(openTab.mock.calls).toEqual([
+            [ "root/file1", { activate: true, viewScope: { viewMode: "source" } } ],
+            [ "root/file1", { activate: true, viewScope: { viewMode: "attachments" } } ],
+            [ "root/active", { activate: true, viewScope: { viewMode: "attachments" } } ]
+        ]);
+    });
+
+    it("opens the system notes in a tab, and the system subtrees hoisted", async () => {
+        await executor.showBackendLogCommand();
+        await executor.showSpaceUsageCommand();
+        expect(openTab.mock.calls).toEqual([
+            [ "_backendLog", { activate: true } ],
+            [ "_spaceUsage", { activate: true } ]
+        ]);
+
+        await executor.showHelpCommand();
+        await executor.showShareSubtreeCommand();
+        await executor.showHiddenSubtreeCommand();
+        await executor.showSQLConsoleHistoryCommand();
+        await executor.showSearchHistoryCommand();
+        expect(openContext.mock.calls).toEqual(
+            [ "_help", "_share", "_hidden", "_sqlConsole", "_search" ]
+                .map((noteId) => [ noteId, { activate: true, hoistedNoteId: noteId } ]));
+    });
+
+    it("shows, hides and toggles the left pane and the zen mode", () => {
+        executor.hideLeftPaneCommand();
+        executor.showLeftPaneCommand();
+        executor.toggleLeftPaneCommand();
+        expect(triggerEvent.mock.calls).toEqual([ false, true, null ]
+            .map((leftPaneVisible) => [ "setLeftPaneVisibility", { leftPaneVisible } ]));
+
+        executor.toggleZenModeCommand();
+        expect(document.body.classList.contains("zen")).toBe(true);
+        expect(triggerEvent).toHaveBeenLastCalledWith("zenModeChanged", { isEnabled: true });
+        executor.toggleZenModeCommand();
+        expect(document.body.classList.contains("zen")).toBe(false);
+        expect(triggerEvent).toHaveBeenLastCalledWith("zenModeChanged", { isEnabled: false });
+    });
+
+    it("enters and leaves the protected session", () => {
+        const enter = vi.spyOn(protectedSessionService, "enterProtectedSession").mockReturnValue(undefined as never);
+        const leave = vi.spyOn(protectedSessionService, "leaveProtectedSession").mockResolvedValue(undefined);
+        executor.enterProtectedSessionCommand();
+        expect(enter).toHaveBeenCalledOnce();
+        expect(leave).not.toHaveBeenCalled();
+        executor.leaveProtectedSessionCommand();
+        expect(leave).toHaveBeenCalledOnce();
+    });
+
+    it("toggles the windows from the tray only on desktop, with the tray enabled", () => {
+        const toggleAllWindows = vi.fn();
+        vi.stubGlobal("electronApi", { window: { toggleAllWindows } });
+        try {
+            const isElectron = vi.spyOn(utils, "isElectron").mockReturnValue(false);
+            const isTrayDisabled = vi.spyOn(options, "is").mockReturnValue(false);
+            executor.toggleTrayCommand();
+            isElectron.mockReturnValue(true);
+            isTrayDisabled.mockReturnValue(true);
+            executor.toggleTrayCommand();
+            expect(toggleAllWindows).not.toHaveBeenCalled();
+
+            isTrayDisabled.mockReturnValue(false);
+            executor.toggleTrayCommand();
+            expect(toggleAllWindows).toHaveBeenCalledOnce();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("goes to a tab by its number, or to the last one", () => {
+        mainContexts = Array.from({ length: 10 }, (_, index) => ({ ntxId: `tab${index + 1}` }));
+        const goToTabs = () => {
+            executor.firstTabCommand();
+            executor.secondTabCommand();
+            executor.thirdTabCommand();
+            executor.fourthTabCommand();
+            executor.fifthTabCommand();
+            executor.sixthTabCommand();
+            executor.seventhTabCommand();
+            executor.eigthTabCommand();
+            executor.ninthTabCommand();
+            executor.lastTabCommand();
+        };
+        goToTabs();
+        expect(activateTab.mock.calls).toEqual(mainContexts.map(({ ntxId }) => [ ntxId ]));
+
+        // A number past the last tab does nothing.
+        activateTab.mockClear();
+        mainContexts = mainContexts.slice(0, 2);
+        goToTabs();
+        expect(activateTab.mock.calls).toEqual([ [ "tab1" ], [ "tab2" ], [ "tab2" ] ]);
     });
 });

@@ -8,15 +8,12 @@ import {
     findWikilinkNoteIds, triliumNoteChips
 } from "@triliumnext/codemirror/src/extensions/trilium_note_chips";
 import { stripBlockMarkers } from "@triliumnext/commons/src/lib/block_reference";
-import {
-    CustomMarkdownRenderer, renderToHtml
-} from "@triliumnext/commons/src/lib/markdown_renderer";
+import { renderToHtml } from "@triliumnext/commons/src/lib/markdown_renderer";
 import { countLineBreaks, walkBlockTokens } from "@triliumnext/commons/src/lib/markdown_source";
 import {
     createBlockMarkerExtensions, createLiteralTildeExtension, createTabsExtensions
 } from "@triliumnext/commons/src/lib/marked_extensions";
-import DOMPurify from "dompurify";
-import { Marked, type Token, type Tokens } from "marked";
+import { Marked, type Token } from "marked";
 import { createContext, type RefObject } from "preact";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -27,6 +24,7 @@ import { consumeBlockReference } from "../../../services/block_reference";
 import { consumeBookmark } from "../../../services/bookmark_jump";
 import keyboard_actions from "../../../services/keyboard_actions";
 import note_create from "../../../services/note_create";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { removeIndividualBinding } from "../../../services/shortcuts";
 import { isDesktop } from "../../../services/utils";
 import { useTriliumEvent } from "../../react/hooks/events";
@@ -56,23 +54,6 @@ marked.use({
         ...createBlockMarkerExtensions(), createLiteralTildeExtension(), ...createTabsExtensions()
     ]
 });
-
-/**
- * The default {@link CustomMarkdownRenderer} falls back to
- * `language-text-x-trilium-auto` on unlabeled fences, which drives
- * `syntax_highlight.ts` into `highlightAuto` — that dynamic-imports every hljs
- * language bundle on first render and runs detection on each block, which is
- * both slow and often wrong on short snippets. For the live preview we instead
- * emit unlabeled fences without a `language-` class so the highlighter skips
- * them entirely.
- */
-class MarkdownPreviewRenderer extends CustomMarkdownRenderer {
-    override code(token: Tokens.Code): string {
-        const html = super.code(token);
-        if (token.lang) return html;
-        return html.replace(`class="language-text-x-trilium-auto"`, `class="language-text-plain"`);
-    }
-}
 
 export interface MarkdownTocHeading {
     id: string;
@@ -797,7 +778,7 @@ export function renderWithSourceLines(src: string): {
         line += countLineBreaks(token.raw);
         if (token.type === "heading") {
             const rawText = token.text ?? "";
-            const inlineHtml = DOMPurify.sanitize(marked.parseInline(rawText) as string).trim();
+            const inlineHtml = sanitizeNoteContentHtml(marked.parseInline(rawText) as string).trim();
             headings.push({
                 id: `md-heading-${headingIdx++}`,
                 level: (token as { depth: number }).depth,
@@ -808,10 +789,9 @@ export function renderWithSourceLines(src: string): {
     }
 
     const html = renderToHtml(src, "", {
-        sanitize: (h) => DOMPurify.sanitize(h),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` },
-        demoteH1: false,
-        renderer: new MarkdownPreviewRenderer({ async: false })
+        demoteH1: false
     });
     if (!html) return { html: "", headings, highlights: [] };
 
@@ -858,7 +838,7 @@ function getBlockLines(tokens: Token[]): number[] {
 
     // A template parses its content without loading the images of the raw HTML.
     const template = document.createElement("template");
-    template.innerHTML = DOMPurify.sanitize(outline);
+    template.innerHTML = sanitizeNoteContentHtml(outline);
 
     const lines: number[] = [];
     let blockLine = 1;

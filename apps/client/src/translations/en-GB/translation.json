@@ -47,9 +47,6 @@
   "attachment_detail_2": {
     "unrecognized_role": "Unrecognised attachment role '{{role}}'."
   },
-  "highlighting": {
-    "color-scheme": "Colour Scheme"
-  },
   "code_theme": {
     "color-scheme": "Colour scheme"
   },

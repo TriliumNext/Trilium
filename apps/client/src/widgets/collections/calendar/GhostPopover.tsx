@@ -17,7 +17,7 @@ import type { ReminderDraft } from "../reminder_model";
 import { EventDatesFields } from "./EventDatesEditor";
 import { EventRow } from "./EventField";
 import { NewEventReminderEditor } from "./ReminderEditor";
-import { AnchorPoint, EventDraft, narrowAnchorRect, normalizeEventDates } from "./selection";
+import { AnchorPoint, EventDraft, normalizeEventDates, pieceAnchorRect } from "./selection";
 
 /**
  * The form for a new event before its note exists: a title field, the date and time fields
@@ -205,27 +205,12 @@ export default function GhostPopover({
  * Popover), so the ghost follows the shading through scrolls and redraws.
  *
  * A piece too wide to be stood beside — a range dragged across a whole week — is narrowed to the
- * end of the drag within it (see {@link narrowAnchorRect}).
+ * end of the drag within it (see {@link pieceAnchorRect}).
  *
  * The pieces answer to the name the calendar gives them through `highlightClass`, FullCalendar
  * having no class of its own left to go by (see the calendar view).
  */
 function ghostAnchorRect(container: HTMLElement | null, point: AnchorPoint | null): DOMRect {
-    const highlights = container?.querySelectorAll<HTMLElement>(".calendar-highlight");
-
-    if (highlights?.length) {
-        let pick: HTMLElement | undefined;
-        if (point) {
-            for (const el of highlights) {
-                const r = el.getBoundingClientRect();
-                if (r.left <= point.x && point.x <= r.right && r.top <= point.y && point.y <= r.bottom) {
-                    pick = el;
-                    break;
-                }
-            }
-        }
-        return narrowAnchorRect((pick ?? highlights[highlights.length - 1]).getBoundingClientRect(), point);
-    }
-
-    return new DOMRect(point?.x ?? 0, point?.y ?? 0, 0, 0);
+    return pieceAnchorRect(
+        container?.querySelectorAll<HTMLElement>(".calendar-highlight"), "last", point);
 }

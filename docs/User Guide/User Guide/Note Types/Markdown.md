@@ -25,11 +25,11 @@ Even if Markdown is now specially treated by having a preview mechanism, Trilium
 The following features are supported by Trilium's Markdown format and will show up in the preview pane:
 
 *   All standard and GitHub-flavored syntax (basic formatting, tables, blockquotes).
-*   Basic HTML is also supported (e.g. collapsible blocks using `<details>` and `<summary>`).
+*   Basic HTML is also supported (e.g. collapsible blocks using `<details>` and `<summary>`). Scripts, `<style>` blocks and forms are left out.
 *   Code blocks with syntax highlight.
     
     *   The language must be specified for syntax highlight to be applied (e.g. ` ```js `).
-    *   Code blocks will respect the text wrapping from the <a class="reference-link" href="Text.md">Text</a> section in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>.
+    *   Code blocks will respect the color scheme, the word wrapping, the line numbers and the tab width from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Text Notes_ → _Code Blocks_.
 *   <a class="reference-link" href="Text/Block%20quotes%20%26%20admonitions.md">Block quotes &amp; admonitions</a>
 *   <a class="reference-link" href="Text/Math%20Equations.md">Math Equations</a> (both inline and block)
 *   <a class="reference-link" href="Mermaid%20Diagrams.md">Mermaid Diagrams</a> using ` ```mermaid `
