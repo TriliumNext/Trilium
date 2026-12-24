@@ -1,7 +1,8 @@
 /**
  * Benchmarks of the reminder service (requirements 22 and 47, design 7.7), skipped by default.
  * Two references of 100,000 notes: entries of one calendar that all come due on 15 December, and
- * reminders over ten years of use, nearly all answered. To run them, take the `skip` away and run
+ * reminders over ten years of use, nearly all answered. Another block has 10,000 tasks with due
+ * dates, which a query of `note.isDueOn()` reads. To run them, take the `skip` away and run
  * the spec under the server and the standalone runner, with `NODE_OPTIONS=--expose-gc` for exact
  * heap figures. Each workload prints one line that starts with "Reminder benchmark".
  */
@@ -84,6 +85,10 @@ const BATCH_SIZE = 1000;
 const PREFIX = "rmbench";
 const SEARCH_PREFIX = "rmsearch";
 const BOTH_PREFIX = "rmboth";
+const TASK_PREFIX = "rmtask";
+const TASK_COUNT = 10_000;
+/** The states of the tasks, one after the other: an open task, a started one and closed ones. */
+const TASK_STATES = [ "", "doing", "done", "cancelled" ];
 /** The monthly rules of 10,000 occurrences of the search workloads, and as many with `UNTIL`. */
 const COUNTED_NOTES = 1000;
 /** The monthly rules of 1,000 occurrences that a sweep reads, one more beside them. */
@@ -354,6 +359,49 @@ class FakeWait {
         }
     }
 }
+
+/** Tasks in four states, with a due date that the list turns on and a reminder of their own. */
+describe.skip("Reminder benchmarks of tasks", () => {
+    beforeAll(() => {
+        getContext().init(() => {
+            saveOptions();
+            insertTasks();
+            becca_loader.load();
+        });
+    }, 600_000);
+
+    afterEach(() => {
+        service?.stop();
+        service = null;
+        notificationService?.stop();
+        notificationService = null;
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        getContext().init(() => clearNotifications());
+    });
+
+    afterAll(() => cleanUp(TASK_PREFIX), 600_000);
+
+    it("9 and 10: finds tasks by a reminder and by a due date, then builds at start", () => {
+        const day = "2026-12-15";
+        const reminders = timeQueries(`note.hasReminderFor(${day})`, 10);
+        const due = timeQueries(`note.isDueOn(${day})`, 10);
+        console.log(`Reminder benchmark 9, ${TASK_COUNT} tasks: hasReminderFor() `
+            + `${reminders.text}; isDueOn() ${due.text}`);
+        // The state of a task keeps it out of no search.
+        expect(reminders.count).toBe(TASK_COUNT / 20);
+        expect(due.count).toBeGreaterThanOrEqual(TASK_COUNT / 20);
+
+        fakeClock(BEFORE);
+        const info = vi.spyOn(getLog(), "info");
+        startService(new FakeWait());
+        drive(() => readBuild(info) !== null);
+        const build = readBuild(info);
+        console.log(`Reminder benchmark 10, build at start: ${describeBuild(build)}`);
+        // The list carries the label itself, so the service reads it as well.
+        expect(build?.notes).toBe(TASK_COUNT + 1);
+    }, 600_000);
+});
 
 /**
  * The workloads of the search by reminder date (`note.hasReminderFor()`): the calendar of the
@@ -645,6 +693,7 @@ function takeQueryApart(noteIds: string[], range: { from: number; to: number }) 
     const hashMs = timed(() => {
         for (const definition of definitions) {
             const key = getReminderKey({
+                reminderClass: definition.reminderClass,
                 anchorId: definition.anchorId, start: definition.start,
                 recurrence: definition.recurrence, leadTime: definition.schedule.leadTime,
                 end: null
@@ -814,6 +863,7 @@ function commitTarget(notifications: NotificationService, target: CommitTarget, 
             isCategoryOff: false, hasFreeSlot: true, isStoreFull: false, isParkedAtStore: false,
             paceLeft: 20
         },
+        holdsSlot: false,
         isNoteWaiting: false,
         isFirstSyncPending: false,
         heldSinceMs: null,
@@ -1079,7 +1129,7 @@ function answerYears(planned: { noteId: string; kind: YearsKind }[]) {
             nowMs: dueMs, notifications, settings: commitSettings,
             capacity: { isCategoryOff: false, hasFreeSlot: true, isStoreFull: false,
                 isParkedAtStore: false, paceLeft: 20 },
-            isNoteWaiting: false, isFirstSyncPending: false, heldSinceMs: null,
+            holdsSlot: false, isNoteWaiting: false, isFirstSyncPending: false, heldSinceMs: null,
             canEndUnresolved: false, erasedUpToMs: null
         });
         if (live.has(entry)) {
@@ -1113,6 +1163,33 @@ function saveOptions() {
     for (const [ name, value ] of OPTIONS) {
         optionService.setOption(name, value);
     }
+}
+
+/** Every twentieth task falls on one day, and one of five repeats each week. */
+function insertTasks() {
+    const list = `${TASK_PREFIX}List`;
+    getSql().transactional(() => {
+        insertNote(list, "root", 1);
+        insertAttribute(`${list}due`, list, "due", "", true);
+        for (let index = 0; index < TASK_COUNT; index++) {
+            const noteId = `${TASK_PREFIX}${index}`;
+            const day = `2026-12-${pad(1 + index % 20)}`;
+            const labels: [ string, string ][] = [
+                [ "dueDate", day ], [ "reminder", `${day} 08:00 | Prepare` ]
+            ];
+            const state = TASK_STATES[Math.floor(index / 20) % TASK_STATES.length];
+            if (state) {
+                labels.push([ "taskState", state ]);
+            }
+            if (Math.floor(index / 20) % 5 === 0) {
+                labels.push([ "taskRecurrence", "RRULE:FREQ=WEEKLY" ]);
+            }
+            insertNote(noteId, list, index);
+            for (const [ name, value ] of labels) {
+                insertAttribute(`${noteId}${name}`, noteId, name, value, false);
+            }
+        }
+    });
 }
 
 /** Deletes the notes of a fixture and what the benchmarks wrote, and loads Becca again. */

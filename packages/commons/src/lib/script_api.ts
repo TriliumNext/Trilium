@@ -1499,10 +1499,11 @@ export interface FrontendApi {
      */
     searchForNote(searchString: string): Promise<ScriptFNote | null>;
     /**
-     * Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached
-     * this window. A reminder of the note with the same date, time and repetition that notifies
-     * at one of the same times is changed instead. The object returned is the notification about
-     * the start, or the one about the end for a reminder without a notification about the start.
+     * Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and
+     * returns it once the change has reached this window. A reminder of the note of the same class
+     * with the same date, time and repetition that notifies at one of the same times is changed
+     * instead. The object returned is the notification about the start, or the one about the end
+     * for a reminder without a notification about the start.
      *
      * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
      *     `no-end` for a notification about the end of an event without one, `no-notification`
@@ -1519,6 +1520,9 @@ export interface FrontendApi {
      * A reminder that notifies about the start and about the end is two results, one for each
      * notification.
      *
+     * A reminder of a task that is done or canceled is found too, with `isSuppressed` while it
+     * does not notify.
+     *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
      *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search. `TODAY`
      *     and `NOW` follow the clock of the server.
@@ -1528,17 +1532,18 @@ export interface FrontendApi {
         range: string, params?: ScriptReminderSearchParams
     ): Promise<ScriptReminder[]>;
     /**
-     * Returns the reminders of a note, one object for each notification, or an empty array if it
-     * has none. Of two labels that give a notification with the same date, time, repetition and
-     * time of the notification, only the first gives it.
+     * Returns the reminders and the due dates of a note, one object for each notification, or an
+     * empty array if it has none. Of two labels of one class that give a notification with the
+     * same date, time, repetition and time of the notification, only the first gives it.
      */
     getReminders(noteId: string): Promise<ScriptReminder[]>;
     /**
      * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
      * or by its definition, and resolves once the change has reached this window. The reminder of
      * a calendar entry is removed without changing the dates of the entry; an entry that takes its
-     * reminder from its calendar gets `#reminder=off`. A removal can bring another label of the
-     * note into effect, so to clear a note, read its reminders again after each removal.
+     * reminder from its calendar gets `#reminder=off`. In the same way, a task keeps its `#dueDate`
+     * and gets `#due=off` where its task list makes it notify. A removal can bring another label
+     * of the note into effect, so to clear a note, read its reminders again after each removal.
      *
      * @returns whether a reminder was removed.
      * @throws Error `shared-labels` where the removal changes a label that another note takes,
@@ -2135,6 +2140,12 @@ export interface ScriptSearchParams {
 
 /** The fields of a reminder, as `api.createReminder()` takes them. */
 export interface ScriptReminderInput {
+    /**
+     * `reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a
+     * `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or
+     * `trackOngoingProgress`.
+     */
+    class?: "reminder" | "due";
     /** The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. */
     startDate: string;
     /**
@@ -2229,17 +2240,25 @@ export interface ScriptReminder extends ScriptReminderInput {
     /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
     notifyBefore: "start" | "end";
     /**
-     * The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar
-     * entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value.
-     * `api.removeReminder()` takes it. It changes when the label changes, so do not store it.
+     * The labels that define the reminder, as `api.removeReminder()` takes them:
+     * `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a
+     * `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and
+     * for a `#due` label. It changes when the label changes, so do not store it.
      */
     definition: string;
+    /**
+     * Set while the note is a task that is done or canceled, and no date of the reminder is left
+     * that notifies until the task is open again. `api.createReminder()` ignores it.
+     */
+    isSuppressed?: true;
     /** The occurrence that `api.searchForReminders()` found. Absent in every other result. */
     occurrence?: ScriptReminderOccurrence;
 }
 
 /** Options of `api.searchForReminders()`. */
 export interface ScriptReminderSearchParams {
+    /** Only the reminders of this class; without it, reminders and due dates are found. */
+    class?: "reminder" | "due";
     /** Whether to return dismissed occurrences. Defaults to `false`. */
     includeDismissed?: boolean;
     /**
@@ -3477,10 +3496,11 @@ export interface BackendApi {
      */
     searchForNote(query: string, searchParams?: ScriptSearchParams): ScriptBNote | null;
     /**
-     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder of the note
-     * with the same date, time and repetition that notifies at one of the same times is changed
-     * instead. The object returned is the notification about the start, or the one about the end
-     * for a reminder without a notification about the start.
+     * Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and
+     * returns it. A reminder of the note of the same class with the same date, time and repetition
+     * that notifies at one of the same times is changed instead. The object returned is the
+     * notification about the start, or the one about the end for a reminder without a
+     * notification about the start.
      *
      * A custom request handler that creates reminders lets whoever can reach its URL put
      * notifications on every device.
@@ -3500,23 +3520,27 @@ export interface BackendApi {
      * A reminder that notifies about the start and about the end is two results, one for each
      * notification.
      *
+     * A reminder of a task that is done or canceled is found too, with `isSuppressed` while it
+     * does not notify.
+     *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
      *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search.
      * @throws Error `invalid-range` for a range that cannot be read.
      */
     searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];
     /**
-     * Returns the reminders of a note, one object for each notification, or an empty array if it
-     * has none. Of two labels that give a notification with the same date, time, repetition and
-     * time of the notification, only the first gives it.
+     * Returns the reminders and the due dates of a note, one object for each notification, or an
+     * empty array if it has none. Of two labels of one class that give a notification with the
+     * same date, time, repetition and time of the notification, only the first gives it.
      */
     getReminders(noteId: string): ScriptReminder[];
     /**
      * Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it,
      * or by its definition. The reminder of a calendar entry is removed without changing the dates
-     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`.
-     * A removal can bring another label of the note into effect, so to clear a note, read its
-     * reminders again after each removal.
+     * of the entry; an entry that takes its reminder from its calendar gets `#reminder=off`. In
+     * the same way, a task keeps its `#dueDate` and gets `#due=off` where its task list makes it
+     * notify. A removal can bring another label of the note into effect, so to clear a note, read
+     * its reminders again after each removal.
      *
      * @returns whether a reminder was removed.
      * @throws Error `shared-labels` where the removal changes a label that another note takes,

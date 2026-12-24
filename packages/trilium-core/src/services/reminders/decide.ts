@@ -61,16 +61,22 @@ export interface CommitFacts {
         schedule: ReminderSchedule | null;
         /** The days, as day numbers, whose occurrence the rule skips (`#recurrenceException`). */
         exceptions: ReadonlySet<number> | null;
+        /** Whether `card` is about an occurrence that counts no more (`isRetired()`). */
+        isCardRetired: boolean;
     } | null;
     /** Whether the last read found the reminder, and what took it away since then. */
     wasFound: boolean;
     removedBy: "local" | "option" | "sync" | null;
     /** The answer that counts: the state label, or the tag of a demoted card (design 4.7). */
     answer: ReminderAnswer | null;
+    /** When the snooze of `answer` ends, `null` for another answer and one that counts no more. */
+    snoozedUntilMs: number | null;
     /** The newest stored generation of the ID. */
     card: CardFacts | null;
     marks: MarkFacts[];
     capacity: CommitCapacity;
+    /** Whether the reminder holds a slot from before the commit. */
+    holdsSlot: boolean;
     isNoteWaiting: boolean;
     /** Whether the first sync after a start or a wake has not ended yet (design 7.5). */
     isFirstSyncPending: boolean;
@@ -113,7 +119,10 @@ export interface CommitDecision {
     stays: { card: CardFacts | null; isVouched: boolean } | null;
     /** Since when the card that stays is held without its reminder. */
     heldSinceMs: number | null;
-    /** Whether the reminder holds a slot after the commit: a live card, or a pending snooze. */
+    /**
+     * Whether the reminder holds a slot after the commit: for a live card, or for a snooze that has
+     * not returned.
+     */
     holdsSlot: boolean;
     /** Whether a raise that waits for the pace also needs a slot that the reminder does not hold. */
     needsSlot: boolean;
@@ -124,10 +133,15 @@ const MARK_STRENGTH: Record<ReminderMarkKind, number> = { seen: 1, read: 2 };
 
 /** The rows of design 7.4 that apply to one notification ID. */
 export function decide(facts: CommitFacts): CommitDecision {
-    const live = facts.card && LIVE_FORMS.has(facts.card.tag.form) ? facts.card : null;
+    const live = facts.card && isLiveCard(facts.card) ? facts.card : null;
     return facts.reminder
         ? decideWithReminder(facts, facts.reminder, live)
         : decideWithoutReminder(facts, live);
+}
+
+/** Whether a generation is a card that waits for an answer, not an entry in a card's place. */
+export function isLiveCard({ tag }: Pick<CardFacts, "tag">) {
+    return LIVE_FORMS.has(tag.form);
 }
 
 /** The strongest of two marks. */
@@ -159,7 +173,9 @@ function decideWithoutReminder(facts: CommitFacts, live: CardFacts | null): Comm
 /**
  * Withdraws a live card that its reminder no longer gives, where a change made here or a change of
  * an option took it away, and holds it otherwise, until it has been held an hour where a hold can
- * end. Used for a card without its reminder, and for a card of an occurrence that the rule skips.
+ * end. Used for a card without its reminder, for a card of an occurrence that the rule skips, and
+ * for one that counts no more. The last is erased, without an entry: its task was completed, which
+ * is no change of the reminder to tell of.
  */
 function decideTakenAwayCard(
     facts: CommitFacts, live: CardFacts | null, writes: CommitWrite[]
@@ -181,13 +197,16 @@ function decideTakenAwayCard(
         return { ...none, stays: { card: live, isVouched: false }, heldSinceMs };
     }
 
+    const isRetired = !!facts.reminder?.isCardRetired;
     // An entry takes the card's row, so at the store's limit the card is erased instead.
-    const isErased = capacity.isCategoryOff
+    const isErased = isRetired || capacity.isCategoryOff
         || (!isTakenAway && (capacity.isStoreFull || capacity.isParkedAtStore));
     if (!isErased && capacity.paceLeft < 1) {
         return { ...none, blocked: "pace", stays: { card: live, isVouched: false }, heldSinceMs };
     }
-    writes.push({ kind: isErased ? "erase" : "withdraw", card: live, mark: live.mark });
+    writes.push({
+        kind: isErased ? "erase" : "withdraw", card: live, mark: isRetired ? null : live.mark
+    });
     return none;
 }
 
@@ -198,10 +217,13 @@ function decideWithReminder(
     live: CardFacts | null
 ): CommitDecision {
     const { answer, card, capacity, nowMs } = facts;
-    const isCovered = !!live && !!answer && isCardCovered(answer, live);
+    // A card that counts no more is answered by a Dismiss alone: its snooze will not return.
+    const isRetired = !!live && reminder.isCardRetired
+        && !(answer?.kind === "dismissed" && isCardCovered(answer, live));
+    const isCovered = !!live && !isRetired && !!answer && isCardCovered(answer, live);
     const raise = findRaise(facts, reminder);
     let blocked: CommitBlock | null = null;
-    const isNewSlot = !!raise && !live && !raise.isSnoozeReturn;
+    const isNewSlot = !!raise && !live && !facts.holdsSlot;
     if (raise) {
         if (capacity.isCategoryOff) {
             blocked = "category";
@@ -216,10 +238,10 @@ function decideWithReminder(
         }
     }
 
-    // A skipped occurrence keeps the key, so its card is taken away here, unless a newer
-    // occurrence replaces it through `raise`. A blocked raise keeps its block, so the service
-    // tries it again once the block lifts.
-    if (live && !isCovered && (!raise || blocked) && isSkipped(reminder, live)) {
+    // A skipped occurrence and one that counts no more keep the key, so their card is taken away
+    // here, unless a newer occurrence replaces it through `raise`. A blocked raise keeps its
+    // block, so the service tries it again once the block lifts.
+    if (live && !isCovered && (!raise || blocked) && (isRetired || isSkipped(reminder, live))) {
         const takenAway = decideTakenAwayCard(facts, live, []);
         return takenAway.blocked ? takenAway : { ...takenAway, blocked };
     }
@@ -233,7 +255,7 @@ function decideWithReminder(
             blocked: raise && !blocked ? "pace" : blocked,
             stays: live ? { card: live, isVouched: false } : null,
             heldSinceMs: null,
-            holdsSlot: !!live || isSnoozePending(answer, nowMs, raise),
+            holdsSlot: !!live || holdsSnoozeSlot(facts, raise),
             needsSlot: isNewSlot && !blocked
         };
     }
@@ -270,7 +292,7 @@ function decideWithReminder(
         blocked,
         stays,
         heldSinceMs: null,
-        holdsSlot: !!stays || isSnoozePending(answer, nowMs, raise),
+        holdsSlot: !!stays || holdsSnoozeSlot(facts, raise),
         needsSlot: false
     };
 }
@@ -333,9 +355,15 @@ function lacksPrivateText(facts: CommitFacts, card: CardFacts) {
         && !facts.isNoteWaiting && !facts.capacity.isCategoryOff;
 }
 
-/** A snooze whose return has not come keeps the slot of its reminder (design 7.6). */
-function isSnoozePending(answer: ReminderAnswer | null, nowMs: number, raise: unknown) {
-    return !raise && answer !== null && answer.untilMs !== null && answer.untilMs > nowMs;
+/**
+ * Whether a snooze whose return has not come, or is blocked, holds a slot (design 7.6): the one
+ * that the reminder has, or else a free one. Without either, its return asks for one.
+ */
+function holdsSnoozeSlot(facts: CommitFacts, raise: { isSnoozeReturn: boolean } | null) {
+    const isWaiting = raise
+        ? raise.isSnoozeReturn
+        : facts.snoozedUntilMs !== null && facts.snoozedUntilMs > facts.nowMs;
+    return isWaiting && (facts.holdsSlot || facts.capacity.hasFreeSlot);
 }
 
 /** The strongest mark that the labels name for an occurrence and a line. */

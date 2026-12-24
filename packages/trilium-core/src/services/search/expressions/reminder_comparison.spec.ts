@@ -218,7 +218,7 @@ describe("what does not count", () => {
     it("finds an answered occurrence, one before effectiveSince, and with the category off", () => {
         reminderNote("dismissed", "2026-12-09 14:30");
         const key = getReminderKey({
-            anchorId: null, start: "2026-12-09T14:30", recurrence: null,
+            reminderClass: "reminder", anchorId: null, start: "2026-12-09T14:30", recurrence: null,
             leadTime: { days: 0, minutes: 0 }, end: null
         });
         const answeredMs = Date.UTC(2026, 11, 9, 12, 31);
@@ -539,8 +539,10 @@ describe("one state per query", () => {
         if (!("range" in parsed)) {
             throw new Error("The range does not read.");
         }
-        const expression = new ReminderComparisonExp(parsed.range, new ReminderQueryState(),
-            { includeDismissed: true, includeAdvanceNotification: false, startsAfter: null });
+        const expression = new ReminderComparisonExp(parsed.range, new ReminderQueryState(), {
+            reminderClass: null,
+            query: { includeDismissed: true, includeAdvanceNotification: false, startsAfter: null }
+        });
         const matched = expression.execute(becca.getAllNoteSet());
         expect(matched.notes.map(({ noteId }) => noteId)).toEqual([ "dentist" ]);
         expect(expression.getFound("dentist").map(({ definition, isDismissed }) =>

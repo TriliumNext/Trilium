@@ -1,3 +1,4 @@
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import type { VNode } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -37,7 +38,6 @@ import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { listItem } from "../../../test/reminder_list_fixtures";
 import { renderInto } from "../../../test/render";
-import { LONGHAND_ID } from "../../dialogs/reminders/reminder_items";
 import { describeEntryDates } from "./entry";
 import { type EntryMenuOptions, openEntryMenu, takeLonghandSnapshot } from "./entry_menu";
 
@@ -124,8 +124,82 @@ describe("openEntryMenu", () => {
         const event = longhand();
         await run(await open(event), "reminder_list.edit");
         expect(trigger).toHaveBeenLastCalledWith("showReminderDialog",
-            { noteId: event.entry.noteId, reminderId: LONGHAND_ID });
+            { noteId: event.entry.noteId, reminderId: "longhand" });
     });
+
+    it("edits and deletes the longhand of the entry's class on a note with two of them",
+        async () => {
+            const trigger = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+            const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+            const { event, task } = bothLonghands();
+            const { noteId } = task.entry;
+            await run(await open(task), "reminder_list.edit");
+            expect(trigger).toHaveBeenLastCalledWith("showReminderDialog",
+                { noteId, reminderId: "longhand:due" });
+            await run(await open(event), "reminder_list.edit");
+            expect(trigger).toHaveBeenLastCalledWith("showReminderDialog",
+                { noteId, reminderId: "longhand" });
+
+            // The server compares the labels of the class and of the group.
+            await run(await open(task), "reminder_list.delete");
+            expect(posts).toMatchObject([ [ "reminders/remove", {
+                definition: `due:${noteId}`,
+                expectedLabels: [ { name: "due" }, { name: "due:priority", value: "high" },
+                    { name: "notificationGroup", value: "Post" } ]
+            } ] ]);
+            const question = renderInto(confirm.mock.calls[0]?.[0] as VNode);
+            expect(question.textContent)
+                .toContain("reminder_list.delete_position{\"position\":2,\"count\":2}");
+        });
+
+    it("keeps the longhand of one class through a change of the other, also during the question",
+        async () => {
+            const showError = vi.spyOn(toast, "showError").mockImplementation(() => undefined);
+            const { event, task } = bothLonghands();
+            const { noteId } = task.entry;
+            const isEnabled = async (options: Parameters<typeof open>[0]) =>
+                (await open(options)).items.filter((item): item is MenuCommandItem<string> =>
+                    "title" in item && item.title === "reminder_list.edit")
+                    .map((item) => item.enabled);
+            // The question of the due date stays open while the reminder of the event changes.
+            vi.spyOn(dialog, "confirm").mockImplementation(async () => {
+                addLabel(noteId, "reminder:priority", "high");
+                return true;
+            });
+            await run(await open(task), "reminder_list.delete");
+            expect(showError).not.toHaveBeenCalled();
+            expect(posts).toMatchObject(
+                [ [ "reminders/remove", { definition: `due:${noteId}` } ] ]);
+            expect([ await isEnabled(event), await isEnabled(task) ])
+                .toEqual([ [ false ], [ true ] ]);
+
+            posts = [];
+            vi.mocked(dialog.confirm).mockImplementation(async () => {
+                addLabel(noteId, "due:snooze", "1h");
+                return true;
+            });
+            await run(await open(task), "reminder_list.delete");
+            expect(showError).toHaveBeenCalledExactlyOnceWith("reminders.delete_changed");
+            expect(posts).toEqual([]);
+            expect(await isEnabled(task)).toEqual([ false ]);
+
+            // A date is no label of the reminders, and changes one of the two as well.
+            const moved = bothLonghands();
+            addLabel(moved.task.entry.noteId, "dueTime", "10:00");
+            expect([ await isEnabled(moved.event), await isEnabled(moved.task) ])
+                .toEqual([ [ true ], [ false ] ]);
+        });
+
+    it("finds the label of a shorthand by its class, as another one can have its ID and value",
+        async () => {
+            const { entry, label } = shorthand("2027-03-16 09:00 | Call");
+            const isEnabled = async () => (await open({ entry })).items.some((item) =>
+                "title" in item && item.title === "reminder_list.edit"
+                    && (item as MenuCommandItem<string>).enabled);
+            expect(await isEnabled()).toBe(true);
+            label.name = "due";
+            expect(await isEnabled()).toBe(false);
+        });
 
     it("deletes a shorthand by its definition after a question that names it, and reloads",
         async () => {
@@ -244,7 +318,23 @@ function longhand(labels: Record<string, string | string[]> = {}) {
     const entry = listItem("l", "2027-03-16T07:00", { noteId: note.noteId, reminder: {
         noteId: note.noteId, notifyBefore: "start", definition: `reminder:${note.noteId}`,
         startDate: "2027-03-16", startTime: "09:00" } });
-    return { entry, snapshot: takeLonghandSnapshot(getNote(note.noteId)) };
+    return { entry, snapshot: takeLonghandSnapshot(getNote(note.noteId), "reminder") };
+}
+
+/** The longhands of an event that is a task as well, each with its entry and its snapshot. */
+function bothLonghands() {
+    const { noteId } = buildNote({
+        title: "Collect the parcel", ...EVENT, "#due": "", "#dueDate": "2027-03-17",
+        "#due:priority": "high", "#notificationGroup": "Post"
+    });
+    const read = (reminderClass: ReminderClassName, startDate: string) => ({
+        entry: listItem(reminderClass, "2027-03-16T07:00", { noteId, reminder: {
+            noteId, notifyBefore: "start" as const, definition: `${reminderClass}:${noteId}`,
+            startDate, ...(reminderClass === "reminder" ? {} : { class: reminderClass })
+        } }),
+        snapshot: takeLonghandSnapshot(getNote(noteId), reminderClass)
+    });
+    return { event: read("reminder", "2027-03-16"), task: read("due", "2027-03-17") };
 }
 
 async function open(options: Partial<EntryMenuOptions> & { entry: ReminderListItem }) {

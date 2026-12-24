@@ -1,6 +1,9 @@
 import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
 import {
+    DEFAULT_REMINDER_CLASS, type ReminderClass
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
     EVENT_DATE_LABELS,
     EVENT_LABELS,
     type EventDateLabelName,
@@ -228,9 +231,12 @@ export async function splitSeries(note: FNote, occurrence: string, calendar: FNo
  * Gives `note` the reminder of `draft` with the writes of `planReminderWrites()`, one after the
  * other, and waits until Froca has them.
  */
-export async function writeEventReminder(note: FNote, draft: ReminderDraft) {
-    const labels = readReminderLabels(note);
-    const writes = planReminderWrites(labels, draft, readEndLeadLimit(note) !== null);
+export async function writeEventReminder(
+    note: FNote, draft: ReminderDraft, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+) {
+    const labels = readReminderLabels(note, reminderClass);
+    const hasEnd = readEndLeadLimit(note, reminderClass) !== null;
+    const writes = planReminderWrites(labels, draft, hasEnd, false, reminderClass);
     await writeReminderLabels(note, writes, false);
 }
 
@@ -246,20 +252,22 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
 }
 
 /**
- * Writes the rule of an event under the name that `#calendar:recurrence` gives it. `null` clears
- * the renamed and the stock rule as `planEventDateWrites()` clears a date: it removes a label that
- * only the note has, and writes an empty label over one that the note inherits.
+ * Writes the rule of an event under the name that `#calendar:recurrence` gives it, or the rule of
+ * another class of reminders under its own name. `null` clears the renamed and the stock rule as
+ * `planEventDateWrites()` clears a date: it removes a label that only the note has, and writes an
+ * empty label over one that the note inherits.
  */
 export async function writeEventRecurrence(
-    note: FNote, value: string | null, componentId?: string
+    note: FNote, value: string | null, componentId?: string,
+    { dates, hasCalendarNames }: ReminderClass = DEFAULT_REMINDER_CLASS
 ) {
     const labels = getEventLabelReaders(note);
-    const customName = labels.read("calendar:recurrence");
+    const customName = hasCalendarNames ? labels.read("calendar:recurrence") : null;
     if (value !== null) {
-        await setAttribute(note, "label", customName || "recurrence", value, componentId);
+        await setAttribute(note, "label", customName || dates.recurrence, value, componentId);
         return;
     }
-    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
+    for (const name of customName ? [ customName, dates.recurrence ] : [ dates.recurrence ]) {
         const inherited = labels.readInherited(name);
         await setAttribute(note, "label", name, inherited === null ? null : "", componentId);
     }
@@ -267,13 +275,14 @@ export async function writeEventRecurrence(
 
 /**
  * Writes the dates of `draft` as `planEventDateWrites()` of commons plans them: under the names
- * that the note renames them to, and as an empty label over one that the note inherits.
+ * that the note renames them to, or those of another class of reminders, and as an empty label
+ * over one that the note inherits.
  */
 export async function writeEventDates(
     note: FNote,
     draft: Partial<Record<EventDateLabelName, string | null>>,
     componentId?: string,
-    options?: { skipsUnchanged?: boolean }
+    options?: { skipsUnchanged?: boolean; reminderClass?: ReminderClass }
 ) {
     for (const { name, value } of planEventDateWrites(getEventLabelReaders(note), draft, options)) {
         await setAttribute(note, "label", name, value, componentId);

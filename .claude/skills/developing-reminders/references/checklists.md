@@ -20,9 +20,9 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
       `recurrence_rules.ts`): run its specs, `recurrence_reference.spec.ts` included.
 - [ ] A change of the schedule runs the schedule spec under both zones and the series stepped
       from wake to wake.
-- [ ] The search by reminder date reads the same definitions and occurrences: run
-      `reminder_comparison.spec.ts`, and the `matchesRange` cases of the schedule spec when the
-      spans, the lead times or the ends of rules change.
+- [ ] The search by reminder date and by due date reads the same definitions and occurrences: run
+      `reminder_comparison.spec.ts` and `due_date_comparison.spec.ts`, and the `matchesRange` cases
+      of the schedule spec when the spans, the lead times or the ends of rules change.
 - [ ] Update the Developer Guide pages that publish it, under
       `docs/Developer Guide/Developer Guide/`: `Interoperability/Interacting with reminders.md`
       (the key and the IDs with their test values, the tags, the card) and
@@ -48,21 +48,22 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
 
 A longhand label, a shorthand item, or both.
 
-- [ ] commons `builtin_attributes.ts`: an entry with `isDangerous`, `hasUserValue` when its value
-      is the user's text, `valueType` (`select` with `selectOptions` for a fixed set, so the
-      attribute editor offers them), and the name in `REMINDER_GRANT_LABELS`. The predicates, the
-      guards, the wait's list of read labels, the editor's hiding and `LONGHAND_PARAMETERS` of
-      `api.ts` (which `removeLonghand()` deletes) follow from the list.
-      `builtin_attributes.spec.ts` fixes the number of grant labels.
-- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS` (in lower case), `ALIASES` for an
-      old name, `readKnownItem()`, a field of `ShorthandReminder` with its default and of
+- [ ] commons `reminders/classes.ts`: the name in `REMINDER_PARAMETERS`, and in the `parameters` of
+      each class that has it. `REMINDER_GRANT_LABELS`, the predicates, the guards, the wait's list
+      of read labels and what `removeLonghand()` deletes follow from the table.
+- [ ] commons `builtin_attributes.ts`: an entry per class with `isDangerous`, `hasUserValue` when
+      its value is the user's text, and `valueType` (`select` with `selectOptions` for a fixed set,
+      so the attribute editor offers them). `builtin_attributes.spec.ts` fixes the number of grant
+      labels, and asks for an entry of each.
+- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS`, `aliases` of the class for an old
+      name, `readKnownItem()`, a field of `ShorthandReminder` with its default and of
       `ShorthandFields`, a fault code when its value can be wrong, and its place in the order of
       `formatReminderShorthand()`, which writes nothing for the default. A value grammar that two
       places read (`parseReminderNotice()`, `parseReminderPriority()`) lives in commons.
-- [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in `datedRows`
+- [ ] core `definitions.ts`: read it for the longhand (`readLonghandParts()`, its row in `datedRows`
       when it decides a due time) and the shorthand; a field of
-      `ReminderDefinition`. A value that switches something off needs a class of
-      `getBlockingClass()` and a kind of activation record (`activation.ts`, `identity.ts`), or a
+      `ReminderDefinition`. A value that switches something off needs a kind
+      of activation record (`OFF_LABELS` and `KINDS` of `activation.ts`, `identity.ts`), or a
       notification is raised late for an event that ended under it.
 - [ ] If it decides when the reminder notifies, it belongs in the key: a protocol change (above).
       If it only changes the card, the next generation shows it and the card already raised
@@ -96,7 +97,50 @@ A longhand label, a shorthand item, or both.
 - [ ] Docs: the table of options of the _Reminders_ page, and the _Search_, ETAPI, _Calendar_ and
       AI pages where they name the parameters.
 - [ ] A rename keeps the old name read until the release, in the registry (so the guards still
-      cover it, and it has a help entry) and in `ALIASES`, written by nothing.
+      cover it, and it has a help entry) and in `aliases` of its class, written by nothing.
+
+## A new reminder class
+
+Read [classes.md](classes.md) first. A class is a set of names and a callback; a class that needs
+another schedule, another key or another state is not one.
+
+- [ ] commons `classes.ts`: a row of `DECLARATIONS`. Its name is the flag label and the prefix, and
+      is a value of the key, so it can never change after a release.
+- [ ] commons `builtin_attributes.ts`: an entry of each label, as for a new parameter, and of the
+      labels of its dates.
+- [ ] core `class_behavior.ts`: a row with the texts of a card for each edge that the class has, in
+      `server.json`, and a callback if something holds its notifications back.
+- [ ] The callback keeps its contract ([classes.md](classes.md), "The callback"): synced data alone,
+      the time since when, every label that it reads in `labels` or `shared`, no write. A label of
+      `labels` that is not `taskState` needs a look at `recordStateChange()`, which records what
+      ends a pause for every callback.
+- [ ] `identity.spec.ts`: fixed keys, IDs and record IDs for the class. No key of another class
+      moves.
+- [ ] Search: a function of its own in `SEARCH_FUNCTIONS` and commons `search_syntax.ts`, or none.
+- [ ] `ReminderFields`, the declarations of `script_api.ts` and `etapi.openapi.yaml`: the new value
+      of `class`, and which fields it refuses (`FIELDS_OF_PARTS`).
+- [ ] The AI tools and their sheet name the class in the schemas and in their sentences.
+- [ ] Client: a row of `REMINDER_CLASS_CAPTIONS`, the help entries, the place where the class is
+      switched on (`ReminderEditor`, `reminderDefaultToggle()`), and the labels that a collection
+      hides from its rows.
+- [ ] Specs that loop over `REMINDER_CLASSES` cover it by themselves; the scenarios of its callback
+      need their own.
+- [ ] Docs: the section of the class on the _Reminders_ page, its collection's page, _Search_,
+      _Labels_, and the class table of _Interacting with reminders_.
+
+## A change of what closes a task
+
+The states (`getClosedTaskStates()`, `readTaskStates()`), the dates that a closing covers, the
+records, or the label that carries the state.
+
+- [ ] It is a protocol change (above): two versions would raise different cards.
+- [ ] The client reads the states through the same functions of commons, so the checkbox and the
+      notification agree.
+- [ ] A new way to open or close a task is a write of an attribute or a branch, or it needs a call
+      of `recordStateChange()` before the write.
+- [ ] A new label that decides whether a state is completed belongs in `shared.labels`.
+- [ ] Run `schedule_pauses`, `closings`, `state_change`, `task_scenarios`, `sync_wait` and
+      `candidates`.
 
 ## A new service label
 

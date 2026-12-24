@@ -8,10 +8,14 @@
  */
 
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { isTemplateRelation } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
+import { NOTIFY_CALLBACKS } from "./class_behavior.js";
+import { collectWalkInputs } from "./label_walk.js";
 import { parseReminderTag } from "./tags.js";
 
 /** A reminder with a due time ahead, by its notification ID. */
@@ -24,6 +28,8 @@ export interface Candidate {
 /** A row as an entity event or sync carries it. */
 export interface MarkedRow {
     noteId?: string;
+    /** The parent of a branch, and the note whose children a changed order is about. */
+    parentNoteId?: string;
     type?: string;
     name?: string;
     isInheritable?: boolean | number;
@@ -479,15 +485,87 @@ export function addVisibilityReach(note: BNote, into: Set<string>) {
 }
 
 /**
- * The notes that can have reminders: those that a `#reminder` label reaches (design 7.2), with the
+ * The notes that can have reminders: those that the flag of a class reaches (design 7.2), with the
  * takers that `takersOf` gives.
  */
 export function collectReminderNotes(takersOf?: TakersOf): Set<string> {
+    return collectLabelNotes(REMINDER_CLASSES.map(({ name }) => name), takersOf);
+}
+
+/** The notes that the labels of some names reach, with the takers that `takersOf` gives. */
+export function collectLabelNotes(names: readonly string[], takersOf?: TakersOf): Set<string> {
     const reach = new LabelReach(takersOf);
-    for (const label of becca.findAttributes("label", "reminder")) {
+    for (const label of names.flatMap((name) => becca.findAttributes("label", name))) {
         collectMarkedNotes("attributes", label, () => true, reach);
     }
     return reach.noteIds;
+}
+
+/** Whether Becca has a label of a name. */
+export function hasLabelNamed(name: string) {
+    return (becca.attributeIndex[`label-${name.toLowerCase()}`]?.size ?? 0) > 0;
+}
+
+/**
+ * The notes whose reminders a callback can hold back or let go by what it reads for every note:
+ * those with reminders that a label of a callback reaches.
+ */
+export function collectPausableNotes(takersOf?: TakersOf): string[] {
+    const reminderNotes = collectReminderNotes(takersOf);
+    const labels = [ ...new Set(NOTIFY_CALLBACKS.flatMap((callback) => callback.labels)) ];
+    return [ ...collectLabelNotes(labels, takersOf) ].filter((noteId) => reminderNotes.has(noteId));
+}
+
+/**
+ * Makes a test for the shared rows, on which the reminders of every task depend: the definitions
+ * of the task states, and the notes from which these take a label. Such a row is a label that a
+ * callback declares in `shared`, or a `template` or `inherit` relation, on one of those notes, a
+ * branch of one of them or below their parent, and the order of that parent's children.
+ *
+ * One test serves one write or one batch of a sync. It collects the notes at the first row whose
+ * name counts, so a row that arrives before the branch or the relation that makes its note one of
+ * them is no shared row yet, and the branch or the relation counts when it comes.
+ *
+ * @returns a function that gives the parent of the definitions for a shared row, else `null`.
+ */
+export function createSharedRowTest() {
+    const sources = [ ...new Set(NOTIFY_CALLBACKS.map(({ shared }) => shared)) ]
+        .map((shared) => ({ ...shared, inputs: null as Set<string> | null }));
+    return (entityName: string, row: MarkedRow | null): string | null => {
+        for (const source of row ? sources : []) {
+            const { parentNoteId, labels } = source;
+            const isNamed = entityName === "attributes" && (row?.type === "relation"
+                ? row.name === "template" || row.name === "inherit"
+                : labels.includes(row?.name ?? ""));
+            const isBelow = entityName !== "attributes" && row?.parentNoteId === parentNoteId;
+            if (isNamed || (entityName === "branches" && !isBelow)) {
+                source.inputs ??= collectDefinitionInputs(parentNoteId);
+            }
+            if (isBelow || ((isNamed || entityName === "branches")
+                && source.inputs?.has(row?.noteId ?? ""))) {
+                return parentNoteId;
+            }
+        }
+        return null;
+    };
+}
+
+/**
+ * The notes that the definitions below a note can take a label from: the definitions themselves,
+ * and upward their parents and the targets of their relations, also a target that is not in
+ * Becca, whose labels count once it arrives.
+ */
+function collectDefinitionInputs(parentNoteId: string) {
+    const children = becca.notes[parentNoteId]?.getChildNotes() ?? [];
+    const inputs = collectWalkInputs(children.map(({ noteId }) => noteId));
+    for (const noteId of [ ...inputs ]) {
+        for (const relation of becca.notes[noteId]?.getOwnedAttributes() ?? []) {
+            if (isTemplateRelation(relation)) {
+                inputs.add(relation.value);
+            }
+        }
+    }
+    return inputs;
 }
 
 /** The newest-generation rule of a card: a row of the producer whose tag parses, with a note. */
@@ -500,7 +578,7 @@ export function readCardEntry(row: BNotification): CardEntry | null {
 }
 
 /** The owners of the `template` and `inherit` relations on Becca's list of a note. */
-function getTargetTakers(note: BNote): Taker[] {
+export function getTargetTakers(note: BNote): Taker[] {
     const takers: Taker[] = [];
     for (const relation of note.getTargetRelations()) {
         const owner = relation.name === "template" || relation.name === "inherit"

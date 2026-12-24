@@ -20,7 +20,9 @@ import notes from "../notes.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
 import { encodeUtf8 } from "../utils/binary.js";
-import { commitReminder, type CommitEnvironment, type CommitTarget } from "./commit.js";
+import {
+    commitReminder, type CommitEnvironment, type CommitTarget, readScheduleFacts
+} from "./commit.js";
 import { readNoteReminders } from "./definitions.js";
 import { getStateAttributeId } from "./identity.js";
 import { readMarks, writeMark } from "./marks.js";
@@ -405,6 +407,81 @@ describe("a withdrawal", () => {
     });
 });
 
+describe("a card of a task that is closed", () => {
+    /** A withdrawal by `#reminder=off`, and the reminder back on an hour later. */
+    function withdrawAndBringBack(note: BNote, meanwhile: () => void) {
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        const gone = { ...target, definition: null, removedBy: "local" as const };
+        commit(gone, { nowMs: NOW + 1000 });
+        expect(formsOf(note)).toEqual([ "withdrawn" ]);
+        meanwhile();
+        const nowMs = DUE + 26 * 3600_000;
+        const result = commit({ ...targetOf(note), wasFound: false }, { nowMs });
+        return { result, forms: formsOf(note) };
+    }
+
+    function formsOf(note: BNote) {
+        return cardsOf(note).map(({ tag }) => parseReminderTag(tag ?? "")?.form);
+    }
+
+    function setStateAt(note: BNote, state: string, timeMs: number) {
+        vi.setSystemTime(timeMs);
+        getContext().init(() => note.setLabel("taskState", state));
+    }
+
+    it("comes back after a withdrawal, unless its date passed while the task was closed", () => {
+        const open = createNote("2026-12-14 09:00 -> 2026-12-15 10:00");
+        expect(withdrawAndBringBack(open, () => {})).toMatchObject({
+            result: { raises: 1, holdsSlot: true }, forms: [ "back" ] });
+
+        const closed = createNote("2026-12-14 09:00 -> 2026-12-15 10:00");
+        expect(withdrawAndBringBack(closed, () => {
+            setStateAt(closed, "done", NOW + 3600_000);
+            setStateAt(closed, "none", DUE + 25.5 * 3600_000);
+        })).toMatchObject({ result: { raises: 0, holdsSlot: false }, forms: [ "withdrawn" ] });
+    });
+
+    it("is erased at the closing, and its answers are read as given", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        commit(target, { nowMs: NOW });
+        snooze(note, target.key, NOW);
+        setStateAt(note, "done", NOW + 1000);
+        const closed = targetOf(note);
+        const facts = getContext().init(() => readScheduleFacts(closed,
+            { zone: getReminderZone(ZONE), allDayTime: 540, nowMs: NOW + 2000 }));
+        expect(facts.answer).toMatchObject({ kind: "snoozed" });
+        expect(facts.countedAnswer).toMatchObject({ kind: "dismissed", untilMs: null,
+            occurrence: "2026-12-14T09:00" });
+        expect(facts.schedule).toMatchObject({ current: null, nextWakeMs: null });
+        expect(commit({ ...closed, removedBy: "local" }, { nowMs: NOW + 2000, holdsSlot: true }))
+            .toMatchObject({ live: null, holdsSlot: false,
+                decision: { writes: [ { kind: "erase" } ] } });
+        expect(cardsOf(note)).toEqual([]);
+        // The state of the reminder stays, for the task to be opened again.
+        expect(readState(note.noteId, target.key)?.kind).toBe("snoozed");
+    });
+
+    it("holds a slot only for a card that is stored", () => {
+        const note = createNote("2026-12-14 09:00");
+        const target = targetOf(note);
+        const create = vi.spyOn(notificationService, "create");
+        for (const outcome of [ "erased", "late" ] as const) {
+            create.mockReturnValueOnce({ outcome, notification: null });
+            expect(commit(target, { nowMs: NOW }), outcome).toMatchObject({ holdsSlot: false });
+        }
+        expect(commit(target, { nowMs: NOW })).toMatchObject({ holdsSlot: true, raises: 1 });
+        // A refused raise in place of a stored card leaves that card with its slot.
+        const daily = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
+        const series = targetOf(daily);
+        commit(series, { nowMs: NOW });
+        create.mockReturnValueOnce({ outcome: "erased", notification: null });
+        expect(commit(series, { nowMs: DUE + 24 * 3600_000, holdsSlot: true }))
+            .toMatchObject({ holdsSlot: true });
+    });
+});
+
 describe("the answer", () => {
     it("is the later of the state and the answer that a demoted card repeats", () => {
         const note = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
@@ -456,6 +533,7 @@ function targetsOf(note: BNote): CommitTarget[] {
 interface EnvOverrides {
     nowMs: number;
     isStoreFull?: boolean;
+    holdsSlot?: boolean;
     heldSinceMs?: number | null;
     canEndUnresolved?: boolean;
     erasedUpToMs?: number | null;
@@ -470,6 +548,7 @@ function commit(target: CommitTarget, overrides: EnvOverrides) {
             text: { locale: "en", zone: ZONE } },
         capacity: { isCategoryOff: false, hasFreeSlot: true,
             isStoreFull: overrides.isStoreFull ?? false, isParkedAtStore: false, paceLeft: 20 },
+        holdsSlot: overrides.holdsSlot ?? false,
         isNoteWaiting: false,
         isFirstSyncPending: false,
         heldSinceMs: overrides.heldSinceMs ?? null,

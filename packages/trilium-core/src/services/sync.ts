@@ -725,7 +725,7 @@ async function pushChanges(syncContext: SyncContext) {
     let lastSyncedPush: number | null | undefined = getLastSyncedPush();
 
     while (true) {
-        const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? LIMIT 1000", [lastSyncedPush]);
+        const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
             getLog().info("Nothing to push");

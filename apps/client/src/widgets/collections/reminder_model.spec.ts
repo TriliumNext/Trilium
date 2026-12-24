@@ -1,3 +1,6 @@
+import {
+    getReminderClass, type ReminderParameter
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { describe, expect, it, vi } from "vitest";
 
 import FAttribute from "../../entities/fattribute";
@@ -28,6 +31,7 @@ import {
     type ReminderDefaultsDraft,
     type ReminderDraft,
     type ReminderLabel,
+    type ReminderLabelRole,
     toLeadTimeAmount,
     toReminderDefaultsDraft,
     toReminderDraft,
@@ -257,7 +261,7 @@ describe("planReminderWrites", () => {
     it("switches the longhand off as removeLonghand() of core does", () => {
         expect(plan([
             own(START, "15m", "g"), own("reminder", "", "f"),
-            own("reminder:description", "Bring the slides", "i"), own("reminder:state", "x", "s"),
+            own("reminder:description", "Bring the slides", "i"),
             own("reminder", "2027-03-16 | Call", "j")
         ], {})).toEqual([
             { kind: "remove", attributeId: "f" },
@@ -678,6 +682,114 @@ describe("the reminder defaults of a note", () => {
     });
 });
 
+describe("the longhand of another class", () => {
+    const DUE = getReminderClass("due");
+    const LEAD = "due:notifyBeforeStart";
+
+    it("is read from the labels of its class and the group, each with its role", () => {
+        const other = buildNote({ title: "Landlord" });
+        const list = buildNote({
+            title: "Bills",
+            "#due(inheritable)": "",
+            "#due:notifyBeforeStart(inheritable)": "1d",
+            "#reminder(inheritable)": "off",
+            children: [ {
+                title: "Rent",
+                "#dueDate": "2026-12-25",
+                "#due:priority": "high",
+                "#due:trackOngoingProgress": "",
+                "#due:notifyInAdvance": "2d",
+                "#reminder": "2026-12-20",
+                "#reminder:priority": "low",
+                "#notificationGroup": "Home",
+                "~due": other.noteId
+            } ]
+        });
+        const task = froca.notes[list.getChildNoteIds()[0] ?? ""];
+        const rolesOf = (labels: ReminderLabel[]) =>
+            labels.map(({ name, role, isOwned }) => [ name, role, isOwned ]);
+        const labels = readReminderLabels(task, DUE);
+        expect(rolesOf(labels)).toEqual([
+            [ "due:priority", "priority", true ],
+            [ "notificationGroup", "group", true ],
+            [ "due", "flag", false ],
+            [ LEAD, "notifyBeforeStart", false ]
+        ]);
+        expect(rolesOf(readReminderLabels(task)).map(([ name ]) => name))
+            .toEqual([ "reminder", "reminder:priority", "notificationGroup", "reminder" ]);
+        expect(rolesOf(readReminderDefaultLabels(list, DUE)))
+            .toEqual([ [ "due", "flag", true ], [ LEAD, "notifyBeforeStart", true ] ]);
+
+        expect(readEventReminder(labels, true, DUE)).toEqual({
+            start: { isOn: true, leadTime: { days: 1, minutes: 0 }, lock: "inherited",
+                blocker: null },
+            end: { isOn: false, leadTime: null, lock: null, blocker: "no-end" },
+            priority: "high", tracksOngoingProgress: false, asksForReschedule: false
+        });
+        expect(readReminderDefaults(labels, DUE)).toMatchObject({ group: "Home", snooze: null });
+        // The flag of `reminder` is off for the task, which says nothing of its due date.
+        expect(isLonghandOn(readReminderLabels(task))).toBe(false);
+        // An old name counts for the class that has it.
+        const event = buildNote({
+            title: "Move out", "#reminder": "", "#reminder:notifyInAdvance": "15m"
+        });
+        expect(rolesOf(readReminderLabels(event))).toEqual([ [ "reminder", "flag", true ],
+            [ "reminder:notifyInAdvance", "notifyBeforeStart", true ] ]);
+    });
+
+    it("is switched on and off under its own names, without the parts that it lacks", () => {
+        const everything = draft({ start: on(60), end: on(5), priority: "low",
+            tracksOngoingProgress: true, asksForReschedule: true });
+        // The end stays out, also for a caller that says that the event has one.
+        expect(planReminderWrites([], everything, true, false, DUE)).toEqual([
+            { kind: "add", name: LEAD, value: "1h" },
+            { kind: "add", name: "due:priority", value: "low" },
+            { kind: "add", name: "due:askForReschedule", value: "" },
+            { kind: "add", name: "due", value: "" }
+        ]);
+        expect(planDescriptionWrites([], " Second stage ", DUE))
+            .toEqual([ { kind: "add", name: "due:description", value: "Second stage" } ]);
+
+        const owned = [ own("due", "", "flag"), own(LEAD, "1h", "lead"),
+            own("due:priority", "low", "priority"), own("notificationGroup", "Home", "group") ];
+        const endOnly = draft({ end: on(0) });
+        expect(planReminderWrites(owned, endOnly, true, false, DUE)).toEqual([
+            { kind: "remove", attributeId: "flag" }, { kind: "remove", attributeId: "lead" },
+            { kind: "remove", attributeId: "priority" }
+        ]);
+        expect(planReminderWrites([ inherited("due") ], draft({}), false, false, DUE))
+            .toEqual([ { kind: "add", name: "due", value: "off" } ]);
+        expect(planReminderWrites([ own("due", "off", "off"), inherited("due") ],
+            draft({ start: on(0) }), false, false, DUE))
+            .toEqual([ { kind: "remove", attributeId: "off" } ]);
+        expect(planReminderWrites([ own("due") ], draft({}), false, true, DUE))
+            .toEqual([ { kind: "add", name: LEAD, value: "off" } ]);
+    });
+
+    it("is a default of a list by its flag alone, which leaves the labels of `reminder`", () => {
+        const current = (labels: ReminderLabel[]) =>
+            toReminderDefaultsDraft(readReminderDefaults(labels, DUE), null);
+        const switchTo = (labels: ReminderLabel[], isOn: boolean, end = offAt(0)) => {
+            const shown = current(labels);
+            return planReminderDefaultWrites(labels,
+                { ...shown, start: { ...shown.start, isOn }, end }, DUE);
+        };
+        expect(switchTo([], true)).toEqual([ { kind: "add", name: "due", value: "" } ]);
+        expect(switchTo([ calendarOwn("due", "", "flag"), calendarOwn(LEAD, "1d") ], false))
+            .toEqual([ { kind: "remove", attributeId: "flag" } ]);
+        expect(switchTo([ calendarOwn(LEAD, "1d") ], true))
+            .toEqual([ { kind: "add", name: "due", value: "" } ]);
+        // An end that is on switches nothing on, as the class has none.
+        expect(switchTo([], false, on(0))).toEqual([]);
+        expect(planReminderDefaultWrites([], defaultsDraft({ start: on(0), group: "Bills",
+            snooze: minutes(5) }), DUE)).toEqual([
+            { kind: "add", name: "notificationGroup", value: "Bills" },
+            { kind: "add", name: "due:snooze", value: "5m" },
+            { kind: "add", name: "due", value: "" }
+        ]);
+    });
+});
+
 describe("writeReminderDefaults", () => {
     /**
      * Makes `server.put` store each label on `note` in Froca, as the server and the sync would,
@@ -736,6 +848,16 @@ describe("writeReminderDefaults", () => {
         wait.mockRestore();
     });
 
+    it("writes the labels of the class that it is given", async () => {
+        const list = buildNote({ title: "Bills", "#reminder(inheritable)": "" });
+        const { sent, put } = storeLabels(list, () => Promise.resolve());
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        await writeReminderDefaults(list, switchOn("start"), getReminderClass("due"));
+        expect(sent).toEqual([ [ "due", "", true ] ]);
+        put.mockRestore();
+        wait.mockRestore();
+    });
+
     it("goes on with the next call after a request fails", async () => {
         const calendar = buildNote({ title: "Holidays" });
         const { sent, put } = storeLabels(calendar, () => Promise.reject(new Error("offline")));
@@ -754,7 +876,9 @@ let nextAttributeId = 0;
 
 /** A label that the note owns. */
 function own(name: string, value = "", attributeId = `own${++nextAttributeId}`): ReminderLabel {
-    return { attributeId, name, value, isInheritable: false, isOwned: true };
+    return {
+        attributeId, name, role: roleOf(name), value, isInheritable: false, isOwned: true
+    };
 }
 
 /** An inheritable label that the calendar owns. */
@@ -765,7 +889,21 @@ function calendarOwn(name: string, value = "", attributeId?: string): ReminderLa
 /** A label that reaches the note from its calendar. */
 function inherited(name: string, value = ""): ReminderLabel {
     const attributeId = `inherited${++nextAttributeId}`;
-    return { attributeId, name, value, isInheritable: true, isOwned: false };
+    return {
+        attributeId, name, role: roleOf(name), value, isInheritable: true, isOwned: false
+    };
+}
+
+/** The role of a label of either class. */
+function roleOf(name: string): ReminderLabelRole {
+    if (name === "notificationGroup") {
+        return "group";
+    }
+    const [ , parameter ] = name.split(":");
+    if (parameter === "notifyInAdvance") {
+        return "notifyBeforeStart";
+    }
+    return parameter ? parameter as ReminderParameter : "flag";
 }
 
 function minutes(count: number) {

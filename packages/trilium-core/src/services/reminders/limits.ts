@@ -52,6 +52,11 @@ export class ReminderLimits {
         return this.slots.size;
     }
 
+    /** Whether a reminder holds a slot. */
+    hasSlot(notificationId: string) {
+        return this.slots.has(notificationId);
+    }
+
     /**
      * Records whether a reminder holds a slot. A card whose reminder is found again takes its slot
      * back above the cap too, since it is stored already.

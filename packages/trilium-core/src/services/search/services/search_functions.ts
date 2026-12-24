@@ -8,6 +8,10 @@
  */
 
 import {
+    DEFAULT_REMINDER_CLASS,
+    REMINDER_CLASSES
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
     readSearchPath,
     SEARCH_NOTE_PATH,
     SEARCH_OPERATORS,
@@ -15,6 +19,7 @@ import {
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 import { t } from "i18next";
 
+import DueDateComparisonExp from "../expressions/due_date_comparison.js";
 import EditedOnExp from "../expressions/edited_on.js";
 import type Expression from "../expressions/expression.js";
 import ReminderComparisonExp, {
@@ -50,7 +55,8 @@ export const SEARCH_FUNCTIONS: ReadonlyMap<string, SearchFunction> = new Map(([
         name: "hasReminderFor",
         example: "note.hasReminderFor(TODAY -> TODAY+7)",
         build: buildHasReminderFor
-    }
+    },
+    { name: "isDueOn", example: "note.isDueOn(TODAY -> TODAY+7)", build: buildIsDueOn }
 ] satisfies SearchFunction[]).map((searchFunction): [ string, SearchFunction ] =>
     [ searchFunction.name.toLowerCase(), searchFunction ]));
 
@@ -148,7 +154,24 @@ function buildHasReminderFor(call: SearchFunctionCall) {
         return null;
     }
     const range = readDates(call);
-    return range && new ReminderComparisonExp(range, call.reminders);
+    return range && new ReminderComparisonExp(range, call.reminders,
+        { reminderClass: getClassOf(call).name });
+}
+
+function buildIsDueOn(call: SearchFunctionCall) {
+    if (call.searchContext.noteFilter) {
+        call.searchContext.addError(t("search.error.due-date-not-available"));
+        return null;
+    }
+    const range = readDates(call);
+    return range && new DueDateComparisonExp(range, call.reminders, getClassOf(call));
+}
+
+/** The class of reminders whose dates a function searches. */
+function getClassOf({ searchFunction }: SearchFunctionCall) {
+    /* v8 ignore next -- each function that takes dates belongs to a class */
+    return REMINDER_CLASSES.find((reminderClass) =>
+        reminderClass.searchFunction === searchFunction.name) ?? DEFAULT_REMINDER_CLASS;
 }
 
 /**

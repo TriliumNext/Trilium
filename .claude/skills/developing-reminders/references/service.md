@@ -68,6 +68,7 @@ notes are read a second after the last mark (`MARK_QUIET_MS`).
 | `ENTITY_DELETE_SYNCED` of a note | the note | `sync` |
 | A change of `reminderTimeZone` or `reminderAllDayTime`, local or synced | every note that can have reminders | `option` |
 | `subscribeToChanges()` of the notification service: a committed change of notifications | the notes whose cards changed | `cards` |
+| A change of a definition of a task state, or of the order of the definitions (`createSharedRowTest()`) | every note with a reminder and a `#taskState`, once between two slices (`markPausableNotes()`) | `local` or `sync` |
 
 - **What a row reaches** (`collectMarkedNotes()`): only a row that `isReminderReadRow()` names
   counts (a label that the service reads, a name that a `calendar:` label gives a date, a
@@ -157,6 +158,7 @@ waited (a retry, a parked reminder, a late tick) reads the labels again first.
 | A current occurrence with no card of it or a later one, not erased, nothing blocking | `raise`: a `due` card, or a `return` at the end of a snooze |
 | The newest generation is the withdrawn entry of that occurrence, and no answer covers it | `raise` of a `back` card one millisecond after the entry, with its line, its `at` and the strongest mark of the entry and of the mark labels |
 | A live card that the answer covers | `demote`; `erase` instead while the category is off |
+| A live card whose occurrence counts no more, since its task is closed or its series moved on (`isCardRetired`), and that no Dismiss covers | `erase` for a change made here or of an option, else held, as a card without its reminder. No entry and no mark label ([classes.md](classes.md)) |
 | A live card with a weaker mark than a mark label of its occurrence and line | `mark` |
 | A live card of a protected note without private text, in a protected session | `complete`: the card raised again with its private text |
 | A live card, not covered by the answer, of a day that the rule's `exceptions` now skip | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
@@ -213,10 +215,10 @@ when its writes outnumber what is left (`pace`).
 
 `limits.ts` (design 7.6, first values):
 
-- **Slots**: 100 (`SLOT_CAP`), held by a reminder with a live card or a snooze whose return has
-  not come. A raise that needs a new slot while none is free parks at the cap, by due time, and
-  the cap notice shows while more wait there than slots are free. A stored card whose reminder is
-  found again takes its slot back even above the cap.
+- **Slots**: 100 (`SLOT_CAP`), held by a reminder with a live card or a snooze whose return has not
+  come, or is blocked (`holdsSnoozeSlot()`). A raise that needs a new slot while none is free parks
+  at the cap, by due time, and the cap notice shows while more wait there than slots are free. A
+  stored card whose reminder is found again takes its slot back even above the cap.
 - **The pace**: at most 20 raises a minute that the service starts by itself (`PACE_PER_MINUTE`),
   entries and notices included; answers through the routes do not count. Notes whose writes need
   no slot wait in `paced`, earliest due first, and are woken before those parked at the cap. A

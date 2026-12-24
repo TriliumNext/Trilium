@@ -193,6 +193,7 @@ A search function finds notes by a rule that a comparison with one property cann
 | --- | --- |
 | `note.isEditedOn(...)` | The notes that were edited on a date or in a range of dates. |
 | `note.hasReminderFor(...)` | The notes that have a reminder on a date, at a time or in a range of dates. |
+| `note.isDueOn(...)` | The notes that are due on a date, at a time or in a range of dates. |
 
 A function can be used in the same places as a property:
 
@@ -205,7 +206,7 @@ A function is not compared with a value: `note.isEditedOn(TODAY) = true` is an e
 
 If a search uses a function and has an error, the search finds no notes and shows the error.
 
-Both functions take one value, which is a date or a range of dates. A date can be written in these forms:
+Each function takes one value, which is a date or a range of dates. A date can be written in these forms:
 
 | Form | Example | Meaning |
 | --- | --- | --- |
@@ -267,11 +268,23 @@ The search also finds:
 
 To leave out the notes with a reminder on a date, add `and not(...)` after another condition. For example, `note.hasReminderFor(TODAY -> TODAY+6) and not(note.hasReminderFor(TODAY))` finds the notes with a reminder in the next seven days, except those with a reminder today.
 
-A reminder that you dismissed or snoozed is still found on its date.
+A reminder that you dismissed or snoozed is still found on its date. The same applies to a reminder of a task that is done.
 
 The clock of the device that runs the search can differ from the time zone of the reminders, which changes what `TODAY` and `NOW` mean.
 
 To keep the list of the coming reminders at hand, it is recommended to save the search as a note. For more information, see <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a>.
+
+### Search by due date
+
+`note.isDueOn()` finds the notes that are due on a date, at a time, or in a range of dates. These are the tasks of a <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a> and any other notes with a `#dueDate` label, or with a date in a `#due` label. For more information, see the _Due dates_ section of <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+
+*   `note.isDueOn(TODAY)`: Find the notes that are due today.
+*   `note.isDueOn(2027-03-16)`: Find the notes that are due on 16 March 2027.
+*   `note.isDueOn(TODAY -> TODAY+6)`: Find the notes that are due in the next seven days.
+*   `note.isDueOn(MONTH)`: Find the notes that are due this month.
+*   `note.isDueOn(TODAY -> TODAY+6) and not(#taskState=done)`: Find the notes that are due in the next seven days, except the tasks that are done.
+
+A note is found on its due date even if it shows no notification, and a task even if it is done. A due date that repeats is found on every date on which it repeats.
 
 ### Order by and Limit
 

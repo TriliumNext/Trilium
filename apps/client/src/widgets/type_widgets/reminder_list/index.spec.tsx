@@ -57,6 +57,7 @@ vi.mock("../../react/Timeline", async (importOriginal) => {
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import type NoteContext from "../../../components/note_context";
+import contextMenu, { type MenuCommandItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
 import options from "../../../services/options";
 import type { ReminderListItem, ReminderListPageInfo } from "../../../services/reminder_list";
@@ -369,6 +370,35 @@ describe("ReminderListPage", () => {
         activate(entry, click);
         expect(open).toHaveBeenCalledExactlyOnceWith("openNoteInPopup", click,
             expect.stringContaining(note.noteId));
+    });
+
+    it("keeps the longhand of each class apart for the menus of one note", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        vi.spyOn(link_context_menu, "getItems").mockReturnValue([]);
+        const { noteId } = buildNote({
+            title: "Collect the parcel", "#startDate": "2027-03-16", "#reminder": "",
+            "#dueDate": "2027-03-17", "#due": ""
+        });
+        const longhand = (reminderClass: "reminder" | "due", time: string) =>
+            listItem(reminderClass, time, { noteId, reminder: {
+                noteId, notifyBefore: "start", definition: `${reminderClass}:${noteId}`,
+                startDate: time.substring(0, 10), class: reminderClass
+            } });
+        await mount();
+        await answer([ longhand("reminder", "2027-03-16T07:00") ],
+            [ longhand("due", "2027-03-17T07:00") ]);
+
+        const enabled: unknown[] = [];
+        const { onItemContextMenu } = mocks.timeline as unknown as {
+            onItemContextMenu(item: TimelineItem<ReminderRow>, e: MouseEvent): void;
+        };
+        for (const item of itemsOf().filter(({ key }) => key !== NOW_KEY)) {
+            onItemContextMenu(item, new MouseEvent("contextmenu"));
+            const items = show.mock.lastCall?.[0].items as MenuCommandItem<string>[];
+            enabled.push(items.filter(({ title }) => title === "reminder_list.edit"
+                || title === "reminder_list.delete").map((entry) => entry.enabled));
+        }
+        expect(enabled).toEqual([ [ true, true ], [ true, true ] ]);
     });
 
     it("places Now on the backend's clock when the browser's is ahead", async () => {

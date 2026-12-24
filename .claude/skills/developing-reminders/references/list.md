@@ -31,6 +31,8 @@ body, its answer or its codes updates that section in the same change.
   branch row. `index.ts` forwards every event that the service hears to the index as well.
 - **Cards are copies.** The index keeps `ShownCardValues` of the generations that the view shows,
   read through `getChangesSince()` pages, never a `BNotification`: a rollback reloads Becca.
+- **A silent entry** (`status: null`) is a reminder that shows nothing now, such as one that its
+  closed task keeps back. It stays in the index for its validity, and no page and no count has it.
 - **A kept `lastOccurrence`** survives a read under the same source hash; across a changed hash,
   only for the same shorthand label and the same ID (`findKept()` in `definitions.ts`).
 - **Every 6 hours** a background task reads every note again; the 30 s tick marks everything when
@@ -78,7 +80,8 @@ body, its answer or its codes updates that section in the same change.
 - The row reads its dates through `describeEntryDates()` (the occurrence at the reminder's length)
   and _Expired_ through `LastOccurrenceEnds`, kept per source. Its menu enables _Edit_ and _Delete_
   only while froca holds the source that the row was read from: the label with the definition's
-  value, or a longhand equal to the snapshot taken when its page arrived, labels compared whole.
+  value, or a longhand equal to the snapshot of its class taken when its page arrived, labels
+  compared whole.
 - _Delete reminder..._ removes a shorthand through `POST /api/reminders/remove` with its definition,
   and the longhand with `isUnscheduledIncluded: true`, as the reminders dialog does, and the
   snapshot's reminder labels as `expectedLabels`: `removeLonghand()` keeps a longhand whose labels

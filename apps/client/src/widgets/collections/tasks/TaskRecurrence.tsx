@@ -1,6 +1,9 @@
 import "./TaskRecurrence.css";
 
 import type { AttributeChange } from "@triliumnext/commons";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { byPositionAndId } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { planSeriesLabel } from "@triliumnext/commons/src/lib/reminders/series_identity.js";
 import { NONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
 import { useCallback } from "preact/hooks";
 
@@ -13,6 +16,8 @@ import Icon from "../../react/Icon";
 import { EventRow } from "../calendar/EventField";
 import RecurrenceDropdown from "../calendar/RecurrenceDropdown";
 import { describeRecurrence, useRecurrenceModel } from "../calendar/RecurrenceFields";
+import { getEventLabelReaders } from "../calendar/utils";
+import { isLonghandOn, readReminderLabels } from "../reminder_model";
 import { isTaskRecurrence, planNextOccurrence } from "./recurrence";
 import { buildClearChange, clearTaskLabel } from "./task_labels";
 import { formatDueDate, readDueDate, readNow } from "./TaskDueDate";
@@ -20,6 +25,7 @@ import { planReminderMove, readTaskReminder, writeReminder } from "./TaskReminde
 
 /** How long the message about the next occurrence offers to undo the move. */
 const UNDO_TIMEOUT = 10_000;
+const DUE_CLASS = getReminderClass("due");
 
 /** The icon that marks a repeating task in its row, with its rule as the tooltip. Shown for an open task only. */
 export function TaskRecurrenceIcon({ task, isDone }: { task: FNote; isDone: boolean }) {
@@ -81,6 +87,10 @@ export async function moveToNextOccurrence(task: FNote): Promise<boolean> {
     if (next.recurrence !== recurrence) {
         changes.push({ type: "label", name: "taskRecurrence", value: next.recurrence });
     }
+    const series = planTaskSeries(task, changes);
+    if (series) {
+        changes.push({ type: "label", name: "taskSeries", value: series });
+    }
     if (reminder && isOnlyReminder) {
         changes.push({ type: "label", name: "reminder", value: reminder.to });
     }
@@ -110,4 +120,20 @@ export async function moveToNextOccurrence(task: FNote): Promise<boolean> {
         } ]
     });
     return true;
+}
+
+/**
+ * The `#taskSeries` that a move by `changes` writes, so that the notifications about the due date
+ * that the user answered stay answered. `null` for a task without these notifications, and for a
+ * date or a rule that reminders do not read.
+ */
+function planTaskSeries(task: FNote, changes: AttributeChange[]) {
+    if (!isLonghandOn(readReminderLabels(task, DUE_CLASS))) return null;
+
+    const { read } = getEventLabelReaders(task);
+    const moved = new Map(changes.map(({ name, value }) => [ name, value ]));
+    const readMoved = (name: string) => moved.has(name) ? moved.get(name) ?? null : read(name);
+    const values = task.getOwnedLabels("taskSeries").toSorted(byPositionAndId)
+        .map(({ value }) => value);
+    return planSeriesLabel(read, readMoved, values, DUE_CLASS);
 }

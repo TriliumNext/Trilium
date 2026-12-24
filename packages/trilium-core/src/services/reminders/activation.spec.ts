@@ -161,6 +161,50 @@ describe("the activation record of a removed off of an edge", () => {
         });
 });
 
+describe("the activation records of the class due", () => {
+    it("are written for its own opt-outs, apart from those of the class reminder", () => {
+        const tasks = createNotes(6);
+        const labels = getContext().init(() => [
+            tasks[0].addLabel("due", "off", true),
+            tasks[1].addLabel("due", "off"),
+            tasks[2].addLabel("due:notifyBeforeStart", "off"),
+            tasks[3].addLabel("due", ""),
+            tasks[4].addLabel("due:notifyBeforeEnd", "off"),
+            tasks[5].addLabel("due", "OFF")
+        ]);
+        vi.setSystemTime(T2);
+        getContext().init(() => {
+            labels[0].markAsDeleted();
+            // An opt-out of the other class keeps off something else.
+            saveWith(labels[1], { name: "reminder" });
+            saveWith(labels[2], { value: "1d" });
+            labels[3].markAsDeleted();
+            labels[4].markAsDeleted();
+            saveWith(labels[5], { value: "2026-12-25 | Invoice" });
+        });
+        const time = iso(T2);
+        expect(tasks.map(recordsOf)).toEqual([
+            [ `due:longhand inheritable ${time}` ], [ `due:longhand ${time}` ],
+            [ `due:start ${time}` ], [], [], [ `due:longhand ${time}` ]
+        ]);
+        vi.setSystemTime(T3);
+        getContext().init(() => saveWith(labels[1], { name: "due" }));
+        expect(recordsOf(tasks[1])).toEqual([ `due:longhand ${time}`, `longhand ${iso(T3)}` ]);
+    });
+
+    it("are written for a removed template that brought an opt-out of each class", () => {
+        const [ template, taker ] = createNotes(2);
+        const relation = getContext().init(() => {
+            template.addLabel("due", "off");
+            template.addLabel("reminder:notifyBeforeStart", "off");
+            return taker.addRelation("template", template.noteId);
+        });
+        vi.setSystemTime(T2);
+        getContext().init(() => relation.markAsDeleted());
+        expect(recordsOf(taker)).toEqual([ `due:longhand ${iso(T2)}`, `start ${iso(T2)}` ]);
+    });
+});
+
 describe("the activation record of a removed template relation", () => {
     it("is written when the old target brought an opt-out, and not when it brought nothing", () => {
         const [ withOptOut, plain, otherPlain, repointed, unchanged ] = createNotes(5);
@@ -460,11 +504,22 @@ describe("a writer of activation records that fails", () => {
 describe("activation records as values", () => {
     it("are read only in their form, and ordered by time and then by text", () => {
         expect(parseActivationRecord("longhand 2026-12-04T10:00:00.001Z")).toEqual({
-            kind: "longhand", time: "2026-12-04T10:00:00.001Z", timeMs: T1
+            kind: "longhand", reminderClass: "reminder", scope: "longhand",
+            time: "2026-12-04T10:00:00.001Z", timeMs: T1
+        });
+        expect(parseActivationRecord("due:start 2026-12-04T10:00:00.001Z")).toEqual({
+            kind: "due:start", reminderClass: "due", scope: "start",
+            time: "2026-12-04T10:00:00.001Z", timeMs: T1
+        });
+        expect(parseActivationRecord("all 2026-12-04T10:00:00.001Z")).toEqual({
+            kind: "all", reminderClass: null, scope: "all",
+            time: "2026-12-04T10:00:00.001Z", timeMs: T1
         });
         for (const value of [ "", "longhand", "off 2026-12-04T10:00:00.001Z",
             "all 2026-12-04 10:00:00.001Z", "all 2026-02-30T10:00:00.001Z",
-            "self 2026-12-04T10:00:00Z", "all  2026-12-04T10:00:00.001Z" ]) {
+            "self 2026-12-04T10:00:00Z", "all  2026-12-04T10:00:00.001Z",
+            "due 2026-12-04T10:00:00.001Z", "due:end 2026-12-04T10:00:00.001Z",
+            "reminder:longhand 2026-12-04T10:00:00.001Z", "due:all 2026-12-04T10:00:00.001Z" ]) {
             expect(parseActivationRecord(value), value).toBeNull();
         }
 

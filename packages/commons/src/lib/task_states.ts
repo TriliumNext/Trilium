@@ -1,3 +1,5 @@
+import { compareText } from "./utils.js";
+
 /**
  * Definition of a todo-list task state.
  *
@@ -68,6 +70,15 @@ export function isCompletedTaskState(states: TaskStateDef[], name: string | null
     return states.find((state) => state.name === name)?.isCompleted ?? name === DONE_STATE_NAME;
 }
 
+/**
+ * The names of the states in which a task is closed: the completed ones, and the one of a task that is
+ * given up, also when the user deleted its definition.
+ */
+export function getClosedTaskStates(states: TaskStateDef[]): ReadonlySet<string> {
+    const names = [ DONE_STATE_NAME, ...states.map((state) => state.name) ];
+    return new Set([ CANCELLED_STATE_NAME, ...names.filter((name) => isCompletedTaskState(states, name)) ]);
+}
+
 /** The built-in unchecked anchor state. */
 export const NONE_TASK_STATE: TaskStateDef = {
     id: NONE_STATE_ID, name: NONE_STATE_NAME, title: "None", markdownSymbol: " ", isCompleted: false, color: "", icon: "bx bx-checkbox"
@@ -105,7 +116,6 @@ export type TaskStateValidationReason =
     | "undefined-name"
     | "invalid-name"
     | "duplicate-name"
-    | "missing-title"
     | "missing-icon"
     | "invalid-symbol"
     | "duplicate-symbol";
@@ -146,9 +156,6 @@ function checkCustomState(
     if (seenNames.has(state.name)) {
         return "duplicate-name";
     }
-    if (!state.title) {
-        return "missing-title";
-    }
     if (!state.icon) {
         return "missing-icon";
     }
@@ -161,6 +168,45 @@ function checkCustomState(
         }
     }
     return null;
+}
+
+/** A definition note under the container of the task states, as core and the client each have it. */
+export interface TaskStateSource {
+    noteId: string;
+    title: string;
+    /** Its place under the container. The branch ID orders two of one position. */
+    position: number;
+    branchId: string;
+    /** The first label of a name, own or inherited, or `null`. */
+    readLabel(name: string): string | null;
+}
+
+/**
+ * The task states that definition notes give, in their order, with the dropped ones. The anchors are
+ * read as they are built in, and an archived definition is no state. The order does not depend on the
+ * order of `sources`, since of two states with one name or one symbol the first counts.
+ */
+export function readTaskStates(sources: TaskStateSource[]): TaskStateValidationResult {
+    const ordered = sources
+        .filter(({ noteId, readLabel }) => noteId === NONE_STATE_ID || noteId === DONE_STATE_ID || readLabel("archived") === null)
+        .sort((a, b) => a.position - b.position || compareText(a.branchId, b.branchId));
+    return validateTaskStates(ordered.map(readTaskState));
+}
+
+function readTaskState({ noteId, title, readLabel }: TaskStateSource): TaskStateDef {
+    if (noteId === NONE_STATE_ID) return NONE_TASK_STATE;
+    if (noteId === DONE_STATE_ID) return DONE_TASK_STATE;
+    const name = readLabel("stateId") ?? "";
+    return {
+        id: noteId,
+        name,
+        title: title || name,
+        markdownSymbol: readLabel("markdownSymbol") ?? "",
+        isCompleted: readLabel("isCompleted") === "true",
+        color: readLabel("color") ?? "",
+        icon: readLabel("iconClass") ?? "",
+        isHidden: readLabel("isHidden") === "true"
+    };
 }
 
 /**

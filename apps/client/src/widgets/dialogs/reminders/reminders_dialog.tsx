@@ -1,12 +1,16 @@
 import "./reminders_dialog.css";
 
 import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    DEFAULT_REMINDER_CLASS, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { getWallClockNow } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
 import server from "../../../services/server";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
@@ -20,12 +24,14 @@ import {
     createNewDraft,
     deleteReminder,
     getDraftFault,
+    getDraftStart,
     isSameDraft,
+    type NewDraft,
     readReminderItems,
-    type ReminderFormDraft,
     type ReminderItem,
     saveLonghand,
-    saveShorthand
+    saveShorthand,
+    switchDraftClass
 } from "./reminder_items";
 import ReminderList from "./reminder_list";
 
@@ -48,9 +54,9 @@ export const REMINDER_MODAL_PROPS = {
 const VIEWS = [ "list", "form" ] as const;
 
 /** The reminder that the form edits, `null` for a new one, and whether the list opened it. */
-interface FormState {
+interface FormState extends NewDraft {
     item: ReminderItem | null;
-    draft: ReminderFormDraft;
+    reminderClass: ReminderClassName;
     isFromList: boolean;
 }
 
@@ -65,7 +71,7 @@ export default function RemindersDialog() {
     const [ form, setForm ] = useState<FormState | null>(null);
     const [ isBusy, setIsBusy ] = useState(false);
     // Kept apart from `form`: a date field keeps its text across forms and reports only changes.
-    const { areFieldsValid, onFieldCheck } = useFieldChecks();
+    const { areFieldsValid, onFieldCheck } = useFieldChecks(form?.reminderClass);
     const [ zone ] = useTriliumOption("reminderTimeZone");
     const { items, answers } = useNoteReminders(note, shown);
     // The last form shown, drawn again while it slides out on the way back to the list.
@@ -83,18 +89,14 @@ export default function RemindersDialog() {
         const item = items.find(({ id }) => id === reminderId);
         setNote(target);
         if (item?.draft) {
-            setForm({ item, draft: item.draft, isFromList: false });
+            setForm(createForm(item, zone, false));
         } else {
-            setForm(items.length > 0 ? null : {
-                item: null, draft: createNewDraft(getWallClockNow(zone)), isFromList: false
-            });
+            setForm(items.length > 0 ? null : createForm(null, zone, false));
         }
         setShown(true);
     });
 
-    const openForm = (item: ReminderItem | null) => setForm({
-        item, draft: item?.draft ?? createNewDraft(getWallClockNow(zone)), isFromList: true
-    });
+    const openForm = (item: ReminderItem | null) => setForm(createForm(item, zone, true));
     const backToList = () => setForm(null);
     // Back to the list for a form that the list opened; else the dialog closes.
     const closeForm = () => {
@@ -106,7 +108,7 @@ export default function RemindersDialog() {
     };
 
     async function save() {
-        if (!note || !form || !areFieldsValid || getDraftFault(form.draft, form.item)) {
+        if (!note || !form || !areFieldsValid || getFormFault(form)) {
             return;
         }
         if (form.item?.draft && isSameDraft(form.draft, form.item.draft)) {
@@ -115,7 +117,7 @@ export default function RemindersDialog() {
         }
         await run(() => form.item?.isLonghand
             ? saveLonghand(note, form.item, form.draft)
-            : saveShorthand(note, form.item, form.draft), closeForm);
+            : saveShorthand(note, form.item, form.draft, form.reminderClass), closeForm);
     }
 
     async function remove(item: ReminderItem) {
@@ -137,7 +139,7 @@ export default function RemindersDialog() {
         }
     }
 
-    const fault = form ? getDraftFault(form.draft, form.item) : null;
+    const fault = form ? getFormFault(form) : null;
     const editedItem = form?.item ?? null;
     return (
         <Modal
@@ -182,17 +184,22 @@ export default function RemindersDialog() {
                             );
                         }
                         const pageForm = form ?? lastForm.current;
+                        // Without a form, a change comes from the one that slides out.
+                        const changeForm = (getChanges: (form: FormState) => Partial<FormState>) =>
+                            setForm((current) => current && { ...current, ...getChanges(current) });
                         return pageForm && (
                             <ReminderForm
                                 item={pageForm.item}
+                                reminderClass={pageForm.reminderClass}
+                                onClassChange={pageForm.item ? undefined : (reminderClass) =>
+                                    changeForm((current) => ({
+                                        reminderClass,
+                                        ...switchDraftClass(
+                                            current, reminderClass, getWallClockNow(zone))
+                                    }))}
                                 draft={pageForm.draft}
-                                fault={getDraftFault(pageForm.draft, pageForm.item)}
-                                onChange={(draft) => {
-                                    // Changes in the form that slides out are ignored.
-                                    if (form) {
-                                        setForm({ ...form, draft });
-                                    }
-                                }}
+                                fault={getFormFault(pageForm)}
+                                onChange={(draft) => changeForm(() => ({ draft }))}
                                 onFieldCheck={onFieldCheck}
                             />
                         );
@@ -203,6 +210,22 @@ export default function RemindersDialog() {
     );
 }
 
+/** The form of an item, or of a new reminder of the default class without one. */
+function createForm(item: ReminderItem | null, zone: string, isFromList: boolean): FormState {
+    const draft = item?.draft ?? createNewDraft(getWallClockNow(zone));
+    return {
+        item,
+        reminderClass: item?.reminderClass ?? DEFAULT_REMINDER_CLASS.name,
+        draft,
+        newStart: getDraftStart(draft),
+        isFromList
+    };
+}
+
+function getFormFault({ draft, item, reminderClass }: FormState) {
+    return getDraftFault(draft, item, reminderClass);
+}
+
 /**
  * The title of the view, with a button back to the list for a form that the list opened. The
  * button is taller than the title, so it stands in a box of no height, which keeps the header as
@@ -211,7 +234,8 @@ export default function RemindersDialog() {
 function DialogTitle({ form, onBack }: { form: FormState | null; onBack(): void }) {
     let title = t("reminder_dialog.title");
     if (form) {
-        title = form.item ? t("reminder_dialog.edit_title") : t("reminder_dialog.new_title");
+        const { editTitle, newTitle } = REMINDER_CLASS_CAPTIONS[form.reminderClass];
+        title = form.item ? editTitle() : newTitle();
     }
 
     return (
@@ -232,11 +256,18 @@ function DialogTitle({ form, onBack }: { form: FormState | null; onBack(): void 
 
 /**
  * The reminders of `note`, read again when a label that reaches it changes, and the answers of
- * their notifications, asked for while the dialog is shown.
+ * their notifications, asked for while the dialog is shown, also when the reminder service reports
+ * a change of the note: a new definition of a task state changes no label of the task.
  */
 function useNoteReminders(note: FNote | null, isShown: boolean) {
     const revision = useAttributeRevision(note);
+    const [ statusRevision, setStatusRevision ] = useState(0);
     const [ answers, setAnswers ] = useState<ReminderNoteAnswer[]>([]);
+    useTriliumEvent("reminderStatusChanged", ({ noteIds }) => {
+        if (note && (noteIds === null || noteIds.includes(note.noteId))) {
+            setStatusRevision((count) => count + 1);
+        }
+    });
 
     useEffect(() => {
         if (!note || !isShown) {
@@ -249,7 +280,7 @@ function useNoteReminders(note: FNote | null, isShown: boolean) {
         return () => {
             isCurrent = false;
         };
-    }, [ note, isShown, revision ]);
+    }, [ note, isShown, revision, statusRevision ]);
 
     return { items: note ? readReminderItems(note) : [], answers };
 }
