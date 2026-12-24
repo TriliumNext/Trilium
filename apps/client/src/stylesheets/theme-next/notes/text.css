@@ -1110,6 +1110,11 @@ button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .c
     box-shadow: var(--code-block-box-shadow);
 }
 
+:root :is(.type-extendedCodeBlock, .code-block-sample) .cm-content ::selection {
+    color: currentcolor;
+    background-color: var(--selection-background-color);
+}
+
 .attachment-content-wrapper pre {
     border-radius: var(--dropdown-border-radius);
 }
