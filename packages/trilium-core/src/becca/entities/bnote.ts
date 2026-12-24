@@ -1405,6 +1405,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
             return;
         }
 
+        // What a deletion script did outside the database stays when the deletion is refused after it.
+        for (const branch of this.getParentBranches()) {
+            branch.ensureCanChange();
+        }
+
         if (!deleteId) {
             deleteId = randomString(10);
         }

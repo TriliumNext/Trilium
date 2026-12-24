@@ -181,6 +181,8 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
             const parentBranches = note.allParentBranches;
 
             if (parentBranches.length === 1 && parentBranches[0] === this) {
+                // The script would run before `markAsDeleted()` refuses the deletion.
+                this.ensureWritable("delete");
                 // needs to be run before branches and attributes are deleted and thus attached relations disappear
                 handlers.runAttachedRelations(note, "runOnNoteDeletion", note);
             }

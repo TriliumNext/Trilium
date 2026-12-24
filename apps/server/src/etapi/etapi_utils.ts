@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
 
-import { becca, cls, ForbiddenError, getLog } from "@triliumnext/core";
+import { AbstractBeccaEntity, becca, cls, ForbiddenError, getLog } from "@triliumnext/core";
 
 import { bindEmitter } from "../cls_provider.js";
 import type { ApiRequestHandler, SyncRouteRequestHandler } from "../routes/route_api.js";
@@ -275,6 +275,10 @@ function validateAndPatch(target: any, source: any, allowedProperties: Validator
                 }
             }
         }
+    }
+
+    if (target instanceof AbstractBeccaEntity) {
+        target.ensureCanChange();
     }
 
     // validation passed, let's patch

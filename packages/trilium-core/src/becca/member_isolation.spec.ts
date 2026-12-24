@@ -3,11 +3,14 @@ import { strToU8, zipSync } from "fflate";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import attributesRoute from "../routes/api/attributes.js";
+import branchesRoute from "../routes/api/branches.js";
 import revisionsRoute from "../routes/api/revisions.js";
 import getSharedBootstrapItems, { isNextBasedTheme } from "../services/bootstrap_utils.js";
 import bulkActionService from "../services/bulk_actions.js";
 import config from "../services/config.js";
 import * as cls from "../services/context.js";
+import eventService from "../services/events.js";
+import handlers from "../services/handlers.js";
 import { getIconPacks } from "../services/icon_packs.js";
 import zipImport from "../services/import/zip.js";
 import { getLog } from "../services/log.js";
@@ -22,8 +25,10 @@ import userHomes from "../services/user_homes.js";
 import userService from "../services/user_service.js";
 import { CoreApiTester } from "../test/api_tester.js";
 import becca from "./becca.js";
+import { recoverFromRollback } from "./becca_loader.js";
 import BAttribute from "./entities/battribute.js";
-import type BNote from "./entities/bnote.js";
+import BBranch from "./entities/bbranch.js";
+import BNote from "./entities/bnote.js";
 
 /** Standalone has no users, so nothing is filtered there. */
 const isBrowserRuntime = typeof self !== "undefined";
@@ -372,6 +377,176 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
                 snippet: expect.stringContaining("bob:inherited"), compared: expect.arrayContaining([ child.noteId ])
             });
         });
+    });
+
+    describe("writes that are refused", () => {
+        it("puts back what the write changed, without loading every note again", () => {
+            const { shared, branch } = cls.initAsSystem(() => {
+                const shared = createNote(bobHome, "iso read-only", bobId);
+                permissionService.setUserAccess(shared.noteId, malloryId, false);
+                return { shared, branch: shared.getParentBranches()[0] };
+            });
+            const label = cls.initAsSystem(() => shared.addAttribute("label", "isoKept", "before"));
+            const reset = vi.spyOn(becca, "reset");
+            asUser(malloryId, () => {
+                const note = becca.getNoteOrThrow(shared.noteId);
+                note.title = "changed";
+                expect(() => note.save()).toThrow();
+                label.value = "after";
+                expect(() => label.save()).toThrow();
+                branch.prefix = "changed";
+                expect(() => branch.save()).toThrow();
+                expect(() => note.addLabel("isoNew", "1")).toThrow();
+                expect(() => new BBranch({ noteId: shared.noteId, parentNoteId: malloryHome }).save()).toThrow();
+            });
+            expect([ shared.title, label.value, branch.prefix ]).toEqual([ "iso read-only", "before", null ]);
+            expect(cls.initAsSystem(() => shared.getOwnedAttributes().map(({ name }) => name))).toEqual([ "isoKept" ]);
+            expect(shared.allParents.map(({ noteId }) => noteId)).toEqual([ bobHome ]);
+            expect(reset).not.toHaveBeenCalled();
+            reset.mockRestore();
+        });
+
+        it("takes out what a refused write added next to the stored notes", () => {
+            const { folder, child, other } = cls.initAsSystem(() => {
+                const folder = createNote(bobHome, "iso folder to read", bobId);
+                const child = createNote(folder.noteId, "iso child to write", bobId);
+                const other = createNote(folder.noteId, "iso other", bobId);
+                permissionService.setUserAccess(folder.noteId, malloryId, false);
+                permissionService.setUserAccess(child.noteId, malloryId, true);
+                return { folder, child, other };
+            });
+            const [ stored ] = child.allParentBranches;
+            const newId = `isoRefused${nextId()}`;
+            asUser(malloryId, () => {
+                expect(() => new BBranch({ noteId: child.noteId, parentNoteId: folder.noteId }).save()).toThrow(/read-only/);
+                expect(() => new BBranch({ branchId: newId, noteId: child.noteId, parentNoteId: other.noteId }).save()).toThrow(/read-only/);
+                expect(() => other.addRelation("isoLink", child.noteId)).toThrow(/read-only/);
+                expect(() => new BNote({ noteId: newId, ownerId: bobId, title: "x", type: "text", mime: "text/html" }).save()).toThrow(/read-only/);
+            });
+            expect(child.allParentBranches).toEqual([ stored ]);
+            expect(becca.allChildParentToBranch[`${child.noteId}-${folder.noteId}`]).toBe(stored);
+            expect(other.allChildren).toEqual([]);
+            expect(child.allTargetRelations).toEqual([]);
+            expect([ newId in becca.allNotes, newId in becca.allBranches ]).toEqual([ false, false ]);
+        });
+
+        it("loads the notes again when a refused one took the place of a stored one", () => {
+            const { noteId } = cls.initAsSystem(() => {
+                const stored = createNote(bobHome, "iso stored", bobId);
+                const copy = new BNote({ noteId: stored.noteId, title: "iso copy", type: "text", mime: "text/html" });
+                Object.assign(copy, {
+                    beforeSaving: () => {
+                        throw new Error("refused");
+                    }
+                });
+                expect(() => copy.save()).toThrow("refused");
+                return stored;
+            });
+            expect(becca.allNotes[noteId]).toMatchObject({ title: "iso stored" });
+            expect(becca.allNotes[noteId].allParents).toHaveLength(1);
+        });
+
+        it("restores nothing for an entity without stored notes, or while the notes are loading", () => {
+            const note = cls.initAsSystem(() => createNote(bobHome, "iso untouched", bobId));
+            const refuse = (entity: object) => cls.initAsSystem(() => eventService.emit(eventService.WRITE_REFUSED, { entity }));
+            const parents = [ ...note.allParents ];
+            refuse(new BAttribute());
+            refuse(Object.assign(new BBranch(), { noteId: note.noteId, parentNoteId: "isoGone" }));
+            expect(note.allParents).toEqual(parents);
+
+            note.title = "unsaved";
+            becca.loaded = false;
+            refuse(note);
+            becca.loaded = true;
+            expect(note.title).toBe("unsaved");
+            refuse(note);
+            expect(note.title).toBe("iso untouched");
+        });
+
+        it("leaves a virtual note as it is", () => {
+            const help = Object.values(becca.allNotes).find((note) => note.isVirtual && note.ownedAttributes.length > 0);
+            const attribute = help?.ownedAttributes[0];
+            expect(attribute).toBeDefined();
+            const before = attribute?.value;
+            asUser(malloryId, () => {
+                expect(() => attributesRoute.updateNoteAttribute({
+                    params: { noteId: help?.noteId },
+                    body: { attributeId: attribute?.attributeId, type: attribute?.type, name: attribute?.name, value: "javascript:1" }
+                } as never)).toThrow();
+            });
+            expect(attribute?.value).toBe(before);
+        });
+
+        it("refuses to erase, sort or reorder what the member can only read", async () => {
+            const shared = cls.initAsSystem(() => {
+                const shared = createNote(bobHome, "iso history", bobId);
+                shared.saveRevision();
+                permissionService.setUserAccess(shared.noteId, malloryId, false);
+                return shared;
+            });
+            const branches = cls.initAsSystem(() => [ "b", "a" ].map((title) => createNote(shared.noteId, title, bobId).getParentBranches()[0]));
+            const mine = cls.initAsSystem(() => createNote(malloryHome, "iso mine", malloryId).getParentBranches()[0]);
+            const positions = () => branches.map(({ notePosition }) => notePosition);
+            const before = positions();
+            const [ revision ] = shared.getRevisions();
+            asUser(malloryId, () => {
+                expect(() => revisionsRoute.eraseAllRevisions({ params: { noteId: shared.noteId } } as never)).toThrow();
+                expect(() => revisionsRoute.eraseRevision({ params: { revisionId: revision.revisionId } } as never)).toThrow();
+            });
+            expect(shared.getRevisions()).toHaveLength(1);
+
+            const put = async (url: string) => (await CoreApiTester.build().put(url, { session: { userId: malloryId }, body: { sortBy: "title" } })).status;
+            expect(await put(`/api/notes/${shared.noteId}/sort-children`)).toBe(403);
+            for (const { branchId } of [ branches[1], mine ]) {
+                expect(await put(`/api/branches/${branchId}/move-before/${branches[0].branchId}`)).toBe(403);
+                expect(await put(`/api/branches/${branchId}/move-after/${branches[0].branchId}`)).toBe(403);
+            }
+            expect(positions()).toEqual(before);
+        });
+
+        it("restores the positions of the siblings when a note cannot be placed next to them", () => {
+            const { target, sibling } = cls.initAsSystem(() => {
+                const folder = createNote(bobHome, "iso writable", bobId);
+                permissionService.setUserAccess(folder.noteId, malloryId, true);
+                const target = createNote(malloryHome, "iso own folder", malloryId);
+                return { target: createNote(folder.noteId, "iso foreign", bobId).getParentBranches()[0], sibling: createNote(target.noteId, "iso sibling", malloryId).getParentBranches()[0] };
+            });
+            const before = sibling.notePosition;
+            asUser(malloryId, () => {
+                const params = { branchId: target.branchId, beforeBranchId: sibling.branchId };
+                expect(() => getSql().transactional(() => branchesRoute.moveBranchBeforeNote({ params } as never))).toThrow(/another user/);
+                // What the server does when a transaction rolls back.
+                recoverFromRollback();
+            });
+            expect(becca.allBranches[sibling.branchId ?? ""].notePosition).toBe(before);
+        });
+
+        it("keeps a sorted note sorted when a member renames a note in it", async () => {
+            const { folder, first } = cls.initAsSystem(() => {
+                const folder = createNote(bobHome, "iso sorted", bobId);
+                folder.addLabel("sorted", "title");
+                const [ first ] = [ "a", "b" ].map((title) => createNote(folder.noteId, title, bobId));
+                permissionService.setUserAccess(folder.noteId, malloryId, false);
+                permissionService.setUserAccess(first.noteId, malloryId, true);
+                return { folder, first };
+            });
+            await CoreApiTester.build().put(`/api/notes/${first.noteId}/title`, { session: { userId: malloryId }, body: { title: "c" } });
+            const sorted = folder.getAllChildBranches().sort((a, b) => a.notePosition - b.notePosition);
+            expect(sorted.map(({ noteId }) => becca.allNotes[noteId].title)).toEqual([ "b", "c" ]);
+        });
+    });
+
+    it("runs no deletion script for a deletion that is refused", () => {
+        const note = cls.initAsSystem(() => {
+            const shared = createNote(bobHome, "iso keep", bobId);
+            permissionService.setUserAccess(shared.noteId, malloryId, false);
+            return shared;
+        });
+        const run = vi.spyOn(handlers, "runAttachedRelations");
+        expect(() => asUser(malloryId, () => note.deleteNote())).toThrow(/read-only/);
+        expect(() => asUser(malloryId, () => note.allParentBranches[0].deleteBranch())).toThrow(/read-only/);
+        expect(run).not.toHaveBeenCalled();
+        run.mockRestore();
     });
 
     describe("what the routes answer about hidden notes", () => {

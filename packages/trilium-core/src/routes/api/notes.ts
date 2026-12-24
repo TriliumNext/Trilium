@@ -380,6 +380,7 @@ function undeleteNote(req: Request<{ noteId: string }>) {
 function sortChildNotes(req: Request<{ noteId: string }>) {
     const noteId = req.params.noteId;
     const { sortBy, sortDirection, foldersFirst, sortNatural, sortLocale } = req.body;
+    becca.ensureCanWriteNote(noteId);
 
     getLog().info(`Sorting '${noteId}' children with ${sortBy} ${sortDirection}, foldersFirst=${foldersFirst}, sortNatural=${sortNatural}, sortLocale=${sortLocale}`);
 
@@ -411,6 +412,7 @@ function setNoteTypeMime(req: Request<{ noteId: string }>) {
     }
 
     const note = becca.getNoteOrThrow(noteId);
+    note.ensureCanChange();
     note.type = type;
     note.mime = mime;
     note.save();
