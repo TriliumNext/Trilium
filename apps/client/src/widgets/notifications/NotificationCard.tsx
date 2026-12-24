@@ -17,8 +17,8 @@ import { dayjs } from "../../services/dayjs";
 import froca from "../../services/froca";
 import { t } from "../../services/i18n";
 import {
-    getActionCaption, getNotificationIcon, getNotificationMessage, getNotificationText,
-    getReferencedNoteId, markBidiControls
+    getActionCaption, getBaseRendition, getNotificationMessage, getReferencedNoteId,
+    markBidiControls, renderNotification, withPrivateTextHint
 } from "../../services/notification_display";
 import { formatDateTime } from "../../utils/formatters";
 import { useItemPickerHost } from "../dialogs/item_picker";
@@ -103,6 +103,7 @@ export default function NotificationCard({
             <CardMain
                 notification={notification}
                 titleId={titleId}
+                nowMs={nowMs}
                 time={<RaisedAt raisedAt={notification.raisedAt} nowMs={nowMs} />}
                 settles={(shakes ?? 0) + refusals}
                 onOpened={onOpened}
@@ -129,8 +130,9 @@ export default function NotificationCard({
 }
 
 /** A transient notification, pinned above the cards: an operation that is still running. */
-export function TransientNotificationCard({ notification }: {
+export function TransientNotificationCard({ notification, nowMs }: {
     notification: TransientNotification;
+    nowMs: number;
 }) {
     const { titleId, rootProps } = useCardRoot(notification);
 
@@ -140,7 +142,7 @@ export function TransientNotificationCard({ notification }: {
             className="notification-card is-transient"
             data-transient-id={notification.id}
         >
-            <CardMain notification={notification} titleId={titleId} />
+            <CardMain notification={notification} titleId={titleId} nowMs={nowMs} />
             <span className="notification-read-dot-slot" />
         </div>
     );
@@ -234,6 +236,8 @@ async function runDefaultAction(notification: ShownNotification, onOpened?: () =
 interface CardMainProps {
     notification: ShownNotification;
     titleId: string;
+    /** The time that the render hooks get. */
+    nowMs: number;
     time?: ComponentChildren;
     /** The buttons settle into place each time this count grows. */
     settles?: number;
@@ -242,15 +246,22 @@ interface CardMainProps {
     children?: ComponentChildren;
 }
 
-/** What a stored and a transient card share: a click on it runs its handler or opens its place. */
+/**
+ * What a stored and a transient card share. The render hooks change its text, icon and progress. A
+ * click on it runs its handler or opens its place.
+ */
 function CardMain({
-    notification, titleId, time, settles, onOpened, children
+    notification, titleId, nowMs, time, settles, onOpened, children
 }: CardMainProps) {
     const port = useNotificationPort();
     const note = useNote(getReferencedNoteId(notification), true);
     const noteTitle = useNoteProperty(note, "title");
     const noteIcon = useNoteIcon(note);
-    const { title, description } = getNotificationText(notification, noteTitle);
+    const { base, isPrivateTextHidden } =
+        getBaseRendition(notification, { scope: "session", noteTitle, noteIcon });
+    const rendition = renderNotification(notification, base,
+        { scope: "session", isLive: true, nowMs });
+    const description = withPrivateTextHint(rendition.description, isPrivateTextHidden);
     const canClick = port.hasDefaultAction(notification);
 
     function click(e: MouseEvent) {
@@ -267,23 +278,29 @@ function CardMain({
             className={clsx("notification-card-main", canClick && "is-clickable")}
             onClick={canClick ? click : undefined}
         >
-            <Icon
-                className="notification-card-icon"
-                icon={getNotificationIcon(notification, noteIcon)}
-            />
+            <Icon className="notification-card-icon" icon={rendition.icon} />
             <div className="notification-card-body">
                 <div className="notification-card-heading">
-                    <span id={titleId} className="notification-card-title">
-                        {markBidiControls(title)}
+                    <span
+                        id={titleId}
+                        className={clsx("notification-card-title", rendition.titleClass)}
+                    >
+                        {markBidiControls(rendition.title)}
                     </span>
                     {time}
                 </div>
                 {description && (
-                    <div className="notification-card-description">
+                    <div
+                        className={clsx("notification-card-description",
+                            rendition.descriptionClass)}
+                    >
                         {markBidiControls(description)}
                     </div>
                 )}
-                <NotificationProgress notification={notification} />
+                <NotificationProgress
+                    progress={rendition.progress}
+                    label={rendition.progressLabel}
+                />
                 <NotificationActions notification={notification} settles={settles}>
                     {children}
                 </NotificationActions>
@@ -305,8 +322,7 @@ function RaisedAt({ raisedAt, nowMs }: { raisedAt: string; nowMs: number }) {
 }
 
 /** A bar for a progress from 0 to 1, or a moving one for a negative progress. */
-function NotificationProgress({ notification }: { notification: ShownNotification }) {
-    const { progress, progressLabel } = notification;
+function NotificationProgress({ progress, label }: { progress?: number; label?: string }) {
     if (progress === undefined) {
         return null;
     }
@@ -318,7 +334,7 @@ function NotificationProgress({ notification }: { notification: ShownNotificatio
                 value={Math.max(0, progress)}
                 max={1}
             />
-            {progressLabel && <span>{markBidiControls(progressLabel)}</span>}
+            {label && <span>{markBidiControls(label)}</span>}
         </div>
     );
 }

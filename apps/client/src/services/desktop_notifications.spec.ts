@@ -1,7 +1,10 @@
 import type {
-    ElectronApi, ElectronNotificationsApi, NotificationIconRequest, RelayedPress,
-    TriliumNotification
+    ElectronApi, ElectronNotificationsApi, NotificationIconRequest, NotificationRenderHook,
+    NotificationRenderRequest, RelayedPress, TriliumNotification
 } from "@triliumnext/commons";
+import {
+    NOTIFICATION_RENDER_FIXTURES
+} from "@triliumnext/commons/src/lib/notification_render_fixtures.js";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const toast = vi.hoisted(() => ({ showError: vi.fn() }));
@@ -12,8 +15,9 @@ vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 
 import { fakeHost, fakePort, getCoreChannels } from "../test/fake_notification_host.js";
 import {
-    COMPANION_CHANNEL_ID, HANDLER_WAIT_MS, startDesktopNotifications
+    COMPANION_CHANNEL_ID, GENERATION_WAIT_MS, HANDLER_WAIT_MS, startDesktopNotifications
 } from "./desktop_notifications.js";
+import notificationStore from "./notifications.js";
 
 const PRESS: RelayedPress = {
     pressId: "press-1", id: "a", raisedAt: "2026-12-10 10:00:00.000Z", action: null
@@ -29,6 +33,7 @@ const SCRIPTED = {
 function fakeApi() {
     const listeners = new Set<(press: RelayedPress) => void>();
     const iconListeners = new Set<(request: NotificationIconRequest) => void>();
+    const renderListeners = new Set<(request: NotificationRenderRequest) => void>();
     const api = {
         reportState: vi.fn(),
         onPress: vi.fn((callback: (press: RelayedPress) => void) => {
@@ -46,6 +51,13 @@ function fakeApi() {
             };
         }),
         sendIcon: vi.fn(),
+        onRenderRequest: vi.fn((callback: (request: NotificationRenderRequest) => void) => {
+            renderListeners.add(callback);
+            return () => {
+                renderListeners.delete(callback);
+            };
+        }),
+        sendRenderPatch: vi.fn(),
         getStatus: vi.fn(),
         sendTest: vi.fn()
     } satisfies ElectronNotificationsApi;
@@ -54,6 +66,7 @@ function fakeApi() {
         api,
         listeners,
         iconListeners,
+        renderListeners,
         press(press: RelayedPress) {
             for (const listener of listeners) {
                 listener(press);
@@ -61,6 +74,11 @@ function fakeApi() {
         },
         requestIcon(request: NotificationIconRequest) {
             for (const listener of iconListeners) {
+                listener(request);
+            }
+        },
+        requestRender(request: NotificationRenderRequest) {
+            for (const listener of renderListeners) {
                 listener(request);
             }
         }
@@ -132,7 +150,7 @@ describe("desktop_notifications", () => {
         startDesktopNotifications();
         expect(companion()).toMatchObject({ actor: "user", text: "public" });
         expect(api.reportState).toHaveBeenCalledExactlyOnceWith(
-            { handlers: [ "trilium:reminders" ] });
+            { handlers: [ "trilium:reminders" ], renderFilters: [] });
         expect(api.onPress.mock.invocationCallOrder[0])
             .toBeLessThan(api.reportState.mock.invocationCallOrder[0]);
 
@@ -140,7 +158,7 @@ describe("desktop_notifications", () => {
         expect(api.reportState).toHaveBeenCalledTimes(1);
         fakeHost.registerHandler("my-handler");
         expect(api.reportState).toHaveBeenLastCalledWith(
-            { handlers: [ "trilium:reminders", "my-handler" ] });
+            { handlers: [ "trilium:reminders", "my-handler" ], renderFilters: [] });
 
         for (let index = 0; index < 60; index++) {
             fakeHost.registerHandler(`handler-${index}`);
@@ -217,14 +235,15 @@ describe("desktop_notifications", () => {
 
         it("waits for the handler to register, and runs once more", async () => {
             const { api, press } = fakeApi();
-            fakeHost.setFeed({ notifications: [ SCRIPTED ] });
+            const other = { ...SCRIPTED, id: "b", handler: "other" };
+            fakeHost.setFeed({ notifications: [ other, SCRIPTED ] });
             startDesktopNotifications();
             const unsubscribes = spyOnUnsubscribes();
             fakePort.invoke.mockResolvedValueOnce({ outcome: "no-handler" })
                 .mockResolvedValueOnce({ outcome: "handled" });
             press(BUTTON);
             await vi.advanceTimersByTimeAsync(0);
-            // Another handler changes nothing.
+            // The handler of another notification changes nothing.
             fakeHost.registerHandler("other");
             await vi.advanceTimersByTimeAsync(HANDLER_WAIT_MS - 1);
             expect(fakePort.invoke).toHaveBeenCalledTimes(1);
@@ -386,15 +405,129 @@ describe("desktop_notifications", () => {
             });
     });
 
+    describe("render hooks", () => {
+        const REQUEST: NotificationRenderRequest = {
+            requestId: "render-1", id: "a", raisedAt: PRESS.raisedAt, revision: "r1",
+            base: { title: "Pay the invoice", icon: "bx bx-alarm" }
+        };
+        const removers: (() => void)[] = [];
+
+        /** Registers a hook of `SCRIPTED`, until the end of the spec. */
+        function register(
+            render: NotificationRenderHook["render"],
+            overrides: Partial<NotificationRenderHook> = {}
+        ) {
+            removers.push(notificationStore.registerRenderHook({
+                name: `spec:hook-${removers.length}`, filter: { handler: "late-handler" }, render,
+                ...overrides
+            }));
+        }
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+            for (const remove of removers.splice(0)) {
+                remove();
+            }
+        });
+
+        it("reports the filters of the hooks that are not live only, with the handlers", () => {
+            const { api } = fakeApi();
+            for (let index = 0; index < 50; index++) {
+                register(() => null, { filter: { tag: `tag-${index}` } });
+            }
+            startDesktopNotifications();
+            expect(api.reportState.mock.lastCall?.[0].renderFilters).toHaveLength(50);
+            for (const remove of removers.splice(0)) {
+                remove();
+            }
+
+            register(() => null);
+            register(() => null, { filter: { tag: "live" }, isLiveOnly: true });
+            fakeHost.setFeed({});
+            expect(api.reportState).toHaveBeenCalledTimes(1);
+            fakeHost.setFeed({}, { areRenderHooksChanged: true });
+            expect(api.reportState).toHaveBeenLastCalledWith(
+                { handlers: [], renderFilters: [ { handler: "late-handler" } ] });
+            fakeHost.registerHandler("late-handler");
+            expect(api.reportState).toHaveBeenLastCalledWith({
+                handlers: [ "late-handler" ], renderFilters: [ { handler: "late-handler" } ]
+            });
+            expect(api.reportState).toHaveBeenCalledTimes(3);
+        });
+
+        it.each(NOTIFICATION_RENDER_FIXTURES)("answers with the patch of its hooks: $name",
+            async ({ base, patches, isLastRefused, answer }) => {
+                const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+                const { api, requestRender } = fakeApi();
+                fakeHost.setFeed({ notifications: [ SCRIPTED ] });
+                startDesktopNotifications();
+                for (const patch of patches) {
+                    register(() => patch);
+                }
+                register(() => ({ title: "Lost" }), { isLiveOnly: true });
+                requestRender({ ...REQUEST, base });
+                await vi.advanceTimersByTimeAsync(0);
+                expect(api.sendRenderPatch).toHaveBeenCalledExactlyOnceWith("render-1", answer);
+                expect(consoleError).toHaveBeenCalledTimes(isLastRefused ? 1 : 0);
+                expect(vi.getTimerCount()).toBe(0);
+            });
+
+        it("waits 300 ms for the revision to reach the feed, and then answers null", async () => {
+            const { api, requestRender } = fakeApi();
+            startDesktopNotifications();
+            register(({ notification }) => ({ title: `Seen ${notification.title}` }));
+            const newer = { ...SCRIPTED, revision: "r2", title: "later" };
+            requestRender({ ...REQUEST, revision: "r2" });
+            await vi.advanceTimersByTimeAsync(GENERATION_WAIT_MS - 1);
+            fakeHost.setFeed({ notifications: [ SCRIPTED ] });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(api.sendRenderPatch).not.toHaveBeenCalled();
+            fakeHost.setFeed({ notifications: [ newer ] });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(api.sendRenderPatch)
+                .toHaveBeenCalledExactlyOnceWith("render-1", { title: "Seen later" });
+
+            for (const [ index, missing ] of [
+                { revision: "r1" }, { id: "b" }, { raisedAt: "2026-12-10 11:00:00.000Z" }
+            ].entries()) {
+                requestRender({ ...REQUEST, revision: "r2", ...missing, requestId: "render-2" });
+                await vi.advanceTimersByTimeAsync(GENERATION_WAIT_MS - 1);
+                expect(api.sendRenderPatch).toHaveBeenCalledTimes(index + 1);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(api.sendRenderPatch).toHaveBeenLastCalledWith("render-2", null);
+            }
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it("answers null when the render fails, and logs the error to the console", async () => {
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+            const { api, requestRender } = fakeApi();
+            fakeHost.setFeed({ notifications: [ SCRIPTED ] });
+            startDesktopNotifications();
+            const error = new Error("no module");
+            fakePort.render.mockRejectedValueOnce(error);
+            requestRender(REQUEST);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(api.sendRenderPatch).toHaveBeenCalledExactlyOnceWith("render-1", null);
+            expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+                "The render hooks were not applied to a system notification.", error);
+        });
+    });
+
     it("stops listening when the channel ends", () => {
-        const { api, listeners, iconListeners } = fakeApi();
+        const { api, listeners, iconListeners, renderListeners } = fakeApi();
         startDesktopNotifications();
         const end = companion().connect(fakePort);
-        expect([ listeners.size, iconListeners.size ]).toEqual([ 2, 2 ]);
+        const sizes = () => [ listeners.size, iconListeners.size, renderListeners.size ];
+        expect(sizes()).toEqual([ 2, 2, 2 ]);
         if (typeof end === "function") {
             end();
         }
-        expect([ listeners.size, iconListeners.size ]).toEqual([ 1, 1 ]);
+        expect(sizes()).toEqual([ 1, 1, 1 ]);
         api.reportState.mockClear();
         fakeHost.registerHandler("late");
         expect(api.reportState).toHaveBeenCalledTimes(1);

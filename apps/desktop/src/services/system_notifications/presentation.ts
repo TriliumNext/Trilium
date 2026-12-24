@@ -4,10 +4,13 @@
  * What a system notification shows, and the options of `electron.Notification` that show it. A
  * system notification shows the public text of a notification and its progress, or the number of
  * the reminders that wait. It never shows private text: a sensitive notification shows a hint to
- * open Trilium in its place. A handler that a window runs adds buttons. Its icon is a glyph on a
- * disc in the color of its note.
+ * open Trilium in its place. The render hooks of a window can change the text, the glyph and the
+ * progress. A handler that a window runs adds buttons. Its icon is a glyph on a disc in the color
+ * of its note.
  */
-import type { NotificationCategory, TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationCategory, NotificationRendition, TriliumNotification
+} from "@triliumnext/commons";
 import { canRunHandler, readNotificationText } from "@triliumnext/commons";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
@@ -113,27 +116,59 @@ const DIGEST_LENGTH = 16;
 const NATIVE_ID = /^(.+)\.(\d{1,9})$/;
 const DIGEST = /^[0-9a-f]{16}$/;
 
+/** Whether a notification is sensitive or about a protected note. */
+export function isSensitive(
+    { sensitive }: Pick<PresentedNotification, "sensitive">,
+    note: PresentedNote | null
+) {
+    return sensitive === true || note?.isProtected === true;
+}
+
 /**
- * A stored notification: its public text, its progress and its icon. A sensitive notification adds
- * a hint to open Trilium. A `high` one stays on screen.
+ * What a stored notification shows without a render hook: its public text, the classes of its own
+ * icon, its note's or its category's, and its progress as the system shows it, in whole percent. A
+ * sensitive notification has the icon of its category.
+ */
+export function getBaseRendition(
+    notification: PresentedNotification,
+    note: PresentedNote | null
+): NotificationRendition {
+    const { category, icon, progress, progressLabel } = notification;
+    const { title, description } = readNotificationText(notification, {
+        scope: "public",
+        noteTitle: note?.title,
+        isNoteProtected: note?.isProtected,
+        categoryTitle: getCategoryTitle(category)
+    });
+    const percentage = toPercentage(progress);
+    const categoryIcon = getCategoryIcon(category);
+    return {
+        title,
+        description,
+        icon: isSensitive(notification, note) ? categoryIcon : icon ?? note?.icon ?? categoryIcon,
+        progress: percentage === undefined || percentage < 0 ? percentage : percentage / 100,
+        // No surface shows a label without a progress.
+        progressLabel: progress === undefined ? undefined : progressLabel
+    };
+}
+
+/**
+ * A stored notification with its rendition. A sensitive notification adds a hint to open Trilium. A
+ * `high` one stays on screen.
  *
  * @param hasHandler whether a window can run the handler of that name, which adds the buttons.
  * @param note the note that the notification refers to, or `null` when there is none.
+ * @param rendition what the render hooks of a window made of the base. The base by default.
  */
 export function presentNotification(
     notification: PresentedNotification,
     hasHandler: (name: string) => boolean,
-    note: PresentedNote | null
+    note: PresentedNote | null,
+    rendition = getBaseRendition(notification, note)
 ): Presentation {
-    const { handler, progress, progressLabel } = notification;
-    const isSensitive = notification.sensitive === true || note?.isProtected === true;
-    const { title, description, isPrivateTextHidden } = readNotificationText(notification, {
-        scope: "public",
-        noteTitle: note?.title,
-        isNoteProtected: note?.isProtected,
-        categoryTitle: getCategoryTitle(notification.category)
-    });
-    const hint = isPrivateTextHidden ? t("notifications.system-hint") : undefined;
+    const { handler } = notification;
+    const { title, description, icon, progress, progressLabel } = rendition;
+    const hint = notification.sensitive ? t("notifications.system-hint") : undefined;
     return {
         title,
         body: joinLines([ description, hint ]),
@@ -141,8 +176,8 @@ export function presentNotification(
         buttons: handler && hasHandler(handler) ? getButtons(notification) : [],
         progress: toPercentage(progress),
         ...progress !== undefined && progressLabel ? { progressLabel } : {},
-        icon: getIcon(notification, note, isSensitive),
-        isSensitive,
+        icon: getIcon(notification, note, icon),
+        isSensitive: isSensitive(notification, note),
         revision: notification.revision
     };
 }
@@ -335,26 +370,19 @@ function getCategoryTitle(category: NotificationCategory) {
     return t(`notifications.payload-title-${category}`);
 }
 
-/**
- * The icon of a notification: its own, its note's or its category's, on a disc in the color of its
- * note. A sensitive notification gets the icon of its category on a disc without a note's color.
- */
+/** The glyph on a disc in the color of its note. A sensitive notification has no note's color. */
 function getIcon(
     notification: PresentedNotification,
     note: PresentedNote | null,
-    isSensitive: boolean
+    iconClass: string
 ): PresentedIcon {
-    const categoryIcon = getCategoryIcon(notification.category);
+    if (note?.color && !isSensitive(notification, note)) {
+        return { iconClass, color: note.color, isNoteColor: true };
+    }
     const color = notification.attentionLevel === "high"
         ? ATTENTION_ICON_COLOR
         : NEUTRAL_ICON_COLOR;
-    if (isSensitive) {
-        return { iconClass: categoryIcon, color };
-    }
-    const iconClass = notification.icon ?? note?.icon ?? categoryIcon;
-    return note?.color
-        ? { iconClass, color: note.color, isNoteColor: true }
-        : { iconClass, color };
+    return { iconClass, color };
 }
 
 /** A progress from 0 to 1 in whole percent, or -1 for a negative one, which has no known end. */

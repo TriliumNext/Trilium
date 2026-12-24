@@ -66,7 +66,7 @@ The feed, an alert and `describe()` follow the scope of the channel. `readNotifi
 
 A call takes any number of refs and reads them once. The host splits them into the batches of its transport.
 
-A frontend port returns promises, and adds `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()` and `setSilent()`. A backend port is synchronous and runs in the transaction of the caller, and it adds `getFeed({ nowMs })`, `getView({ nowMs })`, `find(id, { nowMs })` and `wakeIfDue({ nowMs, monotonicMs })`. It also has `confirmAlert(key)` and `releaseAlert(key)`, which [end a claim](#alerts-of-a-backend-channel).
+A frontend port returns promises, and adds `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()` and `setSilent()`. It also has `render()` and `getRenderHookFilters()`, which give access to the [render hooks](#render-hooks) of the window. A backend port is synchronous and runs in the transaction of the caller, and it adds `getFeed({ nowMs })`, `getView({ nowMs })`, `find(id, { nowMs })` and `wakeIfDue({ nowMs, monotonicMs })`. It also has `confirmAlert(key)` and `releaseAlert(key)`, which [end a claim](#alerts-of-a-backend-channel).
 
 ### The feed and its changes
 
@@ -79,7 +79,7 @@ At each wake, a listener gets a `NotificationFeedChange`: the new feed, a `cause
 *   `updated`: the same generation with another field, such as its text, icon, progress, actions, state or private text.
 *   `removed`: the view shows no generation of the `id` any more.
 
-A wake that found nothing different gives two empty lists. A listener is not called when it subscribes, so it reads `getFeed()` first.
+A wake that found nothing different gives two empty lists. A listener is not called when it subscribes, so it reads `getFeed()` first. In a window, the change also has `areRenderHooksChanged`, which is true after a render hook is registered, replaced or removed.
 
 ### Alerts
 
@@ -120,6 +120,74 @@ A mark means the same from every surface, since it syncs and holds back the plai
 *   `seen` is for a notification that the user had in front of them and put away, such as a card in view for a second, or a toast or a system notification that the user closed.
 *   `read` is for a notification that the user opened or answered. The default action marks it read itself.
 
+## Render hooks
+
+A render hook is a function of a window that changes how the surfaces of the window show a notification. It can change the title, the description, the icon, the progress and the label of the progress. A hook can also add classes to the title and the description of a card. The stored notification stays as it is, and so do its buttons.
+
+Use a render hook for information that changes after the raise, such as the time that is left until an event. The new text keeps the context of the stored text and adds to it. To change the stored text, call `update()` instead.
+
+Only built-in code of the client registers a render hook, with `registerRenderHook()` of `apps/client/src/services/notifications.ts`. For example, this hook adds a line to the notification of a backup, which shows for how many minutes the backup has run:
+
+```typescript
+const remove = notificationStore.registerRenderHook({
+    name: "trilium:backup:elapsed",
+    filter: { tag: "trilium:backup:running" },
+    isLiveOnly: true,
+    render({ notification, rendition, nowMs }) {
+        if (notification.type === "transient") {
+            return null;
+        }
+        const raisedAtMs = Date.parse(notification.raisedAt.replace(" ", "T"));
+        const minutes = Math.floor((nowMs - raisedAtMs) / 60_000);
+        const elapsed = t("backup.running-for", { count: minutes });
+        return { description: [ rendition.description, elapsed ].filter(Boolean).join("\n") };
+    }
+});
+```
+
+The function that `registerRenderHook()` returns removes the hook. The cards in the panel draw again at each registration and at each removal.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The name of the hook in the console. A second hook with the same name replaces the first one. |
+| `filter` | The notifications that the hook applies to, by `tag`, `tagPrefix` or `handler`. It has at least one of these fields, and a notification has to match every field that is given. |
+| `isLiveOnly` | Whether the result goes out of date by itself. Only a surface that draws a notification again as time passes applies such a hook. |
+| `render()` | Returns a patch with the fields to change, or `null` to change nothing. |
+
+The types and the rules are in `packages/commons/src/lib/notification_render_hooks.ts`. A filter that names a `trilium:` tag or handler selects only the notifications of Trilium itself.
+
+### What a render hook returns
+
+`render()` gets the notification, the text scope of the surface, the current time as `nowMs`, and the _rendition_, which is what the surface shows so far. It has to be synchronous and fast, because it runs each time the panel draws. It also has to be pure: it reads only what it gets and what never changes.
+
+*   The fields of a patch pass the same checks as the fields of a raise. If one of them fails, the whole patch is refused. A patch with an unknown field, such as `actions`, is refused too.
+*   `null` removes the description, the progress or its label. A title and an icon can be replaced, but not removed.
+*   A class cannot start with `notification-`, because the panel finds the parts of a card by these classes.
+*   Several hooks can select the same notification. They run in the order of their registration, each on the rendition of the one before.
+*   A hook that throws, or whose patch is refused, changes nothing. The console names it once, and the other hooks still run.
+
+### Where render hooks apply
+
+| Surface | Hooks | When it draws again |
+| --- | --- | --- |
+| A card in the panel, also of a transient notification | All of them | Each minute, at each change of the feed, and when a hook is registered or removed |
+| A toast | Those without `isLiveOnly` | When its notification changes |
+| A system notification of the desktop app | Those without `isLiveOnly` | When its notification changes what it shows |
+
+`port.describe()` gives the result of the hooks, so a surface that shows a description needs no code of its own for them. ETAPI, the plain channels and _Copy notification message_ use the stored text.
+
+A hook needs `isLiveOnly` when its result depends on something that changes without the notification, such as the time or whether the notification is read. Otherwise, a system notification can show an old text for days.
+
+### Render hooks on a system notification
+
+The main process of the desktop app has no render hooks, so it asks a window:
+
+1.  Each window reports the filters of its render hooks to the main process, together with its handlers.
+2.  Before the main process shows a notification that one of the filters selects, it sends the _base_ of the notification to one window. The base is what the system notification shows without a hook.
+3.  The window applies its hooks and answers with a patch. The main process checks the patch by the same rules, and shows the result.
+
+If no answer comes within 400 milliseconds, the main process shows the base. It asks a window again only when the base changes, because Windows, GNOME and KDE show the banner of a notification each time it shows again. The main process never asks a window about a sensitive notification.
+
 ## The built-in channels
 
 | Channel | File | Text | Actor |
@@ -133,9 +201,9 @@ A mark means the same from every surface, since it syncs and holds back the plai
 
 `trilium:etapi` serves the list of ETAPI, its long poll, the marks and the dismissals. Its answers to reminders call the own commands of the reminders, which name a card rather than a button.
 
-`trilium:desktop` shows the alerts as system notifications from the main process of the desktop app, so it works also while every window is hidden. It is a backend channel with the rank 100. It claims `isShown`, and also `isSounded` while sound alerts are on and no window of the app is on screen. A system notification shows the public text of the notification, as `readNotificationText()` gives it for the `public` scope, and never its private text, because the system can keep it in its history after a crash. A sensitive notification adds a hint to open Trilium. It also shows the buttons of each handler that a window reports, and the progress.
+`trilium:desktop` shows the alerts as system notifications from the main process of the desktop app, so it works also while every window is hidden. It is a backend channel with the rank 100. It claims `isShown`, and also `isSounded` while sound alerts are on and no window of the app is on screen. A system notification shows the public text of the notification, as `readNotificationText()` gives it for the `public` scope, and never its private text, because the system can keep it in its history after a crash. A sensitive notification adds a hint to open Trilium. It also shows the buttons of each handler that a window reports, and the progress. A window can [change what it shows](#render-hooks-on-a-system-notification) with a render hook.
 
-`trilium:desktop-companion` runs in each window of the desktop app. It reports the handlers of its window to the main process, runs the clicks and the buttons that the main process passes to it, and draws the icons that the main process asks for. For a press on a system notification, the main process shows a window and passes the press to it. The press then runs through the host of that window, as a press on the card in the panel does. A handler can then ask for more, as the reminders ask for the length of a snooze. When the window reloads or crashes, the main process passes the press to another window only if the companion had not started to run it, so one press never runs a handler twice.
+`trilium:desktop-companion` runs in each window of the desktop app. It reports the handlers and the render hooks of its window to the main process. It runs the clicks and the buttons that the main process passes to it, draws the icons that the main process asks for, and applies the render hooks to a notification that the main process asks about. For a press on a system notification, the main process shows a window and passes the press to it. The press then runs through the host of that window, as a press on the card in the panel does. A handler can then ask for more, as the reminders ask for the length of a snooze. When the window reloads or crashes, the main process passes the press to another window only if the companion had not started to run it, so one press never runs a handler twice.
 
 ## Writing a surface
 
@@ -145,4 +213,4 @@ A mark means the same from every surface, since it syncs and holds back the plai
 4.  Mark `seen` and `read` with the meanings above, and press through `port.invoke()`.
 5.  Register the channel where its runtime starts. Load code that only some shells need with a dynamic `import()`, and check `pnpm dev:check-startup` for a module that became eager.
 
-For the specs, a fake channel on a real host covers a case of the contract: `notification_core_channels.spec.ts` in the client, and `core_channels.spec.ts` and `feed_watcher.spec.ts` in core, which run under the server and the standalone runners. The specs of the panel mock the host with `apps/client/src/test/fake_notification_host.ts`. For `trilium:desktop`, the specs next to its modules mock `electron` with a fake `Notification` class that records its options and emits the events that a spec asks for.
+For the specs, a fake channel on a real host covers a case of the contract: `notification_core_channels.spec.ts` in the client, and `core_channels.spec.ts` and `feed_watcher.spec.ts` in core, which run under the server and the standalone runners. The specs of the panel mock the host with `apps/client/src/test/fake_notification_host.ts`. For `trilium:desktop`, the specs next to its modules mock `electron` with a fake `Notification` class that records its options and emits the events that a spec asks for. The cases of `notification_render_fixtures.ts` in commons cover the render hooks. The specs of commons, of `trilium:desktop-companion` and of `trilium:desktop` read the same cases, so a card and a system notification show the same.

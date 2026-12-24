@@ -88,7 +88,11 @@ export default function NotificationPanel({
                 <div className={clsx("notification-panel-transients",
                     notifications.length === 0 && "is-alone")}>
                     {transients.map((transient) => (
-                        <TransientNotificationCard key={transient.id} notification={transient} />
+                        <TransientNotificationCard
+                            key={transient.id}
+                            notification={transient}
+                            nowMs={nowMs}
+                        />
                     ))}
                 </div>
             )}

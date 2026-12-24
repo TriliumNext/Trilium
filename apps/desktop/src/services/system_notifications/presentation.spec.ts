@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 
 import type { NotificationPicture } from "./icons.js";
 import {
-    ATTENTION_ICON_COLOR, buildToastXml, escapeXml, getButtons, getButtonsDigest,
-    getCategoryIcons, isProgressFollowed, isSameIcon, isSamePresentation, NEUTRAL_ICON_COLOR,
-    parseToastArguments, type Presentation, type PresentedButton, type PresentedNote,
-    presentNotification, presentSummary, presentTest, toNativeOptions
+    ATTENTION_ICON_COLOR, buildToastXml, escapeXml, getBaseRendition, getButtons,
+    getButtonsDigest, getCategoryIcons, isProgressFollowed, isSameIcon, isSamePresentation,
+    isSensitive, NEUTRAL_ICON_COLOR, parseToastArguments, type Presentation,
+    type PresentedButton, type PresentedNote, presentNotification, presentSummary, presentTest,
+    toNativeOptions
 } from "./presentation.js";
 
 /** The private text of a notification, which no system notification shows. */
@@ -100,6 +101,60 @@ describe("presentation", () => {
         expect(textOf(notification({ title: undefined }), { ...NOTE, isProtected: true }))
             .toEqual({ title: "Notification", body: "Description of A" });
         expect(textOf(notification({ title: undefined }), null).title).toBe("Notification");
+    });
+
+    it("gives the render hooks the public text, the glyph and the progress that show", () => {
+        expect(getBaseRendition(notification({ progress: 0.504 }), NOTE)).toEqual({
+            title: "Title of A", description: "Description of A", icon: "tn-icon bx bx-star",
+            progress: 0.5, progressLabel: "Progress label"
+        });
+        const untitled = { title: undefined, description: undefined, progress: undefined };
+        expect(getBaseRendition(notification(untitled), NOTE))
+            .toEqual({ title: "Title of the note", icon: "tn-icon bx bx-star" });
+        expect(getBaseRendition(notification({ ...untitled, icon: "bx bx-cog" }), null))
+            .toEqual({ title: "Notification", icon: "bx bx-cog" });
+
+        // The text and the icon of a protected note, and private text, stay out of it.
+        const protectedNote = { ...NOTE, isProtected: true };
+        expect(getBaseRendition(notification(untitled), protectedNote))
+            .toEqual({ title: "Notification", icon: "bx bx-bell" });
+        const sensitive = notification({ ...untitled, sensitive: true, icon: "bx bx-cog" });
+        expect(getBaseRendition(sensitive, NOTE))
+            .toEqual({ title: "Notification", icon: "bx bx-bell" });
+        expect([ sensitive, notification() ].map((shown) => isSensitive(shown, NOTE)))
+            .toEqual([ true, false ]);
+        expect(isSensitive(notification(), protectedNote)).toBe(true);
+        expect(isSensitive(notification(), null)).toBe(false);
+
+        const progressOf = (progress: number) =>
+            getBaseRendition(notification({ progress }), null).progress;
+        expect([ 0, 0.201, 0.204, 0.29, 0.996, 1, -0.5 ].map(progressOf))
+            .toEqual([ 0, 0.2, 0.2, 0.29, 1, 1, -1 ]);
+    });
+
+    it("shows a rendition in place of the base, with the stored buttons, disc and hint", () => {
+        const card = reminder({ attentionLevel: "high" });
+        const base = presentNotification(card, hasEveryHandler, NOTE);
+        const rendered = presentNotification(card, hasEveryHandler, NOTE, {
+            title: "T", description: "D", icon: "bx bx-cog", progress: 0.29, progressLabel: "L",
+            titleClass: "is-late"
+        });
+        expect(rendered).toEqual({
+            ...base, title: "T", body: "D", progress: 29, progressLabel: "L",
+            icon: { iconClass: "bx bx-cog", color: "#2f855a", isNoteColor: true }
+        });
+        expect(rendered.buttons).toHaveLength(2);
+        expect(getButtonsDigest(rendered.buttons)).toBe(getButtonsDigest(base.buttons));
+
+        const cleared = presentNotification(card, hasEveryHandler, null,
+            { title: "T", icon: "bx bx-cog", progressLabel: "L" });
+        expect(cleared).toMatchObject({
+            title: "T", body: "", icon: { iconClass: "bx bx-cog", color: ATTENTION_ICON_COLOR }
+        });
+        expect(cleared.progress).toBeUndefined();
+        expect(cleared).not.toHaveProperty("progressLabel");
+        expect(presentNotification(reminder({ sensitive: true }), hasEveryHandler, null,
+            { title: "T", icon: "bx" }).body).toBe(HINT);
     });
 
     it("shows the progress in whole percent, and -1 for one without a known end", () => {

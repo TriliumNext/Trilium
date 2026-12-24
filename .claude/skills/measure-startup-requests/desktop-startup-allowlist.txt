@@ -69,6 +69,7 @@
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts
+/packages/commons/src/lib/notification_render_hooks.ts
 /packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts

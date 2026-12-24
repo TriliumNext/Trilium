@@ -1,4 +1,6 @@
-import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationRenderContext, NotificationRenderHook, TransientNotification, TriliumNotification
+} from "@triliumnext/commons";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +26,7 @@ vi.mock("react-i18next", () => ({
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
 import dialog from "../../services/dialog";
 import { pickItemForAction } from "../../services/notification_presses";
+import notificationStore from "../../services/notifications";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
@@ -73,7 +76,8 @@ async function renderTransientCard(overrides: Partial<TransientNotification> = {
     };
     let container: HTMLElement | undefined;
     await act(async () => {
-        container = renderInto(<TransientNotificationCard notification={transient} />);
+        container = renderInto(
+            <TransientNotificationCard notification={transient} nowMs={NOW_MS} />);
     });
     const card = container?.querySelector<HTMLElement>(".notification-card.is-transient");
     if (!card) {
@@ -428,6 +432,128 @@ describe("NotificationCard", () => {
         ]);
         await act(async () => pick(items[2]));
         expect(persistent.querySelector(".notification-card-confirmation")).not.toBeNull();
+    });
+});
+
+describe("NotificationCard with render hooks", () => {
+    const removers: (() => void)[] = [];
+    const hooked = (overrides: Partial<TriliumNotification> = {}) =>
+        makeNotification({ handler: "spec:card", ...overrides });
+
+    /** Registers a hook of the cards of `hooked()`, until the end of the spec. */
+    function register(
+        render: NotificationRenderHook["render"],
+        overrides: Partial<NotificationRenderHook> = {}
+    ) {
+        const remove = notificationStore.registerRenderHook({
+            name: `spec:hook-${removers.length}`, filter: { handler: "spec:card" }, render,
+            ...overrides
+        });
+        removers.push(remove);
+        return remove;
+    }
+
+    afterEach(() => {
+        for (const remove of removers.splice(0)) {
+            remove();
+        }
+    });
+
+    it("shows the text, the icon, the progress and the classes of a hook, and its own buttons, "
+        + "state and info line", async () => {
+        fakeHost.registerHandler("spec:card");
+        const notification = hooked({
+            description: "Due on Friday", attentionLevel: "high", category: "reminder",
+            actions: [ { id: "pay", caption: "Pay", icon: "bx bx-check" } ]
+        });
+        const plain = await renderCard(notification);
+        register(({ rendition }) => ({
+            title: `${rendition.title} \u{202E}today`,
+            description: `${rendition.description}\nin 2 days`, icon: "bx bx-star",
+            progress: 0.75, progressLabel: "3 of 4", titleClass: "is-late",
+            descriptionClass: "is-late is-far"
+        }));
+        const card = await renderCard(notification);
+
+        const title = card.querySelector(".notification-card-title");
+        expect(title?.textContent).toBe("Backup finished [U+202E]today");
+        expect(title?.className).toBe("notification-card-title is-late");
+        const description = card.querySelector(".notification-card-description");
+        expect(description?.textContent).toBe("Due on Friday\nin 2 days");
+        expect(description?.className).toBe("notification-card-description is-late is-far");
+        expect(card.querySelector(".notification-card-icon")?.classList).toContain("bx-star");
+        expect(card.querySelector(".tn-progress-bar")?.getAttribute("aria-valuenow")).toBe("0.75");
+        expect(card.querySelector(".notification-card-progress span")?.textContent).toBe("3 of 4");
+
+        expect(card.className).toBe(plain.className);
+        for (const part of [ "actions", "info", "time" ]) {
+            const selector = `.notification-card-${part}`;
+            expect(card.querySelector(selector)?.outerHTML, part)
+                .toBe(plain.querySelector(selector)?.outerHTML);
+        }
+        const [ button ] = buttonsOf(card);
+        await act(async () => button.click());
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
+            { index: 0, id: "pay" }, { actionButton: button });
+    });
+
+    it("removes the description and the progress, but keeps the hint of a hidden private text",
+        async () => {
+            register(() => ({ description: null, progress: null }));
+            const card = await renderCard(hooked({ description: "Due on Friday", progress: 0.5 }));
+            expect(card.querySelector(".notification-card-description")).toBeNull();
+            expect(card.querySelector(".notification-card-progress")).toBeNull();
+
+            const sensitive = await renderCard(hooked({ sensitive: true, description: "Public" }));
+            expect(sensitive.querySelector(".notification-card-description")?.textContent)
+                .toBe("notifications.enter-protected-session");
+        });
+
+    it("runs its default action once for a click on a title or a description with a class",
+        async () => {
+            fakeHost.registerHandler("spec:card");
+            register(() => ({ titleClass: "is-late", descriptionClass: "is-late" }));
+            const card = await renderCard(hooked({ description: "Due on Friday" }));
+            for (const [ index, part ] of [ "title", "description" ].entries()) {
+                const element = card.querySelector<HTMLElement>(`.notification-card-${part}`);
+                expect(element?.classList).toContain("is-late");
+                await act(async () => element?.click());
+                expect(fakePort.invoke).toHaveBeenCalledTimes(index + 1);
+            }
+        });
+
+    it("draws again when a hook registers or goes, and gives a live one the time of the panel",
+        async () => {
+            const contexts: NotificationRenderContext[] = [];
+            const notification = hooked();
+            const card = await renderCard(notification);
+            const title = () => card.querySelector(".notification-card-title")?.textContent;
+            let remove = () => {};
+            act(() => {
+                remove = register((context) => {
+                    contexts.push(context);
+                    return { title: `Now ${context.nowMs}` };
+                }, { isLiveOnly: true });
+            });
+            expect(title()).toBe(`Now ${NOW_MS}`);
+            expect(contexts.at(-1)).toMatchObject({ scope: "session", notification });
+            act(remove);
+            expect(title()).toBe("Backup finished");
+        });
+
+    it("shows a transient notification through the hooks, and copies the stored text", async () => {
+        register(({ nowMs }) => ({ title: `Now ${nowMs}`, description: "In 5 minutes" }),
+            { isLiveOnly: true });
+        const running = await renderTransientCard({ handler: "spec:card" });
+        expect(running.querySelector(".notification-card-title")?.textContent)
+            .toBe(`Now ${NOW_MS}`);
+
+        const card = await renderCard(hooked({ description: "Due on Friday" }));
+        const [ copyItem ] = openMenu(card);
+        copyTextWithToast.mockClear();
+        pick(copyItem);
+        expect(copyTextWithToast)
+            .toHaveBeenCalledExactlyOnceWith("Backup finished\n\nDue on Friday");
     });
 });
 

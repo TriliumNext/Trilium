@@ -5,21 +5,26 @@
  * toasts. A spec mocks `services/notification_core_channels` with this module, so that the channel
  * `trilium:panel` connects to a fake port: the spec sets its feed and its handlers, and every call
  * of the port is a spy. Its `getActions()`, `describe()` and the other reads follow the rules of
- * the real host.
+ * the real host. The render hooks are those of the window's store: a spec registers its own there,
+ * and removes them after each case.
  */
 import type {
-    AlertPresentation, NotificationAlert, NotificationFeed, NotificationFeedChange,
-    NotificationFeedLimits, ShownNotification, TransientNotification, TriliumNotification
+    AlertPresentation, NotificationAlert, NotificationFeed, NotificationFeedLimits,
+    NotificationRendition, ShownNotification, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
 import {
     canRunHandler, diffNotificationFeeds, summarizeFeed
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    getRenderFilters
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { type Mock, vi } from "vitest";
 
 import type {
-    FrontendNotificationChannel, FrontendNotificationPort
+    FrontendFeedChange, FrontendNotificationChannel, FrontendNotificationPort
 } from "../services/notification_core_channels.js";
-import { describeNotification } from "../services/notification_display.js";
+import { describeNotification, renderNotification } from "../services/notification_display.js";
+import notificationStore from "../services/notifications.js";
 
 /** The fields of a feed that a spec sets. The counts follow the lists unless it gives them. */
 export interface FakeFeedInput {
@@ -34,7 +39,7 @@ export interface FakeFeedInput {
 
 const channels: FrontendNotificationChannel[] = [];
 const handlers = new Set<string>();
-const listeners = new Set<(change: NotificationFeedChange) => void>();
+const listeners = new Set<(change: FrontendFeedChange) => void>();
 let feed = makeFeed({});
 
 /** The fake port. Each member is a spy with the behavior of the real host. */
@@ -65,7 +70,7 @@ export function startCoreChannels() {}
 /** What a spec uses to drive the fake host. */
 export const fakeHost = {
     /** Sets the feed, and tells the listeners as a wake of the host does. */
-    setFeed(input: FakeFeedInput, change: Partial<NotificationFeedChange> = {}) {
+    setFeed(input: FakeFeedInput, change: Partial<FrontendFeedChange> = {}) {
         const previous = feed;
         feed = makeFeed(input);
         notify(previous, change);
@@ -120,7 +125,7 @@ export const fakeHost = {
 function createPort() {
     return {
         getFeed: vi.fn(() => feed),
-        subscribe: vi.fn((listener: (change: NotificationFeedChange) => void) => {
+        subscribe: vi.fn((listener: (change: FrontendFeedChange) => void) => {
             listeners.add(listener);
             return () => {
                 listeners.delete(listener);
@@ -145,7 +150,11 @@ function createPort() {
             || (notification.type !== "transient" && !!notification.link)),
         hasHandler: vi.fn(hasHandler),
         setSilent: vi.fn(async () => {}),
-        getHandlerNames: vi.fn(() => [ ...handlers ])
+        getHandlerNames: vi.fn(() => [ ...handlers ]),
+        render: vi.fn(async (notification: ShownNotification, base: NotificationRendition) =>
+            renderNotification(notification, base,
+                { scope: "public", isLive: false, nowMs: Date.now() })),
+        getRenderHookFilters: vi.fn(() => getRenderFilters(notificationStore.renderHooks.value))
     } satisfies FrontendNotificationPort;
 }
 
@@ -154,10 +163,10 @@ function hasHandler(notification: ShownNotification) {
         && canRunHandler(notification);
 }
 
-function notify(previous: NotificationFeed, change: Partial<NotificationFeedChange>) {
-    const full: NotificationFeedChange = {
+function notify(previous: NotificationFeed, change: Partial<FrontendFeedChange>) {
+    const full: FrontendFeedChange = {
         feed, cause: "live", isViewWake: true, ...diffNotificationFeeds(previous, feed),
-        areHandlersChanged: false, ...change
+        areHandlersChanged: false, areRenderHooksChanged: false, ...change
     };
     for (const listener of [ ...listeners ]) {
         listener(full);
