@@ -161,6 +161,23 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect([ byMallory.type, byMallory.getContent() ]).toEqual([ "code", "1" ]);
         });
 
+        it("runs no backend code of a member through a bulk action, whatever the type of its name", () => {
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso bulk"));
+            const wasEnabled = config.Security.backendScriptingEnabled;
+            config.Security.backendScriptingEnabled = true;
+            try {
+                for (const name of [ "executeScript", [ "executeScript" ], "toString" ]) {
+                    asUser(malloryId, () => {
+                        expect(() => bulkActionService.executeActions(
+                            [ { name, script: "note.title = 'ran';" } as never ], [ own.noteId ]), String(name)).toThrow();
+                    });
+                }
+                expect(own.title).toBe("iso bulk");
+            } finally {
+                config.Security.backendScriptingEnabled = wasEnabled;
+            }
+        });
+
         it("takes no bulk action that someone else can edit", () => {
             const action = (labelName: string) => JSON.stringify({ name: "addLabel", labelName });
             const planted = asUser(malloryId, () => {

@@ -7,6 +7,7 @@ import eraseService from "./erase.js";
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
 import cloningService from "./cloning.js";
+import { ValidationError } from "../errors.js";
 import { getLog } from "./log";
 import noteFormatConversionService from "./note_format_conversion.js";
 import { executeBundle } from "./script.js";
@@ -178,8 +179,8 @@ function getActions(note: BNote) {
                 return null;
             }
 
-            if (!(action.name in ACTION_HANDLERS)) {
-                getLog().error(`Cannot find '${action.name}' search action handler, skipping.`);
+            if (!isActionName(action?.name)) {
+                getLog().error(`Cannot find '${action?.name}' search action handler, skipping.`);
                 return null;
             }
 
@@ -204,7 +205,18 @@ function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
     return executeActions(actions.map(({ action }) => action), noteIds);
 }
 
+/** Whether the name is one of an action. An array would pass as a key while no comparison matches it. */
+function isActionName(name: unknown): name is BulkAction["name"] {
+    return typeof name === "string" && Object.hasOwn(ACTION_HANDLERS, name);
+}
+
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
+    for (const action of actions) {
+        const name: unknown = action?.name;
+        if (!isActionName(name)) {
+            throw new ValidationError(`Unknown bulk action '${String(name)}'.`);
+        }
+    }
     if (actions.some((action) => action.name === "executeScript")) {
         ensureCanRunBackendCode();
     }
