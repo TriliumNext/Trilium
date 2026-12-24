@@ -745,6 +745,27 @@ describe("BoardApi card operations", () => {
         expect(kept).toEqual([ "made" ]);
     });
 
+    it("keeps the grouping label of an inbox card unset, whatever its default", async () => {
+        const { api } = createApi({}, [ INBOX_COLUMN, "Done" ]);
+        vi.mocked(note_create.createNote).mockResolvedValue(
+            { note: { noteId: "made" }, branch: { branchId: "madeBranch" } } as never);
+        const lastOptions = () => vi.mocked(note_create.createNote).mock.calls.at(-1)?.[1];
+
+        await api.createNewItem(INBOX_COLUMN, "Unsorted", "bottom", "bx bx-star");
+        expect(lastOptions()).toEqual(expect.objectContaining({
+            title: "Unsorted", unsetLabels: [ "status" ]
+        }));
+
+        await api.insertRowAtPosition(INBOX_COLUMN, "branchId", "after", "Beside");
+        expect(lastOptions()).toEqual(expect.objectContaining({
+            title: "Beside", unsetLabels: [ "status" ]
+        }));
+
+        await api.createNewItem("Done", "Sorted");
+        expect(lastOptions()).toEqual(expect.objectContaining({ title: "Sorted" }));
+        expect(lastOptions()?.unsetLabels).toBeUndefined();
+    });
+
     it("makes a card at the head of a column above the first one drawn", async () => {
         const { api, done } = createBoardWithSpareCard((all) => [ all[1] ]);
 

@@ -68,11 +68,13 @@ A label definition can give new notes a value for the label, so a field that is 
 #label:status(inheritable)="promoted,single,text,default=todo"
 ```
 
-*   The default is applied once, when a note that sees the definition (inherited from a parent, or from a template) is created. Existing notes are not changed, and neither is the note that holds the definition.
+*   The default is applied once, when a note that sees the definition (inherited from a parent, or from a template) is created. Existing notes are not changed, and neither is the note that holds the definition, unless the definition was copied to it from its parent (`#child:label:status`).
 *   A new note that is itself a template (`#template` or `#workspaceTemplate`) doesn't get the default, so it can't lend a fixed value to the notes made from it.
 *   It never replaces a value: a value set while creating the note, or one lent by a template, wins over it.
 *   Notes created by an import are left as they were exported.
 *   The value is evaluated like the <a class="reference-link" href="../Default%20Note%20Title.md">Default Note Title</a>, so it can use `now` (the current date and time in the client's time zone) and `parentNote`, e.g. `${now.format('YYYY-MM-DD HH:mm')}` for a _Date & Time_ field or `${parentNote.title}`. A default that fails to evaluate sets nothing.
+*   When the parent note is protected, a default that reads its title (`${parentNote.title}`) sets nothing, because labels are not encrypted.
+*   A card added to the inbox column of a <a class="reference-link" href="../../Collections/Kanban%20Board.md">Kanban Board</a> doesn't get the default of the label the board is grouped by, so it stays in the inbox.
 
 ## Creating a new promoted attribute definition
 

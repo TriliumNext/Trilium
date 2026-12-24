@@ -260,6 +260,7 @@ export default class BoardApi {
                 isProtected: this.parentNote.isProtected,
                 ...(template?.options ?? {}),
                 attributes: this.attributesFor(column, icon),
+                unsetLabels: this.unsetLabelsFor(column),
                 ...(first ? { target: "before", targetBranchId: first } : {})
             });
 
@@ -332,6 +333,11 @@ export default class BoardApi {
             value: column,
             isInheritable: false
         } ];
+    }
+
+    /** Keeps the default of the grouping label from moving a new inbox card to another column. */
+    private unsetLabelsFor(column: string) {
+        return column === INBOX_COLUMN && !this.isRelationMode ? [ this.statusAttribute ] : undefined;
     }
 
     /**
@@ -1494,7 +1500,8 @@ export default class BoardApi {
             title,
             isProtected: this.parentNote.isProtected,
             ...(template?.options ?? {}),
-            attributes: this.attributesFor(column, icon)
+            attributes: this.attributesFor(column, icon),
+            unsetLabels: this.unsetLabelsFor(column)
         });
 
         if (!note || !branch) {

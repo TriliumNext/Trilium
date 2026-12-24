@@ -473,6 +473,71 @@ describe("notes service (real DB)", () => {
             expect(template.note.getOwnedLabelValue("day")).toBeNull();
         });
 
+        it("applies the default of a definition copied from the parent's child:label:*", () => {
+            const parent = definitionParent("single,text,default=outer", [
+                { type: "label", name: "child:label:status", value: "promoted,single,text,default=todo" },
+                { type: "label", name: "child:label:day", value: "single,text,default=copied" }
+            ]);
+
+            const { note } = createNote(parent.note.noteId);
+
+            expect(note.getOwnedLabelValue("label:status")).toBe("promoted,single,text,default=todo");
+            expect(note.getOwnedLabelValue("status")).toBe("todo");
+            expect(note.getOwnedLabelValues("day")).toEqual([ "copied" ]);
+        });
+
+        it("does not reach past a definition the new note holds for an outer default", () => {
+            const parent = definitionParent("single,text,default=outer", [
+                { type: "label", name: "label:status", value: "single,text,default=todo", isInheritable: true }
+            ]);
+            const passed = createNote(parent.note.noteId, {
+                attributes: [{ type: "label", name: "label:day", value: "single,select,options=open;closed,default=open" }]
+            });
+            const copying = definitionParent("single,text,default=outer", [
+                { type: "label", name: "child:label:day", value: "single,text" }
+            ]);
+            const copied = createNote(copying.note.noteId);
+
+            expect(passed.note.getOwnedLabelValue("status")).toBe("todo");
+            expect(passed.note.getOwnedLabelValues("day")).toEqual([]);
+            expect(copied.note.getOwnedLabelValue("label:day")).toBe("single,text");
+            expect(copied.note.getOwnedLabelValues("day")).toEqual([]);
+        });
+
+        it("leaves the labels in unsetLabels without their default", () => {
+            const parent = definitionParent("single,text,default=x", [
+                { type: "label", name: "label:status", value: "single,text,default=todo", isInheritable: true }
+            ]);
+
+            const { note } = createNote(parent.note.noteId, { unsetLabels: [ "status" ] });
+
+            expect(note.getOwnedLabelValue("day")).toBe("x");
+            expect(note.hasLabel("status")).toBe(false);
+        });
+
+        it("does not copy the encrypted title of a protected parent into a label", () => {
+            protectedSessionService.setDataKey(encodeUtf8("0123456789abcdef"));
+            try {
+                const parent = createNote("root", {
+                    title: "Secret title",
+                    isProtected: true,
+                    attributes: [
+                        { type: "label", name: "label:topic", value: "single,text,default=About ${ parentNote.title }", isInheritable: true },
+                        { type: "label", name: "label:kind", value: "single,text,default=${parentNote.getLabelValue('area')}", isInheritable: true },
+                        { type: "label", name: "area", value: "work" }
+                    ]
+                });
+
+                const { note } = createNote(parent.note.noteId, { isProtected: true });
+
+                expect(parent.note.title).toBe("Secret title");
+                expect(note.hasLabel("topic")).toBe(false);
+                expect(note.getOwnedLabelValue("kind")).toBe("work");
+            } finally {
+                protectedSessionService.resetDataKey();
+            }
+        });
+
         it("keeps a value lent by a template instead of the default", () => {
             const template = createNote("root", {
                 attributes: [

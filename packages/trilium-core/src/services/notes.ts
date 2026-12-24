@@ -79,6 +79,8 @@ export interface NoteParams {
     target?: "into";
     /** Attributes to be set on the note. These are set atomically on note creation, so entity changes are not sent for attributes defined here. */
     attributes?: Omit<AttributeRow, "noteId" | "attributeId">[];
+    /** Labels that don't get the `default=` of their definition, for a caller to which "no value" means something. */
+    unsetLabels?: string[];
 }
 
 function getNewNotePosition(parentNote: BNote) {
@@ -243,13 +245,19 @@ function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, 
     return title;
 }
 
+/** Matches a template that reads what a protected parent note encrypts. Attribute values are stored as plain text. */
+const ENCRYPTED_PARENT_FIELD = /\$\{\s*parentNote\.(?:title|content)\b/;
+
 /**
  * Gives a new note the `default=` of each label definition it sees (owned, inherited from a parent
  * or lent by a template) whose label it does not hold yet, so a value passed on creation, copied by
  * `child:` or lent by a template always wins. A default that fails to evaluate or comes out empty
  * sets nothing.
+ *
+ * A definition in `params.attributes` describes the notes below or made from the new note, not the
+ * note itself, so its label gets no default. One copied by `child:` is meant for the note and applies.
  */
-function applyLabelDefaults(note: BNote, parentNote: BNote) {
+function applyLabelDefaults(note: BNote, parentNote: BNote, params: Pick<NoteParams, "attributes" | "unsetLabels">) {
     // A template would otherwise keep the value it was created with and lend it to every note made from it.
     if (note.isInHiddenSubtree() || note.hasOwnedLabel("template") || note.hasOwnedLabel("workspaceTemplate")) {
         return;
@@ -259,20 +267,31 @@ function applyLabelDefaults(note: BNote, parentNote: BNote) {
     // cache filled while saving the passed attributes would lack the inherited definitions.
     note.invalidateThisCache();
 
-    const handledNames = new Set<string>();
+    const handledNames = new Set(params.unsetLabels);
+    for (const { type, name } of params.attributes ?? []) {
+        if (type === "label" && name.startsWith("label:")) {
+            handledNames.add(name.substring("label:".length));
+        }
+    }
 
     for (const definition of note.getLabels()) {
-        // A definition describes the notes below or made from its note, not the note itself.
-        if (!definition.name.startsWith("label:") || definition.noteId === note.noteId) {
+        if (!definition.name.startsWith("label:")) {
             continue;
         }
 
         const name = definition.getDefinedName();
-        const { defaultValue } = definition.getDefinition();
-        if (!defaultValue || handledNames.has(name) || note.hasLabel(name)) {
+        if (handledNames.has(name) || note.hasLabel(name)) {
             continue;
         }
-        handledNames.add(name);
+
+        const { defaultValue } = definition.getDefinition();
+        // The note's own definition replaces an outer one, even when it has no default.
+        if (defaultValue || definition.noteId === note.noteId) {
+            handledNames.add(name);
+        }
+        if (!defaultValue || (parentNote.isProtected && ENCRYPTED_PARENT_FIELD.test(defaultValue))) {
+            continue;
+        }
 
         const value = evaluateTemplateSafe(
             defaultValue,
@@ -449,7 +468,7 @@ function createNewNote(params: NoteParams): {
 
         // An import brings its notes' labels along, so it is left exactly as it was exported.
         if (!isEntityEventsDisabled) {
-            applyLabelDefaults(note, parentNote);
+            applyLabelDefaults(note, parentNote, params);
         }
 
         eventService.emit(eventService.ENTITY_CREATED, { entityName: "notes", entity: note });

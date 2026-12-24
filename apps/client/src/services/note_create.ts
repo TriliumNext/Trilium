@@ -36,6 +36,8 @@ export interface CreateNoteOpts {
     cloneToNoteIds?: string[];
     /** Attributes to be set on the note. These are set atomically on note creation, so entity changes are not sent for attributes defined here. */
     attributes?: Omit<AttributeRow, "noteId" | "attributeId">[];
+    /** Labels to leave without a value, even when their definition has a default. */
+    unsetLabels?: string[];
     /**
      * Note context to activate the new note in. Popup dialogs (quick edit, tree popup) pass their
      * own context here — it lives outside the tab manager, so defaulting to the active tab would
@@ -93,7 +95,8 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
         type: options.type,
         mime: options.mime,
         templateNoteId: options.templateNoteId,
-        attributes: options.attributes
+        attributes: options.attributes,
+        unsetLabels: options.unsetLabels
     }, componentId);
 
     if (options.saveSelection) {
