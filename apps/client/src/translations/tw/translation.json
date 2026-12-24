@@ -2265,7 +2265,9 @@
     "copy_title": "複製到剪貼簿",
     "click_to_copy": "點擊以複製",
     "tab_width": "制表符寬度",
-    "tab_width_unit": "空格"
+    "tab_width_unit": "空格",
+    "decrease_indent": "減少縮排",
+    "increase_indent": "增加縮排"
   },
   "editor": {
     "title": "編輯器"
