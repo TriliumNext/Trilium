@@ -188,24 +188,24 @@ export default new TesseractRecognizer();
  * `Tesseract.createWorker()` never settles then: only `errorHandler` is told.
  */
 async function startWorker(language: string, config: Partial<Tesseract.WorkerOptions>): Promise<Tesseract.Worker> {
-    let failStart: (error: Error) => void = () => undefined;
-    const failure = new Promise<never>((_, reject) => { failStart = reject; });
-    const timer = setTimeout(() => failStart(new Error(`The OCR worker for '${language}' did not start in time.`)), WORKER_START_TIMEOUT_MS);
+    let timer: NodeJS.Timeout | undefined;
 
     // Node emits "worker" on the next tick, so this sees the thread that `createWorker()` starts and no other.
     const threads: WorkerThread[] = [];
     const onThread = (thread: WorkerThread) => threads.push(thread);
     process.on("worker", onThread);
     try {
-        const creation = Tesseract.createWorker(language, 1, {
-            ...config,
-            errorHandler: (error: unknown) => {
-                config.errorHandler?.(error);
-                failStart(new Error(`The OCR worker for '${language}' could not start: ${error}`));
-            }
+        return await new Promise<Tesseract.Worker>((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error(`The OCR worker for '${language}' did not start in time.`)), WORKER_START_TIMEOUT_MS);
+            Tesseract.createWorker(language, 1, {
+                ...config,
+                errorHandler: (error: unknown) => {
+                    config.errorHandler?.(error);
+                    reject(new Error(`The OCR worker for '${language}' could not start: ${error}`));
+                }
+            }).then(resolve, reject);
+            process.nextTick(() => process.off("worker", onThread));
         });
-        process.nextTick(() => process.off("worker", onThread));
-        return await Promise.race([ creation, failure ]);
     } catch (error) {
         for (const thread of threads) {
             void thread.terminate();

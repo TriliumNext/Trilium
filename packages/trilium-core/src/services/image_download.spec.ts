@@ -330,11 +330,23 @@ describe("downloadImages (real DB)", () => {
             withDownloads(true, () => downloadImages("missingNoteOfTheSpec", `<p><img src="${gone}"></p>`));
             await vi.advanceTimersByTimeAsync(10_000);
 
+            // The note becomes a file while its picture is on the way.
+            const binary = createNote("<p>x</p>");
+            withDownloads(true, () => downloadImages(binary.noteId, `<p><img src="${freshUrl()}"></p>`));
+            getContext().init(() => {
+                binary.type = "file";
+                binary.mime = "application/octet-stream";
+                binary.save();
+                binary.setContent(new Uint8Array([ 1, 2, 3 ]));
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
             const lines = error.mock.calls.map(([ line ]) => String(line));
             expect(lines).toEqual(expect.arrayContaining([
                 `Download of '${unsaved}' for note '${note.noteId}' failed due to no attachment ID.`,
                 expect.stringMatching(new RegExp(`^Download of '${gone}' for note 'missingNoteOfTheSpec' failed with error`)),
-                "Cannot find note 'missingNoteOfTheSpec' to replace image link."
+                "Cannot find note 'missingNoteOfTheSpec' to replace image link.",
+                `Note '${binary.noteId}' has a non-string content, cannot replace image link.`
             ]));
         } finally {
             vi.useRealTimers();

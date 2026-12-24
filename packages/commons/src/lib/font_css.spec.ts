@@ -71,6 +71,7 @@ describe("buildFontCss", () => {
         for (const variable of [ "main", "tree", "detail", "monospace" ]) {
             expect(body).not.toContain(`--${variable}-font-size`);
         }
+        expect(buildFontCss({ overrideThemeFonts: "true" })).not.toContain("-font-size");
 
         // A list of families, as an option can hold, still reads as one.
         expect(css({ mainFontFamily: "\"Open Sans\", Arial, sans-serif" }))
