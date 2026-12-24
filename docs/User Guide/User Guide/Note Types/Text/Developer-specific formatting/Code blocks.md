@@ -1,7 +1,7 @@
 # Code blocks
 <figure class="image image-style-align-center"><img style="aspect-ratio:873/261;" src="Code blocks_image.png" width="873" height="261"></figure>
 
-Code blocks display pieces of code in <a class="reference-link" href="../../Text.md">Text</a> notes, with syntax highlighting, line numbers and code folding.
+Code blocks display pieces of code in <a class="reference-link" href="../../Text.md">Text</a> notes, with syntax highlighting, code folding and optional line numbers.
 
 They are meant for generally small snippets of code. For larger files such as an entire log, see the <a class="reference-link" href="../../Code.md">Code</a> note type instead.
 
@@ -59,7 +59,7 @@ The following can be changed for all the code blocks in <a class="reference-lin
 
 *   The color scheme. By default, there is one for the light and one for the dark theme of the application. It is also possible to always use the same one, by selecting _Always use one theme_.
 *   _Word wrapping_, which is disabled by default.
-*   _Line numbers_, which are enabled by default.
+*   _Line numbers_, which are disabled by default.
 *   _Tab width_.
 
 These settings also apply to the code in <a class="reference-link" href="../../Markdown.md">Markdown</a> notes and in the <a class="reference-link" href="../../../AI.md">AI</a> chats. The color scheme is not synced, so it can be different on each device.

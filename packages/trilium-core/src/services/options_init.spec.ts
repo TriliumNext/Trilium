@@ -169,6 +169,7 @@ describe("initStartupOptions", () => {
         const { created } = runWith({ locale: "de" });
         expect(created.has("locale")).toBe(false);
         expect(created.get("revisionSnapshotTimeInterval")).toBe("600");
+        expect(created.get("codeBlockLineNumbers")).toBe("false");
     });
 
     it("makes every note wait for a sync that the version before left incomplete", () => {

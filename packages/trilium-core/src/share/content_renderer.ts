@@ -1249,7 +1249,7 @@ function renderCodeBlock(codeEl: HTMLElement, isLanguageDetected: boolean) {
         isWrapped: readFlag(pre, "data-code-wrap-lines")
             ?? options.getOptionOrNull("codeBlockWordWrap") === "true",
         hasLineNumbers: !keepsContent && (readFlag(pre, "data-code-line-numbers")
-            ?? options.getOptionOrNull("codeBlockLineNumbers") !== "false")
+            ?? options.getOptionOrNull("codeBlockLineNumbers") === "true")
     });
     const preview = parse(html, PARSE_OPTIONS).firstChild as HTMLElement;
     const content = preview.firstChild as HTMLElement;

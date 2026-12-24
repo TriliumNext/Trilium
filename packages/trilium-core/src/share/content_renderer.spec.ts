@@ -722,9 +722,13 @@ describe("content_renderer", () => {
                 }
             }
 
-            mockOptions({ codeBlockTabWidth: null });
+            mockOptions({
+                codeBlockWordWrap: null, codeBlockLineNumbers: null, codeBlockTabWidth: null
+            });
             try {
-                expect(getView("").style).toBeUndefined();
+                expect(getView("")).toEqual({
+                    isWrapped: false, hasLineNumbers: false, style: undefined
+                });
             } finally {
                 vi.restoreAllMocks();
             }
@@ -761,11 +765,19 @@ describe("content_renderer", () => {
             await ensureShareHighlighting();
             const html = `a <a href="https://example.com/">b</a><br>c`;
             const languages = [ "text-plain", "text-x-cobol", "text-x-python" ];
-            const [ plain, cobol, python, lines ] = getCodeBlocks(getContent(buildShareNote({
+            const note = buildShareNote({
                 content: languages.map((name) =>
                     `<pre><code class="language-${name}">${html}</code></pre>`).join("")
                     + `<pre><code class="language-text-plain">a<br>b</code></pre>`
-            })));
+            });
+            mockOptions({ codeBlockLineNumbers: "true" });
+            let blocks: HTMLElement[];
+            try {
+                blocks = getCodeBlocks(getContent(note));
+            } finally {
+                vi.restoreAllMocks();
+            }
+            const [ plain, cobol, python, lines ] = blocks;
 
             for (const code of [ plain, cobol ]) {
                 expect(code.innerHTML).toBe(html);

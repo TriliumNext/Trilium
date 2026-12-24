@@ -325,7 +325,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeBlockThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeBlockThemeDark", value: "default:vs-code-dark", isSynced: false },
     { name: "codeBlockWordWrap", value: "false", isSynced: true },
-    { name: "codeBlockLineNumbers", value: "true", isSynced: true },
+    { name: "codeBlockLineNumbers", value: "false", isSynced: true },
     { name: "codeBlockTabWidth", value: "4", isSynced: true },
 
     // Text note configuration

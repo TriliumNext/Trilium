@@ -3,4 +3,4 @@ type: improvement
 area: Text editor
 ---
 
-Added line numbers, code folding and the color schemes of code notes to the code blocks of text notes. This was the experimental feature _Extended code blocks_.
+Added code folding, the color schemes of code notes and optional line numbers to the code blocks of text notes. This was the experimental feature _Extended code blocks_.
