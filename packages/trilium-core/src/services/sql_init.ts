@@ -71,11 +71,17 @@ function tryExecute(sql: SqlService, query: string, params: unknown[], label: st
     }
 }
 
+/**
+ * Makes sure there is a primary admin and stores its ID in `adminUserId`. The stored one stays while
+ * that user is an active admin, since the instance password and OpenID sign in as it.
+ */
 function seedAdminUser(sql: SqlService) {
     const now = dateUtils.utcNowDateTime();
 
     let adminUserId = sql.getValue<string | null>(
-        "SELECT userId FROM users WHERE isAdmin = 1 AND isDeleted = 0 LIMIT 1"
+        `SELECT userId FROM users WHERE isAdmin = 1 AND isDeleted = 0
+          ORDER BY userId = (SELECT value FROM options WHERE name = 'adminUserId') DESC, dateCreated, userId
+          LIMIT 1`
     );
 
     if (!adminUserId) {
