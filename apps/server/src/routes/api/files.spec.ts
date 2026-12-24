@@ -261,15 +261,18 @@ describe("Files API", () => {
             }
         });
 
-        it("reports the modification time of a changed file", () => {
-            const tmpFilePath = save();
+        it("reports the modification time of a changed file to the user who opened it", () => {
+            const tmpFilePath = cls.init(() => {
+                cls.set("userId", "file-opener");
+                return save();
+            });
             const [ watcher ] = h.watchers;
             expect(watcher.options?.alwaysStat).toBe(true);
 
-            const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
             try {
                 watcher.listeners.get("change")?.(tmpFilePath, { mtimeMs: 5000, atimeMs: 9000 });
-                expect(send).toHaveBeenCalledWith(expect.objectContaining({
+                expect(send).toHaveBeenCalledExactlyOnceWith("file-opener", expect.objectContaining({
                     type: "openedFileUpdated", entityId: watchedNoteId, lastModifiedMs: 5000, filePath: tmpFilePath
                 }));
             } finally {

@@ -147,14 +147,14 @@ describe("clipper route handlers", () => {
 
     it("reports open-in-browser when not running under Electron, and opens the note under it", () => {
         const req = { params: { noteId: "root" } } as unknown as Request<{ noteId: string }>;
-        const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const send = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
         try {
             expect(clipperRoute.openNote(req)).toEqual({ result: "open-in-browser" });
             expect(send).not.toHaveBeenCalled();
 
             electron.isElectron = true;
             expect(clipperRoute.openNote(req)).toEqual({ result: "ok" });
-            expect(send).toHaveBeenCalledExactlyOnceWith({ type: "openNote", noteId: "root" });
+            expect(send).toHaveBeenCalledExactlyOnceWith(undefined, { type: "openNote", noteId: "root" });
         } finally {
             electron.isElectron = false;
             send.mockRestore();
