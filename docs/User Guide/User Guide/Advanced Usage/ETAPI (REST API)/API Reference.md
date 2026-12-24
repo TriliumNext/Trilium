@@ -989,7 +989,7 @@ Branches place a note in the tree, under a parent note.
 
 `POST /branches` · `postBranch`
 
-Create a branch (clone a note to a different location in the tree). In case there is a branch between parent note and child note already, then this will update the existing branch with prefix, notePosition and isExpanded.
+Create a branch (clone a note to a different location in the tree). In case there is a branch between parent note and child note already, then this will update the existing branch with prefix, notePosition and isExpanded. Creating a branch returns HTTP 400 if it would put a note under itself or a descendant, clone a system note such as the root, or add a child to a launcher other than Bookmarks.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
