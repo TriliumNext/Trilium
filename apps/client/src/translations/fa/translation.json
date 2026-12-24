@@ -1662,7 +1662,6 @@
     "enter_password_instruction": "نمایش یادداشت محافظت‌شده نیازمند وارد کردن رمز عبور شماست:",
     "start_session_button": "شروع نشست محافظت‌شده",
     "started": "نشست محافظت‌شده شروع شده است.",
-    "wrong_password": "رمز عبور اشتباه.",
     "protecting-finished-successfully": "محافظت با موفقیت انجام شد.",
     "unprotecting-finished-successfully": "حذف محافظت با موفقیت انجام شد.",
     "protecting-in-progress": "در حال محافظت: {{count}}",

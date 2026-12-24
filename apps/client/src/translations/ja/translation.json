@@ -2487,7 +2487,6 @@
     "enter_password_instruction": "保護されたノートを表示するにはパスワードを入力する必要があります:",
     "start_session_button": "保護されたセッションを開始",
     "started": "保護されたセッションが開始されました。",
-    "wrong_password": "パスワードが間違っています。",
     "protecting-finished-successfully": "保護が正常に完了しました。",
     "unprotecting-finished-successfully": "保護の解除が正常に完了しました。",
     "protecting-in-progress": "保護中: {{count}}",

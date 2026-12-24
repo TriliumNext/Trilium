@@ -917,7 +917,6 @@
     "enter_password_instruction": "Для відображення захищеної нотатки потрібно ввести пароль:",
     "start_session_button": "Розпочати захищений сеанс",
     "started": "Захищений сеанс розпочато.",
-    "wrong_password": "Неправильний пароль.",
     "protecting-finished-successfully": "Захист успішно завершено.",
     "unprotecting-finished-successfully": "Зняття захисту успішно завершено.",
     "protecting-in-progress": "Триває захист: {{count}}",

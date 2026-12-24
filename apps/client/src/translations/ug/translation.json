@@ -898,7 +898,6 @@
   },
   "protected_session": {
     "enter_password_instruction": "قوغدالغان خاتىرىنى كۆرسىتىش ئۈچۈن مەخپىي نومۇرنى كىرگۈزۈشىڭىز كېرەك:",
-    "wrong_password": "مەخپىي نومۇر خاتا.",
     "protecting-finished-successfully": "قوغداش مۇۋەپپەقىيەتلىك تاماملاندى.",
     "unprotecting-finished-successfully": "قوغداشنى بىكار قىلىش تاماملاندى.",
     "protecting-in-progress": "قوغداش ئېلىپ بېرىلىۋاتىدۇ: {{count}}",

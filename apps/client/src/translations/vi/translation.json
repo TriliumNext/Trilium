@@ -1680,7 +1680,6 @@
     "enter_password_instruction": "Hiển thị ghi chú được bảo vệ yêu cầu nhập mật khẩu của bạn:",
     "start_session_button": "Bắt đầu phiên làm việc được bảo vệ",
     "started": "Phiên làm việc được bảo vệ đã được bắt đầu.",
-    "wrong_password": "Mật khẩu sai.",
     "protecting-finished-successfully": "Hoàn tất bảo vệ thành công.",
     "unprotecting-finished-successfully": "Hoàn tất bỏ bảo vệ thành công.",
     "protecting-in-progress": "Đang bảo vệ: {{count}}",

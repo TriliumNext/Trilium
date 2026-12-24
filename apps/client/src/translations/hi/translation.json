@@ -898,7 +898,6 @@
     "enter_password_instruction": "प्रोटेक्टेड नोट देखने के लिए आपको पासवर्ड डालना होगा:",
     "start_session_button": "प्रोटेक्टेड सेशन शुरू करें",
     "started": "प्रोटेक्टेड सेशन शुरू हो गया है।",
-    "wrong_password": "गलत पासवर्ड।",
     "protecting-finished-successfully": "प्रोटेक्ट करना सफलतापूर्वक पूरा हुआ।",
     "unprotecting-finished-successfully": "अन-प्रोटेक्ट करना सफलतापूर्वक पूरा हुआ।",
     "protecting-in-progress": "प्रोटेक्ट हो रहा है: {{count}}",

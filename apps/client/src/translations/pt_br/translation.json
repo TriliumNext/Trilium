@@ -1277,7 +1277,6 @@
   "protected_session": {
     "enter_password_instruction": "É necessário digitar sua senha para mostrar notas protegidas:",
     "started": "A sessão protegida foi iniciada.",
-    "wrong_password": "Senha incorreta.",
     "protecting-finished-successfully": "A proteção foi finalizada com sucesso.",
     "unprotecting-finished-successfully": "A remoção da proteção foi finalizada com sucesso.",
     "protecting-in-progress": "Proteções em andamento: {{count}}",

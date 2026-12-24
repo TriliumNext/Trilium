@@ -1198,7 +1198,6 @@
     "enter_password_instruction": "Um die geschützte Notiz anzuzeigen, müssen Sie Ihr Passwort eingeben:",
     "start_session_button": "Geschützte Sitzung starten",
     "started": "Geschützte Sitzung gestartet.",
-    "wrong_password": "Passwort falsch.",
     "protecting-finished-successfully": "Schützen erfolgreich beendet.",
     "unprotecting-finished-successfully": "Entschützen erfolgreich beendet.",
     "protecting-in-progress": "Schützen läuft: {{count}}",

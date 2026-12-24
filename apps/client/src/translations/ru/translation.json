@@ -2527,7 +2527,6 @@
     "drop_files": "Перетаскивайте файлы, чтобы загрузить их как вложения"
   },
   "protected_session": {
-    "wrong_password": "Неверный пароль.",
     "protecting-finished-successfully": "Защита успешно завершена.",
     "unprotecting-finished-successfully": "Снятие защиты успешно завершено.",
     "start_session_button": "Начать защищённый сеанс",

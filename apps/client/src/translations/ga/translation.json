@@ -1313,7 +1313,6 @@
     "enter_password_instruction": "Éilíonn tú do phasfhocal a iontráil chun nóta faoi chosaint a thaispeáint:",
     "start_session_button": "Tosaigh seisiún faoi chosaint",
     "started": "Tá seisiún faoi chosaint tosaithe.",
-    "wrong_password": "Pasfhocal mícheart.",
     "protecting-finished-successfully": "Críochnaíodh an chosaint go rathúil.",
     "unprotecting-finished-successfully": "Críochnaíodh an díchosaint go rathúil.",
     "protecting-in-progress": "Cosaint ar siúl: {{count}}",

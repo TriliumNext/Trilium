@@ -1742,7 +1742,6 @@
     "enter_password_instruction": "Visning af beskyttet note kræver, at du indtaster dit kodeord:",
     "start_session_button": "Start beskyttet session",
     "started": "Den beskyttede session er startet.",
-    "wrong_password": "Forkert kodeord.",
     "protecting-finished-successfully": "Beskyttelse blev gennemført.",
     "unprotecting-finished-successfully": "Fjernelse af beskyttelse blev gennemført.",
     "protecting-in-progress": "Beskyttelse i gang: {{count}}",

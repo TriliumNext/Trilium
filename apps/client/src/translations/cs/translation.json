@@ -893,7 +893,6 @@
     "enter_password_instruction": "Zobrazení chráněné poznámky vyžadující zadání hesla:",
     "start_session_button": "Spustit chráněnou relaci",
     "started": "Chráněná relace byla spuštěna.",
-    "wrong_password": "Nesprávné heslo.",
     "protecting-finished-successfully": "Ochrana proběhla úspěšně.",
     "unprotecting-finished-successfully": "Ochrana byla úspěšně zrušena.",
     "protecting-in-progress": "Probíhá ochrana: {{count}}",
