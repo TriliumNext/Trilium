@@ -1,5 +1,4 @@
 import type BasicWidget from "./basic_widget.js";
-import type AbstractButtonWidget from "./buttons/abstract_button.js";
 import NoteContextAwareWidget from "./note_context_aware_widget.js";
 
 const WIDGET_TPL = `
@@ -27,7 +26,7 @@ class RightPanelWidget extends NoteContextAwareWidget {
         return "Untitled widget";
     }
 
-    get widgetButtons(): AbstractButtonWidget<any>[] {
+    get widgetButtons(): BasicWidget[] {
         return [];
     }
 

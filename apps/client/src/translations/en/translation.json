@@ -1402,9 +1402,6 @@
     "note_settings": "Note settings",
     "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was."
   },
-  "onclick_button": {
-    "no_click_handler": "Button widget '{{componentId}}' has no defined click handler"
-  },
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
     "inactive": "Click to enter protected session"
