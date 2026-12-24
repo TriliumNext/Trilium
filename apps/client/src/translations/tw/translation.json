@@ -4686,7 +4686,6 @@
       "undefined-name": "未定義的識別碼",
       "invalid-name": "無效的識別碼",
       "duplicate-name": "重複的識別碼",
-      "missing-title": "缺少標題",
       "missing-icon": "缺少圖示",
       "invalid-symbol": "Markdown 符號必須是一個字元，且不可為「[」、「 」、「X」和「]」",
       "duplicate-symbol": "重複的 Markdown 符號"

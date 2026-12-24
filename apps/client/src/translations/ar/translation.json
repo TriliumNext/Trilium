@@ -2326,7 +2326,6 @@
       "undefined-name": "معرّف غير مُعرّف",
       "invalid-name": "معرّف غير صالح",
       "duplicate-name": "معرّف مكرر",
-      "missing-title": "العنوان مفقود",
       "missing-icon": "الأيقونة مفقودة",
       "invalid-symbol": "يجب أن يكون رمز Markdown عبارة عن حرف واحد، باستثناء \"[\", \" \", \"X\", و \"]\""
     },

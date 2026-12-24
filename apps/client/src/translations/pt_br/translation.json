@@ -3705,7 +3705,6 @@
       "undefined-name": "identificador indefinido",
       "invalid-name": "identificador inválido",
       "duplicate-name": "identificador duplicado",
-      "missing-title": "título ausente",
       "missing-icon": "ícone ausente",
       "invalid-symbol": "o símbolo markdown deve ter um caractere, exceto \"[\", \" \", \"X\" e \"]\"",
       "duplicate-symbol": "símbolo markdown duplicado"

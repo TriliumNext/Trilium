@@ -2917,7 +2917,6 @@
       "undefined-name": "undefinierter Bezeichner",
       "invalid-name": "ungültiger Bezeichner",
       "duplicate-name": "doppelter Bezeichner",
-      "missing-title": "fehlender Titel",
       "missing-icon": "fehlendes Symbol",
       "invalid-symbol": "das Markdown-Symbol muss ein einzelnes Zeichen sein, ausgenommen \"[\", \" \", \"X\" und \"]\"",
       "duplicate-symbol": "doppeltes Markdown-Symbol"

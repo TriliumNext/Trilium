@@ -4514,7 +4514,6 @@
       "undefined-name": "شناسهٔ تعریف‌نشده",
       "invalid-name": "شناسهٔ نامعتبر",
       "duplicate-name": "شناسهٔ تکراری",
-      "missing-title": "عنوان موجود نیست",
       "missing-icon": "نماد موجود نیست",
       "invalid-symbol": "نماد Markdown باید یک کاراکتر باشد، به‌جز «[»، « »، «X» و «]»",
       "duplicate-symbol": "نماد Markdown تکراری"

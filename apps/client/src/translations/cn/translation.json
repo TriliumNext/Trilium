@@ -3983,7 +3983,6 @@
       "undefined-name": "未定义的标识符",
       "invalid-name": "无效的标识符",
       "duplicate-name": "重复的标识符",
-      "missing-title": "缺少标题",
       "missing-icon": "缺少图标",
       "invalid-symbol": "Markdown 符号应为一个字符，但不能是 \"[\", \" \", \"X\", 和 \"]\"",
       "duplicate-symbol": "重复的 Markdown 符号"

@@ -4386,7 +4386,6 @@
       "undefined-name": "identificador no definido",
       "invalid-name": "identificador no válido",
       "duplicate-name": "identificador duplicado",
-      "missing-title": "falta el título",
       "missing-icon": "falta el icono",
       "invalid-symbol": "el símbolo Markdown debe ser un carácter, excepto «[», « », «X» y «]»",
       "duplicate-symbol": "símbolo Markdown duplicado"

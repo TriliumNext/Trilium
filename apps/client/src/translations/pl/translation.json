@@ -4830,7 +4830,6 @@
       "undefined-name": "niezdefiniowany identyfikator",
       "invalid-name": "nieprawidłowy identyfikator",
       "duplicate-name": "zduplikowany identyfikator",
-      "missing-title": "brak tytułu",
       "missing-icon": "brak ikony",
       "invalid-symbol": "symbol Markdown powinien mieć jeden znak, z wyjątkiem „[”, spacji, „X” i „]”",
       "duplicate-symbol": "zduplikowany symbol Markdown"
