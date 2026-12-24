@@ -1,8 +1,12 @@
 import type { NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
+import getSharedBootstrapItems, { isNextBasedTheme } from "../services/bootstrap_utils.js";
+import bulkActionService from "../services/bulk_actions.js";
+import config from "../services/config.js";
 import * as cls from "../services/context.js";
+import { getIconPacks } from "../services/icon_packs.js";
 import zipImport from "../services/import/zip.js";
 import noteService from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
@@ -11,6 +15,7 @@ import { getSql } from "../services/sql/index.js";
 import TaskContext from "../services/task_context.js";
 import userHomes from "../services/user_homes.js";
 import userService from "../services/user_service.js";
+import { CoreApiTester } from "../test/api_tester.js";
 import becca from "./becca.js";
 import type BNote from "./entities/bnote.js";
 
@@ -18,7 +23,9 @@ import type BNote from "./entities/bnote.js";
 const isBrowserRuntime = typeof self !== "undefined";
 
 let malloryId: string;
+let bobId: string;
 let malloryHome: string;
+let bobHome: string;
 let counter = 0;
 
 /** What Trilium can run: scripts, the markup that a script includes, share templates and SQL consoles. */
@@ -33,8 +40,11 @@ const SCRIPT_TYPES: [ NoteType, string ][] = [
 describe.skipIf(isBrowserRuntime)("member isolation", () => {
     beforeAll(() => {
         cls.initAsSystem(() => {
-            malloryId = userService.createUser(`iso-mallory-${Date.now()}`, null, false);
+            const suffix = Date.now();
+            malloryId = userService.createUser(`iso-mallory-${suffix}`, null, false);
+            bobId = userService.createUser(`iso-bob-${suffix}`, null, false);
             malloryHome = userHomes.ensureUserNotes(malloryId, "iso-mallory").noteId;
+            bobHome = userHomes.ensureUserNotes(bobId, "iso-bob").noteId;
         });
     });
 
@@ -150,6 +160,118 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             const byMallory = createAs(malloryId);
             expect([ byMallory.type, byMallory.getContent() ]).toEqual([ "code", "1" ]);
         });
+
+        it("takes no bulk action that someone else can edit", () => {
+            const action = (labelName: string) => JSON.stringify({ name: "addLabel", labelName });
+            const planted = asUser(malloryId, () => {
+                const template = createNote(malloryHome, "iso bulk template");
+                template.addLabel("action", action("isoInherited"));
+                permissionService.setUserAccess(template.noteId, bobId, false);
+                return template;
+            });
+            const { bulk, target } = asUser(bobId, () => {
+                const parent = createNote(bobHome, "iso bulk parent");
+                parent.addAttribute("label", "action", action("isoOwnParent"), true);
+                return { bulk: createNote(parent.noteId, "iso bulk note"), target: createNote(bobHome, "iso target") };
+            });
+            asUser(bobId, () => {
+                bulk.addLabel("action", JSON.stringify({ name: "addLabel", labelName: "isoOwned" }));
+                bulkActionService.executeActionsFromNote(bulk, [ target.noteId ]);
+            });
+            asUser(bobId, () => {
+                bulk.addRelation("template", planted.noteId);
+                expect(() => bulkActionService.executeActionsFromNote(bulk, [ target.noteId ])).toThrow(/not an admin can edit/);
+            });
+            expect([ "isoOwned", "isoOwnParent", "isoInherited" ].map((name) => target.hasLabel(name))).toEqual([ true, true, false ]);
+        });
+
+        it("runs no SQL that a member wrote", async () => {
+            config.Security.sqlConsoleEnabled = true;
+            onTestFinished(() => {
+                config.Security.sqlConsoleEnabled = false;
+            });
+            const adminId = userService.getAdminUserId();
+            const run = (parentNoteId: string, ownerId: string) => {
+                const { note } = cls.initAsSystem(() => noteService.createNewNote({
+                    parentNoteId, ownerId, title: "console", type: "code", mime: "text/x-sqlite;schema=trilium", content: "SELECT 1 AS one"
+                }));
+                return CoreApiTester.build().post(`/api/sql/execute/${note.noteId}`, { session: { userId: adminId } });
+            };
+            expect(await run(malloryHome, malloryId)).toMatchObject({ status: 403, body: { reason: "untrusted-script" } });
+            expect(await run("root", adminId)).toMatchObject({ status: 200, body: { success: true } });
+        });
+    });
+
+    describe("what every client loads", () => {
+        it("takes styles, themes, fonts, icon packs and shortcuts only from who could run scripts there", async () => {
+            const { fromMallory, fromBob, fromAdmin, editable } = cls.initAsSystem(() => {
+                const adminId = userService.getAdminUserId();
+                const notes = {
+                    fromMallory: createStartupNote(malloryHome, malloryId, "isom"),
+                    fromBob: createStartupNote(bobHome, bobId, "isob"),
+                    fromAdmin: createStartupNote("root", adminId, "isoa"),
+                    editable: createStartupNote("root", adminId, "isoe")
+                };
+                for (const note of [ notes.fromMallory, notes.fromAdmin ]) {
+                    permissionService.setUserAccess(note.noteId, bobId, false);
+                }
+                permissionService.setUserAccess(notes.editable.noteId, bobId, false);
+                permissionService.setUserAccess(notes.editable.noteId, malloryId, true);
+                return notes;
+            });
+            const api = CoreApiTester.build();
+            const read = async (userId: string) => {
+                const get = async (url: string) => (await api.get<{ noteId: string }[]>(url, { session: { userId } })).body
+                    .map(({ noteId }) => noteId);
+                return {
+                    css: asUser(userId, () => getSharedBootstrapItems("", true).appCssNoteIds),
+                    iconPacks: asUser(userId, () => getIconPacks().map(({ manifestNoteId }) => manifestNoteId)),
+                    themes: await get("/api/options/user-themes"),
+                    fonts: await get("/api/options/user-fonts"),
+                    shortcuts: await get("/api/keyboard-shortcuts-for-notes")
+                };
+            };
+            const all = [ fromMallory, fromBob, fromAdmin, editable ].map(({ noteId }) => noteId);
+            for (const [ userId, expected ] of [
+                [ bobId, [ fromBob.noteId, fromAdmin.noteId ] ], [ userService.getAdminUserId(), [ fromAdmin.noteId ] ]
+            ] as const) {
+                for (const [ kind, noteIds ] of Object.entries(await read(userId))) {
+                    expect.soft(noteIds?.filter((id) => id && all.includes(id)).sort(), kind)
+                        .toEqual([ ...expected ].sort());
+                }
+            }
+        });
+
+        it("uses the theme of an admin when a member gives theirs the same name", () => {
+            const base = (userId: string) => asUser(userId, () => isNextBasedTheme("iso-same-name"));
+            cls.initAsSystem(() => {
+                createTheme(malloryHome, malloryId, "next");
+            });
+            expect(base(userService.getAdminUserId())).toBe(false);
+            expect(base(malloryId)).toBe(true);
+            cls.initAsSystem(() => {
+                createTheme("root", userService.getAdminUserId(), "next-dark");
+            });
+            expect(base(userService.getAdminUserId())).toBe(true);
+        });
+    });
+
+    it("starts a script only by a label that nobody else can edit", async () => {
+        const script = cls.initAsSystem(() => {
+            const folder = createNote(bobHome, "iso label source", bobId);
+            permissionService.setUserAccess(folder.noteId, malloryId, false);
+            const note = noteService.createNewNote({
+                parentNoteId: "root", title: "iso admin script", content: "1", type: "code", mime: "application/javascript;env=frontend"
+            }).note;
+            note.addRelation("inherit", folder.noteId);
+            folder.addAttribute("label", "run", "frontendStartup", true);
+            return note;
+        });
+        const getStarted = async () => (await CoreApiTester.build().get<{ noteId: string }[]>("/api/script/startup",
+            { session: { userId: userService.getAdminUserId() } })).body.map(({ noteId }) => noteId);
+        expect(await getStarted()).not.toContain(script.noteId);
+        cls.initAsSystem(() => script.addLabel("run", "frontendStartup"));
+        expect(await getStarted()).toContain(script.noteId);
     });
 });
 
@@ -164,12 +286,33 @@ function nextId() {
     return `${Date.now()}${counter++}`;
 }
 
-function createNote(parentNoteId: string, title: string) {
-    return noteService.createNewNote({ parentNoteId, title, content: "", type: "text" }).note;
+function createNote(parentNoteId: string, title: string, ownerId?: string) {
+    return noteService.createNewNote({ parentNoteId, title, content: "", type: "text", ownerId }).note;
 }
 
 function createScript(parentNoteId: string) {
     return noteService.createNewNote({
         parentNoteId, title: "iso script", content: "1", type: "code", mime: "application/javascript;env=backend"
     }).note;
+}
+
+/** A note with every label that changes the client of whoever sees the note. */
+function createStartupNote(parentNoteId: string, ownerId: string, name: string) {
+    const { note } = noteService.createNewNote({
+        parentNoteId, ownerId, title: name, type: "file", mime: "application/json",
+        content: JSON.stringify({ icons: { box: { glyph: "\uE000", terms: [ "box" ] } } })
+    });
+    note.saveAttachment({ role: "file", mime: "font/woff2", title: "f.woff2", content: "x" });
+    for (const [ label, value ] of Object.entries({
+        appCss: "", appTheme: name, customFont: "", iconPack: name, keyboardShortcut: "ctrl+alt+9"
+    })) {
+        note.addLabel(label, value);
+    }
+    return note;
+}
+
+function createTheme(parentNoteId: string, ownerId: string, base: string) {
+    const { note } = noteService.createNewNote({ parentNoteId, ownerId, title: "theme", type: "code", mime: "text/css", content: "" });
+    note.addLabel("appTheme", "iso-same-name");
+    note.addLabel("appThemeBase", base);
 }

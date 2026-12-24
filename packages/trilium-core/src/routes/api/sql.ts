@@ -3,6 +3,7 @@ import type { Request } from "../../http_interface";
 import becca from "../../becca/becca.js";
 import { ValidationError } from "../../errors.js";
 import { assertSqlConsoleEnabled } from "../../services/scripting_guard.js";
+import { ensureScriptTrusted } from "../../services/script_trust.js";
 import { getSql } from "../../services/sql/index.js";
 import userService from "../../services/user_service.js";
 import { safeExtractMessageAndStackFromError } from "../../services/utils/index.js";
@@ -33,6 +34,8 @@ function execute(req: Request<{ noteId: string }>) {
     assertSqlConsoleEnabled();
     const sql = getSql();
     const note = becca.getNoteOrThrow(req.params.noteId);
+
+    ensureScriptTrusted(note, "backend");
 
     const content = note.getContent();
     if (typeof content !== "string") {

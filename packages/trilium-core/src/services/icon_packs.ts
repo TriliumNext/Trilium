@@ -10,6 +10,7 @@ import boxiconsManifest from "./icon_pack_boxicons-v2.json" with { type: "json" 
 import brandsManifest from "./icon_pack_brands.json" with { type: "json" };
 import textEditorManifest from "./icon_pack_text_editor.json" with { type: "json" };
 import { getLog } from "./log";
+import { isTrustedByCurrentUser } from "./script_trust";
 import search from "./search/services/search";
 import {
     decodeCssEscapes, escapeCssString, isDev, safeExtractMessageAndStackFromError
@@ -110,7 +111,7 @@ export function getIconPacks() {
     }
 
     const usedPrefixes = new Set<string>(builtinIconPacks.map((iconPack) => iconPack.prefix));
-    const customIconPacks = search.searchNotes("#iconPack")
+    const customIconPacks = search.searchNotes("#iconPack").filter((note) => isTrustedByCurrentUser(note.noteId))
         .filter(note => !note.isProtected)
         .map(iconPackNote => processIconPack(iconPackNote))
         .filter(iconPack => {

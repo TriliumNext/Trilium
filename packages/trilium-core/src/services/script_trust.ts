@@ -38,9 +38,22 @@ export function canOnlyAdminsEdit(noteId: string) {
     return !hasNonAdmins() || isEditableOnlyBy(noteId, undefined);
 }
 
-/** Whether only the current user and admins can edit the note. In a system scope, whether only admins can. */
+/**
+ * Whether only the current user and admins can edit the note, so that what it holds can take effect
+ * in the user's client: a style sheet, a theme, an icon pack or a bulk action.
+ */
 export function isTrustedByCurrentUser(noteId: string) {
     return !hasNonAdmins() || isEditableOnlyBy(noteId, cls.isSystem() ? undefined : cls.getUserId());
+}
+
+/**
+ * Whether the label that starts the script, such as `#run`, is on the script itself or comes from a
+ * note that only the current user and admins can edit, or in a system scope only admins.
+ */
+export function isStartLabelTrusted(note: BNote, name: string, value?: string) {
+    return !hasNonAdmins() || note.getLabels(name)
+        .filter((label) => value === undefined || label.value.toLowerCase() === value.toLowerCase())
+        .some((label) => label.noteId === note.noteId || isTrustedByCurrentUser(label.noteId));
 }
 
 /**

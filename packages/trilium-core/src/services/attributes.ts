@@ -7,6 +7,7 @@ import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import type BNote from "../becca/entities/bnote.js";
 import attribute_formatter from "./attribute_formatter.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
 import userService from "./user_service.js";
 
 const ATTRIBUTE_TYPES = new Set(["label", "relation"]);
@@ -17,6 +18,14 @@ function getNotesWithLabel(name: string, value?: string): BNote[] {
         includeArchivedNotes: true,
         ignoreHoistedNote: true
     });
+}
+
+/**
+ * The notes with the label that can take effect in the client of the current user, such as an
+ * `#appCss` note: those that nobody but the user and admins can edit.
+ */
+function getTrustedNotesWithLabel(name: string, value?: string): BNote[] {
+    return getNotesWithLabel(name, value).filter((note) => isTrustedByCurrentUser(note.noteId));
 }
 
 // TODO: should be in search service
@@ -148,6 +157,7 @@ function isAttributeDangerous(type: string, name: string): boolean {
 
 export default {
     getNotesWithLabel,
+    getTrustedNotesWithLabel,
     getNoteWithLabel,
     getOwnNoteWithLabel,
     createLabel,

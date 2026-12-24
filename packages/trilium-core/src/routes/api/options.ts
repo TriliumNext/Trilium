@@ -11,7 +11,7 @@ import {
     ensureCanChange, getReadableValue, isAllowed, isReadable, stripSyncCredentials, WRITE_ONLY_OPTIONS
 } from "../../services/option_access.js";
 import optionService from "../../services/options.js";
-import { canRunBackendCode } from "../../services/script_trust.js";
+import { canRunBackendCode, isTrustedByCurrentUser } from "../../services/script_trust.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
@@ -131,7 +131,7 @@ function update(name: string, value: string) {
 }
 
 function getUserThemes() {
-    const notes = searchService.searchNotes("#appTheme", { ignoreHoistedNote: true });
+    const notes = searchService.searchNotes("#appTheme", { ignoreHoistedNote: true }).filter((note) => isTrustedByCurrentUser(note.noteId));
     const ret: UserTheme[] = [];
 
     for (const note of notes) {
@@ -155,7 +155,7 @@ function getUserThemes() {
 }
 
 function getUserFonts() {
-    const notes = searchService.searchNotes("#customFont", { ignoreHoistedNote: true });
+    const notes = searchService.searchNotes("#customFont", { ignoreHoistedNote: true }).filter((note) => isTrustedByCurrentUser(note.noteId));
     const ret: UserFont[] = [];
 
     for (const note of notes) {

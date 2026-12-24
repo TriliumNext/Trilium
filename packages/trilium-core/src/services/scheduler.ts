@@ -1,5 +1,6 @@
 import type BNote from "../becca/entities/bnote.js";
 import attributeService from "../services/attributes.js";
+import { isStartLabelTrusted } from "../services/script_trust.js";
 import config from "./config.js";
 import * as cls from "./context.js";
 import events from "./events.js";
@@ -28,7 +29,8 @@ function getRunAtHours(note: BNote): number[] {
 function runNotesWithLabel(runAttrValue: string) {
     const instanceName = config.General.instanceName;
     const currentHours = new Date().getHours();
-    const notes = attributeService.getNotesWithLabel("run", runAttrValue);
+    const notes = attributeService.getNotesWithLabel("run", runAttrValue)
+        .filter((note) => isStartLabelTrusted(note, "run", runAttrValue));
 
     for (const note of notes) {
         const runOnInstances = note.getLabelValues("runOnInstance");

@@ -160,6 +160,14 @@ const ACTION_HANDLERS: ActionHandlerMap = {
 function getActions(note: BNote) {
     return note
         .getLabels("action")
+        // An action changes notes with the rights of whoever runs it, also when a template or a
+        // parent brings it in.
+        .map((actionLabel) => {
+            if (actionLabel.noteId !== note.noteId) {
+                ensureScriptTrusted({ noteId: actionLabel.noteId }, "frontend");
+            }
+            return actionLabel;
+        })
         .map((actionLabel) => {
             let action;
 

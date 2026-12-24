@@ -43,6 +43,8 @@ To offer a widget to others, an administrator shares it with them. The same rule
 
 To use a script of another user, or of a deleted one, read the code first, then duplicate the note. The copy is yours, but it doesn't start on its own: attributes that start a script, such as `#run` and `#widget`, get the prefix `disabled:`, which you can remove. A template that is a script of another user doesn't fill in the notes you create from it.
 
+What someone else adds to your notes doesn't take effect either: custom CSS, themes, fonts, icon packs, note shortcuts and the actions a search note gets from a template are used only if nobody but you and administrators can edit them.
+
 Trilium shows a message that names the note when it refuses to run a script. For a script that starts on its own, only its owner sees one.
 
 ## Notifications and reminders

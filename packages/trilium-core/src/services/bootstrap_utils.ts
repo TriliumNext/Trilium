@@ -13,6 +13,7 @@ import BNote from "../becca/entities/bnote";
 import { isVisitorScope } from "../becca/note_visibility";
 import { initAsSystem } from "./context";
 import { getPlatform } from "./platform";
+import { isTrustedByCurrentUser } from "./script_trust";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
 import { getSetupTargetScreen, hasExistingData, isSetupRequested } from "./setup_mode";
 import sqlInit from "./sql_init";
@@ -64,7 +65,7 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
     const options = optionService.getOptionMap();
     // The E-ink mode shows its own theme over the chosen one.
     const theme = options.eInkMode === "true" ? "eink" : options.theme;
-    const findThemeNote = () => attributes.getNoteWithLabel("appTheme", theme);
+    const findThemeNote = () => getThemeNote(theme);
     // The theme is an option of the instance, so the login page also follows it.
     const themeNote = isVisitorScope() ? initAsSystem(findThemeNote) : findThemeNote();
     const themeUseNextAsBase = themeNote?.getAttributeValue("label", "appThemeBase") ?? undefined;
@@ -150,12 +151,18 @@ function isNextTheme(theme: string | undefined) {
  * themes or because it is a custom theme whose `appThemeBase` names one.
  */
 export function isNextBasedTheme(theme: string) {
-    const themeNote = attributes.getNoteWithLabel("appTheme", theme);
+    const themeNote = getThemeNote(theme);
     return isNextTheme(theme) || isNextTheme(themeNote?.getAttributeValue("label", "appThemeBase") ?? undefined);
 }
 
+function getThemeNote(theme: string): BNote | null {
+    const note = attributes.getNoteWithLabel("appTheme", theme);
+    return !note || isTrustedByCurrentUser(note.noteId)
+        ? note : attributes.getTrustedNotesWithLabel("appTheme", theme)[0] ?? null;
+}
+
 function getAppCssNoteIds() {
-    return attributes.getNotesWithLabel("appCss").map((note) => note.noteId);
+    return attributes.getTrustedNotesWithLabel("appCss").map((note) => note.noteId);
 }
 
 function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | null) {
