@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ForbiddenError } from "../errors.js";
 import * as cls from "./context.js";
+import scrypt from "./encryption/scrypt.js";
 import { getSql } from "./sql/index.js";
-import userService, { PrimaryAdminDemotionError } from "./user_service.js";
+import userService, { PrimaryAdminDemotionError, type SetupLink } from "./user_service.js";
 
 const isBrowserRuntime = typeof window !== "undefined";
 if (isBrowserRuntime) {
@@ -110,5 +111,60 @@ describe("setup links and passwords", () => {
             .toMatchObject({ userId: memberId, username: "verify-password-spec" });
         expect(await cls.init(() => userService.verifyUserPassword("verify-password-spec", "wrong"))).toBeNull();
         expect(await cls.init(() => userService.verifyUserPassword("no-such-username-spec", "hunter22"))).toBeNull();
+    });
+
+    it("stops the old password once a reset link is issued, while the login screen still asks for a username", async () => {
+        const userId = cls.init(() => userService.createUser("reset-link-spec", null, false));
+        const first = cls.init(() => userService.createSetupLink(userId));
+        await cls.init(() => userService.completeSetup(first.token, "hunter22"));
+
+        const reset = cls.init(() => userService.createSetupLink(userId));
+
+        expect(await cls.init(() => userService.verifyUserPassword("reset-link-spec", "hunter22"))).toBeNull();
+        expect(await cls.init(() => userService.changeOwnPassword(userId, "hunter22", "hunter33"))).toBe(false);
+        expect(userService.getUserById(userId)?.hasPassword).toBe(0);
+        expect(userService.hasUsersWithOwnPassword()).toBe(true);
+        expect(await cls.init(() => userService.completeSetup(reset.token, "hunter44"))).toBe(true);
+        cls.init(() => userService.deleteUser(userId));
+    });
+
+    it("refuses a sign-in and a password change that a reset overtakes", async () => {
+        const userId = cls.init(() => userService.createUser("overtaken-spec", null, false));
+        const attempts: (() => Promise<unknown>)[] = [
+            () => userService.verifyUserPassword("overtaken-spec", "hunter22"),
+            () => userService.changeOwnPassword(userId, "hunter22", "hunter33")
+        ];
+        for (const attempt of attempts) {
+            const first = cls.init(() => userService.createSetupLink(userId));
+            await cls.init(() => userService.completeSetup(first.token, "hunter22"));
+
+            const pending = cls.init(attempt);
+            const reset = cls.init(() => userService.createSetupLink(userId));
+            expect(await pending).toBeFalsy();
+            expect(userService.getUserBySetupToken(reset.token)?.userId).toBe(userId);
+        }
+        cls.init(() => userService.deleteUser(userId));
+    });
+
+    it("refuses a password change that a reset overtakes while the new password is hashed", async () => {
+        const userId = cls.init(() => userService.createUser("overtaken-hash-spec", null, false));
+        const first = cls.init(() => userService.createSetupLink(userId));
+        await cls.init(() => userService.completeSetup(first.token, "hunter22"));
+
+        const getScryptHash = scrypt.getScryptHash;
+        let reset: SetupLink | undefined;
+        const spy = vi.spyOn(scrypt, "getScryptHash").mockImplementation(async (password, salt) => {
+            if (password === "hunter33") {
+                reset = cls.init(() => userService.createSetupLink(userId));
+            }
+            return getScryptHash(password, salt);
+        });
+        try {
+            expect(await cls.init(() => userService.changeOwnPassword(userId, "hunter22", "hunter33"))).toBe(false);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(userService.getUserBySetupToken(reset?.token ?? "")?.userId).toBe(userId);
+        cls.init(() => userService.deleteUser(userId));
     });
 });

@@ -41,7 +41,7 @@ export interface User {
     isDeleted: number;
     dateCreated: string;
     utcDateModified: string;
-    /** Whether the user has chosen a password, through a setup link. */
+    /** Whether the user has chosen a password that works, which a reset link issued later ends. */
     hasPassword: number;
     /** When the user's current setup link stops working, or null when there is none. */
     setupTokenExpiresAt: string | null;
@@ -60,7 +60,7 @@ export interface UserChanges {
 }
 
 const USER_COLUMNS = "userId, username, email, isAdmin, isDeleted, dateCreated, utcDateModified, "
-    + "passwordHash IS NOT NULL AS hasPassword, setupTokenExpiresAt";
+    + "COALESCE(passwordHash, '') != '' AS hasPassword, setupTokenExpiresAt";
 
 function getAdminUserId(): string {
     return optionService.getOption("adminUserId");
@@ -186,14 +186,18 @@ function updateUser(userId: string, changes: UserChanges): void {
 
 /**
  * Issues a new setup link for the user, replacing any earlier one. Following it lets them choose a
- * password; for a user who already has one, it serves as a reset.
+ * password. For a user who already has one, it serves as a reset, and the old password stops working:
+ * the empty hash matches no password, while `hasUsersWithOwnPassword()` still counts the user.
  */
 function createSetupLink(userId: string): SetupLink {
     const token = toHex(getCrypto().randomBytes(32));
     const expiresAt = dateUtils.utcDateTimeStr(new Date(Date.now() + SETUP_LINK_LIFETIME_MS));
 
     getSql().execute(
-        `UPDATE users SET setupTokenHash = ?, setupTokenExpiresAt = ?, utcDateModified = ? WHERE userId = ?`,
+        `UPDATE users
+            SET passwordHash = CASE WHEN passwordHash IS NULL THEN NULL ELSE '' END, passwordSalt = NULL,
+                setupTokenHash = ?, setupTokenExpiresAt = ?, utcDateModified = ?
+          WHERE userId = ?`,
         [hashSetupToken(token), expiresAt, dateUtils.utcNowDateTime(), userId]
     );
 
@@ -244,18 +248,21 @@ async function completeSetup(token: string, password: string): Promise<boolean> 
  */
 async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
     const username = getUserById(userId)?.username;
+    const currentHash = getSql().getValue<string | null>("SELECT passwordHash FROM users WHERE userId = ?", [userId]);
     if (!username || !(await verifyUserPassword(username, currentPassword))) {
         return false;
     }
 
     const { passwordHash, salt } = await hashPassword(newPassword);
-    getSql().execute(
+
+    // An admin can reset the password while the hashes are computed, which must win.
+    const { changes } = getSql().execute(
         `UPDATE users
             SET passwordHash = ?, passwordSalt = ?, setupTokenHash = NULL, setupTokenExpiresAt = NULL, utcDateModified = ?
-          WHERE userId = ?`,
-        [passwordHash, salt, dateUtils.utcNowDateTime(), userId]
+          WHERE userId = ? AND passwordHash = ?`,
+        [passwordHash, salt, dateUtils.utcNowDateTime(), userId, currentHash]
     );
-    return true;
+    return changes > 0;
 }
 
 async function hashPassword(password: string) {
@@ -276,7 +283,7 @@ async function verifyUserPassword(username: string, password: string): Promise<U
     const row = getSql().getRowOrNull<{ userId: string; passwordHash: string; passwordSalt: string }>(
         `SELECT userId, passwordHash, passwordSalt
            FROM users
-          WHERE username = ? AND isDeleted = 0 AND userId != ? AND passwordHash IS NOT NULL`,
+          WHERE username = ? AND isDeleted = 0 AND userId != ? AND passwordHash != ''`,
         [username, getAdminUserId()]
     );
 
@@ -285,10 +292,15 @@ async function verifyUserPassword(username: string, password: string): Promise<U
         return null;
     }
 
-    return getUserById(row.userId);
+    // The password can be reset while the hash is computed.
+    const currentHash = getSql().getValue("SELECT passwordHash FROM users WHERE userId = ?", [row.userId]);
+    return currentHash === row.passwordHash ? getUserById(row.userId) : null;
 }
 
-/** Whether anyone besides the primary admin can sign in, which is when the login screen asks who. */
+/**
+ * Whether anyone besides the primary admin has chosen a password, which is when the login screen asks
+ * who signs in. One whose password is being reset still counts.
+ */
 function hasUsersWithOwnPassword(): boolean {
     return !!getSql().getValue<number>(
         "SELECT COUNT(*) FROM users WHERE isDeleted = 0 AND passwordHash IS NOT NULL AND userId != ?",

@@ -1,9 +1,12 @@
 import type { CreateUserResponse, UserListItem } from "@triliumnext/commons";
 import { cls, becca, ForbiddenError, getSql, user_homes, user_service } from "@triliumnext/core";
 import type { Request } from "express";
+import type { SessionData } from "express-session";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import etapiTokens from "../../services/etapi_tokens.js";
 import sqlInit from "../../services/sql_init.js";
+import { sessionStore } from "../session_parser.js";
 import usersRoute from "./users.js";
 
 /** Builds the request and, as `internalRoute` does, puts the session's user in CLS. Call it inside `cls.init()`. */
@@ -22,6 +25,19 @@ function getUsers(session: Record<string, unknown> = {}) {
 function adminSession(): Record<string, unknown> {
     const adminUserId = getSql().getValue<string>("SELECT value FROM options WHERE name = 'adminUserId'");
     return { userId: adminUserId };
+}
+
+/** Signs the user in and gives them an ETAPI token; `isLeft()` tells whether each still works. */
+function openAccess(userId: string) {
+    const sessionId = `access-of-${userId}`;
+    sessionStore.set(sessionId, { cookie: {}, loggedIn: true, sessionKind: "interactive", userId } as unknown as SessionData);
+    const { authToken } = cls.initAsUser(userId, () => etapiTokens.createToken("spec"));
+    return {
+        isLeft: () => ({
+            session: sessionStore.getSessionExpiry(sessionId) !== null,
+            token: etapiTokens.isValidAuthHeader(authToken)
+        })
+    };
 }
 
 describe("Users API", () => {
@@ -191,6 +207,22 @@ describe("Users API", () => {
             expect(statusOf(cls.init(() => usersRoute.createSetupLink(req({}, { userId: memberId }, { userId: memberId }))))).toBe(403);
 
             cls.init(() => user_service.deleteUser(memberId));
+        });
+
+        it("ends the access of the user, and is refused for one's own account, whose page would reload over it", () => {
+            const memberId = cls.init(() => user_service.createUser("reset-access-spec", null, false));
+            const adminId = cls.init(() => user_service.createUser("reset-own-spec", null, true));
+            const access = openAccess(memberId);
+            expect(access.isLeft()).toEqual({ session: true, token: true });
+
+            cls.init(() => usersRoute.createSetupLink(req({}, { userId: memberId }, adminSession())));
+
+            expect(access.isLeft()).toEqual({ session: false, token: false });
+            expect(statusOf(cls.init(() => usersRoute.createSetupLink(req({}, { userId: adminId }, { userId: adminId }))))).toBe(400);
+            cls.init(() => {
+                user_service.deleteUser(memberId);
+                user_service.deleteUser(adminId);
+            });
         });
     });
 

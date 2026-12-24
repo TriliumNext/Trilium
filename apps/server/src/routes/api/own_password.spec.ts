@@ -1,4 +1,4 @@
-import { cls, user_service } from "@triliumnext/core";
+import { cls, getSql, user_service } from "@triliumnext/core";
 import type { Application } from "express";
 import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -51,14 +51,15 @@ describe("Changing one's own password", () => {
     it("signs out the other sessions, and stops a setup link from working", async () => {
         const member = await signIn(MEMBER);
         const otherDevice = await signIn(MEMBER);
-        const link = cls.initAsSystem(() => user_service.createSetupLink(memberId));
+        // `createSetupLink()` stops the current password, unlike a link from before it did.
+        cls.initAsSystem(() => getSql().execute("UPDATE users SET setupTokenHash = 'hash' WHERE userId = ?", [ memberId ]));
 
         const { status } = await member.changePassword({ currentPassword: MEMBER.password, newPassword: NEW_PASSWORD });
         expect(status).toBe(204);
 
         expect(await member.getStatus()).toBe(200);
         expect(await otherDevice.getStatus()).toBe(401);
-        expect(cls.initAsSystem(() => user_service.getUserBySetupToken(link.token))).toBeNull();
+        expect(getSql().getValue("SELECT setupTokenHash FROM users WHERE userId = ?", [ memberId ])).toBeNull();
         expect(await getLoginStatus(MEMBER.password)).toBe(401);
         expect(await getLoginStatus(NEW_PASSWORD)).toBe(302);
     });

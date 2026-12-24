@@ -131,6 +131,23 @@ describe("etapi_tokens", () => {
         });
     });
 
+    describe("deleteTokensOfUser", () => {
+        it("deletes every token of the user, whoever asks, and no other", () => {
+            const userId = cls.initAsSystem(() => user_service.createUser("etapi-delete-spec", null, false));
+            const create = () => etapiTokens.createToken("Owned").authToken;
+            const own = [ cls.initAsUser(userId, create), cls.initAsUser(userId, create) ];
+            const other = cls.initAsSystem(create);
+            const areValid = () => [ ...own, other ].map((token) => etapiTokens.isValidAuthHeader(token));
+            expect(areValid()).toEqual([ true, true, true ]);
+
+            // Completing a setup link has no user in its scope.
+            cls.init(() => etapiTokens.deleteTokensOfUser(userId));
+
+            expect(areValid()).toEqual([ false, false, true ]);
+            cls.initAsSystem(() => user_service.deleteUser(userId));
+        });
+    });
+
     describe("rename / delete / get", () => {
         it("renames an existing token and lists it", () => {
             const { authToken } = cls.init(() => etapiTokens.createToken("Before"));

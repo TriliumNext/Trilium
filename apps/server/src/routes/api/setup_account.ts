@@ -7,6 +7,7 @@ import type { SetupAccountInfo } from "@triliumnext/commons";
 import { user_service } from "@triliumnext/core";
 import type { Request } from "express";
 
+import etapiTokens from "../../services/etapi_tokens.js";
 import { revokeUserSessions } from "../session_parser.js";
 
 /** Same floor as the instance password's set-password screen. */
@@ -44,6 +45,7 @@ async function completeSetupAccount(req: Request) {
 
     // A link used as a reset must also end whatever a leaked old password let someone open.
     revokeUserSessions(user.userId, "Password set through a setup link");
+    etapiTokens.deleteTokensOfUser(user.userId);
 }
 
 export default { getSetupAccount, completeSetupAccount };

@@ -168,6 +168,15 @@ function deleteToken(etapiTokenId: string) {
     etapiToken.markAsDeletedSimple();
 }
 
+/** Deletes every token of a user whose password or account goes, whoever the scope acts for. */
+function deleteTokensOfUser(userId: string) {
+    cls.runAsSystem(() => {
+        for (const token of becca.getEtapiTokens().filter((candidate) => candidate.userId === userId)) {
+            token.markAsDeletedSimple();
+        }
+    });
+}
+
 function getActorId() {
     return cls.getUserId() ?? userService.getAdminUserId();
 }
@@ -184,6 +193,7 @@ export default {
     createToken,
     renameToken,
     deleteToken,
+    deleteTokensOfUser,
     parseAuthToken,
     getTokenByAuthHeader,
     isValidAuthHeader,

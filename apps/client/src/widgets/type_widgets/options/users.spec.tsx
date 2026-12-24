@@ -198,8 +198,7 @@ describe("setup links", () => {
             ADMIN,
             ALICE,
             { ...ALICE, userId: "carol", username: "carol", setupLinkExpiresAt: null },
-            { ...ALICE, userId: "dave", username: "dave", hasPassword: true, setupLinkExpiresAt: null },
-            { ...ALICE, userId: "erin", username: "erin", hasPassword: true }
+            { ...ALICE, userId: "dave", username: "dave", hasPassword: true, setupLinkExpiresAt: null }
         ];
         await open();
 
@@ -208,8 +207,7 @@ describe("setup links", () => {
             null,
             "users.badge_setup_pending",
             "users.badge_setup_expired",
-            null,
-            "users.badge_reset_pending"
+            null
         ]);
     });
 
@@ -223,7 +221,22 @@ describe("setup links", () => {
         expect(mocks.confirm).toHaveBeenCalledWith("users.create_setup_link_confirmation");
         expect(mocks.post).toHaveBeenCalledWith("users/alice/setup-link");
         expect(document.querySelector<HTMLInputElement>(".setup-link-dialog input")?.value)
-            .toBe("http://localhost:3000/?setupAccount=fresh-token");
+            .toBe("http://localhost:3000/?setupAccount=#fresh-token");
+    });
+});
+
+describe("the access of a user", () => {
+    it("asks before a reset, which ends it, and offers none for one's own account", async () => {
+        mocks.users.current = [ ADMIN, { ...ALICE, hasPassword: true }, { ...ALICE, userId: "me", isCurrentUser: true } ];
+        await open();
+
+        await openMenu(rows()[2]);
+        expect(menuItems()[1].classList.contains("disabled")).toBe(true);
+
+        mocks.confirm.mockResolvedValueOnce(false);
+        await runMenuItem(rows()[1], 1);
+        expect(mocks.confirm).toHaveBeenCalledWith("users.create_reset_link_confirmation");
+        expect(mocks.post).not.toHaveBeenCalled();
     });
 });
 
@@ -248,9 +261,9 @@ describe("the user dialog", () => {
 
         // The new user's link is shown once the user dialog is gone, ready to copy.
         const linkBox = document.querySelector<HTMLInputElement>(".setup-link-dialog input");
-        expect(linkBox?.value).toBe("http://localhost:3000/?setupAccount=new-token");
+        expect(linkBox?.value).toBe("http://localhost:3000/?setupAccount=#new-token");
         await act(async () => document.querySelector<HTMLButtonElement>(".setup-link-row .btn")?.click());
-        expect(mocks.copyText).toHaveBeenCalledWith("http://localhost:3000/?setupAccount=new-token");
+        expect(mocks.copyText).toHaveBeenCalledWith("http://localhost:3000/?setupAccount=#new-token");
     });
 
     it("reloads once the link of the first other user is closed, for the notes the admin then has", async () => {
@@ -335,8 +348,8 @@ describe("helpers", () => {
         expect(validateUsername("alice", [ ALICE ], "alice")).toBeUndefined();
 
         expect(buildSetupUrl("tok", { origin: "https://notes.example.com", pathname: "/trilium/" }))
-            .toBe("https://notes.example.com/trilium/?setupAccount=tok");
+            .toBe("https://notes.example.com/trilium/?setupAccount=#tok");
         expect(buildSetupUrl("tok", { origin: "http://localhost:8080", pathname: "/index.html" }))
-            .toBe("http://localhost:8080/?setupAccount=tok");
+            .toBe("http://localhost:8080/?setupAccount=#tok");
     });
 });

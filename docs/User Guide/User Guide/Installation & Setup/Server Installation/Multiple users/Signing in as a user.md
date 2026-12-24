@@ -16,7 +16,7 @@ Once anyone besides the primary admin has a password, the login screen asks for 
 *   Users enter their own username and password.
 *   The primary admin enters its username (`admin`, unless an administrator renamed it) and the instance password. The one-time password of the [second factor](../Multi-factor%20authentication%20with%20TOTP.md) applies to the primary admin only.
 
-If you forgot your password, ask an administrator for a new setup link. Your current password keeps working until you use it.
+If you forgot your password, ask an administrator for a new setup link. Creating the link signs you out everywhere, and your old password and your ETAPI tokens stop working.
 
 ## Changing your password
 

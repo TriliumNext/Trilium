@@ -3,6 +3,7 @@ import { date_utils, getSql, notifications, PrimaryAdminDeletionError, PrimaryAd
 import type { Request } from "express";
 import { t } from "i18next";
 
+import etapiTokens from "../../services/etapi_tokens.js";
 import { revokeUserSessions } from "../session_parser.js";
 import { MIN_PASSWORD_LENGTH } from "./setup_account.js";
 
@@ -42,7 +43,11 @@ function createUser(req: Request) {
     return { userId, setupLink } satisfies CreateUserResponse;
 }
 
-/** Issues a new setup link for a user, replacing any earlier one; for a user with a password, a reset. */
+/**
+ * Issues a new setup link for a user, replacing any earlier one. For a user with a password it is a
+ * reset, asked for because they forgot it or because someone else knows it, so all access they have
+ * ends at once and not only when they use the link.
+ */
 function createSetupLink(req: Request<{ userId: string }>) {
     const caller = user_service.getCurrentUser();
     if (!caller.isAdmin) return [403, { message: "Admin access required." }];
@@ -54,8 +59,15 @@ function createSetupLink(req: Request<{ userId: string }>) {
     if (userId === user_service.getAdminUserId()) {
         return [400, { message: "The primary admin signs in with the instance password." }];
     }
+    // The page would reload over the link, which is shown only once.
+    if (userId === caller.userId) {
+        return [400, { message: "Change your own password instead of resetting it." }];
+    }
 
-    return user_service.createSetupLink(userId) satisfies SetupLinkResponse;
+    const link = user_service.createSetupLink(userId) satisfies SetupLinkResponse;
+    revokeUserSessions(userId, "Password reset");
+    etapiTokens.deleteTokensOfUser(userId);
+    return link;
 }
 
 /** Changes the password of the user who asks, and signs them out everywhere but in the session that asks. */

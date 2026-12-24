@@ -29,7 +29,9 @@ async function main() {
     const bodyWrapper = document.createElement("div");
     bodyWrapper.classList.add("setup-outer-wrapper");
     document.body.classList.add("setup");
-    render(<App token={getSetupToken(window.location.search)} />, bodyWrapper);
+    render(<App token={takeSetupToken()} />, bodyWrapper);
+    // Another link opened in this tab changes only the fragment, which loads nothing by itself.
+    window.addEventListener("hashchange", () => window.location.reload());
     document.body.replaceChildren(bodyWrapper);
 }
 
@@ -167,9 +169,15 @@ function PasswordForm({ token, info, onDone, onInvalid }: PasswordFormProps) {
     );
 }
 
-/** The token a setup link carries, as `?setupAccount=<token>` on the instance's root URL. */
-export function getSetupToken(search: string) {
-    return new URLSearchParams(search).get("setupAccount") ?? "";
+/**
+ * The token a setup link carries, as `?setupAccount=#<token>` on the instance's root URL, which is
+ * then removed from the address bar and the browser history. The fragment is never sent to a server,
+ * so the token stays out of the logs of a reverse proxy.
+ */
+export function takeSetupToken() {
+    const { hash, pathname, search } = window.location;
+    window.history.replaceState(window.history.state, "", pathname + search);
+    return hash.replace(/^#/, "");
 }
 
 /** The account a setup link was issued for, or `null` when the server refuses the link. */

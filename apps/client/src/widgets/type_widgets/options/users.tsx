@@ -244,8 +244,8 @@ function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onDe
 
                 <FormListItem
                     icon="bx bx-link"
-                    disabled={user.isPrimaryAdmin}
-                    disabledTooltip={t("users.setup_link_blocked_primary")}
+                    disabled={user.isPrimaryAdmin || user.isCurrentUser}
+                    disabledTooltip={user.isPrimaryAdmin ? t("users.setup_link_blocked_primary") : t("users.setup_link_blocked_self")}
                     onClick={() => onCreateSetupLink(user)}
                 >
                     {t("users.create_setup_link")}
@@ -264,14 +264,12 @@ function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onDe
     );
 }
 
-/** Where the user stands with their password: nothing is shown once they have one and no link is out. */
+/** Where the user stands with their password: nothing is shown while they have one that works. */
 function SetupStatusBadge({ user }: { user: UserListItem }) {
     const expiry = user.setupLinkExpiresAt && formatDateTime(user.setupLinkExpiresAt, "medium", "short");
 
     if (user.hasPassword) {
-        return expiry
-            ? <Badge className="user-badge-pending" icon="bx bx-time-five" text={t("users.badge_reset_pending")} tooltip={t("users.setup_pending_tooltip", { date: expiry })} />
-            : null;
+        return null;
     }
 
     return expiry
@@ -466,13 +464,15 @@ function SetupLinkDialog({ shown, onHidden }: SetupLinkDialogProps) {
 }
 
 /**
- * The address a setup link opens: the instance's root, as the admin reaches it, carrying the token.
+ * The address a setup link opens: the instance's root, as the admin reaches it, carrying the token in
+ * its fragment, which browsers send to no server.
  * Built from the admin's own location so that a subpath or reverse proxy in front of the server
  * comes out right; the server cannot know the public address.
  */
 export function buildSetupUrl(token: string, location: Pick<Location, "origin" | "pathname">) {
     const url = new URL(".", location.origin + location.pathname);
-    url.searchParams.set("setupAccount", token);
+    url.searchParams.set("setupAccount", "");
+    url.hash = token;
     return url.toString();
 }
 

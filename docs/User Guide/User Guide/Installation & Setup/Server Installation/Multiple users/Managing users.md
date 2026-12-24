@@ -23,7 +23,8 @@ Each user has a <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu a
 *   _Edit user..._ changes the username, the email address and the role. You can't change your own role, and the primary admin always keeps admin rights.
 *   _Create new setup link..._ issues a new link and stops any earlier one from working:
     *   For a user who hasn't chosen a password, use it when the link expired or got lost.
-    *   For a user who has a password, the link resets it, and the row shows _Reset pending_. Their current password keeps working until they use the link.
+    *   For a user who has a password, the link resets it. They are signed out everywhere at once, their current password and their ETAPI tokens stop working, and the row shows _Setup pending_ until they use the link.
+    *   You can't create one for your own account. Change your password from the <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a> instead.
 *   _Delete user..._ removes the user. Their notes are kept, and administrators still find them in the _Users_ note. You can't delete your own account, the primary admin, or the last administrator.
 
 The primary admin has no setup link, since it signs in with the instance password. To change that password, see <a class="reference-link" href="../Authentication/Resetting%20your%20password.md">Resetting your password</a>.

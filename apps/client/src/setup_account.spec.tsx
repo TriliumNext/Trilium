@@ -8,7 +8,7 @@ vi.mock("./services/i18n", () => ({
     getCurrentLanguage: () => "en"
 }));
 
-import { App, getSetupToken } from "./setup_account";
+import { App, takeSetupToken } from "./setup_account";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -105,8 +105,17 @@ describe("the setup-account screen", () => {
         expect(container.textContent).toContain("setup_account.invalid-heading");
     });
 
-    it("reads the token from the link's query string", () => {
-        expect(getSetupToken("?setupAccount=abc123")).toBe("abc123");
-        expect(getSetupToken("?login")).toBe("");
+    it("takes the token out of the link's fragment, which no server or browser history gets", () => {
+        const originalUrl = window.location.href;
+        try {
+            window.history.replaceState(null, "", "/trilium/?setupAccount=#abc123");
+            const entries = window.history.length;
+            expect(takeSetupToken()).toBe("abc123");
+            expect(window.location.pathname + window.location.search + window.location.hash).toBe("/trilium/?setupAccount=");
+            expect(window.history.length).toBe(entries);
+            expect(takeSetupToken()).toBe("");
+        } finally {
+            window.history.replaceState(null, "", originalUrl);
+        }
     });
 });
