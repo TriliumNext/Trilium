@@ -6,12 +6,14 @@
  */
 
 import {
-    getPluginOptionName, MAX_PLUGIN_OPTIONS_LENGTH, type OptionRow, parsePluginOptionName,
+    getPluginOptionName, MAX_PLUGIN_OPTIONS_LENGTH, type OptionNames, type OptionRow, parsePluginOptionName,
     PLUGIN_OPTION_KEY_PATTERN, type PluginOptionScope, type PluginOptionValues
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import BOption from "../becca/entities/boption.js";
+import optionService from "./options.js";
+import userService from "./user_service.js";
 import { NotFoundError, ValidationError } from "../errors";
 import { getInstalledPlugins } from "./plugins.js";
 
@@ -59,6 +61,13 @@ export function setPluginOption(
             `The options of a plugin hold at most ${MAX_PLUGIN_OPTIONS_LENGTH} characters.`);
     }
 
+    if (userService.getSeparateUserId()) {
+        if ((optionService.getOptionOrNull(name as OptionNames) ?? "") !== value) {
+            optionService.setOption(name as OptionNames, value);
+        }
+        return;
+    }
+
     const option = becca.options[name];
     if (option) {
         if (option.value === value) return;
@@ -74,10 +83,11 @@ export function setPluginOption(
  * a value written as local is never read as synced, nor the reverse.
  */
 function getOptionsOf(pluginId: string) {
-    const rows: { option: BOption, scope: PluginOptionScope, key: string }[] = [];
-    for (const option of Object.values(becca.options)) {
+    const rows: { option: Pick<OptionRow, "name" | "value">, scope: PluginOptionScope, key: string }[] = [];
+    for (const option of optionService.getOptions()) {
         const parsed = parsePluginOptionName(option.name);
-        if (parsed?.pluginId === pluginId && option.isSynced === (parsed.scope === "synced")) {
+        const shared = becca.options[option.name];
+        if (parsed?.pluginId === pluginId && (!shared || shared.isSynced === (parsed.scope === "synced"))) {
             rows.push({ option, scope: parsed.scope, key: parsed.key });
         }
     }

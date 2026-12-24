@@ -52,6 +52,8 @@ const MARKERS = {
     openIdUser: "MARKER-OPENID-USER",
     user: "MARKER-USER",
     session: "MARKER-SESSION-DATA",
+    userOption: "MARKER-USER-OPTION",
+    visitedNote: "MARKER-VISITED-NOTE",
     notification: "MARKER-NOTIFICATION",
     mark: "MARKER-MARK-ID",
     privateText: "MARKER-PRIVATE-TEXT",
@@ -115,6 +117,10 @@ function openLiveDatabase() {
     }
     db.prepare(/*sql*/`INSERT INTO user_groups (groupId, name, dateCreated, utcDateModified)
         VALUES ('g1', ?, '', '')`).run(MARKERS.user);
+    db.prepare(/*sql*/`INSERT INTO user_options (userId, name, value, utcDateModified)
+        VALUES ('u2', 'pdfSignatures', ?, '')`).run(MARKERS.userOption);
+    db.prepare(/*sql*/`INSERT INTO user_recent_notes (userId, noteId, notePath, utcDateCreated)
+        VALUES ('u2', 'n1', ?, '')`).run(MARKERS.visitedNote);
     db.prepare("INSERT INTO sessions (id, data, expires) VALUES (?, ?, 0)")
         .run("session1", MARKERS.session);
     db.prepare(/*sql*/`INSERT INTO keyring (owner, name, keyId, value, revision, utcDateModified)
@@ -297,7 +303,9 @@ describe("createAnonymizedCopy", () => {
             expect(count("oauth_enrollment")).toBe(0);
             expect(copy.prepare("SELECT username FROM users ORDER BY userId").pluck().all())
                 .toEqual([ "user-u1", "user-u2" ]);
-            expect(count("sessions")).toBe(0);
+            for (const table of [ "sessions", "user_options", "user_recent_notes" ]) {
+                expect(count(table), table).toBe(0);
+            }
             expect(count("keyring")).toBe(0);
             for (const table of NOTIFICATION_TABLES) {
                 expect(count(table), table).toBe(0);

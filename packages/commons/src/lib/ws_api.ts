@@ -168,6 +168,10 @@ export type WebSocketMessage = AllTaskDefinitions | CollabServerMessage | {
         entityChanges: EntityChange[]
     }
 } | {
+    /** The preferences that the user of the client changed, by name. They have no entity change. */
+    type: "user-options",
+    options: Record<string, string>
+} | {
     type: "openNote",
     noteId: string
 } | OpenedFileUpdateStatus & {

@@ -67,6 +67,8 @@ function moveBranchBeforeNote(req: Request<{ branchId: string, beforeBranchId: s
         return [200, validationResult];
     }
 
+    const parentNote = becca.getNoteOrThrow(beforeBranch.parentNoteId);
+    becca.ensureCanAddChildNotes(parentNote.noteId);
     const originalBeforeNotePosition = beforeBranch.notePosition;
 
     // we don't change utcDateModified, so other changes are prioritized in case of conflict
@@ -74,14 +76,8 @@ function moveBranchBeforeNote(req: Request<{ branchId: string, beforeBranchId: s
 
     getSql().execute("UPDATE branches SET notePosition = notePosition + 10 WHERE parentNoteId = ? AND notePosition >= ? AND isDeleted = 0", [beforeBranch.parentNoteId, originalBeforeNotePosition]);
 
-    // also need to update becca positions
-    const parentNote = becca.getNoteOrThrow(beforeBranch.parentNoteId);
-
-    for (const childBranch of parentNote.getChildBranches()) {
-        if (childBranch.notePosition >= originalBeforeNotePosition) {
-            childBranch.notePosition += 10;
-        }
-    }
+    // Also copies the new positions into becca, and has a rollback load becca again.
+    entityChangesService.putNoteReorderingEntityChange(parentNote.noteId);
 
     if (branchToMove.parentNoteId === beforeBranch.parentNoteId) {
         branchToMove.notePosition = originalBeforeNotePosition;
@@ -94,9 +90,6 @@ function moveBranchBeforeNote(req: Request<{ branchId: string, beforeBranchId: s
     }
 
     treeService.sortNotesIfNeeded(parentNote.noteId);
-
-    // if sorting is not needed, then still the ordering might have changed above manually
-    entityChangesService.putNoteReorderingEntityChange(parentNote.noteId);
 
     getLog().info(`Moved note ${branchToMove.noteId}, branch ${branchId} before note ${beforeBranch.noteId}, branch ${beforeBranchId}`);
 
@@ -115,20 +108,16 @@ function moveBranchAfterNote(req: Request<{ branchId: string, afterBranchId: str
         return [200, validationResult];
     }
 
+    const parentNote = becca.getNoteOrThrow(afterNote.parentNoteId);
+    becca.ensureCanAddChildNotes(parentNote.noteId);
     const originalAfterNotePosition = afterNote.notePosition;
 
     // we don't change utcDateModified, so other changes are prioritized in case of conflict
     // also we would have to sync all those modified branches otherwise hash checks would fail
     getSql().execute("UPDATE branches SET notePosition = notePosition + 10 WHERE parentNoteId = ? AND notePosition > ? AND isDeleted = 0", [afterNote.parentNoteId, originalAfterNotePosition]);
 
-    // also need to update becca positions
-    const parentNote = becca.getNoteOrThrow(afterNote.parentNoteId);
-
-    for (const childBranch of parentNote.getChildBranches()) {
-        if (childBranch.notePosition > originalAfterNotePosition) {
-            childBranch.notePosition += 10;
-        }
-    }
+    // Also copies the new positions into becca, and has a rollback load becca again.
+    entityChangesService.putNoteReorderingEntityChange(parentNote.noteId);
 
     const movedNotePosition = originalAfterNotePosition + 10;
 
@@ -143,9 +132,6 @@ function moveBranchAfterNote(req: Request<{ branchId: string, afterBranchId: str
     }
 
     treeService.sortNotesIfNeeded(parentNote.noteId);
-
-    // if sorting is not needed, then still the ordering might have changed above manually
-    entityChangesService.putNoteReorderingEntityChange(parentNote.noteId);
 
     getLog().info(`Moved note ${branchToMove.noteId}, branch ${branchId} after note ${afterNote.noteId}, branch ${afterBranchId}`);
 

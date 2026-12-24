@@ -1,11 +1,12 @@
 import attributeService from "./attributes.js";
 import dateNoteService from "./date_notes.js";
 import becca from "../becca/becca.js";
-import { getUserId } from "./context.js";
+import { getUserId, runAsSystem } from "./context.js";
 import noteService from "./notes.js";
 import dateUtils from "./utils/date.js";
 import { getLog } from "./log.js";
 import hoistedNoteService from "./hoisted_note.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
 import searchService from "./search/services/search.js";
 import branchService from "./branches.js";
 import SearchContext from "./search/search_context.js";
@@ -143,15 +144,19 @@ function openLinkSearchNote(searchString: string, ancestorNoteId: string | undef
         note.title = title;
         note.save();
     } else {
-        note = noteService.createNewNote({
+        const parentNoteId = ensureActingUserPersonalNote("search");
+        const ownerId = getUserId();
+        // Members cannot create a note with the ID of a personal note themselves.
+        note = runAsSystem(() => noteService.createNewNote({
             noteId: linkSearchNoteId,
-            parentNoteId: ensureActingUserPersonalNote("search"),
+            parentNoteId,
+            ownerId,
             title,
             content: "",
             type: "search",
             mime: "application/json",
             ignoreForbiddenParents: true
-        }).note;
+        }).note);
     }
 
     for (const attribute of note.getOwnedAttributes()) {
@@ -179,13 +184,18 @@ function getSearchHome() {
     } else {
         const today = dateUtils.localNowDate();
 
-        return findOwnHome(workspaceNote, "#searchHome") || dateNoteService.getDayNote(today);
+        return findOwnHome(workspaceNote, "searchHome") || dateNoteService.getDayNote(today);
     }
 }
 
-/** The first note found that belongs to the acting user, as saved notes must not land with another one. */
-function findOwnHome(workspaceNote: BNote, query: string) {
-    return workspaceNote.searchNotesInSubtree(query).find((note) => userService.isOwnedByActingUser(note.ownerId));
+/**
+ * The first note found that belongs to the acting user, as saved notes must not land with another
+ * one. A label that the note inherits from another user's note does not count.
+ */
+function findOwnHome(workspaceNote: BNote, name: string) {
+    return workspaceNote.searchNotesInSubtree(`#${name}`).find((note) => userService.isOwnedByActingUser(note.ownerId)
+        && note.getLabels(name).some((label) =>
+            userService.isOwnedByActingUser(label.getNote().ownerId) || isTrustedByCurrentUser(label.noteId)));
 }
 
 function saveSearchNote(searchNoteId: string) {
@@ -461,7 +471,7 @@ function getLlmChatHome() {
     }
     const today = dateUtils.localNowDate();
 
-    return findOwnHome(workspaceNote, "#llmChatHome") || dateNoteService.getDayNote(today);
+    return findOwnHome(workspaceNote, "llmChatHome") || dateNoteService.getDayNote(today);
 }
 
 function saveLlmChat(llmChatNoteId: string | null) {

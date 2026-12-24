@@ -31,14 +31,18 @@ import OptionsPageHeader from "./components/OptionsPageHeader";
 import TimeSelector from "./components/TimeSelector";
 import { TotpSettings } from "./totp";
 
+const RESET_URL = "password/reset?really=yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes";
+
 export default function PasswordSettings() {
+    // Both belong to the one user who signs in with the instance password.
+    const isPrimaryAdmin = window.glob.currentUser?.isPrimaryAdmin !== false;
     return (
         <>
             <OptionsPageHeader />
             {/* Sign-in, two-factor and OAuth are the server's: the desktop app authenticates
                 differently, and the standalone build has no routes for them. */}
-            {!isElectron() && !isStandalone && <SignInMethod />}
-            <ChangePassword />
+            {!isElectron() && !isStandalone && isPrimaryAdmin && <SignInMethod />}
+            {isPrimaryAdmin && <ChangePassword />}
             {window.glob.currentUser?.isAdmin !== false && <ProtectedSessionTimeout />}
             {!isStandalone && <SecurityRecordsCard />}
         </>
@@ -47,6 +51,7 @@ export default function PasswordSettings() {
 
 function ChangePassword() {
     const [showModal, setShowModal] = useState(false);
+    const [showResetModal, setShowResetModal] = useState(false);
 
     return (<>
         <Card heading={t("password.heading")}>
@@ -78,7 +83,12 @@ function ChangePassword() {
                             return;
                         }
 
-                        await server.post("password/reset?really=yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes");
+                        const { code } = await server.post<ChangePasswordResponse>(RESET_URL);
+                        if (code === "new-password-required") {
+                            setShowResetModal(true);
+                            return;
+                        }
+
                         toast.showError(t("password.reset_success_message"));
                     }}
                 />
@@ -86,7 +96,14 @@ function ChangePassword() {
         </Card>
 
         {createPortal(
-            <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} onChange={changeInstancePassword} />,
+            <>
+                <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} onChange={changeInstancePassword} />
+                <ChangePasswordModal
+                    show={showResetModal} isReset
+                    onHidden={() => setShowResetModal(false)}
+                    onChange={(_, newPassword) => resetInstancePassword(newPassword)}
+                />
+            </>,
             document.body
         )}
     </>);
@@ -112,6 +129,18 @@ async function changeInstancePassword(currentPassword: string, newPassword: stri
         toast.showError(result.message);
     }
     return result.success;
+}
+
+async function resetInstancePassword(newPassword: string) {
+    try {
+        await server.post(RESET_URL, { new_password: newPassword });
+    } catch {
+        // The server's message is already shown as a toast.
+        return false;
+    }
+
+    toast.showMessage(t("password.password_changed_success"));
+    return true;
 }
 
 function ProtectedSessionTimeout() {

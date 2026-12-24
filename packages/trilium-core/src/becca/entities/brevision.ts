@@ -181,6 +181,19 @@ class BRevision extends AbstractBeccaEntity<BRevision> {
         }
     }
 
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId;
+    }
+
+    /** The attachments of notes and revisions name their owner in one column, so the two share no ID. */
+    protected override ensureKeyIsFree() {
+        super.ensureKeyIsFree();
+        if (this.revisionId && this.becca.getView()
+                && getSql().getValue("SELECT 1 FROM notes WHERE noteId = ?", [ this.revisionId ])) {
+            throw new ValidationError(`Revision ID '${this.revisionId}' is not free.`);
+        }
+    }
+
     protected override getWriteAccessNoteId() {
         return this.noteId;
     }

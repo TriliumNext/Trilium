@@ -1259,7 +1259,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Error"
                 "429":
-                    description: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
+                    description: the token, its user, or the server has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)
                     headers:
                         Retry-After:
                             description: an estimate of the seconds until a place can be free. Another client can take it first.
@@ -2371,7 +2371,7 @@ components:
                     example: 23daaa2387a0655685377f0a541d154aeec2aae8
                 dataDirectory:
                     type: string
-                    description: data directory where Trilium stores files
+                    description: data directory where Trilium stores files. Only for a token of an administrator.
                     example: /home/user/data
                 clipperProtocolVersion:
                     type: string

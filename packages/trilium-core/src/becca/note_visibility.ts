@@ -1,8 +1,10 @@
 import {
-    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, TASK_STATES_CONTAINER_ID
+    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, type PersonalNoteIds, TASK_STATES_CONTAINER_ID,
+    USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
+import { ForbiddenError } from "../errors.js";
 import { getUserId, isSystem } from "../services/context.js";
 import NoteSet from "../services/search/note_set.js";
 import { getSql } from "../services/sql/index.js";
@@ -81,11 +83,13 @@ export class NoteView {
 
     /**
      * Whether the member can change the note: its row, content, attributes, attachments and
-     * revisions, and the branches below it. A note they own counts before the view is rebuilt.
+     * revisions, and the branches below it. A note they own counts before the view is rebuilt. Access
+     * to a script lets them use it, not change it (`isScript()`).
      */
     canWriteNote(noteId: string) {
-        return this.writableNoteIds.has(noteId)
-            || this.becca.allNotes[noteId]?.ownerId === this.userId;
+        const note = this.becca.allNotes[noteId];
+        return note?.ownerId === this.userId
+            || (this.writableNoteIds.has(noteId) && !(note && isScript(note)));
     }
 
     canSeeBranch(branch: Pick<BBranch, "noteId" | "parentNoteId">) {
@@ -190,6 +194,9 @@ export function getNoteView(becca: Becca): NoteView | null {
 
     let cached = viewsByUser.get(userId);
     if (!cached || cached.version !== version || cached.becca !== becca) {
+        if (isDeletedUser(userId)) {
+            throw new ForbiddenError("The Becca was read for a deleted user.");
+        }
         cached = { version, becca, view: isUserAdmin(userId) ? null : new NoteView(becca, userId) };
         viewsByUser.set(userId, cached);
     }
@@ -234,6 +241,32 @@ export function canPlaceNote(becca: Becca, userId: string, noteId: string, paren
     return true;
 }
 
+/**
+ * Whether the system gives the ID a meaning of its own: the `_` system notes, and the notes derived
+ * from a user, such as their home and launch bar. Members cannot create a note with such an ID.
+ */
+export function isReservedNoteId(noteId: string) {
+    return noteId.startsWith("_") || /^lb.*_/.test(noteId) || [ "root", "none", USERS_NOTE_ID ].includes(noteId)
+        || [ HOME_NOTE_ID_PREFIX, USER_HIDDEN_NOTE_ID_PREFIX, ...Object.keys(PERSONAL_NOTE_KINDS).map((kind) => `${kind}_`) ]
+            .some((prefix) => noteId.startsWith(prefix));
+}
+
+const PERSONAL_NOTE_KINDS: Record<keyof PersonalNoteIds, true> = {
+    llmChat: true, search: true, linkSearch: true, bulkAction: true, userHidden: true, customDictionary: true
+};
+
+/**
+ * Whether Trilium can run the content of the note: a script, the markup that a script or a render
+ * note shows, a template of published pages or an SQL console. Only its owner and admins can change
+ * such a note, whatever access others have, so its owner alone decides where it can run
+ * (`script_trust`).
+ */
+export function isScript({ type, mime }: Pick<BNote, "type" | "mime">) {
+    return [ "code", "file", "render", "launcher" ].includes(type) && SCRIPT_MIME.test(mime);
+}
+
+const SCRIPT_MIME = /^(application\/javascript.*|application\/x-javascript|text\/javascript|text\/jsx|text\/html|application\/x-ejs|text\/x-sqlite;schema=trilium)$/;
+
 /** Whether the note is `_share` or below it, through parents the current scope cannot see too. */
 export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set<string>()): boolean {
     if (noteId === "_share") {
@@ -244,7 +277,18 @@ export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set
     }
 
     visited.add(noteId);
-    return !!becca.allNotes[noteId]?.allParents.some((parent) => isPubliclyShared(becca, parent.noteId, visited));
+    return !!becca.allNotes[noteId]?.allParents.some((parent) =>
+        !isPersonalShortcutContainer(parent.noteId) && isPubliclyShared(becca, parent.noteId, visited));
+}
+
+/**
+ * Whether a parent that the member cannot see publishes the note, which their client could not tell
+ * from the parents it knows. Undefined in a scope that sees every parent.
+ */
+export function isSharedByHiddenParent(becca: Becca, noteId: string): boolean | undefined {
+    const view = becca.getView();
+    return view ? !!becca.allNotes[noteId]?.allParents.some((parent) => !view.canSeeNote(parent.noteId)
+        && isPubliclyShared(becca, parent.noteId)) : undefined;
 }
 
 /**
@@ -264,6 +308,11 @@ export function invalidateNoteVisibility() {
     version++;
 }
 
+/** Changes whenever `invalidateNoteVisibility()` is called, for caches that depend on the same. */
+export function getNoteVisibilityVersion() {
+    return version;
+}
+
 let version = 0;
 const viewsByUser = new Map<string, { version: number; becca: Becca; view: NoteView | null }>();
 let members: { version: number; exist: boolean } | null = null;
@@ -277,8 +326,11 @@ export function hasMembers() {
         let exist = false;
         try {
             exist = !!getSql().getValue<number>("SELECT 1 FROM users WHERE isDeleted = 0 AND isAdmin = 0 LIMIT 1");
-        } catch {
-            exist = false;
+        } catch (e) {
+            // Any other error would turn the filter off for everyone.
+            if (!(e instanceof Error && e.message.includes("no such table: users"))) {
+                throw e;
+            }
         }
         members = { version, exist };
     }
@@ -377,6 +429,10 @@ function collectOwnerIds(becca: Becca, noteId: string) {
 /** Reads the role directly: `user_service` goes through options, which would close an import cycle with the Becca. */
 function isUserAdmin(userId: string) {
     return !!getSql().getValue<number>("SELECT isAdmin FROM users WHERE userId = ? AND isDeleted = 0", [ userId ]);
+}
+
+function isDeletedUser(userId: string) {
+    return !!getSql().getValue("SELECT 1 FROM users WHERE userId = ? AND isDeleted = 1", [ userId ]);
 }
 
 /**

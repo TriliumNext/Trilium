@@ -118,6 +118,10 @@ function getRecentChanges(req: Request<{ ancestorNoteId: string }, { deletedOnly
  * see it: only the "root" list holds deleted notes, and a member sees only the ones they own.
  */
 function createChangeFilter(ancestorNoteId: string) {
+    if (becca.getView()) {
+        // `hasAncestor()` would tell whether a note that the member cannot see is above one they can.
+        becca.getNoteOrThrow(ancestorNoteId);
+    }
     const ownDeletedNoteIds = becca.getView()
         ? new Set(getSql().getColumn<string>(
             "SELECT noteId FROM notes WHERE isDeleted = 1 AND ownerId = ?", [ getUserId() ]))

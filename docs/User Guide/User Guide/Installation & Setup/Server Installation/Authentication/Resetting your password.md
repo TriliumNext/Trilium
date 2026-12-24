@@ -11,7 +11,7 @@ There are two options, both involving access to the device that is running your 
 
 1.  See <a class="reference-link" href="../Authentication.md">Authentication</a> on how to disable the authentication.
 2.  Restart the server.
-3.  Go to <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → Password → Reset password.
+3.  Go to <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Password_ → _Reset password_. On a server with [multiple users](../Multiple%20users.md), Trilium asks for the new password right away.
 4.  Re-enable authentication by following step (1) in reverse.
 5.  Restart the server.
 6.  Log in with the new password.

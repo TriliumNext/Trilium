@@ -1,4 +1,7 @@
-import { becca, cls, getConfig, getLog, note_service as noteService, user_service as userService } from "@triliumnext/core";
+import {
+    becca, cls, getConfig, getLog, note_service as noteService, permission_service as permissionService,
+    user_service as userService
+} from "@triliumnext/core";
 import type { Application } from "express";
 import type { AddressInfo } from "net";
 import supertest from "supertest";
@@ -159,34 +162,52 @@ api.res.write("streaming");`
         expect(res.text).toContain("No handler matched");
     });
 
-    it("answers with a note that only admins can edit before one that another user can", async () => {
-        const memberId = cls.initAsSystem(() => {
+    it("answers with a note that only admins can edit, then with a member's file at its exact path", async () => {
+        const { memberId, shared } = cls.initAsSystem(() => {
             const memberId = userService.createUser("custom-route-spec", null, false);
             const create = (ownerId: string, content: string, label: string, pattern: string) => {
-                noteService.createNewNote({
+                const { note } = noteService.createNewNote({
                     parentNoteId: "root", ownerId, title: content, content,
                     type: "code", mime: "application/javascript;env=backend"
-                }).note.setLabel(label, pattern);
+                });
+                note.setLabel(label, pattern);
+                return note;
             };
             const adminId = userService.getAdminUserId();
-            create(memberId, "member file", "customResourceProvider", "several/.*");
+            create(memberId, "member pattern", "customResourceProvider", "several/.*");
+            create(memberId, "taken file", "customResourceProvider", "several/theme.css");
+            create(memberId, "member file", "customResourceProvider", "/several/mine.css/");
             create(adminId, "admin file", "customResourceProvider", "several/theme.css");
             create(memberId, "member script", "customRequestHandler", "several/h.*");
             create(adminId, "api.res.send('admin script');", "customRequestHandler", "several/hook");
-            return memberId;
+            const shared = create(adminId, "shared script", "customResourceProvider", "shared/.*");
+            permissionService.setUserAccess(shared.noteId, memberId, true);
+            return { memberId, shared };
         });
         onTestFinished(() => cls.initAsSystem(() => { userService.deleteUser(memberId); }));
 
         const answers: Record<string, string> = {};
-        for (const path of [ "theme.css", "hook", "mine.css" ]) {
+        for (const path of [ "theme.css", "hook", "mine.css", "mineXcss", "other", "hidden" ]) {
             const res = await supertest(app).get(`/custom/several/${path}`);
-            answers[path] = res.text;
+            answers[path] = res.status === 404 ? "none" : res.text;
             // A browser saves a resource instead of opening it, so its scripts never run in the app's origin.
-            if (path !== "hook") {
+            if (path.endsWith(".css")) {
                 expect(res.headers["content-disposition"]).toMatch(/^attachment;/);
             }
         }
-        expect(answers).toEqual({ "theme.css": "admin file", hook: "admin script", "mine.css": "member file" });
+        expect(answers).toEqual({
+            "theme.css": "admin file", hook: "admin script", "mine.css": "member file",
+            // A member's pattern is never compiled, and a member's script never runs.
+            mineXcss: "none", other: "none", hidden: "none"
+        });
+
+        // Others can edit the note as soon as it is no longer a script.
+        await supertest(app).get("/custom/shared/a").expect(200);
+        cls.initAsSystem(() => {
+            shared.mime = "text/css";
+            shared.save();
+        });
+        await supertest(app).get("/custom/shared/a").expect(404);
     });
 
     it("logs the path of a request on one line", async () => {

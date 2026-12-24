@@ -198,11 +198,12 @@ function register(app: express.Application) {
         csrfMiddleware
     });
 
-    apiRoute(PST, "/api/notes/:noteId/save-to-tmp-dir", filesRoute.saveNoteToTmpDir);
-    apiRoute(PST, "/api/notes/:noteId/upload-modified-file", filesRoute.uploadModifiedFileToNote);
+    // Only the desktop app opens files this way. The routes write to the disk and answer with a path.
+    apiRoute(PST, "/api/notes/:noteId/save-to-tmp-dir", adminOnly(filesRoute.saveNoteToTmpDir));
+    apiRoute(PST, "/api/notes/:noteId/upload-modified-file", adminOnly(filesRoute.uploadModifiedFileToNote));
 
-    apiRoute(PST, "/api/attachments/:attachmentId/save-to-tmp-dir", filesRoute.saveAttachmentToTmpDir);
-    apiRoute(PST, "/api/attachments/:attachmentId/upload-modified-file", filesRoute.uploadModifiedFileToAttachment);
+    apiRoute(PST, "/api/attachments/:attachmentId/save-to-tmp-dir", adminOnly(filesRoute.saveAttachmentToTmpDir));
+    apiRoute(PST, "/api/attachments/:attachmentId/upload-modified-file", adminOnly(filesRoute.uploadModifiedFileToAttachment));
 
     // Node only: standalone reads third-party files with the page's `fetch`, under CORS.
     apiRoute(PST, "/api/link-embed/media-proxy", mediaProxyRoute.createProxy);
@@ -228,6 +229,7 @@ function register(app: express.Application) {
     apiRoute(PST, "/api/users",             usersApiRoute.createUser);
     apiRoute(PATCH, "/api/users/:userId",   usersApiRoute.updateUser);
     apiRoute(PST, "/api/users/:userId/setup-link", usersApiRoute.createSetupLink);
+    apiRoute(DEL, "/api/users/:userId/etapi-tokens", usersApiRoute.revokeTokens);
     apiRoute(DEL, "/api/users/:userId",     usersApiRoute.deleteUser);
     asyncRoute(PST, "/api/users/me/password",
         [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], usersApiRoute.changeOwnPassword,

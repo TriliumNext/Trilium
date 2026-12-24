@@ -398,7 +398,7 @@ export function SaveStateBadge({ state }: { state: SaveState | undefined }) {
 export function useShareState(note: FNote | null | undefined) {
     const [ isShared, setIsShared ] = useState(false);
     const refreshState = useCallback(() => {
-        setIsShared(!!note?.hasAncestor("_share"));
+        setIsShared(!!note && (note.noteId === "_share" || note.isShared()));
     }, [ note ]);
 
     useEffect(() => refreshState(), [ refreshState ]);
@@ -436,7 +436,7 @@ function useShareInfo(note: FNote | null | undefined) {
 
     function refresh() {
         if (!note) return;
-        if (note.noteId === "_share" || !note?.hasAncestor("_share")) {
+        if (note.noteId === "_share" || !note.isShared()) {
             setLinkHref(undefined);
             return;
         }

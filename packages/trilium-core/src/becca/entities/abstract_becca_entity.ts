@@ -1,6 +1,6 @@
 import { PROTECTED_BLOB_PREFIX } from "@triliumnext/commons/src/lib/utils.js";
 
-import { ValidationError } from "../../errors.js";
+import { ForbiddenError, ValidationError } from "../../errors.js";
 import eventService from "../../services/events";
 
 import blobService from "../../services/blob.js";
@@ -74,6 +74,50 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
         this.becca.ensureCanWriteNote(noteId);
     }
 
+    /**
+     * Throws unless the current scope can change this entity. Code that assigns to a cached entity
+     * calls it first, since a virtual entity has no row to be restored from.
+     */
+    ensureCanChange() {
+        this.ensureNotVirtual("save");
+        this.ensureWritable("save");
+    }
+
+    /**
+     * Whether `row`, stored under this entity's key, is of the same entity. A save rewrites whatever
+     * row has the key, and the write check only looks at the note that the entity names now.
+     */
+    protected isStoredAs(_row: Record<string, unknown>): boolean {
+        return true;
+    }
+
+    /** @throws ForbiddenError when a member uses the key of something else, deleted rows included. */
+    protected ensureKeyIsFree(key = (this as any)[(this.constructor as unknown as ConstructorData<T>).primaryKeyName]) {
+        if (!key || !this.becca.getView()) {
+            return;
+        }
+
+        const { entityName, primaryKeyName } = this.constructor as unknown as ConstructorData<T>;
+        const row = getSql().getRowOrNull<Record<string, unknown>>(
+            /*sql*/`SELECT * FROM ${entityName} WHERE ${primaryKeyName} = ?`, [ key ]);
+        if (row && !this.isStoredAs(row)) {
+            throw new ForbiddenError(`The ID '${key}' already exists in ${entityName}.`);
+        }
+    }
+
+    /**
+     * Runs the checks before a write. When one refuses, `becca_loader` restores the cached entity,
+     * which the caller has usually changed already, from its row.
+     */
+    private runWriteChecks(check: () => void) {
+        try {
+            check();
+        } catch (e) {
+            eventService.emit(eventService.WRITE_REFUSED, { entity: this });
+            throw e;
+        }
+    }
+
     protected beforeSaving(opts?: {}) {
         const constructorData = this.constructor as unknown as ConstructorData<T>;
         if (!(this as any)[constructorData.primaryKeyName]) {
@@ -145,7 +189,6 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
      */
     save(opts?: {}): this {
         this.ensureNotVirtual("save");
-        this.ensureWritable("save");
 
         const constructorData = this.constructor as unknown as ConstructorData<T>;
         const entityName = constructorData.entityName;
@@ -153,7 +196,11 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
 
         const isNewEntity = !(this as any)[primaryKeyName];
 
-        this.beforeSaving(opts);
+        this.runWriteChecks(() => {
+            this.ensureWritable("save");
+            this.ensureKeyIsFree();
+            this.beforeSaving(opts);
+        });
 
         const pojo = this.getPojoToSave();
 
@@ -186,7 +233,7 @@ abstract class AbstractBeccaEntity<T extends AbstractBeccaEntity<T>> {
 
     protected _setContent(content: string | Uint8Array, opts: ContentOpts = {}) {
         this.ensureNotVirtual("set content of");
-        this.ensureWritable("save");
+        this.runWriteChecks(() => this.ensureWritable("save"));
 
         // client code asks to save entity even if blobId didn't change (something else was changed)
         opts.forceSave = !!opts.forceSave;

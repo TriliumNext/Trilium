@@ -5,6 +5,7 @@ import type { HighlightedTokenInfo } from "@triliumnext/commons";
 import type BNote from "../../becca/entities/bnote.js";
 import hoistedNoteService from "../hoisted_note.js";
 import optionService from "../options.js";
+import { canRunBackendCode } from "../script_trust.js";
 import { betterQuality, type ContentMatchQuality } from "./match_quality.js";
 import type { SearchParams } from "./services/types.js";
 
@@ -27,8 +28,14 @@ class SearchContext {
     /** When true, a single-token flat-text search resolves each match's best note path directly. */
     autocomplete: boolean;
     rankInTwoPasses: boolean;
-    /** Whether the query can use the `%=` regex operator. */
-    allowRegex: boolean;
+    /**
+     * Whether the query can use the `%=` regex operator. A pattern can block the server for everyone,
+     * so members cannot.
+     */
+    get allowRegex() {
+        return this.allowRegexParam ?? canRunBackendCode();
+    }
+    private readonly allowRegexParam: boolean | undefined;
     /** See {@link SearchParams.noteFilter}. */
     noteFilter?: (note: BNote) => boolean;
     /** See {@link SearchParams.excludeProtected}. */
@@ -75,7 +82,7 @@ class SearchContext {
         this.fuzzyAttributeSearch = !!params.fuzzyAttributeSearch;
         this.autocomplete = !!params.autocomplete;
         this.rankInTwoPasses = !!params.rankInTwoPasses;
-        this.allowRegex = params.allowRegex ?? true;
+        this.allowRegexParam = params.allowRegex;
         this.noteFilter = params.noteFilter;
         this.excludeProtected = !!params.excludeProtected;
         let fuzzyMatchingEnabled: boolean;

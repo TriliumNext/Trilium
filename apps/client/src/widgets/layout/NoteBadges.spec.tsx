@@ -65,7 +65,7 @@ describe("ShareBadge", () => {
     it("offers to stop sharing only to the owner of the note and admins", async () => {
         const note = buildNote({ title: "Public page", type: "text" });
         note.ownerId = "alice";
-        vi.spyOn(note, "hasAncestor").mockReturnValue(true);
+        note.isSharedByHiddenParent = true;
         shownNote.current = note;
         shownNote.viewScope = { viewMode: "default" };
 

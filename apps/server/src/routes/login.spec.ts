@@ -16,6 +16,7 @@ import {
 import { refreshAuth } from "../services/auth.js";
 import config from "../services/config.js";
 import { markAsInternalElectronRequest } from "../services/electron_request.js";
+import etapiTokens from "../services/etapi_tokens.js";
 import openID from "../services/open_id.js";
 import totp from "../services/totp.js";
 import loginRoute, { createLoginRateLimiter } from "./login.js";
@@ -548,6 +549,25 @@ describe("Login Route test", () => {
             await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
 
             expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
+        });
+
+        it("revokes the ETAPI tokens of the primary admin too, but only beside other users", () => {
+            const createToken = () => cls.initAsSystem(() => etapiTokens.createToken("spec")).authToken;
+            const changeHash = (hash: string) => cls.initAsSystem(() => options.setOption("passwordVerificationHash", hash));
+
+            const token = createToken();
+            changeHash("changed-alone");
+            expect(etapiTokens.isValidAuthHeader(token)).toBe(true);
+
+            const userId = cls.initAsSystem(() => user_service.createUser(`login-tokens-${Date.now()}`, null, false));
+            try {
+                const memberToken = cls.initAsUser(userId, () => etapiTokens.createToken("spec")).authToken;
+                changeHash("changed-beside-others");
+                expect(etapiTokens.isValidAuthHeader(token)).toBe(false);
+                expect(etapiTokens.isValidAuthHeader(memberToken)).toBe(true);
+            } finally {
+                cls.initAsSystem(() => user_service.deleteUser(userId));
+            }
         });
 
         it("keeps sessions when an unrelated option changes", async () => {

@@ -8,7 +8,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isToolErrorResult } from "@triliumnext/commons";
-import { app_info as appInfo, cls } from "@triliumnext/core";
+import { app_info as appInfo, cls, user_service } from "@triliumnext/core";
 import { allToolRegistries, resolveToolRegistries } from "@triliumnext/core/src/services/llm/tools/index.js";
 import type { ToolDefinition } from "@triliumnext/core/src/services/llm/tools/tool_registry.js";
 
@@ -36,6 +36,7 @@ function registerTool(server: McpServer, name: string, def: ToolDefinition, runA
     }, (args: any): CallToolResult => {
         const result = runAsCaller(() => {
             cls.set("componentId", "mcp");
+            user_service.ensureActingUserExists();
 
             return def.mutates
                 ? sql.transactional(() => def.execute(args))

@@ -64,7 +64,8 @@ vi.mock("@triliumnext/core", async () => {
     const { shouldLogMessage } = await vi.importActual<typeof import("@triliumnext/core/src/services/messaging/index.js")>(
         "@triliumnext/core/src/services/messaging/index.js"
     );
-    return { getLog: () => getLogMock, shouldLogMessage };
+    const user_service = { getUserById: (userId: string) => (userId === "deleted" ? null : { userId }) };
+    return { getLog: () => getLogMock, shouldLogMessage, user_service };
 });
 
 import WebSocketMessagingProvider, {
@@ -156,12 +157,13 @@ describe("WebSocketMessagingProvider", () => {
             expect(getLogMock.error).not.toHaveBeenCalled();
         });
 
-        it("refuses a sync session and a logged-in session without a kind or a user", () => {
+        it("refuses a sync session and a logged-in session without a kind or an existing user", () => {
             const { server } = init();
             for (const session of [
                 { loggedIn: true, sessionKind: "sync" },
                 { loggedIn: true, userId: "u" },
-                { loggedIn: true, sessionKind: "interactive" }
+                { loggedIn: true, sessionKind: "interactive" },
+                { loggedIn: true, sessionKind: "interactive", userId: "deleted" }
             ]) {
                 const done = vi.fn();
                 server.options.verifyClient({ req: { session } }, done);
@@ -307,6 +309,38 @@ describe("WebSocketMessagingProvider", () => {
             await Promise.resolve(); // let the fire-and-forget async body settle
         });
 
+        it("limits the messages that write to the log, per connection and minute", async () => {
+            vi.useFakeTimers();
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+            const { server } = init();
+            const handler = vi.fn();
+            provider.setClientMessageHandler(handler);
+            const ws = admit(server);
+            const send = (target: ReturnType<typeof makeSocket>, message: unknown, count = 1) => {
+                handler.mockClear();
+                for (let i = 0; i < count; i++) {
+                    target.emit("message", typeof message === "string" ? message : JSON.stringify(message));
+                }
+                return handler.mock.calls.length;
+            };
+
+            expect(send(ws, { type: "log-error", error: "e" }, 60)).toBe(60);
+            expect(send(ws, { type: "log-info", info: "i" }, 60)).toBe(40);
+            expect(getLogMock.error).toHaveBeenCalledOnce();
+            // An unknown type is logged too, and so is a message that is not JSON.
+            expect(send(ws, { type: "unknown" }, 5)).toBe(0);
+            send(ws, "{not json", 5);
+            expect(consoleError).not.toHaveBeenCalled();
+            expect(getLogMock.error).toHaveBeenCalledOnce();
+
+            expect(send(ws, { type: "ping" }, 200)).toBe(200);
+            expect(send(ws, { type: "collab-ops" }, 200)).toBe(200);
+            expect(send(admit(server), { type: "log-info", info: "i" })).toBe(1);
+
+            vi.advanceTimersByTime(60_000);
+            expect(send(ws, { type: "log-info", info: "i" })).toBe(1);
+        });
+
         it("logs a malformed message or a failing handler instead of rejecting", async () => {
             const { server } = init();
             const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -380,10 +414,9 @@ describe("WebSocketMessagingProvider", () => {
     describe("disconnectAllClients", () => {
         it("asks every open client to reload, then closes every connection", () => {
             const { server } = init();
-            const open = makeSocket(OPEN);
-            const closed = makeSocket(CLOSED);
-            server.clients.add(open);
-            server.clients.add(closed);
+            randomStringMock.mockReturnValueOnce("open").mockReturnValueOnce("closed");
+            const open = admit(server, makeSocket(OPEN));
+            const closed = admit(server, makeSocket(CLOSED));
 
             provider.disconnectAllClients("password changed");
 
@@ -455,6 +488,21 @@ describe("WebSocketMessagingProvider", () => {
             expect(getMessage.mock.calls).toEqual([ [ "alice" ], [ "bob" ], [ undefined ] ]);
         });
 
+        it("sendMessageByUser still serves the others when the message of one user cannot be built", () => {
+            const sockets = connectUsers();
+            const getMessage = vi.fn((userId: string | undefined): WebSocketMessage => {
+                if (userId === "alice") {
+                    throw new Error("User 'alice' does not exist.");
+                }
+                return { type: "sync-finished" } as WebSocketMessage;
+            });
+
+            provider.sendMessageByUser(getMessage);
+
+            expect([ sockets.alice.sent.length, sockets.bob.sent.length, sockets.anonymous.sent.length ]).toEqual([ 0, 1, 1 ]);
+            expect(getLogMock.error).toHaveBeenCalledWith(expect.stringContaining("does not exist"));
+        });
+
         it("getUserClientCount counts the connections of one user, or those without a user", () => {
             connectUsers();
             expect([ "alice", "bob", "carol", undefined ].map((userId) => provider.getUserClientCount(userId)))
@@ -485,13 +533,13 @@ describe("WebSocketMessagingProvider", () => {
             return { here, elsewhere };
         }
 
-        it("disconnectUserClients leaves the connections of the session to keep", () => {
+        it("disconnectUserClients closes those of the session that asked without a reload", () => {
             const { here, elsewhere } = connectSessions();
 
             provider.disconnectUserClients("alice", "password changed", "this-browser");
 
-            expect([ here.closed, elsewhere.closed ]).toEqual([ false, true ]);
-            expect(here.sent).toEqual([]);
+            expect([ here.closed, elsewhere.closed ]).toEqual([ true, true ]);
+            expect([ here.sent.length, elsewhere.sent.length ]).toEqual([ 0, 1 ]);
         });
 
         it("disconnectSessionClients reloads and closes only those of one session", () => {
@@ -517,6 +565,36 @@ describe("WebSocketMessagingProvider", () => {
             // A message that was on its way when the session ended.
             pending.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
             expect(provider.getClientCount()).toBe(0);
+        });
+
+        it("neither admits a connection that waited for its token nor reads from one already closed", async () => {
+            const { server } = init();
+            const handler = vi.fn();
+            const onDisconnected = vi.fn();
+            provider.setClientMessageHandler(handler);
+            provider.onClientDisconnected(onDisconnected);
+            const request = { session: { userId: "alice" } };
+
+            for (const disconnect of [
+                () => provider.disconnectUserClients("alice", "user deleted"),
+                () => provider.disconnectAllClients("password changed")
+            ]) {
+                randomStringMock.mockReturnValueOnce("pending").mockReturnValueOnce("served");
+                const pending = makeSocket(OPEN);
+                server.emit("connection", pending, request);
+                const served = admit(server, makeSocket(OPEN), request);
+
+                disconnect();
+                pending.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
+                served.emit("message", JSON.stringify({ type: "hello" }));
+                await Promise.resolve();
+
+                expect([ pending.closed, served.closed ]).toEqual([ true, true ]);
+                expect(provider.getClientCount()).toBe(0);
+                expect(provider.sendMessageToClient("pending", { type: "ping" } as any)).toBe(false);
+            }
+            expect(handler).not.toHaveBeenCalled();
+            expect(onDisconnected.mock.calls).toEqual([ [ "served" ], [ "served" ] ]);
         });
     });
 

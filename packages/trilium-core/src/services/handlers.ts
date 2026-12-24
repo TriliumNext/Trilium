@@ -9,6 +9,8 @@ import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import oneTimeTimer from "./one_time_timer.js";
+import { isScript } from "../becca/note_visibility.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
 import userHomes, { isPersonalNote } from "./user_homes.js";
 import type BNote from "../becca/entities/bnote.js";
 import type AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
@@ -106,6 +108,8 @@ eventService.subscribe(eventService.ENTITY_CREATED, ({ entityName, entity }) => 
                 // if the note has already content we're not going to overwrite it with template's one
                 (!content || content.trim().length === 0) &&
                 templateNote.hasStringContent()
+                // Whoever creates a note owns it, so another user's script would run with their rights.
+                && (!isScript(templateNote) || isTrustedByCurrentUser(templateNote.noteId))
             ) {
                 const templateNoteContent = templateNote.getContent();
 

@@ -504,6 +504,28 @@ describe("useLlmChat", () => {
         expect(answers.c2).not.toHaveBeenCalled();
     });
 
+    it("stops asking about a tool call that the server declined because nobody answered in time", async () => {
+        let callbacks: Parameters<typeof streamChatCompletionMock>[2] | undefined;
+        let finish: () => void = () => undefined;
+        streamChatCompletionMock.mockImplementation(async (_messages, _options, cb) => {
+            callbacks = cb;
+            await new Promise<void>(resolve => { finish = resolve; });
+            cb.onDone();
+        });
+        const answer = vi.fn(async () => {});
+        await mountChat();
+        await act(async () => api().setInput("tidy up"));
+        await act(async () => void api().handleSubmit(new Event("submit")));
+        await act(async () => {
+            callbacks.onToolApprovalRequest({ toolCallId: "c1", toolName: "delete_note", toolInput: {} }, answer);
+            callbacks.onToolResult("c1", "delete_note", JSON.stringify({ error: "declined" }), true);
+        });
+        expect(api().streamingBlocks).toMatchObject([ { toolCall: { id: "c1", approval: "declined" } } ]);
+        await act(async () => api().answerToolCall("c1", true));
+        expect(answer).not.toHaveBeenCalled();
+        await act(async () => finish());
+    });
+
     it("keeps a tool call waiting until the turn receives its answer, so a failed answer can be sent again", async () => {
         type Answer = (approved: boolean, scope?: "chat") => Promise<void>;
         let callbacks: {
@@ -694,6 +716,56 @@ describe("useLlmChat", () => {
         expect(api().getContent().allowedTools).toBeUndefined();
         expect(api().getContent().permissionMode).toBe("always_ask");
     });
+
+    it("takes no approval from a chat note that another user of the instance could have written", async () => {
+        type Answer = (approved: boolean, scope?: "chat") => Promise<void>;
+        let request: ((request: { toolCallId: string; toolName: string; toolInput: Record<string, unknown> }, answer: Answer) => void) | undefined;
+        let finish: () => void = () => undefined;
+        streamChatCompletionMock.mockImplementation(async (_messages, _options, cb) => {
+            request = cb.onToolApprovalRequest;
+            await new Promise<void>(resolve => { finish = resolve; });
+            cb.onDone();
+        });
+        const send = async () => {
+            await act(async () => api().setInput("hi"));
+            await act(async () => void api().handleSubmit(new Event("submit")));
+            return streamChatCompletionMock.mock.calls.at(-1)?.[1];
+        };
+        const stored = { version: 1 as const, messages: [], allowedTools: [ "delete_note", "get_note" ], permissionMode: "dont_ask" as const };
+        window.glob.currentUser = { userId: "bob", username: "bob", isAdmin: false, avatarHue: 0 };
+        permissionModeOption.value = "ask_before_changes";
+
+        try {
+            await mountChat({ chatNoteId: "shared-chat" });
+            await act(async () => api().loadFromContent(stored));
+            expect(api().allowedTools).toEqual([]);
+            expect(api().permissionMode).toBe("ask_before_changes");
+            const options = await send();
+            expect(options).toMatchObject({ permissionMode: "ask_before_changes" });
+            expect(options).not.toHaveProperty("allowedTools");
+
+            // What this user allows here counts, also after the chat is loaded again, and nothing else does.
+            await act(async () => request?.({ toolCallId: "c1", toolName: "delete_note", toolInput: {} }, async () => {}));
+            await act(async () => api().answerToolCall("c1", true, "chat"));
+            await act(async () => finish());
+            await act(async () => api().loadFromContent(stored));
+            expect(api().allowedTools).toEqual([ "delete_note" ]);
+            expect(api().getContent().allowedTools).toEqual([ "delete_note" ]);
+            expect(await send()).toMatchObject({ allowedTools: [ "delete_note" ] });
+            await act(async () => finish());
+
+            await act(async () => api().revokeAllowedTool("delete_note"));
+            await act(async () => api().loadFromContent(stored));
+            expect(api().allowedTools).toEqual([]);
+
+            // A mode stricter than the user's own stays.
+            await act(async () => api().loadFromContent({ ...stored, permissionMode: "always_ask" }));
+            expect(api().permissionMode).toBe("always_ask");
+        } finally {
+            window.glob.currentUser = undefined;
+        }
+    });
+
     it("keeps the chat's permission mode, sends it with each turn and saves it, and remembers the last one picked", async () => {
         permissionModeOption.value = "always_ask";
         await mountChat();

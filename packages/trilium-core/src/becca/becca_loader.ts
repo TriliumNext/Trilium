@@ -1,4 +1,5 @@
 import type {
+    AttributeRow,
     BranchRow,
     EtapiTokenRow,
     NoteRow,
@@ -429,6 +430,92 @@ eventService.subscribeBeccaLoader([eventService.ENTITY_DELETED, eventService.ENT
     }
 });
 
+/**
+ * Puts a cached entity back to its row after a refused write, or takes it out of the Becca when it
+ * has none. An earlier write of the same transaction is undone by `recoverFromRollback()`.
+ */
+function restoreEntity(entity: BNote | BBranch | BAttribute) {
+    const sql = getSql();
+    if (entity instanceof BAttribute) {
+        const row = entity.attributeId
+            ? sql.getRowOrNull<AttributeRow>("SELECT * FROM attributes WHERE attributeId = ? AND noteId = ? AND isDeleted = 0",
+                [ entity.attributeId, entity.noteId ])
+            : null;
+        detachAttribute(entity);
+        if (row) {
+            entity.updateFromRow(row);
+            entity.init();
+            attributeUpdated(entity);
+        }
+    } else if (entity instanceof BBranch) {
+        const row = entity.branchId
+            ? sql.getRowOrNull<BranchRow>("SELECT * FROM branches WHERE branchId = ? AND isDeleted = 0", [ entity.branchId ])
+            : null;
+        if (row) {
+            entity.updateFromRow(row);
+            branchUpdated(row);
+        } else {
+            detachBranch(entity);
+        }
+    } else if (entity instanceof BNote && becca.allNotes[entity.noteId] === entity) {
+        const row = sql.getRowOrNull<NoteRow>("SELECT * FROM notes WHERE noteId = ? AND isDeleted = 0", [ entity.noteId ]);
+        if (!row) {
+            noteDeleted(entity.noteId);
+        } else if (entity.allParentBranches.length > 0) {
+            entity.updateFromRow(row);
+            entity.invalidateThisCache();
+        } else {
+            // The entity took the place of the loaded note, whose relations are lost.
+            load();
+        }
+    }
+}
+
+function detachAttribute(attribute: BAttribute) {
+    const note = becca.allNotes[attribute.noteId];
+    if (note?.ownedAttributes.includes(attribute)) {
+        note.invalidateSubTree();
+        note.ownedAttributes = note.ownedAttributes.filter((other) => other !== attribute);
+    }
+    const target = attribute.type === "relation" ? becca.allNotes[attribute.value] : null;
+    if (target) {
+        target.allTargetRelations = target.allTargetRelations.filter((other) => other !== attribute);
+    }
+    if (becca.allAttributes[attribute.attributeId] === attribute) {
+        delete becca.allAttributes[attribute.attributeId];
+    }
+    becca.attributeIndex[`${attribute.type}-${attribute.name?.toLowerCase()}`]?.delete(attribute);
+    dropOrphanedSkeleton(note);
+}
+
+/** Takes out a branch without a row, leaving the stored one between the same two notes, if any. */
+function detachBranch(branch: BBranch) {
+    const child = becca.allNotes[branch.noteId];
+    const parent = becca.allNotes[branch.parentNoteId];
+    const key = `${branch.noteId}-${branch.parentNoteId}`;
+    delete becca.allChildParentToBranch[key];
+    if (branch.branchId && becca.allBranches[branch.branchId] === branch) {
+        delete becca.allBranches[branch.branchId];
+    }
+
+    if (child) {
+        child.allParentBranches = child.allParentBranches.filter((other) => other !== branch);
+        const stored = child.allParentBranches.find((other) => other.parentNoteId === branch.parentNoteId);
+        if (stored) {
+            becca.allChildParentToBranch[key] = stored;
+        } else {
+            child.allParents = child.allParents.filter((note) => note.noteId !== branch.parentNoteId);
+            if (parent) {
+                parent.allChildren = parent.allChildren.filter((note) => note.noteId !== branch.noteId);
+            }
+        }
+        child.invalidateSubTree();
+    }
+    invalidateNoteVisibility();
+    dropOrphanedSkeleton(child);
+    dropOrphanedSkeleton(parent);
+}
+
 function noteDeleted(noteId: string) {
     delete becca.allNotes[noteId];
 
@@ -589,8 +676,10 @@ eventService.subscribeBeccaLoader(eventService.ENTER_PROTECTED_SESSION, () => {
 
 eventService.subscribeBeccaLoader(eventService.LEAVE_PROTECTED_SESSION, load);
 
-eventService.subscribeBeccaLoader(eventService.WRITE_REFUSED, () => {
-    getSql().afterTransaction(() => initAsSystem(load));
+eventService.subscribeBeccaLoader(eventService.WRITE_REFUSED, ({ entity }) => {
+    if (becca.loaded) {
+        initAsSystem(() => restoreEntity(entity));
+    }
 });
 
 eventService.subscribeBeccaLoader(eventService.WRITE_ROLLED_BACK, () =>

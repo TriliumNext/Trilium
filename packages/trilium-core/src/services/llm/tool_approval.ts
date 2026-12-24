@@ -27,6 +27,8 @@ export interface ToolApprovalPolicy {
      * lets `"read"` run too. Absent, every tool counts as a change.
      */
     kindOf?: (toolName: string) => ToolKind;
+    /** How long a call waits for an answer before it is declined. Absent, it waits as long as the turn. */
+    timeoutMs?: number;
 }
 
 /** The tool calls of one turn that wait for the user's answer. */
@@ -36,6 +38,7 @@ export class ToolApprovals {
     private readonly allowedTools: Set<string>;
     private readonly mode: LlmPermissionMode;
     private readonly kindOf: (toolName: string) => ToolKind;
+    private readonly timeoutMs?: number;
     /** Called with every request, so the turn can pass it on to the client. */
     onRequest?: (request: LlmToolApprovalRequest) => void;
 
@@ -43,11 +46,12 @@ export class ToolApprovals {
         this.allowedTools = new Set(policy.allowedTools);
         this.mode = policy.mode ?? "always_ask";
         this.kindOf = policy.kindOf ?? (() => "change");
+        this.timeoutMs = policy.timeoutMs;
     }
 
     /**
      * Ask the user about a tool call. Resolves to whether it was approved; a turn that
-     * is stopped, or ends, before the user answers declines the call. A call the permission
+     * is stopped, ends, or reaches the time limit before the user answers declines the call. A call the permission
      * mode lets through, or of a tool the chat allowed, is approved without asking.
      */
     request(request: LlmToolApprovalRequest): Promise<boolean> {
@@ -60,11 +64,13 @@ export class ToolApprovals {
 
         return new Promise((resolve) => {
             const settle = (approved: boolean) => {
+                clearTimeout(timer);
                 this.pending.delete(request.toolCallId);
                 this.abortSignal?.removeEventListener("abort", onAbort);
                 resolve(approved);
             };
             const onAbort = () => settle(false);
+            const timer = this.timeoutMs === undefined ? undefined : setTimeout(onAbort, this.timeoutMs);
             this.abortSignal?.addEventListener("abort", onAbort, { once: true });
             this.pending.set(request.toolCallId, { toolName: request.toolName, settle });
             this.onRequest?.(request);
@@ -110,40 +116,49 @@ export class ToolApprovals {
     }
 }
 
+/** The approvals of the running turns, by `approvalsKey()`. */
 const openApprovals = new Map<string, ToolApprovals>();
 
 /**
- * Open the approvals of a turn under its stream id. Returns `undefined` when a turn with that id
- * is already running.
+ * Open the approvals of a turn under its stream id and the user who runs it. Returns `undefined`
+ * when that user already runs a turn with that id.
  */
 export function openToolApprovals(
     streamId: string,
     abortSignal?: AbortSignal,
-    policy?: ToolApprovalPolicy
+    policy?: ToolApprovalPolicy,
+    userId?: string
 ): ToolApprovals | undefined {
-    if (openApprovals.has(streamId)) {
+    const key = approvalsKey(streamId, userId);
+    if (openApprovals.has(key)) {
         return undefined;
     }
     const approvals = new ToolApprovals(abortSignal, policy);
-    openApprovals.set(streamId, approvals);
+    openApprovals.set(key, approvals);
     return approvals;
 }
 
 /** Close the approvals of a finished turn, declining whatever still waits. */
-export function closeToolApprovals(streamId: string): void {
-    openApprovals.get(streamId)?.declineAll();
-    openApprovals.delete(streamId);
+export function closeToolApprovals(streamId: string, userId?: string): void {
+    const key = approvalsKey(streamId, userId);
+    openApprovals.get(key)?.declineAll();
+    openApprovals.delete(key);
 }
 
 /**
- * Pass on the user's answer to a tool call. Returns `false` when the turn has ended or the call
- * was already answered.
+ * Pass on the user's answer to a tool call. Returns `false` when the turn has ended, belongs
+ * to another user, or the call was already answered.
  */
 export function answerToolApproval(
     streamId: string,
     toolCallId: string,
     approved: boolean,
-    scope?: LlmToolApprovalAnswer["scope"]
+    scope?: LlmToolApprovalAnswer["scope"],
+    userId?: string
 ): boolean {
-    return openApprovals.get(streamId)?.answer(toolCallId, approved, scope) ?? false;
+    return openApprovals.get(approvalsKey(streamId, userId))?.answer(toolCallId, approved, scope) ?? false;
+}
+
+function approvalsKey(streamId: string, userId = ""): string {
+    return `${userId}:${streamId}`;
 }

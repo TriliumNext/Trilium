@@ -2,7 +2,7 @@ import type {
     NotificationFilter, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
 import { matchesNotificationFilter } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { getLog } from "@triliumnext/core";
+import { becca, getLog } from "@triliumnext/core";
 import {
     BackendNotificationHost, type BackendNotificationPort, type HostService
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
@@ -26,6 +26,7 @@ interface AskOptions {
     version: string;
     waitSeconds?: number;
     token?: string | null;
+    userId?: string;
 }
 
 const START = Date.UTC(2026, 11, 2, 12);
@@ -172,6 +173,17 @@ describe("NotificationWaits", () => {
             expect(refused(waits, { version, token: "D" })).toBe("5");
             expect(waiting.filter((res) => res.headersSent)).toEqual([]);
         });
+
+    it("limits the waiting requests of each user, whatever tokens they use", async () => {
+        const { waits } = createWaits();
+        vi.spyOn(becca, "getNotification").mockReturnValue(null);
+        const version = versionOf([]);
+        for (let index = 0; index < 20; index++) {
+            ask(waits, { version, waitSeconds: 30, token: `A${index}`, userId: "alice" });
+        }
+        expect(refused(waits, { version, token: "A20", userId: "alice" })).toBe("30");
+        expect(ask(waits, { version, token: "B", userId: "bob" }).headersSent).toBe(false);
+    });
 
     it("answers each request with 204 at its own deadline, and a later one after a change",
         async () => {
@@ -762,11 +774,11 @@ function refused(waits: NotificationWaits, options: AskOptions) {
     return res.get("Retry-After");
 }
 
-function request(res: FakeResponse, { filter = {}, version, waitSeconds = 5, token = "A" }:
+function request(res: FakeResponse, { filter = {}, version, waitSeconds = 5, token = "A", userId }:
     AskOptions) {
     return {
         res: res as unknown as Response, filter, version, waitMs: waitSeconds * SECOND,
-        tokenId: token, authorization: token ?? undefined, getReader: () => null
+        tokenId: token, authorization: token ?? undefined, getReader: () => (userId ? { userId, isAdmin: false } : null)
     };
 }
 

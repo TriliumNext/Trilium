@@ -277,6 +277,9 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             getTitleSync: (href, storedTitle, content) => linkService.getReferenceLinkTitleSync(
                 href, storedTitle, content, opts.isExcerpt?.()
             ),
+            getSavedTitle: (href, storedTitle, content) => linkService.getSavedReferenceLinkTitle(
+                href, opts.getNoteId?.(), storedTitle, content, opts.isExcerpt?.()
+            ),
             renderTitle: (element, href, storedTitle, content) => {
                 void linkService.loadReferenceLinkTitle(
                     $(element), href, opts.getNoteId?.(), storedTitle, content, opts.isExcerpt?.()

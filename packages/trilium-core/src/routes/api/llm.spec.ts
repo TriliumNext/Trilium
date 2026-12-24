@@ -52,7 +52,7 @@ import { getLog } from "../../services/log.js";
 import ws from "../../services/ws.js";
 
 import { abortChatStream, answerToolCall, getProviderModels, startChatStream, testSearchProvider } from "./llm.js";
-import { initAsSystem } from "../../services/context.js";
+import { initAsSystem, initAsUser } from "../../services/context.js";
 
 /**
  * Poll until the completion — which runs detached from the request that started
@@ -253,6 +253,19 @@ describe("answerToolCall", () => {
         // Answered already, a call of another turn, and a turn that has ended.
         expect(answerToolCall({ body: { streamId: "s1", toolCallId: "c1", approved: false } })).toEqual({ answered: false });
         expect(answerToolCall({ body: { streamId: "s2", toolCallId: "c1", approved: true } })).toEqual({ answered: false });
+    });
+
+    it("takes the answer from the user who runs the turn, and from no one else", async () => {
+        const decision = openToolApprovals("s1", undefined, {}, "alice")?.request({ toolCallId: "c1", toolName: "create_note", toolInput: {} });
+        const answerAs = (userId: string) => initAsUser(userId, () =>
+            answerToolCall({ body: { streamId: "s1", toolCallId: "c1", approved: true } }));
+        try {
+            expect(answerAs("bob")).toEqual({ answered: false });
+            expect(answerAs("alice")).toEqual({ answered: true });
+            await expect(decision).resolves.toBe(true);
+        } finally {
+            closeToolApprovals("s1", "alice");
+        }
     });
 
     it("allows the tool for the rest of the turn when the answer is scoped to the chat", async () => {

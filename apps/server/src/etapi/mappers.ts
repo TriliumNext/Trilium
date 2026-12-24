@@ -1,5 +1,5 @@
 import type { TriliumNotification } from "@triliumnext/commons";
-import type { BAttachment, BAttribute, BBranch, BNote, BRevision } from "@triliumnext/core";
+import { type BAttachment, type BAttribute, type BBranch, becca, type BNote, type BRevision } from "@triliumnext/core";
 
 function mapNoteToPojo(note: BNote) {
     return {
@@ -17,7 +17,7 @@ function mapNoteToPojo(note: BNote) {
         childNoteIds: note.getChildNotes().map((ch) => ch.noteId),
         parentBranchIds: note.getParentBranches().map((p) => p.branchId),
         childBranchIds: note.getChildBranches().map((ch) => ch.branchId),
-        attributes: note.getAttributes().map((attr) => mapAttributeToPojo(attr))
+        attributes: note.getAttributes().filter((attr) => becca.canSeeNote(attr.noteId)).map((attr) => mapAttributeToPojo(attr))
     };
 }
 

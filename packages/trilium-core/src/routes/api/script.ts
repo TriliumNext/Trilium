@@ -12,7 +12,7 @@ import { getUserId } from "../../services/context.js";
 import { getLog } from "../../services/log.js";
 import { getPlatform } from "../../services/platform.js";
 import scriptService, { type Bundle, describeScriptFailure } from "../../services/script.js";
-import { ensureCanRunBackendCode } from "../../services/script_trust.js";
+import { ensureCanRunBackendCode, isStartLabelTrusted } from "../../services/script_trust.js";
 import syncService from "../../services/sync.js";
 import { assertScriptingEnabled } from "../../services/scripting_guard.js";
 import { getSql } from "../../services/sql/index.js";
@@ -82,7 +82,8 @@ function run(req: Request<{ noteId: string }>) {
 }
 
 function getBundlesWithLabel(label: string, value?: string) {
-    const notes = attributeService.getNotesWithLabel(label, value);
+    const notes = attributeService.getNotesWithLabel(label, value)
+        .filter((note) => isStartLabelTrusted(note, label, value));
 
     const bundles: Bundle[] = [];
 

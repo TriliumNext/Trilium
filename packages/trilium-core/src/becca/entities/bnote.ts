@@ -2,12 +2,13 @@ import type {
     AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
     RevisionRow, RevisionSource, SavedAttachmentRow
 } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isLaunchBarContainer, isMarkdownMime } from "@triliumnext/commons";
+import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isLaunchBarContainer, isMarkdownMime, isPersonalShortcutContainer } from "@triliumnext/commons";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
 import eraseService from "../../services/erase.js";
 import eventService from "../../services/events.js";
+import { getUserId } from "../../services/context.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
@@ -22,18 +23,21 @@ import BAttachment from "./battachment.js";
 import BAttribute from "./battribute.js";
 import type BBranch from "./bbranch.js";
 import BRevision from "./brevision.js";
+import { ValidationError } from "../../errors.js";
 import { getLog } from "../../services/log.js";
 import { getSql } from "../../services/sql/index.js";
 import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
-import { invalidateNoteVisibility } from "../note_visibility.js";
+import { invalidateNoteVisibility, isReservedNoteId, isScript } from "../note_visibility.js";
 
 // ownerId exists only after migration 250. Saves that run during migrations 220-249
-// must skip it or the INSERT fails. Result is cached so the PRAGMA runs once per process.
-let ownerIdColExists: boolean | undefined;
+// must skip it or the INSERT fails. Only its presence is cached, since the same process goes on to
+// add the column and to serve requests.
+let ownerIdColExists = false;
+
 function ownerIdColumnExists(): boolean {
-    if (ownerIdColExists !== undefined) return ownerIdColExists;
+    if (ownerIdColExists) return true;
     try {
         const cols = getSql().getColumn<string>("SELECT name FROM pragma_table_info('notes')");
         ownerIdColExists = cols.includes("ownerId");
@@ -476,6 +480,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
             // inheritable attrs on root are typically not intended to be applied to hidden subtree #3537
             if (this.noteId !== "root" && this.noteId !== "_hidden") {
                 for (const parentNote of this.allParents) {
+                    // A bookmark, or a note dropped onto a launch bar, is a shortcut and takes nothing
+                    // from the user's container. The launchers are the container's own.
+                    if (this.type !== "launcher" && isPersonalShortcutContainer(parentNote.noteId)) {
+                        continue;
+                    }
                     parentAttributes.push(...parentNote.__getInheritableAttributes(newPath));
                 }
             }
@@ -864,8 +873,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
             set.add(note);
 
+            const holdsShortcuts = isPersonalShortcutContainer(note.noteId);
             for (const childNote of note.children) {
-                inner(childNote);
+                if (!holdsShortcuts || childNote.type === "launcher") {
+                    inner(childNote);
+                }
             }
 
             for (const targetRelation of note.targetRelations) {
@@ -1403,6 +1415,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
             return;
         }
 
+        // What a deletion script did outside the database stays when the deletion is refused after it.
+        for (const branch of this.getParentBranches()) {
+            branch.ensureCanChange();
+        }
+
         if (!deleteId) {
             deleteId = randomString(10);
         }
@@ -1675,6 +1692,30 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
     protected override getWriteAccessNoteId() {
         return this.noteId || null;
+    }
+
+    /** Also refuses to turn a script of another user into something else, or their note into a script. */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        if (action === "save" && this.becca.getView() && this.ownerId !== getUserId()) {
+            const stored = getSql().getRowOrNull<Pick<BNote, "type" | "mime">>(
+                "SELECT type, mime FROM notes WHERE noteId = ?", [ this.noteId ]);
+            if (isScript(this) || (stored && isScript(stored))) {
+                this.becca.refuseWrite(this.noteId);
+            }
+        }
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.ownerId === this.ownerId;
+    }
+
+    protected override ensureKeyIsFree() {
+        super.ensureKeyIsFree();
+        if (this.noteId && this.becca.getView() && isReservedNoteId(this.noteId)
+                && !getSql().getValue("SELECT 1 FROM notes WHERE noteId = ?", [ this.noteId ])) {
+            throw new ValidationError(`Note ID '${this.noteId}' is reserved.`);
+        }
     }
 
     override beforeSaving() {

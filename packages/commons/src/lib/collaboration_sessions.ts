@@ -10,6 +10,8 @@ export interface CollaborationHost {
      * join one with an editor of this kind.
      */
     getAccess(noteId: string, userId: string | undefined, kind: CollabEditorKind): CollaborationAccess | null;
+    /** Changes whenever `getAccess()` can answer differently than before. Left out if it never does. */
+    getAccessVersion?(): number;
 }
 
 export interface CollaborationAccess {
@@ -25,6 +27,20 @@ const KEPT_HASHES = 20;
  * An editor that joins needs the batches accepted after the snapshot it starts from.
  */
 export const LOG_LIMIT = 500;
+/** The same, as the number of characters of the batches as JSON. */
+export const LOG_SIZE_LIMIT = 8 * 1024 * 1024;
+/** The number of batches at which a session no longer waits for the snapshot. */
+export const LOG_HARD_LIMIT = 4 * LOG_LIMIT;
+
+/**
+ * The most editors of a connection in one session, and in all of them. An editor that is turned
+ * down saves the whole note over the changes of the others, so nobody must reach these in use.
+ */
+export const CLIENT_SESSION_EDITOR_LIMIT = 20;
+export const CLIENT_EDITOR_LIMIT = 500;
+
+/** The most characters of an ID that an editor gives itself, and of a content hash. */
+const TOKEN_MAX_LENGTH = 128;
 
 interface Member {
     key: string;
@@ -40,9 +56,11 @@ interface Session {
     kind: CollabEditorKind;
     epoch: number;
     version: number;
-    /** The accepted batches after version `logStart`, oldest first. */
-    log: unknown[][];
+    /** The accepted batches after version `logStart`, oldest first, each with its length as JSON. */
+    log: { ops: unknown[]; size: number }[];
     logStart: number;
+    /** The `getAccessVersion()` that the rights of the editors were read at. */
+    accessVersion?: number;
     /** The newest model an editor reported, which an editor that joins starts from. */
     snapshot?: { version: number; snapshot: unknown };
     /** The editors in the session, in the order they joined. */
@@ -76,7 +94,8 @@ export class CollaborationSessions {
     constructor(private host: CollaborationHost) {}
 
     handleMessage(clientId: string, userId: string | undefined, message: CollabClientMessage) {
-        if (typeof message.noteId !== "string" || typeof message.memberId !== "string") {
+        if (typeof message.noteId !== "string" || typeof message.memberId !== "string"
+            || message.memberId.length > TOKEN_MAX_LENGTH) {
             return;
         }
         const key = `${clientId}:${message.memberId}`;
@@ -91,10 +110,13 @@ export class CollaborationSessions {
             return;
         }
         if (message.type === "collab-leave") {
-            this.remove(session, [ key ]);
+            if (session.members.has(key) || session.waiting.has(key)) {
+                this.remove(session, [ key ]);
+            }
             return;
         }
 
+        this.recheckSession(session);
         const member = session.members.get(key);
         if (!member || message.epoch !== session.epoch) {
             return;
@@ -106,11 +128,11 @@ export class CollaborationSessions {
         } else if (message.type === "collab-ops") {
             this.receiveOps(session, member, message.baseVersion, message.ops);
         } else if (message.type === "collab-hash") {
-            this.receiveHash(session, message.version, message.hash);
+            this.receiveHash(session, member, message.version, message.hash);
         } else if (message.type === "collab-selection") {
             this.receiveSelection(session, member, message.version, message.selection);
         } else if (message.type === "collab-error") {
-            this.startReset(session);
+            this.recover(session, member);
         }
     }
 
@@ -132,21 +154,66 @@ export class CollaborationSessions {
      */
     recheckUser(userId: string) {
         for (const session of [ ...this.sessions.values() ]) {
-            const members = [ ...session.members.values(), ...session.waiting.values() ]
-                .filter((member) => member.peer.userId === userId);
-            if (!members.length) {
-                continue;
-            }
+            this.recheckMembers(session, getEditors(session).filter((member) => member.peer.userId === userId));
+        }
+    }
 
-            const access = this.host.getAccess(session.noteId, userId, session.kind);
-            const changed = members.filter((member) => access?.canWrite !== member.canWrite);
-            for (const member of changed) {
+    /** Reads the rights of every editor of the session again if they can have changed. */
+    private recheckSession(session: Session) {
+        const accessVersion = this.host.getAccessVersion?.();
+        if (session.accessVersion !== accessVersion) {
+            session.accessVersion = accessVersion;
+            this.recheckMembers(session, getEditors(session));
+        }
+    }
+
+    private recheckMembers(session: Session, members: Member[]) {
+        const accessOf = new Map<string, CollaborationAccess | null>();
+        const changed: Member[] = [];
+        for (const member of members) {
+            const { userId } = member.peer;
+            let access = accessOf.get(userId);
+            if (access === undefined) {
+                access = this.host.getAccess(session.noteId, userId, session.kind);
+                accessOf.set(userId, access);
+            }
+            if (access?.canWrite !== member.canWrite) {
+                changed.push(member);
                 this.send(session, member, { type: access ? "collab-rejoin" : "collab-denied" });
             }
-            if (changed.length) {
-                this.remove(session, changed.map((member) => member.key));
-            }
         }
+        if (changed.length) {
+            this.remove(session, changed.map((member) => member.key));
+        }
+    }
+
+    /** Whether the limits leave a place for the editor, whose former place does not count. */
+    private hasPlace(clientId: string, noteId: string, key: string) {
+        let total = 0;
+        for (const session of this.sessions.values()) {
+            const { length } = getEditors(session).filter((member) => member.clientId === clientId
+                && (member.key !== key || session.noteId !== noteId));
+            if (session.noteId === noteId && length >= CLIENT_SESSION_EDITOR_LIMIT) {
+                return false;
+            }
+            total += length;
+        }
+        return total < CLIENT_EDITOR_LIMIT;
+    }
+
+    /** Has a reader whose model is off load the one of the writers, and a writer reset the session. */
+    private recover(session: Session, member: Member) {
+        if (member.canWrite) {
+            this.startReset(session);
+        } else if (getWriters(session).length) {
+            this.turnOut(session, member);
+        }
+    }
+
+    /** Removes an editor, which then joins again. */
+    private turnOut(session: Session, member: Member) {
+        this.send(session, member, { type: "collab-rejoin" });
+        this.remove(session, [ member.key ]);
     }
 
     private join(
@@ -154,7 +221,8 @@ export class CollaborationSessions {
     ) {
         const access = this.host.getAccess(noteId, userId, kind);
         // An editor of another kind would not understand the operations of the session.
-        if (!access || (this.sessions.get(noteId)?.kind ?? kind) !== kind) {
+        if (!access || (this.sessions.get(noteId)?.kind ?? kind) !== kind
+            || !this.hasPlace(clientId, noteId, `${clientId}:${memberId}`)) {
             this.host.send(clientId, { type: "collab-denied", noteId, memberId });
             return;
         }
@@ -162,7 +230,7 @@ export class CollaborationSessions {
         let session = this.sessions.get(noteId);
         if (!session) {
             session = {
-                noteId, kind, epoch: 1, version: 0, log: [], logStart: 0,
+                noteId, kind, epoch: 1, version: 0, log: [], logStart: 0, accessVersion: this.host.getAccessVersion?.(),
                 members: new Map(), waiting: new Map(), hashes: new Map(), isSnapshotRequested: false, peerCount: 0
             };
             this.sessions.set(noteId, session);
@@ -246,14 +314,20 @@ export class CollaborationSessions {
             return;
         }
 
-        session.log.push(ops);
+        if (session.log.length >= LOG_HARD_LIMIT || getLogSize(session).unanswered >= 2 * LOG_SIZE_LIMIT) {
+            // No writer answers the request for a snapshot, which would shorten the log.
+            this.turnOut(session, member);
+            return;
+        }
+
+        session.log.push({ ops, size: JSON.stringify(ops).length });
         session.version++;
         for (const other of session.members.values()) {
             this.send(session, other, {
                 type: "collab-ops", epoch: session.epoch, version: session.version, isOwn: other === member, ops
             });
         }
-        if (session.log.length >= LOG_LIMIT) {
+        if (session.log.length >= LOG_LIMIT || getLogSize(session).total >= LOG_SIZE_LIMIT) {
             this.requestSnapshot(session);
         }
     }
@@ -278,7 +352,7 @@ export class CollaborationSessions {
         message: { version: number; authoritative: boolean; snapshot: unknown }
     ) {
         const { snapshot, version } = message;
-        if (!member.canWrite || snapshot === undefined || snapshot === null) {
+        if (!member.canWrite || typeof snapshot !== "object" || snapshot === null) {
             return;
         }
 
@@ -326,7 +400,7 @@ export class CollaborationSessions {
                 epoch: session.epoch,
                 version: session.version,
                 snapshot: snapshot.snapshot,
-                batches: session.log.slice(snapshot.version - session.logStart),
+                batches: session.log.slice(snapshot.version - session.logStart).map(({ ops }) => ops),
                 canWrite: member.canWrite
             });
         }
@@ -335,9 +409,17 @@ export class CollaborationSessions {
         this.sendPeers(session);
     }
 
-    private receiveHash(session: Session, version: number, hash: string) {
+    /** Compares the hash of a version. Only a writer's is kept, since the others are held to it. */
+    private receiveHash(session: Session, member: Member, version: number, hash: string) {
+        if (!Number.isInteger(version) || version < 0 || version > session.version
+            || typeof hash !== "string" || hash.length > TOKEN_MAX_LENGTH) {
+            return;
+        }
         const known = session.hashes.get(version);
         if (known === undefined) {
+            if (!member.canWrite) {
+                return;
+            }
             session.hashes.set(version, hash);
             if (session.hashes.size > KEPT_HASHES) {
                 for (const oldest of session.hashes.keys()) {
@@ -346,7 +428,7 @@ export class CollaborationSessions {
                 }
             }
         } else if (known !== hash) {
-            this.startReset(session);
+            this.recover(session, member);
         }
     }
 
@@ -376,7 +458,9 @@ export class CollaborationSessions {
 
     /** Asks the saving editor for its model, which every other editor then loads. */
     private startReset(session: Session) {
-        const saver = session.saver === undefined ? undefined : session.members.get(session.saver);
+        // The first writer is the saver, see `updateSaver()`.
+        const [ saver ] = getWriters(session);
+        /* v8 ignore next 3 -- a session with a writer has a saver, and a pending reset accepts no error */
         if (session.resetAuthority || !saver) {
             return;
         }
@@ -418,6 +502,27 @@ export class CollaborationSessions {
 }
 
 type SessionMessage = CollabServerMessage extends infer M ? M extends unknown ? Omit<M, "noteId" | "memberId"> : never : never;
+
+/** The editors of a session, and those that wait to join it. */
+function getEditors(session: Session) {
+    return [ ...session.members.values(), ...session.waiting.values() ];
+}
+
+/**
+ * The size of the log, and how much of it came after the batch that reached `LOG_SIZE_LIMIT`. A
+ * single batch can be larger than any limit, such as when a user pastes a large document.
+ */
+function getLogSize(session: Session) {
+    let total = 0;
+    let unanswered = 0;
+    for (const { size } of session.log) {
+        if (total >= LOG_SIZE_LIMIT) {
+            unanswered += size;
+        }
+        total += size;
+    }
+    return { total, unanswered };
+}
 
 function getWriters(session: Session) {
     return [ ...session.members.values() ].filter((member) => member.canWrite);

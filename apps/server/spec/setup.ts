@@ -1,5 +1,5 @@
 import { beforeAll } from "vitest";
-import { readFileSync } from "fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { join } from "path";
 import { initializeCore, options } from "@triliumnext/core";
 import { serverZipExportProviderFactory } from "../src/services/export/zip/factory.js";
@@ -21,6 +21,15 @@ process.env.TRILIUM_RESOURCE_DIR = join(__dirname, "../src");
 process.env.TRILIUM_INTEGRATION_TEST = "memory";
 process.env.TRILIUM_ENV = "dev";
 process.env.TRILIUM_PUBLIC_SERVER = "http://localhost:4200";
+
+// `session_secret.ts` generates a missing secret while a spec is imported, before `beforeAll()`
+// initializes the crypto provider. The rename keeps parallel workers from reading a partial file.
+const sessionSecretPath = join(process.env.TRILIUM_DATA_DIR, "session_secret.txt");
+if (!existsSync(sessionSecretPath)) {
+    const temporaryPath = `${sessionSecretPath}.${process.pid}`;
+    writeFileSync(temporaryPath, "0".repeat(64));
+    renameSync(temporaryPath, sessionSecretPath);
+}
 
 beforeAll(async () => {
     // Load the integration test database into memory. The fixture at

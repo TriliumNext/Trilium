@@ -54,21 +54,24 @@ export function getChannels(): Channel[] {
         channels.set(script.channelId, toScriptChannel(script));
     }
     for (const { channelId, content } of getRecords("channel")) {
-        if (!content.isDeleted && !channels.has(channelId)) {
+        if (!content.isDeleted) {
             channels.set(channelId, toBuiltInChannel(channelId, content));
         }
     }
     return [ ...channels.values() ];
 }
 
-/** A channel by its ID: a note that owns the label wins over a `channel` record of that ID. */
+/**
+ * A channel by its ID. A `channel` record wins over a labeled note of that ID, since whoever
+ * creates a note can choose its ID.
+ */
 export function getChannel(channelId: string): Channel | null {
-    const script = getScriptChannel(channelId);
-    if (script) {
-        return toScriptChannel(script);
-    }
     const definition = getDefinition(channelId);
-    return definition && !definition.isDeleted ? toBuiltInChannel(channelId, definition) : null;
+    if (definition && !definition.isDeleted) {
+        return toBuiltInChannel(channelId, definition);
+    }
+    const script = getScriptChannel(channelId);
+    return script ? toScriptChannel(script) : null;
 }
 
 /**
@@ -79,24 +82,31 @@ export function getChannelUserId({ script, definition }: Channel): string {
     return script?.note.ownerId ?? definition?.userId ?? userService.getAdminUserId();
 }
 
-/** Whether a channel forwards the notifications of a recipient: none once its user is deleted. */
+/** The user of a channel, or `null` once they are deleted or, for a built-in one, no admin. */
+function getActiveUser(channel: Channel) {
+    const user = userService.getUserById(getChannelUserId(channel));
+    return user && (channel.kind === "script" || user.isAdmin) ? user : null;
+}
+
+/** Whether a channel forwards the notifications of a recipient: none without an active user. */
 export function isForwardedBy(channel: Channel, recipientId: RecipientId) {
     if (!userService.hasSeveralUsers()) {
-        return true;
+        // The channels of the users who were deleted since stay off.
+        const creatorId = channel.definition?.userId;
+        return !creatorId || !userService.isDeletedUser(creatorId);
     }
-    const user = userService.getUserById(getChannelUserId(channel));
+    const user = getActiveUser(channel);
     return !!user && isReadableBy({ userId: user.userId, isAdmin: !!user.isAdmin }, recipientId);
 }
 
 /**
- * Whether the current scope can see and change a channel: that of the channel's user, or of the
- * primary admin when that user was deleted.
+ * Whether the current scope can see and change a channel: that of the channel's active user, or of
+ * the primary admin when there is none.
  */
 export function canManageChannel(channel: Channel) {
     const reader = getReader();
-    const userId = getChannelUserId(channel);
-    return !reader || reader.userId === userId
-        || (reader.userId === userService.getAdminUserId() && !userService.getUserById(userId));
+    const managerId = getActiveUser(channel)?.userId ?? userService.getAdminUserId();
+    return !reader || reader.userId === managerId;
 }
 
 /** The revision of what a channel runs now. */
@@ -108,10 +118,19 @@ export function getCurrentRevision(channel: Channel): CurrentRevision {
     return { revision: channel.definition ? getBuiltInRevision(channel.definition) : null };
 }
 
-/** @throws NotificationError `not-found` for a channel that another user has. */
+/**
+ * Checks that the current scope can change a channel. What is left of one that is gone, its
+ * `activation` record, is for the primary admin.
+ *
+ * @throws NotificationError `not-found` for a channel that nobody or another user has.
+ */
 export function checkManageable(channelId: string) {
     const channel = runAsSystem(() => getChannel(channelId));
-    if (channel && !canManageChannel(channel)) {
+    const reader = getReader();
+    const canManage = channel
+        ? canManageChannel(channel)
+        : !!getActivation(channelId) && (!reader || reader.userId === userService.getAdminUserId());
+    if (!canManage) {
         throw new NotificationError("not-found");
     }
 }

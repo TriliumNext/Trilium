@@ -4,10 +4,13 @@ import {
     device_records,
     enterSetupMode,
     leaveSetupMode,
+    note_service,
     options,
     password as passwordService,
     password_encryption as passwordEncryptionService,
-    resetSetupAuth
+    resetSetupAuth,
+    user_homes,
+    user_service
 } from "@triliumnext/core";
 import { withServerTexts } from "@triliumnext/core/src/test/translations.js";
 import type { NextFunction, Request, Response } from "express";
@@ -209,6 +212,43 @@ describe("Auth", () => {
             cls.init(() => options.setOption("redirectBareDomain", "false"));
         });
 
+        it("checkAuth ignores a shareRoot that a member can edit", () => {
+            vi.spyOn(totp, "isTotpEnabled").mockReturnValue(false);
+            vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
+            const [ memberId, memberNote ] = cls.initAsSystem(() => {
+                options.setOption("redirectBareDomain", "true");
+                const userId = user_service.createUser("share-root-member", null, false);
+                const { note } = note_service.createNewNote({
+                    parentNoteId: user_homes.ensureUserNotes(userId, "share-root-member").noteId,
+                    ownerId: userId, title: "Mine", content: "", type: "text"
+                });
+                note.addLabel("shareRoot");
+                return [ userId, note ] as const;
+            });
+            const visitRoot = () => {
+                const res = makeRes();
+                auth.checkAuth(makeReq({ path: "/", session: { loggedIn: false } }), res as never, vi.fn());
+                return res.redirectedTo;
+            };
+            try {
+                // The test database has a share root of the admin, found by a real lookup.
+                const [ adminNote ] = cls.initAsSystem(() => attributes.getNotesWithLabel("shareRoot"))
+                    .filter((note) => note.ownerId !== memberId);
+                expect(adminNote).toBeDefined();
+                const labelSpy = vi.spyOn(attributes, "getNotesWithLabel").mockReturnValue([ memberNote ]);
+                expect(visitRoot()).toBeUndefined();
+
+                labelSpy.mockReturnValue([ memberNote, adminNote ]);
+                expect(visitRoot()).toBe("share");
+            } finally {
+                cls.initAsSystem(() => {
+                    memberNote.deleteNote();
+                    user_service.deleteUser(memberId);
+                    options.setOption("redirectBareDomain", "false");
+                });
+            }
+        });
+
         it("checkAuth limits the bare-domain redirect to bare root requests (#10552)", () => {
             vi.spyOn(totp, "isTotpEnabled").mockReturnValue(false);
             vi.spyOn(openID, "isOpenIDEnabled").mockReturnValue(false);
@@ -252,7 +292,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy
                     }
@@ -271,7 +311,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy: destroyErr
                     }
@@ -293,7 +333,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: true }
                     },
                     oidc: { isAuthenticated: () => true }
@@ -331,7 +371,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
-                userId: "u",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save
             };
@@ -358,7 +398,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
-                userId: "u",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save: (cb: (err?: unknown) => void) => cb(saveError)
             };
@@ -382,7 +422,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false }
                     }
                 }),
@@ -435,7 +475,7 @@ describe("Auth", () => {
             // logged in -> next
             const next3 = vi.fn();
             auth.checkApiAuth(
-                makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: "u" } }),
+                makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } }),
                 makeRes() as never,
                 next3
             );
@@ -450,7 +490,7 @@ describe("Auth", () => {
                 expect(refused.statusCode).toBe(401);
                 expect(refusedNext).not.toHaveBeenCalled();
 
-                const session = { loggedIn: true, sessionKind: "interactive", userId: "u" };
+                const session = { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() };
                 const next = vi.fn();
                 check(makeReq({ session }), makeRes() as never, next);
                 expect(next).toHaveBeenCalled();
@@ -511,7 +551,7 @@ describe("Auth", () => {
 
             expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "sync" } })))
                 .toBe("passed");
-            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: "u" } })))
+            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } })))
                 .toBe(401);
             expect(pass(makeReq({ session: { loggedIn: true } }))).toBe(401);
 

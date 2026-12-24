@@ -2,7 +2,7 @@ import { type CollabClientMessage, type CollabEditorKind, getAvatarHues } from "
 import { CollaborationSessions } from "@triliumnext/commons/src/lib/collaboration_sessions";
 
 import becca from "../becca/becca.js";
-
+import { getNoteVisibilityVersion } from "../becca/note_visibility.js";
 import type { MessagingProvider } from "./messaging/types.js";
 import permissionService from "./permission_service.js";
 import userService from "./user_service.js";
@@ -34,7 +34,8 @@ export function initCollaboration(provider: MessagingProvider): Collaboration {
 
     const sessions = new CollaborationSessions({
         send: (clientId, message) => provider.sendMessageToClient(clientId, message),
-        getAccess: getNoteAccess
+        getAccess: getNoteAccess,
+        getAccessVersion: getNoteVisibilityVersion
     });
     provider.onClientDisconnected((clientId) => sessions.handleDisconnect(clientId));
     return {

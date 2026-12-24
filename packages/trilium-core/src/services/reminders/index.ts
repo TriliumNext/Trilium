@@ -81,7 +81,7 @@ export function startReminders() {
         notifications: getNotificationService(),
         getSyncWait,
         hasSyncServer: () => syncOptions.isSyncSetup(),
-        isCategoryOff: () => isReminderCategoryOff(),
+        isCategoryOff: (recipientId) => isReminderCategoryOff(recipientId),
         readHeldSince,
         writeHeldSince,
         readAnnounced,
@@ -176,6 +176,7 @@ function subscribeService() {
         }
         findReminderIndex()?.onSyncedDeletion(entityName, entityId);
     });
+    subscribe(events.USER_OPTION_CHANGED, ({ name }) => service?.onLocalEntityChange("options", { name }));
     subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
     subscribe(events.ENTER_PROTECTED_SESSION, () => {
         service?.onProtectedSessionOpened();
@@ -186,11 +187,16 @@ function subscribeService() {
     subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
 }
 
-/** Whether the user turned the category of reminders off. A value that does not parse: no. */
-export function isReminderCategoryOff() {
+/**
+ * Whether the recipient, or without one the acting user, turned the category of reminders off. A
+ * value that does not parse: no.
+ */
+export function isReminderCategoryOff(recipientId?: RecipientId) {
     try {
         const value: unknown = JSON.parse(
-            optionService.getOptionOrNull("notificationDisabledCategories") || "[]");
+            (recipientId === undefined
+                ? optionService.getOptionOrNull("notificationDisabledCategories")
+                : optionService.getOptionForUser("notificationDisabledCategories", recipientId)) || "[]");
         return Array.isArray(value) && value.includes("reminder");
     } catch {
         return false;

@@ -1,5 +1,5 @@
 import { getAvatarHues, isPersonalLaunchBarNoteId, type NoteAccessGrant, type NoteAccessResponse, type NoteAccessUser } from "@triliumnext/commons";
-import { getSql, permission_service, user_homes, type UserRecord, user_service } from "@triliumnext/core";
+import { becca, getSql, permission_service, user_homes, type UserRecord, user_service } from "@triliumnext/core";
 import type { Request } from "express";
 
 function callerIsAdmin(): boolean {
@@ -34,8 +34,13 @@ function createPermission(req: Request) {
     if (groupId !== undefined && groupId !== null && (typeof groupId !== "string" || groupId.trim() === "")) {
         return [400, { message: "groupId must be a non-empty string." }];
     }
-    if (user_homes.isUserOrUsersNote(noteId.trim())) {
-        return [400, { message: "Access to this note cannot be changed." }];
+    const note = findManageableNote(noteId.trim());
+    if (note.error) return note.error;
+    if (typeof userId === "string" && !user_service.getUserById(userId.trim())) {
+        return [404, { message: "User not found." }];
+    }
+    if (typeof groupId === "string" && !getSql().getValue("SELECT 1 FROM user_groups WHERE groupId = ?", [groupId.trim()])) {
+        return [404, { message: "Group not found." }];
     }
 
     const permissionId = permission_service.grantPermission(
@@ -114,16 +119,34 @@ export default {
     getNoteAccess, setNoteAccess, removeNoteAccess
 };
 
-/**
- * Access to a note is managed by its owner and by admins; `root`, system notes, homes, users'
- * hidden notes, launch bars and the Users note have none to manage.
- */
-function checkCanManageAccess(req: Request<{ noteId: string }>):
+type ManageableNote =
     | { error: [number, { message: string }]; noteId?: undefined; ownerId?: undefined }
-    | { error?: undefined; noteId: string; ownerId: string | null } {
-    const caller = user_service.getCurrentUser();
+    | { error?: undefined; noteId: string; ownerId: string | null };
 
-    const { noteId } = req.params;
+/**
+ * Access to a note is managed by its owner and by admins. Someone who cannot see the note gets the
+ * answer of a missing one.
+ */
+function checkCanManageAccess(req: Request<{ noteId: string }>): ManageableNote {
+    const caller = user_service.getCurrentUser();
+    const note = findManageableNote(req.params.noteId);
+
+    if (!note.error && note.ownerId !== caller.userId && !caller.isAdmin) {
+        return becca.canSeeNote(note.noteId)
+            ? { error: [403, { message: "Only the note's owner or an admin can manage access to it." }] }
+            : { error: NOTE_NOT_FOUND };
+    }
+
+    return note;
+}
+
+const NOTE_NOT_FOUND: [number, { message: string }] = [404, { message: "Note not found." }];
+
+/**
+ * The note, unless there is none or it has no access to manage: `root`, system notes, homes, users'
+ * hidden notes, launch bars and the Users note.
+ */
+function findManageableNote(noteId: string): ManageableNote {
     if (noteId === "root" || noteId.startsWith("_") || isPersonalLaunchBarNoteId(noteId) || user_homes.isUserOrUsersNote(noteId)) {
         return { error: [400, { message: "Access to this note cannot be changed." }] };
     }
@@ -131,11 +154,6 @@ function checkCanManageAccess(req: Request<{ noteId: string }>):
     const note = getSql().getRowOrNull<{ ownerId: string | null }>(
         "SELECT ownerId FROM notes WHERE noteId = ? AND isDeleted = 0", [noteId]
     );
-    if (!note) return { error: [404, { message: "Note not found." }] };
 
-    if (note.ownerId !== caller.userId && !caller.isAdmin) {
-        return { error: [403, { message: "Only the note's owner or an admin can manage access to it." }] };
-    }
-
-    return { noteId, ownerId: note.ownerId };
+    return note ? { noteId, ownerId: note.ownerId } : { error: NOTE_NOT_FOUND };
 }

@@ -2,6 +2,7 @@ import type { CollabClientMessage, WebSocketMessage } from "@triliumnext/commons
 import { describe, expect, it } from "vitest";
 
 import becca from "../becca/becca.js";
+import BBranch from "../becca/entities/bbranch.js";
 import { initCollaboration } from "./collaboration.js";
 import * as cls from "./context.js";
 import type { MessagingProvider } from "./messaging/types.js";
@@ -114,6 +115,42 @@ describe("collaboration over the messaging provider", () => {
         expect(joined(ownerId, protectedNoteId)).toEqual([ [ ownerId, "collab-denied", false ] ]);
         cls.initAsSystem(() => userService.deleteUser(ownerId));
         expect(joined(ownerId)).toEqual([ [ ownerId, "collab-denied", false ] ]);
+    });
+
+    it("turns out an editor at the next edit of a note that was moved out of a folder shared with them", () => {
+        const [ ownerId, guestId ] = cls.initAsSystem(() => [ "collab-keeper-spec", "collab-guest-spec" ]
+            .map((username) => userService.createUser(username, null, false)));
+        const create = (parentNoteId: string) => cls.initAsSystem(() => noteService.createNewNote({
+            parentNoteId, ownerId, title: "own", content: "", type: "text"
+        }));
+        const folder = create("root").note;
+        const { note: { noteId }, branch } = create(folder.noteId);
+        cls.initAsSystem(() => permissionService.setUserAccess(folder.noteId, guestId, true));
+
+        const { provider, sent } = buildProvider();
+        const { handleMessage } = initCollaboration(provider);
+        const edit = (userId: string, baseVersion: number) => {
+            sent.length = 0;
+            handleMessage(userId, { type: "collab-ops", noteId, memberId: "m", epoch: 1, baseVersion, ops: [ "a" ] });
+            return sent.map(({ clientId, message }) => [ clientId, message.type ]);
+        };
+        handleMessage(ownerId, join(noteId));
+        handleMessage(guestId, join(noteId));
+        handleMessage(ownerId, {
+            type: "collab-snapshot", noteId, memberId: "m", epoch: 1, version: 0, authoritative: false, snapshot: {}
+        });
+        expect(edit(guestId, 0)).toEqual([ [ ownerId, "collab-ops" ], [ guestId, "collab-ops" ] ]);
+
+        cls.initAsSystem(() => {
+            new BBranch({ noteId, parentNoteId: "root" }).save();
+            branch.markAsDeleted();
+        });
+        expect(edit(guestId, 1)).toEqual([ [ guestId, "collab-denied" ], [ ownerId, "collab-peers" ] ]);
+        expect(edit(ownerId, 1)).toEqual([ [ ownerId, "collab-ops" ] ]);
+        cls.initAsSystem(() => {
+            userService.deleteUser(ownerId);
+            userService.deleteUser(guestId);
+        });
     });
 
     it("turns down every editor on a provider that does not know the user of a connection", () => {

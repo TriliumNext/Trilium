@@ -35,13 +35,15 @@ const mockCls = {
     }),
     set: vi.fn((key: string, value: unknown) => clsCalls.set.push([key, value]))
 };
+const ensureActingUserExists = vi.fn();
 
 vi.mock("@triliumnext/core", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@triliumnext/core")>();
     return {
         ...actual,
         cls: mockCls,
-        app_info: { ...actual.app_info, appVersion: "9.9.9-test" }
+        app_info: { ...actual.app_info, appVersion: "9.9.9-test" },
+        user_service: { ensureActingUserExists }
     };
 });
 
@@ -118,6 +120,20 @@ describe("createMcpServer", () => {
         expect(mutateExecute).toHaveBeenCalledWith({ bar: 2 });
         expect(mockSql.transactional).toHaveBeenCalledTimes(1);
         expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: "mutate" }) }] });
+    });
+
+    it("runs no tool for a user who was deleted while the agent worked for them", async () => {
+        await createMcpServer({ runAsCaller });
+        const tools = registered.filter((r) => [ "read_tool", "mutate_tool" ].includes(r.name));
+        expect(tools).toHaveLength(2);
+
+        for (const { callback } of tools) {
+            ensureActingUserExists.mockImplementationOnce(() => { throw new Error("deleted"); });
+            expect(() => callback({})).toThrow("deleted");
+            expect(callback({})).not.toHaveProperty("isError");
+        }
+        expect(readExecute).toHaveBeenCalledTimes(1);
+        expect(mutateExecute).toHaveBeenCalledTimes(1);
     });
 
     it("flags the { error } a tool returns as a failed call", async () => {

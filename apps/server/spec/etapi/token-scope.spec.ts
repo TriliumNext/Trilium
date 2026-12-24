@@ -1,10 +1,10 @@
-import { becca, cls, options, user_homes, user_service } from "@triliumnext/core";
+import { app_info, becca, cls, options, user_homes, user_service } from "@triliumnext/core";
 import noteService from "@triliumnext/core/src/services/notes.js";
 import { getHomeNoteId } from "@triliumnext/core/src/services/user_homes.js";
 import permissionService from "@triliumnext/core/src/services/permission_service.js";
 import type { Application } from "express";
 import supertest from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import buildApp from "../../src/app.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
@@ -13,7 +13,8 @@ import { callMcpTool } from "./utils.js";
 let app: Application;
 const users: Record<"member" | "admin" | "former", string> = { member: "", admin: "", former: "" };
 const tokens: Record<"member" | "admin" | "former", string> = { member: "", admin: "", former: "" };
-const notes: Record<"own" | "shared" | "hidden" | "deleted", string> = { own: "", shared: "", hidden: "", deleted: "" };
+const notes: Record<"own" | "shared" | "hidden" | "hiddenParent" | "deleted", string> =
+    { own: "", shared: "", hidden: "", hiddenParent: "", deleted: "" };
 
 /** A token carries the access of the user who created it, on every entry point that takes one. */
 describe("etapi/token-scope", () => {
@@ -65,6 +66,37 @@ describe("etapi/token-scope", () => {
         const search = await request("get", "/etapi/notes?search=scopeword", tokens.member).expect(200);
         const foundIds = search.body.results.map(({ noteId }: { noteId: string }) => noteId);
         expect(foundIds.sort()).toEqual([ notes.own, notes.shared ].sort());
+    });
+
+    it("leaves out the attributes that a note inherits from one the user cannot see", async () => {
+        const noteId = cls.initAsSystem(() => {
+            const create = (title: string, parentNoteId: string) => noteService.createNewNote({
+                parentNoteId, ownerId: user_service.getAdminUserId(), title, type: "text", content: ""
+            }).note;
+            const parent = create("Hidden parent", "root");
+            parent.addAttribute("label", "fromHidden", "secret", true);
+            const child = create("Shared child", parent.noteId);
+            child.addLabel("own");
+            permissionService.setUserAccess(child.noteId, users.member, false);
+            notes.hiddenParent = parent.noteId;
+            return child.noteId;
+        });
+        const names = async (token: string) => (await request("get", `/etapi/notes/${noteId}`, token).expect(200))
+            .body.attributes.map(({ name }: { name: string }) => name).sort();
+        expect(await names(tokens.member)).toEqual([ "own" ]);
+        expect(await names(tokens.admin)).toEqual([ "fromHidden", "own" ]);
+    });
+
+    it("tells only admins where the server keeps its files", async () => {
+        const { dataDirectory } = app_info;
+        app_info.dataDirectory = "/srv/trilium";
+        onTestFinished(() => { app_info.dataDirectory = dataDirectory; });
+
+        const { body: forAdmin } = await request("get", "/etapi/app-info", tokens.admin).expect(200);
+        expect(forAdmin.dataDirectory).toBe("/srv/trilium");
+        const { body: forMember } = await request("get", "/etapi/app-info", tokens.member).expect(200);
+        expect(forMember.appVersion).toBe(app_info.appVersion);
+        expect(forMember).not.toHaveProperty("dataDirectory");
     });
 
     it("connects the web clipper as the user who signs in", async () => {

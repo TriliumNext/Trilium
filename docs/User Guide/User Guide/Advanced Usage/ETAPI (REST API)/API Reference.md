@@ -3499,7 +3499,7 @@ Every answer has a `version`, which names its content: two answers with the same
     </div>
     </div>
 
-=== "429: the token, or the server, has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
+=== "429: the token, its user, or the server has as many waiting requests as it takes (`NOTIFICATION_WAIT_LIMIT`)"
 
     **Response headers**
 
@@ -5702,7 +5702,7 @@ returns information about the running Trilium instance
     | `syncVersion` | `integer (int32)`  <br>Sync protocol version |
     | `buildDate` | `string (date-time)`  <br>build date |
     | `buildRevision` | `string`  <br>git build revision |
-    | `dataDirectory` | `string`  <br>data directory where Trilium stores files |
+    | `dataDirectory` | `string`  <br>data directory where Trilium stores files. Only for a token of an administrator. |
     | `clipperProtocolVersion` | `string`  <br>version of the supported Trilium Web Clipper protocol |
     | `utcDateTime` | `string`  <br>current UTC date time |
 
@@ -6216,7 +6216,7 @@ Example: `2021-12-31 19:18:11.930Z`
 | `syncVersion` | `integer (int32)`  <br>Sync protocol version |
 | `buildDate` | `string (date-time)`  <br>build date |
 | `buildRevision` | `string`  <br>git build revision |
-| `dataDirectory` | `string`  <br>data directory where Trilium stores files |
+| `dataDirectory` | `string`  <br>data directory where Trilium stores files. Only for a token of an administrator. |
 | `clipperProtocolVersion` | `string`  <br>version of the supported Trilium Web Clipper protocol |
 | `utcDateTime` | `string`  <br>current UTC date time |
 

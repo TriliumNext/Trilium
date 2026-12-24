@@ -1,5 +1,6 @@
-import { isReminderServiceLabel } from "@triliumnext/commons";
+import { isReminderServiceLabel, PERSONAL_SHORTCUT_CONTAINER_GLOBS } from "@triliumnext/commons";
 
+import { getNoteVisibilityVersion } from "../../becca/note_visibility.js";
 import eventService from "../../services/events.js";
 import { getLog } from "../../services/log.js";
 import shareRoot from "../share_root.js";
@@ -10,6 +11,13 @@ import SAttribute from "./entities/sattribute.js";
 import SBranch from "./entities/sbranch.js";
 import SNote from "./entities/snote.js";
 import shaca from "./shaca.js";
+
+/**
+ * Leaves out the branches of a user's bookmarks and launch bar, as `permission_service` does: a
+ * shortcut to a note does not publish it.
+ */
+const NOT_A_SHORTCUT = PERSONAL_SHORTCUT_CONTAINER_GLOBS
+    .map((glob) => `AND branches.parentNoteId NOT GLOB '${glob}'`).join(" ");
 
 function load() {
     const start = Date.now();
@@ -25,7 +33,7 @@ function load() {
             UNION
             SELECT branches.noteId FROM branches
             JOIN tree ON branches.parentNoteId = tree.noteId
-            WHERE branches.isDeleted = 0
+            WHERE branches.isDeleted = 0 ${NOT_A_SHORTCUT}
         )
         SELECT noteId FROM tree`,
         [shareRoot.SHARE_ROOT_NOTE_ID]
@@ -46,7 +54,7 @@ function load() {
     const rawBranchRows = sql.getRawRows<SBranchRow>(`
         SELECT branchId, noteId, parentNoteId, prefix, isExpanded, utcDateModified
         FROM branches
-        WHERE isDeleted = 0
+        WHERE isDeleted = 0 ${NOT_A_SHORTCUT}
         AND parentNoteId IN (SELECT value FROM json_each(?))
         ORDER BY notePosition`, [ noteIdsJson ]);
 
@@ -86,12 +94,16 @@ function load() {
     }
 
     shaca.loaded = true;
+    shaca.loadedVersion = getNoteVisibilityVersion();
 
     getLog().info(`Shaca loaded ${rawNoteRows.length} notes, ${rawBranchRows.length} branches, ${rawAttachmentRows.length} attributes took ${Date.now() - start}ms`);
 }
 
+/** Loads the cache when it is empty, or when who can edit the notes changed since it was loaded. */
 function ensureLoad() {
-    if (!shaca.loaded) {
+    const isOutdated = shaca.loadedVersion !== undefined
+        && shaca.loadedVersion !== getNoteVisibilityVersion();
+    if (!shaca.loaded || isOutdated) {
         load();
     }
 }

@@ -218,7 +218,8 @@
     "too-short": "Password must be at least {{length}} characters long.",
     "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
     "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
-    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
+    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read.",
+    "protected-session-shared": "The protected session stays open, because other users are in it. It ends once they leave it too, or when an admin ends it."
   },
   "set_password": {
     "title": "Set Password",
@@ -670,6 +671,13 @@
     "nothing-to-share": "Nothing to share: no text, link or files were received.",
     "rejected": "Share rejected: {{- reason}}",
     "other-page": "Only the system share menu can send content to this address."
+  },
+  "llm_chat_errors": {
+    "ai_disabled": "AI features are turned off. An administrator can turn them on in the options.",
+    "chat_unavailable": "This chat note does not exist or you do not have access to it.",
+    "model_unavailable": "This model is not available. Choose another one.",
+    "provider_failed": "The AI provider could not answer. An administrator can find the details in the backend log.",
+    "too_many_turns": "You can have {{limit}} AI answers running at the same time. Wait for one to finish, or stop it."
   },
   "llm_providers": {
     "flatpak_sandbox": "Trilium runs as a Flatpak, so it cannot start programs installed outside its sandbox, such as {{- cli}}. To use {{- cli}}:\n\n1. Install it on this computer and sign in to it from a terminal.\n2. Allow Trilium to start programs outside its sandbox by running this in a terminal:\n\n{{- grantCommand}}\n\n3. Restart Trilium.\n\nThis gives Trilium the same access to your computer as an installation outside Flatpak. To take it back, run:\n\n{{- revokeCommand}}"

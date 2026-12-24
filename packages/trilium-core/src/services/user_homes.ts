@@ -5,7 +5,7 @@ import {
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
-import { isPlaceInTree } from "../becca/note_visibility.js";
+import { hasMembers, isPlaceInTree, isPubliclyShared } from "../becca/note_visibility.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { getUserId, runAsSystem } from "./context.js";
@@ -13,6 +13,7 @@ import eventService from "./events.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
+import permissionService from "./permission_service.js";
 import { getSql } from "./sql/index.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
@@ -362,6 +363,34 @@ for (const event of [ eventService.ENTITY_CREATED, eventService.ENTITY_DELETED ]
             ws.reloadFrocaForUser(userId, "shared with me changed");
         }
     });
+}
+
+// A client is not sent a branch when its member cannot see one of the two notes, so it does not learn
+// that the branch publishes notes below it, or no longer does. It reloads its tree instead.
+for (const event of [ eventService.ENTITY_CREATED, eventService.ENTITY_DELETED ]) {
+    eventService.subscribe(event, ({ entityName, entity }) => {
+        if (entityName === "branches" && hasMembers()) {
+            for (const userId of getMembersPublishedUnseen(entity as BBranch)) {
+                ws.reloadFrocaForUser(userId, "published through a hidden parent");
+            }
+        }
+    });
+}
+
+/** The members who can see a note at or below the public `branch`, but not the branch itself. */
+function getMembersPublishedUnseen({ noteId, parentNoteId }: BBranch) {
+    const note = becca.allNotes[noteId];
+    if (!note || !isPubliclyShared(becca, parentNoteId)) {
+        return [];
+    }
+
+    const { canUserAccessNote } = permissionService;
+    const noteIds = runAsSystem(() => note.getSubtreeNoteIds());
+    return userService.listUsers().filter(({ userId, isAdmin }) => {
+        const isBranchVisible = canUserAccessNote(noteId, userId)
+            && (parentNoteId === "_share" || canUserAccessNote(parentNoteId, userId));
+        return !isAdmin && !isBranchVisible && noteIds.some((id) => canUserAccessNote(id, userId));
+    }).map(({ userId }) => userId);
 }
 
 /**

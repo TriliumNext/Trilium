@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
             if (url === "keyboard-actions") return [];
             return {};
         }),
-        post: vi.fn(async (_url: string): Promise<{ success: boolean; message?: string }> => ({ success: true })),
+        post: vi.fn(async (_url: string): Promise<{ success: boolean; message?: string; code?: string }> => ({ success: true })),
         withCredentials: vi.fn(async () => ({ success: true })),
         confirm: vi.fn(async () => true),
         showMessage: vi.fn(),
@@ -435,6 +435,43 @@ describe("the password actions", () => {
         await act(async () => button("reset-password-button")?.click());
         expect(mocks.post.mock.calls[0][0]).toContain("password/reset");
         expect(mocks.confirm).toHaveBeenCalledWith("password.reset_confirmation");
+    });
+
+    it("asks for the new password when the server resets only together with one", async () => {
+        // Also without a signed-in user, as when authentication is off to recover from a lost password.
+        mocks.post.mockResolvedValueOnce({ success: false, code: "new-password-required" });
+        await open();
+        await act(async () => button("reset-password-button")?.click());
+        await act(async () => {});
+        expect(mocks.showError).not.toHaveBeenCalled();
+
+        const boxes = () => [ ...document.querySelectorAll<HTMLInputElement>(".change-password-modal input[type='password']") ];
+        expect(boxes()).toHaveLength(2);
+        for (const index of [ 0, 1 ]) {
+            await act(async () => {
+                const box = boxes()[index];
+                box.value = "lost5678";
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        }
+        await act(async () => document.querySelector<HTMLFormElement>(".change-password-modal form")?.requestSubmit());
+        await act(async () => {});
+
+        expect(mocks.post).toHaveBeenLastCalledWith(expect.stringContaining("password/reset?really="), { new_password: "lost5678" });
+        expect(boxes()).toHaveLength(0);
+    });
+
+    it("leaves the instance password and the sign-in method to the primary admin", async () => {
+        const originalGlob = window.glob;
+        window.glob = { ...originalGlob, currentUser: { userId: "b", username: "b", isAdmin: true, isPrimaryAdmin: false, avatarHue: 0 } };
+        try {
+            await open();
+            expect(cardHeadings()).toContain("password.protected_session_timeout");
+            expect(cardHeadings()).not.toContain("password.heading");
+            expect(cardHeadings()).not.toContain("multi_factor_authentication.authentication_title");
+        } finally {
+            window.glob = originalGlob;
+        }
     });
 
     it("warns against a reset after a right password met a key that does not open", async () => {

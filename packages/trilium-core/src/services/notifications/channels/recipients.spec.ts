@@ -2,7 +2,7 @@ import type {
     NotificationChannelConfig, NotificationChannelListResponse, NotificationChannelResponse,
     NotificationChannelReview, NotificationChannelSwitchResponse, NotificationDeliveryClaimResponse
 } from "@triliumnext/commons";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
 import { CoreApiTester } from "../../../test/api_tester.js";
@@ -17,7 +17,8 @@ import userService from "../../user_service.js";
 import { getNotificationForwarder, getNotificationService } from "../index.js";
 import type { NotificationProducer } from "../service.js";
 import { hashTemplate } from "./body_template.js";
-import { getDefinition, writeDefinition } from "./records.js";
+import { checkManageable } from "./catalog.js";
+import { getActivation, getDefinition, writeDefinition } from "./records.js";
 import { clearChannelTypes, registerChannelType } from "./registry.js";
 import type { ChannelSendRequest, NotificationChannelType } from "./types.js";
 
@@ -97,9 +98,9 @@ describe.skipIf(isBrowserRuntime)("the users of notification channels", () => {
 
     /** The note of a script channel that a user owns. */
     function createScript(name: Connection, env: "frontend" | "backend" = "frontend") {
-        const note = as(name, () => getSql().transactional(() => {
+        const note = cls.initAsSystem(() => getSql().transactional(() => {
             const { note: created } = noteService.createNewNote({
-                parentNoteId: "root", title: `Script of ${name}`, type: "code",
+                ownerId: userIds[name], parentNoteId: "root", title: `Script of ${name}`, type: "code",
                 mime: `application/javascript;env=${env}`, content: "return 1;"
             });
             created.setLabel("notificationChannel");
@@ -188,10 +189,114 @@ describe.skipIf(isBrowserRuntime)("the users of notification channels", () => {
         await raise("Primary's", "primary");
         await raise("The instance's");
         expect(sends).toEqual([]);
+        // The same once the primary admin is the only user left.
+        const alone = vi.spyOn(userService, "hasSeveralUsers").mockReturnValue(false);
+        await raise("The only user's");
+        alone.mockRestore();
+        expect(sends).toEqual([]);
         // The primary admin can remove what is left.
         expect(await channelIdsOf("primary")).toEqual([ channelId ]);
         expect(await channelIdsOf("admin")).toEqual([]);
         expect((await api.delete(`${URL}/${channelId}`, sessionOf("primary"))).status).toBe(204);
+    });
+
+    it("forwards through a channel synced from another instance, whose creator is unknown here", async () => {
+        const channelId = await createBuiltIn("primary", "Of another instance");
+        cls.initAsSystem(() => {
+            const definition = getDefinition(channelId);
+            if (definition) {
+                writeDefinition(channelId, { ...definition, userId: "adminOfAnotherInstance" });
+            }
+        });
+        await enable("primary", channelId);
+        const alone = vi.spyOn(userService, "hasSeveralUsers").mockReturnValue(false);
+        onTestFinished(() => alone.mockRestore());
+        await raise("The only user's");
+        expect(sentBy(channelId)).toEqual([ "The only user's" ]);
+    });
+
+    it("forwards nothing through the built-in channels of an admin who became a member", async () => {
+        const channelId = await createBuiltIn("admin", "Of the former admin");
+        await enable("admin", channelId);
+        cls.initAsSystem(() => userService.updateUser(userIds.admin ?? "", { isAdmin: false }));
+        onTestFinished(() => cls.initAsSystem(() =>
+            userService.updateUser(userIds.admin ?? "", { isAdmin: true })));
+
+        await raise("Admin's", "admin");
+        expect(sends).toEqual([]);
+        expect(await channelIdsOf("admin")).toEqual([]);
+        expect((await api.post(`${URL}/${channelId}/test`, { body: {}, ...sessionOf("admin") }))
+            .status).toBe(404);
+        // The primary admin can remove what is left.
+        expect(await channelIdsOf("primary")).toEqual([ channelId ]);
+        expect((await api.delete(`${URL}/${channelId}`, sessionOf("primary"))).status).toBe(204);
+    });
+
+    it("runs the script of a deleted user for nobody", async () => {
+        const memberId = userIds.alice;
+        userIds.alice = cls.initAsSystem(() =>
+            userService.createUser("channel-script-leaver", null, false));
+        const [ frontend, backend ] = [ createScript("alice"), createScript("alice", "backend") ];
+        expect((await enable("alice", frontend)).status).toBe(200);
+        cls.initAsSystem(() => userService.deleteUser(userIds.alice ?? ""));
+        userIds.alice = memberId;
+
+        const setMembersAdmin = (isAdmin: boolean) => cls.initAsSystem(() => {
+            for (const name of [ "alice", "bob" ] as const) {
+                userService.updateUser(userIds[name] ?? "", { isAdmin });
+            }
+        });
+        onTestFinished(() => setMembersAdmin(false));
+        // The Becca refuses a deleted user only while there are members, so also without any.
+        for (const hasOnlyAdmins of [ false, true ]) {
+            setMembersAdmin(hasOnlyAdmins);
+            const { channels } = await list("primary");
+            expect(channels.map(({ channelId }) => channelId).sort()).toEqual([ frontend, backend ].sort());
+            for (const { channelId, isNotRunnable } of channels) {
+                expect(isNotRunnable).toBe(true);
+                expect((await enable("primary", channelId)).status).not.toBe(200);
+                const test = await api.post(`${URL}/${channelId}/test`, { body: {}, ...sessionOf("primary") });
+                expect(JSON.stringify(test.body)).not.toContain("return 1;");
+            }
+        }
+    });
+
+    it("lets the primary admin and the instance alone clear what is left of a channel that is gone", async () => {
+        const channelId = createScript("alice");
+        await enable("alice", channelId);
+        cls.initAsSystem(() => getSql().transactional(() => becca.allNotes[channelId]?.deleteNote()));
+        const isActivated = () => cls.initAsSystem(() => !!getActivation(channelId)?.activationId);
+        const disable = (name: Connection) => api.delete(`${URL}/${channelId}/enable`, sessionOf(name));
+        expect(() => cls.initAsSystem(() => checkManageable(channelId))).not.toThrow();
+        await disable("alice");
+        await disable("admin");
+        expect(isActivated()).toBe(true);
+        await disable("primary");
+        expect(isActivated()).toBe(false);
+    });
+
+    it("keeps a built-in channel whose ID a note takes, and switches off no unknown one", async () => {
+        const channelId = await createBuiltIn("primary", "Of the primary admin");
+        await enable("primary", channelId);
+        cls.initAsSystem(() => getSql().transactional(() => {
+            noteService.createNewNote({
+                noteId: channelId, ownerId: userIds.alice, parentNoteId: "root", title: "Shadow", type: "code",
+                mime: "application/javascript;env=frontend", content: "return 1;"
+            }).note.setLabel("notificationChannel");
+        }));
+        noteIds.push(channelId);
+
+        expect(await channelIdsOf("alice")).toEqual([]);
+        expect((await list("primary")).channels).toMatchObject([ { channelId, kind: "built-in" } ]);
+        await raise("Primary's", "primary");
+        expect(sentBy(channelId)).toEqual([ "Primary's" ]);
+
+        const countRecords = () => getSql().getValue("SELECT COUNT(*) FROM notification_channel_records");
+        const before = countRecords();
+        for (const name of [ "alice", "primary" ] as const) {
+            expect((await api.delete(`${URL}/unknownChannel/enable`, sessionOf(name))).status).toBe(404);
+        }
+        expect(countRecords()).toBe(before);
     });
 
     it("announces a delivery to the browsers of the channel's user, who alone can run it",

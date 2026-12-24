@@ -272,20 +272,22 @@ export function collectScriptRecord(
     root = true,
     notes = new Map<string, BNote | null>()
 ): ScriptRecordNote | undefined {
+    const kind = getScriptKind(note);
+    const isIncluded = kind && (root || (!note.hasOwnedLabel("disableInclusion")
+        && (note.type === "file" || scriptEnv === note.getScriptEnv())));
+    if (isIncluded) {
+        // Before the content is asked for, so that a protected note of another user is refused as
+        // any other of theirs, which a list of scripts skips.
+        ensureScriptTrusted(note, scriptEnv);
+    }
+
     if (!note.isContentAvailable()) {
         throw new Error(`Cannot execute script note '${note.noteId}' because it is protected and protected session is not available. Enter protected session and try again.`);
     }
 
-    const kind = getScriptKind(note);
-    if (!kind || (!root && note.hasOwnedLabel("disableInclusion"))) {
+    if (!isIncluded) {
         return;
     }
-
-    if (note.type !== "file" && !root && scriptEnv !== note.getScriptEnv()) {
-        return;
-    }
-
-    ensureScriptTrusted(note, scriptEnv);
 
     const record: ScriptRecordNote = {
         noteId: note.noteId,

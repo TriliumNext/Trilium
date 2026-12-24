@@ -11,7 +11,8 @@ import {
     ensureCanChange, getReadableValue, isAllowed, isReadable, stripSyncCredentials, WRITE_ONLY_OPTIONS
 } from "../../services/option_access.js";
 import optionService from "../../services/options.js";
-import { canRunBackendCode } from "../../services/script_trust.js";
+import { isKeyboardShortcutOption } from "../../services/options_init.js";
+import { canRunBackendCode, isTrustedByCurrentUser } from "../../services/script_trust.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
@@ -86,6 +87,7 @@ async function updateOption(req: Request<{ name: string; value: string }>) {
         throw new ValidationError("not allowed option to change");
     }
     ensureCanChange(name);
+    ensureValidShortcuts(name, value);
     update(name, value);
 
     if (name === "locale") {
@@ -104,6 +106,7 @@ async function updateOptions(req: Request) {
             throw new Error(`Option '${optionName}' is not allowed to be changed`);
         }
         ensureCanChange(optionName);
+        ensureValidShortcuts(optionName, req.body[optionName]);
     }
 
     // The route is registered with asyncApiRoute (no automatic transaction wrapping) because the
@@ -121,6 +124,22 @@ async function updateOptions(req: Request) {
     }
 }
 
+/** @throws ValidationError for shortcuts that no keyboard action has, or that it could not read. */
+function ensureValidShortcuts(name: string, value: unknown) {
+    if (!name.startsWith("keyboardShortcuts")) {
+        return;
+    }
+    let shortcuts: unknown = null;
+    try {
+        shortcuts = JSON.parse(String(value));
+    } catch {
+        // Refused below.
+    }
+    if (!isKeyboardShortcutOption(name) || !Array.isArray(shortcuts) || shortcuts.some((shortcut) => typeof shortcut !== "string")) {
+        throw new ValidationError(`Option '${name}' must be the JSON list of the shortcuts of a keyboard action.`);
+    }
+}
+
 function update(name: string, value: string) {
     // Values are never logged: `llmProviders`, `syncServerHost` and `syncProxy` can carry secrets.
     if (name !== "openNoteContexts") {
@@ -131,7 +150,7 @@ function update(name: string, value: string) {
 }
 
 function getUserThemes() {
-    const notes = searchService.searchNotes("#appTheme", { ignoreHoistedNote: true });
+    const notes = searchService.searchNotes("#appTheme", { ignoreHoistedNote: true }).filter((note) => isTrustedByCurrentUser(note.noteId));
     const ret: UserTheme[] = [];
 
     for (const note of notes) {
@@ -155,7 +174,7 @@ function getUserThemes() {
 }
 
 function getUserFonts() {
-    const notes = searchService.searchNotes("#customFont", { ignoreHoistedNote: true });
+    const notes = searchService.searchNotes("#customFont", { ignoreHoistedNote: true }).filter((note) => isTrustedByCurrentUser(note.noteId));
     const ret: UserFont[] = [];
 
     for (const note of notes) {

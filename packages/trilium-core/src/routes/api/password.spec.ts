@@ -1,7 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import passwordService from "../../services/encryption/password";
+import * as cls from "../../services/context";
+import protectedSession from "../../services/protected_session";
 import { getSql } from "../../services/sql/index";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
 
 // Changing/setting a password does real scrypt (N=16384) hashing + data-key
@@ -19,6 +22,8 @@ if (isBrowserRuntime) {
  * Express), so this spec runs under both the node and standalone (WASM) suites.
  */
 let api: CoreApiTester;
+
+const REALLY = "yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes";
 
 function getPasswordHash(): string | null {
     return getSql().getValue<string | null>(
@@ -52,6 +57,54 @@ describe("Password API (core)", () => {
         expect(getPasswordHash()).toBe(before);
     });
 
+    // Standalone has no users, so every scope there acts for the instance.
+    it.skipIf(isBrowserRuntime)("lets only the primary admin change or reset the password", async () => {
+        const before = getPasswordHash();
+        const otherAdmin = { userId: cls.initAsSystem(() => userService.createUser("password-admin", null, true)) };
+        try {
+            const change = await api.post("/api/password/change", {
+                session: otherAdmin, body: { current_password: "newpass5678", new_password: "other5678" }
+            });
+            const reset = await api.post("/api/password/reset", { session: otherAdmin, query: { really: REALLY } });
+
+            expect([ change.status, reset.status ]).toEqual([ 403, 403 ]);
+            expect(getPasswordHash()).toBe(before);
+        } finally {
+            cls.initAsSystem(() => userService.deleteUser(otherAdmin.userId));
+        }
+    });
+
+    it("resets the password only together with a new one while others sign in", async () => {
+        const before = getPasswordHash();
+        const hashes: (string | null)[] = [];
+        vi.spyOn(userService, "hasUsersWithOwnPassword").mockReturnValue(true);
+        protectedSession.setDataKey(new Uint8Array(16));
+
+        const reset = (body: object) => api.post("/api/password/reset", { query: { really: REALLY }, body });
+        expect(await reset({})).toMatchObject({ status: 200, body: { success: false, code: "new-password-required" } });
+        expect((await reset({ new_password: "abc" })).status).toBe(400);
+        expect(getPasswordHash()).toBe(before);
+
+        // Nobody must find the instance without a password, which the set-password page takes.
+        const pending = api.post<{ success: boolean }>("/api/password/reset", {
+            query: { really: REALLY }, body: { new_password: "lost5678" }
+        });
+        let isDone = false;
+        void pending.finally(() => { isDone = true; });
+        while (!isDone) {
+            hashes.push(getPasswordHash());
+            await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+
+        expect((await pending).body.success).toBe(true);
+        expect(hashes.filter((hash) => !hash)).toEqual([]);
+        expect(getPasswordHash()).not.toBe(before);
+        expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
+        const login = await api.post<{ success: boolean }>("/api/login/protected", { body: { password: "lost5678" } });
+        expect(login.body.success).toBe(true);
+        protectedSession.resetDataKey();
+    });
+
     it("sets the password via setPassword when none is set yet", async () => {
         const setPassword = vi.spyOn(passwordService, "setPassword").mockResolvedValue({ success: true });
         vi.spyOn(passwordService, "isPasswordSet").mockReturnValue(false);
@@ -74,7 +127,7 @@ describe("Password API (core)", () => {
     // Destructive: must run LAST since it clears the password options.
     it("resets the password with the correct confirmation magic string", async () => {
         const res = await api.post<{ success: boolean }>("/api/password/reset", {
-            query: { really: "yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes" }
+            query: { really: REALLY }
         });
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);

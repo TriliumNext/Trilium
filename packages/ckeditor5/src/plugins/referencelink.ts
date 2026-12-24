@@ -410,7 +410,7 @@ export class ReferenceLinkEditing extends Plugin {
 				// A note deleted while the editor is open keeps the title saved last, not the loaded one.
 				const storedTitle = this._savedTitles.get( modelItem )
 					?? modelItem.getAttribute('storedTitle') as string | undefined;
-				const title = getReferenceTitleSync(editor, href, storedTitle);
+				const title = getReferenceTitleSync(editor, href, storedTitle, 'getSavedTitle');
 				this._savedTitles.set( modelItem, title );
 
 				const innerText = viewWriter.createText(title);
@@ -433,10 +433,15 @@ export function getReferenceTitle( editor: Editor, href: string ): Promise<strin
 
 /**
  * The title of the note or attachment `href` points to, as `referenceLink.getTitleSync` reads
- * it. Without that config entry, the title is `storedTitle`, or else `href`.
+ * it, or as `getSavedTitle` does for `method`. Without that config entry, the title is
+ * `storedTitle`, or else `href`.
  */
-export function getReferenceTitleSync( editor: Editor, href: string, storedTitle?: string ): string {
-	const getTitleSync = editor.config.get( 'referenceLink' )?.getTitleSync;
+export function getReferenceTitleSync(
+	editor: Editor, href: string, storedTitle?: string,
+	method: 'getTitleSync' | 'getSavedTitle' = 'getTitleSync'
+): string {
+	const host = editor.config.get( 'referenceLink' );
+	const getTitleSync = host?.[ method ] ?? host?.getTitleSync;
 	if ( !getTitleSync ) {
 		return storedTitle ?? href;
 	}
@@ -543,6 +548,13 @@ declare module "ckeditor5" {
 			 * content, which holds their current text.
 			 */
 			getTitleSync?(
+				href: string, storedTitle?: string, content?: HTMLElement | null
+			): string;
+			/**
+			 * The title to write into the saved content, which users who cannot read the target
+			 * can read. Without it, the content gets what `getTitleSync()` reads.
+			 */
+			getSavedTitle?(
 				href: string, storedTitle?: string, content?: HTMLElement | null
 			): string;
 			/**

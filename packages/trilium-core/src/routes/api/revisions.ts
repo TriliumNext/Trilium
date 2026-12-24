@@ -125,6 +125,7 @@ function downloadRevision(req: Request<{ revisionId: string }>, res: Response) {
 
 function eraseAllRevisions(req: Request<{ noteId: string }>) {
     const { noteId } = becca.getNoteOrThrow(req.params.noteId);
+    becca.ensureCanWriteNote(noteId);
     const revisionIdsToErase = getSql().getColumn<string>(
         "SELECT revisionId FROM revisions WHERE noteId = ?", [ noteId ]);
 
@@ -133,7 +134,7 @@ function eraseAllRevisions(req: Request<{ noteId: string }>) {
 
 function eraseRevision(req: Request<{ revisionId: string }>) {
     const { revisionId } = req.params;
-    becca.getRevisionOrThrow(revisionId);
+    becca.ensureCanWriteNote(becca.getRevisionOrThrow(revisionId).noteId);
     eraseService.eraseRevisions([revisionId]);
 }
 

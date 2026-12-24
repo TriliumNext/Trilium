@@ -70,6 +70,15 @@ export default function UserSettings() {
         refreshUsers();
     }, [ refreshUsers ]);
 
+    const revokeTokens = useCallback(async (user: UserListItem) => {
+        if (!(await dialog.confirm(t("users.revoke_tokens_confirmation", { username: user.username })))) {
+            return;
+        }
+
+        await server.remove(`users/${user.userId}/etapi-tokens`);
+        toast.showMessage(t("users.tokens_revoked", { username: user.username }));
+    }, []);
+
     const onUserSaved = useCallback((created?: ShownSetupLink) => {
         pendingSetupLink.current = created ?? null;
         refreshUsers();
@@ -115,6 +124,7 @@ export default function UserSettings() {
                 users={users}
                 onEdit={(user) => setDialogTarget({ mode: "edit", user })}
                 onCreateSetupLink={createSetupLink}
+                onRevokeTokens={revokeTokens}
                 onDelete={deleteUser}
             />
 
@@ -147,10 +157,11 @@ interface UserListProps {
     users: UserListItem[];
     onEdit(user: UserListItem): void;
     onCreateSetupLink(user: UserListItem): void;
+    onRevokeTokens(user: UserListItem): void;
     onDelete(user: UserListItem): void;
 }
 
-function UserList({ users, onEdit, onCreateSetupLink, onDelete }: UserListProps) {
+function UserList({ users, onEdit, onCreateSetupLink, onRevokeTokens, onDelete }: UserListProps) {
     if (!users.length) {
         return <NoItems icon="bx bx-group" text={t("users.no_users")} />;
     }
@@ -180,6 +191,7 @@ function UserList({ users, onEdit, onCreateSetupLink, onDelete }: UserListProps)
                             isLastAdmin={user.isAdmin && admins.length <= 1}
                             onEdit={onEdit}
                             onCreateSetupLink={onCreateSetupLink}
+                            onRevokeTokens={onRevokeTokens}
                             onDelete={onDelete}
                         />
                     ))}
@@ -195,10 +207,11 @@ interface UserRowProps {
     isLastAdmin: boolean;
     onEdit(user: UserListItem): void;
     onCreateSetupLink(user: UserListItem): void;
+    onRevokeTokens(user: UserListItem): void;
     onDelete(user: UserListItem): void;
 }
 
-function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onDelete }: UserRowProps) {
+function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onRevokeTokens, onDelete }: UserRowProps) {
     const deleteBlockedReason = getDeleteBlockedReason(user, isLastAdmin);
 
     return (
@@ -244,11 +257,20 @@ function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onDe
 
                 <FormListItem
                     icon="bx bx-link"
-                    disabled={user.isPrimaryAdmin}
-                    disabledTooltip={t("users.setup_link_blocked_primary")}
+                    disabled={user.isPrimaryAdmin || user.isCurrentUser}
+                    disabledTooltip={user.isPrimaryAdmin ? t("users.setup_link_blocked_primary") : t("users.setup_link_blocked_self")}
                     onClick={() => onCreateSetupLink(user)}
                 >
                     {t("users.create_setup_link")}
+                </FormListItem>
+
+                <FormListItem
+                    icon="bx bx-extension"
+                    disabled={user.isPrimaryAdmin && !user.isCurrentUser}
+                    disabledTooltip={t("users.revoke_tokens_blocked_primary")}
+                    onClick={() => onRevokeTokens(user)}
+                >
+                    {t("users.revoke_tokens")}
                 </FormListItem>
 
                 <FormListItem
@@ -264,14 +286,12 @@ function UserRow({ user, avatarHue, isLastAdmin, onEdit, onCreateSetupLink, onDe
     );
 }
 
-/** Where the user stands with their password: nothing is shown once they have one and no link is out. */
+/** Where the user stands with their password: nothing is shown while they have one that works. */
 function SetupStatusBadge({ user }: { user: UserListItem }) {
     const expiry = user.setupLinkExpiresAt && formatDateTime(user.setupLinkExpiresAt, "medium", "short");
 
     if (user.hasPassword) {
-        return expiry
-            ? <Badge className="user-badge-pending" icon="bx bx-time-five" text={t("users.badge_reset_pending")} tooltip={t("users.setup_pending_tooltip", { date: expiry })} />
-            : null;
+        return null;
     }
 
     return expiry
@@ -466,13 +486,15 @@ function SetupLinkDialog({ shown, onHidden }: SetupLinkDialogProps) {
 }
 
 /**
- * The address a setup link opens: the instance's root, as the admin reaches it, carrying the token.
+ * The address a setup link opens: the instance's root, as the admin reaches it, carrying the token in
+ * its fragment, which browsers send to no server.
  * Built from the admin's own location so that a subpath or reverse proxy in front of the server
  * comes out right; the server cannot know the public address.
  */
 export function buildSetupUrl(token: string, location: Pick<Location, "origin" | "pathname">) {
     const url = new URL(".", location.origin + location.pathname);
-    url.searchParams.set("setupAccount", token);
+    url.searchParams.set("setupAccount", "");
+    url.hash = token;
     return url.toString();
 }
 

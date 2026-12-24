@@ -40,43 +40,48 @@ const HOOK_TIMEOUT_S = 10;
 
 /**
  * Answers one `PreToolUse` call. A read tool is decided by location: `allow`
- * when every path in its arguments lies inside the agent cwd or the `brain/`
- * folder of `<home>/antigravity-acp`, and `deny` otherwise, also for a value
+ * when every path in its arguments lies inside the agent cwd or the session's
+ * folder, `<home>/antigravity-acp/brain/<session>`, and `deny` otherwise, also for a value
  * that the server could resolve to another location than this hook does. Any
  * other tool is `deny` when a path reaches
- * `<home>/antigravity-acp` other than `brain/`, or a folder that contains it,
+ * `<home>/antigravity-acp` other than the session's folder, or a folder that contains it,
  * and `ask` otherwise: `ask` leaves it to the server's permission flow, so the
  * shell and file edits still reach {@link decideAntigravityPermission}.
  * `allow` cannot widen the server's own confinement.
  *
- * `brain/` stays readable because the agent reads the note tools'
- * descriptions and the output of long tool results there.
+ * The session's folder stays readable because the agent reads the note tools'
+ * descriptions and the output of long tool results there. The other folders of
+ * `brain/` belong to other chats, which can be another user's.
  */
 export function decideAntigravityToolCall(
     payload: unknown,
     dirs: AntigravityDirs,
     { platform = process.platform, realpath = canonicalPath }: { platform?: NodeJS.Platform; realpath?: (candidate: string) => string } = {}
 ): AntigravityHookDecision {
-    const toolCall = (payload as { toolCall?: { name?: unknown; args?: unknown } } | null)?.toolCall;
+    const { toolCall, conversationId } = (payload ?? {}) as { toolCall?: { name?: unknown; args?: unknown }; conversationId?: unknown };
     const name = typeof toolCall?.name === "string" ? toolCall.name : undefined;
 
     const privateDir = realpath(path.join(dirs.home, "antigravity-acp"));
-    const brainDir = path.join(privateDir, "brain");
+    // The payload names the session by the ID that is also the name of its folder.
+    const sessionDir = typeof conversationId === "string" && /^[\w-]+$/.test(conversationId)
+        ? path.join(privateDir, "brain", conversationId)
+        : undefined;
     const workspace = realpath(dirs.workspace);
     const values = stringsIn(toolCall?.args);
     const reached = values
         .filter(looksLikePath)
         .map(candidate => realpath(path.resolve(dirs.workspace, candidate)));
     const isInside = (child: string, parent: string) => isInsideOn(platform, child, parent);
+    const isInSession = (child: string) => sessionDir !== undefined && isInside(child, sessionDir);
 
     if (name && READ_TOOLS.has(name)) {
         const isPlaced = !values.some(isUnplaceable)
             && reached.every(candidate =>
-                isInside(candidate, workspace) || isInside(candidate, brainDir));
+                isInside(candidate, workspace) || isInSession(candidate));
         return isPlaced ? { decision: "allow" } : { decision: "deny", reason: DENY_REASON };
     }
 
-    if (reached.some(candidate => (isInside(candidate, privateDir) && !isInside(candidate, brainDir)) || isInside(privateDir, candidate))) {
+    if (reached.some(candidate => (isInside(candidate, privateDir) && !isInSession(candidate)) || isInside(privateDir, candidate))) {
         return { decision: "deny", reason: DENY_REASON };
     }
     return { decision: "ask" };

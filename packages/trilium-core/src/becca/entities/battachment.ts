@@ -237,6 +237,10 @@ class BAttachment extends AbstractBeccaEntity<BAttachment> {
         return formatDownloadTitle(this.title, type, this.mime);
     }
 
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.ownerId === this.ownerId;
+    }
+
     /** An attachment belongs to its note, or to the note of the revision that owns it. */
     protected override getWriteAccessNoteId() {
         if (this.ownerId in this.becca.allNotes) {

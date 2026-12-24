@@ -203,6 +203,32 @@ export const WRITE_ONLY_OPTIONS = new Set<string>([
     "anthropicApiKey"
 ]);
 
+/** The preferences that hold what a user did, so another user starts from the default instead. */
+const PERSONAL_STATE_OPTIONS = new Set<OptionNames>([
+    "openNoteContexts",
+    "hoistedNoteId",
+    "pdfSignatures",
+    "seenCallToActions",
+    "rightPaneSelectedTab"
+]);
+
+/** Whether each user has a value of their own for the option. */
+export function isPreference(name: string) {
+    return (PREFERENCE_OPTIONS as Set<string>).has(name)
+        || isPluginOptionName(name)
+        || hasPreferencePattern(name);
+}
+
+export function isPersonalState(name: string) {
+    return (PERSONAL_STATE_OPTIONS as Set<string>).has(name);
+}
+
+function hasPreferencePattern(name: string) {
+    return name.startsWith("keyboardShortcuts")
+        || name.endsWith("Collapsed")
+        || name.startsWith("hideArchivedNotes");
+}
+
 /** @throws ForbiddenError when a member changes an option that only admins can. */
 export function ensureCanChange(name: string) {
     if ((SERVER_OPTIONS as Set<string>).has(name) || (WRITE_ONLY_OPTIONS as Set<string>).has(name)) {
@@ -216,12 +242,12 @@ export function ensureCanChange(name: string) {
  */
 export function isReadable(name: string) {
     if (isPluginOptionName(name)) return false;
+    // A path on the server.
+    if (name === "customDbBackupDir" && !userService.hasAdminAccess()) return false;
     return (PREFERENCE_OPTIONS as Set<string>).has(name)
         || (SERVER_OPTIONS as Set<string>).has(name)
         || (READ_ONLY_OPTIONS as Set<string>).has(name)
-        || name.startsWith("keyboardShortcuts")
-        || name.endsWith("Collapsed")
-        || name.startsWith("hideArchivedNotes");
+        || hasPreferencePattern(name);
 }
 
 /** The value of an option as the current user can read it: without the credentials in it for a member. */

@@ -90,7 +90,7 @@ export interface ReminderServiceDependencies {
     notifications: NotificationService;
     getSyncWait(): SyncWait;
     hasSyncServer(): boolean;
-    isCategoryOff(): boolean;
+    isCategoryOff(recipientId: RecipientId): boolean;
     readHeldSince(): Map<string, number>;
     writeHeldSince(entries: Map<string, number>): void;
     readAnnounced(): Set<string>;
@@ -125,7 +125,6 @@ interface BuildStats {
 interface SliceSettings {
     definitions: { zone: string; allDayTime: string };
     commit: CommitSettings;
-    isCategoryOff: boolean;
 }
 
 export default class ReminderService {
@@ -742,13 +741,14 @@ export default class ReminderService {
         { canEndUnresolved, isNoteWaiting }: { canEndUnresolved: boolean; isNoteWaiting: boolean }
     ) {
         const { id, noteId } = target;
-        const isStoreFull = store.isStoreFullFor(getNoteRecipientId(noteId), this.storedCount);
+        const recipientId = getNoteRecipientId(noteId);
+        const isStoreFull = store.isStoreFullFor(recipientId, this.storedCount);
         const result = commitReminder(target, {
             nowMs,
             notifications: this.deps.notifications,
             settings: settings.commit,
             capacity: {
-                isCategoryOff: settings.isCategoryOff,
+                isCategoryOff: this.deps.isCategoryOff(recipientId),
                 hasFreeSlot: this.limits.hasFreeSlot(),
                 isStoreFull,
                 // Another user's reminders can be parked while this one's store has room.
@@ -1052,8 +1052,7 @@ export default class ReminderService {
                 zone: getReminderZone(definitions.zone),
                 allDayTime: readAllDayTime(definitions.allDayTime),
                 text: { locale, zone: definitions.zone }
-            },
-            isCategoryOff: this.deps.isCategoryOff()
+            }
         };
     }
 

@@ -303,3 +303,21 @@ CREATE TABLE IF NOT EXISTS "keyring"
     utcDateModified TEXT NOT NULL,
     PRIMARY KEY (owner, name)
 );
+
+CREATE TABLE IF NOT EXISTS "user_options"
+(
+    userId TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    utcDateModified TEXT NOT NULL,
+    PRIMARY KEY (userId, name)
+);
+
+CREATE TABLE IF NOT EXISTS "user_recent_notes"
+(
+    userId TEXT NOT NULL,
+    noteId TEXT NOT NULL,
+    notePath TEXT NOT NULL,
+    utcDateCreated TEXT NOT NULL,
+    PRIMARY KEY (userId, noteId)
+);

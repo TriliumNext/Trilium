@@ -6,6 +6,7 @@
  * session without a kind, from before the kinds existed, passes no route. Every reader of
  * `loggedIn` goes through this module, which a spec checks.
  */
+import { user_service } from "@triliumnext/core";
 import type { SessionData } from "express-session";
 
 export type SessionKind = "interactive" | "sync";
@@ -32,12 +33,12 @@ export function markLoggedOut(session: LoginState) {
 }
 
 /**
- * Whether a person logged the session in, with a password or OpenID. A session that names no user
- * counts as logged out, so no request runs for nobody.
+ * Whether a person logged the session in, with a password or OpenID. A session that names no user, or
+ * one who was deleted, counts as logged out, so no request runs for nobody.
  */
 export function isInteractiveSession(session: LoginState | null | undefined): boolean {
     return session?.loggedIn === true && session.sessionKind === "interactive"
-        && !!session.userId;
+        && !!session.userId && !!user_service.getUserById(session.userId);
 }
 
 /** Whether a sync client logged the session in. */

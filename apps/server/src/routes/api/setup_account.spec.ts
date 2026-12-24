@@ -1,8 +1,11 @@
 import { cls, getSql, user_service } from "@triliumnext/core";
 import type { Request } from "express";
+import type { SessionData } from "express-session";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import etapiTokens from "../../services/etapi_tokens.js";
 import sqlInit from "../../services/sql_init.js";
+import { sessionStore } from "../session_parser.js";
 import setupAccountRoute from "./setup_account.js";
 
 function req(body: Record<string, unknown>) {
@@ -64,6 +67,18 @@ describe("Setup account API", () => {
 
         expect(statusOf(await complete(link.token, "another1"))).toBe(404);
         expect(statusOf(check(link.token))).toBe(404);
+    });
+
+    it("ends every session and ETAPI token opened before the link was used", async () => {
+        const { userId, link } = newUserWithLink();
+        sessionStore.set("setup-spec-session", { cookie: {}, userId } as unknown as SessionData);
+        const { authToken } = cls.initAsUser(userId, () => etapiTokens.createToken("spec"));
+        expect(etapiTokens.isValidAuthHeader(authToken)).toBe(true);
+
+        expect(await complete(link.token, "hunter22")).toBeUndefined();
+
+        expect(sessionStore.getSessionExpiry("setup-spec-session")).toBeNull();
+        expect(etapiTokens.isValidAuthHeader(authToken)).toBe(false);
     });
 
     it("treats a request without a body as an invalid link or missing fields", async () => {

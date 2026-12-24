@@ -1,6 +1,6 @@
 import { escapeHtml, extractYouTubeVideoId, type LinkEmbedMetadata } from "@triliumnext/commons";
 import {
-    app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote,
+    app_info as appInfo, attribute_formatter as attributeFormatter, attributes as attributeService, becca, type BNote, cls,
     date_notes as dateNoteService, date_utils as dateUtils, getLog, imageService, note_service as noteService, options, resolveYouTubePreview, sanitize,
     search as searchService, storeFavicon, user_service as userService, ValidationError, ws
 } from "@triliumnext/core";
@@ -372,7 +372,7 @@ function renderLinkPreview(
 
 function openNote(req: Request<{ noteId: string }>) {
     if (utils.isElectron) {
-        ws.sendMessageToAllClients({
+        ws.sendMessageToUser(cls.getUserId(), {
             type: "openNote",
             noteId: req.params.noteId
         });

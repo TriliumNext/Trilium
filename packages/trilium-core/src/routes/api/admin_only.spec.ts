@@ -60,9 +60,15 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
             ...asMember, body: { sqlConsoleNoteId: queryNoteId }
         })).status).toBe(403);
 
+        const adminQueryNoteId = cls.initAsSystem(() => noteService.createNewNote({
+            parentNoteId: "root", ownerId: otherAdmin.userId, title: "Admin query", type: "code",
+            mime: "text/x-sqlite;schema=trilium", content: "SELECT 1 AS one"
+        }).note.noteId);
         for (const session of [ otherAdmin, { userId: userService.getAdminUserId() } ]) {
             expect((await api.get("/api/sql/schema", { session })).status).toBe(200);
-            const res = await api.post<{ results: unknown[] }>(`/api/sql/execute/${queryNoteId}`, { session });
+            expect(await api.post(`/api/sql/execute/${queryNoteId}`, { session }))
+                .toMatchObject({ status: 403, body: { reason: "untrusted-script" } });
+            const res = await api.post<{ results: unknown[] }>(`/api/sql/execute/${adminQueryNoteId}`, { session });
             expect(res.body.results).toEqual([ [ { one: 1 } ] ]);
             expect((await api.post("/api/special-notes/sql-console", { session })).status).toBe(200);
         }
@@ -89,7 +95,8 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
             expect.soft((await api.put(`/api/options/${name}/value`, { session: member })).status, name).toBe(403);
         }
         for (const name of [ "theme", "leftPaneWidth", "openNoteContexts", "treeCollapsed", "keyboardShortcutsJumpToNote" ]) {
-            expect.soft((await save(member, { [name]: "1" })).status, name).toBe(204);
+            const value = name.startsWith("keyboardShortcuts") ? "[\"Ctrl+Alt+7\"]" : "1";
+            expect.soft((await save(member, { [name]: value })).status, name).toBe(204);
         }
         expect((await save(otherAdmin, { eraseEntitiesAfterTimeInSeconds: original.erase, theme: original.theme })).status).toBe(204);
     });
@@ -149,7 +156,9 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
         // An admin and the instance itself, such as the desktop window, get to the handler.
         for (const session of [ otherAdmin, undefined ]) {
             expect((await api.get("/api/database/info", { session })).status).toBe(200);
-            expect((await api.post("/api/password/reset", { session, body: {} })).status).toBe(400);
+            // Only the primary admin signs in with the instance password.
+            expect((await api.post("/api/password/reset", { session, body: {} })).status)
+                .toBe(session === otherAdmin ? 403 : 400);
             expect((await api.post("/api/notes/erase-deleted-notes-now", { session })).status).toBe(204);
         }
     });

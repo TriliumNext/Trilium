@@ -10,6 +10,7 @@ import {
     sync_options as syncOptions,
     user_service
 } from "@triliumnext/core";
+import { canOnlyAdminsEdit } from "@triliumnext/core/src/services/script_trust.js";
 import type { NextFunction, Request, Response } from "express";
 import { t } from "i18next";
 
@@ -78,9 +79,10 @@ function checkAuth(req: Request, res: Response, next: NextFunction) {
             // Only redirect to the share page when a share root is actually configured.
             // Otherwise (e.g. the owner's session expired before they set one up) fall back
             // to the login screen rather than stranding the user on a 404. See #7869.
-            const shareRootNotes = cls.initAsSystem(() =>
-                attributes.getNotesWithLabel("shareRoot"));
-            if (shareRootNotes.length > 0) {
+            // A share root that a member can edit is ignored, since the redirect affects every visitor.
+            const hasShareRoot = cls.initAsSystem(() =>
+                attributes.getNotesWithLabel("shareRoot").some((note) => canOnlyAdminsEdit(note.noteId)));
+            if (hasShareRoot) {
                 res.redirect("share");
                 return;
             }

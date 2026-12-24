@@ -23,8 +23,8 @@ const SUMMARY_ID_LENGTH = 16;
 
 export interface SummaryDependencies {
     notifications: Pick<NotificationService, "isHeld" | "offerAlert">;
-    /** Whether the user turned the category of reminders off. */
-    isCategoryOff(): boolean;
+    /** Whether the recipient turned the category of reminders off. */
+    isCategoryOff(recipientId: RecipientId): boolean;
     readAnnounced(): Set<string>;
     writeAnnounced(notificationIds: Iterable<string>): void;
     /** Sends a message to the clients of a recipient. */
@@ -91,20 +91,20 @@ export default class ReminderAnnouncements {
 
     /**
      * Announces the generations that wait unannounced, in one summary for each recipient. While
-     * the category is off, nothing is offered, recorded or sent.
+     * the category is off for a recipient, nothing is offered to them, recorded or sent.
      *
      * @returns the number of generations that the summaries announced, 0 when it sent nothing.
      */
     announce(nowMs: number) {
-        if (this.deps.isCategoryOff()) {
-            return 0;
-        }
         const byRecipient = new Map<RecipientId, string[]>();
         for (const { notificationId, userId } of this.findUnannounced(nowMs)) {
             byRecipient.set(userId, [ ...byRecipient.get(userId) ?? [], notificationId ]);
         }
         let announced = 0;
         for (const [ recipientId, notificationIds ] of byRecipient) {
+            if (this.deps.isCategoryOff(recipientId)) {
+                continue;
+            }
             announced += this.announceTo(recipientId, notificationIds);
         }
         return announced;

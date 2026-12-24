@@ -6,11 +6,20 @@ import dateUtils from "../../services/utils/date";
 import { isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
 import type { AttributeRow, AttributeType } from "@triliumnext/commons";
 import reminderHooks, { type StoredAttributeRow } from "../../services/reminders/hooks.js";
+import { ForbiddenError, ValidationError } from "../../errors.js";
+import { getUserId } from "../../services/context";
 import { getSql } from "../../services/sql/index.js";
 import { normalize, sanitizeAttributeName } from "../../services/utils/index.js";
 
 /** Passed to `save()` by the reminder code, the only writer of the labels of its service. */
 export const REMINDER_WRITE: unique symbol = Symbol("reminder write");
+
+/** In lower case, as these are looked up without regard to case. */
+const OWNER_ONLY_ATTRIBUTES = new Set([
+    "customrequesthandler", "customresourceprovider", "sharecredentials",
+    "inbox", "clipperinbox", "calendarroot", "searchhome", "sqlconsolehome", "llmchathome",
+    "workspaceinbox", "workspacecalendarroot", "workspacesearchhome", "workspacellmchathome"
+]);
 
 interface SavingOpts {
     skipValidation?: boolean;
@@ -56,7 +65,26 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         }
 
         this.updateFromRow(row);
+        this.ensureCanJoin();
         this.init();
+    }
+
+    /** Refuses, before the attribute is in the Becca, what a save would refuse only after. */
+    private ensureCanJoin() {
+        if (!this.becca.getView()) {
+            return;
+        }
+
+        this.ensureKeyIsFree();
+        // The notes that the relation leads to give this note their attributes, whether seen or not.
+        if (this.type === "relation" && this.value in this.becca.allNotes && !(this.value in this.becca.notes)
+                && !this.becca.allNotes[this.value].isBeingRestored) {
+            throw new ValidationError(`Cannot save relation '${this.name}' of note '${this.noteId}' since it targets not existing note '${this.value}'.`);
+        }
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId;
     }
 
     updateFromRow(row: AttributeRow) {
@@ -209,6 +237,26 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     /**
+     * Labels that publish a note, or make it the place where Trilium puts what its owner creates,
+     * take more than write access to the note, as sharing it does.
+     */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        const noteId = this.getWriteAccessNoteId(action);
+        if (!noteId || this.becca.allNotes[noteId]?.isBeingDeleted || !this.becca.getView()
+                || this.becca.allNotes[noteId]?.ownerId === getUserId()) {
+            return;
+        }
+
+        const before = this.attributeId ? readStoredRow(this.attributeId) : null;
+        const isUnchanged = action === "save" && !!before && !before.isDeleted && before.type === this.type && before.name === this.name
+            && before.value === this.value && !!before.isInheritable === this.isInheritable;
+        if (!isUnchanged && [ this.name, before?.name ].some((name) => name && isOwnerOnlyAttribute(name))) {
+            throw new ForbiddenError(`Only the owner of note '${noteId}' and admins can change its attribute '${this.name}'.`);
+        }
+    }
+
+    /**
      * Saves the row, and in the same transaction records a removal that switches reminders on.
      * The reminder service gets the stored row and the new one.
      *
@@ -323,6 +371,12 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
             utcDateModified: this.utcDateModified
         });
     }
+}
+
+/** Also covers a `child:` attribute, which every new child note gets as its own. */
+function isOwnerOnlyAttribute(name: string) {
+    const copiedName = name.replace(/^(child:)+/, "");
+    return /^share[A-Z]/.test(copiedName) || OWNER_ONLY_ATTRIBUTES.has(copiedName.toLowerCase());
 }
 
 function readStoredRow(attributeId: string) {

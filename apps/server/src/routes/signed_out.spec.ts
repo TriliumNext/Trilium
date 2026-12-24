@@ -32,7 +32,10 @@ describe("requests without a session on an instance with members", () => {
             const pack = create("Private icon pack", "iconPack", "sospec",
                 JSON.stringify({ icons: { box: { glyph: "\uE000", terms: [ "box" ] } } }));
             pack.saveAttachment({ role: "file", mime: "font/woff2", title: "f.woff2", content: "x" });
-            const theme = create("Theme", "appTheme", "signed-out-theme", "");
+            const { note: theme } = noteService.createNewNote({
+                parentNoteId: "root", title: "Theme", type: "code", mime: "text/css", content: ""
+            });
+            theme.addLabel("appTheme", "signed-out-theme");
             theme.addLabel("appThemeBase", "next-dark");
             noteIds.pack = pack.noteId;
             noteIds.css = create("Styles", "appCss", "", "").noteId;

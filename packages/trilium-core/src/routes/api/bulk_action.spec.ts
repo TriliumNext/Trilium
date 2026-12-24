@@ -161,7 +161,7 @@ describe("Bulk action API (core)", () => {
             const res = await api.post("/api/bulk-action/execute", {
                 body: { noteIds: [ noteId ], actions: [ { labelName: "x" } ] }
             });
-            expect(res.status).toBe(500);
+            expect(res.status).toBe(400);
         });
     });
 });

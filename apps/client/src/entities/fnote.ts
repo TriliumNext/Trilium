@@ -1,5 +1,5 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
-import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId, isPersonalShortcutContainer } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
     getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime,
     USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
@@ -48,6 +48,8 @@ export interface FNoteRow {
     accessUsernames?: string[];
     /** Left out of the rows the client rebuilds from its own cache. */
     ownerId?: string | null;
+    /** Whether a parent that the user cannot see publishes the note, or undefined if not known. */
+    isSharedByHiddenParent?: boolean;
 }
 
 export interface NoteMetaData {
@@ -78,6 +80,8 @@ export default class FNote {
     accessUsernames: string[] = [];
     /** The user who owns the note, who manages access to it along with the admins. */
     ownerId: string | null = null;
+    /** Whether a parent that the user cannot see, and froca does not hold, publishes the note. */
+    isSharedByHiddenParent = false;
 
     attributes: string[];
     targetRelations: string[];
@@ -167,6 +171,9 @@ export default class FNote {
 
         if (row.ownerId !== undefined) {
             this.ownerId = row.ownerId;
+        }
+        if (row.isSharedByHiddenParent !== undefined) {
+            this.isSharedByHiddenParent = row.isSharedByHiddenParent;
         }
 
         this.blobId = row.blobId;
@@ -454,7 +461,8 @@ export default class FNote {
             if (this.noteId !== "root" && this.noteId !== "_hidden") {
                 for (const parentNote of this.getParentNotes()) {
                     // these virtual parent-child relationships are also loaded into froca
-                    if (parentNote.type !== "search") {
+                    if (parentNote.type !== "search"
+                        && (this.type === "launcher" || !isPersonalShortcutContainer(parentNote.noteId))) {
                         attrArrs.push(parentNote.__getInheritableAttributes(newPath));
                     }
                 }
@@ -1077,8 +1085,12 @@ export default class FNote {
     }
 
     isShared() {
+        if (this.isSharedByHiddenParent) {
+            return true;
+        }
+
         for (const parentNoteId of this.parents) {
-            if (parentNoteId === "root" || parentNoteId === "none") {
+            if (parentNoteId === "root" || parentNoteId === "none" || isPersonalShortcutContainer(parentNoteId)) {
                 continue;
             }
 

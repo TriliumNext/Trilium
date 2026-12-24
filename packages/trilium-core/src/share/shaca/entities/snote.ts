@@ -551,7 +551,7 @@ class SNote extends AbstractShacaEntity {
     }
 
     get shareId() {
-        if (this.hasOwnedLabel("shareRoot")) {
+        if (this.shaca.shareRootNote === this) {
             return "";
         }
 

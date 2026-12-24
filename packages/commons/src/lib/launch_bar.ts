@@ -53,6 +53,10 @@ export function isLaunchBarContainer(noteId: string) {
     return LAUNCH_BAR_ROOT_NOTE_IDS.includes(systemNoteId) || LAUNCHERS_NOTE_IDS.includes(systemNoteId);
 }
 
+/** SQL `GLOB` patterns of the IDs that `isPersonalShortcutContainer()` recognizes. */
+export const PERSONAL_SHORTCUT_CONTAINER_GLOBS: readonly string[] =
+    [ BOOKMARKS_NOTE_ID, ...LAUNCHERS_NOTE_IDS ].map((noteId) => getPersonalLaunchBarNoteId(noteId, "?*"));
+
 /**
  * Whether the ID is of a note in a user's own launch bar that holds shortcuts to notes: bookmarks,
  * or notes dropped among the launchers. Owning it gives no access to the notes below it.

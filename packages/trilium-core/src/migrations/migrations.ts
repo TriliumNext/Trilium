@@ -9,6 +9,27 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // What each user keeps for themselves: the preferences of every user but the primary admin, and
+    // the notes each user visited.
+    {
+        version: 254,
+        sql: /*sql*/`
+            CREATE TABLE IF NOT EXISTS "user_options" (
+                userId          TEXT NOT NULL,
+                name            TEXT NOT NULL,
+                value           TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL,
+                PRIMARY KEY (userId, name)
+            );
+            CREATE TABLE IF NOT EXISTS "user_recent_notes" (
+                userId         TEXT NOT NULL,
+                noteId         TEXT NOT NULL,
+                notePath       TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL,
+                PRIMARY KEY (userId, noteId)
+            );
+        `
+    },
     // The user that a notification is for, NULL for the admins of the instance.
     {
         version: 253,

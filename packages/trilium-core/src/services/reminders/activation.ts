@@ -14,7 +14,7 @@
  * ```
  */
 
-import { type BranchRow, compareText } from "@triliumnext/commons";
+import { type BranchRow, compareText, isPersonalShortcutContainer } from "@triliumnext/commons";
 import { parseReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     walkAttributes,
@@ -281,7 +281,8 @@ class RemovalView {
 
         const parentIds = new Map<string, string>();
         for (const branch of [ ...beccaNote?.getParentBranches() ?? [], ...deletedBranches ]) {
-            if (branch.branchId && becca.notes[branch.parentNoteId]?.type !== "search") {
+            if (branch.branchId && becca.notes[branch.parentNoteId]?.type !== "search"
+                && !isPersonalShortcutContainer(branch.parentNoteId)) {
                 parentIds.set(branch.branchId, branch.parentNoteId);
             }
         }

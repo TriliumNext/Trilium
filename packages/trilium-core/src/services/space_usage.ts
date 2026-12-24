@@ -93,8 +93,9 @@ function buildOverview({ includeRevisions, limit }: { includeRevisions: boolean,
         (index < limit && rankOf(entry) > 0 ? top : others).push(entry);
     }
 
+    const isMember = !!becca.getView();
     return {
-        content: collectContent(),
+        content: isMember ? contentOf(ranked) : collectContent(),
         notes: top.map(({ noteId, ...entrySizes }) => ({
             noteId,
             notePath: buildNotePath(forest.parentByNoteId, noteId),
@@ -102,8 +103,8 @@ function buildOverview({ includeRevisions, limit }: { includeRevisions: boolean,
         })),
         otherNotes: bucketOf(others),
         hiddenNotes: bucketOf(forest.hiddenNoteIds.map((noteId) => sizesOf(noteId, sizes))),
-        deletedNotes: collectDeletedNotes(),
-        unusedAttachments: collectUnusedAttachments(),
+        deletedNotes: isMember ? NO_DELETED_NOTES : collectDeletedNotes(),
+        unusedAttachments: isMember ? NO_UNUSED_ATTACHMENTS : collectUnusedAttachments(),
         total: bucketOf(ranked)
     };
 }
@@ -198,7 +199,9 @@ function buildNoteUsage(noteId: string, revisionOptions: EraseExcessRevisionsOpt
         // attachments do have one, but the figure is what erasing *all* of them would reclaim —
         // a database-wide number like the deleted one, so it belongs in the same place.
         ...(noteId === ROOT_NOTE_ID
-            ? { deletedNotes: collectDeletedNotes(), unusedAttachments: collectUnusedAttachments() }
+            ? becca.getView()
+                ? { deletedNotes: NO_DELETED_NOTES, unusedAttachments: NO_UNUSED_ATTACHMENTS }
+                : { deletedNotes: collectDeletedNotes(), unusedAttachments: collectUnusedAttachments() }
             : {})
     };
 }
@@ -567,6 +570,20 @@ function collectContent(): SpaceUsageContent {
         revisionsSize
     };
 }
+
+/** The content of the notes that a member sees; the figures of the whole database are for admins. */
+function contentOf(entries: SpaceUsageSizes[]): SpaceUsageContent {
+    const { size, revisionsSize, noteCount } = bucketOf(entries);
+    return {
+        size: size + revisionsSize,
+        noteCount,
+        attachmentsSize: entries.reduce((sum, { attachmentsSize }) => sum + attachmentsSize, 0),
+        revisionsSize
+    };
+}
+
+const NO_DELETED_NOTES: SpaceUsageDeletedNotes = { size: 0, noteCount: 0, attachmentCount: 0 };
+const NO_UNUSED_ATTACHMENTS: SpaceUsageUnusedAttachments = { size: 0, attachmentCount: 0 };
 
 /**
  * Like {@link collectContentSize}, but restricted to the given notes: every blob referenced by

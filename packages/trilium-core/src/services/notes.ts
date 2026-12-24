@@ -17,6 +17,7 @@ import { DetailedConflictError, ValidationError } from "../errors.js";
 import { getLog } from "../services/log.js";
 import protectedSessionService from "../services/protected_session.js";
 import blobService from "./blob.js";
+import attributeService from "./attributes.js";
 import * as cls from "./context.js";
 import entityChangesService from "./entity_changes.js";
 import eventService from "./events.js";
@@ -33,6 +34,8 @@ import { sanitizeHtml } from "./sanitizer.js";
 import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { getActingUserHomeNoteId } from "./user_homes.js";
+import { isTrustedByCurrentUser } from "./script_trust.js";
+import { hasMembers, isReservedNoteId, isScript } from "../becca/note_visibility.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
 import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
@@ -141,6 +144,11 @@ function copyChildAttributes(parentNote: BNote, childNote: BNote, isTypeDefaulte
                     // convert the note and fill it with content of a different type (#3015)
                     continue;
                 }
+            }
+
+            if (attr.type === "relation" && attr.value in becca.allNotes && !becca.canSeeNote(attr.value)) {
+                // The user cannot add this relation, and creating the note does not need it.
+                continue;
             }
 
             new BAttribute({
@@ -317,8 +325,13 @@ function createNewNote(params: NoteParams): {
             + "Only letters, digits and underscores are allowed, with a length of 4 to 128.");
     }
 
-    if (typeof forcedNoteId === "string" && forcedNoteId && becca.allNotes[forcedNoteId]) {
-        throw new ValidationError(`Note '${forcedNoteId}' already exists.`);
+    if (typeof forcedNoteId === "string" && forcedNoteId) {
+        if (becca.getView() && isReservedNoteId(forcedNoteId)) {
+            throw new ValidationError(`Note ID '${forcedNoteId}' is reserved.`);
+        }
+        if (becca.allNotes[forcedNoteId] || !isIdFreeForMember(forcedNoteId)) {
+            throw new ValidationError(`Note '${forcedNoteId}' already exists.`);
+        }
     }
 
     // When creating from a template, inherit the template's type and mime if not explicitly provided.
@@ -433,6 +446,16 @@ function createNewNote(params: NoteParams): {
             branch
         };
     });
+}
+
+/**
+ * Whether the acting member can create a note with the ID. A deleted note of another user keeps its
+ * ID along with its revisions, and the attachments of a revision are found by its ID as a note's are.
+ */
+function isIdFreeForMember(noteId: string) {
+    return !becca.getView() || !getSql().getValue(/*sql*/`
+        SELECT 1 FROM notes WHERE noteId = ? AND ownerId IS NOT ?
+        UNION SELECT 1 FROM revisions WHERE revisionId = ?`, [ noteId, cls.getUserId(), noteId ]);
 }
 
 function createNewNoteWithTarget(target: "into" | "after" | "before", targetBranchId: string | undefined, rawParams: Omit<NoteParams, "type"> & { type?: NoteType }) {
@@ -658,8 +681,11 @@ export function checkImageAttachments(note: BNote, content: string) {
     const attachments = note.getAttachments();
     const existingAttachmentIds = new Set(attachments.map((att) => att.attachmentId));
     // The attachments of other notes that the content refers to, which this note takes copies of.
+    // A reference that the stored content already had was put there by someone for whom it was not
+    // copied, so this user, who can see more, does not copy it for them either.
+    const storedContent = isCanvas || !hasMembers() ? "" : getStoredText(note);
     const unknownAttachments = isCanvas ? [] : becca.getAttachments(Array.from(foundAttachmentIds)
-        .filter((foundAttId) => !existingAttachmentIds.has(foundAttId)));
+        .filter((foundAttId) => !existingAttachmentIds.has(foundAttId) && !storedContent.includes(foundAttId)));
     const foundFileIds = isCanvas
         ? collectCanvasImageFileIds(content)
         : collectDrawingImageTitles([ ...attachments, ...unknownAttachments ], foundAttachmentIds);
@@ -783,6 +809,11 @@ export function checkImageAttachments(note: BNote, content: string) {
         forceFrontendReload: unknownAttachments.length > 0,
         content
     };
+}
+
+function getStoredText(note: BNote) {
+    const content = note.blobId && note.isContentAvailable() ? note.getContent() : "";
+    return typeof content === "string" ? content : "";
 }
 
 /**
@@ -1810,7 +1841,7 @@ function duplicateSubtree(origNoteId: string, newParentNoteId: string, { withChi
         ? getNoteIdMapping(origNote)
         : { [origNote.noteId]: newEntityId() };
 
-    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, withChildren);
+    const res = duplicateSubtreeInner(origNote, origBranch, newParentNoteId, noteIdMapping, getScriptAttributesToDisable(noteIdMapping), withChildren);
 
     const duplicateNoteSuffix = t("notes.duplicate-note-suffix");
 
@@ -1834,15 +1865,29 @@ function duplicateSubtreeWithoutRoot(origNoteId: string, newNoteId: string) {
     }
 
     const noteIdMapping = getNoteIdMapping(origNote);
+    const scriptAttributes = getScriptAttributesToDisable(noteIdMapping);
     for (const childBranch of origNote.getChildBranches()) {
         /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
         if (childBranch) {
-            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping);
+            duplicateSubtreeInner(childBranch.getNote(), childBranch, newNoteId, noteIdMapping, scriptAttributes);
         }
     }
 }
 
-function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, withChildren = true) {
+/**
+ * If one of the notes to copy is a script that does not run for the current user, the attributes of
+ * all scripts among them, inherited ones included. The copies belong to the user and would run, so
+ * nothing in the copy starts them until the user turns it on.
+ */
+function getScriptAttributesToDisable(noteIdMapping: Record<string, string>) {
+    const scripts = Object.keys(noteIdMapping).map((noteId) => becca.getNoteOrThrow(noteId)).filter(isScript);
+    if (scripts.every(({ noteId }) => isTrustedByCurrentUser(noteId))) {
+        return null;
+    }
+    return new Set(scripts.flatMap((script) => script.getAttributes()));
+}
+
+function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | undefined, newParentNoteId: string, noteIdMapping: Record<string, string>, scriptAttributes: Set<BAttribute> | null, withChildren = true) {
     if (origNote.isProtected && !protectedSessionService.isProtectedSessionAvailable()) {
         throw new Error(`Cannot duplicate note '${origNote.noteId}' because it is protected and protected session is not available. Enter protected session and try again.`);
     }
@@ -1882,17 +1927,24 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             if (isReminderServiceLabel(attribute.name)) {
                 continue;
             }
+            const isInCopy = attribute.type === "relation" && attribute.value in noteIdMapping;
+            // A member can see a note without seeing every note that it links to.
+            if (attribute.type === "relation" && attribute.value in becca.allNotes && !becca.canSeeNote(attribute.value)) {
+                continue;
+            }
+            const isDisabled = scriptAttributes && (isInCopy || scriptAttributes.has(attribute))
+                && attributeService.isAttributeDangerous(attribute.type, attribute.name);
+
+            // The Becca indexes an attribute by its name and value when it is constructed.
             const attr = new BAttribute({
                 ...attribute,
                 attributeId: undefined,
-                noteId: newNote.noteId
+                noteId: newNote.noteId,
+                name: isDisabled ? `disabled:${attribute.name}` : attribute.name,
+                // if relation points to within the duplicated tree then replace the target to the duplicated note
+                // if it points outside of duplicated tree then keep the original target
+                value: isInCopy ? noteIdMapping[attribute.value] : attribute.value
             });
-
-            // if relation points to within the duplicated tree then replace the target to the duplicated note
-            // if it points outside of duplicated tree then keep the original target
-            if (attr.type === "relation" && attr.value in noteIdMapping) {
-                attr.value = noteIdMapping[attr.value];
-            }
 
             // the relation targets may not be created yet, the mapping is pre-generated
             attr.save({ skipValidation: true });
@@ -1902,7 +1954,7 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             for (const childBranch of origNote.getChildBranches()) {
                 /* v8 ignore else -- `getChildBranches()` maps each child to its branch */
                 if (childBranch) {
-                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping);
+                    duplicateSubtreeInner(childBranch.getNote(), childBranch, newNote.noteId, noteIdMapping, scriptAttributes);
                 }
             }
         }

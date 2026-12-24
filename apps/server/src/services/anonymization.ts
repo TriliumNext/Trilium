@@ -20,8 +20,8 @@ const stagingInProgress = new Set<string>();
 
 /**
  * Blanks what neither kind of copy must hold: the password, the document and sync secrets, the
- * second factor, the enrolled OpenID account, the sessions with their tokens and the sealed items
- * of the keyring. Users and groups keep their rows, which notes and permissions refer to by ID,
+ * second factor, the enrolled OpenID account, the sessions with their tokens, the sealed items of
+ * the keyring, and the preferences and recent notes of each user. Users and groups keep their rows, which notes and permissions refer to by ID,
  * without names, addresses and credentials.
  */
 const CREDENTIALS_SCRIPT = /*sql*/`
@@ -39,6 +39,8 @@ DELETE FROM oauth_enrollment;
 UPDATE users SET username = 'user-' || userId, email = NULL, passwordHash = NULL,
                     passwordSalt = NULL, setupTokenHash = NULL, setupTokenExpiresAt = NULL;
 UPDATE user_groups SET name = 'group-' || groupId;
+DELETE FROM user_options;
+DELETE FROM user_recent_notes;
 DELETE FROM sessions;
 DELETE FROM keyring;
 `;

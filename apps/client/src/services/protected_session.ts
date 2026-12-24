@@ -33,7 +33,11 @@ interface Message {
 
 async function leaveProtectedSession() {
     if (protectedSessionHolder.isProtectedSessionAvailable()) {
-        await protectedSessionHolder.resetProtectedSession();
+        try {
+            await protectedSessionHolder.resetProtectedSession();
+        } catch {
+            // The server's message, such as that others are still in the session, is already shown as a toast.
+        }
     }
 }
 

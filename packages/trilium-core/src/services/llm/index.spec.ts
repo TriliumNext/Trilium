@@ -51,6 +51,7 @@ import {
     getProvider,
     getProviderByType,
     getSearchProviderSetup,
+    getProviderSetup,
     getSelectedModel,
     hasConfiguredProviders,
     HOST_PROVIDED_TYPES,
@@ -271,6 +272,15 @@ describe("llm/index provider registry", () => {
             } finally {
                 proto.listModels = original;
             }
+        });
+    });
+
+    describe("getProviderSetup", () => {
+        it("finds a provider by its config id, or else the first of its type", () => {
+            setProviders([ "o1", "o2" ].map(id => ({ id, name: id, provider: "openai", apiKey: "k" })));
+            expect(getProviderSetup("o2", "anthropic")).toMatchObject({ id: "o2" });
+            expect(getProviderSetup(undefined, "openai")).toMatchObject({ id: "o1" });
+            expect(getProviderSetup("nope", "openai")).toBeUndefined();
         });
     });
 

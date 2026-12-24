@@ -71,6 +71,19 @@ describe("searchCompletionAt", () => {
         expect((await entriesOf(result)).every((entry) => entry.description)).toBe(true);
     });
 
+    it("offers the regex operator to everyone but members, whose searches cannot use it", async () => {
+        try {
+            for (const [ isAdmin, isOffered ] of [ [ true, true ], [ false, false ] ] as const) {
+                window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+                const titles = await titlesOf(complete("#genre ="));
+                expect(titles.includes("%="), String(isAdmin)).toBe(isOffered);
+                expect(titles).toContain("*=*");
+            }
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+
     it("offers only the operators the operand accepts", async () => {
         // `note.text` is matched, never ordered or compared exactly.
         expect(await titlesOf(complete("note.text >"))).toEqual([ "*=*" ]);

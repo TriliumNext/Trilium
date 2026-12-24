@@ -335,9 +335,10 @@ export interface ExistingBackupsResponse {
 /**
  * Why a right password was refused: `data-key-unreadable` when the data key of protected notes does
  * not open with it, `password-not-restored` when the password row was emptied and a different
- * password was sent.
+ * password was sent. `new-password-required` when a reset has to bring the new password, since
+ * others can sign in.
  */
-export type PasswordFailureCode = "data-key-unreadable" | "password-not-restored";
+export type PasswordFailureCode = "data-key-unreadable" | "password-not-restored" | "new-password-required";
 
 export type ChangePasswordResponse = Response & { code?: PasswordFailureCode };
 

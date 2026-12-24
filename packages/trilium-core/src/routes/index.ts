@@ -520,7 +520,7 @@ export function buildSharedApiRoutes({
 
     //#region Password and protected session
     asyncRoute(PST, "/api/password/change", [checkApiAuth, csrfMiddleware, loginRateLimiter], adminOnly(passwordApiRoute.changePassword), apiResultHandler);
-    apiRoute(PST, "/api/password/reset", adminOnly(passwordApiRoute.resetPassword));
+    asyncApiRoute(PST, "/api/password/reset", adminOnly(passwordApiRoute.resetPassword));
 
     asyncRoute(PST, "/api/login/protected", [checkApiAuth, csrfMiddleware, loginRateLimiter], loginApiRoute.loginToProtectedSession, apiResultHandler);
     apiRoute(PST, "/api/login/protected/touch", loginApiRoute.touchProtectedSession);

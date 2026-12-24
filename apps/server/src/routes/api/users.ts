@@ -1,8 +1,10 @@
 import type { CreateUserResponse, SetupLinkResponse, UserListItem } from "@triliumnext/commons";
-import { date_utils, getSql, notifications, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service } from "@triliumnext/core";
+import { date_utils, getSql, notifications, permission_service, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service, ws } from "@triliumnext/core";
 import type { Request } from "express";
 import { t } from "i18next";
 
+import etapiTokens from "../../services/etapi_tokens.js";
+import { markLoggedIn } from "../../services/login_session.js";
 import { revokeUserSessions } from "../session_parser.js";
 import { MIN_PASSWORD_LENGTH } from "./setup_account.js";
 
@@ -42,7 +44,11 @@ function createUser(req: Request) {
     return { userId, setupLink } satisfies CreateUserResponse;
 }
 
-/** Issues a new setup link for a user, replacing any earlier one; for a user with a password, a reset. */
+/**
+ * Issues a new setup link for a user, replacing any earlier one. For a user with a password it is a
+ * reset, asked for because they forgot it or because someone else knows it, so all access they have
+ * ends at once and not only when they use the link.
+ */
 function createSetupLink(req: Request<{ userId: string }>) {
     const caller = user_service.getCurrentUser();
     if (!caller.isAdmin) return [403, { message: "Admin access required." }];
@@ -54,11 +60,35 @@ function createSetupLink(req: Request<{ userId: string }>) {
     if (userId === user_service.getAdminUserId()) {
         return [400, { message: "The primary admin signs in with the instance password." }];
     }
+    // The page would reload over the link, which is shown only once.
+    if (userId === caller.userId) {
+        return [400, { message: "Change your own password instead of resetting it." }];
+    }
 
-    return user_service.createSetupLink(userId) satisfies SetupLinkResponse;
+    const link = user_service.createSetupLink(userId) satisfies SetupLinkResponse;
+    revokeUserSessions(userId, "Password reset");
+    etapiTokens.deleteTokensOfUser(userId);
+    return link;
 }
 
-/** Changes the password of the user who asks, and signs them out everywhere but in the session that asks. */
+/** Deletes the ETAPI tokens of a user, for an admin who cannot see them in their own list. */
+function revokeTokens(req: Request<{ userId: string }>) {
+    const caller = user_service.getCurrentUser();
+    if (!caller.isAdmin) return [403, { message: "Admin access required." }];
+
+    const { userId } = req.params;
+    if (!user_service.getUserById(userId)) return [404, { message: "User not found." }];
+    if (userId === user_service.getAdminUserId() && userId !== caller.userId) {
+        return [400, { message: "Only the primary admin can revoke their own tokens." }];
+    }
+
+    etapiTokens.deleteTokensOfUser(userId);
+}
+
+/**
+ * Changes the password of the user who asks, signs them out everywhere and revokes their ETAPI tokens.
+ * The browser that asks gets a new session, so that a copy of its cookie is of no use either.
+ */
 async function changeOwnPassword(req: Request) {
     const { userId } = user_service.getCurrentUser();
     if (userId === user_service.getAdminUserId()) {
@@ -77,6 +107,8 @@ async function changeOwnPassword(req: Request) {
     }
 
     revokeUserSessions(userId, "Password changed", req.sessionID);
+    etapiTokens.deleteTokensOfUser(userId);
+    await signInAgain(req, userId);
 }
 
 function updateUser(req: Request<{ userId: string }>) {
@@ -106,6 +138,11 @@ function updateUser(req: Request<{ userId: string }>) {
 
     try {
         user_service.updateUser(userId, input);
+        if (input.isAdmin !== undefined && input.isAdmin !== !!target.isAdmin) {
+            const reason = "The role of the user changed";
+            ws.reloadFrocaForUser(userId, reason);
+            ws.sendMessageToUser(userId, { type: "reload-frontend", reason });
+        }
         if (input.username !== undefined) {
             user_homes.renameUserNotes(userId, input.username);
         }
@@ -136,6 +173,8 @@ function deleteUser(req: Request<{ userId: string }>) {
 
     try {
         user_service.deleteUser(userId);
+        permission_service.clearPermissionCache();
+        etapiTokens.deleteTokensOfUser(userId);
         notifications.eraseNotificationsOfUser(userId);
     } catch (e: unknown) {
         if (e instanceof PrimaryAdminDeletionError) {
@@ -147,7 +186,20 @@ function deleteUser(req: Request<{ userId: string }>) {
     revokeUserSessions(userId, "User deleted");
 }
 
-export default { getUsers, createUser, createSetupLink, changeOwnPassword, updateUser, deleteUser };
+export default { getUsers, createUser, createSetupLink, revokeTokens, changeOwnPassword, updateUser, deleteUser };
+
+/** Moves the browser to a new session of the user, which keeps how long the old one lasts. */
+async function signInAgain(req: Request, userId: string) {
+    const { lastAuthState, cookie } = req.session;
+    await new Promise<void>((resolve) => req.session.regenerate(() => resolve()));
+
+    if (!cookie.expires) {
+        // As in `login()`: without "Remember me" the cookie lasts until the browser closes.
+        req.session.cookie.maxAge = undefined;
+    }
+    req.session.lastAuthState = lastAuthState;
+    markLoggedIn(req.session, "interactive", userId);
+}
 
 interface ParsedUserInput {
     username?: string;

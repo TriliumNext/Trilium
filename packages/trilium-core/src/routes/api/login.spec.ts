@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import * as cls from "../../services/context";
 import { getContext } from "../../services/context";
 import options from "../../services/options";
 import protectedSession from "../../services/protected_session";
+import userService from "../../services/user_service";
 import { encodeBase64 } from "../../services/utils/binary";
 import ws from "../../services/ws";
 import { CoreApiTester } from "../../test/api_tester";
@@ -97,5 +99,51 @@ describe("Login (protected session) API (core)", () => {
         expect(res.status).toBe(204);
         expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
         expect(sendMessage).toHaveBeenCalledWith({ type: "protectedSessionLogout" });
+    });
+
+    // Standalone has no users, so every scope there acts for the instance.
+    it.skipIf(isBrowserRuntime)("ends the shared session when an admin or the last member leaves", async () => {
+        const [ alice, bob ] = cls.initAsSystem(() => [ "protected-alice", "protected-bob" ]
+            .map((username) => ({ userId: userService.createUser(username, null, false) })));
+        const admin = { userId: cls.initAsSystem(() => userService.getAdminUserId()) };
+        const toAll = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const toUser = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+        const enter = (session: { userId: string }) =>
+            api.post("/api/login/protected", { session, body: { password: "demo1234" } });
+        const leave = async (session: { userId: string }) => {
+            const { status } = await api.post("/api/logout/protected", { session });
+            return [ status, protectedSession.isProtectedSessionAvailable() ];
+        };
+
+        try {
+            await enter(alice);
+            expect(await leave(bob)).toEqual([ 400, true ]);
+            expect(await leave(alice)).toEqual([ 204, false ]);
+
+            await enter(alice);
+            await enter(bob);
+            expect(await leave(alice)).toEqual([ 400, true ]);
+            expect(await leave(alice)).toEqual([ 400, true ]);
+            expect(await leave(bob)).toEqual([ 204, false ]);
+
+            await enter(alice);
+            await enter(bob);
+            expect(await leave(admin)).toEqual([ 204, false ]);
+
+            // Whoever entered the ended session is forgotten.
+            await enter(bob);
+            expect(await leave(bob)).toEqual([ 204, false ]);
+
+            // Without a session there is nothing to end for the others, whose apps would reload.
+            toAll.mockClear();
+            expect(await leave(bob)).toEqual([ 204, false ]);
+            expect(toAll).not.toHaveBeenCalled();
+            expect(toUser).toHaveBeenCalledWith(bob.userId, { type: "protectedSessionLogout" });
+        } finally {
+            cls.initAsSystem(() => {
+                userService.deleteUser(alice.userId);
+                userService.deleteUser(bob.userId);
+            });
+        }
     });
 });

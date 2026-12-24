@@ -143,6 +143,8 @@ export async function dispatchMessage(message: WebSocketMessage) {
         await reloadFroca();
     } else if (messageType === "frontend-update") {
         await executeFrontendUpdate(msg.data.entityChanges);
+    } else if (message.type === "user-options") {
+        await frocaUpdater.processUserOptions(message.options);
     } else if (messageType === "sync-hash-check-failed") {
         // Not auto-dismissed after the usual few seconds: syncing stays broken until the user acts,
         // and the backend only reports it once (it would otherwise recur with every sync attempt).

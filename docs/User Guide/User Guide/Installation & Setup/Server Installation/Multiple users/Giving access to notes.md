@@ -23,7 +23,7 @@ A note that others have access to shows a <span class="tn-icon bx bx-group"></sp
 *   Only the owner of a note and administrators see _Access..._. A note belongs to the user who created it.
 *   Administrators already see every note, so they aren't offered in the list, and neither is the owner.
 *   Access can't be given to _My notes_ as a whole, to the _Users_ note or to the notes of the system. To give access to many notes at once, put them in a note of their own and give access to that note.
-*   [Publishing](../../../Advanced%20Usage/Publishing%20notes.md) a note is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't publish it, nor place it below a note that is already public.
+*   [Publishing](../../../Advanced%20Usage/Publishing%20notes.md) a note is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't publish it, nor place it below a note that is already public. They also can't change the attributes that control how it is published (such as `#shareAlias` or `#shareCredentials`), or that make it the place where its owner's notes go (such as `#inbox` or `#calendarRoot`).
 
 ## Receiving access
 
@@ -31,10 +31,10 @@ A note someone gave you access to appears under _Shared with me_ at the top of y
 
 *   A note shared with you can't be [cloned](../../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) or moved among your own notes, because everything below a note belongs to its owner as well. To keep it at hand, bookmark it (see <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">Bookmarks</a>), or make a copy of your own with _Duplicate_.
 *   With _Can edit_, you can clone and move notes within the shared note, except into a note that you or another user created there.
-*   A note you create inside a shared note belongs to you, and so does a copy you make of a shared note with _Duplicate_, even of one shared with _Can view_. The owner of the shared note sees it and can edit it, as does everyone with access to the shared note.
+*   A note you create inside a shared note belongs to you, and so does a copy you make of a shared note with _Duplicate_, even of one shared with _Can view_. The owner of the shared note sees it and can edit it, as does everyone with access to the shared note, unless it's a script.
 *   When your access is taken away, the shared note disappears from your tree, along with your bookmark of it. The notes you created inside it stay, under _Shared with me_.
 
-With _Can view_, you can read the note and the notes below it, but not change them: they open as read-only, and Trilium refuses an edit of their title, content, attributes or attachments, and creating, moving or deleting notes inside them. With _Can edit_, you can do all of that.
+With _Can view_, you can read the note and the notes below it, but not change them: they open as read-only, and Trilium refuses an edit of their title, content, attributes or attachments, and creating, moving or deleting notes inside them. With _Can edit_, you can do all of that, except change a [script](../Multiple%20users.md) that belongs to someone else.
 
 Deleting a note also removes the <a class="reference-link" href="../../../Advanced%20Usage/Attributes/Relations.md">Relations</a> that other notes hold to it, including notes of other users that you can't see. Restoring the note from <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Recent%20Changes.md">Recent Changes</a> brings them back. Only the notes you created yourself are listed there and can be restored.
 

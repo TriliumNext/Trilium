@@ -9,6 +9,7 @@
  * attribute first.
  */
 
+import { isPersonalShortcutContainer } from "@triliumnext/commons";
 import {
     createWalkPass,
     isTemplateMarker,
@@ -282,7 +283,8 @@ function collectNotes(start: BNote, pass: LabelWalkPass) {
 
 /**
  * The steps to the parents that the walk reads: none above the root and the hidden root, none to
- * a search note, and none through a branch that is not saved yet.
+ * a search note or a user's bookmarks or launch bar, where another user can place the note, and
+ * none through a branch that is not saved yet.
  */
 function getParentSteps(note: BNote): ParentStep[] {
     if (note.noteId === "root" || note.noteId === "_hidden") {
@@ -292,7 +294,8 @@ function getParentSteps(note: BNote): ParentStep[] {
     const steps: ParentStep[] = [];
     for (const branch of note.allParentBranches) {
         const { branchId, parentNote: parent } = branch;
-        if (branchId && parent && parent.type !== "search") {
+        if (branchId && parent && parent.type !== "search"
+            && !isPersonalShortcutContainer(parent.noteId)) {
             steps.push({ branchId, branchMs: readDateMs(branch), parent });
         }
     }

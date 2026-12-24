@@ -4,6 +4,7 @@ import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
 import * as cls from "../../services/context.js";
+import userService from "../../services/user_service.js";
 import { getLog } from "../../services/log.js";
 import searchService from "../../services/search/services/search.js";
 import { escapeHtml } from "../../services/utils/index.js";
@@ -49,10 +50,15 @@ function getAutocomplete(req: Request): AutocompleteResult[] {
 function getRecentNotes(activeNoteId: string, limit = RECENT_NOTES_LIMIT): AutocompleteResult[] {
     let extraCondition = "";
     const params = [activeNoteId];
+    const userId = userService.getSeparateUserId();
+    if (userId) {
+        extraCondition += `AND recent_notes.userId = ? `;
+        params.push(userId);
+    }
 
     const hoistedNoteId = cls.getHoistedNoteId();
     if (hoistedNoteId !== "root") {
-        extraCondition = `AND recent_notes.notePath LIKE ?`;
+        extraCondition += `AND recent_notes.notePath LIKE ?`;
         params.push(`%${hoistedNoteId}%`);
     }
 
@@ -61,7 +67,7 @@ function getRecentNotes(activeNoteId: string, limit = RECENT_NOTES_LIMIT): Autoc
     SELECT
         recent_notes.*
     FROM
-        recent_notes
+        ${userId ? "user_recent_notes AS recent_notes" : "recent_notes"}
         JOIN notes USING(noteId)
     WHERE
         notes.isDeleted = 0

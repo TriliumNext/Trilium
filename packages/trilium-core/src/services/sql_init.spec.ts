@@ -258,6 +258,35 @@ describe("sql_init (real DB)", () => {
             );
             expect(adminUserId).toBe(nonAdminId);
         });
+
+        it("keeps the stored primary admin beside other admins, and picks the oldest without one", () => {
+            const sql = getSql();
+            const addAdmin = (userId: string, username: string, dateCreated: string) => sql.execute(
+                `INSERT INTO users (userId, username, email, isAdmin, isDeleted, dateCreated, utcDateModified)
+                 VALUES (?, ?, NULL, 1, 0, ?, ?)`,
+                [ userId, username, dateCreated, dateCreated ]
+            );
+            const seed = (storedUserId: string) => {
+                sql.execute("UPDATE options SET value = ? WHERE name = 'adminUserId'", [ storedUserId ]);
+                sqlInit.seedAdminUser(sql as SqlService);
+                return sql.getValue<string>("SELECT value FROM options WHERE name = 'adminUserId'");
+            };
+
+            try {
+                sql.execute("UPDATE users SET isDeleted = 1 WHERE isAdmin = 1");
+                addAdmin("seedSpecNewest", "seed-spec-a", "2002-01-01 00:00:00.000Z");
+                addAdmin("seedSpecStored", "seed-spec-b", "2001-01-01 00:00:00.000Z");
+                addAdmin("seedSpecOldest", "seed-spec-c", "2000-01-01 00:00:00.000Z");
+
+                expect(seed("seedSpecStored")).toBe("seedSpecStored");
+                expect(seed("seedSpecNewest")).toBe("seedSpecNewest");
+                sql.execute("UPDATE users SET isAdmin = 0 WHERE userId = 'seedSpecStored'");
+                expect(seed("seedSpecStored")).toBe("seedSpecOldest");
+                expect(seed("no-such-user")).toBe("seedSpecOldest");
+            } finally {
+                sql.execute("DELETE FROM users WHERE userId LIKE 'seedSpec%'");
+            }
+        });
     });
 });
 

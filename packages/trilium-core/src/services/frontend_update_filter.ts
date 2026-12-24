@@ -1,18 +1,20 @@
 import { type EntityChange, isPluginOptionName } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
-import { hasMembers, type NoteView } from "../becca/note_visibility.js";
+import { hasMembers, isSharedByHiddenParent, type NoteView } from "../becca/note_visibility.js";
 import { getUserId } from "./context.js";
 import { getLog } from "./log.js";
 import { getOwnerNotificationId, isNotificationEntityName } from "./notifications/model.js";
 import { canReadNotification, getReader, type Reader } from "./notifications/recipients.js";
-import { getReadableValue, isReadable } from "./option_access.js";
+import { getReadableValue, isPreference, isReadable } from "./option_access.js";
+import optionService from "./options.js";
 import { getSql } from "./sql/index.js";
 import userService from "./user_service.js";
 
 /** Whether some user cannot see all of the changes: a member, or an admin a notification of another. */
 export function needsFiltering(changes: EntityChange[]) {
-    return hasMembers() || (hasNotificationChanges(changes) && userService.hasSeveralUsers());
+    return hasMembers() || ((hasNotificationChanges(changes) || changes.some(({ entityName }) => entityName === "options"))
+        && userService.hasSeveralUsers());
 }
 
 /**
@@ -24,7 +26,8 @@ export function needsFiltering(changes: EntityChange[]) {
 export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
     const view = becca.getView();
     const reader = hasNotificationChanges(changes) ? getReader() : null;
-    if (!view && !reader) {
+    const separateUserId = userService.getSeparateUserId();
+    if (!view && !reader && !separateUserId) {
         return changes;
     }
 
@@ -33,7 +36,8 @@ export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
             if (isNotificationEntityName(change.entityName)) {
                 return filterNotificationChange(change, reader);
             }
-            return view ? filterEntityChange(change, view) : change;
+            const visible = view ? filterEntityChange(change, view) : change;
+            return separateUserId ? withOwnPreference(visible) : visible;
         } catch (e) {
             getLog().error(`Could not check who can see the entity change ${change.id}: ${e}`);
             return withoutEntity(change);
@@ -52,9 +56,16 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
                 return asErased(change);
             }
             // As in the tree load: the client takes a note without the mark as writable.
-            return entity.isDeleted || view.canWriteNote(entityId)
+            return entity.isDeleted
                 ? change
-                : { ...change, entity: { ...entity, isContentWritable: false } };
+                : {
+                    ...change,
+                    entity: {
+                        ...entity,
+                        isSharedByHiddenParent: isSharedByHiddenParent(becca, entityId),
+                        ...(view.canWriteNote(entityId) ? {} : { isContentWritable: false })
+                    }
+                };
         }
         case "branches":
             return filterBranchChange(change, view);
@@ -86,6 +97,15 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
     }
 }
 
+/** Gives the change of a shared preference the value that the current user has for it. */
+function withOwnPreference(change: EntityChange): EntityChange {
+    const { entityName, entity } = change;
+    if (entityName !== "options" || !entity || isPluginOptionName(entity.name) || !isPreference(entity.name)) {
+        return change;
+    }
+    return { ...change, hash: "", entity: { ...entity, value: optionService.getOptionOrNull(entity.name) } };
+}
+
 function hasNotificationChanges(changes: EntityChange[]) {
     return changes.some(({ entityName }) => isNotificationEntityName(entityName));
 }
@@ -108,7 +128,8 @@ function filterNotificationChange(change: EntityChange, reader: Reader | null): 
 
 /**
  * A client that has dropped a deleted branch reads its two notes from the change to remove it from
- * the tree, so it gets their IDs while the member can see one of them.
+ * the tree, so it gets their IDs while the member can see one of them. The ID of any other branch is
+ * left out, as it names both notes, unless the branch is erased: the client can still hold it.
  */
 function filterBranchChange(change: EntityChange, view: NoteView): EntityChange {
     const { entity } = change;
@@ -123,7 +144,7 @@ function filterBranchChange(change: EntityChange, view: NoteView): EntityChange 
     if (isDeleted && (becca.canSeeNote(noteId) || becca.canSeeNote(parentNoteId))) {
         return { ...asErased(change), isErased: false, entity: { branchId, noteId, parentNoteId, isDeleted: true } };
     }
-    return asErased(change);
+    return withoutEntity(change);
 }
 
 /** The change as an erasure, on which a client drops the copy it holds, if any. */

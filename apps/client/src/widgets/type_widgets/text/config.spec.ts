@@ -679,6 +679,12 @@ describe("CK config - tables", () => {
 
         referenceLink?.renderTitle?.(element, "#root/n2", "Stored", content);
         expect(referenceLink?.getTitleSync?.("#root/n2", "Stored", content)).toBe("Title");
+        const getSavedTitle = vi.spyOn(linkService, "getSavedReferenceLinkTitle")
+            .mockReturnValue("Saved");
+        expect(referenceLink?.getSavedTitle?.("#root/n2", "Stored", content)).toBe("Saved");
+        expect(getSavedTitle).toHaveBeenCalledExactlyOnceWith(
+            "#root/n2", "n1", "Stored", content, false);
+        getSavedTitle.mockRestore();
         noteId = "n3";
         isExcerpt = true;
         referenceLink?.renderTitle?.(element, "#root/n2");

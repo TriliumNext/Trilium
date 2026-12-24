@@ -57,6 +57,8 @@ export interface NotificationWaitsDependencies {
 type Refusal = InstanceType<typeof eu.EtapiError>;
 
 interface Waiter extends WaitRequest {
+    /** The user of the token, `undefined` while there is a single user. */
+    userId: string | undefined;
     /** The latest time of the answer, on the monotonic clock. */
     deadline: number;
     onClose(): void;
@@ -68,8 +70,9 @@ interface Selection {
     version: string;
 }
 
-/** The most waiting requests of one token, and of the server. */
+/** The most waiting requests of one token, of one user while there are several, and of the server. */
 const TOKEN_WAIT_LIMIT = 10;
+const USER_WAIT_LIMIT = 20;
 const SERVER_WAIT_LIMIT = 100;
 
 /** The entry of each notification object, which a port reuses while its fields stay the same. */
@@ -103,9 +106,11 @@ export default class NotificationWaits {
             return;
         }
 
-        this.checkBounds(request);
+        const userId = request.getReader()?.userId;
+        this.checkBounds(request, userId);
         const waiter: Waiter = {
             ...request,
+            userId,
             deadline: performance.now() + request.waitMs,
             onClose: () => {
                 this.remove(waiter);
@@ -140,26 +145,24 @@ export default class NotificationWaits {
     }
 
     /**
-     * Refuses a request when its token or the server has reached its limit of waiting requests.
-     * `Retry-After` is the time to the earliest deadline of the full limit, or the later of the
-     * two when both are full: a free place of the server does not help a token at its limit.
+     * Refuses a request when its token, its user or the server has reached its limit of waiting
+     * requests. `Retry-After` is the time to the earliest deadline of the full limit, or the latest
+     * of several full ones: a free place of the server does not help a token at its limit.
      */
-    private checkBounds(request: WaitRequest) {
+    private checkBounds(request: WaitRequest, userId: string | undefined) {
         const waiters = [ ...this.waiters ];
         const ofToken = waiters.filter(({ tokenId }) => tokenId === request.tokenId);
-        const isTokenFull = ofToken.length >= TOKEN_WAIT_LIMIT;
-        const isServerFull = waiters.length >= SERVER_WAIT_LIMIT;
-        if (!isTokenFull && !isServerFull) {
+        const ofUser = waiters.filter((waiter) => userId !== undefined && waiter.userId === userId);
+        const full = [
+            { waiting: ofToken, limit: TOKEN_WAIT_LIMIT },
+            { waiting: ofUser, limit: USER_WAIT_LIMIT },
+            { waiting: waiters, limit: SERVER_WAIT_LIMIT }
+        ].filter(({ waiting, limit }) => waiting.length >= limit);
+        if (full.length === 0) {
             return;
         }
 
-        let freeAt = 0;
-        if (isTokenFull) {
-            freeAt = getEarliestDeadline(ofToken);
-        }
-        if (isServerFull) {
-            freeAt = Math.max(freeAt, getEarliestDeadline(waiters));
-        }
+        const freeAt = Math.max(...full.map(({ waiting }) => getEarliestDeadline(waiting)));
         const seconds = Math.max(1, Math.ceil((freeAt - performance.now()) / 1000));
         request.res.set("Retry-After", String(seconds));
         throw new eu.EtapiError(429, "NOTIFICATION_WAIT_LIMIT",

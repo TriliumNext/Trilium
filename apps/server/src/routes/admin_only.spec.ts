@@ -65,6 +65,10 @@ describe("Admin-only routes (server)", () => {
             [ "get", "/api/script-secrets/script/root/review" ],
             [ "get", "/api/metrics" ],
             [ "get", "/api/network-addresses" ],
+            [ "post", "/api/notes/abc/save-to-tmp-dir" ],
+            [ "post", "/api/notes/abc/upload-modified-file" ],
+            [ "post", "/api/attachments/abc/save-to-tmp-dir" ],
+            [ "post", "/api/attachments/abc/upload-modified-file" ],
             // The type is invalid, so that no copy is made if the request gets past the check.
             [ "post", "/api/database/anonymize/none" ],
             [ "get", "/api/database/anonymized-databases" ],

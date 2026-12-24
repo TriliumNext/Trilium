@@ -8,7 +8,7 @@ import { vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import BNotification from "../becca/entities/bnotification.js";
-import { getContext } from "../services/context.js";
+import { getContext, initAsSystem } from "../services/context.js";
 import {
     formatUtcDateTime,
     getNotificationId,
@@ -48,7 +48,7 @@ export function codeOf(run: () => unknown) {
  * never trims. They are for the user `userId`, or for the instance without one.
  */
 export function fillNotificationStore(count: number, nowMs: number, userId: string | null = null) {
-    getContext().init(() => getSql().transactional(() => {
+    initAsSystem(() => getSql().transactional(() => {
         for (let index = 0; index < count; index++) {
             const timeMs = nowMs - HOUR_MS - index;
             const raisedAt = formatUtcDateTime(timeMs);

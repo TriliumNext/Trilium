@@ -969,13 +969,18 @@ describe.skipIf(isBrowserRuntime)("Revisions API (core) for a member", () => {
         expect(all.body.map((note) => note.noteId)).not.toContain(editedSharedId);
     });
 
-    it("lets a member erase revisions only of notes they can see", async () => {
+    it("lets a member erase revisions only of notes they can write", async () => {
         const erase = async (path: string) => (await api.delete(path, { session })).status;
 
         expect(await erase(`/api/revisions/${secret.revisionId}`)).toBe(404);
         expect(await erase(`/api/notes/${secret.noteId}/revisions`)).toBe(404);
         expect(revisionExists(secret.revisionId)).toBe(true);
 
+        expect(await erase(`/api/revisions/${shared.revisionId}`)).toBe(403);
+        expect(await erase(`/api/notes/${shared.noteId}/revisions`)).toBe(403);
+        expect(revisionExists(shared.revisionId)).toBe(true);
+
+        cls.initAsSystem(() => permissionService.setUserAccess(shared.noteId, session.userId, true));
         expect(await erase(`/api/revisions/${shared.revisionId}`)).toBe(204);
         expect(revisionExists(shared.revisionId)).toBe(false);
         expect(await erase(`/api/notes/${shared.noteId}/revisions`)).toBe(204);

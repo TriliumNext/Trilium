@@ -1,4 +1,4 @@
-import { ValidationError, ws } from "@triliumnext/core";
+import { cls, ValidationError, ws } from "@triliumnext/core";
 import chokidar from "chokidar";
 import type { Request } from "express";
 import fs from "fs";
@@ -54,8 +54,9 @@ function saveToTmpDir(fileName: string, content: string | Uint8Array, entityType
     getLog().info(`Saved temporary file ${tmpFilePath}`);
 
     if (utils.isElectron) {
+        const userId = cls.getUserId();
         chokidar.watch(tmpFilePath, { alwaysStat: true }).on("change", (path, stats) => {
-            ws.sendMessageToAllClients({
+            ws.sendMessageToUser(userId, {
                 type: "openedFileUpdated",
                 entityType,
                 entityId,

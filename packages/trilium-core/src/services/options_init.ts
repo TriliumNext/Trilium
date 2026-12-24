@@ -739,6 +739,23 @@ function getKeyboardDefaultOptions() {
     })) as DefaultOption[];
 }
 
+/** The value that a new database gives the option, or undefined for one without a fixed default. */
+export function getDefaultOptionValue(name: string): string | undefined {
+    if (name === "openNoteContexts") {
+        return JSON.stringify([ { notePath: "root", active: true } ]);
+    }
+    if (name === "hoistedNoteId") {
+        return "root";
+    }
+    const value = defaultOptions.find((option) => option.name === name)?.value;
+    return typeof value === "function" ? undefined : value;
+}
+
+/** Whether the name is of the shortcuts of an existing keyboard action. */
+export function isKeyboardShortcutOption(name: string) {
+    return getKeyboardDefaultOptions().some((option) => option.name === name);
+}
+
 let syncedFlagByOption: Map<OptionNames, boolean> | null = null;
 
 /**

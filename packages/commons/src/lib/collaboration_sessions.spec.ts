@@ -1,7 +1,10 @@
 import type { CollabClientMessage, CollabServerMessage } from "./collaboration.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { CollaborationSessions, LOG_LIMIT } from "./collaboration_sessions.js";
+import {
+    CLIENT_EDITOR_LIMIT, CLIENT_SESSION_EDITOR_LIMIT, CollaborationSessions, LOG_HARD_LIMIT, LOG_LIMIT,
+    LOG_SIZE_LIMIT
+} from "./collaboration_sessions.js";
 
 type Sent = CollabServerMessage & { clientId: string };
 
@@ -10,12 +13,14 @@ describe("CollaborationSessions", () => {
     let sessions: CollaborationSessions;
     /** Whether each user can write; a user that is not listed cannot join. */
     let access: Record<string, { canWrite: boolean }>;
+    let accessVersion = 0;
 
     beforeEach(() => {
         sent = [];
         access = { writer: { canWrite: true }, other: { canWrite: true }, reader: { canWrite: false } };
         sessions = new CollaborationSessions({
             send: (clientId, message) => sent.push({ ...message, clientId }),
+            getAccessVersion: () => accessVersion,
             getAccess: (_noteId, userId, kind) => {
                 const userAccess = userId && kind !== "code" ? access[userId] : undefined;
                 return userId && userAccess
@@ -190,6 +195,13 @@ describe("CollaborationSessions", () => {
         expect(recheck("other")).toEqual([]);
         expect(recheck("nobody")).toEqual([]);
 
+        // Every editor that the user has in the note is turned out.
+        send("reader", { type: "collab-join", memberId: "second" });
+        Reflect.deleteProperty(access, "reader");
+        expect(recheck("reader")).toEqual([
+            { clientId: "reader", type: "collab-denied" }, { clientId: "reader", type: "collab-denied" }
+        ]);
+
         access.other = { canWrite: false };
         expect(recheck("other")).toEqual([ { clientId: "other", type: "collab-rejoin" } ]);
         // The editor is out of the session until it joins again, so what it still sends is dropped.
@@ -209,6 +221,107 @@ describe("CollaborationSessions", () => {
             { clientId: "other", type: "collab-saver" }
         ]);
         expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ "gone" ] })).toEqual([]);
+    });
+
+    it("reads the rights of every editor again before a message once the access version changes", () => {
+        joinTwoWriters();
+        send("reader", { type: "collab-join" });
+        send("writer", { type: "collab-snapshot", epoch: 1, version: 0, authoritative: false, snapshot });
+
+        Reflect.deleteProperty(access, "reader");
+        access.other = { canWrite: false };
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ "seen" ] })).toHaveLength(3);
+        accessVersion++;
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 1, ops: [ "a" ] })
+            .map(({ clientId, type }) => ({ clientId, type }))).toEqual([
+            { clientId: "other", type: "collab-rejoin" },
+            { clientId: "reader", type: "collab-denied" },
+            { clientId: "writer", type: "collab-ops" }
+        ]);
+        // The last editor of a session is turned out of it as well.
+        Reflect.deleteProperty(access, "writer");
+        accessVersion++;
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 2, ops: [ "b" ] }))
+            .toEqual([ { clientId: "writer", type: "collab-denied" } ]);
+    });
+
+    it("limits the editors of a connection, not the connections of a session", () => {
+        const join = (clientId: string, message: Record<string, unknown>) =>
+            send(clientId, { type: "collab-join", ...message })[0]?.type;
+        for (let index = 0; index < CLIENT_SESSION_EDITOR_LIMIT; index++) {
+            expect(join("reader1", { memberId: `m${index}` })).toBe("collab-joined");
+        }
+        expect(join("reader1", { memberId: "more" })).toBe("collab-denied");
+        // An editor that joins again takes no other place.
+        expect(join("reader1", { memberId: "m0" })).toBe("collab-joined");
+
+        // An editor without a place would save over the others, so a large team must fit.
+        for (let index = 0; index < 150; index++) {
+            expect(join(`reader${index + 100}`, {})).toBe("collab-joined");
+        }
+
+        for (let index = CLIENT_SESSION_EDITOR_LIMIT; index < CLIENT_EDITOR_LIMIT; index++) {
+            expect(join("reader1", { noteId: `note${index}` })).toBe("collab-joined");
+        }
+        expect(join("reader1", { noteId: "more" })).toBe("collab-denied");
+        expect(join("writer", { noteId: "more", memberId: "m".repeat(200) })).toBeUndefined();
+    });
+
+    it("turns out a writer that sends more batches without the snapshot it was asked for", () => {
+        const sendBatches = (count: number, ops: unknown[]) => {
+            send("writer", { type: "collab-join" });
+            for (let version = 0; version < count; version++) {
+                expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: version, ops })
+                    .map(({ type }) => type)).not.toContain("collab-rejoin");
+            }
+            return send("writer", { type: "collab-ops", epoch: 1, baseVersion: count, ops });
+        };
+        expect(sendBatches(LOG_HARD_LIMIT, [ "a" ])).toEqual([ { clientId: "writer", type: "collab-rejoin" } ]);
+        // Its session is over, so it starts from the saved content. The second batch asks for the snapshot.
+        const large = "x".repeat(LOG_SIZE_LIMIT / 2);
+        expect(sendBatches(6, [ large ])).toEqual([ { clientId: "writer", type: "collab-rejoin" } ]);
+    });
+
+    it("accepts what is typed right after one large batch, before the snapshot arrives", () => {
+        send("writer", { type: "collab-join" });
+        const large = "x".repeat(3 * LOG_SIZE_LIMIT);
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ large ] })
+            .map(({ type }) => type)).toEqual([ "collab-ops", "collab-snapshot-request" ]);
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 1, ops: [ "a" ] }))
+            .toMatchObject([ { type: "collab-ops", version: 2 } ]);
+    });
+
+    it("lets no reader reset the session, and a client leave only its own sessions", () => {
+        joinTwoWriters();
+        send("reader", { type: "collab-join" });
+        send("writer", { type: "collab-snapshot", epoch: 1, version: 0, authoritative: false, snapshot });
+
+        // A reader's hash is compared, not kept.
+        expect(send("reader", { type: "collab-hash", epoch: 1, version: 0, hash: "wrong" })).toEqual([]);
+        expect(send("writer", { type: "collab-hash", epoch: 1, version: 0, hash: "one" })).toEqual([]);
+        for (const hash of [ { type: "collab-hash", version: 0, hash: "wrong" }, { type: "collab-error" } ] as const) {
+            expect(send("reader", { epoch: 1, ...hash })).toEqual([ { clientId: "reader", type: "collab-rejoin" } ]);
+            send("reader", { type: "collab-join" });
+            send("writer", { type: "collab-snapshot", epoch: 1, version: 0, authoritative: false, snapshot });
+        }
+
+        const before = sent.length;
+        send("stranger", { type: "collab-leave" });
+        expect(sent.slice(before)).toEqual([]);
+    });
+
+    it("takes no hash and no snapshot of another shape", () => {
+        joinTwoWriters();
+        for (const [ version, hash ] of [ [ 1, "a" ], [ 0.5, "a" ], [ -1, "a" ], [ 0, 7 ], [ 0, "a".repeat(300) ] ]) {
+            expect(send("writer", { type: "collab-hash", epoch: 1, version, hash })).toEqual([]);
+        }
+        send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ "a" ] });
+        for (const version of [ 0, 1 ]) {
+            expect(send("other", { type: "collab-hash", epoch: 1, version, hash: "b" })).toEqual([]);
+        }
+        send("reader", { type: "collab-join" });
+        expect(send("writer", { type: "collab-snapshot", epoch: 1, version: 1, authoritative: false, snapshot: 7 }))
+            .toEqual([]);
     });
 
     it("asks for a snapshot once it holds many batches, and drops the ones before it", () => {
@@ -296,6 +409,7 @@ describe("CollaborationSessions", () => {
         joinTwoWriters();
         for (let version = 0; version <= 20; version++) {
             send("writer", { type: "collab-hash", epoch: 1, version, hash: "one" });
+            send("writer", { type: "collab-ops", epoch: 1, baseVersion: version, ops: [ "a" ] });
         }
         // The hash of version 0 was dropped, so a differing one is taken as the first.
         expect(send("other", { type: "collab-hash", epoch: 1, version: 0, hash: "two" })).toEqual([]);

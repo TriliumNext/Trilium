@@ -12,11 +12,6 @@ function execute(req: Request) {
     const affectedNoteIds = getAffectedNoteIds(noteIds, includeDescendants);
 
     if (actions && actions.length > 0) {
-        for (const action of actions) {
-            if (!action.name) {
-                throw new Error("Action must have a name");
-            }
-        }
         bulkActionService.executeActions(actions, affectedNoteIds);
     } else {
         const bulkActionNote = becca.getNoteOrThrow(ensureActingUserPersonalNote("bulkAction"));

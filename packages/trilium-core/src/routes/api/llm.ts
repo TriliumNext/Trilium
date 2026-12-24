@@ -123,8 +123,8 @@ export function startChatStream(req: { body: ChatStreamRequest }) {
 
 /**
  * Pass on the user's answer to a tool call that waits in a running turn, whichever
- * transport streams it. `answered` is `false` when the turn has ended or the call
- * was already answered, which a second click or a stopped turn can cause.
+ * transport streams it. `answered` is `false` when the turn has ended, another
+ * user runs it, or the call was already answered, which a second click or a stopped turn can cause.
  */
 export function answerToolCall(req: { body: Partial<LlmToolApprovalAnswer> }) {
     const { streamId, toolCallId, approved, scope } = req.body ?? {};
@@ -134,7 +134,7 @@ export function answerToolCall(req: { body: Partial<LlmToolApprovalAnswer> }) {
     if (scope !== undefined && scope !== "chat") {
         throw new ValidationError("scope must be \"chat\" when given");
     }
-    return { answered: answerToolApproval(streamId, toolCallId, approved, scope) };
+    return { answered: answerToolApproval(streamId, toolCallId, approved, scope, cls.getUserId()) };
 }
 
 /** Stop a completion started by {@link startChatStream}; unknown ids are a no-op. */

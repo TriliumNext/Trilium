@@ -20,8 +20,9 @@ export type CustomRequestResponse = Response & ScriptResponse;
 
 /**
  * Answers a `/custom/` request from the first `customRequestHandler` or `customResourceProvider`
- * note whose pattern matches `path`, and writes a 404 when none does. A note that only admins can
- * edit goes first, so that nobody else can take over its address.
+ * note whose pattern matches `path`, and writes a 404 when none does. Of a note that others than
+ * admins can edit, the pattern is never compiled, since matching it can block the backend: such a
+ * note only serves its content, at the exact path of its label, and after the notes of the admins.
  *
  * @param path the path below `/custom/`, without a leading slash.
  * @param isScriptingEnabled reads the host's backend-scripting toggle. A request handler executes a
@@ -47,7 +48,7 @@ export function handleCustomRequest(
         downloadNoteInt(attr.noteId, res);
     };
 
-    let editableByOthers: { attr: BAttribute; match: RegExpMatchArray } | undefined;
+    let memberResource: BAttribute | undefined;
     for (const attributeId of attributeIds) {
         const attr = becca.getAttribute(attributeId);
 
@@ -55,25 +56,31 @@ export function handleCustomRequest(
             continue;
         }
 
-        const match = matchPath(path, attr.value, attr.attributeId);
-
-        if (!match) {
+        if (!canOnlyAdminsEdit(attr.noteId)) {
+            if (attr.name === "customResourceProvider" && trimSlashes(attr.value) === trimSlashes(path)) {
+                memberResource ??= attr;
+            }
             continue;
         }
 
-        if (canOnlyAdminsEdit(attr.noteId)) {
+        const match = matchPath(path, attr.value, attr.attributeId);
+
+        if (match) {
             return answer(attr, match);
         }
-        editableByOthers ??= { attr, match };
     }
 
-    if (editableByOthers) {
-        return answer(editableByOthers.attr, editableByOthers.match);
+    if (memberResource) {
+        return downloadNoteInt(memberResource.noteId, res);
     }
 
     getLog().info(`No handler matched for custom '${toLogText(path)}' request.`);
     res.setHeader("Content-Type", "text/plain").status(404)
         .send(`No handler matched for custom '${path}' request.`);
+}
+
+function trimSlashes(path: string) {
+    return path.trim().replace(/^\//, "").replace(/\/$/, "");
 }
 
 /**

@@ -12,6 +12,8 @@ const CHILD_NOTE_CREATED = "CHILD_NOTE_CREATED";
 const NOTE_CONTENT_CHANGE = "NOTE_CONTENT_CHANGED";
 const DB_INITIALIZED = "DB_INITIALIZED";
 const WRITE_REFUSED = "WRITE_REFUSED";
+/** A user changed a preference that is kept for them alone: `{ userId, name, value }`. */
+const USER_OPTION_CHANGED = "USER_OPTION_CHANGED";
 /** The keyring started another installation while the database stayed open, as a reset does. */
 const KEYRING_INSTALLATION_CHANGED = "KEYRING_INSTALLATION_CHANGED";
 /** A sync run converged: everything pushed, everything pulled and the content hashes checked. */
@@ -88,6 +90,7 @@ export default {
     NOTE_CONTENT_CHANGE,
     DB_INITIALIZED,
     WRITE_REFUSED,
+    USER_OPTION_CHANGED,
     KEYRING_INSTALLATION_CHANGED,
     SYNC_CONVERGED,
     WRITE_ROLLED_BACK,
