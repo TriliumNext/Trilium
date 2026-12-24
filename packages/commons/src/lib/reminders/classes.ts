@@ -109,6 +109,7 @@ const CLASS_BY_NAME = new Map<string, ReminderClass>(
     REMINDER_CLASSES.map((reminderClass) => [ reminderClass.name, reminderClass ]));
 
 export function getReminderClass(name: ReminderClassName): ReminderClass {
+    /* v8 ignore next -- the map has every name of the type */
     return CLASS_BY_NAME.get(name) ?? DEFAULT_REMINDER_CLASS;
 }
 

@@ -108,6 +108,18 @@ describe("readTaskStates", () => {
         expect(valid).toMatchObject([ { name: "shipped", title: "shipped", isCompleted: true } ]);
     });
 
+    it("drops a definition that has no name or no icon yet", () => {
+        const { valid, errors } = readTaskStates([
+            source("unnamed", 10, { iconClass: "bx bx-box" }),
+            source("plain", 20, { stateId: "plain" })
+        ]);
+        expect(valid).toEqual([]);
+        expect(errors).toEqual([
+            { id: "unnamed", title: "Title of unnamed", reason: "undefined-name" },
+            { id: "plain", title: "Title of plain", reason: "missing-icon" }
+        ]);
+    });
+
     it("keeps the first of two states of one name, by position and then by branch ID, however they arrive", () => {
         const open = source("open", 10, { stateId: "review", iconClass: "bx bx-x" }, { branchId: "b2" });
         const completed = source("completed", 10, { stateId: "review", iconClass: "bx bx-x", isCompleted: "true" }, { branchId: "b1" });
