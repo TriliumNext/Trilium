@@ -1812,12 +1812,16 @@
     "recurrence_exception": "繰り返し予定をスキップする日付（例: <code>2026-12-25</code>）。スキップする日付ごとに 1 つのラベルを追加します。リマインダーもその日はスキップされます。",
     "task_state": "タスクリスト内のタスクの状態を示す識別子（<code>done</code> やカスタムした状態など）。未完了のタスクには設定されません。",
     "task_completed_date": "タスクリスト内のタスクが完了状態になった日時（UTCからのオフセットを含む。例: <code>2026-12-21T09:30:00+02:00</code>）。タスクが未完了状態に戻ると削除されます。",
-    "due_date": "タスクリスト内のタスクの期限日（例: <code>2026-12-28</code>）。タスクリスト上のタスクに表示されます。",
-    "due_time": "タスクリスト内のタスクの期限時刻（例: <code>14:00</code>）。 <code>#dueDate</code> と併せて使用します。",
+    "due_date": "タスクリスト内のタスクの期限（例: <code>2026-12-28</code>）。タスクリスト上のタスクに期限が表示され、<code>#due</code> と組み合わせると通知が届きます。",
+    "due_time": "タスクリスト内のタスクの期限時刻（例: <code>14:00</code>）。 <code>#dueDate</code> と組み合わせて使用します。<code>#due</code> を設定すると、この時刻に通知されます。",
     "task_recurrence": "タスクリスト内のタスクの繰り返し設定（iCalendar ルール形式。例: <code>RRULE:FREQ=WEEKLY</code>）。タスクを完了にすると、<code>#dueDate</code> が次の日付に移動します。",
     "task_priority": "タスクリスト内のタスクの優先度: <code>low</code>, <code>medium</code> または <code>high</code>。これ以外の値は優先度なしとして扱われます。",
-    "tasks_group_by": "タスクリスト内の未完了タスクのグループ化方法: <code>priority</code> または <code>none</code>。指定しない場合は期限日ごとにグループ化されます。",
-    "tasks_sort_by": "タスクリスト内の各グループにおける未完了タスクの並び順: <code>priority</code>, <code>title</code>, <code>dateCreated</code> または <code>manual</code>。指定しない場合は期限日順に並び替えられます。"
+    "tasks_group_by": "タスクリスト内の未完了タスクのグループ化方法: <code>priority</code> または <code>none</code>。指定しない場合は期限ごとにグループ化されます。",
+    "tasks_sort_by": "タスクリスト内の各グループにおける未完了タスクの並び順: <code>priority</code>, <code>title</code>, <code>dateCreated</code> または <code>manual</code>。指定しない場合は期限順に並び替えられます。",
+    "due": "タスクの期限が来ると通知します。値を指定しないとタスクの <code>#dueDate</code> と <code>#dueTime</code> が使用され、タスクリスト側で継承可能（inheritable）に設定するとすべてのタスクに適用されます。<code>off</code> を指定すると継承された通知をオフにできます。それ以外の値を入力すると、独自の期限日時として扱われます（例: <code>2026-12-28 09:00 | 請求書の支払い</code>）。",
+    "due_notify_before_start": "期限に関する通知のタイミング: 期限当日なら <code>on</code>、それより前なら <code>1d</code> や <code>1h30m</code> のように指定し、通知しない場合は <code>off</code> にします。このラベルを複数追加することで、複数の通知を設定することも可能です。",
+    "due_description": "通知に表示されるテキストです。指定しない場合は期限日時が表示されます。",
+    "task_series": "繰り返しタスクの最初の日付を記録し、次の日付へ移動しても期限日のリマインダーが維持されるようにします。Trilium によって自動的に管理されます。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -2812,7 +2816,8 @@
     "tasks-group-by": "グループ化",
     "tasks-group-none": "なし",
     "tasks-sort-by": "並べ替え",
-    "tasks-sort-manual": "手動"
+    "tasks-sort-manual": "手動",
+    "tasks-notify-when-due": "タスクの期限が来たら通知する"
   },
   "call_to_action": {
     "next_theme_title": "新しいTriliumテーマをお試しください",
@@ -3486,7 +3491,8 @@
     "reminder_at_end": "終了時",
     "reminder_before_end": "終了の {{duration}} 前",
     "reminder_priority_low": "優先度: 低",
-    "reminder_priority_high": "優先度: 高"
+    "reminder_priority_high": "優先度: 高",
+    "reminder_outlook_suppressed": "タスクが完了またはキャンセルされると表示されません。"
   },
   "sidebar_chat": {
     "title": "AI チャット",
@@ -5246,7 +5252,8 @@
     "date_today_ahead": "今日から指定日数後",
     "date_month_ahead": "今月から指定ヶ月後",
     "reminder_range": "開始日から終了日までの範囲",
-    "function_is_edited_on": "指定した日付または期間内に編集"
+    "function_is_edited_on": "指定した日付または期間内に編集",
+    "function_is_due_on": "指定した日付または指定期間内が期限"
   },
   "lightbox": {
     "image": "画像",
@@ -6290,7 +6297,8 @@
     "snooze_next_week": "来週",
     "snooze": "スヌーズ",
     "delete_changed": "リマインダーが変更されたため、削除されませんでした。",
-    "delete_failed": "リマインダーを削除できませんでした。"
+    "delete_failed": "リマインダーを削除できませんでした。",
+    "snooze_refused": "このリマインダーはすでに適用対象外のため、スヌーズされませんでした。"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6328,7 +6336,7 @@
     "snoozed": "スヌーズ中",
     "snoozed_until": "{{time}} までスヌーズ中",
     "invalid": "無効",
-    "invalid_hint": "このリマインダーを読み取れません。ノートの属性にある #reminder ラベルを変更するか、削除してください。",
+    "invalid_hint": "このリマインダーを読み取れません。ノートの属性から {{label}} ラベルを変更するか、削除してください。",
     "notifications_off": "両方の通知がオフになっています。",
     "longhand_notice": "日時を変更すると、カレンダーの予定も新しい日時に移動します。",
     "no_end_hint": "先に終了時刻を設定してください。",
@@ -6444,8 +6452,8 @@
     "due-tooltip": "期限: {{date}}",
     "completed-date": "完了",
     "completed-tooltip": "完了日: {{date}}",
-    "due-date": "期限日",
-    "set-due-date": "期限日を設定",
+    "due-date": "期限",
+    "set-due-date": "期限を設定",
     "group-overdue": "期限切れ",
     "group-today": "今日",
     "group-tomorrow": "明日",
@@ -6492,6 +6500,34 @@
       "toggle": "タスクを完了にする、または未完了に戻す",
       "move": "タスクを上 / 下に移動",
       "delete": "タスクを削除"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "終了したタスク",
+    "reminder": {
+      "name": "リマインダー",
+      "task_closed_hint": "このタスクは完了またはキャンセルされているため、リマインダーは通知されません。"
+    },
+    "due": {
+      "name": "期限",
+      "new_title": "新しい期限",
+      "edit_title": "期限を編集",
+      "start_date": "期限",
+      "notify": "通知",
+      "at_start": "期限が来たとき",
+      "longhand_notice": "日時を変更すると、タスクの期限も変更されます。",
+      "notifications_off": "通知はオフになっています。",
+      "remind": "期限が来たら通知",
+      "off_elsewhere_hint": "この通知は、タスクリストなどからタスクが継承したラベルによってオフになっています。",
+      "inherited_hint": "この時刻は、タスクリストなどからタスクが継承したラベルによって設定されています。",
+      "several_hint": "このタスクには複数の通知時刻が設定されています。変更するにはノートの属性を編集してください。",
+      "task_closed_hint": "このタスクは完了またはキャンセルされているため、期限が来ても通知されません。",
+      "tree_tooltip": "期限のリマインダー通知を {{time}} に設定しました。",
+      "tree_tooltip_snoozed": "期限のリマインダー通知を {{time}} に設定しました。{{until}} までスヌーズ中。",
+      "tree_tooltip_dismissed": "期限のリマインダー通知を {{time}} に設定しました。解除済み。",
+      "chat_before": "期限の {{duration}} 前",
+      "chat_follows": "タスクの期限に連動して移動します",
+      "defaults_off_elsewhere_hint": "この通知は、タスクリストが継承するラベルによってオフになっています。"
     }
   }
 }
