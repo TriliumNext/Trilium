@@ -380,6 +380,30 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         expect.soft((await api.post(`/api/script/bundle/${editable.noteId}`, as(adminId))).status).toBe(200);
     });
 
+    it("skips a member's script that is protected instead of failing the scripts of everyone who sees it", async () => {
+        const provided = createScript("root", adminId, "frontend", "startup of an admin");
+        const locked = createScript(memberHome.noteId, memberId, "frontend", "protected startup");
+        initAsSystem(() => {
+            for (const label of [ "run", "widget" ]) {
+                const value = label === "run" ? "frontendStartup" : "";
+                provided.addLabel(label, value);
+                locked.addLabel(label, value);
+            }
+        });
+        vi.spyOn(locked, "isContentAvailable").mockReturnValue(false);
+        for (const url of [ "/api/script/startup", "/api/script/widgets" ]) {
+            const res = await api.get<{ noteId: string }[]>(url, as(adminId));
+            expect.soft(res.status, url).toBe(200);
+            const noteIds = Array.isArray(res.body) ? res.body.map(({ noteId }) => noteId) : [];
+            expect.soft(noteIds, url).toContain(provided.noteId);
+            expect.soft(noteIds, url).not.toContain(locked.noteId);
+        }
+        // Its owner learns that the protected session is what the script lacks.
+        expect(await api.post(`/api/script/bundle/${locked.noteId}`, as(memberId))).toMatchObject({
+            status: 500, body: { message: expect.stringContaining("protected session is not available") }
+        });
+    });
+
     it("runs a backend script only when an admin owns it, whatever starts it", async () => {
         const adminScript = createScript("root", adminId, "backend", "admin backend", "api.originEntity.setLabel('ranAdminScript'); return 1;");
         const memberScript = createScript(memberHome.noteId, memberId, "backend", "member backend", "api.originEntity.setLabel('ranMemberScript'); return 1;");
