@@ -47,9 +47,11 @@ function isUserSaved() {
     return openIDEncryption.isSubjectIdentifierSaved();
 }
 
+/** The primary admin, the one user that an OpenID account signs in. */
 function getAdminUser() {
     return sql.getRowOrNull<{ username: string; email: string | null }>(
-        "SELECT username, email FROM users WHERE isAdmin = 1 AND isDeleted = 0 LIMIT 1"
+        "SELECT username, email FROM users WHERE userId = ? AND isAdmin = 1 AND isDeleted = 0",
+        [ user_service.getAdminUserId() ]
     );
 }
 
@@ -64,7 +66,7 @@ function getUserEmail() {
 function clearSavedUser() {
     sql.transactional(() => {
         sql.execute("DELETE FROM oauth_enrollment");
-        sql.execute("UPDATE users SET username = 'admin', email = NULL WHERE userId = (SELECT value FROM options WHERE name = 'adminUserId')");
+        openIDEncryption.updateAdminProfile("admin", null);
     });
     return {
         success: true,
@@ -232,12 +234,14 @@ function generateOAuthConfig(
                 }
             } else {
                 // No account is enrolled yet. Binding the identity is only allowed when the request comes
-                // from an already-authenticated session — i.e. the owner enrolling from Settings. A
+                // from the session of the primary admin — i.e. the owner enrolling from Settings. A
                 // sign-in from an anonymous session is refused so a stranger can't claim the instance by
-                // simply being the first to authenticate. A sync session is refused too, since
+                // simply being the first to authenticate, and so is that of another user, since the
+                // account signs in as the primary admin. A sync session is refused too, since
                 // anyone holding a copy of the database can open one.
-                if (!isInteractiveSession(req.session)) {
-                    getLog().info("OAuth enrollment rejected: sign-in attempted before an account was enrolled.");
+                if (!isInteractiveSession(req.session)
+                    || req.session.userId !== user_service.getAdminUserId()) {
+                    getLog().info("OAuth enrollment rejected: the sign-in did not come from the primary admin.");
                     req.session.ssoError = "not_enrolled";
                     return session;
                 }

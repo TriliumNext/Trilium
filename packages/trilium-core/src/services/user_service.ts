@@ -131,6 +131,16 @@ function ensureAdminAccess() {
     }
 }
 
+/**
+ * Refuses everyone but the primary admin, whose sign-in the instance password is, and the work of
+ * the instance itself.
+ */
+function ensurePrimaryAdminAccess() {
+    if (!cls.isSystem() && getCurrentUser().userId !== getAdminUserId()) {
+        throw new ForbiddenError("Only the primary admin can do this.");
+    }
+}
+
 /** Whether the scope acts for an admin or for the instance, as on an installation without users. */
 function hasAdminAccess(): boolean {
     return cls.isSystem() || !!getCurrentUser().isAdmin;
@@ -351,7 +361,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getUserById, isDeletedUser, isOwnedByActingUser, getCurrentUser, isUserAdmin, ensureAdminAccess, ensurePrimaryAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

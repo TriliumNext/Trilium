@@ -10,12 +10,14 @@ import Modal from "../../../react/Modal";
 interface ChangePasswordModalProps {
     show: boolean;
     onHidden: () => void;
+    /** Leaves out the current password, for one that was forgotten. `onChange` gets it empty. */
+    isReset?: boolean;
     /** Changes the password and tells the user the outcome. Resolves to whether to close the dialog. */
     onChange: (currentPassword: string, newPassword: string) => Promise<boolean>;
 }
 
 /** Asks for the current password and, twice, for the new one. */
-export default function ChangePasswordModal({ show, onHidden, onChange }: ChangePasswordModalProps) {
+export default function ChangePasswordModal({ show, onHidden, isReset, onChange }: ChangePasswordModalProps) {
     const [oldPassword, setOldPassword] = useState("");
     const [newPassword1, setNewPassword1] = useState("");
     const [newPassword2, setNewPassword2] = useState("");
@@ -43,24 +45,26 @@ export default function ChangePasswordModal({ show, onHidden, onChange }: Change
             show={show}
             onHidden={handleHidden}
             onSubmit={handleSubmit}
-            title={t("password.change_password_heading")}
+            title={isReset ? t("password.reset_password") : t("password.change_password_heading")}
             className="change-password-modal"
             size="md"
             stackable
             footer={
                 <>
                     <Button text={t("password.cancel")} onClick={handleHidden} />
-                    <Button text={t("password.change_password")} kind="primary" />
+                    <Button text={isReset ? t("password.reset_password") : t("password.change_password")} kind="primary" />
                 </>
             }
         >
-            <FormGroup name="old-password" label={t("password.old_password")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={oldPassword}
-                    onChange={setOldPassword}
-                />
-            </FormGroup>
+            {!isReset && (
+                <FormGroup name="old-password" label={t("password.old_password")}>
+                    <FormTextBox
+                        type="password"
+                        currentValue={oldPassword}
+                        onChange={setOldPassword}
+                    />
+                </FormGroup>
+            )}
 
             <FormGroup name="new-password1" label={t("password.new_password")}>
                 <FormTextBox

@@ -3414,10 +3414,19 @@ paths:
           required: true
           schema:
             type: string
-            example: yesIReallyWantToResetMyPassword
+            example: yesIReallyWantToResetPasswordAndLoseAccessToMyProtectedNotes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                new_password:
+                  type: string
+                  description: The new password, required while users other than the primary admin can sign in.
       responses:
-        '204':
-          description: Password reset
+        '200':
+          description: Whether the password was reset. Without a required `new_password`, the `code` is `new-password-required`.
 
   # Sync
   /api/sync/test:

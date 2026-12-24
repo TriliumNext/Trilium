@@ -155,7 +155,9 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
         // An admin and the instance itself, such as the desktop window, get to the handler.
         for (const session of [ otherAdmin, undefined ]) {
             expect((await api.get("/api/database/info", { session })).status).toBe(200);
-            expect((await api.post("/api/password/reset", { session, body: {} })).status).toBe(400);
+            // Only the primary admin signs in with the instance password.
+            expect((await api.post("/api/password/reset", { session, body: {} })).status)
+                .toBe(session === otherAdmin ? 403 : 400);
             expect((await api.post("/api/notes/erase-deleted-notes-now", { session })).status).toBe(204);
         }
     });

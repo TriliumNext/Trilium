@@ -1,4 +1,4 @@
-import { data_encryption } from "@triliumnext/core";
+import { cls, data_encryption, user_service } from "@triliumnext/core";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import sql from "../sql.js";
@@ -44,6 +44,19 @@ describe("open_id_encryption", () => {
         expect(openIDEncryption.saveUser("subject-123", "", "")).toBe(true);
         expect(sql.getRow("SELECT username, email FROM users WHERE isAdmin = 1 AND isDeleted = 0"))
             .toEqual({ username: "admin", email: null });
+    });
+
+    it("saveUser touches only the primary admin, who keeps their name once there are others", () => {
+        const adminId = user_service.getAdminUserId();
+        const otherId = cls.init(() => user_service.createUser("other-admin", "other@example.com", true));
+        try {
+            expect(openIDEncryption.saveUser("subject-123", "Alice", "alice@example.com")).toBe(true);
+
+            expect(user_service.getUserById(adminId)).toMatchObject({ username: "admin", email: "alice@example.com" });
+            expect(user_service.getUserById(otherId)).toMatchObject({ username: "other-admin", email: "other@example.com" });
+        } finally {
+            cls.init(() => user_service.deleteUser(otherId));
+        }
     });
 
     it("verifySubjectIdentifier matches only the enrolled subject identifier", () => {

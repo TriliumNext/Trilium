@@ -142,6 +142,32 @@ describe("open_id", () => {
         }
     });
 
+    it("reads and clears the account of the primary admin alone, whose name stays once there are others", () => {
+        const adminId = user_service.getAdminUserId();
+        const original = sql.getRow<{ username: string }>("SELECT username, email FROM users WHERE userId = ?", [ adminId ]);
+        const others = [ "admin", "status-spec-admin" ].map((username) => {
+            cls.init(() => sql.execute("UPDATE users SET username = 'chosen-name', email = 'me@example.com' WHERE userId = ?", [ adminId ]));
+            return cls.init(() => user_service.createUser(username, "other@example.com", true));
+        });
+        try {
+            // The oldest row is what an unordered query finds first.
+            cls.init(() => sql.execute("UPDATE users SET dateCreated = '2000' WHERE userId = ?", [ others[0] ]));
+            expect(openID.getOAuthStatus()).toMatchObject({ name: "chosen-name", email: "me@example.com" });
+
+            cls.init(() => openID.clearSavedUser());
+
+            expect(user_service.getUserById(adminId)).toMatchObject({ username: "chosen-name", email: null });
+            expect(others.map((userId) => user_service.getUserById(userId)?.email)).toEqual([ "other@example.com", "other@example.com" ]);
+        } finally {
+            cls.init(() => {
+                for (const userId of others) {
+                    user_service.deleteUser(userId);
+                }
+                sql.execute("UPDATE users SET username = ? WHERE userId = ?", [ original.username, adminId ]);
+            });
+        }
+    });
+
     it("getOAuthStatus surfaces the configured issuer details", () => {
         setOauthConfig(true);
         const status = openID.getOAuthStatus();
@@ -370,6 +396,30 @@ describe("open_id", () => {
             expect(saveSpy).not.toHaveBeenCalled();
             expect((req as { session: { ssoError?: string } }).session.ssoError)
                 .toBe("not_enrolled");
+        });
+
+        it("refuses enrollment from the session of anyone but the primary admin", async () => {
+            const cfg = buildConfig();
+            vi.spyOn(openIDEncryption, "isSubjectIdentifierSaved").mockReturnValue(false);
+            const saveSpy = vi.spyOn(openIDEncryption, "saveUser").mockReturnValue(true);
+            for (const isAdmin of [ false, true ]) {
+                const userId = cls.init(() => user_service.createUser(`enroll-spec-${isAdmin}`, null, isAdmin));
+                const session = sessionWith({ loggedIn: true, sessionKind: "interactive", userId });
+                const req = {
+                    oidc: {
+                        user: { sub: "other", name: "Other", email: "other@example.com" },
+                        fetchUserInfo: vi.fn().mockResolvedValue({})
+                    },
+                    session
+                } as never;
+
+                await cfg.afterCallback(req, {} as never, { marker: 12 } as never);
+                cls.init(() => user_service.deleteUser(userId));
+
+                expect(saveSpy).not.toHaveBeenCalled();
+                // They stay signed in as themselves, not as the primary admin.
+                expect(session).toMatchObject({ ssoError: "not_enrolled", userId });
+            }
         });
 
         it("refuses enrollment from an unauthenticated session (no first-login claim)", async () => {

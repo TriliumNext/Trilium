@@ -104,6 +104,19 @@ describe("deleteUser", () => {
     });
 });
 
+// Standalone has no users, so every scope there acts for the instance.
+describe.skipIf(typeof self !== "undefined")("ensurePrimaryAdminAccess", () => {
+    it("lets only the primary admin and the instance itself pass", () => {
+        const adminId = cls.init(() => userService.getAdminUserId());
+        const otherAdminId = cls.init(() => userService.createUser("other-admin-spec", null, true));
+
+        expect(() => cls.initAsUser(adminId, () => userService.ensurePrimaryAdminAccess())).not.toThrow();
+        expect(() => cls.initAsSystem(() => userService.ensurePrimaryAdminAccess())).not.toThrow();
+        expect(() => cls.initAsUser(otherAdminId, () => userService.ensurePrimaryAdminAccess())).toThrow(ForbiddenError);
+        cls.init(() => userService.deleteUser(otherAdminId));
+    });
+});
+
 describe("isOwnedByActingUser", () => {
     it("tells the notes of the user from those of others, and leaves unclaimed ones to the primary admin", () => {
         const adminId = cls.init(() => userService.getAdminUserId());

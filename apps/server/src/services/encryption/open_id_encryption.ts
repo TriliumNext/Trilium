@@ -1,4 +1,4 @@
-import { data_encryption, date_utils } from "@triliumnext/core";
+import { data_encryption, user_service } from "@triliumnext/core";
 import crypto from "crypto";
 
 import sql from "../sql.js";
@@ -31,14 +31,19 @@ function saveUser(subjectIdentifier: string, name: string, email: string) {
             userIDEncryptedDataKey,
         });
 
-        const now = date_utils.utcNowDateTime();
-        sql.execute(
-            `UPDATE users SET username = ?, email = ?, utcDateModified = ? WHERE isAdmin = 1 AND isDeleted = 0`,
-            [name || "admin", email || null, now]
-        );
+        updateAdminProfile(name || "admin", email || null);
     });
 
     return true;
+}
+
+/**
+ * Gives the primary admin the name and email of their OpenID account. Once there are other users the
+ * username stays as it is: the primary admin signs in with it, and another user might have the new one.
+ */
+function updateAdminProfile(username: string, email: string | null) {
+    const adminUserId = user_service.getAdminUserId();
+    user_service.updateUser(adminUserId, user_service.hasSeveralUsers() ? { email } : { username, email });
 }
 
 function isSubjectIdentifierSaved() {
@@ -94,6 +99,7 @@ function setDataKey(
 export default {
     setDataKey,
     saveUser,
+    updateAdminProfile,
     isSubjectIdentifierSaved,
     verifySubjectIdentifier,
 };
