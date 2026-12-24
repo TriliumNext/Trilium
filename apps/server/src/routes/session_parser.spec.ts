@@ -35,7 +35,7 @@ const baseSession = (expires?: Date) => ({
     cookie: expires ? { expires } : {},
     loggedIn: true,
     sessionKind: "interactive",
-    userId: "u"
+    userId: user_service.getAdminUserId()
 }) as unknown as SessionData;
 
 describe("SQLiteSessionStore", () => {

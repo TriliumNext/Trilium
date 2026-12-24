@@ -292,7 +292,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy
                     }
@@ -311,7 +311,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false },
                         destroy: destroyErr
                     }
@@ -333,7 +333,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: true }
                     },
                     oidc: { isAuthenticated: () => true }
@@ -371,7 +371,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
-                userId: "u",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save
             };
@@ -398,7 +398,7 @@ describe("Auth", () => {
             const session = {
                 loggedIn: true,
                 sessionKind: "interactive",
-                userId: "u",
+                userId: user_service.getAdminUserId(),
                 lastAuthState: { totpEnabled: false, ssoEnabled: true },
                 save: (cb: (err?: unknown) => void) => cb(saveError)
             };
@@ -422,7 +422,7 @@ describe("Auth", () => {
                     session: {
                         loggedIn: true,
                         sessionKind: "interactive",
-                        userId: "u",
+                        userId: user_service.getAdminUserId(),
                         lastAuthState: { totpEnabled: false, ssoEnabled: false }
                     }
                 }),
@@ -475,7 +475,7 @@ describe("Auth", () => {
             // logged in -> next
             const next3 = vi.fn();
             auth.checkApiAuth(
-                makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: "u" } }),
+                makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } }),
                 makeRes() as never,
                 next3
             );
@@ -490,7 +490,7 @@ describe("Auth", () => {
                 expect(refused.statusCode).toBe(401);
                 expect(refusedNext).not.toHaveBeenCalled();
 
-                const session = { loggedIn: true, sessionKind: "interactive", userId: "u" };
+                const session = { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() };
                 const next = vi.fn();
                 check(makeReq({ session }), makeRes() as never, next);
                 expect(next).toHaveBeenCalled();
@@ -551,7 +551,7 @@ describe("Auth", () => {
 
             expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "sync" } })))
                 .toBe("passed");
-            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: "u" } })))
+            expect(pass(makeReq({ session: { loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() } })))
                 .toBe(401);
             expect(pass(makeReq({ session: { loggedIn: true } }))).toBe(401);
 

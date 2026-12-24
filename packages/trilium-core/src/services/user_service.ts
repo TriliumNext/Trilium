@@ -339,9 +339,14 @@ function deleteUser(userId: string): void {
         throw new PrimaryAdminDeletionError();
     }
     getSql().execute(
-        `UPDATE users SET isDeleted = 1, utcDateModified = ? WHERE userId = ?`,
+        `UPDATE users
+            SET isDeleted = 1, passwordHash = NULL, passwordSalt = NULL,
+                setupTokenHash = NULL, setupTokenExpiresAt = NULL, utcDateModified = ?
+          WHERE userId = ?`,
         [dateUtils.utcNowDateTime(), userId]
     );
+    getSql().execute("DELETE FROM note_permissions WHERE userId = ?", [userId]);
+    getSql().execute("DELETE FROM user_group_members WHERE userId = ?", [userId]);
     invalidateNoteVisibility();
 }
 

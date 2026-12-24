@@ -34,8 +34,8 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
-    /** The same, for the connections of one user, other than those of the session `keptSessionId`. */
-    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void;
+    /** The same, for the connections of one user. Those of the session `ownSessionId` get no reload. */
+    disconnectUserClients(userId: string, reason: string, ownSessionId?: string): void;
     /** The same, for the connections of one session. */
     disconnectSessionClients(sessionId: string, reason: string): void;
 }
@@ -62,11 +62,18 @@ interface ClientEntry {
     sessionId?: string;
 }
 
+/** A connection from its opening on, which `clientMap` holds only once it is admitted. */
+interface Connection extends ClientEntry {
+    id: string;
+    /** A closed connection is refused at once, since `ws` delivers messages until the other side closes. */
+    admission: "pending" | "admitted" | "refused";
+    deadline?: ReturnType<typeof setTimeout>;
+}
+
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
     private webSocketServer!: WebSocketServer;
     private clientMap = new Map<string, ClientEntry>();
-    /** The connections that have not sent their CSRF token yet, which get no messages. */
-    private pendingClients = new Map<string, ClientEntry>();
+    private connections = new Set<Connection>();
     private clientMessageHandler?: ClientMessageHandler;
     private disconnectHandlers: ((clientId: string) => void)[] = [];
 
@@ -94,19 +101,23 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         this.webSocketServer.on("connection", (ws, req) => {
             const id = randomString(10);
             (ws as any).id = id;
-            const userId: string | undefined = (req as any).session?.userId;
-            let admission: "pending" | "admitted" | "refused" = "pending";
-            const entry: ClientEntry = { ws, userId, sessionId: (req as express.Request).sessionID };
-            this.pendingClients.set(id, entry);
+            const connection: Connection = {
+                id,
+                ws,
+                userId: (req as any).session?.userId,
+                sessionId: (req as express.Request).sessionID,
+                admission: "pending"
+            };
+            this.connections.add(connection);
 
             // The cookie comes with every page of the site, another port or a sibling subdomain
             // included, so a connection is admitted only once it sends the page's CSRF token.
             const refuse = (reason: string) => {
-                admission = "refused";
+                connection.admission = "refused";
                 getLog().info(`WebSocket connection refused: ${reason}.`);
                 ws.close(CSRF_REFUSED_CLOSE_CODE, "CSRF token refused");
             };
-            const deadline = setTimeout(
+            connection.deadline = setTimeout(
                 () => refuse("no CSRF token in time"), CSRF_TOKEN_DEADLINE_MS);
 
             console.log(`websocket client connected (clientId=${id})`);
@@ -122,16 +133,14 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             });
 
             ws.on("message", (messageJson) => {
-                if (admission === "refused") {
+                if (connection.admission === "refused") {
                     return;
                 }
-                if (admission === "pending") {
-                    clearTimeout(deadline);
-                    if (!this.pendingClients.delete(id)) {
-                        refuse("its session ended");
-                    } else if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
-                        admission = "admitted";
-                        this.clientMap.set(id, entry);
+                if (connection.admission === "pending") {
+                    clearTimeout(connection.deadline);
+                    if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
+                        connection.admission = "admitted";
+                        this.clientMap.set(id, connection);
                     } else {
                         refuse("wrong CSRF token");
                     }
@@ -154,8 +163,8 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             });
 
             ws.on("close", () => {
-                clearTimeout(deadline);
-                this.pendingClients.delete(id);
+                clearTimeout(connection.deadline);
+                this.connections.delete(connection);
                 this.removeClient(id);
             });
         });
@@ -216,7 +225,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     }
 
     sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
-        const jsonByUser = new Map<string | undefined, string>();
+        const jsonByUser = new Map<string | undefined, string | null>();
         // Users with the same access share a message, which is then serialized once.
         const jsonByMessage = new Map<WebSocketMessage, string>();
 
@@ -225,14 +234,22 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 continue;
             }
 
-            let jsonStr = jsonByUser.get(userId);
+            let jsonStr: string | null | undefined = jsonByUser.get(userId);
             if (jsonStr === undefined) {
-                const message = getMessage(userId);
-                jsonStr = jsonByMessage.get(message) ?? JSON.stringify(message);
-                jsonByMessage.set(message, jsonStr);
+                try {
+                    const message = getMessage(userId);
+                    jsonStr = jsonByMessage.get(message) ?? JSON.stringify(message);
+                    jsonByMessage.set(message, jsonStr);
+                } catch (e) {
+                    // The others still get theirs, for example when this user was just deleted.
+                    getLog().error(`Could not build a message for user ${userId}: ${e instanceof Error ? e.message : e}`);
+                    jsonStr = null;
+                }
                 jsonByUser.set(userId, jsonStr);
             }
-            ws.send(jsonStr);
+            if (jsonStr !== null) {
+                ws.send(jsonStr);
+            }
         }
     }
 
@@ -241,35 +258,39 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
     disconnectAllClients(reason: string): void {
-        this.pendingClients.clear();
-        for (const client of this.webSocketServer?.clients ?? []) {
-            this.disconnect(client, reason);
+        for (const connection of this.connections) {
+            this.disconnect(connection, reason);
         }
     }
 
     /** Like {@link disconnectAllClients}, for the connections of one user. */
-    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void {
-        for (const [ id, entry ] of [ ...this.pendingClients, ...this.clientMap ]) {
-            if (entry.userId !== userId || (keptSessionId && entry.sessionId === keptSessionId)) continue;
-            this.pendingClients.delete(id);
-            this.disconnect(entry.ws, reason);
-        }
-    }
-
-    disconnectSessionClients(sessionId: string, reason: string): void {
-        for (const [ id, entry ] of [ ...this.pendingClients, ...this.clientMap ]) {
-            if (entry.sessionId === sessionId) {
-                this.pendingClients.delete(id);
-                this.disconnect(entry.ws, reason);
+    disconnectUserClients(userId: string, reason: string, ownSessionId?: string): void {
+        for (const connection of this.connections) {
+            if (connection.userId === userId) {
+                const isOwn = !!ownSessionId && connection.sessionId === ownSessionId;
+                this.disconnect(connection, isOwn ? undefined : reason);
             }
         }
     }
 
-    private disconnect(ws: WebSocket, reason: string) {
-        if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage));
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        for (const connection of this.connections) {
+            if (connection.sessionId === sessionId) {
+                this.disconnect(connection, reason);
+            }
         }
+    }
+
+    /** Closes a connection and stops serving it at once, after asking for a reload if there is a reason. */
+    private disconnect(connection: Connection, reloadReason?: string) {
+        const { id, ws } = connection;
+        if (reloadReason && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "reload-frontend", reason: reloadReason } satisfies WebSocketMessage));
+        }
+        clearTimeout(connection.deadline);
+        connection.admission = "refused";
         ws.close();
+        this.removeClient(id);
     }
 
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {
@@ -293,6 +314,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     dispose(): void {
         this.webSocketServer?.close();
         this.clientMap.clear();
+        this.connections.clear();
     }
 }
 

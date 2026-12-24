@@ -229,6 +229,7 @@ function register(app: express.Application) {
     apiRoute(PST, "/api/users",             usersApiRoute.createUser);
     apiRoute(PATCH, "/api/users/:userId",   usersApiRoute.updateUser);
     apiRoute(PST, "/api/users/:userId/setup-link", usersApiRoute.createSetupLink);
+    apiRoute(DEL, "/api/users/:userId/etapi-tokens", usersApiRoute.revokeTokens);
     apiRoute(DEL, "/api/users/:userId",     usersApiRoute.deleteUser);
     asyncRoute(PST, "/api/users/me/password",
         [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], usersApiRoute.changeOwnPassword,

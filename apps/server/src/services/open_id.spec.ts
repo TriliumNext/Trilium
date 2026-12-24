@@ -1,4 +1,4 @@
-import { cls, getLog, options } from "@triliumnext/core";
+import { cls, getLog, options, user_service } from "@triliumnext/core";
 import express, { type Express, type NextFunction, type Request as ExpressRequest, type RequestHandler, type Response as ExpressResponse } from "express";
 import { auth } from "express-openid-connect";
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
@@ -291,7 +291,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockResolvedValue({})
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: "u" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
             const session = { marker: 3 } as never;
 
@@ -310,7 +310,7 @@ describe("open_id", () => {
             const fetchUserInfo = vi.fn().mockResolvedValue({ name: "Alice", email: "alice@example.com" });
             const req = {
                 oidc: { user: { sub: "sub-1" }, fetchUserInfo },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: "u" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 7 } as never);
@@ -328,7 +328,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockRejectedValue(new Error("network down"))
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: "u" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 8 } as never);
@@ -346,7 +346,7 @@ describe("open_id", () => {
                     user: { sub: "sub-1", name: "Alice", email: "alice@example.com" },
                     fetchUserInfo: vi.fn().mockRejectedValue("userinfo endpoint down")
                 },
-                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: "u" })
+                session: sessionWith({ loggedIn: true, sessionKind: "interactive", userId: user_service.getAdminUserId() })
             } as never;
 
             await cfg.afterCallback(req, {} as never, { marker: 10 } as never);

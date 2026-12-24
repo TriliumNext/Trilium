@@ -23,7 +23,7 @@ If you forgot your password, ask an administrator for a new setup link. Creating
 1.  At the top of the <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>, select the <span class="tn-icon bx bx-key"></span> button beside your name.
 2.  Enter your current password, then the new one twice, and select _Change password_.
 
-You stay signed in, but every other browser and device you use has to sign in again with the new password. The [ETAPI](../../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) tokens you created keep working. A setup link that an administrator created for you stops working.
+You stay signed in, but every other browser and device you use has to sign in again with the new password. The [ETAPI](../../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) tokens you created stop working, so create new ones for your scripts and applications. A setup link that an administrator created for you stops working.
 
 For the primary admin, the button opens the _Password_ page of the <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> instead, as they sign in with the instance password.
 

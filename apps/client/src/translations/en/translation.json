@@ -2543,7 +2543,7 @@
     "set_password": "Set Password",
     "password_mismatch": "New passwords are not the same.",
     "password_changed_success": "Password changed successfully.",
-    "own_password_changed": "Your password was changed. Your other devices have to sign in again."
+    "own_password_changed": "Your password was changed. Your other devices have to sign in again, and your ETAPI tokens no longer work."
   },
   "multi_factor_authentication": {
     "authentication_title": "Authentication",
@@ -5912,6 +5912,10 @@
     "setup_link_done": "Done",
     "setup_link_blocked_primary": "The primary admin signs in with the instance password",
     "setup_link_blocked_self": "Change your own password from the global menu",
+    "revoke_tokens": "Revoke ETAPI tokens...",
+    "revoke_tokens_confirmation": "Revoke every ETAPI token of \"{{username}}\"? The scripts and applications that use them lose access.",
+    "revoke_tokens_blocked_primary": "Only the primary admin can revoke their own tokens",
+    "tokens_revoked": "Revoked the ETAPI tokens of \"{{username}}\".",
     "account": "Account",
     "admins_heading": "Administrators",
     "users_heading": "Users",

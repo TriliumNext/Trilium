@@ -1,5 +1,5 @@
 import type { CreateUserResponse, UserListItem } from "@triliumnext/commons";
-import { cls, becca, ForbiddenError, getSql, user_homes, user_service } from "@triliumnext/core";
+import { cls, becca, ForbiddenError, getSql, permission_service, user_homes, user_service, ws } from "@triliumnext/core";
 import type { Request } from "express";
 import type { SessionData } from "express-session";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -141,6 +141,24 @@ describe("Users API", () => {
 
             cls.init(() => user_service.deleteUser(memberId));
         });
+
+        it("reloads the apps of a user whose role changed, and only then", () => {
+            const memberId = cls.initAsSystem(() => user_service.createUser("update-role-spec", null, true));
+            const reloadFroca = vi.spyOn(ws, "reloadFrocaForUser").mockImplementation(() => {});
+            const sendMessage = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
+            try {
+                update(memberId, { email: "role@example.com", isAdmin: true });
+                expect(sendMessage).not.toHaveBeenCalled();
+
+                update(memberId, { isAdmin: false });
+                // Checks the documents they edit together, which a page reload alone does not end.
+                expect(reloadFroca).toHaveBeenCalledWith(memberId, expect.any(String));
+                expect(sendMessage).toHaveBeenCalledWith(memberId, expect.objectContaining({ type: "reload-frontend" }));
+            } finally {
+                vi.restoreAllMocks();
+                cls.init(() => user_service.deleteUser(memberId));
+            }
+        });
     });
 
     describe("createUser", () => {
@@ -226,6 +244,34 @@ describe("Users API", () => {
         });
     });
 
+    describe("revokeTokens", () => {
+        it("lets admins revoke the tokens of a user, but those of the primary admin only themselves", () => {
+            const memberId = cls.init(() => user_service.createUser("revoke-tokens-spec", null, false));
+            const otherAdminId = cls.init(() => user_service.createUser("revoke-tokens-admin", null, true));
+            const primaryId = adminSession().userId as string;
+            const [ member, primary ] = [ memberId, primaryId ].map(openAccess);
+            const revoke = (userId: string, sess: Record<string, unknown>) => {
+                const result: unknown = cls.init(() => usersRoute.revokeTokens(req({}, { userId }, sess)));
+                return Array.isArray(result) ? result[0] : result;
+            };
+
+            expect(revoke(memberId, { userId: memberId })).toBe(403);
+            expect(revoke("does-not-exist", adminSession())).toBe(404);
+            expect(revoke(primaryId, { userId: otherAdminId })).toBe(400);
+            expect([ member.isLeft().token, primary.isLeft().token ]).toEqual([ true, true ]);
+
+            expect(revoke(memberId, { userId: otherAdminId })).toBeUndefined();
+            expect(member.isLeft()).toEqual({ session: true, token: false });
+            expect(revoke(primaryId, adminSession())).toBeUndefined();
+            expect(primary.isLeft()).toEqual({ session: true, token: false });
+
+            cls.init(() => {
+                user_service.deleteUser(memberId);
+                user_service.deleteUser(otherAdminId);
+            });
+        });
+    });
+
     describe("deleteUser", () => {
         it("refuses a request without a user", () => {
             expect(() => cls.init(() => usersRoute.deleteUser(req({}, { userId: "x" })))).toThrow(ForbiddenError);
@@ -276,8 +322,15 @@ describe("Users API", () => {
             const created = cls.init(() => usersRoute.createUser(req({ username: "to-delete-spec" }, {}, sess)));
             expect(created).toHaveProperty("userId");
             const { userId } = created as { userId: string };
+            const access = openAccess(userId);
+            const clearPermissionCache = vi.spyOn(permission_service, "clearPermissionCache");
 
             cls.init(() => usersRoute.deleteUser(req({}, { userId }, sess)));
+
+            expect(clearPermissionCache).toHaveBeenCalled();
+            clearPermissionCache.mockRestore();
+            expect(access.isLeft().session).toBe(false);
+            expect(cls.initAsSystem(() => becca.getEtapiTokens().some((token) => token.userId === userId))).toBe(false);
 
             const user = cls.init(() => user_service.getUserById(userId));
             expect(user).toBeNull();

@@ -81,6 +81,29 @@ describe("updateUser", () => {
     });
 });
 
+describe("deleteUser", () => {
+    it("leaves no credentials, access or group membership of the user behind", async () => {
+        const sql = getSql();
+        const userId = cls.init(() => userService.createUser("delete-user-spec", null, false));
+        const link = cls.init(() => userService.createSetupLink(userId));
+        await cls.init(() => userService.completeSetup(link.token, "hunter22"));
+        cls.init(() => {
+            userService.createSetupLink(userId);
+            sql.execute("INSERT INTO user_groups (groupId, name, dateCreated, utcDateModified) VALUES ('deleteSpecGroup', 'delete-spec', '', '')");
+            sql.execute("INSERT INTO user_group_members (userId, groupId, dateCreated) VALUES (?, 'deleteSpecGroup', '')", [ userId ]);
+            sql.execute("INSERT INTO note_permissions (permissionId, noteId, userId, dateCreated, utcDateModified) VALUES ('deleteSpecPerm', 'root', ?, '', '')", [ userId ]);
+
+            userService.deleteUser(userId);
+        });
+
+        expect(sql.getRow("SELECT passwordHash, passwordSalt, setupTokenHash, setupTokenExpiresAt FROM users WHERE userId = ?", [ userId ]))
+            .toEqual({ passwordHash: null, passwordSalt: null, setupTokenHash: null, setupTokenExpiresAt: null });
+        expect(sql.getValue("SELECT COUNT(*) FROM user_group_members WHERE userId = ?", [ userId ])).toBe(0);
+        expect(sql.getValue("SELECT COUNT(*) FROM note_permissions WHERE userId = ?", [ userId ])).toBe(0);
+        cls.init(() => sql.execute("DELETE FROM user_groups WHERE groupId = 'deleteSpecGroup'"));
+    });
+});
+
 describe("isOwnedByActingUser", () => {
     it("tells the notes of the user from those of others, and leaves unclaimed ones to the primary admin", () => {
         const adminId = cls.init(() => userService.getAdminUserId());

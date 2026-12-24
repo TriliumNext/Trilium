@@ -639,6 +639,15 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
         });
     });
 
+    it("refuses a scope of a deleted user", () => {
+        const goneId = cls.initAsSystem(() => {
+            const userId = userService.createUser("iso-gone", null, false);
+            userService.deleteUser(userId);
+            return userId;
+        });
+        expect(() => asUser(goneId, () => becca.notes["root"])).toThrow(/deleted user/);
+    });
+
     it("runs no deletion script for a deletion that is refused", () => {
         const note = cls.initAsSystem(() => {
             const shared = createNote(bobHome, "iso keep", bobId);

@@ -119,7 +119,7 @@ async function openMenu(row: HTMLElement | undefined) {
     await vi.waitFor(() => expect(menuItems()).not.toHaveLength(0));
 }
 
-/** Opens the row's menu and runs its `index`th action: edit, new setup link, delete. */
+/** Opens the row's menu and runs its `index`th action: edit, new setup link, revoke tokens, delete. */
 async function runMenuItem(row: HTMLElement | undefined, index: number) {
     await openMenu(row);
     await act(async () => menuItems()[index]?.click());
@@ -177,15 +177,15 @@ describe("the user list", () => {
         expect(rows()[0].querySelectorAll("button")).toHaveLength(1);
         await openMenu(rows()[0]);
         expect(menuItems().map((item) => item.textContent)).toEqual([
-            "users.edit_user", "users.create_setup_link", "users.delete_user"
+            "users.edit_user", "users.create_setup_link", "users.revoke_tokens", "users.delete_user"
         ]);
         expect(menuItems().map((item) => item.querySelector(".tn-icon")?.className.match(/bx-[\w-]+/)?.[0]))
-            .toEqual([ "bx-edit-alt", "bx-link", "bx-trash" ]);
-        expect(menuItems()[2].classList.contains("disabled")).toBe(true);
-        await act(async () => menuItems()[2].click());
+            .toEqual([ "bx-edit-alt", "bx-link", "bx-extension", "bx-trash" ]);
+        expect(menuItems()[3].classList.contains("disabled")).toBe(true);
+        await act(async () => menuItems()[3].click());
         expect(mocks.confirm).not.toHaveBeenCalled();
 
-        await runMenuItem(rows()[1], 2);
+        await runMenuItem(rows()[1], 3);
         expect(mocks.confirm).toHaveBeenCalled();
         expect(mocks.remove).toHaveBeenCalledWith("users/alice");
         expect(mocks.get.mock.calls.filter(([ url ]) => url === "users")).toHaveLength(2);
@@ -237,6 +237,23 @@ describe("the access of a user", () => {
         await runMenuItem(rows()[1], 1);
         expect(mocks.confirm).toHaveBeenCalledWith("users.create_reset_link_confirmation");
         expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("revokes the ETAPI tokens after confirming, but not those of the primary admin for another one", async () => {
+        mocks.users.current = [ { ...ADMIN, isCurrentUser: false }, ALICE ];
+        await open();
+
+        await openMenu(rows()[0]);
+        expect(menuItems()[2].classList.contains("disabled")).toBe(true);
+
+        mocks.confirm.mockResolvedValueOnce(false);
+        await runMenuItem(rows()[1], 2);
+        expect(mocks.confirm).toHaveBeenCalledWith("users.revoke_tokens_confirmation");
+        expect(mocks.remove).not.toHaveBeenCalled();
+
+        await runMenuItem(rows()[1], 2);
+        expect(mocks.remove).toHaveBeenCalledExactlyOnceWith("users/alice/etapi-tokens");
+        expect(mocks.showMessage).toHaveBeenCalledWith("users.tokens_revoked");
     });
 });
 

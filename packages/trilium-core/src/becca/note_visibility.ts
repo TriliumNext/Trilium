@@ -4,6 +4,7 @@ import {
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
+import { ForbiddenError } from "../errors.js";
 import { getUserId, isSystem } from "../services/context.js";
 import NoteSet from "../services/search/note_set.js";
 import { getSql } from "../services/sql/index.js";
@@ -193,6 +194,9 @@ export function getNoteView(becca: Becca): NoteView | null {
 
     let cached = viewsByUser.get(userId);
     if (!cached || cached.version !== version || cached.becca !== becca) {
+        if (isDeletedUser(userId)) {
+            throw new ForbiddenError("The Becca was read for a deleted user.");
+        }
         cached = { version, becca, view: isUserAdmin(userId) ? null : new NoteView(becca, userId) };
         viewsByUser.set(userId, cached);
     }
@@ -422,6 +426,10 @@ function collectOwnerIds(becca: Becca, noteId: string) {
 /** Reads the role directly: `user_service` goes through options, which would close an import cycle with the Becca. */
 function isUserAdmin(userId: string) {
     return !!getSql().getValue<number>("SELECT isAdmin FROM users WHERE userId = ? AND isDeleted = 0", [ userId ]);
+}
+
+function isDeletedUser(userId: string) {
+    return !!getSql().getValue("SELECT 1 FROM users WHERE userId = ? AND isDeleted = 1", [ userId ]);
 }
 
 /**

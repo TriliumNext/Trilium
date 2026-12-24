@@ -74,6 +74,7 @@ vi.mock("@triliumnext/core", () => ({
     },
     user_service: {
         hasUsersWithOwnPassword: () => false,
+        getUserById: (userId: string) => ({ userId }),
         getSignedInUser: (userId?: string) => (userId === "alice" ? { username: "alice", isAdmin: false, avatarHue: 210 } : undefined)
     },
     getLog: () => ({ info: (message: string) => state.current.logInfo.push(message), error: () => {} })

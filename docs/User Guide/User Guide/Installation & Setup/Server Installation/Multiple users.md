@@ -61,7 +61,7 @@ A <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifi
 
 ## External applications
 
-Every user can create [ETAPI](../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) tokens in <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_, where they see only their own. An application that uses a token, also over [MCP](../../AI.md), reads and changes what the user who created it can, and the notes it creates belong to that user. The tokens of a user stop working when the user is deleted.
+Every user can create [ETAPI](../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) tokens in <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_, where they see only their own. An application that uses a token, also over [MCP](../../AI.md), reads and changes what the user who created it can, and the notes it creates belong to that user. The tokens of a user stop working when the user is deleted, when their password is changed or reset, or when an administrator revokes them.
 
 The <a class="reference-link" href="../Web%20Clipper.md">Web Clipper</a> connects with a user's own username and password, and saves into the notes of that user.
 

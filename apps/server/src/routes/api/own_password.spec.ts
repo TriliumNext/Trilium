@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { refreshAuth } from "../../services/auth.js";
 import config from "../../services/config.js";
+import etapiTokens from "../../services/etapi_tokens.js";
 
 const INSTANCE_PASSWORD = "demo1234";
 const MEMBER = { username: "own-password-member", password: "member1234" };
@@ -51,6 +52,8 @@ describe("Changing one's own password", () => {
     it("signs out the other sessions, and stops a setup link from working", async () => {
         const member = await signIn(MEMBER);
         const otherDevice = await signIn(MEMBER);
+        const { authToken } = cls.initAsUser(memberId, () => etapiTokens.createToken("spec"));
+        const tokenOfAdmin = cls.initAsSystem(() => etapiTokens.createToken("admin"));
         // `createSetupLink()` stops the current password, unlike a link from before it did.
         cls.initAsSystem(() => getSql().execute("UPDATE users SET setupTokenHash = 'hash' WHERE userId = ?", [ memberId ]));
 
@@ -59,6 +62,10 @@ describe("Changing one's own password", () => {
 
         expect(await member.getStatus()).toBe(200);
         expect(await otherDevice.getStatus()).toBe(401);
+        // A copy of the cookie that this browser had must not stay signed in.
+        await supertest(app).get("/api/options").set("Cookie", member.firstCookie).expect(401);
+        expect(etapiTokens.isValidAuthHeader(authToken)).toBe(false);
+        expect(etapiTokens.isValidAuthHeader(tokenOfAdmin.authToken)).toBe(true);
         expect(getSql().getValue("SELECT setupTokenHash FROM users WHERE userId = ?", [ memberId ])).toBeNull();
         expect(await getLoginStatus(MEMBER.password)).toBe(401);
         expect(await getLoginStatus(NEW_PASSWORD)).toBe(302);
@@ -76,12 +83,13 @@ describe("Changing one's own password", () => {
 
 async function signIn(credentials: { username?: string; password: string }) {
     const agent = supertest.agent(app);
-    await agent.post("/login").send(credentials).expect(302);
+    const res = await agent.post("/login").send(credentials).expect(302);
     const csrfToken: string = (await agent.get("/bootstrap").expect(200)).body.csrfToken;
     return {
         changePassword: (body?: Record<string, unknown>) =>
             agent.post("/api/users/me/password").set("x-csrf-token", csrfToken).send(body),
-        getStatus: async () => (await agent.get("/api/options")).status
+        getStatus: async () => (await agent.get("/api/options")).status,
+        firstCookie: res.headers["set-cookie"][0].split(";")[0]
     };
 }
 

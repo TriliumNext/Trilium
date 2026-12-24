@@ -1,9 +1,10 @@
-import { events, getLog, getMessagingProvider, isMessagingInitialized } from "@triliumnext/core";
+import { events, getLog, getMessagingProvider, isMessagingInitialized, user_service } from "@triliumnext/core";
 import cookieParser from "cookie-parser";
 import type express from "express";
 import session, { Store } from "express-session";
 
 import config from "../services/config.js";
+import etapiTokens from "../services/etapi_tokens.js";
 import { isInteractiveSession } from "../services/login_session.js";
 import sessionSecret from "../services/session_secret.js";
 import sql from "../services/sql.js";
@@ -239,7 +240,8 @@ export function startSessionCleanup() {
 /**
  * Logs out every session when `passwordVerificationHash` changes, whether the password is changed
  * or reset here or the new hash arrives by sync. A changed password must also cut off a stolen
- * session cookie, including its open WebSocket connection.
+ * session cookie, including its open WebSocket connection. Beside other users, it also revokes the
+ * ETAPI tokens of the primary admin, who signs in with this password.
  *
  * A row with the hash last seen logs nobody out: sync applies every row of the same date, so a
  * repair of the options sector or a sync peer would otherwise log everyone out.
@@ -254,6 +256,10 @@ export function startSessionRevocationOnPasswordChange() {
         if (hash !== lastSeenHash) {
             lastSeenHash = hash;
             revokeAllSessions();
+            // With a single user, tokens outlive the password, as scripts have always relied on.
+            if (user_service.hasSeveralUsers()) {
+                etapiTokens.deleteTokensOfUser(user_service.getAdminUserId());
+            }
         }
     };
 
@@ -284,18 +290,18 @@ function revokeAllSessions() {
  * Logs out every session of one user, and drops their open WebSocket connections, which only check
  * the session when they open. For a user who was deleted or whose password was reset or changed.
  *
- * @param keptSessionId the session to leave signed in, from which the user changed the password.
+ * @param ownSessionId the session that asked for it, whose page is not told to reload. The caller
+ *        signs the user in again in a new session.
  */
-export function revokeUserSessions(userId: string, reason: string, keptSessionId?: string) {
+export function revokeUserSessions(userId: string, reason: string, ownSessionId?: string) {
     const result = sql.execute(
-        /*sql*/`DELETE FROM sessions WHERE json_extract(data, '$.userId') = ? AND id != ?`,
-        [ userId, keptSessionId ?? "" ]
+        /*sql*/`DELETE FROM sessions WHERE json_extract(data, '$.userId') = ?`, [ userId ]
     );
     getLog().info(`${reason}: logged out ${result.changes} session(s) of user ${userId}.`);
 
     const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
     if (messaging && isHttpAttachableMessagingProvider(messaging)) {
-        messaging.disconnectUserClients(userId, reason, keptSessionId);
+        messaging.disconnectUserClients(userId, reason, ownSessionId);
     }
 }
 
