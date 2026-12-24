@@ -151,7 +151,7 @@ export function useStaticTooltip(
             // Bootstrap declines to put the tooltip away, pointer gone or not. So it sits over whatever the
             // press brought up rather than beside it, until focus moves on. The status bar's connection
             // badges are where that shows worst: the tooltip is left standing over the sidebar the press
-            // peeked. Dismissed on press, as the legacy button widgets did (`onclick_button.ts`).
+            // peeked. Dismissed on press.
             const dismissOnPress = (event: Event) => {
                 // A delegated (`selector:`) config spawns an instance per hovered child, so the one showing
                 // belongs to the child the press landed on rather than to the container the config sits on.
