@@ -578,6 +578,47 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             const sorted = folder.getAllChildBranches().sort((a, b) => a.notePosition - b.notePosition);
             expect(sorted.map(({ noteId }) => becca.allNotes[noteId].title)).toEqual([ "b", "c" ]);
         });
+
+        it("lets only the owner set the labels that publish a note or make it the place for something", () => {
+            const shared = cls.initAsSystem(() => {
+                const shared = createNote(bobHome, "iso places", bobId);
+                permissionService.setUserAccess(shared.noteId, malloryId, true);
+                return shared;
+            });
+            for (const name of [ "inbox", "calendarRoot", "searchHome", "workspaceLlmChatHome", "child:inbox", "child:child:shareRaw",
+                "shareAlias", "shareCredentials", "sharecredentials", "customRequestHandler" ]) {
+                asUser(malloryId, () => expect(() => shared.addLabel(name, "x"), name).toThrow());
+                asUser(bobId, () => {
+                    const label = shared.addAttribute("label", name, "x");
+                    asUser(malloryId, () => expect(() => label.markAsDeleted(), name).toThrow());
+                    label.markAsDeleted();
+                });
+            }
+            for (const name of [ "isoPlain", "shareholders" ]) {
+                asUser(malloryId, () => expect(shared.addAttribute("label", name, "1").name).toBe(name));
+            }
+        });
+
+        it("saves the searches of a user nowhere that an editor of their note chose", () => {
+            const { shared, planted } = cls.initAsSystem(() => {
+                const shared = createNote(bobHome, "iso chosen", bobId);
+                permissionService.setUserAccess(shared.noteId, malloryId, true);
+                const planted = createNote(malloryHome, "iso planted home", malloryId);
+                permissionService.setUserAccess(planted.noteId, bobId, false);
+                planted.addLabel("searchHome");
+                return { shared, planted };
+            });
+            const saveSearch = () => asUser(bobId, () => {
+                const { noteId } = specialNotesService.createSearchNote("iso", "root");
+                return specialNotesService.saveSearchNote(noteId).notePath;
+            });
+            asUser(malloryId, () => shared.addRelation("inherit", planted.noteId));
+            expect(saveSearch()).not.toContain(shared.noteId);
+
+            cls.initAsSystem(() => shared.addLabel("searchHome"));
+            expect(saveSearch()).toContain(shared.noteId);
+            cls.initAsSystem(() => shared.removeLabel("searchHome"));
+        });
     });
 
     it("runs no deletion script for a deletion that is refused", () => {

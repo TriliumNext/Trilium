@@ -23,7 +23,7 @@ A note that others have access to shows a <span class="tn-icon bx bx-group"></sp
 *   Only the owner of a note and administrators see _Access..._. A note belongs to the user who created it.
 *   Administrators already see every note, so they aren't offered in the list, and neither is the owner.
 *   Access can't be given to _My notes_ as a whole, to the _Users_ note or to the notes of the system. To give access to many notes at once, put them in a note of their own and give access to that note.
-*   [Publishing](../../../Advanced%20Usage/Publishing%20notes.md) a note is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't publish it, nor place it below a note that is already public.
+*   [Publishing](../../../Advanced%20Usage/Publishing%20notes.md) a note is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't publish it, nor place it below a note that is already public. They also can't change the attributes that control how it is published (such as `#shareAlias` or `#shareCredentials`), or that make it the place where its owner's notes go (such as `#inbox` or `#calendarRoot`).
 
 ## Receiving access
 
