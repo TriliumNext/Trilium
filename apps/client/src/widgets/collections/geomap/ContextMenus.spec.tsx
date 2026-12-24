@@ -123,6 +123,25 @@ describe("ContextMenus", () => {
         expect(items).not.toContainEqual(expect.objectContaining({ title: "geo-map-context.remove-from-map" }));
     });
 
+    it("offers to archive or unarchive the note, only where the map may be edited", async () => {
+        const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const archived = buildNote({ title: "Closed", "#geolocation": "1,2", "#archived": "" });
+        const archiveItem = expect.objectContaining({ title: "board_view.archive-note" });
+        const unarchiveItem = expect.objectContaining({ title: "board_view.unarchive-note" });
+
+        const { items } = await openMenu(fakeMap(marker));
+        expect(items).toContainEqual(archiveItem);
+        expect(items).not.toContainEqual(unarchiveItem);
+
+        const { items: archivedItems } = await openMenu(fakeMap(archived));
+        expect(archivedItems).toContainEqual(unarchiveItem);
+        expect(archivedItems).not.toContainEqual(archiveItem);
+
+        const { items: readOnlyItems } = await openMenu(fakeMap(marker), { isReadOnly: true });
+        expect(readOnlyItems.length).toBeGreaterThan(0);
+        expect(readOnlyItems).not.toContainEqual(archiveItem);
+    });
+
     it("offers nothing to move where the click landed on no marker at all", async () => {
         const { items } = await openMenu(fakeMap());
 
