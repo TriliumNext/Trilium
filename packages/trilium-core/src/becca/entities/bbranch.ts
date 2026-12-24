@@ -46,7 +46,12 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         }
 
         this.updateFromRow(row);
+        this.ensureKeyIsFree(`${this.parentNoteId}_${this.noteId}`);
         this.init();
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId && row.parentNoteId === this.parentNoteId;
     }
 
     updateFromRow(row: BranchRow) {

@@ -56,7 +56,12 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         }
 
         this.updateFromRow(row);
+        this.ensureKeyIsFree();
         this.init();
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.noteId === this.noteId;
     }
 
     updateFromRow(row: AttributeRow) {

@@ -23,12 +23,13 @@ import BAttachment from "./battachment.js";
 import BAttribute from "./battribute.js";
 import type BBranch from "./bbranch.js";
 import BRevision from "./brevision.js";
+import { ValidationError } from "../../errors.js";
 import { getLog } from "../../services/log.js";
 import { getSql } from "../../services/sql/index.js";
 import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
-import { invalidateNoteVisibility, isScript } from "../note_visibility.js";
+import { invalidateNoteVisibility, isReservedNoteId, isScript } from "../note_visibility.js";
 
 // ownerId exists only after migration 250. Saves that run during migrations 220-249
 // must skip it or the INSERT fails. Result is cached so the PRAGMA runs once per process.
@@ -1687,6 +1688,18 @@ class BNote extends AbstractBeccaEntity<BNote> {
             if (isScript(this) || (stored && isScript(stored))) {
                 this.becca.refuseWrite(this.noteId);
             }
+        }
+    }
+
+    protected override isStoredAs(row: Record<string, unknown>) {
+        return row.ownerId === this.ownerId;
+    }
+
+    protected override ensureKeyIsFree() {
+        super.ensureKeyIsFree();
+        if (this.noteId && this.becca.getView() && isReservedNoteId(this.noteId)
+                && !getSql().getValue("SELECT 1 FROM notes WHERE noteId = ?", [ this.noteId ])) {
+            throw new ValidationError(`Note ID '${this.noteId}' is reserved.`);
         }
     }
 

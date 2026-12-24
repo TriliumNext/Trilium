@@ -35,7 +35,7 @@ import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { getActingUserHomeNoteId } from "./user_homes.js";
 import { isTrustedByCurrentUser } from "./script_trust.js";
-import { isScript } from "../becca/note_visibility.js";
+import { isReservedNoteId, isScript } from "../becca/note_visibility.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
 import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
@@ -320,8 +320,13 @@ function createNewNote(params: NoteParams): {
             + "Only letters, digits and underscores are allowed, with a length of 4 to 128.");
     }
 
-    if (typeof forcedNoteId === "string" && forcedNoteId && becca.allNotes[forcedNoteId]) {
-        throw new ValidationError(`Note '${forcedNoteId}' already exists.`);
+    if (typeof forcedNoteId === "string" && forcedNoteId) {
+        if (becca.getView() && isReservedNoteId(forcedNoteId)) {
+            throw new ValidationError(`Note ID '${forcedNoteId}' is reserved.`);
+        }
+        if (becca.allNotes[forcedNoteId] || !isIdFreeForMember(forcedNoteId)) {
+            throw new ValidationError(`Note '${forcedNoteId}' already exists.`);
+        }
     }
 
     // When creating from a template, inherit the template's type and mime if not explicitly provided.
@@ -436,6 +441,16 @@ function createNewNote(params: NoteParams): {
             branch
         };
     });
+}
+
+/**
+ * Whether the acting member can create a note with the ID. A deleted note of another user keeps its
+ * ID along with its revisions, and the attachments of a revision are found by its ID as a note's are.
+ */
+function isIdFreeForMember(noteId: string) {
+    return !becca.getView() || !getSql().getValue(/*sql*/`
+        SELECT 1 FROM notes WHERE noteId = ? AND ownerId IS NOT ?
+        UNION SELECT 1 FROM revisions WHERE revisionId = ?`, [ noteId, cls.getUserId(), noteId ]);
 }
 
 function createNewNoteWithTarget(target: "into" | "after" | "before", targetBranchId: string | undefined, rawParams: Omit<NoteParams, "type"> & { type?: NoteType }) {

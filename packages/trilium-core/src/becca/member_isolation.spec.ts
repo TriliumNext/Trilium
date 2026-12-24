@@ -2,6 +2,8 @@ import type { NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
+import attributesRoute from "../routes/api/attributes.js";
+import revisionsRoute from "../routes/api/revisions.js";
 import getSharedBootstrapItems, { isNextBasedTheme } from "../services/bootstrap_utils.js";
 import bulkActionService from "../services/bulk_actions.js";
 import config from "../services/config.js";
@@ -11,6 +13,7 @@ import zipImport from "../services/import/zip.js";
 import noteService from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
 import { canOnlyAdminsEdit, ensureScriptTrusted } from "../services/script_trust.js";
+import specialNotesService from "../services/special_notes.js";
 import { getSql } from "../services/sql/index.js";
 import TaskContext from "../services/task_context.js";
 import userHomes from "../services/user_homes.js";
@@ -26,6 +29,7 @@ let malloryId: string;
 let bobId: string;
 let malloryHome: string;
 let bobHome: string;
+let bobSecret: BNote;
 let counter = 0;
 
 /** What Trilium can run: scripts, the markup that a script includes, share templates and SQL consoles. */
@@ -45,6 +49,101 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             bobId = userService.createUser(`iso-bob-${suffix}`, null, false);
             malloryHome = userHomes.ensureUserNotes(malloryId, "iso-mallory").noteId;
             bobHome = userHomes.ensureUserNotes(bobId, "iso-bob").noteId;
+            bobSecret = createNote(bobHome, "iso secret", bobId);
+        });
+    });
+
+    describe("IDs chosen by the caller", () => {
+        it("reserves the IDs that the system gives a meaning to", () => {
+            const reserved = [
+                "_isoNote", "none", "users", "lbBookmarks_x1", "lbXLaunchers_1", "lb_Launchers_x", "lbBookmarks_",
+                "home_someone", "hidden_someone", "llmChat_someone", "linkSearch_someone"
+            ];
+            asUser(malloryId, () => {
+                for (const noteId of reserved) {
+                    expect(() => createForced(noteId, malloryHome), noteId).toThrow(/reserved/);
+                    expect(becca.allNotes[noteId]?.title, noteId).not.toBe("forced");
+                }
+                expect(createForced(`iso_free_${nextId()}`, malloryHome).ownerId).toBe(malloryId);
+            });
+            // The system creates such notes itself, also on behalf of a member.
+            const linkSearch = asUser(malloryId, () => specialNotesService.openLinkSearchNote("iso", undefined));
+            expect([ linkSearch.noteId, linkSearch.ownerId ]).toEqual([ `linkSearch_${malloryId}`, malloryId ]);
+            const systemId = `_iso${nextId()}`;
+            expect(cls.initAsSystem(() => createForced(systemId, "_hidden", bobId)).noteId).toBe(systemId);
+        });
+
+        it("creates a note for whoever asks, whatever the request names", async () => {
+            const { body: { note } } = await CoreApiTester.build().post<{ note: { noteId: string } }>(`/api/notes/${malloryHome}/children?target=into`, {
+                body: { title: "mine", type: "text", content: "", ownerId: userService.getAdminUserId(), ignoreForbiddenParents: true },
+                session: { userId: malloryId }
+            });
+            expect(becca.allNotes[note.noteId].ownerId).toBe(malloryId);
+        });
+
+        it("does not hand over an attribute of another note", () => {
+            const label = cls.initAsSystem(() => bobSecret.addAttribute("label", "isoMine", "1"));
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso own"));
+            const steal = { attributeId: label.attributeId, type: "label", name: "stolen", value: "" };
+
+            asUser(malloryId, () => {
+                expect(() => attributesRoute.addNoteAttribute(
+                    { params: { noteId: own.noteId }, body: steal } as never)).toThrow();
+                expect(() => attributesRoute.setNoteAttribute(
+                    { params: { noteId: own.noteId }, body: steal } as never)).toThrow();
+                expect(() => noteService.createNewNote({
+                    parentNoteId: malloryHome, title: "t", content: "", type: "text", attributes: [ steal ]
+                } as never)).toThrow();
+            });
+
+            expect(getSql().getRow("SELECT noteId, name FROM attributes WHERE attributeId = ?", [ label.attributeId ]))
+                .toEqual({ noteId: bobSecret.noteId, name: "isoMine" });
+            expect(cls.initAsSystem(() => becca.allAttributes[label.attributeId].noteId)).toBe(bobSecret.noteId);
+        });
+
+        it("does not revive a deleted note of another user, but does the user's own", () => {
+            const deleted = cls.initAsSystem(() => {
+                const note = createNote(bobHome, "iso deleted", bobId);
+                note.saveRevision();
+                note.deleteNote();
+                return note.noteId;
+            });
+            asUser(malloryId, () => {
+                expect(() => createForced(deleted, malloryHome)).toThrow(/already exists/);
+                expect(becca.getRevisionsFromQuery("SELECT * FROM revisions WHERE noteId = ?", [ deleted ])).toEqual([]);
+            });
+            expect(getSql().getRow("SELECT ownerId, isDeleted FROM notes WHERE noteId = ?", [ deleted ]))
+                .toEqual({ ownerId: bobId, isDeleted: 1 });
+            expect(asUser(bobId, () => createForced(deleted, bobHome)).noteId).toBe(deleted);
+        });
+
+        it("does not overwrite a branch whose ID the parent and the note happen to form", () => {
+            const { parent, child } = cls.initAsSystem(() => {
+                const parent = createForced(`isoA${nextId()}`, bobHome, bobId);
+                return { parent, child: createForced(`isoB_isoC${nextId()}`, parent.noteId, bobId) };
+            });
+            const [ , tail ] = child.noteId.split("_");
+            const branchId = `${parent.noteId}_${child.noteId}`;
+            asUser(malloryId, () => {
+                const folder = createForced(`${parent.noteId}_isoB`, malloryHome);
+                expect(() => createForced(tail, folder.noteId)).toThrow();
+            });
+            expect(getSql().getRow("SELECT parentNoteId, noteId FROM branches WHERE branchId = ?", [ branchId ]))
+                .toEqual({ parentNoteId: parent.noteId, noteId: child.noteId });
+        });
+
+        it("keeps a draft revision from taking the attachments of the note whose ID it names", () => {
+            cls.initAsSystem(() => {
+                bobSecret.saveAttachment({ role: "file", mime: "text/plain", title: "passwords.txt", content: "BOB" });
+            });
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso draft"));
+            asUser(malloryId, () => {
+                expect(() => revisionsRoute.saveDraftRevision({
+                    params: { noteId: own.noteId },
+                    body: { revisionId: bobSecret.noteId, type: "text", mime: "text/html", content: "x" }
+                } as never)).toThrow();
+                expect(own.getAttachments()).toEqual([]);
+            });
         });
     });
 
@@ -305,6 +404,10 @@ function nextId() {
 
 function createNote(parentNoteId: string, title: string, ownerId?: string) {
     return noteService.createNewNote({ parentNoteId, title, content: "", type: "text", ownerId }).note;
+}
+
+function createForced(noteId: string, parentNoteId: string, ownerId?: string) {
+    return noteService.createNewNote({ noteId, parentNoteId, title: "forced", content: "", type: "text", ownerId, ignoreForbiddenParents: true }).note;
 }
 
 function createScript(parentNoteId: string) {

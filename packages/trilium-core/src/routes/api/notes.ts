@@ -83,6 +83,8 @@ function getNotesMetadata(req: Request) {
 
 function createNote(req: Request) {
     const params = Object.assign({}, req.body); // clone
+    delete params.ownerId;
+    delete params.ignoreForbiddenParents;
     params.parentNoteId = req.params.parentNoteId;
 
     const { target, targetBranchId } = req.query;

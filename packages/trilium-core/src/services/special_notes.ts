@@ -1,7 +1,7 @@
 import attributeService from "./attributes.js";
 import dateNoteService from "./date_notes.js";
 import becca from "../becca/becca.js";
-import { getUserId } from "./context.js";
+import { getUserId, runAsSystem } from "./context.js";
 import noteService from "./notes.js";
 import dateUtils from "./utils/date.js";
 import { getLog } from "./log.js";
@@ -143,15 +143,19 @@ function openLinkSearchNote(searchString: string, ancestorNoteId: string | undef
         note.title = title;
         note.save();
     } else {
-        note = noteService.createNewNote({
+        const parentNoteId = ensureActingUserPersonalNote("search");
+        const ownerId = getUserId();
+        // Members cannot create a note with the ID of a personal note themselves.
+        note = runAsSystem(() => noteService.createNewNote({
             noteId: linkSearchNoteId,
-            parentNoteId: ensureActingUserPersonalNote("search"),
+            parentNoteId,
+            ownerId,
             title,
             content: "",
             type: "search",
             mime: "application/json",
             ignoreForbiddenParents: true
-        }).note;
+        }).note);
     }
 
     for (const attribute of note.getOwnedAttributes()) {

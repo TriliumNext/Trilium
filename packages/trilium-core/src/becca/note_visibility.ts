@@ -1,5 +1,6 @@
 import {
-    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, TASK_STATES_CONTAINER_ID
+    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, type PersonalNoteIds, TASK_STATES_CONTAINER_ID,
+    USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
@@ -235,6 +236,20 @@ export function canPlaceNote(becca: Becca, userId: string, noteId: string, paren
 
     return true;
 }
+
+/**
+ * Whether the system gives the ID a meaning of its own: the `_` system notes, and the notes derived
+ * from a user, such as their home and launch bar. Members cannot create a note with such an ID.
+ */
+export function isReservedNoteId(noteId: string) {
+    return noteId.startsWith("_") || /^lb.*_/.test(noteId) || [ "root", "none", USERS_NOTE_ID ].includes(noteId)
+        || [ HOME_NOTE_ID_PREFIX, USER_HIDDEN_NOTE_ID_PREFIX, ...Object.keys(PERSONAL_NOTE_KINDS).map((kind) => `${kind}_`) ]
+            .some((prefix) => noteId.startsWith(prefix));
+}
+
+const PERSONAL_NOTE_KINDS: Record<keyof PersonalNoteIds, true> = {
+    llmChat: true, search: true, linkSearch: true, bulkAction: true, userHidden: true, customDictionary: true
+};
 
 /**
  * Whether Trilium can run the content of the note: a script, the markup that a script or a render
