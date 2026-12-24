@@ -59,4 +59,18 @@ describe("UploadAttachmentsDialog", () => {
         await act(async () => finishUpload());
         expect(container.querySelector("form")).toBeNull();
     });
+
+    it("stays open after a failed upload, to try again", async () => {
+        const uploadFiles = vi.spyOn(importService, "uploadFiles").mockRejectedValueOnce(new Error("offline"));
+        await act(async () => upload.choose?.([ new File([ "x" ], "x.png") ] as unknown as FileList));
+        await submit();
+        expect(uploadFiles).toHaveBeenCalledOnce();
+        expect(container.querySelector("form")).not.toBeNull();
+        expect(uploadButton()?.disabled).toBe(false);
+
+        uploadFiles.mockResolvedValue(undefined);
+        await submit();
+        expect(uploadFiles).toHaveBeenCalledTimes(2);
+        expect(container.querySelector("form")).toBeNull();
+    });
 });
