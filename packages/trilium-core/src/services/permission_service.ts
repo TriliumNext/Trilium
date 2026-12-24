@@ -4,7 +4,7 @@ import { getSql } from "./sql/index.js";
 import { getLog } from "./log.js";
 import { newEntityId } from "./utils/index.js";
 import dateUtils from "./utils/date.js";
-import { invalidateNoteVisibility, isScript } from "../becca/note_visibility.js";
+import { getNoteVisibilityVersion, invalidateNoteVisibility, isScript } from "../becca/note_visibility.js";
 import type BNote from "../becca/entities/bnote.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
@@ -29,6 +29,7 @@ const PERMISSION_COLS = "permissionId, noteId, userId, groupId, canRead, canWrit
 
 // In-memory cache: noteId + "\0" + userId -> EffectivePermission | null (null = no access)
 const permCache = new Map<string, EffectivePermission | null>();
+let permCacheVersion = -1;
 
 function cacheKey(noteId: string, userId: string) {
     return `${noteId}\0${userId}`;
@@ -79,6 +80,12 @@ function getEffectivePermission(noteId: string, userId: string): EffectivePermis
 
     if (note.ownerId === userId) {
         return { canRead: true, canWrite: true };
+    }
+
+    // A move changes the inherited access as a grant does.
+    if (permCacheVersion !== getNoteVisibilityVersion()) {
+        permCache.clear();
+        permCacheVersion = getNoteVisibilityVersion();
     }
 
     const key = cacheKey(noteId, userId);

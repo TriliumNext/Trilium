@@ -10,6 +10,8 @@ export interface CollaborationHost {
      * join one with an editor of this kind.
      */
     getAccess(noteId: string, userId: string | undefined, kind: CollabEditorKind): CollaborationAccess | null;
+    /** Changes whenever `getAccess()` can answer differently than before. Left out if it never does. */
+    getAccessVersion?(): number;
 }
 
 export interface CollaborationAccess {
@@ -43,6 +45,8 @@ interface Session {
     /** The accepted batches after version `logStart`, oldest first. */
     log: unknown[][];
     logStart: number;
+    /** The `getAccessVersion()` that the rights of the editors were read at. */
+    accessVersion?: number;
     /** The newest model an editor reported, which an editor that joins starts from. */
     snapshot?: { version: number; snapshot: unknown };
     /** The editors in the session, in the order they joined. */
@@ -95,6 +99,7 @@ export class CollaborationSessions {
             return;
         }
 
+        this.recheckSession(session);
         const member = session.members.get(key);
         if (!member || message.epoch !== session.epoch) {
             return;
@@ -132,20 +137,36 @@ export class CollaborationSessions {
      */
     recheckUser(userId: string) {
         for (const session of [ ...this.sessions.values() ]) {
-            const members = [ ...session.members.values(), ...session.waiting.values() ]
-                .filter((member) => member.peer.userId === userId);
-            if (!members.length) {
-                continue;
-            }
+            this.recheckMembers(session, getEditors(session).filter((member) => member.peer.userId === userId));
+        }
+    }
 
-            const access = this.host.getAccess(session.noteId, userId, session.kind);
-            const changed = members.filter((member) => access?.canWrite !== member.canWrite);
-            for (const member of changed) {
+    /** Reads the rights of every editor of the session again if they can have changed. */
+    private recheckSession(session: Session) {
+        const accessVersion = this.host.getAccessVersion?.();
+        if (session.accessVersion !== accessVersion) {
+            session.accessVersion = accessVersion;
+            this.recheckMembers(session, getEditors(session));
+        }
+    }
+
+    private recheckMembers(session: Session, members: Member[]) {
+        const accessOf = new Map<string, CollaborationAccess | null>();
+        const changed: Member[] = [];
+        for (const member of members) {
+            const { userId } = member.peer;
+            let access = accessOf.get(userId);
+            if (access === undefined) {
+                access = this.host.getAccess(session.noteId, userId, session.kind);
+                accessOf.set(userId, access);
+            }
+            if (access?.canWrite !== member.canWrite) {
+                changed.push(member);
                 this.send(session, member, { type: access ? "collab-rejoin" : "collab-denied" });
             }
-            if (changed.length) {
-                this.remove(session, changed.map((member) => member.key));
-            }
+        }
+        if (changed.length) {
+            this.remove(session, changed.map((member) => member.key));
         }
     }
 
@@ -162,7 +183,7 @@ export class CollaborationSessions {
         let session = this.sessions.get(noteId);
         if (!session) {
             session = {
-                noteId, kind, epoch: 1, version: 0, log: [], logStart: 0,
+                noteId, kind, epoch: 1, version: 0, log: [], logStart: 0, accessVersion: this.host.getAccessVersion?.(),
                 members: new Map(), waiting: new Map(), hashes: new Map(), isSnapshotRequested: false, peerCount: 0
             };
             this.sessions.set(noteId, session);
@@ -418,6 +439,11 @@ export class CollaborationSessions {
 }
 
 type SessionMessage = CollabServerMessage extends infer M ? M extends unknown ? Omit<M, "noteId" | "memberId"> : never : never;
+
+/** The editors of a session, and those that wait to join it. */
+function getEditors(session: Session) {
+    return [ ...session.members.values(), ...session.waiting.values() ];
+}
 
 function getWriters(session: Session) {
     return [ ...session.members.values() ].filter((member) => member.canWrite);

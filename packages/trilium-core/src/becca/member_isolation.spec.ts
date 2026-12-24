@@ -639,6 +639,21 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
         });
     });
 
+    it("follows a move out of a shared folder at once", () => {
+        const { note, elsewhere, folder } = cls.initAsSystem(() => {
+            const folder = createNote(bobHome, "iso folder", bobId);
+            const elsewhere = createNote(bobHome, "iso elsewhere", bobId);
+            permissionService.setUserAccess(folder.noteId, malloryId, true);
+            return { note: createNote(folder.noteId, "iso moving", bobId), elsewhere, folder };
+        });
+        expect(permissionService.canUserWriteNote(note.noteId, malloryId)).toBe(true);
+        cls.initAsSystem(() => {
+            cloningService.cloneNoteToParentNote(note.noteId, elsewhere.noteId);
+            becca.getBranchFromChildAndParent(note.noteId, folder.noteId)?.markAsDeleted();
+        });
+        expect(permissionService.canUserAccessNote(note.noteId, malloryId)).toBe(false);
+    });
+
     it("refuses a scope of a deleted user", () => {
         const goneId = cls.initAsSystem(() => {
             const userId = userService.createUser("iso-gone", null, false);

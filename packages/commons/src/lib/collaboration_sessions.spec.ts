@@ -10,12 +10,14 @@ describe("CollaborationSessions", () => {
     let sessions: CollaborationSessions;
     /** Whether each user can write; a user that is not listed cannot join. */
     let access: Record<string, { canWrite: boolean }>;
+    let accessVersion = 0;
 
     beforeEach(() => {
         sent = [];
         access = { writer: { canWrite: true }, other: { canWrite: true }, reader: { canWrite: false } };
         sessions = new CollaborationSessions({
             send: (clientId, message) => sent.push({ ...message, clientId }),
+            getAccessVersion: () => accessVersion,
             getAccess: (_noteId, userId, kind) => {
                 const userAccess = userId && kind !== "code" ? access[userId] : undefined;
                 return userId && userAccess
@@ -209,6 +211,28 @@ describe("CollaborationSessions", () => {
             { clientId: "other", type: "collab-saver" }
         ]);
         expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ "gone" ] })).toEqual([]);
+    });
+
+    it("reads the rights of every editor again before a message once the access version changes", () => {
+        joinTwoWriters();
+        send("reader", { type: "collab-join" });
+        send("writer", { type: "collab-snapshot", epoch: 1, version: 0, authoritative: false, snapshot });
+
+        Reflect.deleteProperty(access, "reader");
+        access.other = { canWrite: false };
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 0, ops: [ "seen" ] })).toHaveLength(3);
+        accessVersion++;
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 1, ops: [ "a" ] })
+            .map(({ clientId, type }) => ({ clientId, type }))).toEqual([
+            { clientId: "other", type: "collab-rejoin" },
+            { clientId: "reader", type: "collab-denied" },
+            { clientId: "writer", type: "collab-ops" }
+        ]);
+        // The last editor of a session is turned out of it as well.
+        Reflect.deleteProperty(access, "writer");
+        accessVersion++;
+        expect(send("writer", { type: "collab-ops", epoch: 1, baseVersion: 2, ops: [ "b" ] }))
+            .toEqual([ { clientId: "writer", type: "collab-denied" } ]);
     });
 
     it("asks for a snapshot once it holds many batches, and drops the ones before it", () => {
