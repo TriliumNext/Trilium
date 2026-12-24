@@ -615,6 +615,7 @@ function readLonghandParts(
     labels: NoteLabels, faults: DefinitionFault[], reminderClass: ReminderClass
 ): LonghandParts | null {
     const { name, noticeLabels } = reminderClass;
+    /* v8 ignore next -- `indexLabels()` gives each class a list */
     const flags = labels.flags.get(name) ?? [];
     const modes = flags.map(({ attribute }) => getReminderMode(attribute.value));
     if (!modes.includes("longhand") || modes.includes("off")) {

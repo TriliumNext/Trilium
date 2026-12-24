@@ -1,22 +1,26 @@
 import { TASK_STATES_CONTAINER_ID } from "@triliumnext/commons";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi
+} from "vitest";
 
 import becca from "../../becca/becca.js";
 import becca_loader from "../../becca/becca_loader.js";
 import type BAttribute from "../../becca/entities/battribute.js";
+import BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import branchService from "../branches.js";
 import cloningService from "../cloning.js";
 import { getContext } from "../context.js";
 import entityChangesService from "../entity_changes.js";
 import hiddenSubtreeService from "../hidden_subtree.js";
+import { getLog } from "../log.js";
 import notes from "../notes.js";
 import { formatUtcDateTime } from "../notifications/model.js";
 import { getSql } from "../sql/index.js";
 import { createTaskStateNote } from "../task_states.js";
 import treeService from "../tree.js";
 import { RECORD_LABEL } from "./activation.js";
-import { NOTIFY_CALLBACKS } from "./class_behavior.js";
+import { NOTIFY_CALLBACKS, REMINDER_CLASS_BEHAVIOR } from "./class_behavior.js";
 import { parseClosingRecord } from "./closings.js";
 import { readNoteReminders } from "./definitions.js";
 import { getActivationAttributeId } from "./identity.js";
@@ -175,6 +179,67 @@ describe("a write that opens a task", () => {
         run(() => project.getOwnedLabels("taskState")[0].markAsDeleted());
         expect([ plain, busy, undated ].map(recordsOf)).toEqual([ [], [], [] ]);
         expect(recordsOf(movedIn)).toHaveLength(1);
+    });
+
+    it("leaves none for a class without a callback, whose reminders always notify", () => {
+        const task = createTask({ taskState: "done" });
+        run(() => task.setLabel("taskState", "doing"));
+        const records = recordsOf(task);
+        expect(records).toHaveLength(1);
+        expect(statesOf(task)).toEqual([ "was closed" ]);
+
+        const behavior = REMINDER_CLASS_BEHAVIOR.due;
+        const { callback } = behavior;
+        onTestFinished(() => {
+            behavior.callback = callback;
+        });
+        behavior.callback = undefined;
+        const error = vi.spyOn(getLog(), "error");
+        expect(statesOf(task)).toEqual([]);
+        run(() => task.setLabel("taskState", "done"));
+        expect(statesOf(task)).toEqual([]);
+        run(() => task.setLabel("taskState", "doing"));
+        expect(recordsOf(task)).toEqual(records);
+        expect(error).not.toHaveBeenCalled();
+    });
+
+    it("leaves none on a note whose labels cannot be read", () => {
+        // A ring of notes past the limit of a group.
+        const task = createTask();
+        const ring = [ task, ...Array.from({ length: 50 }, () => createNote("Ring")) ];
+        for (const [ index, note ] of ring.entries()) {
+            run(() => note.addRelation("inherit", ring[(index + 1) % ring.length].noteId));
+        }
+        expect(walkNoteAttributes(task.noteId)).toBeNull();
+        run(() => task.setLabel("taskState", "done"));
+        run(() => task.setLabel("taskState", "doing"));
+        expect(recordsOf(task)).toEqual([]);
+        run(() => task.getOwnedRelations("inherit")[0].markAsDeleted());
+    });
+
+    it("leaves none on a clone whose every way to the root goes", () => {
+        const project = createNote("Project");
+        run(() => project.addLabel("taskState", "done", true));
+        const folder = createNote("Folder", project.noteId);
+        const [ first, second ] = [ 1, 2 ].map(() => createNote("Part", folder.noteId));
+        const task = createTask({}, first.noteId);
+        run(() => cloningService.cloneNoteToParentNote(task.noteId, second.noteId));
+        expect(statesOf(task)).toEqual([ "is closed" ]);
+        run(() => becca.getBranchFromChildAndParent(folder.noteId, project.noteId)
+            ?.markAsDeleted());
+        expect(recordsOf(task)).toEqual([]);
+    });
+
+    it("leaves none for a deleted branch that was never saved", () => {
+        const project = createNote("Project");
+        run(() => project.addLabel("taskState", "done", true));
+        const task = createTask();
+        const branch = new BBranch({
+            branchId: "neverSaved", noteId: task.noteId, parentNoteId: project.noteId
+        });
+        run(() => branch.markAsDeleted());
+        expect(recordsOf(task)).toEqual([]);
+        expect(task.getParentNotes().map(({ noteId }) => noteId)).toEqual([ "root" ]);
     });
 
     it("leaves it on each task that an inherited state opens, not on one with its own", () => {

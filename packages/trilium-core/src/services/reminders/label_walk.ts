@@ -330,9 +330,10 @@ export function getParentBranches(note: BNote, { replaced }: Pick<LabelWalkPass,
 
 /** `rows` without those that `replaced` names, and with its rows that `isIncluded` accepts. */
 function replaceRows<K extends string, T extends Partial<Record<K, string>>>(
-    rows: T[], replaced: ReadonlyMap<string, T | null>, idField: K, isIncluded: (row: T) => boolean
+    rows: T[], replaced: ReadonlyMap<string | undefined, T | null>, idField: K,
+    isIncluded: (row: T) => boolean
 ): T[] {
-    const kept = rows.filter((row) => !replaced.has(row[idField] ?? ""));
+    const kept = rows.filter((row) => !replaced.has(row[idField]));
     for (const row of replaced.values()) {
         if (row && isIncluded(row)) {
             kept.push(row);

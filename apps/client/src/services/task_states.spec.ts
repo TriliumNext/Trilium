@@ -169,6 +169,17 @@ describe("getTaskStateDefinitions", () => {
         expect(await read()).toEqual([ [ "_taskStateEarly", "Paused" ] ]);
     });
 
+    it("leaves out a state whose note could not be loaded", async () => {
+        const container = useContainer([
+            { id: "_taskStateGone", title: "Gone", "#stateId": "gone", "#iconClass": "bx bx-x" },
+            { id: "_taskStateKept", title: "Kept", "#stateId": "kept", "#iconClass": "bx bx-x" }
+        ]);
+        vi.spyOn(container, "getChildNotes").mockResolvedValue([ froca.notes["_taskStateKept"] ]);
+
+        expect((await getTaskStateDefinitions()).map(({ id }) => id)).toEqual([ "_taskStateKept" ]);
+        expect(toastService.showPersistent).not.toHaveBeenCalled();
+    });
+
     it("reports dropped states in one persistent toast, deduplicates, re-reports on change and clears when fixed", async () => {
         // Two non-archived states missing stateId/iconClass map to empty name/icon
         // (covering the nullish-left branches), then get dropped by validation.

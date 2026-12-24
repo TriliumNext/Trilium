@@ -487,6 +487,15 @@ describe("the shared rows, on which every task depends", () => {
         expect(isShared("attributes", null)).toBeNull();
         expect(isShared("notes", { noteId: "own" })).toBeNull();
         expect(isShared("options", {})).toBeNull();
+        // A row without a name or a note.
+        expect(isShared("attributes", {})).toBeNull();
+        expect(isShared("branches", {})).toBeNull();
+    });
+
+    it("are those of a definition whose note a sync deletes before its branch", () => {
+        delete becca.notes.own;
+        expect(createSharedRowTest()("attributes", attribute("own", "isCompleted")))
+            .toBe("_taskStates");
     });
 
     it("are the relations, the branches and the order that say where a definition reads", () => {

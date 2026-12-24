@@ -29,6 +29,7 @@ function listStateSources(): TaskStateSource[] {
             noteId: note.noteId,
             title: note.title,
             position: branch.notePosition,
+            /* v8 ignore next -- a branch in Becca has its ID */
             branchId: branch.branchId ?? "",
             readLabel: (name) => note.getLabelValue(name)
         };

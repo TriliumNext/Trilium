@@ -232,7 +232,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
     private readStoredRow() {
         return getSql().getRowOrNull<StoredBranchRow>(
-            "SELECT * FROM branches WHERE branchId = ?", [ this.branchId ?? "" ]);
+            "SELECT * FROM branches WHERE branchId = ?", [ this.branchId ]);
     }
 
     /** @throws for a branch without both of its notes, and for one of a virtual note. */

@@ -38,6 +38,7 @@ describe("note.isDueOn()", () => {
         task("event", { startDate: "2026-12-25", reminder: "" });
         task("undated", { due: "" });
         task("unreadable", { dueDate: "Christmas" });
+        task("unreadableLabel", { due: "Christmas | Party" });
         task("badTime", { dueDate: "2026-12-25", dueTime: "5 pm" });
 
         const all = [ "answered", "cancelled", "done", "early", "notifying", "plain", "silent",

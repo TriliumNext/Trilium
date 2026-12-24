@@ -121,6 +121,20 @@ describe("the occurrences that a closing of a due date covers", () => {
             .toMatchObject({ occurrence: local("2026-12-28") });
     });
 
+    it("covers nothing of a series without a date", () => {
+        // The rule ends before the start, which it does not count.
+        const task = definition("2026-12-25", { pauses: [ closed("2026-12-28T12:00") ] });
+        const rule = parseSimpleRule("RRULE:FREQ=WEEKLY;UNTIL=20261220");
+        const empty = {
+            ...task, rule, lastOccurrence: rule ? getLastOccurrence(rule, task.start) : task.start
+        };
+        expect(empty.lastOccurrence).toBe(-Infinity);
+        expect(getPausedThrough(empty, CONTEXT)).toBe(-Infinity);
+        expect(isSuppressed(empty, CONTEXT)).toBe(true);
+        expect(scheduleAt(empty, "2026-12-25T09:00"))
+            .toMatchObject({ current: null, nextWakeMs: null, isFinished: true });
+    });
+
     it("covers every date for a closing without a date that can be read", () => {
         const task = definition("2026-12-25", { rule: WEEKLY,
             pauses: [ { occurrences: "next", sinceMs: Infinity, untilMs: null } ] });

@@ -26,7 +26,7 @@ import { toRecordTime } from "./activation.js";
 import {
     collectMarkedNotes, createSharedRowTest, getTargetTakers, hasLabelNamed, LabelReach
 } from "./candidates.js";
-import { NOTIFY_CALLBACKS, REMINDER_CLASS_BEHAVIOR } from "./class_behavior.js";
+import { NOTIFY_CALLBACKS } from "./class_behavior.js";
 import {
     type ClosingRecord, formatClosingRecord, type PausedNote, readClosedSince, writeClosingRecord
 } from "./closings.js";
@@ -92,6 +92,7 @@ function createSidePass({ attributes = [], branches = [] }: StateChange, side: "
     for (const sides of attributes) {
         const row = sides[side];
         const attributeId = sides.before?.attributeId ?? sides.after?.attributeId;
+        /* v8 ignore else -- an attribute gets here with a row, and each row has its ID */
         if (attributeId) {
             attributesById.set(attributeId, row && !row.isDeleted ? toAttribute(row) : null);
         }
@@ -199,9 +200,6 @@ function listRecords(
     const [ noteBefore, noteAfter ] = [ before, after ].map((pass) => readNote(noteId, pass));
     const records = new Map<string, ClosingRecord>();
     for (const { name } of REMINDER_CLASSES) {
-        if (!REMINDER_CLASS_BEHAVIOR[name].callback) {
-            continue;
-        }
         const endedSinceMs = readClosedSince(name, noteBefore, before);
         const sinceMs = readClosedSince(name, noteAfter, after);
         if (endedSinceMs === sinceMs) {

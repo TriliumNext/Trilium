@@ -77,6 +77,7 @@ const CLOSED_TASK_STATES: NotifyCallback["shared"] = {
                 noteId: branch.noteId,
                 title: "",
                 position: branch.notePosition,
+                /* v8 ignore next -- a branch in Becca has its ID */
                 branchId: branch.branchId ?? "",
                 readLabel: createLabelReader((walkNoteAttributes(branch.noteId, pass) ?? [])
                     .map(({ attribute }) => attribute))
@@ -103,9 +104,10 @@ export const REMINDER_CLASS_BEHAVIOR: Record<ReminderClassName, ReminderClassBeh
     }
 };
 
-/** The callbacks of all classes. */
+/** The callbacks of the classes that have one. */
 export const NOTIFY_CALLBACKS: readonly NotifyCallback[] = Object.values(REMINDER_CLASS_BEHAVIOR)
-    .flatMap(({ callback }) => callback ? [ callback ] : []);
+    .map(({ callback }) => callback)
+    .filter((callback) => callback !== undefined);
 
 /** The callback that holds the reminders of a task back while the task is done or cancelled. */
 function pauseClosedTask(pauses: ReminderPause["occurrences"]): NotifyCallback {

@@ -169,6 +169,7 @@ function buildIsDueOn(call: SearchFunctionCall) {
 
 /** The class of reminders whose dates a function searches. */
 function getClassOf({ searchFunction }: SearchFunctionCall) {
+    /* v8 ignore next -- each function that takes dates belongs to a class */
     return REMINDER_CLASSES.find((reminderClass) =>
         reminderClass.searchFunction === searchFunction.name) ?? DEFAULT_REMINDER_CLASS;
 }

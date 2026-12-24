@@ -346,7 +346,6 @@ class Series {
     /** The local minutes from the start of an occurrence to the anchor of its due time. */
     private readonly anchorOffset: number;
     private readonly last: number;
-    private pausedThrough: number | null = null;
 
     constructor(definition: ScheduleDefinition, context: SeriesContext) {
         this.definition = definition;
@@ -398,18 +397,13 @@ class Series {
             return null;
         }
         const { rule, start } = this.definition;
-        const occurrence = rule ? getOccurrenceAfter(rule, start, time) : start;
-        return occurrence > time && occurrence <= this.last ? occurrence : null;
+        return rule ? getOccurrenceAfter(rule, start, time) : start;
     }
 
     /** See the function of the module. */
     getPausedThrough(): number {
-        if (this.pausedThrough === null) {
-            const silent = (this.definition.pauses ?? []).map((pause) =>
-                this.getSilentThrough(pause));
-            this.pausedThrough = Math.max(-Infinity, ...silent);
-        }
-        return this.pausedThrough;
+        const silent = (this.definition.pauses ?? []).map((pause) => this.getSilentThrough(pause));
+        return Math.max(-Infinity, ...silent);
     }
 
     /** Whether no occurrence comes after the silent ones. */

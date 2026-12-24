@@ -80,6 +80,24 @@ describe("the callback of a closed task", () => {
             .toEqual([ T1, T1, null ]);
     });
 
+    it("counts no definition whose labels cannot be read", () => {
+        // A ring of templates past the limit of a group.
+        const ring = Array.from({ length: 51 }, (_, index) => `ring${index}`);
+        for (const noteId of ring) {
+            makeNote(noteId);
+        }
+        for (const [ index, noteId ] of ring.entries()) {
+            makeRelation(noteId, "template", ring[(index + 1) % ring.length], T0);
+        }
+        makeState("paid", { stateId: "paid", isCompleted: "true", markdownSymbol: "p" });
+        makeNote("task");
+        makeLabel("task", "taskState", "paid", T1);
+        expect(pausedSince("due", "task")).toBe(T1);
+
+        makeRelation("paid", "template", "ring0", T0);
+        expect(pausedSince("due", "task")).toBeNull();
+    });
+
     it("gives the date since which the state reaches the task, own or from another note", () => {
         makeNote("own");
         makeLabel("own", "taskState", "done", T1);
