@@ -2371,7 +2371,7 @@ components:
                     example: 23daaa2387a0655685377f0a541d154aeec2aae8
                 dataDirectory:
                     type: string
-                    description: data directory where Trilium stores files
+                    description: data directory where Trilium stores files. Only for a token of an administrator.
                     example: /home/user/data
                 clipperProtocolVersion:
                     type: string

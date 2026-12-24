@@ -1,10 +1,10 @@
-import { becca, cls, options, user_homes, user_service } from "@triliumnext/core";
+import { app_info, becca, cls, options, user_homes, user_service } from "@triliumnext/core";
 import noteService from "@triliumnext/core/src/services/notes.js";
 import { getHomeNoteId } from "@triliumnext/core/src/services/user_homes.js";
 import permissionService from "@triliumnext/core/src/services/permission_service.js";
 import type { Application } from "express";
 import supertest from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import buildApp from "../../src/app.js";
 import etapiTokenService from "../../src/services/etapi_tokens.js";
@@ -85,6 +85,18 @@ describe("etapi/token-scope", () => {
             .body.attributes.map(({ name }: { name: string }) => name).sort();
         expect(await names(tokens.member)).toEqual([ "own" ]);
         expect(await names(tokens.admin)).toEqual([ "fromHidden", "own" ]);
+    });
+
+    it("tells only admins where the server keeps its files", async () => {
+        const { dataDirectory } = app_info;
+        app_info.dataDirectory = "/srv/trilium";
+        onTestFinished(() => { app_info.dataDirectory = dataDirectory; });
+
+        const { body: forAdmin } = await request("get", "/etapi/app-info", tokens.admin).expect(200);
+        expect(forAdmin.dataDirectory).toBe("/srv/trilium");
+        const { body: forMember } = await request("get", "/etapi/app-info", tokens.member).expect(200);
+        expect(forMember.appVersion).toBe(app_info.appVersion);
+        expect(forMember).not.toHaveProperty("dataDirectory");
     });
 
     it("connects the web clipper as the user who signs in", async () => {

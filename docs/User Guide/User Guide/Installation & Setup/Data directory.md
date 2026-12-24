@@ -10,7 +10,7 @@ Data directory contains:
 
 ## Location of the data directory
 
-Easy way how to find out which data directory Trilium uses is to look at the "About Trilium Notes" dialog (from "Menu" in upper left corner):
+Easy way how to find out which data directory Trilium uses is to look at the "About Trilium Notes" dialog (from "Menu" in upper left corner). On a server with <a class="reference-link" href="Server%20Installation/Multiple%20users.md">Multiple users</a>, only administrators see it there:
 
 ![](Data%20directory_image.jpg)
 
