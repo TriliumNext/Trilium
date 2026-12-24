@@ -531,6 +531,27 @@ describe("ReferenceLink", () => {
         expect(data).toContain("Some title");
     });
 
+    it("saves the title that the host gives for the saved content, which other users can read", async () => {
+        const getSavedTitle = vi.fn((_href: string, storedTitle?: string) => storedTitle ?? "none");
+        const sharedEditor = await createTestEditor([Essentials, Paragraph, LinkEditing, ReferenceLink], {
+            referenceLink: {
+                getTitle: getReferenceLinkTitle, getTitleSync: () => "Secret title", getSavedTitle
+            }
+        });
+
+        sharedEditor.setData('<p><a class="reference-link" href="#root/a">Stored</a>'
+            + '<a class="reference-link" href="#root/b"></a></p>');
+        const data = sharedEditor.getData();
+        expect(data).toContain(">Stored</a>");
+        expect(data).toContain(">none</a>");
+        expect(data).not.toContain("Secret title");
+
+        // A link the user inserts carries the title that they see.
+        setModelData(sharedEditor.model, "<paragraph>[]</paragraph>");
+        sharedEditor.execute("referenceLink", { href: "#root/c" });
+        await vi.waitFor(() => expect(sharedEditor.getData()).toContain(">Some title</a>"));
+    });
+
     it("titles a reference with its stored title, or else its href, without referenceLink", async () => {
         const plainEditor = await createTestEditor([Essentials, Paragraph, LinkEditing, ReferenceLink]);
 
