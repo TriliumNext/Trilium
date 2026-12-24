@@ -21,6 +21,14 @@ export function hashTranscript(messages: LlmMessage[]): string {
 }
 
 /**
+ * What a provider keeps the session of a chat under. Each user of a chat gets a session of their
+ * own, as its history and note tools hold what the user could see. `undefined` without a chat note.
+ */
+export function chatSessionKey(chatNoteId: string | undefined, userId: string | undefined): string | undefined {
+    return chatNoteId && userId ? `${userId}:${chatNoteId}` : chatNoteId;
+}
+
+/**
  * First prompt of a reseeded session: replays the retained transcript as
  * context so the agent can continue a conversation whose session was lost or
  * diverged (edited history, server restart).

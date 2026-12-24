@@ -17,11 +17,11 @@ function realpathWith(aliases: Record<string, string> = {}) {
 }
 
 function decide(name: string, args: unknown, aliases?: Record<string, string>, platform: NodeJS.Platform = process.platform) {
-    return decideAntigravityToolCall({ toolCall: { name, args } }, DIRS, { platform, realpath: realpathWith(aliases) }).decision;
+    return decideAntigravityToolCall({ toolCall: { name, args }, conversationId: "06ad" }, DIRS, { platform, realpath: realpathWith(aliases) }).decision;
 }
 
 describe("decideAntigravityToolCall", () => {
-    it("denies any path that reaches the server's private folder outside brain/", () => {
+    it("denies any path that reaches the server's private folder outside the session's own part of brain/", () => {
         expect(decide("view_file", { AbsolutePath: path.join(PRIVATE, "acp_token.json") })).toBe("deny");
         expect(decide("search_directory", { Query: "CANARY", SearchPath: PRIVATE })).toBe("deny");
         expect(decide("list_directory", { DirectoryPath: path.join(PRIVATE, "conversations") })).toBe("deny");
@@ -31,9 +31,22 @@ describe("decideAntigravityToolCall", () => {
         // Relative to the workspace, and climbing back out of brain/.
         expect(decide("list_directory", { DirectoryPath: "../home/antigravity-acp" })).toBe("deny");
         expect(decide("view_file", { AbsolutePath: path.join(PRIVATE, "brain", "..", "acp_token.json") })).toBe("deny");
+        // The files of another session, and the folder that lists them all.
+        for (const target of [ path.join(PRIVATE, "brain", "beef", "mcp", "result.md"), path.join(PRIVATE, "brain", "06ad", "..", "beef"), path.join(PRIVATE, "brain") ]) {
+            expect(decide("view_file", { AbsolutePath: target }), target).toBe("deny");
+            expect(decide("run_command", { CommandLine: "cat", Cwd: target }), target).toBe("deny");
+        }
         // However deep the argument sits, and whatever tool carries it.
         expect(decide("run_command", { CommandLine: "echo", Cwd: PRIVATE })).toBe("deny");
         expect(decide("search_directory", { SearchPath: WORKSPACE, Includes: [ path.join(PRIVATE, "settings.json") ] })).toBe("deny");
+    });
+
+    it("lets a call into no part of brain/ when it does not name its session", () => {
+        for (const conversationId of [ undefined, "", ".", "..", "06ad/../beef", 6 ]) {
+            const toolCall = { name: "view_file", args: { AbsolutePath: path.join(PRIVATE, "brain", "beef", "notes.md") } };
+            expect(decideAntigravityToolCall({ toolCall, conversationId }, DIRS, { realpath: realpathWith() }).decision, String(conversationId)).toBe("deny");
+        }
+        expect(decideAntigravityToolCall(null, DIRS, { realpath: realpathWith() }).decision).toBe("ask");
     });
 
     it("sees through a link or a short name that leads into the private folder", () => {
@@ -50,7 +63,7 @@ describe("decideAntigravityToolCall", () => {
     });
 
     it("allows the read tools elsewhere and leaves every other tool to the permission flow", () => {
-        // brain/ holds the note tools' descriptions and the output of long tool results.
+        // The session's folder in brain/ holds the note tools' descriptions and the output of long tool results.
         expect(decide("view_file", { AbsolutePath: path.join(PRIVATE, "brain", "06ad", "mcp", "trilium", "search_notes.json") })).toBe("allow");
         expect(decide("search_directory", { Query: "a/b", SearchPath: "." })).toBe("allow");
         expect(decide("find_file", { Pattern: "*.md", SearchDirectory: WORKSPACE })).toBe("allow");

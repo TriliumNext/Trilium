@@ -50,7 +50,7 @@ import {
     takeWarmSession
 } from "./claude_session_pool.js";
 import { isPublicHttpUrl } from "./public_url.js";
-import { buildHistoryReplay, buildTitlePrompt, cleanTitle, flattenContent, hashTranscript } from "./transcript.js";
+import { buildHistoryReplay, buildTitlePrompt, chatSessionKey, cleanTitle, flattenContent, hashTranscript } from "./transcript.js";
 
 // Re-exported for existing importers (specs, siblings); the implementations
 // now live in the shared transcript module.
@@ -123,7 +123,7 @@ interface SessionEntry {
 }
 
 /**
- * chatNoteId → agent session. In-memory only: agent sessions live on this
+ * `chatSessionKey()` → agent session. In-memory only: agent sessions live on this
  * host (under ~/.claude), so the mapping must not sync across devices. Losing
  * it (e.g. on restart) is fine — the provider reseeds a fresh session from
  * the transcript the client sends.
@@ -133,10 +133,10 @@ const sessionsByChatNote = new Map<string, SessionEntry>();
 /** Settles when the title in progress does; a session answers one prompt at a time. */
 let titleQueue: Promise<unknown> = Promise.resolve();
 
-function rememberSession(chatNoteId: string, entry: SessionEntry) {
+function rememberSession(sessionKey: string, entry: SessionEntry) {
     // Refresh insertion order so the oldest mapping is evicted first.
-    sessionsByChatNote.delete(chatNoteId);
-    sessionsByChatNote.set(chatNoteId, entry);
+    sessionsByChatNote.delete(sessionKey);
+    sessionsByChatNote.set(sessionKey, entry);
     if (sessionsByChatNote.size > MAX_TRACKED_SESSIONS) {
         for (const oldest of sessionsByChatNote.keys()) {
             sessionsByChatNote.delete(oldest);
@@ -302,7 +302,8 @@ export class ClaudeAgentProvider implements LlmProvider {
         // Resume the existing agent session only when the transcript the client
         // sent still matches what that session last saw; any divergence (edited
         // history, lost mapping, server restart) reseeds a fresh session.
-        const stored = config.chatNoteId ? sessionsByChatNote.get(config.chatNoteId) : undefined;
+        const sessionKey = chatSessionKey(config.chatNoteId, cls.getUserId());
+        const stored = sessionKey ? sessionsByChatNote.get(sessionKey) : undefined;
         const resume = stored && stored.transcriptHash === historyHash ? stored.sessionId : undefined;
 
         // Text that precedes *this* user turn's own content: the replayed
@@ -361,14 +362,14 @@ export class ClaudeAgentProvider implements LlmProvider {
             // Only reuse a warm session when the transcript still matches what
             // it last saw (`resume`), so an edited history reseeds as before.
             let session: ClaudeSession | undefined;
-            if (config.chatNoteId && resume) {
-                const warm = takeWarmSession(config.chatNoteId, fingerprint);
+            if (sessionKey && resume) {
+                const warm = takeWarmSession(sessionKey, fingerprint);
                 if (warm?.sessionId === resume) {
                     session = warm;
                 } else if (warm) {
                     // Right chat, wrong conversation — retire it rather than reply
                     // into the wrong session.
-                    closeSession(config.chatNoteId, warm);
+                    closeSession(sessionKey, warm);
                 }
             }
 
@@ -401,8 +402,8 @@ export class ClaudeAgentProvider implements LlmProvider {
                     model
                 };
                 session = created;
-                if (config.chatNoteId) {
-                    rememberWarmSession(config.chatNoteId, session);
+                if (sessionKey) {
+                    rememberWarmSession(sessionKey, session);
                 }
             }
             const active = session;
@@ -557,8 +558,8 @@ export class ClaudeAgentProvider implements LlmProvider {
                 }
             }
 
-            if (config.chatNoteId && sessionId) {
-                rememberSession(config.chatNoteId, {
+            if (sessionKey && sessionId) {
+                rememberSession(sessionKey, {
                     sessionId,
                     transcriptHash: hashTranscript([
                         ...conversation,
@@ -575,10 +576,10 @@ export class ClaudeAgentProvider implements LlmProvider {
             if (held) {
                 held.toolApprovals = undefined;
             }
-            const reusable = held && config.chatNoteId && turnComplete && !held.closed && !signal?.aborted;
-            if (reusable && held && config.chatNoteId) {
+            const reusable = held && sessionKey && turnComplete && !held.closed && !signal?.aborted;
+            if (reusable && held && sessionKey) {
                 // Keep the subprocess warm; the pool reaps it when idle.
-                releaseSession(config.chatNoteId, held);
+                releaseSession(sessionKey, held);
             } else {
                 // A cancelled or failed turn stops mid-stream, so the session's
                 // real state is unknown and the SDK may be wedged mid-`next()`
@@ -586,7 +587,7 @@ export class ClaudeAgentProvider implements LlmProvider {
                 // process is the one reliable way out: the next turn simply
                 // pays a cold start rather than inheriting a broken session.
                 if (held) {
-                    closeSession(config.chatNoteId ?? "", held);
+                    closeSession(sessionKey ?? "", held);
                 }
                 abortController.abort();
             }

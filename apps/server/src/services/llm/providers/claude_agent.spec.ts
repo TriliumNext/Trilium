@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeSession } from "./claude_session_pool.js";
 
 const queryMock = vi.hoisted(() => vi.fn());
+/** The user whose request the provider answers. */
+const currentUser = vi.hoisted((): { id: string | undefined } => ({ id: undefined }));
 const errorLogMock = vi.hoisted(() => vi.fn());
 const infoLogMock = vi.hoisted(() => vi.fn());
 /** Streaming-input-only Query controls the session pool drives. */
@@ -15,7 +17,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
 }));
 
 vi.mock("@triliumnext/core", () => ({
-    cls: { getUserId: () => undefined, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
+    cls: { getUserId: () => currentUser.id, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
     getLog: () => ({ info: infoLogMock, error: errorLogMock })
 }));
 
@@ -379,6 +381,32 @@ describe("ClaudeAgentProvider.chatChunks", () => {
         expect(second.some(chunk => chunk.type === "status")).toBe(false);
         const pushed = pushedMessages(call.prompt).map(m => (m.message.content[0] as { text: string }).text);
         expect(pushed).toEqual(["first question", "second question"]);
+    });
+
+    it("gives each user of a chat a session of their own, which the other neither resumes nor closes", async () => {
+        const provider = new ClaudeAgentProvider();
+        const config = { chatNoteId: "note-shared" };
+        const followUp: Parameters<typeof provider.chatChunks>[0] = [
+            { role: "user", content: "q" }, { role: "assistant", content: "a" }, { role: "user", content: "more" }
+        ];
+        try {
+            currentUser.id = "alice";
+            scriptAgentSession([ [ textDelta("a"), successResult("sess-alice") ], [ textDelta("again"), successResult("sess-alice") ] ]);
+            await collect(provider.chatChunks([ { role: "user", content: "q" } ], config));
+
+            currentUser.id = "bob";
+            scriptAgent([ textDelta("b"), successResult("sess-bob") ]);
+            await collect(provider.chatChunks(followUp, config));
+            expect(queryMock).toHaveBeenCalledTimes(2);
+            expect(queryMock.mock.calls[1][0].options.resume).toBeUndefined();
+            expect(closeMock).not.toHaveBeenCalled();
+
+            currentUser.id = "alice";
+            expect(await collect(provider.chatChunks(followUp, config))).toContainEqual({ type: "text", content: "again" });
+            expect(queryMock).toHaveBeenCalledTimes(2);
+        } finally {
+            currentUser.id = undefined;
+        }
     });
 
     it("lets Claude Code fetch a page on the public internet only", async () => {
