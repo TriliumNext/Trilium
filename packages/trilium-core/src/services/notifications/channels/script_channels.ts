@@ -86,14 +86,14 @@ export function isChannelNote(note: BNote) {
 
 /**
  * Collects the record of a channel and its two revisions, with the rights of the owner of its note,
- * whose browsers or backend it runs in.
+ * whose browsers or backend it runs in. Nobody has the rights of a deleted owner.
  *
  * @returns `null` when a note of the bundle has content that is not available, or must not run for
  *          the owner.
  */
 export function collectChannel(channel: ScriptChannel): CollectedChannel | null {
     const { ownerId } = channel.note;
-    return ownerId && userService.hasSeveralUsers()
+    return ownerId && userService.hasSeveralUsers() && userService.getUserById(ownerId)
         ? runAsUser(ownerId, () => collectInScope(channel))
         : collectInScope(channel);
 }

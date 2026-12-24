@@ -230,7 +230,7 @@ function enableChannel(req: Request<{ channelId: string }>) {
     });
 }
 
-/** Disables the channel. Never refused. */
+/** Disables the channel, or clears what is left of one that is gone. */
 function disableChannel(req: Request<{ channelId: string }>) {
     return answerAsync(async (): Promise<NotificationChannelSwitchResponse> => {
         const { channelId } = req.params;
