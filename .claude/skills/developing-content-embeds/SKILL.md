@@ -124,6 +124,16 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     `renderCodeNotePreview()` and the settings (`CodeAppearanceCard`) read one of the two sets.
   - _Stacking._ Consecutive embeds share flush edges (`style.css`). Code blocks are the only
     exception: neither a code block nor the edge of the embed beside it is flush.
+  - _Gutter._ The fold arrows look like those of the note tree: the same icons and size, the gray
+    of the tree for the brightness of the code theme (`data-theme-variant`), and its opacity, in
+    one rule of `theme-next/shell.css`. `style.css` draws them over the `cm-fold-marker` elements
+    of the package, on the baseline of the code and shifted by whole pixels, so that they are level
+    with every line. While the line numbers are off (`cm-no-line-numbers`), they are in the middle
+    between the edge of the block and the code. The gutter of the JSON linter comes after them, so
+    that the arrows are at the same place in every language; the code of a JSON block starts
+    further right by the width of that gutter. The top padding of `.cm-content` has to be whole
+    pixels: CodeMirror reads it with `parseInt()` to place the gutter, and a fraction puts the
+    arrows and the line numbers off their lines.
   - _Focus._ In a read-only text note, only the focus from the keyboard shows an outline:
     `useKeyboardFocus()` puts `keyboard-focus` on the body of the box, as `:focus-visible` matches
     the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text

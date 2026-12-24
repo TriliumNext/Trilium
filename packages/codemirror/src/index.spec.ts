@@ -311,9 +311,11 @@ describe("CodeMirror", () => {
             await editor.setTheme(theme);
             expect(editor.getText()).toBe("");
             expect(editor.dom.getAttribute("data-theme-name")).toBe("abyss");
+            expect(editor.dom.getAttribute("data-theme-variant")).toBe("dark");
 
             await editor.setTheme(otherTheme);
             expect(editor.dom.getAttribute("data-theme-name")).toBe("github-light");
+            expect(editor.dom.getAttribute("data-theme-variant")).toBe("light");
         });
 
         it("applies a theme it has loaded before without waiting", async () => {
@@ -467,8 +469,11 @@ describe("CodeMirror", () => {
         });
 
         it("shows line numbers unless configured off, and toggles them both ways", () => {
-            const hasLineNumbers = (view: CodeMirror) =>
-                !!view.dom.querySelector(".cm-lineNumbers");
+            const hasLineNumbers = (view: CodeMirror) => {
+                const isShown = !!view.dom.querySelector(".cm-lineNumbers");
+                expect(view.dom.classList.contains("cm-no-line-numbers")).toBe(!isShown);
+                return isShown;
+            };
             editor = build();
             expect(hasLineNumbers(editor)).toBe(true);
             const gutter = editor.dom.querySelector(".cm-lineNumbers");
@@ -507,7 +512,7 @@ describe("CodeMirror", () => {
             await editor.setTheme(theme);
 
             const [ hidden ] = getGutterRules(editor);
-            expect(hidden).toContain("background-color: transparent;");
+            expect(hidden).toContain("background-color: inherit;");
             expect(hidden).toContain("border: none;");
             expect(hidden).not.toContain("border-right");
             expect(hidden).toContain("padding-inline-start: 8px;");
@@ -517,6 +522,33 @@ describe("CodeMirror", () => {
             expect(shown).toContain("background-color: #f6f8fa;");
             expect(shown).toContain("border-right: 1px solid");
             expect(getGutterRules(editor).join("\n")).not.toContain("padding-inline-start");
+        });
+
+        it("tells by the class of an arrow, which CSS draws, if its line is folded", async () => {
+            editor = build();
+            editor.setText("{\n  \"a\": 1\n}");
+            await editor.setMimeType("application/json");
+            const getMarker = () => editor?.dom.querySelector<HTMLElement>(
+                ".cm-foldGutter .cm-gutterElement:not([style*=\"hidden\"]) > span"
+            );
+
+            for (const [ className, title ] of [
+                [ "cm-fold-marker expanded", "Fold line" ],
+                [ "cm-fold-marker", "Unfold line" ],
+                [ "cm-fold-marker expanded", "Fold line" ]
+            ]) {
+                const marker = getMarker();
+                expect([ marker?.className, marker?.title ]).toEqual([ className, title ]);
+                marker?.click();
+            }
+
+            const arrows = editor.state.facet(EditorView.styleModule)
+                .flatMap((module) => module.getRules().split("\n"))
+                .filter((rule) => rule.includes(".cm-fold-marker"));
+            expect(arrows).toEqual([
+                expect.stringMatching(/ \.cm-fold-marker::before \{content: "›";\}/),
+                expect.stringMatching(/ \.cm-fold-marker\.expanded::before \{content: "⌄";\}/)
+            ]);
         });
 
         it("shows the bracket highlights of a color theme only while the editor has focus", async () => {

@@ -216,7 +216,8 @@ export default class CodeMirror extends EditorView {
                 bracketMatching(),
                 unfocusedBracketsTheme,
                 codeFolding(),
-                foldGutter(),
+                foldGutter({ markerDOM: buildFoldMarker }),
+                foldMarkerTheme,
                 sharedIndentationMarkers
             ];
         }
@@ -411,14 +412,17 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
-     * Applies `theme`, at once if an editor has loaded it before, and names it in the
-     * `data-theme-name` attribute of `dom`.
+     * Applies `theme`, at once if an editor has loaded it before, and sets the `data-theme-name`
+     * and `data-theme-variant` attributes of `dom` to its ID and its variant.
      */
     async setTheme(theme: ThemeDefinition) {
         let extension = loadedThemes.get(theme);
         if (!extension) {
             extension = [
-                await theme.load(), EditorView.editorAttributes.of({ "data-theme-name": theme.id })
+                await theme.load(),
+                EditorView.editorAttributes.of({
+                    "data-theme-name": theme.id, "data-theme-variant": theme.variant
+                })
             ];
             loadedThemes.set(theme, extension);
         }
@@ -1018,18 +1022,46 @@ const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
  * code area. The fold markers left in a hidden gutter take no highlight.
  */
 function buildLineNumbers(isShown: boolean): Extension {
-    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbersTheme;
+    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbers;
 }
 
 /**
  * Merges the gutter, which still holds the fold markers, into the code area while the line
- * numbers are off, and keeps the markers off the edge of the editor. `Prec.highest` outranks the
- * `.cm-gutters` rule of the color theme.
+ * numbers are off, and keeps the markers off the edge of the editor. The gutter has the
+ * background of the editor, because long lines scroll under it. `Prec.highest` outranks the
+ * `.cm-gutters` rule of the color theme. The class is for stylesheets.
  */
-const hiddenLineNumbersTheme = Prec.highest(EditorView.theme({
-    ".cm-gutters": {
-        border: "none",
-        paddingInlineStart: "8px",
-        backgroundColor: "transparent"
+const hiddenLineNumbers: Extension = [
+    EditorView.editorAttributes.of({ class: "cm-no-line-numbers" }),
+    Prec.highest(EditorView.theme({
+        ".cm-scroller": {
+            backgroundColor: "inherit"
+        },
+        ".cm-gutters": {
+            border: "none",
+            paddingInlineStart: "8px",
+            backgroundColor: "inherit"
+        }
+    }))
+];
+
+/**
+ * The arrow beside a line that folds, or beside a folded one. CSS draws it, so that a stylesheet
+ * can replace the arrows of `foldMarkerTheme`.
+ */
+function buildFoldMarker(isExpanded: boolean) {
+    const marker = document.createElement("span");
+    marker.className = isExpanded ? "cm-fold-marker expanded" : "cm-fold-marker";
+    marker.title = isExpanded ? "Fold line" : "Unfold line";
+    return marker;
+}
+
+/** The arrows that `foldGutter()` has by default. */
+const foldMarkerTheme = EditorView.baseTheme({
+    ".cm-fold-marker::before": {
+        content: "\"›\""
+    },
+    ".cm-fold-marker.expanded::before": {
+        content: "\"⌄\""
     }
-}));
+});
