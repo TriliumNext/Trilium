@@ -1923,22 +1923,24 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
             if (isReminderServiceLabel(attribute.name)) {
                 continue;
             }
+            const isInCopy = attribute.type === "relation" && attribute.value in noteIdMapping;
+            // A member can see a note without seeing every note that it links to.
+            if (attribute.type === "relation" && attribute.value in becca.allNotes && !becca.canSeeNote(attribute.value)) {
+                continue;
+            }
+            const isDisabled = disablesScripts && (isInCopy || isScript(origNote))
+                && attributeService.isAttributeDangerous(attribute.type, attribute.name);
+
+            // The Becca indexes an attribute by its name and value when it is constructed.
             const attr = new BAttribute({
                 ...attribute,
                 attributeId: undefined,
-                noteId: newNote.noteId
+                noteId: newNote.noteId,
+                name: isDisabled ? `disabled:${attribute.name}` : attribute.name,
+                // if relation points to within the duplicated tree then replace the target to the duplicated note
+                // if it points outside of duplicated tree then keep the original target
+                value: isInCopy ? noteIdMapping[attribute.value] : attribute.value
             });
-
-            const isInCopy = attr.type === "relation" && attr.value in noteIdMapping;
-            if (disablesScripts && (isInCopy || isScript(origNote)) && attributeService.isAttributeDangerous(attr.type, attr.name)) {
-                attr.name = `disabled:${attr.name}`;
-            }
-
-            // if relation points to within the duplicated tree then replace the target to the duplicated note
-            // if it points outside of duplicated tree then keep the original target
-            if (isInCopy) {
-                attr.value = noteIdMapping[attr.value];
-            }
 
             // the relation targets may not be created yet, the mapping is pre-generated
             attr.save({ skipValidation: true });

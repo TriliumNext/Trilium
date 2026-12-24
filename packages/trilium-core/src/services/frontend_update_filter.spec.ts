@@ -268,7 +268,9 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
         it("passes an admin the other changes that come with one of a notification", () => {
             const note = change("notes", noteIds.hidden, { entity: { title: "Hidden" } });
             const erased = change("notifications", "gone", { isErased: true });
-            expect(cls.initAsUser(userIds.admin ?? "", () => filterEntityChanges([ erased, note ]))[1]).toBe(note);
+            for (const adminId of [ userIds.admin ?? "", userService.getAdminUserId() ]) {
+                expect(cls.initAsUser(adminId, () => filterEntityChanges([ erased, note ]))[1], adminId).toBe(note);
+            }
         });
 
         it("tells a member nothing of a change whose entity is gone", () => {
@@ -281,6 +283,11 @@ describe.skipIf(isBrowserRuntime)("frontend-update on an instance with members",
                     .toMatchObject({ entityName: "blobs", entityId: "", isErased: false, hash: "" });
             }
             expect(filterFor("member", change("note_reordering", noteIds.own)).positions).toEqual({});
+        });
+
+        it("passes a member the deletion of their own note", () => {
+            const deleted = change("notes", "goneOwn", { entity: { ownerId: userIds.member, isDeleted: true } });
+            expect(filterFor("member", deleted)).toBe(deleted);
         });
 
         it("passes a member the attachments, revisions and order of only the notes they see", () => {

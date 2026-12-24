@@ -255,7 +255,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                     jsonByMessage.set(message, jsonStr);
                 } catch (e) {
                     // The others still get theirs, for example when this user was just deleted.
-                    getLog().error(`Could not build a message for user ${userId}: ${e instanceof Error ? e.message : e}`);
+                    getLog().error(`Could not build a message for user ${userId}: ${e}`);
                     jsonStr = null;
                 }
                 jsonByUser.set(userId, jsonStr);

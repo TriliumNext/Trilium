@@ -487,6 +487,19 @@ describe("share handlers", () => {
         expect(html.body).toBe("<p>Raw</p>");
     });
 
+    it("keeps the scripts of a page that others than admins can edit away from the session", () => {
+        buildShareTree([
+            { id: "memberHtml", content: "<p>Raw</p>", "#shareRaw": "" },
+            { "id": "memberPage", "content": "<p>host</p>", "~shareHtml": "memberSnippet" },
+            { id: "memberSnippet", type: "code", mime: "text/html", content: "<meta name=snippet>" }
+        ]);
+        vi.spyOn(scriptTrust, "canOnlyAdminsEdit").mockReturnValue(false);
+        for (const shareId of [ "memberHtml", "memberPage" ]) {
+            expect(request("/share/:shareId", { params: { shareId } }).headers["Content-Security-Policy"], shareId)
+                .toMatch(/^sandbox allow-scripts (?!.*allow-same-origin)/);
+        }
+    });
+
     it("withholds an included note behind credentials until the request presents them", () => {
         buildShareTree([
             {

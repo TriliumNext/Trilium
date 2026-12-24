@@ -140,10 +140,10 @@ function editChannel(req: Request<{ channelId: string }>) {
     return answer(() => {
         checkManageable(req.params.channelId);
         const definition = getDefinition(req.params.channelId);
-        const type = definition ? getChannelType(definition.type) : null;
         if (!definition || definition.isDeleted) {
             return refuse("not-found");
         }
+        const type = getChannelType(definition.type);
         const { title, config } = req.body ?? {};
         writeDefinition(req.params.channelId, {
             ...definition,

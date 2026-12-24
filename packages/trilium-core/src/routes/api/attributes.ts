@@ -43,6 +43,8 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
                 attributeId: newAttribute ? newAttribute.attributeId : null
             };
         }
+
+        attribute.ensureCanChange();
     } else {
         if (body.type === "relation" && !body.value?.trim()) {
             return {};
@@ -58,7 +60,6 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
 
     /* v8 ignore else -- a new relation without a target returns early above, and an existing
        relation reaches here only with its own, non-empty target */
-    attribute.ensureCanChange();
     if (attribute.type === "label" || body.value.trim()) {
         attribute.value = body.value;
     } else {

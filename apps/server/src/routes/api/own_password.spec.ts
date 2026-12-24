@@ -71,6 +71,13 @@ describe("Changing one's own password", () => {
         expect(await getLoginStatus(NEW_PASSWORD)).toBe(302);
     });
 
+    it("keeps a browser signed in for as long as it was", async () => {
+        const member = await signIn({ username: MEMBER.username, password: NEW_PASSWORD, rememberMe: 1 });
+        const { status, headers } = await member.changePassword({ currentPassword: NEW_PASSWORD, newPassword: MEMBER.password });
+        expect(status).toBe(204);
+        expect(headers["set-cookie"][0]).toMatch(/Expires=/);
+    });
+
     it("leaves the primary admin to the instance password", async () => {
         const username = cls.initAsSystem(() => user_service.getUserById(user_service.getAdminUserId())?.username);
         const admin = await signIn({ username, password: INSTANCE_PASSWORD });
@@ -81,7 +88,7 @@ describe("Changing one's own password", () => {
     });
 });
 
-async function signIn(credentials: { username?: string; password: string }) {
+async function signIn(credentials: { username?: string; password: string; rememberMe?: number }) {
     const agent = supertest.agent(app);
     const res = await agent.post("/login").send(credentials).expect(302);
     const csrfToken: string = (await agent.get("/bootstrap").expect(200)).body.csrfToken;

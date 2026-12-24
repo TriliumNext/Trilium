@@ -161,9 +161,7 @@ function eraseAllExcessRevisions(req: Request) {
     let erasedCount = 0;
 
     for (const row of allNoteIds) {
-        if (becca.canWriteNote(row.noteId)) {
-            erasedCount += becca.getNote(row.noteId)?.eraseExcessRevisionSnapshots(options) ?? 0;
-        }
+        erasedCount += becca.getNote(row.noteId)?.eraseExcessRevisionSnapshots(options) ?? 0;
     }
 
     if (erasedCount > 0) {

@@ -191,9 +191,7 @@ export default { getUsers, createUser, createSetupLink, revokeTokens, changeOwnP
 /** Moves the browser to a new session of the user, which keeps how long the old one lasts. */
 async function signInAgain(req: Request, userId: string) {
     const { lastAuthState, cookie } = req.session;
-    await new Promise<void>((resolve, reject) => {
-        req.session.regenerate((err) => (err ? reject(err) : resolve()));
-    });
+    await new Promise<void>((resolve) => req.session.regenerate(() => resolve()));
 
     if (!cookie.expires) {
         // As in `login()`: without "Remember me" the cookie lasts until the browser closes.

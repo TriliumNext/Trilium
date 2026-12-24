@@ -16,7 +16,7 @@ import handlers from "../services/handlers.js";
 import { getIconPacks } from "../services/icon_packs.js";
 import zipImport from "../services/import/zip.js";
 import { getLog } from "../services/log.js";
-import noteService from "../services/notes.js";
+import noteService, { checkImageAttachments } from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
 import { canOnlyAdminsEdit, ensureScriptTrusted } from "../services/script_trust.js";
 import searchService from "../services/search/services/search.js";
@@ -30,6 +30,7 @@ import becca from "./becca.js";
 import { recoverFromRollback } from "./becca_loader.js";
 import BAttribute from "./entities/battribute.js";
 import BBranch from "./entities/bbranch.js";
+import BEtapiToken from "./entities/betapi_token.js";
 import BNote from "./entities/bnote.js";
 import { isPubliclyShared } from "./note_visibility.js";
 
@@ -75,6 +76,7 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
                     expect(() => createForced(noteId, malloryHome), noteId).toThrow(/reserved/);
                     expect(becca.allNotes[noteId]?.title, noteId).not.toBe("forced");
                 }
+                expect(() => new BNote({ noteId: "home_isoDirect", title: "x", type: "text", mime: "text/html", ownerId: malloryId }).save()).toThrow(/reserved/);
                 expect(createForced(`iso_free_${nextId()}`, malloryHome).ownerId).toBe(malloryId);
             });
             // The system creates such notes itself, also on behalf of a member.
@@ -126,6 +128,17 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect(getSql().getRow("SELECT ownerId, isDeleted FROM notes WHERE noteId = ?", [ deleted ]))
                 .toEqual({ ownerId: bobId, isDeleted: 1 });
             expect(asUser(bobId, () => createForced(deleted, bobHome)).noteId).toBe(deleted);
+        });
+
+        it("saves again what the user already has under an ID", () => {
+            asUser(malloryId, () => {
+                const token = new BEtapiToken({ name: "iso", tokenHash: "hash", userId: malloryId }).save();
+                token.name = "iso renamed";
+                expect(token.save().name).toBe("iso renamed");
+                const revision = createNote(malloryHome, "iso described").saveRevision();
+                revision.description = "mine";
+                expect(revision.save().description).toBe("mine");
+            });
         });
 
         it("does not overwrite a branch whose ID the parent and the note happen to form", () => {
@@ -612,6 +625,13 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
                     label.markAsDeleted();
                 });
             }
+            const alias = asUser(bobId, () => shared.addAttribute("label", "shareAlias", "iso-alias"));
+            asUser(malloryId, () => {
+                expect(alias.save().value).toBe("iso-alias");
+                alias.value = "taken";
+                expect(() => alias.save()).toThrow(/Only the owner/);
+            });
+            expect(alias.value).toBe("iso-alias");
             for (const name of [ "isoPlain", "shareholders" ]) {
                 asUser(malloryId, () => expect(shared.addAttribute("label", name, "1").name).toBe(name));
             }
@@ -676,6 +696,72 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
         run.mockRestore();
     });
 
+    it("leaves nothing of a new attribute that is refused", async () => {
+        const shared = cls.initAsSystem(() => {
+            const shared = createNote(bobHome, "iso no trace", bobId);
+            permissionService.setUserAccess(shared.noteId, malloryId, false);
+            return shared;
+        });
+        const { status } = await CoreApiTester.build().put(`/api/notes/${shared.noteId}/attribute`, {
+            session: { userId: malloryId }, body: { type: "label", name: "isoNoTrace", value: "" }
+        });
+        expect(status).toBe(403);
+        expect(shared.ownedAttributes.map(({ name }) => name)).not.toContain("isoNoTrace");
+        expect(cls.initAsSystem(() => searchService.searchNotes("#isoNoTrace"))).toEqual([]);
+    });
+
+    describe("copies of notes shared with the user", () => {
+        it("leaves out the relations to notes that the user cannot see", () => {
+            const shared = cls.initAsSystem(() => {
+                const shared = createNote(bobHome, "iso linking", bobId);
+                shared.addRelation("internalLink", bobSecret.noteId);
+                shared.addLabel("isoCopied", "1");
+                permissionService.setUserAccess(shared.noteId, malloryId, false);
+                return shared;
+            });
+            const { note } = asUser(malloryId, () => noteService.duplicateSubtree(shared.noteId, malloryHome));
+            expect(note.ownedAttributes.map(({ name }) => name)).toEqual([ "isoCopied" ]);
+        });
+
+        it("indexes a label that starts a script by its disabled name", () => {
+            const script = cls.initAsSystem(() => {
+                const script = createNote(bobHome, "iso copied script", bobId);
+                script.type = "code";
+                script.mime = "application/javascript;env=frontend";
+                script.save();
+                script.addLabel("run", "isoCopiedRun");
+                permissionService.setUserAccess(script.noteId, malloryId, false);
+                return script;
+            });
+            const { note } = asUser(malloryId, () => noteService.duplicateSubtree(script.noteId, malloryHome));
+            const find = (name: string) => cls.initAsSystem(() => becca.findAttributes("label", name)).filter(({ noteId }) => noteId === note.noteId);
+            expect(note.ownedAttributes.map(({ name }) => name)).toEqual([ "disabled:run" ]);
+            expect([ find("run"), find("disabled:run") ]).toEqual([ [], note.ownedAttributes ]);
+        });
+
+        it("does not count a relation inside the copy as one to the original note", () => {
+            asUser(malloryId, () => {
+                const folder = createNote(malloryHome, "iso inner links");
+                const child = createNote(folder.noteId, "iso inner child");
+                folder.addRelation("isoInner", child.noteId);
+                const { note } = noteService.duplicateSubtree(folder.noteId, malloryHome);
+                expect(note.getRelationValue("isoInner")).toBe(note.getChildNotes()[0].noteId);
+                expect(child.allTargetRelations.map(({ noteId }) => noteId)).toEqual([ folder.noteId ]);
+            });
+        });
+    });
+
+    it("reads the links of a stored note only from text", () => {
+        const { binary, empty } = cls.initAsSystem(() => ({
+            binary: noteService.createNewNote({ parentNoteId: malloryHome, ownerId: malloryId, title: "iso binary", type: "file", mime: "application/octet-stream", content: new Uint8Array([ 1, 2 ]) }).note,
+            empty: new BNote({ title: "iso empty", type: "text", mime: "text/html", ownerId: malloryId }).save()
+        }));
+        for (const note of [ binary, empty ]) {
+            expect(asUser(malloryId, () => checkImageAttachments(note, "")).content).toBe("");
+        }
+        cls.initAsSystem(() => empty.deleteNote());
+    });
+
     describe("what the routes answer about hidden notes", () => {
         it("answers for a hidden note as for a missing one", async () => {
             const api = CoreApiTester.build();
@@ -699,7 +785,25 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             const all = getSql().getValue<number>("SELECT COUNT(*) FROM notes WHERE isDeleted = 0");
             expect(body.content.noteCount).toBeLessThan(all / 2);
             expect(body.deletedNotes).toMatchObject({ size: 0, noteCount: 0 });
+            const { body: root } = await CoreApiTester.build().get<{ deletedNotes: object; unusedAttachments: object }>(
+                "/api/space-usage/note/root", { session: { userId: malloryId } });
+            expect(root).toMatchObject({ deletedNotes: { size: 0, noteCount: 0 }, unusedAttachments: { size: 0 } });
         });
+    });
+
+    it("leaves a note without a visible place out of the search results", () => {
+        const note = cls.initAsSystem(() => {
+            const note = createNote(malloryHome, "iso placeless", malloryId);
+            note.addLabel("isoPlaceless");
+            return note;
+        });
+        const search = () => asUser(malloryId, () => searchService.searchNotes("#isoPlaceless"));
+        expect(search().map(({ noteId }) => noteId)).toEqual([ note.noteId ]);
+        vi.spyOn(note, "getBestNotePath").mockReturnValue(undefined as never);
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        expect(search()).toEqual([]);
     });
 
     it("logs no error about the hidden notes when a search reads sizes", () => {
