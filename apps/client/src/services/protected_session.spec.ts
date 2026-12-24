@@ -117,6 +117,12 @@ describe("leaveProtectedSession", () => {
 
         expect(protectedSessionHolder.resetProtectedSession).not.toHaveBeenCalled();
     });
+
+    it("does not fail when the server keeps the session open for the others", async () => {
+        protectedSessionHolder.isProtectedSessionAvailable = vi.fn(() => true);
+        protectedSessionHolder.resetProtectedSession = vi.fn(async () => { throw new Error("others are in it"); });
+        await expect(protectedSession.leaveProtectedSession()).resolves.toBeUndefined();
+    });
 });
 
 describe("setupProtectedSession", () => {

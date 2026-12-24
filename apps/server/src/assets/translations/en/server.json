@@ -218,7 +218,8 @@
     "too-short": "Password must be at least {{length}} characters long.",
     "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
     "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
-    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
+    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read.",
+    "protected-session-shared": "The protected session stays open, because other users are in it. It ends once they leave it too, or when an admin ends it."
   },
   "set_password": {
     "title": "Set Password",
