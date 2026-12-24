@@ -19,6 +19,7 @@ vi.mock("react-i18next", () => ({
 }));
 vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSound }));
 
+import notificationStore from "../../services/notifications";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
@@ -423,17 +424,36 @@ describe("NotificationPanel", () => {
         expect(markSeen).toHaveBeenCalledExactlyOnceWith([ pending ], "seen");
     });
 
-    it("draws the times of the cards again every minute", async () => {
-        vi.useFakeTimers({ now: Date.UTC(2026, 10, 27, 10, 5, 0) });
-        setFeed(makeNotifications(1));
-        const panel = await renderPanel();
-        const time = () => panel.querySelector(".notification-card-time")?.textContent;
-
-        expect(time()).toBe("5 minutes ago");
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(60_000);
+    it("draws the times of the cards and the live render hooks again every minute", async () => {
+        const startMs = Date.UTC(2026, 10, 27, 10, 5, 0);
+        vi.useFakeTimers({ now: startMs });
+        const remove = notificationStore.registerRenderHook({
+            name: "spec:clock", filter: { handler: "spec:panel" }, isLiveOnly: true,
+            render: ({ nowMs }) => ({ title: `After ${nowMs - startMs} ms` })
         });
-        expect(time()).toBe("6 minutes ago");
+        try {
+            fakeHost.setFeed({
+                notifications: makeNotifications(1, { handler: "spec:panel" }),
+                transients: [ {
+                    id: "spec-transient", type: "transient", producer: "trilium:test",
+                    createdAt: "2026-11-27 10:00:00.000Z", handler: "spec:panel"
+                } ]
+            });
+            const panel = await renderPanel();
+            const time = () => panel.querySelector(".notification-card-time")?.textContent;
+            const titles = () => [ ...panel.querySelectorAll(".notification-card-title") ]
+                .map((title) => title.textContent);
+
+            expect(time()).toBe("5 minutes ago");
+            expect(titles()).toEqual([ "After 0 ms", "After 0 ms" ]);
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(60_000);
+            });
+            expect(time()).toBe("6 minutes ago");
+            expect(titles()).toEqual([ "After 60000 ms", "After 60000 ms" ]);
+        } finally {
+            remove();
+        }
     });
 
     it("gives its host the element that takes the focus", async () => {

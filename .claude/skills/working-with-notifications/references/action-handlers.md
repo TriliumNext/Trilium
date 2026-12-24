@@ -135,7 +135,7 @@ notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
   heavy code inside it with `import()`, as above: `reminder_actions.ts` imports the dialogs, which
   the desktop's start does not load.
 - **A registered handler also takes the default click**, with `action: null`, and the note is not
-  opened for it. The reminders' handler calls `openNotification()` of `notification_display.ts`
+  opened for it. The reminders' handler calls `openNotification()` of `notification_presses.ts`
   for it, which opens the note and marks the generation read.
 - **The handler is one of several ways to answer a reminder.** Its buttons call the internal
   routes under `/api/reminders/`, which call `snoozeCard()` and `dismissCard()` of

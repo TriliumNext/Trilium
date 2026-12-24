@@ -10,6 +10,9 @@
  */
 import type { AppLinkTarget } from "./app_links.js";
 import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
+import type {
+    NotificationRenderFilter, NotificationRenderPatch, NotificationRendition
+} from "./notification_render_hooks.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -984,13 +987,28 @@ export interface NotificationIconRequest {
     size: number;
 }
 
+/** A notification that the main process asks a window to pass through its render hooks. */
+export interface NotificationRenderRequest {
+    requestId: string;
+    id: string;
+    /** Names the generation of the notification, together with `id`. */
+    raisedAt: string;
+    /** The revision that the main process read, which the window has to answer for. */
+    revision: string;
+    /** What the system notification shows without a render hook. */
+    base: NotificationRendition;
+}
+
 /**
  * The system notifications of the desktop application. The main process shows them, and a window
- * runs their presses and draws their icons.
+ * runs their presses, draws their icons and applies its render hooks to them.
  */
 export interface ElectronNotificationsApi {
-    /** Tells the main process which handlers this window has. The first call starts the presses. */
-    reportState(state: { handlers: string[] }): void;
+    /**
+     * Tells the main process which handlers this window has, and which notifications its render
+     * hooks select. The first call starts the presses.
+     */
+    reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void;
 
     /**
      * Subscribes to the presses that the main process passes to this window.
@@ -1017,6 +1035,19 @@ export interface ElectronNotificationsApi {
 
     /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
     sendIcon(requestId: string, dataUrl: string | null): void;
+
+    /**
+     * Subscribes to the notifications that the main process asks this window to render.
+     *
+     * @returns A function that removes the listener.
+     */
+    onRenderRequest(callback: (request: NotificationRenderRequest) => void): () => void;
+
+    /**
+     * Answers a request of {@link onRenderRequest} with what the render hooks changed of the base,
+     * or with `null` when they changed nothing.
+     */
+    sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void;
 
     /** The state of the system notifications on this device, which the settings show. */
     getStatus(): Promise<SystemNotificationStatus>;
@@ -1073,6 +1104,6 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
-    /** System notifications: their state, a test, their presses and their icons. */
+    /** System notifications: their state, a test, their presses, icons and render hooks. */
     notifications: ElectronNotificationsApi;
 }

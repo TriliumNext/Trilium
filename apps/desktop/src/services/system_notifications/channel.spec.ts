@@ -1,8 +1,12 @@
 import type {
     AlertPresentation, NotificationAlert, NotificationFeed, NotificationFeedChange,
-    TransientNotification, TriliumNotification
+    NotificationRenderRequest, SystemNotificationUnavailableReason, TransientNotification,
+    TriliumNotification
 } from "@triliumnext/commons";
 import { summarizeFeed } from "@triliumnext/commons";
+import {
+    NOTIFICATION_RENDER_FIXTURES
+} from "@triliumnext/commons/src/lib/notification_render_fixtures.js";
 import type {
     BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
@@ -42,6 +46,8 @@ const h = vi.hoisted(() => ({
     isSupported: vi.fn(() => true),
     handleActivation: vi.fn(),
     windows: [] as FakeWindow[],
+    /** The windows that the relay of presses knows. */
+    relayWindows: [] as unknown[],
     options: {} as Record<string, string>,
     notes: new Map<string, FakeNote>(),
     log: { info: vi.fn(), error: vi.fn() },
@@ -139,7 +145,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
 
 vi.mock("../window.js", () => ({
     default: {
-        getAllWindows: () => [],
+        getAllWindows: () => h.relayWindows,
         getMainWindow: () => null,
         showAndFocusWindow: vi.fn(),
         createMainWindow: vi.fn(async () => {})
@@ -159,11 +165,12 @@ import {
 } from "./channel.js";
 import { type NotificationPicture, NotificationIcons } from "./icons.js";
 import {
-    ATTENTION_ICON_COLOR, getButtons, getButtonsDigest, getCategoryIcons, NEUTRAL_ICON_COLOR,
-    type Presentation, type PresentedIcon, presentNotification
+    ATTENTION_ICON_COLOR, getButtons, getButtonsDigest, getCategoryIcons, isSamePresentation,
+    NEUTRAL_ICON_COLOR, type Presentation, type PresentedIcon, presentNotification
 } from "./presentation.js";
 import { FAILED_GRACE_MS, SHOW_DEADLINE_MS } from "./presenter.js";
 import { CLICK_HOLD_MS, PressRelay, REPEAT_MS } from "./press_relay.js";
+import { NotificationRenditions, RENDITION_WAIT_MS } from "./renditions.js";
 
 const APP_URL = "trilium-app://app/";
 const RAISED_AT = "2026-12-10 10:00:00.000Z";
@@ -243,6 +250,10 @@ function fakePort(notifications: TriliumNotification[] = []) {
         port: spies as unknown as BackendNotificationPort,
         spies,
         listeners,
+        /** Changes the feed before the listeners hear of it. */
+        store(next: TriliumNotification[]) {
+            feed = toFeed(next);
+        },
         setFeed(
             next: TriliumNotification[],
             cause: NotificationFeedChange["cause"] = "live",
@@ -314,15 +325,47 @@ function fakeIcons() {
             pictures.set(keyOf(icon), picture);
             return picture;
         },
-        /** Holds each load until {@link release}. */
-        hold() {
-            isHeld = true;
+        /** Holds each new load until {@link release}, or holds no more. */
+        hold(isHolding = true) {
+            isHeld = isHolding;
         },
-        /** Ends the loads that wait. */
+        /** Ends the loads that wait, and gives their number. */
         release() {
-            for (const resolve of held.splice(0)) {
+            const loads = held.splice(0);
+            for (const resolve of loads) {
                 resolve();
             }
+            return loads.length;
+        }
+    };
+}
+
+/**
+ * A window whose render hooks select the notifications with the tag `hooked`. The spec answers
+ * its requests.
+ */
+function fakeHooks() {
+    const send = vi.fn((_channel: string, _request: NotificationRenderRequest) => {});
+    const window = {
+        isVisible: () => true, isMinimized: () => false, webContents: { id: 9, send }
+    } as unknown as BrowserWindow;
+    let isRegistered = true;
+    const renditions = new NotificationRenditions({
+        getRenderWindows: ({ tag }) => (isRegistered && tag === "hooked" ? [ window ] : [])
+    });
+    const requests = () => send.mock.calls.map(([ , request ]) => request);
+    return {
+        renditions,
+        /** The requests that the window got. */
+        requests,
+        /** Removes the hooks, as when the window closes. */
+        remove() {
+            isRegistered = false;
+        },
+        /** Answers a request, by default the last one, and runs the steps that wait for it. */
+        async answer(patch: unknown, index = -1) {
+            renditions.receive(9, requests().at(index)?.requestId, patch);
+            await flush();
         }
     };
 }
@@ -339,14 +382,26 @@ function addNote(noteId: string, { color = "#2f855a", isProtected = false } = {}
     return note;
 }
 
+/** A channel over parts that ask no window, except for the parts that the spec gives. */
+function createChannel(
+    unavailableReason?: SystemNotificationUnavailableReason,
+    {
+        relay = fakeRelay().relay, icons = fakeIcons().icons, renditions = fakeHooks().renditions
+    } = {}
+) {
+    return new DesktopNotificationChannel(unavailableReason, relay, icons, renditions);
+}
+
 function connect(notifications: TriliumNotification[] = [], value = "on") {
     h.options.systemNotifications = value;
     const { relay, setHandlers } = fakeRelay();
     const icons = fakeIcons();
-    const channel = new DesktopNotificationChannel(undefined, relay, icons.icons);
+    const hooks = fakeHooks();
+    const channel = createChannel(undefined,
+        { relay, icons: icons.icons, renditions: hooks.renditions });
     const fake = fakePort(notifications);
     const remove = channel.connect(fake.port);
-    return { channel, relay, setHandlers, remove, icons, ...fake };
+    return { channel, relay, setHandlers, remove, icons, hooks, ...fake };
 }
 
 /** The callback that the channel gave `Notification.handleActivation()`. */
@@ -381,9 +436,9 @@ function offer(
     return claimed;
 }
 
-/** Runs the displays that the turns queued, with the loads of their icons that end at once. */
+/** Runs the displays that the turns queued, with the waits of their steps that end at once. */
 async function flush() {
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < 12; turn++) {
         await new Promise<void>((resolve) => queueMicrotask(resolve));
     }
 }
@@ -445,8 +500,7 @@ describe("DesktopNotificationChannel", () => {
         it("claims nothing while the option is off, and asks Electron nothing then", () => {
             const { channel } = connect([], "off");
             expect(offer(channel, alertOf(notification()))).toBeNull();
-            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
-                fakeIcons().icons);
+            const unavailable = createChannel("platform");
             h.options.systemNotifications = "on";
             unavailable.connect(fakePort().port);
             expect(offer(unavailable, alertOf(notification()))).toBeNull();
@@ -1130,8 +1184,7 @@ describe("DesktopNotificationChannel", () => {
                 .toEqual(getCategoryIcons());
 
             const unavailable = fakeIcons();
-            new DesktopNotificationChannel("platform", fakeRelay().relay, unavailable.icons)
-                .prefetchIcons();
+            createChannel("platform", { icons: unavailable.icons }).prefetchIcons();
             expect(unavailable.icons.load).not.toHaveBeenCalled();
         });
     });
@@ -1278,8 +1331,7 @@ describe("DesktopNotificationChannel", () => {
             expect(progressOf(app)).toEqual([ 0.3, 0.5, -1 ]);
 
             // The Dock of macOS shows it too, where system notifications are unavailable.
-            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
-                fakeIcons().icons);
+            const unavailable = createChannel("platform");
             const remove = unavailable.connect(fakePort([ notification({ progress: 0.7 }) ]).port);
             expect(progressOf(app).at(-1)).toBe(0.7);
             if (typeof remove === "function") {
@@ -1305,8 +1357,7 @@ describe("DesktopNotificationChannel", () => {
 
         it("logs a read of the feed that throws, and still follows the feed", () => {
             h.options.systemNotifications = "on";
-            const channel = new DesktopNotificationChannel(undefined, fakeRelay().relay,
-                fakeIcons().icons);
+            const channel = createChannel();
             const fake = fakePort();
             fake.spies.getFeed.mockImplementationOnce(() => {
                 throw new Error("broken");
@@ -1774,6 +1825,702 @@ describe("DesktopNotificationChannel", () => {
         });
     });
 
+    describe("render hooks", () => {
+        const HINT = "Open Trilium to see the details.";
+
+        /** The titles of the system notifications so far. */
+        const titles = () => h.natives.map(({ options }) => options.title);
+
+        /** Lets `ms` pass, and runs the steps that follow. */
+        async function pass(ms: number) {
+            vi.advanceTimersByTime(ms);
+            await flush();
+        }
+
+        /** Runs the refresh that waits for the end of the throttle. */
+        async function runRefresh() {
+            vi.advanceTimersToNextTimer();
+            await flush();
+        }
+
+        /** A reminder that the system shows with the title of a hook, "A!" in place of "A". */
+        async function showHooked(overrides: Partial<TriliumNotification> = {}) {
+            const shown = card({ tag: "hooked", title: "A", ...overrides });
+            const connected = connect([ shown ]);
+            offer(connected.channel, alertOf(shown));
+            await flush();
+            await connected.hooks.answer({ title: "A!" });
+            showNative();
+            return {
+                ...connected,
+                shown,
+                /** The reminder with another title and revision. */
+                change: (
+                    title: string, revision: string, more: Partial<TriliumNotification> = {}
+                ) => ({ ...shown, title, revision, ...more })
+            };
+        }
+
+        /** The press that the relay gets for the first action of a reminder. */
+        function pressOf(shown: TriliumNotification, revision: string, id = "snooze") {
+            return {
+                target: { id: shown.id, raisedAt: RAISED_AT }, handler: "trilium:reminders",
+                action: { index: 0, id, revision }
+            };
+        }
+
+        it("asks a window before the picture of the icon, and shows what the window made",
+            async () => {
+                const shown = notification({ tag: "hooked", description: "Files of June" });
+                const { channel, icons, hooks } = connect([ shown ]);
+                icons.hold();
+                offer(channel, alertOf(shown));
+                await flush();
+                expect(hooks.requests()).toEqual([ {
+                    requestId: expect.any(String), id: shown.id, raisedAt: RAISED_AT,
+                    revision: "r1",
+                    base: { title: shown.title, description: "Files of June", icon: "bx bx-bell" }
+                } ]);
+                expect(icons.icons.load).not.toHaveBeenCalled();
+
+                const star = { iconClass: "bx bx-star", color: NEUTRAL_ICON_COLOR };
+                await hooks.answer({ title: "Copied", icon: star.iconClass });
+                expect(icons.icons.load).toHaveBeenCalledExactlyOnceWith(star);
+                expect(h.natives).toHaveLength(0);
+                const picture = icons.put(star);
+                icons.release();
+                await flush();
+                expect(native().options).toEqual({
+                    id: `${shown.notificationId}.1`, title: "Copied", body: "Files of June",
+                    icon: picture.image, silent: true
+                });
+                expect(hooks.requests()).toHaveLength(1);
+            });
+
+        it("shows the base without an answer in time, and asks about no other notification",
+            async () => {
+                const hooked = notification({ tag: "hooked" });
+                const other = notification({ category: "reminder" });
+                const { channel, hooks } = connect([ hooked, other ]);
+                offer(channel, alertOf(other));
+                offer(channel, summaryAlert("summary-1"));
+                await flush();
+                expect(h.natives).toHaveLength(2);
+                expect(hooks.requests()).toHaveLength(0);
+
+                offer(channel, alertOf(hooked));
+                await flush();
+                await pass(RENDITION_WAIT_MS - 1);
+                expect(h.natives).toHaveLength(2);
+                await pass(1);
+                expect(native().options.title).toBe(hooked.title);
+                expect(hooks.requests()).toHaveLength(1);
+            });
+
+        it("asks again only when the base looks different, and shows only another result",
+            async () => {
+                const { shown, change, setFeed, hooks, icons, relay } = await showHooked();
+                setFeed([ shown, notification() ]);
+                setFeed([ change("A", "r2"), notification() ]);
+                expect(vi.getTimerCount()).toBe(0);
+                expect(hooks.requests()).toHaveLength(1);
+
+                setFeed([ change("B", "r3") ]);
+                await runRefresh();
+                expect(hooks.requests().at(-1)).toMatchObject({
+                    revision: "r3", base: { title: "B" }
+                });
+                await hooks.answer({ title: "A!" });
+                expect(titles()).toEqual([ "A!" ]);
+                expect(icons.icons.load).toHaveBeenCalledTimes(1);
+                // The one on screen has the base of B now.
+                setFeed([ change("B", "r4") ]);
+                expect(vi.getTimerCount()).toBe(0);
+
+                setFeed([ change("C", "r5") ]);
+                await runRefresh();
+                await hooks.answer({ title: "C!" });
+                expect(hooks.requests()).toHaveLength(3);
+                expect(native().options).toMatchObject({
+                    id: `${shown.notificationId}.2`, title: "C!", silent: true
+                });
+                showNative();
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                setFeed([ change("C", "r6") ]);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r6"));
+                expect(titles()).toEqual([ "A!", "C!" ]);
+            });
+
+        it("runs the stored actions of a toast that shows the title of a hook, also once it closed "
+            + "and after a restart", async () => {
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            const { shown, change, relay, setFeed, setHandlers } = await showHooked();
+            const args = `type=action&action=0&tag=${shown.notificationId}.1`
+                + `&buttons=${getButtonsDigest(getButtons(shown))}`;
+            expect(native().options.toastXml).toContain("<text>A!</text>");
+            expect(native().options.toastXml).toContain(args.replaceAll("&", "&amp;"));
+            setHandlers([ "trilium:reminders" ]);
+            setFeed([ change("A", "r2") ]);
+            setFeed([ change("A", "r3", { sensitive: true }) ]);
+            expect(native().close).toHaveBeenCalledTimes(1);
+            activation()(args);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r2"));
+
+            const restarted = connect([ shown ]);
+            restarted.setHandlers([ "trilium:reminders" ]);
+            activation()(args);
+            expect(restarted.relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r1"));
+            expect(restarted.hooks.requests()).toHaveLength(0);
+        });
+
+        describe.each([ "with an update", "with its note" ])("of a notification that becomes "
+            + "sensitive %s", (cause) => {
+            /** A plain notification, and a change to a sensitive one that looks the same. */
+            function plainNotification() {
+                const note = addNote("note1", { color: "" });
+                const plain = notification({
+                    tag: "hooked", noteId: "note1", icon: "bx bx-bell",
+                    ...cause === "with an update" ? { description: HINT } : {}
+                });
+                const before = presentNotification(plain, () => false,
+                    { icon: "bx bx-bell", isProtected: false });
+                return {
+                    plain,
+                    /** Its body before and after the change. */
+                    body: before.body,
+                    makeSensitive() {
+                        note.isProtected = true;
+                        const sensitive: TriliumNotification = cause === "with its note"
+                            ? plain
+                            : { ...plain, description: undefined, sensitive: true, revision: "r2" };
+                        expect(isSamePresentation(before, presentNotification(sensitive,
+                            () => false, { icon: "bx bx-bell", isProtected: true }), true))
+                            .toBe(true);
+                        return [ sensitive ];
+                    }
+                };
+            }
+
+            it.each([ "on screen", "in flight" ])("closes the title of a hook %s at once, and "
+                + "shows the public text", async (place) => {
+                const { plain, body, makeSensitive } = plainNotification();
+                const { channel, hooks, setFeed } = connect([ plain ]);
+                offer(channel, alertOf(plain));
+                await flush();
+                await hooks.answer({ title: "Secret" });
+                expect(native().options).toMatchObject({ title: "Secret", body });
+                if (place === "on screen") {
+                    showNative();
+                }
+                setFeed(makeSensitive());
+                if (place === "in flight") {
+                    expect(native(0).close).not.toHaveBeenCalled();
+                    native(0).emit("show");
+                }
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+
+                await pass(THROTTLE_MS);
+                expect(native(1).options).toEqual({
+                    id: `${plain.notificationId}.2`, title: plain.title, body, silent: true
+                });
+                expect(h.natives).toHaveLength(2);
+                expect(hooks.requests()).toHaveLength(1);
+            });
+
+            it("closes the title of a hook at a refresh that reads the change before its wake",
+                async () => {
+                    const { plain, body, makeSensitive } = plainNotification();
+                    const { channel, hooks, setFeed, store } = connect([ plain ]);
+                    offer(channel, alertOf(plain));
+                    await flush();
+                    await hooks.answer({ title: "Secret" });
+                    showNative();
+                    setFeed([ { ...plain, title: "Other", revision: "r3" } ]);
+                    store(makeSensitive());
+                    await runRefresh();
+                    expect(native(0).close).toHaveBeenCalledTimes(1);
+                    expect(h.natives).toHaveLength(2);
+                    expect(native(1).options).toMatchObject({ title: plain.title, body });
+                    expect(hooks.requests()).toHaveLength(1);
+                });
+
+            it.each([ "answer", "picture" ])("shows the public text after a wait for the %s, and "
+                + "asks nothing again", async (wait) => {
+                const { plain, makeSensitive } = plainNotification();
+                const { channel, hooks, icons, setFeed } = connect([ plain ]);
+                icons.hold();
+                offer(channel, alertOf(plain));
+                await flush();
+                const answer = { title: "Secret", icon: "bx bx-star" };
+                if (wait === "picture") {
+                    await hooks.answer(answer);
+                }
+                setFeed(makeSensitive());
+                if (wait === "answer") {
+                    await hooks.answer(answer);
+                } else {
+                    icons.release();
+                    await flush();
+                }
+                const bell = { iconClass: "bx bx-bell", color: NEUTRAL_ICON_COLOR };
+                expect(icons.icons.load).toHaveBeenLastCalledWith(bell);
+                expect(h.natives).toHaveLength(0);
+                const picture = icons.put(bell);
+                icons.release();
+                await flush();
+                expect(titles()).toEqual([ plain.title ]);
+                expect(native().options.icon).toBe(picture.image);
+                expect(hooks.requests()).toHaveLength(1);
+            });
+        });
+
+        describe("of a notification that changes during a wait", () => {
+            it.each([
+                [ "answer", "its first display" ], [ "picture", "its first display" ],
+                [ "answer", "a refresh" ], [ "picture", "a refresh" ]
+            ])("asks again after the wait for the %s of %s, and shows the newest revision", async (
+                wait, step
+            ) => {
+                // Windows compares no progress of two presentations.
+                Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+                const shown = card({ tag: "hooked", title: "A", progress: 0.1 });
+                const { channel, hooks, icons, relay, setFeed, store } = connect([ shown ]);
+                const [ first, ...later ]: TriliumNotification[] = [
+                    { ...shown, title: "B", progress: 0.2, revision: "r2" },
+                    { ...shown, title: "B", progress: 0.3, revision: "r3" },
+                    { ...shown, title: "B", progress: 0.3, revision: "r4" }
+                ];
+                if (step === "a refresh") {
+                    offer(channel, alertOf(shown));
+                    await flush();
+                    await hooks.answer({ title: "A!" });
+                    showNative();
+                    setFeed([ first ]);
+                    await runRefresh();
+                } else {
+                    store([ first ]);
+                    offer(channel, alertOf(shown));
+                    await flush();
+                }
+                const count = h.natives.length;
+
+                for (const next of later) {
+                    const revision = hooks.requests().at(-1)?.revision;
+                    if (wait === "picture") {
+                        icons.hold();
+                        await hooks.answer({ title: `Of ${revision}`, icon: `bx ${revision}` });
+                        store([ next ]);
+                        icons.release();
+                        await flush();
+                    } else {
+                        store([ next ]);
+                        await hooks.answer({ title: `Of ${revision}` });
+                    }
+                }
+                expect(hooks.requests().map(({ revision }) => revision).slice(-3))
+                    .toEqual([ "r2", "r3", "r4" ]);
+                expect(h.natives).toHaveLength(count);
+                await hooks.answer({ title: "Of r4" });
+                icons.release();
+                await flush();
+                expect(h.natives).toHaveLength(count + 1);
+                expect(native().options.toastXml).toContain("<text>Of r4</text>");
+                expect(native().options.toastXml).toContain("<progress value=\"0.3\"");
+                showNative();
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r4"));
+            });
+
+            it("asks again when its note gets another title, without a new revision", async () => {
+                const note = addNote("note1");
+                const shown = notification({ tag: "hooked", noteId: "note1", title: undefined });
+                const { channel, hooks } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                note.title = "Renamed";
+                await hooks.answer({ title: "Title of the note, late" });
+                expect(h.natives).toHaveLength(0);
+                expect(hooks.requests().map(({ base }) => base.title))
+                    .toEqual([ "Title of the note", "Renamed" ]);
+                await hooks.answer({ title: "Renamed, late" });
+                expect(titles()).toEqual([ "Renamed, late" ]);
+            });
+
+            /** Changes the notification every 350 ms: no request has its answer in time then. */
+            async function changeFor(
+                ms: number,
+                shown: TriliumNotification,
+                setFeed: (next: TriliumNotification[]) => void
+            ) {
+                for (let passed = 350; passed <= ms; passed += 350) {
+                    await vi.advanceTimersByTimeAsync(350);
+                    setFeed([ { ...shown, title: `At ${passed}`, revision: `r${passed}` } ]);
+                }
+            }
+
+            it("asks until the claim of its first display ends, and then shows nothing",
+                async () => {
+                    const shown = notification({ tag: "hooked" });
+                    const { channel, hooks, setFeed, spies } = connect([ shown ]);
+                    offer(channel, alertOf(shown));
+                    await flush();
+                    await changeFor(12_000, shown, setFeed);
+                    expect(hooks.requests()).toHaveLength(10_000 / RENDITION_WAIT_MS);
+                    await hooks.answer({ title: "Late" });
+                    expect(h.natives).toHaveLength(0);
+                    expect(spies.releaseAlert).not.toHaveBeenCalled();
+                    expect(vi.getTimerCount()).toBe(0);
+                });
+
+            it("asks until the claim of a closed first display ends, and then forgets it",
+                async () => {
+                    const shown = notification({ tag: "hooked" });
+                    const { channel, hooks, setFeed, spies } = connect([ shown ]);
+                    offer(channel, alertOf(shown));
+                    await flush();
+                    await hooks.answer({ title: "Secret" });
+                    setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+                    native().emit("show");
+                    expect(native().close).toHaveBeenCalledTimes(1);
+
+                    await changeFor(9800, shown, setFeed);
+                    expect(hooks.requests().length).toBeGreaterThan(10);
+                    await vi.advanceTimersByTimeAsync(RENDITION_WAIT_MS);
+                    const asked = hooks.requests().length;
+                    await changeFor(5000, shown, setFeed);
+                    await hooks.answer({ title: "Late" });
+                    expect(hooks.requests()).toHaveLength(asked);
+                    expect(h.natives).toHaveLength(1);
+                    expect(spies.releaseAlert).not.toHaveBeenCalled();
+                    expect(vi.getTimerCount()).toBe(0);
+                });
+
+            it("goes on after ten seconds for one that the system showed", async () => {
+                const { shown, hooks, setFeed } = await showHooked();
+                await changeFor(20_000, shown, setFeed);
+                await vi.advanceTimersByTimeAsync(0);
+                expect(titles()).toEqual([ "A!" ]);
+                expect(native().close).not.toHaveBeenCalled();
+                await hooks.answer({ title: "Last" });
+                expect(titles()).toEqual([ "A!", "Last" ]);
+            });
+        });
+
+        describe("in refreshes that overlap", () => {
+            type Prepared = Awaited<ReturnType<typeof prepareB>>;
+
+            /** A shown A, with a refresh for B that waits for its answer or for its picture. */
+            async function prepareB(wait = "answer") {
+                const connected = await showHooked();
+                const { change, hooks, icons, setFeed } = connected;
+                setFeed([ change("B", "r2") ]);
+                await runRefresh();
+                if (wait === "picture") {
+                    icons.hold();
+                    await hooks.answer({ title: "B!", icon: "bx bx-star" });
+                    icons.hold(false);
+                }
+                return {
+                    ...connected,
+                    async endWait() {
+                        if (wait === "picture") {
+                            icons.release();
+                            await flush();
+                        } else {
+                            await hooks.answer({ title: "B!" }, 1);
+                        }
+                    }
+                };
+            }
+
+            /** Checks that C alone replaced A, with the answer to the only request about it. */
+            async function expectOnlyC({ shown, hooks, relay }: Prepared) {
+                expect(hooks.requests().map(({ revision }) => revision))
+                    .toEqual([ "r1", "r2", "r3" ]);
+                expect(titles()).toEqual([ "A!", "C!" ]);
+                showNative();
+                await pass(THROTTLE_MS);
+                expect(titles()).toEqual([ "A!", "C!" ]);
+                expect(vi.getTimerCount()).toBe(0);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r3"));
+            }
+
+            it.each([
+                [ "answer", "before" ], [ "answer", "after" ], [ "picture", "before" ],
+                [ "picture", "after" ]
+            ])("shows the newest content alone, when the %s of the older one comes %s its answer",
+                async (wait, order) => {
+                    const prepared = await prepareB(wait);
+                    prepared.setFeed([ prepared.change("C", "r3") ]);
+                    await pass(0);
+                    if (order === "before") {
+                        await prepared.endWait();
+                        expect(titles()).toEqual([ "A!" ]);
+                    }
+                    await prepared.hooks.answer({ title: "C!" }, 2);
+                    if (order === "after") {
+                        await prepared.endWait();
+                    }
+                    await expectOnlyC(prepared);
+                });
+
+            it.each([ "answer", "picture" ])("asks once about content that comes just before the "
+                + "end of the wait for the %s", async (wait) => {
+                const stored = await prepareB(wait);
+                stored.store([ stored.change("C", "r3") ]);
+                await stored.endWait();
+                // The wake comes after the step that read C.
+                stored.setFeed([ stored.change("C", "r3") ]);
+                await pass(0);
+                await stored.hooks.answer({ title: "C!" });
+                await expectOnlyC(stored);
+
+                h.natives = [];
+                const planned = await prepareB(wait);
+                planned.setFeed([ planned.change("C", "r3") ]);
+                // The step reads C before the refresh that the wake planned.
+                await planned.endWait();
+                expect(vi.getTimerCount()).toBe(1);
+                await pass(0);
+                await planned.hooks.answer({ title: "C!" });
+                await expectOnlyC(planned);
+            });
+
+            it("asks nothing at the wakes of other notifications, and shows the base without an "
+                + "answer", async () => {
+                const { change, hooks, setFeed } = await prepareB();
+                for (let wake = 0; wake < 5; wake++) {
+                    setFeed([ change("B", "r2"), notification() ]);
+                    await pass(20);
+                }
+                await pass(RENDITION_WAIT_MS);
+                expect(titles()).toEqual([ "A!", "B" ]);
+                expect(hooks.requests()).toHaveLength(2);
+            });
+
+            it("shows newer content at once when no window is left to ask, and drops the older one",
+                async () => {
+                    const { change, hooks, icons, setFeed } = await prepareB();
+                    icons.put({ iconClass: "bx bx-alarm", color: NEUTRAL_ICON_COLOR });
+                    hooks.remove();
+                    setFeed([ change("C", "r3") ]);
+                    await pass(0);
+                    expect(titles()).toEqual([ "A!", "C" ]);
+                    await hooks.answer({ title: "B!" });
+                    // Only the deadline of the display waits.
+                    expect(vi.getTimerCount()).toBe(1);
+                    expect(titles()).toEqual([ "A!", "C" ]);
+                });
+
+            it.each([
+                [ "answer", "before" ], [ "answer", "after" ], [ "picture", "before" ],
+                [ "picture", "after" ]
+            ])("keeps what shows when its content returns during the wait for the %s that ends %s "
+                + "the wake", async (wait, order) => {
+                const { shown, change, hooks, relay, setFeed, store, endWait } =
+                    await prepareB(wait);
+                store([ change("A", "r3") ]);
+                if (order === "before") {
+                    await endWait();
+                }
+                setFeed([ change("A", "r3") ]);
+                if (order === "after") {
+                    await endWait();
+                }
+                await pass(THROTTLE_MS);
+                expect(titles()).toEqual([ "A!" ]);
+                expect(hooks.requests()).toHaveLength(2);
+                expect(vi.getTimerCount()).toBe(0);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r3"));
+            });
+
+            it("asks at once about content that comes back after another one took its place",
+                async () => {
+                    const { change, hooks, setFeed } = await prepareB();
+                    setFeed([ change("A", "r3") ]);
+                    setFeed([ change("B", "r4") ]);
+                    await pass(0);
+                    expect(hooks.requests().map(({ revision }) => revision))
+                        .toEqual([ "r1", "r2", "r4" ]);
+                    await hooks.answer({ title: "B of r2" }, 1);
+                    expect(titles()).toEqual([ "A!" ]);
+                    await hooks.answer({ title: "B of r4" });
+                    expect(titles()).toEqual([ "A!", "B of r4" ]);
+                });
+
+            it.each([ "", "Go" ])("adds the button of a handler that a window registers during the "
+                + "wait, with the caption \"%s\"", async (caption) => {
+                const shown = card({
+                    tag: "hooked", title: "A", actions: [ { id: "go", caption } ]
+                }, "trilium:other");
+                const { channel, hooks, setFeed, setHandlers } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                await hooks.answer({ title: "A!" });
+                showNative();
+                setFeed([ { ...shown, title: "B", revision: "r2" } ]);
+                await runRefresh();
+                setHandlers([ "trilium:other" ]);
+                await pass(0);
+                await hooks.answer({ title: "B!" });
+                expect(hooks.requests()).toHaveLength(2);
+                expect(titles()).toEqual([ "A!", "B!" ]);
+                expect(native().options.actions)
+                    .toEqual(caption ? [ { type: "button", text: "Go" } ] : undefined);
+            });
+
+            it("ends a preparation whose step throws, and prepares again at the next wake",
+                async () => {
+                    const { change, hooks, setFeed } = await prepareB();
+                    vi.mocked(presentNotification).mockImplementationOnce(() => {
+                        throw new Error("broken");
+                    });
+                    await hooks.answer({ title: "B!" });
+                    expect(h.log.error).toHaveBeenCalledExactlyOnceWith(
+                        "System notifications: the step refresh failed: internal.");
+                    expect(titles()).toEqual([ "A!" ]);
+
+                    setFeed([ change("B", "r2") ]);
+                    await pass(0);
+                    await hooks.answer({ title: "B!" });
+                    expect(titles()).toEqual([ "A!", "B!" ]);
+                    expect(hooks.requests()).toHaveLength(3);
+                });
+        });
+
+        describe("in a replacement", () => {
+            /** A shown A, and its replacement B in flight, whose first action has another ID. */
+            async function replace() {
+                const connected = await showHooked();
+                const { change, hooks, setFeed } = connected;
+                const b = change("B", "r2", { actions: [ { id: "later", caption: "Snooze" } ] });
+                setFeed([ b ]);
+                await runRefresh();
+                await hooks.answer({ title: "B!" });
+                expect(titles()).toEqual([ "A!", "B!" ]);
+                return { ...connected, b };
+            }
+
+            it.each([ "before its show event", "in the grace after it" ])("keeps the older one "
+                + "when it fails %s, and tries once more", async (moment) => {
+                const { b, hooks, setFeed } = await replace();
+                if (moment === "in the grace after it") {
+                    native(1).emit("show");
+                }
+                setFeed([ b, notification() ]);
+                native(1).emit("failed");
+                expect(native(0).close).not.toHaveBeenCalled();
+
+                setFeed([ b, notification() ]);
+                setFeed([ b, notification() ]);
+                await pass(THROTTLE_MS - 1);
+                expect(hooks.requests()).toHaveLength(2);
+                await pass(1);
+                await hooks.answer({ title: "B!" });
+                expect(titles()).toEqual([ "A!", "B!", "B!" ]);
+                showNative();
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                setFeed([ b, notification() ]);
+                await pass(THROTTLE_MS);
+                expect(hooks.requests()).toHaveLength(3);
+                expect(h.natives).toHaveLength(3);
+            });
+
+            it("tries again after an error of Electron, which fails it at once", async () => {
+                const { change, hooks, setFeed, channel } = await showHooked();
+                setFeed([ change("B", "r2") ]);
+                await runRefresh();
+                h.isConstructorThrowing = true;
+                await hooks.answer({ title: "B!" });
+                expect(channel.getStatus().failure).toBe("error");
+                expect(titles()).toEqual([ "A!" ]);
+                h.isConstructorThrowing = false;
+                expect(vi.getTimerCount()).toBe(0);
+
+                setFeed([ change("B", "r2"), notification() ]);
+                await runRefresh();
+                await hooks.answer({ title: "B!" });
+                expect(titles()).toEqual([ "A!", "B!" ]);
+                expect(hooks.requests()).toHaveLength(3);
+            });
+
+            it.each([ "in flight", "in its grace", "failed" ])("runs the action of the older one "
+                + "while the newer one is %s", async (state) => {
+                const { b, shown, relay, setFeed } = await replace();
+                if (state !== "in flight") {
+                    native(1).emit(state === "failed" ? "failed" : "show");
+                }
+                setFeed([ b, notification() ]);
+                native(0).emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(pressOf(shown, "r1"));
+            });
+
+            it("takes a newer revision while it is in flight", async () => {
+                const { b, shown, relay, setFeed } = await replace();
+                setFeed([ { ...b, revision: "r3" } ]);
+                showNative();
+                expect(vi.getTimerCount()).toBe(0);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith(
+                    pressOf(shown, "r3", "later"));
+            });
+        });
+
+        describe("on a system that follows the progress", () => {
+            beforeEach(() => {
+                vi.stubEnv("XDG_CURRENT_DESKTOP", "XFCE");
+            });
+
+            afterEach(() => {
+                vi.unstubAllEnvs();
+            });
+
+            it.each([
+                [ null, "" ],
+                [ { progress: 0.5, progressLabel: "Half" }, "Half\n50% complete" ]
+            ])("ignores a stored label without a progress, with the answer %j", async (
+                patch, body
+            ) => {
+                const shown = notification({ tag: "hooked", progressLabel: "File 1" });
+                const { channel, hooks, setFeed } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                expect(hooks.requests()[0].base.progressLabel).toBeUndefined();
+                await hooks.answer(patch);
+                showNative();
+                expect(native().options.body).toBe(body);
+                setFeed([ { ...shown, progressLabel: "File 2", revision: "r2" } ]);
+                await pass(THROTTLE_MS);
+                expect(hooks.requests()).toHaveLength(1);
+                expect(h.natives).toHaveLength(1);
+            });
+
+            it("gives a hook the progress in whole percent, and asks again when that changes",
+                async () => {
+                    const shown = notification({ tag: "hooked", progress: 0.201 });
+                    const { channel, hooks, setFeed } = connect([ shown ]);
+                    offer(channel, alertOf(shown));
+                    await flush();
+                    expect(hooks.requests()[0].base.progress).toBe(0.2);
+                    await hooks.answer({ progress: 0.4 });
+                    showNative();
+                    setFeed([ { ...shown, progress: 0.204, revision: "r2" } ]);
+                    await pass(THROTTLE_MS);
+                    expect(hooks.requests()).toHaveLength(1);
+
+                    setFeed([ { ...shown, progress: 0.21, revision: "r3" } ]);
+                    await runRefresh();
+                    expect(hooks.requests()[1].base.progress).toBe(0.21);
+                    await hooks.answer({ progress: 0.42 });
+                    expect(h.natives.map(({ options }) => options.body))
+                        .toEqual([ "40% complete", "42% complete" ]);
+                });
+        });
+    });
+
     describe("option, status and test", () => {
         it("closes every system notification when the option turns off", async () => {
             const [ shown, inFlight ] = [ notification(), notification() ];
@@ -1809,8 +2556,7 @@ describe("DesktopNotificationChannel", () => {
             });
 
         it("tells the settings why the surface is unavailable", () => {
-            expect(new DesktopNotificationChannel("portable", fakeRelay().relay,
-                fakeIcons().icons).getStatus())
+            expect(createChannel("portable").getStatus())
                 .toEqual({ unavailableReason: "portable", isOnByDefault: true,
                     failure: undefined });
             const { channel } = connect([], "off");
@@ -1836,8 +2582,7 @@ describe("DesktopNotificationChannel", () => {
             await expect(second).resolves.toBe("refused");
             expect(channel.getStatus().failure).toBe("refused");
 
-            const unavailable = new DesktopNotificationChannel("flatpak", fakeRelay().relay,
-                fakeIcons().icons);
+            const unavailable = createChannel("flatpak");
             await expect(unavailable.runTest()).resolves.toBe("unavailable");
         });
 
@@ -1863,6 +2608,7 @@ describe("setupSystemNotifications", () => {
         h.registered = [];
         h.isRegisterThrowing = false;
         h.fromWebContents.mockReset();
+        h.log.info.mockClear();
         h.log.error.mockClear();
         h.options = { systemNotifications: "on" };
     });
@@ -1897,8 +2643,29 @@ describe("setupSystemNotifications", () => {
         const sender = { id: 7 };
         const window = {};
         h.fromWebContents.mockReturnValue(window);
-        ipc("notification-surface-state")({ sender }, { handlers: [ "trilium:reminders" ] });
-        expect(report).toHaveBeenCalledExactlyOnceWith(sender, window, [ "trilium:reminders" ]);
+        const renderFilters = [ { tag: "backup" }, { tagPrefix: "trilium:import-" } ];
+        ipc("notification-surface-state")({ sender },
+            { handlers: [ "trilium:reminders" ], renderFilters });
+        expect(report).toHaveBeenCalledExactlyOnceWith(sender, window, [ "trilium:reminders" ],
+            renderFilters);
+
+        const most = Array.from({ length: 50 }, (_, index) => ({ handler: `h${index}` }));
+        ipc("notification-surface-state")({ sender }, { handlers: [], renderFilters: most });
+        expect(report).toHaveBeenLastCalledWith(sender, window, [], most);
+        expect(h.log.info).not.toHaveBeenCalled();
+
+        // A list of filters of another form counts as none, and the handlers still count.
+        for (const invalid of [ undefined, "x", [ {} ], [ { tag: "a b" } ], [ { tag: "a", x: 1 } ],
+            Array.from({ length: 51 }, (_, index) => ({ tag: `t${index}` })) ]) {
+            report.mockClear();
+            ipc("notification-surface-state")({ sender },
+                { handlers: [ "trilium:reminders" ], renderFilters: invalid });
+            expect(report).toHaveBeenCalledExactlyOnceWith(sender, window,
+                [ "trilium:reminders" ], []);
+        }
+        expect(h.log.info).toHaveBeenCalledTimes(6);
+        expect(h.log.info).toHaveBeenLastCalledWith(
+            "System notifications: no filters of the render hooks of a window: invalid.");
 
         for (const state of [ null, "x", {}, { handlers: "x" }, { handlers: [ "a b" ] },
             { handlers: Array.from({ length: 51 }, (_, index) => `h${index}`) } ]) {
@@ -1939,6 +2706,102 @@ describe("setupSystemNotifications", () => {
 
         h.appOn.get("before-quit")?.();
         expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("passes the answers of windows to the renditions, and ends them at quit", () => {
+        const receive = vi.spyOn(NotificationRenditions.prototype, "receive");
+        const dispose = vi.spyOn(NotificationRenditions.prototype, "dispose");
+        setupSystemNotifications();
+        const patch = { title: "Pay today" };
+        ipc("notification-render-result")({ sender: { id: 7 } }, "render-1", patch);
+        expect(receive).toHaveBeenCalledExactlyOnceWith(7, "render-1", patch);
+        receive.mockImplementation(() => {
+            throw new Error("broken");
+        });
+        ipc("notification-render-result")({ sender: { id: 7 } }, "render-2", null);
+        expect(h.log.error).toHaveBeenCalledWith(
+            "System notifications: notification-render-result failed: internal.");
+
+        h.appOn.get("before-quit")?.();
+        expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    describe("with the answer of a window to a request about a notification", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+            h.natives = [];
+            h.windows = [];
+        });
+
+        afterEach(() => {
+            h.relayWindows = [];
+            vi.useRealTimers();
+        });
+
+        /** Shows a notification with the hooks of a window that gives one answer, or none. */
+        async function show(shown: TriliumNotification, answer?: unknown) {
+            h.natives = [];
+            h.registered = [];
+            setupSystemNotifications();
+            await flush();
+            const sender = { id: 7, isDestroyed: () => false, on: vi.fn(), once: vi.fn(),
+                send: vi.fn((channel: string, { requestId }: { requestId: string }) => {
+                    const isRequest = channel === "notification-render-request";
+                    ipc(isRequest ? "notification-render-result" : "notification-icon-result")(
+                        { sender }, requestId, isRequest ? structuredClone(answer) : null);
+                }) };
+            const window = { isDestroyed: () => false, isVisible: () => true,
+                isMinimized: () => false, webContents: sender };
+            h.relayWindows = [ window ];
+            h.fromWebContents.mockReturnValue(window);
+            const [ channel ] = h.registered as DesktopNotificationChannel[];
+            channel.connect(fakePort([ shown ]).port);
+            ipc("notification-surface-state")({ sender }, {
+                handlers: [], renderFilters: answer === undefined ? [] : [ { tag: "hooked" } ]
+            });
+            offer(channel, alertOf(shown));
+            await flush();
+            channel.end();
+            return {
+                options: native().options,
+                requests: sender.send.mock.calls
+                    .filter(([ name ]) => name === "notification-render-request")
+                    .map(([ , request ]) => request as unknown as NotificationRenderRequest)
+            };
+        }
+
+        it.each(NOTIFICATION_RENDER_FIXTURES)("shows on each system: $name", async (
+            { base, answer, rendition }
+        ) => {
+            const { title, description, progress, progressLabel } = rendition;
+            const shown = notification({ tag: "hooked", ...base });
+
+            Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+            const linux = await show(shown, answer);
+            expect(linux.requests).toHaveLength(1);
+            expect(linux.requests[0].base).toEqual(base);
+            expect(linux.options.title).toBe(title);
+            const line = progress === undefined ? undefined
+                : progress < 0 ? "In progress" : `${Math.round(progress * 100)}% complete`;
+            expect(linux.options.body)
+                .toBe([ description, progressLabel, line ].filter(Boolean).join("\n"));
+
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            const { toastXml = "" } = (await show(shown, answer)).options;
+            expect([ ...toastXml.matchAll(/<text>([^<]*)<\/text>/g) ].map(([ , text ]) => text))
+                .toEqual([ title, description ].filter((text) => text !== undefined));
+            expect(/<progress value="([^"]*)" status="([^"]*)"/.exec(toastXml)?.slice(1))
+                .toEqual(progress === undefined ? undefined
+                    : [ progress < 0 ? "indeterminate" : String(progress), progressLabel ]);
+        });
+
+        it("shows a base over the limit without a hook, and asks no window", async () => {
+            Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+            const shown = notification({ tag: "hooked", title: "t".repeat(16_500) });
+            const { options, requests } = await show(shown);
+            expect(options.title).toBe(shown.title);
+            expect(requests).toHaveLength(0);
+        });
     });
 
     it("keeps the files of the icons in the Electron profile, on Windows only", () => {

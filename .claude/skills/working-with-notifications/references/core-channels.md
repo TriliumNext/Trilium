@@ -10,8 +10,9 @@ Built in today: `trilium:panel` (the bell, the panel, the card, the toasts and t
 window), `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals), and
 `trilium:desktop`, the system notifications of the desktop application, a backend channel in its
 main process. Its companion `trilium:desktop-companion` runs in each window: it reports the
-handlers of the window, runs the clicks and the buttons that the main process passes to it, and
-draws the icons that the main process asks for. The
+handlers of the window and the filters of its [render hooks](render-hooks.md), runs the clicks and
+the buttons that the main process passes to it, draws the icons that the main process asks for, and
+applies the render hooks to a notification that it asks about. The
 system notification shows the public text of a notification (`readNotificationText()`, scope
 `public`) and never its private text, also with a protected session open, so that nothing private
 stays in the system's history after a crash; a sensitive notification adds a hint to open Trilium.
@@ -33,6 +34,13 @@ picture at the main process's request; the main process waits 400 ms for it, che
 it, and shows the application's icon without it. A browser's or the phone's notifications would
 be other surfaces.
 
+Each display and each refresh of `channel.ts` takes the same steps: read the notification, ask a
+window for its rendition when a hook selects it, load the picture of the icon, show. After each
+wait the notification is read again (`prepare()`), so nothing old shows. A record keeps a
+`PresentationPair` for each native object: the presentation of the **base**, which shows without a
+hook, and what shows. A wake compares bases. A refresh that waits keeps its base in
+`record.preparation`: a refresh for the same base ends, and one for another base takes its place.
+
 ## The pieces
 
 | Piece | File |
@@ -46,7 +54,7 @@ be other surfaces.
 | Feed of a backend | `packages/trilium-core/src/services/notifications/feed_watcher.ts` (`FeedWatcher`) |
 | Backend handlers | `packages/trilium-core/src/services/notifications/actions.ts` (`registerActionHandler()`) |
 | `trilium:etapi` | `apps/server/src/etapi/notifications.ts`, with `notification_waits.ts` |
-| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option, the progress on the taskbar), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the icon, the progress, the buttons and their digest, the XML of a toast and its arguments), `press_relay.ts` (the window of a press, the handler names of the windows, `PressGate`), `icons.ts` (the pictures of the icons: the request to a window, the check, the cache, the files on Windows) |
+| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option, the progress on the taskbar), `presenter.ts` (one `electron.Notification`), `presentation.ts` (the base and what shows, the icon, the progress, the buttons and their digest, the XML of a toast and its arguments), `press_relay.ts` (the window of a press, the handler names and the hook filters of the windows, `PressGate`), `window_requests.ts` (a request that one window answers over IPC within a time), `icons.ts` (the pictures of the icons: the check, the cache, the files on Windows), `renditions.ts` (what the render hooks of a window make of a base) |
 | `trilium:desktop-companion` | `apps/client/src/services/desktop_notifications.ts`, loaded by `app_startup.ts` in the desktop application; it draws an icon with `renderIconImage()` of `icon_glyphs.ts` |
 
 Only built-in code registers a channel. Scripts and plugins have no API for it, on purpose: the
@@ -103,7 +111,7 @@ note only for a notification that is not sensitive and a note that is known to b
 | `dismissMatching(filter, reach?)` | waits for the whole view, reloads after a dismissal (for the full warning) | the service's `dismissMatching()` |
 | `getActions(n)` | the notification's own actions while a window handler runs them | the same for a backend handler |
 | `invoke(target, action, options?)` | promise of an `ActionOutcome` | the outcome at once; `nowMs` in the options |
-| more | `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()`, `getHandlerNames()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })`, `confirmAlert(key)`, `releaseAlert(key)` |
+| more | `whenComplete()`, `describe()`, `render()`, `getRenderHookFilters()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()`, `getHandlerNames()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })`, `confirmAlert(key)`, `releaseAlert(key)` |
 
 - **Refs are read once.** A `Set` or a generator serves; a later change of it does not count.
 - **Any number of refs.** Each host splits them into the batches of its transport.
@@ -133,8 +141,9 @@ interface NotificationFeed {
 - `NotificationFeedChange`: `feed`, `cause` (`load`: a load published a page or swapped the view;
   `live`; `failed`: the read of the view threw, with `error`, and the feed is the last one),
   `isViewWake` (the stored view woke the host, rather than the transient notifications, a budget,
-  Silent, a token's name or a handler), `areHandlersChanged`, and the entries by `id`: `added`,
-  `replaced` (a new generation; never for a transient notification), `updated`, `removed`.
+  Silent, a token's name, a handler or a render hook), `areHandlersChanged`, and the entries by
+  `id`: `added`, `replaced` (a new generation; never for a transient notification), `updated`,
+  `removed`. The change of a window (`FrontendFeedChange`) adds `areRenderHooksChanged`.
 - A wake that found nothing different gives two empty lists. A listener is not called when it
   subscribes; it reads `getFeed()` first. A listener that throws is logged by the channel's ID
   and the next one is called.
@@ -300,9 +309,11 @@ they opened or answered. The default action marks read itself.
 ## `describe()` (window)
 
 `port.describe(notification)` resolves the text of the channel's scope (loading the note
-through froca), the icon (its own, its note's or its category's), the buttons that a press runs
+through froca) and the icon (its own, its note's or its category's), both after the
+[render hooks](render-hooks.md) that are not live only, the buttons that a press runs
 with their `ActionRef` (revision included) and the caption each shows, and `isClickable`. The
-toast uses it; a surface not drawn by the panel's components does too.
+toast uses it; a surface not drawn by the panel's components does too. A surface with a base of
+its own calls `port.render(notification, base)`, as the companion does for the main process.
 
 ## Testing
 
@@ -328,7 +339,8 @@ toast uses it; a surface not drawn by the panel's components does too.
 - **`trilium:desktop`**: the specs next to each module of `apps/desktop/src/services/
   system_notifications/` mock `electron`. `channel.spec.ts` has a `FakeNotification` class that
   records its options and emits the events a spec asks for, fake windows, and `process.platform`
-  set per case with `Object.defineProperty()`. The companion's spec is
+  set per case with `Object.defineProperty()`. Its `fakeHooks()` is a window that the spec answers
+  for, over the real `NotificationRenditions`. The companion's spec is
   `apps/client/src/services/desktop_notifications.spec.ts`.
 
 ## Traps

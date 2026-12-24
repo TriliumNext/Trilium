@@ -50,6 +50,7 @@ import { fakeHost, fakePort } from "../test/fake_notification_host.js";
 import { bellShakes } from "../widgets/notifications/panel_channel.js";
 import froca from "./froca.js";
 import { AlertClaims, type ClaimChannel, playSound, type TabState } from "./notification_alerts.js";
+import notificationStore from "./notifications.js";
 import options from "./options.js";
 
 class FakeAudio {
@@ -373,6 +374,45 @@ describe("the alert of a notification", () => {
         toast?.onClick?.({ dismissToast });
         expect(fakePort.invoke).toHaveBeenLastCalledWith(withActions, null);
     });
+
+    it("shows what the render hooks that are not live only make of it, also after an update",
+        async () => {
+            fakeHost.registerHandler("spec:handler");
+            const filter = { handler: "spec:handler" };
+            const removers = [
+                notificationStore.registerRenderHook({
+                    name: "spec:title", filter, render: ({ rendition }) => ({
+                        title: `${rendition.title} today`, icon: "bx bx-star", progress: 0.5
+                    })
+                }),
+                notificationStore.registerRenderHook({
+                    name: "spec:live", filter, isLiveOnly: true,
+                    render: () => ({ description: "In 5 minutes" })
+                })
+            ];
+            try {
+                const notification = makeNotification({
+                    description: "Friday", handler: "spec:handler",
+                    actions: [ { id: "pay", caption: "Pay" } ]
+                });
+                await alertOf(notification);
+                expect(lastToast()).toMatchObject(
+                    { title: "Backup finished today", message: "Friday", icon: "bx bx-star" });
+                expect(lastToast()).not.toHaveProperty("progress");
+                expect(lastToast()?.buttons?.map(({ text }) => text)).toEqual([ "Pay" ]);
+                lastToast()?.buttons?.[0].onClick({ dismissToast: vi.fn() });
+                expect(fakePort.invoke).toHaveBeenLastCalledWith(notification,
+                    { index: 0, id: "pay", revision: "r" });
+
+                setNotifications({ ...notification, title: "Backup late", revision: "r2" });
+                await vi.waitFor(() => expect(lastToast()).toMatchObject(
+                    { title: "Backup late today", message: "Friday" }));
+            } finally {
+                for (const remove of removers) {
+                    remove();
+                }
+            }
+        });
 
     it("says in a toast that a press failed", async () => {
         fakeHost.registerHandler("spec:handler");

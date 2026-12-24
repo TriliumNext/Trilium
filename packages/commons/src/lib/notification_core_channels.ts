@@ -341,7 +341,7 @@ export function readNotificationText(
 
 /**
  * Whether the handler that a notification names can run for it. A built-in handler runs only for a
- * notification of Trilium itself: a `trilium:` ID from a built-in producer.
+ * notification of Trilium itself.
  */
 export function canRunHandler(
     notification: Pick<ShownNotification, "id" | "handler" | "producer">
@@ -350,11 +350,12 @@ export function canRunHandler(
     if (!handler) {
         return false;
     }
-    if (!handler.startsWith(BUILT_IN_NOTIFICATION_PREFIX)) {
-        return true;
-    }
-    return notification.id.startsWith(BUILT_IN_NOTIFICATION_PREFIX)
-        && isBuiltInNotificationProducer(notification.producer);
+    return !handler.startsWith(BUILT_IN_NOTIFICATION_PREFIX) || isFromTrilium(notification);
+}
+
+/** Whether a notification is of Trilium itself: a `trilium:` ID from a built-in producer. */
+export function isFromTrilium({ id, producer }: Pick<ShownNotification, "id" | "producer">) {
+    return id.startsWith(BUILT_IN_NOTIFICATION_PREFIX) && isBuiltInNotificationProducer(producer);
 }
 
 /**
