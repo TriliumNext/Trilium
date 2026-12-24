@@ -262,6 +262,46 @@ describe("newEvent", () => {
         ]);
     });
 
+    it("reads the renamed labels of the notes that the calendar's `child:` relations name", async () => {
+        const meeting = buildNote({ title: "Meeting", "#calendar:startTime": "beginsAt" });
+        const drawing = buildNote({
+            title: "Drawing", type: "canvas", "#calendar:endTime": "endsAt"
+        });
+        const base = buildNote({ title: "Base", "#calendar:endDate(inheritable)": "until" });
+        const calendar = buildNote({
+            title: "Calendar",
+            "~child:template": [ meeting.noteId, drawing.noteId ], "~child:inherit": base.noteId
+        });
+        // Not loaded until it is asked for.
+        delete froca.notes[meeting.noteId];
+        const getNotes = vi.spyOn(froca, "getNotes").mockImplementation(async (noteIds) => {
+            froca.notes[meeting.noteId] = meeting;
+            return Array.from(noteIds as string[], (noteId) => froca.notes[noteId]);
+        });
+        const stock = [ "endDate", "endTime", "startTime" ];
+
+        try {
+            // Core does not apply a `child:template` of another type than the note.
+            await newEvent(calendar, { startDate: "2026-06-05" });
+            expect(creationRequest().opts.unsetLabels?.toSorted())
+                .toEqual([ "beginsAt", ...stock, "until" ]);
+
+            // A chosen template replaces every `child:template`.
+            const chosen = buildNote({ title: "Chosen" });
+            vi.mocked(note_create.createNote).mockClear();
+            await newEvent(calendar, {
+                startDate: "2026-06-05",
+                template: {
+                    id: "template:chosen", title: "Chosen", icon: "bx bx-group", group: "user",
+                    options: { type: "text", templateNoteId: chosen.noteId }
+                }
+            });
+            expect(creationRequest().opts.unsetLabels?.toSorted()).toEqual([ ...stock, "until" ]);
+        } finally {
+            getNotes.mockRestore();
+        }
+    });
+
     it("takes the calendar's protection, and hands the new note back for the pane to open on", async () => {
         const calendar = buildNote({ title: "Calendar" });
         const created = buildNote({ title: "Fair" });

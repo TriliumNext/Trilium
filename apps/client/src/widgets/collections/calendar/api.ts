@@ -59,8 +59,8 @@ export async function newEvent(parentNote: FNote, {
 }: NewEventOpts) {
     const dates: EventDates = { startDate, endDate, startTime, endTime };
     const givenNames = new Set<string>(EVENT_DATE_LABELS.filter((name) => dates[name]));
-    const dateNames = listEventDateWriteNames(
-        getNewChildLabelReader(parentNote, template?.options.templateNoteId));
+    const dateNames = listEventDateWriteNames(await getNewChildLabelReader(
+        parentNote, template?.options.type ?? "text", template?.options.templateNoteId));
 
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {

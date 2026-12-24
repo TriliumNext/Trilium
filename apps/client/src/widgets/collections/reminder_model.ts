@@ -8,6 +8,7 @@
  * child.
  */
 
+import type { NoteType } from "@triliumnext/commons";
 import { REMINDER_GRANT_LABELS } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
@@ -38,7 +39,7 @@ import {
     type ReminderPriority
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
-import type FAttribute from "../../entities/fattribute";
+import type { AttributeType, default as FAttribute } from "../../entities/fattribute";
 import type FNote from "../../entities/fnote";
 import froca from "../../services/froca";
 import server from "../../services/server";
@@ -183,11 +184,22 @@ export function readNewEventReminderLabels(
 }
 
 /**
- * Reads the labels that will reach a new child of `parent` made from the template
- * `templateNoteId`, with the copies of the `child:` labels of `parent`.
+ * Reads the labels that will reach a new child of `parent` of the type `type`, made from the
+ * loaded template `templateNoteId`. Loads the targets of the `child:` relations, and applies
+ * `child:template` as `copyChildAttributes()` of core does: not beside `templateNoteId`, and not
+ * from a note of another type.
  */
-export function getNewChildLabelReader(parent: FNote, templateNoteId?: string): LabelReader {
-    return createLabelReader(walkNewChild(parent, templateNoteId, copyChildLabels(parent)));
+export async function getNewChildLabelReader(
+    parent: FNote, type: NoteType, templateNoteId?: string
+): Promise<LabelReader> {
+    const relations = copyChildAttributes(parent, "relation").filter(({ name }) =>
+        name === "inherit" || (name === "template" && !templateNoteId));
+    await froca.getNotes(relations.map(({ value }) => value), true);
+
+    const applied = relations.filter(({ name, value }) =>
+        name === "inherit" || froca.notes[value]?.type === type);
+    return createLabelReader(
+        walkNewChild(parent, templateNoteId, [ ...copyChildLabels(parent), ...applied ]));
 }
 
 /**
@@ -537,10 +549,14 @@ function walkNewChild(
  * `child:` label without its prefix. A copy keeps the ID of its label.
  */
 function copyChildLabels(parent: FNote): WalkAttribute[] {
-    return parent.getAttributes("label")
+    return copyChildAttributes(parent, "label");
+}
+
+function copyChildAttributes(parent: FNote, type: AttributeType): WalkAttribute[] {
+    return parent.getAttributes(type)
         .filter(({ name }) => name.startsWith("child:"))
         .map(({ attributeId, name, value, position, isInheritable }) => ({
-            attributeId, type: "label", name: name.substring("child:".length), value, position,
+            attributeId, type, name: name.substring("child:".length), value, position,
             isInheritable
         }));
 }
