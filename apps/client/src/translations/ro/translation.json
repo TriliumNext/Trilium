@@ -3144,7 +3144,6 @@
       "undefined-name": "identificator nedefinit",
       "invalid-name": "identificator invalid",
       "duplicate-name": "identificator duplicat",
-      "missing-title": "titlu lipsă",
       "missing-icon": "pictogramă lipsă",
       "invalid-symbol": "simbolul markdown trebuie să fie un singur caracter, cu excepția „[”, „ ”, „X” și „]”",
       "duplicate-symbol": "simbol markdown duplicat"

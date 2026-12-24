@@ -3891,7 +3891,6 @@
       "undefined-name": "identificatore non definito",
       "invalid-name": "identificatore non valido",
       "duplicate-name": "identificatore duplicato",
-      "missing-title": "titolo mancante",
       "missing-icon": "icona mancante",
       "invalid-symbol": "Il simbolo Markdown deve essere composto da un solo carattere, ad eccezione di \"[\", \" \", \"X\" e \"]\"",
       "duplicate-symbol": "simbolo markdown duplicato"

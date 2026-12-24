@@ -3946,7 +3946,6 @@
       "undefined-name": "aitheantóir neamhshainithe",
       "invalid-name": "aitheantóir neamhbhailí",
       "duplicate-name": "aitheantóir dúblach",
-      "missing-title": "teideal ar iarraidh",
       "missing-icon": "deilbhín ar iarraidh",
       "invalid-symbol": "Ba chóir go mbeadh an tsiombail markdown ina carachtar amháin, seachas \"[\", \" \", \"X\", agus \"]\"",
       "duplicate-symbol": "siombail markdown dúblach"

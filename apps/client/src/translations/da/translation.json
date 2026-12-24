@@ -4646,7 +4646,6 @@
       "undefined-name": "udefineret identifikator",
       "invalid-name": "ugyldig identifikator",
       "duplicate-name": "duplikeret identifikator",
-      "missing-title": "manglende titel",
       "missing-icon": "manglende ikon",
       "invalid-symbol": "markdown-symbol skal være ét tegn, undtagen \"[\", \" \", \"X\" og \"]\"",
       "duplicate-symbol": "duplikeret markdown-symbol"

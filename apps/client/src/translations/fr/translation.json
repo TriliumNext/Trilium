@@ -2611,7 +2611,6 @@
       "undefined-name": "identifiant non défini",
       "invalid-name": "identifiant invalide",
       "duplicate-name": "identifiant en double",
-      "missing-title": "titre manquant",
       "missing-icon": "icône manquante",
       "invalid-symbol": "le symbole Markdown doit être un seul caractère (sauf \"[\", \"X\" et \"]\")",
       "duplicate-symbol": "symbole Markdown en double"

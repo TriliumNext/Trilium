@@ -4211,7 +4211,6 @@
       "undefined-name": "Định danh không xác định",
       "invalid-name": "Định danh không hợp lệ",
       "duplicate-name": "Định danh trùng lặp",
-      "missing-title": "Thiếu tiêu đề",
       "missing-icon": "Thiếu biểu tượng",
       "invalid-symbol": "Ký hiệu markdown phải là một ký tự, ngoại trừ \"[\", \" \", \"X\" và \"]\"",
       "duplicate-symbol": "Ký hiệu markdown trùng lặp"

@@ -4401,7 +4401,6 @@
       "undefined-name": "정의되지 않은 식별자",
       "invalid-name": "유효하지 않은 식별자",
       "duplicate-name": "중복 식별자",
-      "missing-title": "제목 누락",
       "missing-icon": "아이콘 누락",
       "invalid-symbol": "Markdown 기호는 \"[\", \" \", \"X\", \"]\"를 제외하고 한 글자여야 합니다",
       "duplicate-symbol": "중복된 Markdown 기호"

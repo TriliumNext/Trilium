@@ -3967,7 +3967,6 @@
       "undefined-name": "未定義の識別子",
       "invalid-name": "無効な識別子",
       "duplicate-name": "重複した識別子",
-      "missing-title": "タイトルがありません",
       "missing-icon": "アイコンがありません",
       "invalid-symbol": "マークダウン記号は \"[\", \" \", \"X\", \"]\" を除き 1 文字である必要があります",
       "duplicate-symbol": "重複したマークダウン記号"
