@@ -621,9 +621,6 @@
     "print_pdf": "Exportovat jako PDF...",
     "note_map": "Mapa poznámek"
   },
-  "onclick_button": {
-    "no_click_handler": "Widget tlačítka '{{componentId}}' nemá definovaný obslužný program kliknutí"
-  },
   "protected_session_status": {
     "active": "Chráněná relace je aktivní. Klikněte pro ukončení chráněné relace.",
     "inactive": "Klikněte pro vstup do chráněné relace"

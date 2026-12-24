@@ -1412,9 +1412,6 @@
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este atalho não define uma nota destino."
   },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
-  },
   "database_anonymization": {
     "no_anonymized_database_yet": "Nenhuma base de dados anonimizada no momento.",
     "title": "Anonimização do Banco de Dados",

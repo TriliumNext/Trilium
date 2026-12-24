@@ -2424,9 +2424,6 @@
     "async_warning": "أنت تقوم بتمرير دالة غير متزامنة (async) إلى ‎api.runOnBackend()‎، وهذا على الأرجح لن يعمل كما هو متوقع\nإما أن تجعل الدالة متزامنة (عن طريق إزالة كلمة ‎async‎)، أو تستخدم ‎api.runAsyncOnBackendWithManualTransactionHandling()‎.",
     "sync_warning": "أنت تقوم بتمرير دالة متزامنة إلى api.runAsyncOnBackendWithManualTransactionHandling()، بينما يُحتمل أنه يجب عليك استخدام api.runOnBackend() بدلًا من ذلك."
   },
-  "onclick_button": {
-    "no_click_handler": "أداة الزر \"{{componentId}}\" لا تحتوي على معالج نقر (click handler) محدد."
-  },
   "switch_layout_button": {
     "title_vertical": "نقل لوحة التحرير إلى الأسفل",
     "title_horizontal": "نقل لوحة التحرير إلى اليسار"

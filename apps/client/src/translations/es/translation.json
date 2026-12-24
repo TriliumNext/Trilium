@@ -1102,9 +1102,6 @@
     "convert_to_handwriting_skipped_many": "Se han omitido {{count}} elementos que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
     "print": "Imprimir..."
   },
-  "onclick_button": {
-    "no_click_handler": "El widget de botón '{{componentId}}' no tiene un controlador de clics definido"
-  },
   "protected_session_status": {
     "active": "La sesión protegida está activa. Haga clic para salir de la sesión protegida.",
     "inactive": "Haga clic para iniciar la sesión protegida"

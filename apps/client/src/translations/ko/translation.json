@@ -1358,9 +1358,6 @@
     "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다.",
     "print": "인쇄..."
   },
-  "onclick_button": {
-    "no_click_handler": "버튼 위젯 '{{componentId}}'에는 정의된 클릭 핸들러가 없습니다"
-  },
   "protected_session_status": {
     "active": "보호된 세션이 활성화되어 있습니다. 보호된 세션을 떠나려면 클릭하세요.",
     "inactive": "보호된 세션을 시작하려면 클릭"

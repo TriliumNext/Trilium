@@ -639,9 +639,6 @@
     "print_or_export_to_pdf": "प्रिंट करें/PDF में एक्सपोर्ट करें..।",
     "save_named_revision": "नाम वाला रिवीजन सेव करें..।"
   },
-  "onclick_button": {
-    "no_click_handler": "बटन विजेट '{{componentId}}' के लिए कोई क्लिक हैंडलर तय नहीं है"
-  },
   "protected_session_status": {
     "active": "प्रोटेक्टेड सेशन सक्रिय है। बाहर निकलने के लिए क्लिक करें।",
     "inactive": "प्रोटेक्टेड सेशन शुरू करने के लिए क्लिक करें"

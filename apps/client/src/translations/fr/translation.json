@@ -744,9 +744,6 @@
     "word_wrap_on": "Activé",
     "word_wrap_off": "Désactivé"
   },
-  "onclick_button": {
-    "no_click_handler": "Le widget bouton '{{componentId}}' n'a pas de gestionnaire de clic défini"
-  },
   "protected_session_status": {
     "active": "La session protégée est active. Cliquez pour quitter la session protégée.",
     "inactive": "Cliquez pour accéder à une session protégée"

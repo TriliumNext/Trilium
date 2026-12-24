@@ -1782,9 +1782,6 @@
     "convert_to_handwriting_skipped_other": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era.",
     "convert_to_handwriting_skipped_many": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era."
   },
-  "onclick_button": {
-    "no_click_handler": "Il widget pulsante '{{componentId}}' non ha un gestore di clic definito"
-  },
   "protected_session_status": {
     "active": "La sessione protetta è attiva. Clicca per uscire dalla sessione protetta.",
     "inactive": "Clicca per entrare nella sessione protetta"

@@ -1177,9 +1177,6 @@
     "modal_title": "Selectați tipul notiței",
     "templates": "Șabloane"
   },
-  "onclick_button": {
-    "no_click_handler": "Butonul „{{componentId}}” nu are nicio acțiune la clic definită"
-  },
   "options_widget": {
     "options_change_saved": "Schimbarea opțiunilor a fost înregistrată.",
     "options_status": "Starea opțiunilor"

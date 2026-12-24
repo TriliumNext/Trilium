@@ -1103,9 +1103,6 @@
     "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。",
     "print": "打印…"
   },
-  "onclick_button": {
-    "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
-  },
   "protected_session_status": {
     "active": "受保护的会话已激活。点击退出受保护的会话。",
     "inactive": "点击进入受保护的会话"

@@ -1599,9 +1599,6 @@
     "note_attachments_short": "Załączniki",
     "note_settings": "Ustawienia notatki"
   },
-  "onclick_button": {
-    "no_click_handler": "Widżet przycisku '{{componentId}}' nie ma zdefiniowanej obsługi kliknięcia"
-  },
   "protected_session_status": {
     "active": "Sesja chroniona jest aktywna. Kliknij, aby opuścić sesję chronioną.",
     "inactive": "Kliknij, aby wejść w sesję chronioną"
