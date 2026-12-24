@@ -553,35 +553,37 @@ export default class BrowserSqlProvider implements DatabaseProvider {
 
         // Helper function to execute within a transaction
         const executeTransaction = (beginStatement: string, ...args: unknown[]): T => {
+            const db = self.ensureDb();
+
             // If we're already in a transaction (either tracked via JS flag or via actual SQLite
             // autocommit state), use SAVEPOINTs for nesting — this handles the case where a manual
             // BEGIN was issued directly (e.g. transactionalAsync) without going through transaction().
-            const sqliteInTransaction = self.db?.pointer !== undefined
-                && (self.sqlite3!.capi as any).sqlite3_get_autocommit(self.db!.pointer) === 0;
+            const sqliteInTransaction = db.pointer !== undefined
+                && (self.sqlite3!.capi as any).sqlite3_get_autocommit(db.pointer) === 0;
             if (self._inTransaction || sqliteInTransaction) {
                 const savepointName = `sp_${++savepointCounter}_${Date.now()}`;
-                self.db!.exec(`SAVEPOINT ${savepointName}`);
+                db.exec(`SAVEPOINT ${savepointName}`);
                 try {
                     const result = func.apply(null, args as [Statement]);
-                    self.db!.exec(`RELEASE SAVEPOINT ${savepointName}`);
+                    db.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     return result;
                 } catch (e) {
                     // A rollback leaves its savepoint open, and an enclosing one can have its name.
-                    self.db!.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
-                    self.db!.exec(`RELEASE SAVEPOINT ${savepointName}`);
+                    db.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+                    db.exec(`RELEASE SAVEPOINT ${savepointName}`);
                     throw e;
                 }
             }
 
             // Not in a transaction, start a new one
             self._inTransaction = true;
-            self.db!.exec(beginStatement);
+            db.exec(beginStatement);
             try {
                 const result = func.apply(null, args as [Statement]);
-                self.db!.exec("COMMIT");
+                db.exec("COMMIT");
                 return result;
             } catch (e) {
-                self.db!.exec("ROLLBACK");
+                db.exec("ROLLBACK");
                 throw e;
             } finally {
                 self._inTransaction = false;
@@ -679,7 +681,7 @@ export default class BrowserSqlProvider implements DatabaseProvider {
         }
     }
 
-    private ensureDb(): void {
+    private ensureDb(): Sqlite3Database {
         this.ensureSqlite3();
         if (!this.db) {
             throw new Error(
@@ -687,6 +689,8 @@ export default class BrowserSqlProvider implements DatabaseProvider {
                 "loadFromSahPool() first."
             );
         }
+
+        return this.db;
     }
 }
 
