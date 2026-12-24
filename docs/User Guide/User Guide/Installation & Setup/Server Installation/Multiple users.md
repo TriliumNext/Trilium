@@ -55,6 +55,8 @@ Every user has their own <a class="reference-link" href="../../Basic%20Concepts%
 *   What a script or an application raises goes to the user who runs the script or created the token.
 *   Notices about the server, such as a security notice, go to all administrators. So do the notifications from before the server had a second user.
 
+Every user can [publish their notes](../../Advanced%20Usage/Publishing%20notes.md), but what stands for the whole server is for notes that nobody but administrators can edit. Only on such a note do `#shareRoot` and `#shareIndex` take effect, does `#shareExternalLink` redirect the address of the note, and does an alias win over the same alias of another user. The scripts of other published notes (`~shareJs`, `~shareHtml`, `#shareRaw`) run isolated from Trilium, so such a page can't store data in the browser or read other published notes. A published <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a> runs only the scripts of administrators.
+
 A <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">notification channel</a> forwards only the notifications of the user it belongs to: the owner of the script note, or the administrator who added the webhook or the email channel. Users can set up channels that run in the browser, while webhooks, email channels and channels that run on the server are for administrators.
 
 ## External applications

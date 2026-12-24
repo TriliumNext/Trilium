@@ -1,5 +1,6 @@
 import { isReminderServiceLabel, PERSONAL_SHORTCUT_CONTAINER_GLOBS } from "@triliumnext/commons";
 
+import { getNoteVisibilityVersion } from "../../becca/note_visibility.js";
 import eventService from "../../services/events.js";
 import { getLog } from "../../services/log.js";
 import shareRoot from "../share_root.js";
@@ -93,12 +94,16 @@ function load() {
     }
 
     shaca.loaded = true;
+    shaca.loadedVersion = getNoteVisibilityVersion();
 
     getLog().info(`Shaca loaded ${rawNoteRows.length} notes, ${rawBranchRows.length} branches, ${rawAttachmentRows.length} attributes took ${Date.now() - start}ms`);
 }
 
+/** Loads the cache when it is empty, or when who can edit the notes changed since it was loaded. */
 function ensureLoad() {
-    if (!shaca.loaded) {
+    const isOutdated = shaca.loadedVersion !== undefined
+        && shaca.loadedVersion !== getNoteVisibilityVersion();
+    if (!shaca.loaded || isOutdated) {
         load();
     }
 }

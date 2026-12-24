@@ -294,6 +294,11 @@ export function invalidateNoteVisibility() {
     version++;
 }
 
+/** Changes whenever `invalidateNoteVisibility()` is called, for caches that depend on the same. */
+export function getNoteVisibilityVersion() {
+    return version;
+}
+
 let version = 0;
 const viewsByUser = new Map<string, { version: number; becca: Becca; view: NoteView | null }>();
 let members: { version: number; exist: boolean } | null = null;

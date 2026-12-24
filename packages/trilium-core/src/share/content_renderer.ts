@@ -839,7 +839,7 @@ function renderRichContent(
 
     result.content = document.innerHTML;
 
-    if (!result.isEmpty && note.hasLabel("shareIndex")) {
+    if (!result.isEmpty && note.hasLabel("shareIndex") && shaca.shareIndexEnabled) {
         renderIndex(result);
     }
 }

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as scriptTrust from "../../../services/script_trust.js";
 import { buildShareNote } from "../../../test/shaca_mocking.js";
 import shaca from "../shaca.js";
 import SAttribute from "./sattribute.js";
@@ -38,6 +39,25 @@ describe("SAttribute", () => {
         add("index", "label", "shareIndex", "");
         expect(shaca.shareRootNote).toBe(owner);
         expect(shaca.shareIndexEnabled).toBe(true);
+    });
+
+    it("gives an alias to the note that only admins can edit, and the share-wide labels to it alone", () => {
+        const [ member, admin ] = [ "member", "admin" ].map((id) => buildShareNote({ id }));
+        const canOnlyAdminsEdit = vi.spyOn(scriptTrust, "canOnlyAdminsEdit")
+            .mockImplementation((noteId) => noteId === "admin");
+        const add = (id: string, noteId: string, name: string, value: string, date: string) =>
+            new SAttribute([ id, noteId, "label", name, value, false, 0, date ]);
+
+        add("m1", "member", "shareAlias", "docs", "2026-01-01");
+        expect(shaca.aliasToNote.docs).toBe(member);
+        add("a1", "admin", "shareAlias", "docs", "2026-02-01");
+        add("m2", "member", "shareAlias", "docs", "2025-01-01");
+        expect(shaca.aliasToNote.docs).toBe(admin);
+
+        add("m3", "member", "shareRoot", "", "2026-01-01");
+        add("m4", "member", "shareIndex", "", "2026-01-01");
+        expect([ shaca.shareRootNote, shaca.shareIndexEnabled ]).toEqual([ null, false ]);
+        canOnlyAdminsEdit.mockRestore();
     });
 
     it("tells relations from labels and resolves their notes", () => {
