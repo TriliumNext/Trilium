@@ -1263,7 +1263,6 @@
     "enter_password_instruction": "Afișarea notițelor protejate necesită introducerea parolei:",
     "start_session_button": "Deschide sesiunea protejată",
     "started": "Sesiunea protejată este activă.",
-    "wrong_password": "Parolă greșită.",
     "protecting-finished-successfully": "Protejarea a avut succes.",
     "protecting-in-progress": "Protejare în curs: {{count}}",
     "unprotecting-finished-successfully": "Deprotejarea a avut succes.",

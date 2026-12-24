@@ -2519,7 +2519,6 @@
     "enter_password_instruction": "Korumalı notu göstermek için parolanızı girmeniz gerekir:",
     "start_session_button": "Güvenli oturumu başlat",
     "started": "Güvenli oturum başlatıldı.",
-    "wrong_password": "Yanlış parola.",
     "protecting-finished-successfully": "Koruma başarıyla tamamlandı.",
     "unprotecting-finished-successfully": "Korumayı kaldırma başarıyla tamamlandı.",
     "protecting-in-progress": "Koruma devam ediyor: {{count}}",

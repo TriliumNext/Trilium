@@ -2039,7 +2039,6 @@
     "enter_password_instruction": "Per visualizzare la nota protetta è necessario inserire la password:",
     "start_session_button": "Avvia sessione protetta",
     "started": "La sessione protetta è stata avviata.",
-    "wrong_password": "Password errata.",
     "protecting-finished-successfully": "Protezione completata con successo.",
     "unprotecting-finished-successfully": "Rimozione della protezione completata con successo.",
     "protecting-in-progress": "Protezione in corso: {{count}}",

@@ -1440,7 +1440,6 @@
     "enter_password_instruction": "Para mostrar una nota protegida es necesario introducir su contraseña:",
     "start_session_button": "Iniciar sesión protegida",
     "started": "La sesión protegida ha iniciado.",
-    "wrong_password": "Contraseña incorrecta.",
     "protecting-finished-successfully": "La protección finalizó exitosamente.",
     "unprotecting-finished-successfully": "La desprotección finalizó exitosamente.",
     "protecting-in-progress": "Protección en progreso: {{count}}",

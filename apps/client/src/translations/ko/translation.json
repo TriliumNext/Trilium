@@ -1785,7 +1785,6 @@
     "enter_password_instruction": "보호된 노트를 보여주려면 비밀번호를 입력해야 합니다:",
     "start_session_button": "보호 세션 시작",
     "started": "보호 세션이 시작되었습니다.",
-    "wrong_password": "비밀번호가 올바르지 않습니다.",
     "protecting-finished-successfully": "보호 설정을 완료했습니다.",
     "unprotecting-finished-successfully": "보호 해제는 성공적으로 완료되었습니다.",
     "protecting-in-progress": "보호 설정 중: {{count}}",

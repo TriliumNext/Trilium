@@ -1400,7 +1400,6 @@
     "no_attachments": "هذه الملاحظة لا تحتوي على مرفقات."
   },
   "protected_session": {
-    "wrong_password": "كلمة المرور خاطئة",
     "protecting-finished-successfully": "تم الحماية بنجاح.",
     "unprotecting-finished-successfully": "تم ازالة الحماية بنجاح.",
     "start_session_button": "البدء بالجلسة المحمية",

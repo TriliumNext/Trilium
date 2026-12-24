@@ -1761,7 +1761,6 @@
     "enter_password_instruction": "Wyświetlenie chronionej notatki wymaga podania hasła:",
     "start_session_button": "Rozpocznij sesję chronioną",
     "started": "Sesja chroniona została rozpoczęta.",
-    "wrong_password": "Błędne hasło.",
     "protecting-finished-successfully": "Ochrona zakończona pomyślnie.",
     "unprotecting-finished-successfully": "Zdejmowanie ochrony zakończone pomyślnie.",
     "protecting-in-progress": "Ochrona w toku: {{count}}",

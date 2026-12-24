@@ -1294,7 +1294,6 @@
     "enter_password_instruction": "Menampilkan catatan terlindungi memerlukan Anda memasukkan kata sandi:",
     "start_session_button": "Mulai sesi terlindungi",
     "started": "Sesi terlindungi telah dimulai.",
-    "wrong_password": "Kata sandi salah.",
     "protecting-finished-successfully": "Proteksi selesai dengan sukses.",
     "unprotecting-finished-successfully": "Membuka proteksi selesai dengan sukses.",
     "protecting-in-progress": "Proteksi sedang berlangsung: {{count}}",
