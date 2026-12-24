@@ -1394,12 +1394,16 @@ figure.captioned-content-embed {
     text-align: center;
 }
 
-/* Includes in a series share flush edges, as link previews and collapsible blocks do. */
-.include-note:not([data-position^="wrap-"]) + .include-note:not([data-position^="wrap-"]) {
+/* Includes in a series, except code blocks, share flush edges, as link previews and collapsible
+   blocks do. */
+.include-note:not([data-position^="wrap-"], .extended-code-block)
+    + .include-note:not([data-position^="wrap-"], .extended-code-block) {
     --_include-note-top-border-radius: 0px;
 }
 
-.include-note:not([data-position^="wrap-"]):has(+ .include-note:not([data-position^="wrap-"])) {
+.include-note:not([data-position^="wrap-"], .extended-code-block):has(
+    + .include-note:not([data-position^="wrap-"], .extended-code-block)
+) {
     --_include-note-bottom-border-radius: 0px;
     margin-bottom: 3px;
 }

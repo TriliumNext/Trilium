@@ -122,6 +122,8 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
   - _Options._ Code blocks follow `CODE_BLOCK_OPTIONS`, and code notes `CODE_NOTE_OPTIONS`
     (`type_widgets/constants.ts`). `CodeEditor`, `renderCodeEmbedPlaceholder()`,
     `renderCodeNotePreview()` and the settings (`CodeAppearanceCard`) read one of the two sets.
+  - _Stacking._ Consecutive embeds share flush edges (`style.css`). Code blocks are the only
+    exception: neither a code block nor the edge of the embed beside it is flush.
   - _Focus._ In a read-only text note, only the focus from the keyboard shows an outline:
     `useKeyboardFocus()` puts `keyboard-focus` on the body of the box, as `:focus-visible` matches
     the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text
