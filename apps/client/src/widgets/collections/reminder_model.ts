@@ -22,9 +22,11 @@ import {
 import {
     checkEventDates,
     type EventDateLabelName,
-    getAnchorDistance
+    getAnchorDistance,
+    type LabelReader
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
+    createLabelReader,
     walkAttributes,
     type WalkAttribute,
     type WalkNote
@@ -178,6 +180,14 @@ export function readNewEventReminderLabels(
     const copies = copyChildLabels(parent);
     return toReminderLabels(walkNewChild(parent, templateNoteId, copies),
         (attribute) => copies.includes(attribute));
+}
+
+/**
+ * Reads the labels that will reach a new child of `parent` made from the template
+ * `templateNoteId`, with the copies of the `child:` labels of `parent`.
+ */
+export function getNewChildLabelReader(parent: FNote, templateNoteId?: string): LabelReader {
+    return createLabelReader(walkNewChild(parent, templateNoteId, copyChildLabels(parent)));
 }
 
 /**

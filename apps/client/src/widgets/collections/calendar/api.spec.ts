@@ -233,6 +233,35 @@ describe("newEvent", () => {
         expect(creationRequest().opts.unsetLabels).toEqual([ "endDate", "startTime", "endTime" ]);
     });
 
+    it("keeps the labels that rename a date unset, for a date it was given as well", async () => {
+        const calendar = buildNote({
+            title: "Calendar",
+            "#calendar:startDate(inheritable)": "due", "#child:calendar:startTime": "beginsAt",
+            "#calendar:endDate": "ownOnly"
+        });
+        const template = buildNote({ title: "Meeting", "#calendar:endTime": "endsAt" });
+
+        await newEvent(calendar, { startDate: "2026-06-05" });
+        expect(creationRequest().opts.attributes).toEqual([
+            { type: "label", name: "startDate", value: "2026-06-05" }
+        ]);
+        expect(creationRequest().opts.unsetLabels?.toSorted()).toEqual([
+            "beginsAt", "due", "endDate", "endTime", "startTime"
+        ]);
+
+        vi.mocked(note_create.createNote).mockClear();
+        await newEvent(calendar, {
+            startDate: "2026-06-05",
+            template: {
+                id: "template:meeting", title: "Meeting", icon: "bx bx-group", group: "user",
+                options: { type: "text", templateNoteId: template.noteId }
+            }
+        });
+        expect(creationRequest().opts.unsetLabels?.toSorted()).toEqual([
+            "beginsAt", "due", "endDate", "endTime", "endsAt", "startTime"
+        ]);
+    });
+
     it("takes the calendar's protection, and hands the new note back for the pane to open on", async () => {
         const calendar = buildNote({ title: "Calendar" });
         const created = buildNote({ title: "Fair" });
