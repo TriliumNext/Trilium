@@ -3,7 +3,6 @@ import {
     _setModelData as setModelData,
     BlockQuote,
     ClassicEditor,
-    CodeBlock,
     Command,
     DropdownView,
     Essentials,
@@ -91,7 +90,6 @@ describe("MobileToolbarItems", () => {
                 [BULLETED, "Bulleted List"],
                 [BULLETED.replace("bulleted", "numbered"), "Numbered List"],
                 [BULLETED.replace("bulleted", "todo"), "To-do List"],
-                ["<codeBlock language=\"plaintext\">foo[]</codeBlock>", "Code block"],
                 // A wrapper leaves the label to the block inside it.
                 ["<blockQuote><heading2>foo[]</heading2></blockQuote>", "Heading 2"]
             ];
@@ -159,17 +157,12 @@ describe("MobileToolbarItems", () => {
             run("Paragraph");
             expect(model()).toBe("<paragraph>foo</paragraph>");
 
-            // A code block is a block type of its own, which a list or a heading leaves.
+            // A code block leaves the list too.
             run("Numbered List");
             run("Code block");
-            expect(model()).toBe("<codeBlock language=\"plaintext\">foo</codeBlock>");
-            run("Code block");
-            expect(model()).toBe("<codeBlock language=\"plaintext\">foo</codeBlock>");
-            run("Bulleted List");
-            expect(model()).toMatch(listOf("bulleted"));
-            run("Code block");
-            run("Heading 2");
-            expect(model()).toBe("<heading2>foo</heading2>");
+            expect(model()).toBe("<contentEmbed boxSize=\"full\" editable=\"true\""
+                + " hideTitle=\"true\" language=\"text-plain\" source=\"foo\"></contentEmbed>");
+            setModelData(menuEditor.model, "<heading2>foo[]</heading2>");
 
             // The wrappers wrap the block, and unwrap it when picked again.
             run("Block quote");

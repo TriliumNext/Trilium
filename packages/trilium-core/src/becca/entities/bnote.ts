@@ -29,7 +29,7 @@ import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll 
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
 import { invalidateNoteVisibility } from "../note_visibility.js";
 
-// ownerId exists only after migration 249. Saves that run during migrations 220-248
+// ownerId exists only after migration 250. Saves that run during migrations 220-249
 // must skip it or the INSERT fails. Result is cached so the PRAGMA runs once per process.
 let ownerIdColExists: boolean | undefined;
 function ownerIdColumnExists(): boolean {

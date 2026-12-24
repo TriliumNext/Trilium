@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
     hasCustomFontContentChanged: vi.fn(() => false),
     applyFontCss: vi.fn(),
     applyThemeFromOptions: vi.fn(async () => {}),
+    refreshCodeBlocks: vi.fn(async () => {}),
     isIOS: vi.fn(() => false),
     isMobile: vi.fn(() => false)
 }));
@@ -14,6 +15,7 @@ vi.mock("./custom_fonts.js", () => ({
     hasCustomFontContentChanged: mocks.hasCustomFontContentChanged
 }));
 vi.mock("./font.js", () => ({ applyFontCss: mocks.applyFontCss }));
+vi.mock("./syntax_highlight.js", () => ({ refreshCodeBlocks: mocks.refreshCodeBlocks }));
 vi.mock("./theme.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./theme.js")>()),
     applyThemeFromOptions: mocks.applyThemeFromOptions
@@ -41,6 +43,7 @@ describe("applyAppearance", () => {
             backdropEffectsEnabled: "true",
             monospaceLigaturesEnabled: "false",
             textNoteStickyTableHeadersEnabled: "false",
+            codeBlockTabWidth: "2",
             experimentalFeatures: "[]",
             aiEnabled: "true"
         });
@@ -72,6 +75,7 @@ describe("applyAppearance", () => {
         expect(body.classList.contains("backdrop-effects-disabled")).toBe(false);
         expect(body.classList.contains("monospace-ligatures-disabled")).toBe(true);
         expect(body.classList.contains("sticky-table-headers-disabled")).toBe(true);
+        expect(body.style.getPropertyValue("--code-block-tab-width")).toBe("2");
         expect(body.lang).toBe("he");
         expect(body.dir).toBe("rtl");
         expect(body.classList.contains("experimental-feature-llm")).toBe(true);
@@ -103,12 +107,14 @@ describe("applyAppearance", () => {
         expect(body.classList.contains("background-effects")).toBe(true);
     });
 
-    it("falls back to the minimum content width and a left-to-right direction", () => {
+    it("falls back to the default widths and a left-to-right direction", () => {
         options.set("maxContentWidth", "");
+        options.set("codeBlockTabWidth", "");
         options.set("locale", "en");
         applyAppearance();
 
         expect(document.body.style.getPropertyValue("--preferred-max-content-width")).toBe("640px");
+        expect(document.body.style.getPropertyValue("--code-block-tab-width")).toBe("4");
         expect(document.body.lang).toBe("en");
         expect(document.body.dir).toBe("ltr");
     });
@@ -180,10 +186,35 @@ describe("applyReloadedAppearance", () => {
         applyReloadedAppearance(reloaded("maxContentWidth"));
         expect(body.style.getPropertyValue("--preferred-max-content-width")).toBe("1200px");
 
-        // None of them is a font option.
+        // None of them is a font option, or an option of the code blocks.
         await vi.dynamicImportSettled();
         expect(mocks.applyFontCss).not.toHaveBeenCalled();
         expect(mocks.applyCustomFontsFromOptions).not.toHaveBeenCalled();
+        expect(mocks.refreshCodeBlocks).not.toHaveBeenCalled();
+    });
+
+    it("shows the code blocks of the page again when one of their options changes", async () => {
+        const { body } = document;
+        expect(body.style.getPropertyValue("--code-block-tab-width")).toBe("");
+        options.set("codeBlockTabWidth", "8");
+        applyReloadedAppearance(reloaded("codeBlockTabWidth"));
+        expect(body.style.getPropertyValue("--code-block-tab-width")).toBe("8");
+        await vi.dynamicImportSettled();
+        expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(1);
+
+        const optionNames = [
+            "codeBlockTheme", "codeBlockThemeMatchesApp", "codeBlockThemeLight",
+            "codeBlockThemeDark", "codeBlockWordWrap", "codeBlockLineNumbers"
+        ] as const;
+        for (const [ index, optionName ] of optionNames.entries()) {
+            applyReloadedAppearance(reloaded(optionName));
+            await vi.dynamicImportSettled();
+            expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(index + 2);
+        }
+
+        applyReloadedAppearance(reloaded("codeNoteTheme"));
+        await vi.dynamicImportSettled();
+        expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(optionNames.length + 1);
     });
 
     it("rebuilds the stylesheet of the font options when one of them changes", async () => {

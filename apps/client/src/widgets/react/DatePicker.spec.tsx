@@ -307,9 +307,9 @@ describe("DatePicker", () => {
             expect(buttonNames()).toEqual([
                 "date_picker.today", "date_picker.tomorrow", "date_picker.next-week"
             ]);
-            act(() => timeRow("hours", 10)?.click());
-            expect(onTimeChange).not.toHaveBeenCalled();
             act(() => timeRow("minutes", 15)?.click());
+            expect(onTimeChange).not.toHaveBeenCalled();
+            act(() => timeRow("hours", 10)?.click());
             expect(onTimeChange).toHaveBeenCalledExactlyOnceWith("10:15");
 
             renderPicker({ ...props, time: "10:15" });

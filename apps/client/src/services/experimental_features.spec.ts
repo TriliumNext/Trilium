@@ -25,7 +25,7 @@ describe("experimental_features", () => {
     it("lists every feature", async () => {
         const { mod } = await freshModule([]);
         expect(mod.getAvailableExperimentalFeatures().map((f) => f.id))
-            .toEqual(["llm", "extendedCodeBlocks", "sortSelection"]);
+            .toEqual(["llm", "sortSelection"]);
     });
 
     it("names and describes every feature before the translations load", async () => {
@@ -54,11 +54,11 @@ describe("experimental_features", () => {
     });
 
     it("enables a feature that the persisted set lists", async () => {
-        const enabled = await freshModule(["extendedCodeBlocks"]);
-        expect(enabled.mod.isExperimentalFeatureEnabled("extendedCodeBlocks")).toBe(true);
+        const enabled = await freshModule(["sortSelection"]);
+        expect(enabled.mod.isExperimentalFeatureEnabled("sortSelection")).toBe(true);
 
         const disabled = await freshModule([]);
-        expect(disabled.mod.isExperimentalFeatureEnabled("extendedCodeBlocks")).toBe(false);
+        expect(disabled.mod.isExperimentalFeatureEnabled("sortSelection")).toBe(false);
     });
 
     it("warns and treats the set as empty when persisted JSON is invalid", async () => {

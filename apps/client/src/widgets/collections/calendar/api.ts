@@ -1,7 +1,7 @@
-import type { AttributeRow } from "@triliumnext/commons";
 import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
 import {
+    EVENT_DATE_LABELS,
     EVENT_LABELS,
     type EventDateLabelName,
     planEventDateWrites,
@@ -26,7 +26,7 @@ import {
     writeReminderLabels
 } from "../reminder_model";
 import { parseRecurrence } from "./recurrence_model";
-import { getEventLabelReaders, readEndLeadLimit } from "./utils";
+import { type EventDates, getEventLabelReaders, readEndLeadLimit } from "./utils";
 
 /** What the calendar stores in its view config. */
 export interface CalendarViewData extends TemplateChoiceConfig {
@@ -37,14 +37,10 @@ export interface CalendarViewData extends TemplateChoiceConfig {
 /** What a calendar offers to make its events from until the reader picks for it. */
 export const DEFAULT_EVENT_TEMPLATES = [ buildNoteTypeId("text", "text/html") ];
 
-interface NewEventOpts {
+interface NewEventOpts extends EventDates {
     /** Left out, the note is named the way any new child of the calendar is — by the calendar's
      *  `#titleTemplate` where one is set (see getNewNoteTitle in trilium-core). */
     title?: string;
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
     componentId?: string;
     /** What the note is made from, a text note where absent. */
     template?: NoteTypeOption;
@@ -53,44 +49,15 @@ interface NewEventOpts {
     reminder?: ReminderDraft;
 }
 
-interface ChangeEventOpts {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
+interface ChangeEventOpts extends EventDates {
     componentId?: string;
 }
 
 export async function newEvent(parentNote: FNote, {
     title, startDate, endDate, startTime, endTime, componentId, template, reminder
 }: NewEventOpts) {
-    const attributes: Omit<AttributeRow, "noteId" | "attributeId">[] = [];
-    attributes.push({
-        type: "label",
-        name: "startDate",
-        value: startDate
-    });
-    if (endDate) {
-        attributes.push({
-            type: "label",
-            name: "endDate",
-            value: endDate
-        });
-    }
-    if (startTime) {
-        attributes.push({
-            type: "label",
-            name: "startTime",
-            value: startTime
-        });
-    }
-    if (endTime) {
-        attributes.push({
-            type: "label",
-            name: "endTime",
-            value: endTime
-        });
-    }
+    const dates: EventDates = { startDate, endDate, startTime, endTime };
+
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {
         title,
@@ -98,19 +65,20 @@ export async function newEvent(parentNote: FNote, {
         content: "",
         type: "text",
         ...(template?.options ?? {}),
-        attributes,
+        attributes: EVENT_DATE_LABELS.flatMap((name) => {
+            const value = dates[name];
+            return value ? [ { type: "label" as const, name, value } ] : [];
+        }),
         activate: false
     }, componentId);
 
     // The draft goes over the dates and times that the note takes from its template.
     if (template?.options.templateNoteId && note) {
-        await writeEventDates(note, { startDate, endDate, startTime, endTime }, componentId,
-            { skipsUnchanged: true });
+        await writeEventDates(note, dates, componentId, { skipsUnchanged: true });
     }
 
     // Planned from the labels that the note got from the calendar and the template.
     if (reminder && note) {
-        const dates = { startDate, endDate, startTime, endTime };
         const { draft } = readNewEventReminder(
             parentNote, template?.options.templateNoteId, dates, reminder);
         try {
@@ -175,14 +143,6 @@ export async function skipOccurrence(note: FNote, date: string) {
 /** Brings back a skipped occurrence. Only the note's own exceptions can be removed. */
 export async function restoreOccurrence(note: FNote, date: string) {
     await removeOwnedAttributesByNameOrType(note, "label", RECURRENCE_EXCEPTION_LABEL, date);
-}
-
-/** The dates of an event, as its date labels hold them. */
-export interface EventDates {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
 }
 
 /**

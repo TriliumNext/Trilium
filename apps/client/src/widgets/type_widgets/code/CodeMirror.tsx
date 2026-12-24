@@ -27,25 +27,33 @@ export interface CodeMirrorProps extends Omit<EditorConfig, "parent"> {
      * code blocks.
      */
     languageLabel?: string;
+    /**
+     * Whether to create the editor as the component mounts, so that the first frame shows the
+     * text in the colors of its language. Otherwise it is created after the first frame, when
+     * content that mounts outside the page has joined it.
+     */
+    isCreatedOnMount?: boolean;
 }
 
 export default function CodeMirror({
     className, content, mime, editorRef: externalEditorRef, containerRef: externalContainerRef,
     onInitialized, lineWrapping, lineNumbers = true, customRequestHandler, bulkActionNote,
-    allowKeyboardSuggestions, getSnippets, languageLabel, ...extraOpts
+    allowKeyboardSuggestions, getSnippets, languageLabel, isCreatedOnMount, ...extraOpts
 }: CodeMirrorProps) {
     const parentRef = useSyncedRef(externalContainerRef);
     const codeEditorRef = useRef<VanillaCodeMirror | undefined>(undefined);
     const getSnippetsRef = useRef(getSnippets);
     getSnippetsRef.current = getSnippets;
+    const useCreationEffect = isCreatedOnMount ? useLayoutEffect : useEffect;
 
     // Create CodeMirror instance.
-    useEffect(() => {
+    useCreationEffect(() => {
         if (!parentRef.current) return;
 
         const codeEditor = new VanillaCodeMirror({
             parent: parentRef.current,
             allowKeyboardSuggestions,
+            lineWrapping,
             lineNumbers,
             ...extraOpts
         });
@@ -58,16 +66,17 @@ export default function CodeMirror({
         return () => codeEditor.destroy();
     }, []);
 
-    // React to text changes.
+    // React to text changes, unless the parent loads the text itself.
     useEffect(() => {
+        if (content === undefined) return;
         const codeEditor = codeEditorRef.current;
-        codeEditor?.loadText(content ?? "");
+        codeEditor?.loadText(content);
         codeEditor?.setMimeType(mime);
         codeEditor?.clearHistory();
     }, [content]);
 
     // React to language change.
-    useEffect(() => {
+    useCreationEffect(() => {
         codeEditorRef.current?.setMimeType(mime);
     }, [ mime ]);
 

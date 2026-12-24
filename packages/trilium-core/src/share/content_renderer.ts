@@ -1,20 +1,20 @@
-import type { PreviewThemeSlot } from "@triliumnext/codemirror/src/code_preview.js";
+import type { CodePreviewOptions } from "@triliumnext/codemirror/src/code_preview.js";
 import {
     attachmentIcon, BLOCK_ID_ATTRIBUTE, CANVAS_ATTACHMENT_MIME, CAPTIONED_CONTENT_EMBED_CLASS,
     CONTENT_EMBED_KIND_ATTRIBUTE, encodeBlockParameter, getAttachmentEmbedHref,
-    getDrawingPictureTitle, getEmbedKey, getLinkPreviewPlayer, getNestedEmbedOptions,
-    getNoteEmbedHref, getVideoAspectRatio, isEmbedShownAsLink, isHttpUrl, isImageAttachmentRole,
-    isMarkdownMime, type LinkPreviewPlayer, MIME_TYPE_AUTO, type MimeType, normalizeEmbedBox,
-    NOTE_TYPE_IMAGE_ATTACHMENTS,
-    normalizeMimeTypeForCKEditor, readDrawingFrame, readLinkPreviewData, readMediaEmbedBox,
+    getCodeBlockLanguage, getDrawingPictureTitle, getEmbedKey, getLinkPreviewPlayer,
+    getMimeTypeFromCKEditorLanguage, getNestedEmbedOptions, getNoteEmbedHref, getVideoAspectRatio,
+    isEmbedShownAsLink, isHttpUrl, isImageAttachmentRole, isMarkdownMime, type LinkPreviewPlayer,
+    MIME_TYPE_AUTO, type MimeType, normalizeEmbedBox, NOTE_TYPE_IMAGE_ATTACHMENTS,
+    readDrawingFrame, readLinkPreviewData, readMediaEmbedBox,
     isHandwritingNote, renderLinkEmbedBoxHtml,
     renderLinkMentionHtml, resolveBlockReference, resolveContentEmbed, resolveEnabledMimeTypes,
     SHARE_CODE_PREVIEW_THEMES, SHARE_HOSTED_NOTE_TYPES, SHARE_HOSTED_VIEW_TYPES,
-    shouldSyntaxHighlight, sliceToBlockReference, VIDEO_ASPECT_RATIO_PROPERTY
+    sliceToBlockReference, VIDEO_ASPECT_RATIO_PROPERTY
 } from "@triliumnext/commons";
 import { renderToHtml as renderMarkdownToHtml } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import { renderSpreadsheetToHtml } from "@triliumnext/commons/src/lib/spreadsheet/render_to_html.js";
-import { getLanguage, highlight, highlightAuto, syncMimeTypes } from "@triliumnext/highlightjs";
+import { detectLanguage, loadGrammars } from "@triliumnext/highlightjs";
 import {
     getChildLinks, getChildLinksLayout, getContentClasses, getHtmlSnippets, getLastUpdated, getNavigationTree, getPageHead, getPageLanguages,
     getPrevNextLinks, getShareLink, getSiteAncestorIds, getSiteLogo, getTableOfContents, hasActiveItem,
@@ -49,8 +49,6 @@ import shareRoot from "./share_root.js";
  * The URL prefix the share theme resolves built-in assets against, such as `assets/v1.2.3`.
  */
 export const assetUrlFragment = `assets/v${appInfo.appVersion}`;
-
-const PLAIN_TEXT_LANGUAGE = normalizeMimeTypeForCKEditor("text/plain");
 
 /**
  * The base a web view's rooted source is resolved against, to tell a path that stays on this site
@@ -776,11 +774,10 @@ function renderRichContent(
             continue;
         }
 
-        const lineNumbers = embedEl.getAttribute("data-code-line-numbers");
         const embeddedResult = getContent(embeddedNote, {
             ...getNestedEmbedOptions(embedContext, embed.block),
             canAccessEmbed: options.canAccessEmbed,
-            hasCodeLineNumbers: lineNumbers == null ? undefined : lineNumbers !== "false",
+            hasCodeLineNumbers: readFlag(embedEl, "data-code-line-numbers"),
             linkedContents
         });
         if (typeof embeddedResult.content !== "string") continue;
@@ -829,22 +826,14 @@ function renderRichContent(
             }
         }
 
-        // Apply syntax highlight.
-        for (const codeEl of document.querySelectorAll("pre code")) {
-            if (codeEl.classList.contains("language-mermaid")) {
-                // Mermaid is handled on client-side, we don't want to break it by adding syntax highlighting.
-                continue;
-            }
-            // An embedded code note is already highlighted by `renderCode()`.
-            if (codeEl.classList.contains("code-preview-content")) {
+        for (const codeEl of document.querySelectorAll("pre > code")) {
+            // The share theme draws the diagrams, and `renderCode()` renders an embedded code note.
+            if (codeEl.classList.contains("language-mermaid")
+                || codeEl.classList.contains("code-preview-content")) {
                 continue;
             }
             // A Markdown note leaves a code block without a language plain, as its preview does.
-            if (note.type !== "text" && codeEl.classList.contains(`language-${MIME_TYPE_AUTO}`)) {
-                continue;
-            }
-
-            highlightCodeBlock(codeEl);
+            renderCodeBlock(codeEl, note.type === "text");
         }
     }
 
@@ -913,10 +902,20 @@ function setMediaBox(section: HTMLElement, player: LinkPreviewPlayer, aspectRati
     const { boxSize } = readMediaEmbedBox((name) => section.getAttribute(name), player);
     section.setAttribute("data-box-size", boxSize);
     if (aspectRatio) {
-        const style = section.getAttribute("style")?.replace(/;\s*$/, "");
-        const shape = `${VIDEO_ASPECT_RATIO_PROPERTY}:${aspectRatio}`;
-        section.setAttribute("style", style ? `${style};${shape}` : shape);
+        addStyle(section, `${VIDEO_ASPECT_RATIO_PROPERTY}:${aspectRatio}`);
     }
+}
+
+/** Adds `declaration`, such as `tab-size:4`, to the `style` attribute of `element`. */
+function addStyle(element: HTMLElement, declaration: string) {
+    const style = element.getAttribute("style")?.replace(/;\s*$/, "");
+    element.setAttribute("style", style ? `${style};${declaration}` : declaration);
+}
+
+/** The `data-*` flag `name` of `element`, or `undefined` without the attribute. */
+function readFlag(element: HTMLElement, name: string) {
+    const value = element.getAttribute(name);
+    return value === undefined ? undefined : value !== "false";
 }
 
 /** The attributes that size and place the box of an embed. */
@@ -1222,83 +1221,117 @@ function renderMarkdownHtml(source: string, title: string) {
 }
 
 /**
- * Highlights a `<pre><code>` block in place, in the language its `language-*` class names. A block
- * without one, or set to auto-detect, goes through `highlightAuto`. Plain text and a language that
- * {@link ensureShareHighlighting} did not register stay unhighlighted.
+ * Shows the code block of `codeEl` as the app does, with the settings saved on its `<pre>` over
+ * those of the options, and in the themes of the share pages. The `<pre>` and the `<code>` keep
+ * their attributes, and code that no language colors keeps the links and icons in it, without line
+ * numbers. The block stays plain until `ensureShareHighlighting()` has loaded the renderer.
+ *
+ * @param isLanguageDetected whether a block that is saved without a language gets a detected one.
  */
-function highlightCodeBlock(codeEl: HTMLElement) {
-    const language = [ ...codeEl.classList.values() ]
-        .find((className) => className.startsWith("language-"))
-        ?.slice("language-".length) ?? MIME_TYPE_AUTO;
-    const isAuto = language === MIME_TYPE_AUTO;
-    if (language === PLAIN_TEXT_LANGUAGE || (!isAuto && !getLanguage(language))) {
-        return;
+function renderCodeBlock(codeEl: HTMLElement, isLanguageDetected: boolean) {
+    const pre = codeEl.parentNode;
+    if (!codePreviews || !pre) return;
+
+    const { renderCodePreview, themes, mimeTypes, languages } = codePreviews;
+    // Each read of `text` walks the subtree.
+    const code = codeEl.text;
+    const className = [ ...codeEl.classList.values() ]
+        .find((name) => name.startsWith("language-"));
+    const savedLanguage = getCodeBlockLanguage(className?.slice("language-".length));
+    const language = savedLanguage === MIME_TYPE_AUTO && isLanguageDetected
+        ? detectLanguage(code, mimeTypes)
+        : savedLanguage;
+    const mime = language && getMimeTypeFromCKEditorLanguage(language);
+    const previewLanguage = languages.get(mime || "") ?? null;
+    const keepsContent = !previewLanguage
+        && codeEl.querySelectorAll("*").some(({ tagName }) => tagName !== "BR");
+
+    const html = renderCodePreview(code, {
+        themes,
+        language: previewLanguage,
+        isWrapped: readFlag(pre, "data-code-wrap-lines")
+            ?? options.getOptionOrNull("codeBlockWordWrap") === "true",
+        hasLineNumbers: !keepsContent && (readFlag(pre, "data-code-line-numbers")
+            ?? options.getOptionOrNull("codeBlockLineNumbers") !== "false")
+    });
+    const preview = parse(html, PARSE_OPTIONS).firstChild as HTMLElement;
+    const content = preview.firstChild as HTMLElement;
+
+    const { class: classes, style, ...themeAttributes } = preview.attributes;
+    for (const name of [ ...classes.split(" "), "code-block-preview" ]) {
+        pre.classList.add(name);
+    }
+    for (const [ name, value ] of Object.entries(themeAttributes)) {
+        pre.setAttribute(name, value);
+    }
+    addStyle(pre, style);
+    codeEl.classList.add("code-preview-content");
+    if (!keepsContent) {
+        codeEl.set_content(content.childNodes);
     }
 
-    // codeEl.text recursively traverses the node's subtree, so read it once.
-    const codeText = codeEl.text;
-    if (!shouldSyntaxHighlight(codeText)) {
-        return;
-    }
-
-    const highlightResult = isAuto ? highlightAuto(codeText) : highlight(codeText, { language });
-    if (highlightResult) {
-        codeEl.innerHTML = highlightResult.value;
-        codeEl.classList.add("hljs");
+    const tabWidth = Number(pre.getAttribute("data-code-tab-width")
+        || options.getOptionOrNull("codeBlockTabWidth"));
+    if (tabWidth > 0) {
+        addStyle(codeEl, `tab-size:${tabWidth}`);
     }
 }
 
 type CodePreviewModule = typeof import("@triliumnext/codemirror/src/code_preview.js");
 
-let registeredMimeTypesOption: string | null = null;
-let pendingRegistration: Promise<void> | null = null;
-/**
- * The renderer of code notes, the share themes and the enabled MIME types, once
- * `ensureShareHighlighting()` loads them.
- */
+let loadedMimeTypesOption: string | null = null;
+let pendingLoad: Promise<void> | null = null;
+/** What renders code, once `ensureShareHighlighting()` has loaded it. */
 let codePreviews: {
-    module: CodePreviewModule;
-    themes: PreviewThemeSlot[];
-    enabledMimes: Set<string>;
+    renderCodePreview: CodePreviewModule["renderCodePreview"];
+    themes: CodePreviewOptions["themes"];
+    /** The MIME types enabled in the options, which alone are colored or detected. */
+    mimeTypes: MimeType[];
+    /** The language that colors each of `mimeTypes`, or `null` for one that has none. */
+    languages: Map<string, CodePreviewOptions["language"]>;
 } | null = null;
 
 /**
- * Registers the highlight.js languages enabled in the `codeNotesMimeTypes` option and unregisters
- * the disabled ones, so `highlightAuto` considers only the enabled ones. Loads the CodeMirror
- * languages of the same MIME types for the code notes. The renderer is synchronous, so callers
+ * Loads what colors the code of the MIME types enabled in the `codeNotesMimeTypes` option, and
+ * what detects the language of a code block among them. The renderer is synchronous, so callers
  * await this before rendering a share page or a share-theme export.
  */
 export function ensureShareHighlighting(): Promise<void> {
     const optionValue = options.getOptionOrNull("codeNotesMimeTypes");
-    if (pendingRegistration && optionValue === registeredMimeTypesOption) {
-        return pendingRegistration;
+    if (pendingLoad && optionValue === loadedMimeTypesOption) {
+        return pendingLoad;
     }
 
-    registeredMimeTypesOption = optionValue;
-    pendingRegistration = Promise.resolve()
+    loadedMimeTypesOption = optionValue;
+    // One load after another, so that the last list is the one that stays.
+    const load: Promise<void> = (pendingLoad ?? Promise.resolve())
         .then(async () => {
-            const enabledMimes = optionValue ? JSON.parse(optionValue) : null;
-            const mimeTypes = resolveEnabledMimeTypes(enabledMimes);
-            await Promise.all([ syncMimeTypes(mimeTypes), loadCodePreviews(mimeTypes) ]);
+            const mimeTypes = resolveEnabledMimeTypes(optionValue ? JSON.parse(optionValue) : null)
+                .filter(({ enabled }) => enabled);
+            await Promise.all([ loadGrammars(mimeTypes), loadCodePreviews(mimeTypes) ]);
         })
         .catch((e: unknown) => {
-            getLog().error(`Unable to register the languages for syntax highlighting: ${e}`);
-            pendingRegistration = null;
+            getLog().error(`Unable to load the languages for syntax highlighting: ${e}`);
+            if (pendingLoad === load) {
+                pendingLoad = null;
+            }
         });
-    return pendingRegistration;
+    pendingLoad = load;
+    return load;
 }
 
-/** Loads the renderer of code notes, its themes and its languages for the enabled `mimeTypes`. */
+/** Loads the renderer of code, the themes of the share pages and the languages of `mimeTypes`. */
 async function loadCodePreviews(mimeTypes: MimeType[]) {
-    const module = await import("@triliumnext/codemirror/src/code_preview.js");
-    const enabledMimes = mimeTypes.filter(({ enabled }) => enabled).map(({ mime }) => mime);
-    const [ themes ] = await Promise.all([
+    const { loadPreviewLanguage, loadPreviewTheme, renderCodePreview } =
+        await import("@triliumnext/codemirror/src/code_preview.js");
+    const [ themes, languages ] = await Promise.all([
         Promise.all(SHARE_CODE_PREVIEW_THEMES.map(async ({ id, key }) => ({
-            theme: await module.loadPreviewTheme(id), key
+            theme: await loadPreviewTheme(id), key
         }))),
-        Promise.all(enabledMimes.map((mime) => module.loadPreviewLanguage(mime)))
+        Promise.all(mimeTypes.map(async ({ mime }) =>
+            [ mime, await loadPreviewLanguage(mime) ] as const))
     ]);
-    codePreviews = { module, themes, enabledMimes: new Set(enabledMimes) };
+    codePreviews = { renderCodePreview, themes, mimeTypes, languages: new Map(languages) };
 }
 
 /**
@@ -1314,12 +1347,11 @@ export function renderCode(
     if (typeof result.content !== "string" || !result.content?.trim()) {
         result.isEmpty = true;
     } else if (codePreviews) {
-        const { module, themes, enabledMimes } = codePreviews;
-        const language = mime && enabledMimes.has(mime) && shouldSyntaxHighlight(result.content)
-            ? module.getLoadedPreviewLanguage(mime) ?? null
-            : null;
-        result.content = module.renderCodePreview(result.content, {
-            themes, language, isWrapped: isLineWrapped(note),
+        const { renderCodePreview, themes, languages } = codePreviews;
+        result.content = renderCodePreview(result.content, {
+            themes,
+            language: languages.get(mime || "") ?? null,
+            isWrapped: isLineWrapped(note),
             hasLineNumbers: hasLineNumbers
                 ?? options.getOptionOrNull("codeLineNumbersEnabled") !== "false"
         });
@@ -1328,12 +1360,8 @@ export function renderCode(
         // When such a code note is embedded into a shared text note, renderText re-parses the
         // resulting HTML; with unescaped angle brackets (e.g. generics, comparisons, JSX) a large
         // code note would explode into a pathological node-html-parser tree and hang the event
-        // loop (#9717). The <code> wrapper and its `language-*` class additionally let renderText
-        // apply syntax highlighting, bounded by shouldSyntaxHighlight().
-        const languageClass = mime
-            ? ` class="language-${utils.escapeHtml(normalizeMimeTypeForCKEditor(mime))}"`
-            : "";
-        result.content = `<pre><code${languageClass}>${utils.escapeHtml(result.content)}</code></pre>`;
+        // loop (#9717).
+        result.content = `<pre><code>${utils.escapeHtml(result.content)}</code></pre>`;
     }
 }
 
@@ -1470,7 +1498,9 @@ const SHARED_OPTIONS = [
     "locale", "formattingLocale", "firstDayOfWeek",
     "codeNoteTheme", "codeNoteThemeLight", "codeNoteThemeDark", "codeNoteThemeMatchesApp",
     "codeLineWrapEnabled", "codeLineNumbersEnabled", "codeNoteTabWidth",
-    "codeNoteIndentWithTabs", "splitEditorOrientation"
+    "codeNoteIndentWithTabs", "splitEditorOrientation",
+    "codeBlockTheme", "codeBlockThemeLight", "codeBlockThemeDark", "codeBlockThemeMatchesApp",
+    "codeBlockWordWrap", "codeBlockLineNumbers", "codeBlockTabWidth"
 ] as const;
 
 function renderImage(result: Result, note: SNote | BNote) {

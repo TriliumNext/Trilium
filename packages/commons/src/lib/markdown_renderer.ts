@@ -182,10 +182,10 @@ export interface RenderToHtmlOptions {
     demoteH1?: boolean;
     /**
      * Optional custom renderer — defaults to {@link CustomMarkdownRenderer}.
-     * Callers that need caller-specific output (e.g. the Markdown live preview
-     * suppressing the auto-language fallback on unlabeled fences) can subclass
-     * and pass an instance. A fresh instance should be passed per call since
-     * marked attaches a parser to the renderer during parsing.
+     * Callers that need caller-specific output (e.g. the AI chat, which marks
+     * its links to notes) can subclass and pass an instance. A fresh instance
+     * should be passed per call since marked attaches a parser to the renderer
+     * during parsing.
      */
     renderer?: Renderer;
     /**
@@ -523,7 +523,7 @@ const LONE_ASIDE = /^<aside(\s+data-position="center")?\s*>(\s*<\/aside>)?$/i;
 /**
  * Keep renderer code up to date with https://github.com/markedjs/marked/blob/master/src/Renderer.ts.
  *
- * Exported so callers can subclass and override specific methods (e.g. `code()`) for
+ * Exported so callers can subclass and override specific methods (e.g. `link()`) for
  * caller-specific output, then pass the subclass instance through
  * {@link RenderToHtmlOptions.renderer}.
  */

@@ -14,7 +14,7 @@ import type { ReminderListItem } from "../../../services/reminder_list";
 import { formatDateTime } from "../../../utils/formatters";
 import {
     formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, groupTimelineItems,
-    type TimelineGroup, type TimelineGrouping, type TimelineItem
+    type TimelineGroup, type TimelineGrouping, type TimelineItem, type TimelineRange
 } from "../../react/Timeline";
 
 /** The key of the item _Now_, which no notification ID can be. */
@@ -72,6 +72,20 @@ export function findNowIndex(
     const isReachedBefore = index > 0 || !hasMoreBefore;
     const isReachedAfter = index < entries.length || !hasMoreAfter;
     return isReachedBefore && isReachedAfter ? index : null;
+}
+
+/**
+ * Whether _Now_ is below the items in view. `nowIndex` is its place among the items, or -1 where
+ * the loaded entries do not reach the clock: _Now_ is then below when they are all at or before it.
+ */
+export function isNowBelow(
+    nowIndex: number, range: TimelineRange | null, entries: readonly ReminderListItem[],
+    nowMs: number
+) {
+    if (nowIndex >= 0) {
+        return !!range && nowIndex > range.lastItem;
+    }
+    return entries.length > 0 && entries[0].timeMs <= nowMs;
 }
 
 /** The class of the dot of an entry: its status, and `snoozed` for a snooze that is its time. */

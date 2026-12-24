@@ -367,7 +367,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
   کے لیے۔
 * [nriver](https://github.com/nriver) بین الاقوامی کاری پر کام کرنے کے لیے۔
 * [Thomas Frei](https://github.com/thfrei) Canvas پر اصل کام کرنے کے لیے۔
-* [antoniotejada](https://github.com/nriver) اصل سنٹیکس ہائی لائٹ وجٹ کے لیے۔
 * [Tabler Icons](https://tabler.io/icons) سسٹم ٹرے آئیکنز کے لیے۔
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

@@ -15,7 +15,8 @@ export interface ActionButtonProps extends Pick<
     HTMLAttributes<HTMLButtonElement>,
     "onClick" | "onAuxClick" | "onContextMenu" | "onBlur" | "style" | "aria-expanded"
     | "aria-pressed" | "onClickCapture" | "onPointerDown" | "onPointerMove" | "onPointerUp"
-    | "onPointerLeave" | "onPointerCancel" | "onPointerEnter" | "onFocus" | "tabIndex"
+    | "onPointerLeave" | "onPointerCancel" | "onPointerEnter" | "onFocus" | "onMouseDown"
+    | "tabIndex"
 > {
     text: string;
     titlePosition?: "top" | "right" | "bottom" | "left";

@@ -448,21 +448,17 @@ describe("Vim mode edge cases", () => {
             expect(getLines(editor)).toBe("ab|a");
         });
 
-        it("put lines next to a widget, before code lines and into the panel under a tab title",
-            async () => {
+        it("put lines next to a widget and into the panel under a tab title", async () => {
             const editor = await createVimEditor(paragraphs("[]x", "")
-                + "<horizontalLine></horizontalLine><codeBlock language=\"plaintext\">c</codeBlock>"
-                + "<tabs><tab><tabTitle>T</tabTitle><tabPanel>"
+                + "<horizontalLine></horizontalLine><tabs><tab><tabTitle>T</tabTitle><tabPanel>"
                 + "<paragraph>p</paragraph></tabPanel></tab></tabs>");
             press(editor, "yj3Gp");
-            expect(getLines(editor)).toBe("x||\u{FFFC}|x||c|T|p");
+            expect(getLines(editor)).toBe("x||\u{FFFC}|x||T|p");
             press(editor, "3GP");
-            expect(getLines(editor)).toBe("x||x||\u{FFFC}|x||c|T|p");
-            press(editor, "8GP");
-            expect(getLines(editor)).toBe("x||x||\u{FFFC}|x||x||c|T|p");
-            press(editor, "11Gp");
-            expect(getLines(editor)).toBe("x||x||\u{FFFC}|x||x||c|T|x||p");
-            expect(getCursor(editor)).toBe("11:0");
+            expect(getLines(editor)).toBe("x||x||\u{FFFC}|x||T|p");
+            press(editor, "8Gp");
+            expect(getLines(editor)).toBe("x||x||\u{FFFC}|x||T|x||p");
+            expect(getCursor(editor)).toBe("8:0");
         });
 
         it("leave the cursor of :d on the next line, and the '. mark on the line put", async () => {
@@ -537,7 +533,9 @@ describe("Vim mode edge cases", () => {
             expect(getContent(editor)).toBe("<paragraph><$text linkHref=\"https://example.com\">"
                 + "alpha</$text> beta</paragraph>");
             for (const [ command, expected ] of [
-                [ "codeBlock python", "<codeBlock language=\"python\">x</codeBlock>" ],
+                [ "codeBlock text-x-python",
+                    "<contentEmbed boxSize=\"full\" editable=\"true\" hideTitle=\"true\""
+                    + " language=\"text-x-python\" source=\"x\"></contentEmbed>" ],
                 [ "admonition warning",
                     "<aside admonitionType=\"warning\"><paragraph>x</paragraph></aside>" ],
                 [ "insertText hi", "<paragraph>hix</paragraph>" ]
@@ -586,18 +584,6 @@ describe("Vim mode edge cases", () => {
             await vi.waitFor(() => expect(message()).toBe("The editor command failing failed"));
             expect(error).not.toHaveBeenCalled();
             error.mockRestore();
-        });
-
-        it("drop the attributes of a code block that a heading or a paragraph cannot have",
-            async () => {
-            const editor = await createVimEditor(
-                "<codeBlock language=\"plaintext\">[]a<softBreak></softBreak>b</codeBlock>");
-            press(editor, ":ck heading heading3<CR>");
-            expect(getContent(editor)).toBe("<heading3>a<softBreak></softBreak>b</heading3>");
-            setVimData(editor, "<codeBlock language=\"plaintext\">[]a</codeBlock>");
-            await editor.plugins.get(TriliumVim).setEnabled(false);
-            editor.execute("paragraph");
-            expect(getContent(editor)).toBe("<paragraph>a</paragraph>");
         });
 
         it("run a mapping to a command of the command line, all of it, on a count or a selection",

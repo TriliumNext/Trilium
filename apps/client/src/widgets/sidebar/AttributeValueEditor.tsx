@@ -69,7 +69,9 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
     useEffect(() => {
         const field = containerRef.current?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select");
         field?.focus();
-        if ((field instanceof HTMLInputElement && SELECT_ALL_TYPES.has(field.type)) || field instanceof HTMLTextAreaElement) {
+        const isTextBox = field instanceof HTMLInputElement
+            && SELECT_ALL_TYPES.has(field.type) && !field.readOnly;
+        if (isTextBox || field instanceof HTMLTextAreaElement) {
             field.select();
         } else if (field instanceof HTMLInputElement && field.type === "color") {
             try {

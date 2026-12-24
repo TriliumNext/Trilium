@@ -130,7 +130,7 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
 
 const FIELD_LABELS: Record<ReminderEdge, () => string> = {
     start: () => t("calendar.dates.start_date"),
-    end: () => t("calendar.dates.end_date")
+    end: () => t("reminder_dialog.end_date_optional")
 };
 
 /** The other end of the range in the calendar: its value, or else the date of its text. */

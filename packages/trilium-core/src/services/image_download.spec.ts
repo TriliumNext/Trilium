@@ -333,11 +333,23 @@ describe("downloadImages (real DB)", () => {
             withDownloads(true, () => downloadImages("missingNoteOfTheSpec", `<p><img src="${gone}"></p>`));
             await vi.advanceTimersByTimeAsync(10_000);
 
+            // The note becomes a file while its picture is on the way.
+            const binary = createNote("<p>x</p>");
+            withDownloads(true, () => downloadImages(binary.noteId, `<p><img src="${freshUrl()}"></p>`));
+            getContext().init(() => {
+                binary.type = "file";
+                binary.mime = "application/octet-stream";
+                binary.save();
+                binary.setContent(new Uint8Array([ 1, 2, 3 ]));
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
             const lines = error.mock.calls.map(([ line ]) => String(line));
             expect(lines).toEqual(expect.arrayContaining([
                 `Download of '${unsaved}' for note '${note.noteId}' failed due to no attachment ID.`,
                 expect.stringMatching(new RegExp(`^Download of '${gone}' for note 'missingNoteOfTheSpec' failed with error`)),
-                "Cannot find note 'missingNoteOfTheSpec' to replace image link."
+                "Cannot find note 'missingNoteOfTheSpec' to replace image link.",
+                `Note '${binary.noteId}' has a non-string content, cannot replace image link.`
             ]));
         } finally {
             vi.useRealTimers();
@@ -391,6 +403,30 @@ describe("downloadImages (real DB)", () => {
                 userService.deleteUser(aliceId);
                 userService.deleteUser(bobId);
             });
+        }
+    });
+
+    it("updates a note that shares a picture while another download gets no answer", async () => {
+        const [ stuck, owner, note ] = [ createNote("<p>x</p>"), createNote("<p>x</p>"), createNote("<p>x</p>") ];
+        const [ stuckUrl, url ] = [ freshUrl(), freshUrl() ];
+        const content = `<p><img src="${url}"></p>`;
+        vi.useFakeTimers();
+
+        try {
+            holdBack = (asking) => asking === stuckUrl;
+            getContext().init(() => note.setContent(content));
+            withDownloads(true, () => {
+                downloadImages(stuck.noteId, `<p><img src="${stuckUrl}"></p>`);
+                downloadImages(owner.noteId, content);
+                downloadImages(note.noteId, content);
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(asked).toEqual([ stuckUrl, url ]);
+            expect(String(note.getContent())).toContain('src="api/attachments/');
+        } finally {
+            vi.useRealTimers();
+            holdBack = () => false;
         }
     });
 

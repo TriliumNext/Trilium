@@ -785,19 +785,28 @@ body[dir=rtl] .ck.ck-block-toolbar-button {
     transform: translateX(-10px);
 }
 
-pre:not(.hljs) {
-    color: var(--main-text-color) !important;
-    white-space: pre-wrap;
-    font-size: 100%;
-}
-
-:root pre {
+:root pre,
+:root .code-embed-content {
     --padding-size: 1em;
     --copy-button-margin-size: .35em;
     --copy-button-width: 37px;
 
     position: relative;
+}
+
+:root pre {
     padding: var(--padding-size);
+    color: var(--main-text-color) !important;
+    white-space: pre-wrap;
+    font-size: 100%;
+}
+
+:root pre.code-preview {
+    color: var(--code-preview-foreground) !important;
+}
+
+pre.code-preview > :is(.copy-button, .code-block-copy) {
+    color: inherit;
 }
 
 pre:has(> .cm-editor) {
@@ -805,7 +814,8 @@ pre:has(> .cm-editor) {
     margin: 0;
 }
 
-pre > button.copy-button {
+pre > button.copy-button,
+.code-embed-content > button.copy-button {
     position: absolute;
     top: var(--copy-button-margin-size);
     inset-inline-end: var(--copy-button-margin-size);
@@ -1008,7 +1018,7 @@ table.promoted-attributes-in-tooltip th {
 }
 
 /* this is because bootstrap (?) sets code color to red for some reason */
-code {
+code:where(:not(.code-preview-content)) {
     color: inherit !important;
 }
 
@@ -1871,7 +1881,8 @@ body.mobile :is(.include-note, .link-embed)[data-position] {
 }
 
 pre.code-embed-editor.read-only,
-pre.code-embed-editor > .cm-editor:not(.cm-focused) {
+pre.code-embed-editor > .cm-editor:not(.cm-focused),
+.code-block-sample > .cm-editor:not(.cm-focused) {
     .cm-activeLine {
         background-color: transparent;
     }
@@ -1903,24 +1914,6 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
                    var(--_include-note-content-bottom-radius)
                    var(--_include-note-content-bottom-radius);
     overflow: hidden;
-
-    .cm-gutters {
-        padding-inline: 4px;
-    }
-
-    /* `.cm-line` adds 6px before each line. */
-    .cm-content {
-        padding-block: var(--padding-size, 1em);
-        padding-inline-start: calc(var(--padding-size, 1em) - 6px);
-    }
-
-    .cm-editor[data-theme-name="vs-code-light"] {
-        background-color: #f6f6f6;
-    }
-
-    .cm-editor[data-theme-name="vs-code-dark"] {
-        background-color: #1c1b1b;
-    }
 }
 
 .include-note-content.type-extendedCodeBlock {
@@ -1939,44 +1932,68 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
     }
 }
 
-.include-note-content.type-extendedCodeBlock .code-embed-content {
-    --_copy-button-size: 37px;
-    --_copy-button-inset: .35em;
-
-    position: relative;
-
-    > button.copy-button {
-        position: absolute;
-        top: var(--_copy-button-inset);
-        inset-inline-end: var(--_copy-button-inset);
-    }
-
-    &:has(> button.copy-button) .cm-content {
-        padding-inline-end: calc(var(--_copy-button-size) + var(--_copy-button-inset) * 2);
-    }
+:where(:root) {
+    --code-block-background-vs-code-light: #f6f6f6;
+    --code-block-background-vs-code-dark: #1c1b1b;
 }
 
+:root .type-extendedCodeBlock .code-embed-content,
+:root .code-block-sample,
 :root pre.code-preview.code-block-preview {
-    padding: 0;
+    font-size: .875em;
+}
 
-    > .code-preview-content {
-        padding-block: var(--padding-size, 1em);
-        padding-inline-end: calc(var(--copy-button-width) + var(--copy-button-margin-size) * 2);
+:root :is(.type-extendedCodeBlock, .code-block-sample) {
+    .cm-scroller,
+    .cm-content {
+        line-height: 1.5;
     }
 
-    &.code-preview-no-line-numbers > .code-preview-content {
-        padding-inline-start: var(--padding-size, 1em);
+    .cm-gutters {
+        padding-inline: 4px;
+    }
+
+    /* `.cm-line` adds 6px before each line. */
+    .cm-content {
+        padding-block: var(--padding-size, 1em);
+        padding-inline-start: calc(var(--padding-size, 1em) - 6px);
+    }
+
+    .cm-editor[data-theme-name="vs-code-light"] {
+        &, .cm-gutters {
+            background-color: var(--code-block-background-vs-code-light);
+        }
+    }
+
+    .cm-editor[data-theme-name="vs-code-dark"] {
+        &, .cm-gutters {
+            background-color: var(--code-block-background-vs-code-dark);
+        }
+    }
+
+    .has-copy-button .cm-content {
+        padding-inline-end: calc(var(--copy-button-width) + var(--copy-button-margin-size) * 2);
     }
 }
 
 pre.code-block-preview[data-code-theme-t="vs-code-light"],
 body:not(.dark-theme) pre.code-block-preview[data-code-theme-l="vs-code-light"] {
-    --code-preview-background: #f6f6f6;
+    --code-preview-background: var(--code-block-background-vs-code-light);
+    --code-preview-gutter-background: var(--code-block-background-vs-code-light);
 }
 
 pre.code-block-preview[data-code-theme-t="vs-code-dark"],
 body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
-    --code-preview-background: #1c1b1b;
+    --code-preview-background: var(--code-block-background-vs-code-dark);
+    --code-preview-gutter-background: var(--code-block-background-vs-code-dark);
+}
+
+/* As `.cm-lineWrapping` of CodeMirror. */
+:root :is(td, th) .type-extendedCodeBlock .cm-content {
+    flex-shrink: 1;
+    white-space: break-spaces;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 /* Takes the wheel and the touch gestures for the page until the content has the focus. */
@@ -2006,6 +2023,19 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
 
     outline: var(--ck-widget-outline-thickness, 3px) solid
              var(--_include-note-active-outline-color, var(--input-focus-outline-color));
+}
+
+/* A code block of a read-only text note. */
+:root .include-note.extended-code-block:not(.ck-widget) {
+    outline: none;
+
+    > .include-note-wrapper > .include-note-body.keyboard-focus {
+        outline: var(--ck-widget-outline-thickness, 3px) solid var(--input-focus-outline-color);
+        border-radius: var(--_include-note-content-top-radius)
+                       var(--_include-note-content-top-radius)
+                       var(--_include-note-content-bottom-radius)
+                       var(--_include-note-content-bottom-radius);
+    }
 }
 
 /* Hides what a larger box size drew, until the Compact row replaces it. */

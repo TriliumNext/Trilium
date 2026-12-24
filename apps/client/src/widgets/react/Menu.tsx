@@ -5,9 +5,11 @@ import type { Placement } from "@floating-ui/dom";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
 import { flushSync } from "preact/compat";
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
+import {
+    useCallback, useContext, useEffect, useLayoutEffect, useRef, useState
+} from "preact/hooks";
 
-import type { MenuCommandItem, MenuItem } from "../../menus/context_menu";
+import type { MenuCommandItem, MenuItem, MenuItemBadge } from "../../menus/context_menu";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import {
@@ -681,6 +683,9 @@ function MenuItemRow<T>({ row, onSelect }: { row: MenuItem<T>, onSelect: MenuPro
         if (row.kind === "actions") return <MenuActions items={row.items} className={row.className} onSelect={onSelect} />;
         return <FormListCustomItem><row.componentFn /></FormListCustomItem>;
     }
+    if (row.loadBadges) {
+        return <BadgeLoadingRow row={row} load={row.loadBadges} onSelect={onSelect} />;
+    }
 
     const {
         title, titleIcon, description, tooltip, uiIcon, uiIconSvg, leading, iconColorClass, checked,
@@ -730,6 +735,30 @@ function MenuItemRow<T>({ row, onSelect }: { row: MenuItem<T>, onSelect: MenuPro
         >
             {label}
         </FormListItem>
+    );
+}
+
+/** The row of an item with `loadBadges()`, which adds the badges once they come. */
+function BadgeLoadingRow<T>({ row, load, onSelect }: {
+    row: MenuCommandItem<T>,
+    load: NonNullable<MenuCommandItem<T>["loadBadges"]>,
+    onSelect: MenuProps<T>["onSelect"]
+}) {
+    const [ loaded, setLoaded ] = useState<MenuItemBadge[]>([]);
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        load(signal).then((badges) => {
+            if (!signal.aborted) setLoaded(badges);
+        }, () => {});
+        return () => controller.abort();
+    }, [ load ]);
+
+    return (
+        <MenuItemRow
+            row={{ ...row, loadBadges: undefined, badges: [ ...row.badges ?? [], ...loaded ] }}
+            onSelect={(_, e) => onSelect?.(row, e)}
+        />
     );
 }
 

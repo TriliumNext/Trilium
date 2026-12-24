@@ -582,6 +582,33 @@ describe("Login Route test", () => {
     });
 }, 100_000);
 
+// Runs last: it spends the budget of failed logins, which the apps of this file share.
+describe("password checks of a signed-in session", () => {
+    it("limit how often the password can be guessed", async () => {
+        const { default: buildApp } = await import("../app.js");
+        const agent = supertest.agent(await buildApp());
+        await agent.post("/login").send({ password: "demo1234" }).expect(302);
+        const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+        const guess = async () => {
+            const statuses: number[] = [];
+            for (const [ url, body ] of [
+                [ "/api/login/protected", { password: "a guess" } ],
+                [ "/api/password/change", { current_password: "a guess", new_password: "new12345" } ]
+            ] as const) {
+                statuses.push((await agent.post(url).set("x-csrf-token", csrfToken).send(body)).status);
+            }
+            return statuses;
+        };
+
+        // The logins refused by the specs above count too, so only the end is certain.
+        expect(await guess()).toEqual([ 400, 400 ]);
+        for (let i = 0; i < 5; i++) {
+            await guess();
+        }
+        expect(await guess()).toEqual([ 429, 429 ]);
+    });
+});
+
 const MAX_REDIRECT_HOPS = 5;
 
 /**

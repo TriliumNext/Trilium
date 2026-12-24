@@ -369,8 +369,6 @@ collegamenti presenti nella precedente sezione "Discuti con noi".
   sull'internazionalizzazione.
 * [Thomas Frei](https://github.com/thfrei) per il suo lavoro originale sul
   canvas.
-* [antoniotejada](https://github.com/nriver) per lo strumento originale di
-  colorazione della sintassi.
 * [Tabler Icons](https://tabler.io/icons) per le icone della barra delle
   applicazioni.
 *   Le icone delle applicazioni presenti nella finestra di dialogo di

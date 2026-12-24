@@ -45,7 +45,7 @@ class SearchContext {
     error: string | null;
     /** The errors reported so far; `error` keeps the first of them. */
     errorCount: number;
-    /** The clauses read so far after which any error refuses their query, as `note.reminder`. */
+    /** The search function calls read so far. After one, an error makes the query find nothing. */
     strictClauseCount: number;
     /**
      * Per-note content match quality recorded during expression evaluation and

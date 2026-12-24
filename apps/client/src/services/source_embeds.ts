@@ -1,7 +1,9 @@
+import type { InlineEmbedSource } from "@triliumnext/ckeditor5";
 import { MERMAID_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import type { ComponentType } from "preact";
 
 import type { ContentEditor, RenderOptions } from "./content_renderer";
+import { loadOnce } from "./utils";
 
 /** What the component of a {@link SourceEmbedType} receives, wherever its source is stored. */
 export interface SourceEmbedProps {
@@ -53,12 +55,30 @@ export const SOURCE_EMBED_TYPES: readonly SourceEmbedType[] = [
 ];
 
 /** What an embed of a source kept inline shows, by {@link getInlineEmbedType}. */
-export type InlineEmbedType = Pick<SourceEmbedType, "contentType" | "load">;
+export interface InlineEmbedType extends Pick<SourceEmbedType, "contentType" | "load"> {
+    /**
+     * Renders `source` as static elements of the size that the component has in `embed`. They show
+     * until the component mounts, as a note can hold more embeds than can mount at once. Without
+     * it, the component mounts at once.
+     */
+    renderPlaceholder?(source: InlineEmbedSource, embed: HTMLElement): Promise<HTMLElement>;
+}
+
+const loadCodeEmbed = loadOnce(() => import("../widgets/type_widgets/code/CodeEmbed"));
 
 /** An extended code block: code kept inline, shown in the code editor by `InlineCodeEmbed`. */
 const EXTENDED_CODE_BLOCK_TYPE: InlineEmbedType = {
     contentType: "extendedCodeBlock",
-    load: async () => (await import("../widgets/type_widgets/code/CodeEmbed")).InlineCodeEmbed
+    async load() {
+        const { InlineCodeEmbed, loadCodeEmbedEditor } = await loadCodeEmbed();
+        await loadCodeEmbedEditor();
+        return InlineCodeEmbed;
+    },
+    async renderPlaceholder(source, embed) {
+        const { loadCodeEmbedEditor } = await loadCodeEmbed();
+        const { renderCodeEmbedPlaceholder } = await loadCodeEmbedEditor();
+        return renderCodeEmbedPlaceholder(source, embed);
+    }
 };
 
 /**

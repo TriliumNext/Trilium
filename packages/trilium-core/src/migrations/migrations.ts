@@ -11,7 +11,7 @@ export function getMaxMigrationVersion() {
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // The user that a notification is for, NULL for the admins of the instance.
     {
-        version: 252,
+        version: 253,
         ignoreErrors: true,
         sql: /*sql*/`
             ALTER TABLE notifications ADD COLUMN userId TEXT DEFAULT NULL;
@@ -19,7 +19,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     },
     // One-time setup links for users: only a hash of the token is kept, with its expiry.
     {
-        version: 251,
+        version: 252,
         sql: /*sql*/`
             ALTER TABLE users ADD COLUMN setupTokenHash TEXT DEFAULT NULL;
             ALTER TABLE users ADD COLUMN setupTokenExpiresAt TEXT DEFAULT NULL;
@@ -27,7 +27,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     },
     // Add note_permissions table (note sharing ACL, users and groups).
     {
-        version: 250,
+        version: 251,
         ignoreErrors: true,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "note_permissions" (
@@ -54,7 +54,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // Admin-user seeding and user_data teardown happen in sql_init.ts after
     // migrations complete, where the SQL instance is guaranteed to be set.
     {
-        version: 249,
+        version: 250,
         ignoreErrors: true,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "users" (
@@ -101,6 +101,48 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
                 WHERE userIDEncryptedDataKey IS NOT NULL AND userIDEncryptedDataKey != ''
                 LIMIT 1;
             DROP TABLE IF EXISTS user_data;
+        `
+    },
+    // Converts the themes of code blocks from those of highlight.js to those of CodeMirror. Some
+    // have the same ID there and some a close match. The others become VS Code Light or Dark, and
+    // "No syntax highlighting" the themes that match the app.
+    {
+        version: 249,
+        sql: /*sql*/`
+            UPDATE options SET value = 'true'
+                WHERE name = 'codeBlockThemeMatchesApp' AND EXISTS
+                (SELECT 1 FROM options WHERE name = 'codeBlockTheme' AND value = 'none');
+
+            UPDATE options SET value = CASE
+                WHEN value IN ('default:catppuccin-frappe', 'default:catppuccin-latte',
+                    'default:catppuccin-macchiato', 'default:catppuccin-mocha',
+                    'default:github-dark', 'default:monokai', 'default:nord',
+                    'default:rose-pine-dawn', 'default:vs-code-dark', 'default:vs-code-light')
+                    THEN value
+                WHEN value = 'default:github' THEN 'default:github-light'
+                WHEN value = 'default:github-dark-dimmed' THEN 'default:github-dark'
+                WHEN value = 'default:androidstudio' THEN 'default:android-studio'
+                WHEN value = 'default:monokai-sublime' THEN 'default:monokai'
+                WHEN value IN ('default:atom-one-dark', 'default:atom-one-dark-reasonable')
+                    THEN 'default:one-dark'
+                WHEN value = 'default:tokyo-night-light' THEN 'default:tokyo-night-day'
+                WHEN value = 'default:tokyo-night-dark' THEN 'default:tokyo-night-storm'
+                WHEN name = 'codeBlockThemeLight' THEN 'default:vs-code-light'
+                WHEN name = 'codeBlockTheme' AND value IN ('default:1c-light',
+                    'default:a11y-light', 'default:arduino-light', 'default:ascetic',
+                    'default:atom-one-light', 'default:brown-paper', 'default:color-brewer',
+                    'default:default', 'default:docco', 'default:foundation',
+                    'default:googlecode', 'default:gradient-light', 'default:grayscale',
+                    'default:idea', 'default:intellij-light', 'default:isbl-editor-light',
+                    'default:kimbie-light', 'default:lightfair', 'default:magula',
+                    'default:mono-blue', 'default:nnfx-light', 'default:panda-syntax-light',
+                    'default:paraiso-light', 'default:purebasic', 'default:qtcreator-light',
+                    'default:routeros', 'default:school-book', 'default:stackoverflow-light',
+                    'default:vs', 'default:xcode')
+                    THEN 'default:vs-code-light'
+                ELSE 'default:vs-code-dark'
+            END
+            WHERE name IN ('codeBlockTheme', 'codeBlockThemeLight', 'codeBlockThemeDark');
         `
     },
     // Deletes the rows of the five new device options below, since earlier versions stored a

@@ -488,6 +488,8 @@ function snapshotSlide($renderedContent: JQuery<HTMLElement>) {
     for (const element of $renderedContent.find(".ck-content").addBack(".ck-content")) {
         element.classList.replace("ck-content", SLIDE_TEXT_CLASS);
     }
+    // The HTML of a slide keeps no listeners, so the buttons would copy nothing.
+    $renderedContent.find("pre > button.copy-button").remove();
     return snapshotAndDispose($renderedContent);
 }
 

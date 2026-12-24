@@ -3,12 +3,10 @@
     --picker-input-active-outline-color:
         var(--input-focus-outline-color, var(--bs-focus-ring-color));
     --picker-input-active-background: var(--input-focus-background, var(--input-background-color));
-    --picker-input-placeholder-color: var(--input-placeholder-color, var(--muted-text-color));
 }
 
 .picker-input {
-    &.is-invalid > .picker-input-frame,
-    &.is-invalid.picker-input-mobile .picker-input-button {
+    &.is-invalid > .picker-input-frame {
         box-shadow: 0 0 0 1px var(--picker-input-error-color);
     }
 
@@ -28,13 +26,12 @@
         cursor: pointer;
     }
 
-    &.picker-input-mobile .picker-input-button {
-        width: 100%;
-        text-align: start;
-    }
+    .picker-input-frame .picker-input-clear {
+        align-self: center;
 
-    &.picker-input-mobile .picker-input-placeholder {
-        color: var(--picker-input-placeholder-color);
+        > button {
+            justify-content: center;
+        }
     }
 
     .picker-input-message {
@@ -42,4 +39,8 @@
         color: var(--picker-input-error-color);
         font-size: 0.875em;
     }
+}
+
+body.mobile .picker-input-frame > input {
+    caret-color: transparent;
 }

@@ -104,6 +104,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * An empty value means "follow the application's language" rather than "no language".
      */
     defaultContentLanguage: string;
+    /** The CodeMirror theme of code blocks, unless {@link codeBlockThemeMatchesApp}. */
     codeBlockTheme: string;
     codeBlockThemeMatchesApp: boolean;
     codeBlockThemeLight: string;
@@ -196,6 +197,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     firstDayOfWeek: number;
     firstWeekOfYear: number;
     minDaysInFirstWeek: number;
+    /**
+     * Per device. The step of the minutes that a time picker shows in the desktop layout: 1, 5 or
+     * 10. The mobile layout has {@link mobileTimePickerMinuteStep}.
+     */
+    timePickerMinuteStep: number;
+    /** Per device. The {@link timePickerMinuteStep} of the mobile layout. */
+    mobileTimePickerMinuteStep: number;
     languages: string;
 
     // Appearance
@@ -316,6 +324,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     hideOnAutoStart: boolean;
     editedNotesOpenInRibbon: boolean;
     codeBlockWordWrap: boolean;
+    /** Whether code blocks show line numbers where a block does not set them. Synced. */
+    codeBlockLineNumbers: boolean;
     codeBlockTabWidth: number;
     codeNoteTabWidth: number;
     codeNoteIndentWithTabs: boolean;

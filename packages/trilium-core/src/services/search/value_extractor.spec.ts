@@ -79,6 +79,8 @@ describe("Value extractor", () => {
         const isReadable = ({ title }: { title: string }) => ![ "Secret", "Hidden child" ].includes(title);
         expect(paths.map((path) => extract(path, isReadable) ?? null))
             .toEqual([ "Open", "Child of child", null, null ]);
+        expect(paths.map((path) => extract(path, () => false) ?? null))
+            .toEqual([ null, null, null, null ]);
     });
 
     it("extract through relation", async () => {

@@ -88,7 +88,7 @@ The <span class="tn-icon cke cke-trilium-block-type"></span> block type button o
 *   Bulleted list, numbered list and to-do list.
 *   Code block, block quote and admonition.
 
-Picking a paragraph or a heading in a list turns the item back into plain text, and the same goes for a code block. Block quote and admonition wrap the current block rather than replace it, so they are highlighted alongside it; pick one again to remove it.
+Picking a paragraph or a heading in a list turns the item back into plain text. Block quote and admonition wrap the current block rather than replace it, so they are highlighted alongside it; pick one again to remove it.
 
 Typing `-` , `1.` or `[ ]` at the start of a line also starts a list.
 
@@ -108,6 +108,8 @@ Starting a list, from the block type button, the insert menu or by typing `-` , 
 While the cursor is in a table, an image, a code block, a link or another element that has a toolbar of its own on desktop, a highlighted button naming that element, such as _Table ›_, follows _Undo_ and _Redo_. It replaces the formatting toolbar with the element's toolbar, which starts with a back button that closes it again, followed by the element's name ahead of its tools. The button goes away when the cursor leaves the element.
 
 Selecting an element as a whole, such as an image, or tapping a link shows its toolbar right away; tap the back button to return to the formatting toolbar.
+
+The toolbar of a code block also has buttons that decrease and increase the indentation of the selected lines.
 
 Buttons of the element's toolbar with a list of choices, such as the column and row actions of a table, open that list as a menu at the bottom of the screen, where an option that is on or off, such as a table's header row, is a switch.
 

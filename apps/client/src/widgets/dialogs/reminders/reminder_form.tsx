@@ -1,7 +1,6 @@
 import "./reminder_form.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import clsx from "clsx";
 import { useState } from "preact/hooks";
 
@@ -20,10 +19,9 @@ import Admonition from "../../react/Admonition";
 import { Card, ExpandableCardSection, OptionCardSection } from "../../react/Card";
 import DateInput, { type DateInputProps } from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
-import FormToggle from "../../react/FormToggle";
 import {
-    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeInput, LeadTimeSelect, PRIORITIES,
-    PRIORITY_TITLES, useIsCustom
+    isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES, ReminderDurationInput,
+    ReminderFlagSections, useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import ReminderDates from "./reminder_dates";
@@ -124,7 +122,7 @@ export default function ReminderForm({
                     <Card>
                         <OptionCardSection
                             name="reminder-form-end"
-                            label={t("calendar.dates.end_date")}
+                            label={t("reminder_dialog.end_date_optional")}
                         >
                             <DateInput {...fields.end} />
                         </OptionCardSection>
@@ -146,6 +144,15 @@ export default function ReminderForm({
             {!isDatesOnly && <DescriptionAndOptions draft={draft} fault={fault} change={change} />}
         </div>
     );
+}
+
+/** Whether both date fields of a `ReminderForm` pass their checks, and its `onFieldCheck()`. */
+export function useFieldChecks() {
+    const [ checks, setChecks ] =
+        useState<Record<ReminderEdge, boolean>>({ start: true, end: true });
+    const onFieldCheck = (edge: ReminderEdge, isValid: boolean) =>
+        setChecks((current) => ({ ...current, [edge]: isValid }));
+    return { areFieldsValid: checks.start && checks.end, onFieldCheck };
 }
 
 /** The description, in no card, and the priority and the two flags under _More options_. */
@@ -181,24 +188,7 @@ function DescriptionAndOptions({ draft, fault, change }: {
                             onChange={(priority) => change({ priority })}
                         />
                     </OptionCardSection>
-                    <OptionCardSection
-                        name="reminder-form-track-progress"
-                        label={t("reminders.track_progress")}
-                    >
-                        <FormToggle
-                            currentValue={draft.tracksOngoingProgress}
-                            onChange={(tracksOngoingProgress) => change({ tracksOngoingProgress })}
-                        />
-                    </OptionCardSection>
-                    <OptionCardSection
-                        name="reminder-form-reschedule"
-                        label={t("reminders.request_reschedule")}
-                    >
-                        <FormToggle
-                            currentValue={draft.asksForReschedule}
-                            onChange={(asksForReschedule) => change({ asksForReschedule })}
-                        />
-                    </OptionCardSection>
+                    <ReminderFlagSections draft={draft} onChange={change} />
                 </ExpandableCardSection>
             </Card>
         </>
@@ -231,6 +221,7 @@ function getDateFields(
             // A reminder without a start time lasts whole days.
             hasTime: !!draft.startTime,
             isTimeRequired: false,
+            hasClearButton: true,
             mode: "rangeEnd",
             startDate: draft.startDate,
             minDate: start,
@@ -277,8 +268,8 @@ function NoticeField({
             subSectionsVisible={draft.isOn && isCustom && lock !== "several"}
             subSections={
                 <OptionCardSection label={t("reminders.remind_before")} title={hint} inline>
-                    <LeadTimeInput
-                        leadTime={draft.leadTime}
+                    <ReminderDurationInput
+                        duration={draft.leadTime}
                         limit={limit}
                         isDisabled={!!isDisabled || lock !== null}
                         label={t("reminders.remind_before")}
@@ -289,21 +280,14 @@ function NoticeField({
         >
             <LeadTimeSelect
                 edge={edge}
-                chosenKey={isCustom ? CUSTOM_KEY : formatReminderDuration(draft.leadTime)}
+                draft={draft}
                 lock={lock}
                 isDisabled={!!isDisabled || isBlocked}
                 limit={limit}
-                isOff={!draft.isOn}
-                onOff={() => onChange({ ...draft, isOn: false })}
-                onOn={() => onChange({ ...draft, isOn: true })}
-                onCustom={() => {
-                    setIsCustom(true);
-                    onChange({ ...draft, isOn: true, leadTime: getCustomLeadTime(draft.leadTime) });
-                }}
-                onChange={(leadTime) => {
-                    setIsCustom(false);
-                    onChange({ isOn: true, leadTime });
-                }}
+                hasOff
+                isCustom={isCustom}
+                onCustomChange={setIsCustom}
+                onChange={onChange}
             />
         </OptionCardSection>
     );

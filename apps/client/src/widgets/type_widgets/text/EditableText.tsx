@@ -42,7 +42,7 @@ import { ContentEmbedBalloon, type ContentEmbedOpts } from "../../dialogs/conten
 import { EditLinkBalloon, type EditLinkOpts } from "../../dialogs/edit_link";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
-import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useTriliumOption } from "../../react/hooks/options";
 import { useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
@@ -52,12 +52,13 @@ import { TypeWidgetProps } from "../type_widget";
 import AttachmentSaves, { InlineSourceSaves, useNoteEditor } from "./attachment_saves";
 import CKEditor, { CKEditorApi, NotificationEventData, NotificationEventInfo } from "./CKEditor";
 import type { ContentEmbedHandlers } from "./config";
-import { enterContentEmbed, getContentEmbedTools } from "./content_embed_tools";
+import { getContentEmbedTools } from "./content_embed_tools";
 import { useEmbedEditors } from "./editable_embed";
 import EmbedHistories from "./embed_history";
 import getTemplates, { updateTemplateCache } from "./snippets.js";
 import { usesClassicToolbar } from "./toolbar";
 import {
+    enterEmbed,
     getAttachmentHref,
     loadEmbeddedAttachment,
     loadEmbeddedNote,
@@ -101,8 +102,6 @@ export default function EditableText({
     const editorApiRef = useRef<CKEditorApi>(null);
     const [ language ] = useNoteLabel(note, "language");
     const [ textNoteEditorType ] = useTriliumOption("textNoteEditorType");
-    const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
     const isClassicEditor = usesClassicToolbar({
         floatingToolbarRequested: noteContext?.viewScope?.floatingToolbar,
         isMobile: isMobile(),
@@ -295,7 +294,7 @@ export default function EditableText({
         getAttachmentHref,
         openMenu: (embed, anchor) => void openContentEmbedMenu(embed, anchor),
         getTools: getContentEmbedTools,
-        enter: enterContentEmbed
+        enter: enterEmbed
     };
 
     const [ linkDialog, setLinkDialog ] = useState<{
@@ -460,10 +459,6 @@ export default function EditableText({
         addTextToEditor(text);
     });
 
-    useEffect(() => {
-        document.body.style.setProperty("--code-block-tab-width", codeBlockTabWidth || "4");
-    }, [codeBlockTabWidth]);
-
     // Mobile-only: when the keyboard opens, scroll the caret into view.
     //
     // Under iOS WKWebView the outer scroll view is pinned to zero (see
@@ -566,7 +561,7 @@ export default function EditableText({
         <>
             {note && !!templates && <CKEditor
                 containerRef={containerRef}
-                className={`note-detail-editable-text-editor use-tn-links ${codeBlockWordWrap ? "word-wrap" : ""}`}
+                className="note-detail-editable-text-editor use-tn-links"
                 tabIndex={300}
                 contentLanguage={language}
                 isClassicEditor={isClassicEditor}

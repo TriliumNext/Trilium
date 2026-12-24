@@ -387,14 +387,15 @@ describe("ClaudeAgentProvider.chatChunks", () => {
 
         const [ matcher ] = queryMock.mock.calls[0][0].options.hooks?.PreToolUse ?? [];
         expect(matcher?.matcher).toBe("WebFetch");
-        const decide = async (tool_input: unknown) => {
-            const answer = await matcher.hooks[0]({ hook_event_name: "PreToolUse", tool_name: "WebFetch", tool_input }, "toolu_f", { signal: new AbortController().signal });
+        const decide = async (tool_input: unknown, hook_event_name = "PreToolUse") => {
+            const answer = await matcher.hooks[0]({ hook_event_name, tool_name: "WebFetch", tool_input }, "toolu_f", { signal: new AbortController().signal });
             return answer.hookSpecificOutput?.permissionDecision;
         };
         expect(await decide({ url: "https://public.test/page" })).toBeUndefined();
         for (const url of [ "http://127.0.0.1:8080/", "http://169.254.169.254/latest/", "https://router.test/", "file:///etc/passwd", undefined ]) {
             expect(await decide({ url }), String(url)).toBe("deny");
         }
+        expect(await decide({ url: "https://public.test/page" }, "PostToolUse")).toBe("deny");
 
         queryMock.mockClear();
         await collect(new ClaudeAgentProvider().chatChunks([ { role: "user", content: "hi" } ], {}));

@@ -28,7 +28,9 @@ vi.mock("../../react/hooks/note.js", async (importOriginal) => ({
     useNote: (noteId: string) => mocks.notes[noteId]
 }));
 vi.mock("../text/ReadOnlyText.js", () => ({
-    ReadOnlyTextContent: ({ html }: { html: string }) => <div className="markdown-stub">{html}</div>
+    // The specs find the text only while its code blocks are static.
+    ReadOnlyTextContent: ({ html, hasStaticCode }: { html: string; hasStaticCode?: boolean }) =>
+        <div className={hasStaticCode ? "markdown-stub" : ""}>{html}</div>
 }));
 vi.mock("../../react/CodeBlock.js", () => ({
     default: ({ code, mimeType }: { code: string; mimeType?: string }) => <pre className="code-block-stub" data-mime={mimeType}>{code}</pre>

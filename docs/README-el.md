@@ -374,8 +374,6 @@ development](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20G
 * [nriver](https://github.com/nriver) για το έργο του σχετικά με τη
   διεθνοποίηση.
 * [Thomas Frei](https://github.com/thfrei) για το αρχικό έργο του στον Καμβά.
-* [antoniotejada](https://github.com/nriver) για το αρχικό widget επισήμανσης
-  σύνταξης.
 * [Tabler Icons](https://tabler.io/icons) για τα εικονίδια συστήματος.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

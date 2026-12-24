@@ -9,6 +9,7 @@ import {
     formatReminderDefinition, type ReminderDismissRequest, type ReminderNoteAnswer,
     type ReminderRemoveRequest, type ReminderRemoveResponse, type SeenReminderLabel
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     checkEventDates,
     type EventDates,
@@ -33,7 +34,6 @@ import {
     formatReminderShorthand,
     getReminderMode,
     parseReminderShorthand,
-    type ReminderPriority,
     SHORTHAND_MAX_LENGTH,
     type ShorthandReminder
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -43,6 +43,7 @@ import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
 import ws from "../../../services/ws";
+import { formatTime } from "../../../utils/date_text";
 import { writeEventDates, writeEventRecurrence } from "../../collections/calendar/api";
 import {
     getEventLabelReaders,
@@ -50,6 +51,7 @@ import {
     readRecurrenceExceptions
 } from "../../collections/calendar/utils";
 import {
+    AT_THE_TIME,
     type EdgeDraft,
     type EventReminder,
     fitEndLeadTime,
@@ -60,6 +62,7 @@ import {
     readEventReminder,
     readLonghandDescription,
     readReminderLabels,
+    type ReminderDraft,
     toReminderDraft,
     writeReminderLabels
 } from "../../collections/reminder_model";
@@ -68,7 +71,7 @@ import {
 export const LONGHAND_ID = "longhand";
 
 /** What the form edits. Dates are `YYYY-MM-DD` and times `HH:mm`, empty where not set. */
-export interface ReminderFormDraft {
+export interface ReminderFormDraft extends ReminderDraft {
     description: string;
     startDate: string;
     endDate: string;
@@ -76,11 +79,6 @@ export interface ReminderFormDraft {
     endTime: string;
     /** One rule line with its `RRULE:` prefix, `null` for none. */
     recurrence: string | null;
-    start: EdgeDraft;
-    end: EdgeDraft;
-    priority: ReminderPriority;
-    tracksOngoingProgress: boolean;
-    asksForReschedule: boolean;
 }
 
 /** The dates and the rule of a draft, which a reminder of the list also gives. */
@@ -128,7 +126,6 @@ export type RescheduleDates = Required<Pick<ReminderDismissRequest, "start">>
     & Pick<ReminderDismissRequest, "end">;
 
 const NO_KEPT_PARTS: KeptParts = { snooze: null, anchorId: null };
-const AT_THE_TIME = { days: 0, minutes: 0 };
 
 /** The reminders of `note`: its longhand first, then its own shorthand labels in their order. */
 export function readReminderItems(note: FNote): ReminderItem[] {
@@ -387,14 +384,12 @@ export function findItemAnswer(
 export async function saveShorthand(
     note: FNote, item: ReminderItem | null, draft: ReminderFormDraft
 ) {
-    await server.put(`notes/${note.noteId}/attribute`, {
-        attributeId: item?.id,
-        type: "label",
-        name: "reminder",
-        value: buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS),
-        isInheritable: false
-    });
-    await ws.waitForMaxKnownEntityChangeId();
+    const label = {
+        name: "reminder", value: buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS)
+    };
+    await writeReminderLabels(note, [
+        item ? { kind: "update", attributeId: item.id, ...label } : { kind: "add", ...label }
+    ], false);
 }
 
 /**
@@ -425,8 +420,7 @@ export async function saveLonghand(note: FNote, item: ReminderItem, draft: Remin
  */
 export async function deleteReminder(note: FNote, item: ReminderItem): Promise<boolean> {
     if (!item.isLonghand) {
-        await server.remove(`notes/${note.noteId}/attributes/${item.id}`);
-        await ws.waitForMaxKnownEntityChangeId();
+        await writeReminderLabels(note, [ { kind: "remove", attributeId: item.id } ], false);
         return true;
     }
     return await removeDefinedReminder(formatReminderDefinition(note.noteId, null), true);
@@ -518,17 +512,20 @@ function readShorthandItem(attributeId: string, value: string): ReminderItem {
             startTime: padTime(dates.startTime),
             endTime: padTime(dates.endTime),
             recurrence: reminder.recurrence,
-            start: notifyBeforeStart === "off"
-                ? { isOn: false, leadTime: AT_THE_TIME }
-                : { isOn: true, leadTime: notifyBeforeStart },
-            end: notifyBeforeEnd === "off"
-                ? { isOn: false, leadTime: AT_THE_TIME }
-                : { isOn: true, leadTime: notifyBeforeEnd },
+            start: toEdgeDraft(notifyBeforeStart),
+            end: toEdgeDraft(notifyBeforeEnd),
             priority: reminder.priority,
             tracksOngoingProgress: reminder.tracksOngoingProgress,
             asksForReschedule: reminder.asksForReschedule
         }
     };
+}
+
+/** A notification of a shorthand as the form edits it. */
+function toEdgeDraft(notice: ReminderNotice): EdgeDraft {
+    return notice === "off"
+        ? { isOn: false, leadTime: AT_THE_TIME }
+        : { isOn: true, leadTime: notice };
 }
 
 function isSameDates(a: EventDates, b: EventDates) {
@@ -561,12 +558,4 @@ function padTime(time: string | null) {
     }
     const minutes = parseLocalTime(time);
     return minutes === null ? time : formatTime(minutes);
-}
-
-function formatTime(minutes: number) {
-    return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-}
-
-function pad(value: number) {
-    return String(value).padStart(2, "0");
 }

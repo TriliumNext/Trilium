@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage, getMimeTypeFromFileName,
-    getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO, MIME_TYPES_DICT,
-    normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes, shouldSyntaxHighlight
+    getCodeBlockLanguage, getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage,
+    getMimeTypeFromFileName, getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO,
+    MIME_TYPES_DICT, normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes
 } from "./mime_type.js";
 
 describe("normalizeMimeTypeForCKEditor", () => {
@@ -16,6 +16,23 @@ describe("normalizeMimeTypeForCKEditor", () => {
     it("lowercases the MIME type", () => {
         expect(normalizeMimeTypeForCKEditor("TEXT/HTML")).toBe("text-html");
         expect(normalizeMimeTypeForCKEditor("Text/X-CSrc")).toBe("text-x-csrc");
+    });
+});
+
+describe("getCodeBlockLanguage", () => {
+    it("keeps every language that Trilium saves, and one of a later version", () => {
+        for (const { mime } of MIME_TYPES_DICT) {
+            const language = normalizeMimeTypeForCKEditor(mime);
+            expect(getCodeBlockLanguage(language)).toBe(language);
+        }
+        expect(getCodeBlockLanguage("text-x-not-yet-known")).toBe("text-x-not-yet-known");
+    });
+
+    it("leaves a block without a language, or with the name of a web page, to be detected", () => {
+        const names = [ null, undefined, "", "js", "text", "shell-session", MIME_TYPE_AUTO ];
+        for (const saved of names) {
+            expect(getCodeBlockLanguage(saved)).toBe(MIME_TYPE_AUTO);
+        }
     });
 });
 
@@ -213,19 +230,6 @@ describe("resolveEnabledMimeTypes", () => {
     });
 });
 
-describe("shouldSyntaxHighlight", () => {
-    it("allows code up to 500 lines", () => {
-        expect(shouldSyntaxHighlight("")).toBe(true);
-        expect(shouldSyntaxHighlight(Array(500).fill("x").join("\n"))).toBe(true);
-        expect(shouldSyntaxHighlight(Array(501).fill("x").join("\n"))).toBe(false);
-    });
-
-    it("allows code up to 50,000 characters, however few lines it has", () => {
-        expect(shouldSyntaxHighlight("x".repeat(50_000))).toBe(true);
-        expect(shouldSyntaxHighlight("x".repeat(50_001))).toBe(false);
-    });
-});
-
 describe("getSyntaxHighlightEnd", () => {
     it("ends the head at the end of line 500 or at 50,000 characters, whichever comes first", () => {
         const lines = (count: number, line = "x") => Array(count).fill(line).join("\n");
@@ -234,6 +238,7 @@ describe("getSyntaxHighlightEnd", () => {
         expect(getSyntaxHighlightEnd(lines(500))).toBe(lines(500).length);
         expect(getSyntaxHighlightEnd(lines(501))).toBe(lines(500).length);
         expect(getSyntaxHighlightEnd(`${lines(500)}\n`)).toBe(lines(500).length);
+        expect(getSyntaxHighlightEnd("x".repeat(50_000))).toBe(50_000);
         expect(getSyntaxHighlightEnd("x".repeat(60_000))).toBe(50_000);
         expect(getSyntaxHighlightEnd(lines(400, "x".repeat(200)))).toBe(50_000);
     });

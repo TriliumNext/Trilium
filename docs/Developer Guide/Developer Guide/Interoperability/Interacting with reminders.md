@@ -301,7 +301,7 @@ The three requests run the same search, so their results are the same. The param
 
 | Parameter | Description |
 | --- | --- |
-| `range` | Required. The dates, written as in [Search by reminder date](https://docs.triliumnotes.org/user-guide/concepts/navigation/search#search-by-reminder-date), such as `2026-12-09 -> 2026-12-15`. |
+| `range` | Required. The dates, written as the value of a [search function](https://docs.triliumnotes.org/user-guide/concepts/navigation/search#search-functions), such as `2026-12-09 -> 2026-12-15`. |
 | `includeDismissed` | `true` also returns an occurrence that the last answer covers. |
 | `includeAdvanceNotification` | `true` also finds an occurrence by the time of its notification, not only by the time of its event. |
 | `startsAfter` | Returns, for each reminder, the first occurrence that starts after the last minute of this date or time. |
@@ -414,8 +414,9 @@ The search reads only the labels and the answers. Trilium can still raise no car
 | `ignoreHoistedNote` | `true` lists the whole tree when `ancestorNoteId` is missing. |
 | `direction` | `forward`, the default, lists the later entries; `backward` lists the earlier ones. |
 | `cursor` | The `time` and the `id` of an entry. The page begins after this entry, or before it for `backward`. |
-| `anchor` | Where a page without a cursor begins, a UTC time such as `2027-03-16 07:00:00.000Z`. Without it, the clock of the instance. A forward page takes the entries at or after the anchor, and a backward page the entries before it. |
-| `anchorId` | With `anchor`, the `id` of an entry at that time. A forward page then begins with this entry, and a backward page ends just before it. |
+| `anchor` | Where a page without a cursor begins: a UTC time such as `2027-03-16 07:00:00.000Z`, or a day, a month or a year in the format of `period`, which stands for its start. Without it, the clock of the instance. A forward page takes the entries at or after the anchor, and a backward page the entries before it. |
+| `anchorId` | With an `anchor` in UTC, the `id` of an entry at that time. A forward page then begins with this entry, and a backward page ends just before it. |
+| `period` | A day (`2027-03-16`), a month (`2027-03`) or a year (`2027`) on the clock of the reminder time zone. The list then has only the entries whose `time` is in it. To count them without reading them, also send an empty `statuses`. |
 | `limit` | The largest number of entries, from 1 to 500. Without it, 100. |
 
 The answer has these fields:
@@ -425,7 +426,7 @@ The answer has these fields:
 | `entries` | The entries of the page, from the earliest. |
 | `hasMore` | `true` if more entries follow the page in its direction. |
 | `anchor` | The anchor of the page. A page in the other direction from the same anchor continues it, with no entry in both pages or in neither. |
-| `counts` | The number of entries of each status in the subtree and the search, whatever `statuses` selects. |
+| `counts` | The number of entries of each status in the subtree, the search and the period, whatever `statuses` selects. |
 | `revision` | Changes each time the answer to the same request can change. Join two pages only if they have the same `revision`; otherwise, read both again. |
 | `validUntil` | When the clock alone can change the answer, in UTC. Without it, only a change of the data can. |
 | `evaluatedAt` | The clock of the instance when it read the page, in UTC. |

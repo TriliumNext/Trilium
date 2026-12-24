@@ -11,7 +11,7 @@ import type {
     ReminderListRequest, ReminderListStatus
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { useSyncExternalStore } from "preact/compat";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import {
     getRefreshDelay, loadReminderList, type ReminderListItem, type ReminderListPageInfo
@@ -45,14 +45,23 @@ export interface ReminderAnchor {
     id: string;
 }
 
+/** A day (`YYYY-MM-DD`), month (`YYYY-MM`) or year (`YYYY`) to load around the start of. */
+export interface ReminderPeriod {
+    period: string;
+}
+
 /** The items in view, with the entry first in view, or `null` for _Now_ or no entry. */
 export interface ReminderViewRange extends TimelineRange {
     firstEntry: ReminderAnchor | null;
 }
 
-/** Why the loaded entries were last replaced: a load that ends on _Now_, a jump, or a reading. */
+/**
+ * Why the loaded entries were last replaced: a load that ends on _Now_, one that ends on the start
+ * of a period, a jump, or a reading.
+ */
 export type ReminderReplacement =
     | { kind: "clock" }
+    | { kind: "period"; period: string }
     | { kind: "target"; anchor: ReminderAnchor }
     | { kind: "reading" };
 
@@ -112,6 +121,8 @@ export class ReminderPages {
     private readonly listeners = new Set<() => void>();
     private query: ReminderQuery | null = null;
     private queryKey: string | null | undefined = undefined;
+    /** The first load of the query, which a retry and a reading before any view repeat. */
+    private firstReplacement: ReminderReplacement = { kind: "clock" };
     /** The number of the current reading; an answer of an earlier one is dropped. */
     private loadSerial = 0;
     private reading: { serial: number; controller: AbortController } | null = null;
@@ -156,15 +167,16 @@ export class ReminderPages {
 
     /**
      * Loads a new query from the clock, or around `target`. `null`, for a search that the list
-     * refuses, loads nothing. The same query again changes nothing.
+     * refuses, loads nothing. The same query again changes nothing without a `target`.
      */
-    setQuery(query: ReminderQuery | null, target?: ReminderAnchor) {
+    setQuery(query: ReminderQuery | null, target?: ReminderAnchor | ReminderPeriod) {
         const key = query && JSON.stringify(query);
         if (key === this.queryKey && !target) {
             return;
         }
         this.queryKey = key;
         this.query = query;
+        this.firstReplacement = toReplacement(target);
         this.cancelAll();
         this.revision = null;
         this.pages = [];
@@ -176,7 +188,7 @@ export class ReminderPages {
             phase: query ? "loading" : "ready"
         });
         if (query) {
-            this.startReading(newReading(toReplacement(target)));
+            this.startReading(newReading(this.firstReplacement));
         }
     }
 
@@ -192,11 +204,11 @@ export class ReminderPages {
         this.requestReading();
     }
 
-    /** Loads the query again from the clock, after its first load failed. */
+    /** Loads the query again, after its first load failed. */
     retry() {
         if (this.query) {
             this.setState({ ...this.state, phase: "loading" });
-            this.startReading(newReading({ kind: "clock" }));
+            this.startReading(newReading(this.firstReplacement));
         }
     }
 
@@ -257,8 +269,7 @@ export class ReminderPages {
         this.reading = { serial, controller };
         const anchor = this.resolveAnchor(reading.replacement);
         const request = (direction: Direction) => this.deps.load({
-            ...query, direction, limit: PAGE_LIMIT, anchor: toUtcText(anchor.timeMs),
-            ...(anchor.id === undefined ? {} : { anchorId: anchor.id })
+            ...query, direction, limit: PAGE_LIMIT, ...anchor
         }, controller.signal);
         Promise.all([ request("backward"), request("forward") ]).then(
             ([ backward, forward ]) => this.onReadingAnswer(serial, reading, backward, forward),
@@ -268,15 +279,24 @@ export class ReminderPages {
             });
     }
 
-    /** The anchor of a reading: the target, the first entry in view, or the clock plus 1 ms. */
-    private resolveAnchor(replacement: ReminderReplacement): { timeMs: number; id?: string } {
-        if (replacement.kind === "target") {
-            return replacement.anchor;
+    /**
+     * The anchor of a reading: the period, whose start the backend reads in the reminder zone, the
+     * target, the first entry in view, or the clock plus 1 ms.
+     */
+    private resolveAnchor(
+        replacement: ReminderReplacement
+    ): Pick<ReminderListRequest, "anchor" | "anchorId"> {
+        const place = replacement.kind === "reading" && !this.range
+            ? this.firstReplacement
+            : replacement;
+        if (place.kind === "period") {
+            return { anchor: place.period };
         }
-        if (replacement.kind === "reading" && this.range?.firstEntry) {
-            return this.range.firstEntry;
-        }
-        return { timeMs: this.readClock() + 1 };
+        const viewed = place.kind === "reading" ? this.range?.firstEntry : null;
+        const entry = place.kind === "target" ? place.anchor : viewed;
+        return entry
+            ? { anchor: toUtcText(entry.timeMs), anchorId: entry.id }
+            : { anchor: toUtcText(this.readClock() + 1) };
     }
 
     private onReadingAnswer(
@@ -474,14 +494,20 @@ export class ReminderPages {
 }
 
 /**
- * The entries of `query` and the loads behind them, with the actions of the page. A message of
- * the backend reads again, and the loads end when the page unmounts.
+ * The entries of `query` and the loads behind them, with the actions of the page. A new `period`
+ * loads around its start, and a later query from the clock. A message of the backend reads again,
+ * and the loads end when the page unmounts.
  */
-export function useReminderPages(query: ReminderQuery | null) {
+export function useReminderPages(query: ReminderQuery | null, period?: string) {
     const [ pages ] = useState(() => new ReminderPages());
     const state = useSyncExternalStore(pages.subscribe, pages.getState);
     const queryKey = query && JSON.stringify(query);
-    useEffect(() => pages.setQuery(query), [ pages, queryKey ]);
+    const loadedPeriod = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        const isNewPeriod = period !== undefined && period !== loadedPeriod.current;
+        loadedPeriod.current = period;
+        pages.setQuery(query, isNewPeriod ? { period } : undefined);
+    }, [ pages, queryKey, period ]);
     useEffect(() => () => pages.stop(), [ pages ]);
     useTriliumEvent("reminderListChanged", () => pages.onMessage());
 
@@ -492,8 +518,15 @@ function newReading(replacement: ReminderReplacement): Reading {
     return { replacement, clockRetries: 0, mismatches: 0 };
 }
 
-function toReplacement(target: ReminderAnchor | null | undefined): ReminderReplacement {
-    return target ? { kind: "target", anchor: target } : { kind: "clock" };
+function toReplacement(
+    target: ReminderAnchor | ReminderPeriod | null | undefined
+): ReminderReplacement {
+    if (!target) {
+        return { kind: "clock" };
+    }
+    return "period" in target
+        ? { kind: "period", period: target.period }
+        : { kind: "target", anchor: target };
 }
 
 /** A time as the backend writes one, such as `2027-03-16 07:00:00.000Z`. */

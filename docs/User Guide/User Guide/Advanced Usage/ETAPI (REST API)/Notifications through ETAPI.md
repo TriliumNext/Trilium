@@ -166,7 +166,7 @@ curl -G "$SERVER/etapi/reminders" \
 }
 ```
 
-*   The range is written the same way as `note.reminder` in the search, such as `2027-03-16`, `2027-03` or `TODAY -> TODAY+6`. `TODAY` and `NOW` follow the clock of the server.
+*   The range is written the same way as the value of `note.hasReminderFor()` in the search, such as `2027-03-16`, `2027-03` or `TODAY -> TODAY+6`. `TODAY` and `NOW` follow the clock of the server.
 *   `--data-urlencode` encodes the arrow and the `+` sign. A `+` that is sent as it is arrives as a space.
 *   Each result is a reminder with the same fields as in scripts, and with the date that was found in `occurrence`. A reminder that notifies about the start and about the end of its event is returned as two results, one for each notification, and `notifyBefore` is `start` or `end`. Each result has the calculated date and time of its own notification in `occurrence.notifyDate` and `occurrence.notifyTime`. For the fields and the options `includeAdvanceNotification` and `startsAfter`, see the _Reminders in scripts_ section of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 *   The parameters `ancestorNoteId`, `ancestorDepth`, `orderBy`, `orderDirection` and `limit` work as in the search for notes. `limit` counts reminders, not notes.

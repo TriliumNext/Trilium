@@ -36,8 +36,8 @@ export const PROP_MAPPING: Record<string, string> = {
 
 interface SearchContext {
     dbLoadNeeded: boolean;
-    /** Whether the search can read a note. It can read every note where this is absent. */
-    canRead?(note: BNote): boolean;
+    /** Whether the search can read a note. */
+    canRead(note: BNote): boolean;
 }
 
 class ValueExtractor {
@@ -96,7 +96,7 @@ class ValueExtractor {
 
         const cur = () => this.propertyPath[i];
         const canRead = (candidate: BNote | null | undefined) =>
-            !!candidate && (this.searchContext.canRead?.(candidate) ?? true);
+            !!candidate && this.searchContext.canRead(candidate);
 
         for (i = 0; i < this.propertyPath.length; i++) {
             if (!cursor) {

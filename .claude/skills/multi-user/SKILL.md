@@ -29,7 +29,7 @@ Through a view, `becca.notes`, `branches`, `attributes` and `childParentToBranch
 
 **Notifications.** `services/notifications/recipients.ts` decides who a notification is for and who reads it: `getReader()` gives the user of the scope (`null` for the instance, which reads all), and `isReadableBy()` and `canReadNotification()` are the only checks. An admin sees their own and those with a `NULL` recipient, never another user's. A client, script or ETAPI raise is for the acting user; a built-in producer passes `recipientId` to `create()`, or raises for the admins. Reminders pass `getNoteRecipientId()`, the owner of the note. Requests without a user (the desktop window, `noAuthentication`) go through `runAsPrimaryAdmin()`, since a system scope would read everyone's. Two users can use the same ID: `getIdHash()` salts the key with the recipient, except for reserved `trilium:` IDs, which must already be unique. A message for one recipient goes through `sendToRecipient()`, and clients are counted with `countClients(recipientId)`. A channel belongs to the owner of its script note or to the admin in its `channel` record (`getChannelUserId()`), forwards what that user reads (`isForwardedBy()`) and nothing once they are deleted; `collectChannel()` collects a script with the rights of that owner, so the trust check gives the forwarder and the review the same answer. Specs with several connected users: `test/user_connections.ts`.
 
-## Data model (schema.sql + migrations 249–252)
+## Data model (schema.sql + migrations 250–253)
 
 | Table / column | Purpose | Synced? |
 |---|---|---|
@@ -40,7 +40,7 @@ Through a view, `becca.notes`, `branches`, `attributes` and `childParentToBranch
 | `notes.ownerId` | Stamped in `notes.createNewNote()` from `cls.getUserId() ?? adminUserId`. | Yes (part of note row/hash) |
 | `etapi_tokens.userId` | Whose access the token has, stamped by `createToken()`: the acting user, or the primary admin for a login with the instance password. Not in the entity hash. | Yes |
 | `notifications.userId` | The recipient. `NULL` is for the admins, and for whatever is raised while there is a single user. | Yes |
-| `entity_changes.userId` | Added in 249, backfilled to admin. **Not stamped on new rows** yet. | — |
+| `entity_changes.userId` | Added in 250, backfilled to admin. **Not stamped on new rows** yet. | — |
 | option `adminUserId` (`isSynced = 0`) | The primary (seeded) admin. Cannot be deleted (`PrimaryAdminDeletionError`). | No |
 
 `seedAdminUser()` (`packages/trilium-core/src/services/sql_init.ts`) runs on **every** `initDbConnection()`: ensures one admin exists (promotes an existing non-admin `admin` row if the insert collides), backfills NULL `ownerId`/`userId` to it, and writes `adminUserId`. So NULL `ownerId` is transient — anything created without it is reassigned to the admin on next boot.
@@ -75,7 +75,7 @@ The password login (`apps/server/src/routes/login.ts`) sets `req.session.userId`
 
 ## Migrations
 
-Branch migrations are 249 (identity + ownership columns + `oauth_enrollment`, drops `user_data`), 250 (`note_permissions`), 251 and 252 (`notifications.userId`). They were 243–245 until the 2026-12-22 merge of `main`, which uses 248 and never reuses 243–247. **Every time `main` is merged in, check whether it added migrations at or above ours and renumber again** so ours stay on top. Dev databases that ran an older numbering skip the main migrations that took those numbers; recreate them rather than patching. 249 and 250 are `ignoreErrors: true` SQL migrations; data work (admin seed, backfill) intentionally lives in `seedAdminUser()` rather than the migration because the SQL instance/options aren't ready mid-chain.
+Branch migrations are 250 (identity + ownership columns + `oauth_enrollment`, drops `user_data`), 251 (`note_permissions`), 252 (setup links) and 253 (`notifications.userId`). They were 243–245 until the 2026-12-22 merge of `main`, which uses 248 and never reuses 243–247, and 249–252 until the 2026-12-24 merge, as `main` uses 249 too. **Every time `main` is merged in, check whether it added migrations at or above ours and renumber again** so ours stay on top. Dev databases that ran an older numbering skip the main migrations that took those numbers; recreate them rather than patching. 250 and 251 are `ignoreErrors: true` SQL migrations; data work (admin seed, backfill) intentionally lives in `seedAdminUser()` rather than the migration because the SQL instance/options aren't ready mid-chain.
 
 Older JS migrations call `becca_loader.load()` / save notes before `ownerId` exists, which is why `becca_loader.ts` and `bnote.ts` probe `pragma_table_info('notes')` for `ownerId`. Keep those probes when touching load/save.
 

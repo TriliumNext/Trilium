@@ -71,8 +71,11 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
      * inside it, and takes Escape while it is open. Without it, nothing dismisses it.
      */
     onDismiss?(reason: "outside" | "escape"): void;
-    /** Whether Escape dismisses it, as it does unless its content answers Escape itself, as a menu does. */
-    escapeDismisses?: boolean;
+    /**
+     * Whether Escape dismisses it, as it does unless its content answers Escape itself, as a menu
+     * does. A function decides for each key: one that it refuses goes on to what has the focus.
+     */
+    escapeDismisses?: boolean | ((e: KeyboardEvent) => boolean);
     /** Draws an arrow that points at the anchor. Not drawn while {@link placedByStylesheet}. */
     hasArrow?: boolean;
     /**
@@ -209,8 +212,12 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         };
         const onKeyDown = (e: KeyboardEvent) => {
             // A popup open inside this one, or a context menu over it, takes Escape first.
-            if (e.key !== "Escape" || !escapes.current || layers.current.size
+            if (e.key !== "Escape" || layers.current.size
                 || document.body.classList.contains("context-menu-shown")) return;
+            const isTaken = typeof escapes.current === "function"
+                ? escapes.current(e)
+                : escapes.current;
+            if (!isTaken) return;
             // A dialog under it stays open.
             e.stopPropagation();
             dismiss.current?.("escape");
@@ -264,18 +271,26 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
  * `pressed` or an element containing it. A cover or backdrop is removed with the popup before a
  * tap's click, so the click lands on the element under it, such as an icon under the icon picker's
  * menu. A tap that ends outside `pressed` clicks the element that contains both ends of the tap.
+ * The `mousedown` of the tap comes as late as its click, and is dropped too, as it would focus the
+ * element under the cover.
  *
  * WebKit on iOS takes a tap close to the one before it as a double tap, and replaces its click
  * with one where the first tap landed, its `detail` the tap count. That click goes to `pressed`.
  */
 function swallowStrayClick(pressed: Node) {
-    const onClick = (e: MouseEvent) => {
-        stop();
-        if (e.target instanceof Node && (pressed.contains(e.target) || e.target.contains(pressed))) {
-            return;
-        }
+    const isOnPressed = (e: MouseEvent) => e.target instanceof Node
+        && (pressed.contains(e.target) || e.target.contains(pressed));
+    const drop = (e: MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
+    };
+    const onMouseDown = (e: MouseEvent) => {
+        if (!isOnPressed(e)) drop(e);
+    };
+    const onClick = (e: MouseEvent) => {
+        stop();
+        if (isOnPressed(e)) return;
+        drop(e);
         if (e.detail > 1 && pressed.isConnected) {
             pressed.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
         }
@@ -283,9 +298,11 @@ function swallowStrayClick(pressed: Node) {
     // The next press removes the listener, so a press without a click, such as a scroll, cannot
     // drop a later click.
     const stop = () => {
+        window.removeEventListener("mousedown", onMouseDown, true);
         window.removeEventListener("click", onClick, true);
         window.removeEventListener("pointerdown", stop, true);
     };
+    window.addEventListener("mousedown", onMouseDown, true);
     window.addEventListener("click", onClick, true);
     window.addEventListener("pointerdown", stop, true);
 }

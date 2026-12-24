@@ -157,7 +157,7 @@ describe("sql_init (real DB)", () => {
             await getContext().init(() => sqlInit.initDbConnection());
 
             // The connection setup creates these auxiliary tables idempotently.
-            // user_data was replaced by the users table in migration 249.
+            // user_data was replaced by the users table in migration 250.
             expect(
                 getSql().getValue(
                     "SELECT name FROM sqlite_master WHERE type IN ('table') AND name = 'users'"

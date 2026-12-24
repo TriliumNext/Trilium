@@ -63,21 +63,11 @@
     overflow: hidden;
 }
 
-.table-date-time-editor .picker-input-frame,
-.table-date-time-editor .picker-input-mobile .picker-input-button {
+.table-date-time-editor .picker-input-frame {
     border: 1px solid var(--main-border-color);
     border-radius: 6px;
-    background-color: var(--input-background-color);
-}
-
-.table-date-time-editor .picker-input-mobile .picker-input-button {
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    overflow: hidden;
-}
-
-.table-date-time-editor .picker-input-frame {
     padding: 3px 6px;
+    background-color: var(--input-background-color);
 
     &:has(:focus-visible) {
         outline: 2px solid var(--input-focus-outline-color);
@@ -96,6 +86,16 @@
 
         border: none;
         padding-block: 0;
+    }
+}
+
+body.mobile .table-date-time-editor .picker-input-frame {
+    --cell-horiz-padding-size: 0px;
+
+    padding-inline: 3px;
+
+    .picker-input-button {
+        display: none;
     }
 }
 

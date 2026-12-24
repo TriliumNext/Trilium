@@ -2,7 +2,7 @@
 import "../theme/headings.css";
 
 import {
-    _getModelData as getModelData, _setModelData as setModelData, type ClassicEditor, CodeBlock,
+    _getModelData as getModelData, _setModelData as setModelData, type ClassicEditor,
     DragDropTarget, env, FindAndReplaceEditing, type ModelElement, TodoList, ViewDataTransfer
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import {
     createHeadingsEditor, findBlock, getDomBlock, getRoot, outline
 } from "../../test/headings-kit.js";
 import BlockDragHandle from "./block_drag_handle.js";
+import ExtendedCodeBlock from "./content_embed/extended_code_block.js";
 import { HIDDEN_BLOCK_CLASS, type HiddenBlocksProvider } from "./hidden_blocks.js";
 import MoveBlockUpDownPlugin from "./move_block_updown.js";
 
@@ -27,7 +28,8 @@ describe("HiddenBlocks", () => {
     let editor: ClassicEditor;
 
     beforeEach(async () => {
-        editor = await createHeadingsEditor([ CodeBlock, TodoList, MoveBlockUpDownPlugin ]);
+        editor = await createHeadingsEditor(
+            [ ExtendedCodeBlock, TodoList, MoveBlockUpDownPlugin ]);
     });
 
     describe("hiding", () => {
@@ -37,7 +39,7 @@ describe("HiddenBlocks", () => {
                 "</table>" +
                 "<horizontalLine></horizontalLine>" +
                 "<blockQuote><paragraph>quote</paragraph></blockQuote>" +
-                "<codeBlock language=\"plaintext\">code</codeBlock>" +
+                "<contentEmbed language=\"text-plain\" source=\"code\"></contentEmbed>" +
                 "<paragraph listIndent=\"0\" listItemId=\"a\" listType=\"bulleted\">" +
                 "item</paragraph>" +
                 "<paragraph listIndent=\"1\" listItemId=\"b\" listType=\"numbered\">" +
@@ -52,7 +54,7 @@ describe("HiddenBlocks", () => {
 
             const hidden = [ ...getDomRoot().querySelectorAll(`.${HIDDEN_BLOCK_CLASS}`) ];
             expect(new Set(hidden.map((element) => element.localName))).toEqual(new Set([
-                "p", "figure", "div", "blockquote", "pre", "code", "span", "li", "ul", "ol"
+                "p", "figure", "div", "blockquote", "span", "li", "ul", "ol"
             ]));
             for (const element of hidden) {
                 expect(element.getBoundingClientRect().height, element.outerHTML).toBe(0);

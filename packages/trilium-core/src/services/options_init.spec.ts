@@ -188,7 +188,7 @@ describe("initStartupOptions", () => {
         expect(fresh.created.get("zoomFactor")).toBe("0.9");
         expect(fresh.created.get("aiEnabled")).toBe("false");
         expect(fresh.created.get("codeNoteTheme")).toBe("default:vs-code-dark");
-        expect(fresh.created.get("codeBlockTheme")).toBe("default:stackoverflow-dark");
+        expect(fresh.created.get("codeBlockTheme")).toBe("default:vs-code-dark");
         expect(fresh.set.size).toBe(0);
 
         const legacy = runWith({ syncServerTimeout: "120000", experimentalFeatures: "[\"llm\"]", theme: "light" });
@@ -197,7 +197,7 @@ describe("initStartupOptions", () => {
         expect(legacy.created.get("zoomFactor")).toBe("1.0");
         expect(legacy.created.get("aiEnabled")).toBe("true");
         expect(legacy.created.get("codeNoteTheme")).toBe("default:vs-code-light");
-        expect(legacy.created.get("codeBlockTheme")).toBe("default:stackoverflow-light");
+        expect(legacy.created.get("codeBlockTheme")).toBe("default:vs-code-light");
 
         expect(runWith({ syncServerTimeout: "60", experimentalFeatures: "[]" }).created.get("aiEnabled")).toBe("false");
         expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds",
@@ -208,7 +208,9 @@ describe("initStartupOptions", () => {
             [ "dark", "default:vs-code-dark" ],
             [ "next-dark", "default:vs-code-dark" ]
         ]) {
-            expect(runWith({ theme }).created.get("codeNoteTheme"), theme).toBe(expected);
+            const { created } = runWith({ theme });
+            expect(created.get("codeNoteTheme"), theme).toBe(expected);
+            expect(created.get("codeBlockTheme"), theme).toBe(expected);
         }
     });
 

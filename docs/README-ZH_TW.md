@@ -282,7 +282,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein) 為應用程式設計圖示。
 * [nriver](https://github.com/nriver) 對其在國際化方面的貢獻。
 * [Thomas Frei](https://github.com/thfrei) 對 Canvas 原始作品的貢獻。
-* [antoniotejada](https://github.com/nriver) 為原始語法高亮小工具的貢獻。
 * [Tabler Icons](https://tabler.io/icons) 用於系統匣圖示。
 *   匯入對話方塊中的應用程式圖示來源為：
     *   適用於 OneNote、Google Keep 及 Evernote 的 [Material Design

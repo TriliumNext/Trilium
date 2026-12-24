@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
+import { isMobile } from "../../services/utils";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages, { isMotionDisabled, vibrateTick } from "../react/SwipePages";
 import { useWheelSteps } from "../react/zoom_pan";
@@ -52,7 +53,7 @@ interface CellViewProps {
 }
 
 export interface MonthsViewProps extends CellViewProps {
-    /** A month of the year shown. */
+    /** A month of the year shown. While the view is leaving, a new year shows at once. */
     month: Dayjs;
     /** The day marked as picked, whose month is marked. The focus starts on that month. */
     activeDate?: Dayjs | null;
@@ -135,7 +136,7 @@ export function MonthsView({
             onWheel={enableScrollWheel ? onWheel : undefined}
         >
             <SwipePages
-                page={year} min={minYear} max={maxYear}
+                page={year} min={minYear} max={maxYear} isInstant={isInert}
                 onSwipe={onMonthChanged && ((page) => onMonthChanged(month.year(page)))}
             >
                 {(page) => (
@@ -377,6 +378,25 @@ export function useCapturedKeys(onKeyDown: (e: KeyboardEvent) => void) {
         window.addEventListener("keydown", listener, true);
         return () => window.removeEventListener("keydown", listener, true);
     }, []);
+}
+
+/**
+ * How far two fingers close or spread for a step of a zoom, as a share of the height of the area
+ * that zooms. A pinch over twice that goes through all three views or steps.
+ */
+const PINCH_STEP_HEIGHT = 0.15;
+/** `PINCH_STEP_HEIGHT` on mobile. */
+const MOBILE_PINCH_STEP_HEIGHT = 1.5 * PINCH_STEP_HEIGHT;
+
+/** How far two fingers close or spread for a step of a zoom of `area`, in px. */
+export function getPinchDistance(area: HTMLElement | null) {
+    return (isMobile() ? MOBILE_PINCH_STEP_HEIGHT : PINCH_STEP_HEIGHT)
+        * (area?.getBoundingClientRect().height ?? 0);
+}
+
+/** Whether `target` is a node inside `root`. */
+export function isInside(root: HTMLElement | null, target: EventTarget | null) {
+    return target instanceof Node && !!root?.contains(target);
 }
 
 /** Whether Ctrl, Alt or Meta is pressed with the key. The grids ignore such keys. */

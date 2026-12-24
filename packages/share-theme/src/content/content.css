@@ -47,6 +47,9 @@ iframe.pdf-view {
 /* The code blocks of the app's default theme, `theme-next/notes/text.css`. `:root` outranks
    `ckeditor5-content.css`, which `index.ts` imports after this file. */
 :root .ck-content pre {
+    --padding-size: 1em;
+    --code-block-end-padding: 3em;
+
     position: relative;
     min-width: unset;
     margin-top: 2px;
@@ -65,28 +68,28 @@ iframe.pdf-view {
 
 :root .ck-content pre code {
     display: block;
-    padding: var(--code-block-padding, 1em);
+    padding: var(--padding-size);
     overflow: auto;
 }
 
 :root .ck-content td pre {
-    --code-block-padding: 0.5em;
+    --padding-size: 0.5em;
     white-space: pre-wrap;
     overflow-wrap: break-word;
 }
 
-.ck-content pre:has(> .copy-button) {
-    position: relative;
-
-    & > code {
-        padding-inline-end: 3em;
+/* The pair of `SHARE_CODE_PREVIEW_THEMES`. The app's views on a page have the user's themes. */
+:root .ck-content pre.code-block-preview {
+    &[data-code-theme-l="vs-code-light"][data-code-theme-d="vs-code-dark"] {
+        --code-preview-background: var(--background-secondary);
+        --code-preview-gutter-background: transparent;
     }
 }
 
 .ck-content pre > .copy-button {
     position: absolute;
-    top: calc(var(--code-block-padding, 1em) / 2);
-    inset-inline-end: calc(var(--code-block-padding, 1em) / 2);
+    top: calc(var(--padding-size) / 2);
+    inset-inline-end: calc(var(--padding-size) / 2);
     display: flex;
     align-items: center;
     justify-content: center;

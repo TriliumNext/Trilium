@@ -708,6 +708,12 @@ class ContentEmbedEditing extends Plugin {
 					class: 'include-note-wrapper',
 					"data-cke-ignore-events": true
 				}, function( domDocument ) {
+					const shownWrapper = editor.plugins.get( ContentEmbedInlineSource )
+						.reuseWrapper( modelElement );
+					if ( shownWrapper ) {
+						return shownWrapper;
+					}
+
 					const domElement = this.toDomElement( domDocument );
 
 					showEmbeddedContent( editor, modelElement, domElement );
@@ -1955,9 +1961,10 @@ function setEmbedBlock( editor: Editor, embed: ModelElement, wrapper: HTMLElemen
  * trigger the client-side render. The box size is passed explicitly because, at conversion time,
  * the updated `data-box-size` attribute may not yet be flushed to the DOM.
  *
- * On the initial insert the attribute converter runs before the widget has been rendered to the
- * DOM, so `mapViewToDom()` returns nothing and this is a no-op — the `UIElement` render callback
- * performs that first paint instead. It only does work on a subsequent, genuine box-size change.
+ * When an embed is inserted or moved, the attribute converter runs before the widget has been
+ * rendered to the DOM, so `mapViewToDom()` returns nothing and this does nothing: the `UIElement`
+ * render callback loads or keeps the content instead. It only does work on a subsequent, genuine
+ * box-size change.
  */
 function reloadEmbeddedContent( editor: Editor, viewElement: ViewElement, modelElement: ModelElement, boxSize: string ) {
 	const wrapperDom = getWrapperDom( editor, viewElement );
@@ -2196,11 +2203,6 @@ export interface ContentEmbedHost {
 	 * source, rendered by `loadInline()`.
 	 */
 	inlineLanguages: string[];
-	/**
-	 * Whether extended code blocks replace the code blocks of the editor: every `<pre><code>`
-	 * loads as one, and the `codeBlock` command makes one.
-	 */
-	isCodeBlockExtended: boolean;
 	/**
 	 * The language that `code` is written in, as a code block language, or `null` when it reads
 	 * as no language. The editor sets it on a code block saved as `MIME_TYPE_AUTO`.

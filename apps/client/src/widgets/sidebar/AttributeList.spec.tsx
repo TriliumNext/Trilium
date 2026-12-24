@@ -889,6 +889,7 @@ describe("AttributeList", () => {
 
             // One Escape closes the editor and keeps the stored value.
             let field = openValueEditor("due");
+            await openedCalendar();
             await typeInto(field, "12/24/2026");
             await pressKey(field, "Escape");
             expect(container.querySelector(".attribute-value-editor")).toBeNull();
@@ -917,21 +918,16 @@ describe("AttributeList", () => {
                 "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime"
             }));
 
-            // Enter with the calendar open commits the field and closes the calendar alone.
+            // One Enter commits the field, and closes the calendar and the editor.
             let field = openValueEditor("due");
-            await pressKey(field, "F4");
             await openedCalendar();
             await typeInto(field, "12/24/2026");
             await pressKey(field, "Enter");
             expect(document.querySelector(".picker-input-dialog[id]")).toBeNull();
-            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
-            expect(textOf(field)).toBe("12/24/2026");
-            await pressKey(field, "Enter");
             expect(container.querySelector(".attribute-value-editor")).toBeNull();
             expect(savedValue(0, "due")).toBe("2026-12-24");
 
             field = openValueEditor("meeting");
-            await pressKey(field, "F4");
             const dialog = await openedCalendar();
             const day = dialog.querySelector<HTMLElement>("[data-calendar-date='2026-12-24']");
             expect(day).not.toBeNull();
@@ -1004,7 +1000,7 @@ describe("AttributeList", () => {
             return value;
         }
 
-        /** Waits for the calendar of the field that F4 opened, and returns it. */
+        /** Waits for the calendar that the focus of the field opens, and returns it. */
         async function openedCalendar() {
             return await vi.waitFor(() => {
                 const found = document.querySelector<HTMLElement>(".picker-input-dialog[id]");

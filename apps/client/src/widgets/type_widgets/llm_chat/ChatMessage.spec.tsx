@@ -12,7 +12,14 @@ vi.mock("../../../services/i18n.js", () => ({
 const mocks = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 vi.mock("../../../components/app_context.js", () => ({ default: { triggerEvent: mocks.triggerEvent } }));
 vi.mock("../text/ReadOnlyText.js", () => ({
-    ReadOnlyTextContent: ({ html }: { html: string }) => <div className="markdown-stub">{html}</div>
+    // The specs find the text only while its code blocks are static.
+    ReadOnlyTextContent: ({ html, hasStaticCode, isChanging }: {
+        html: string; hasStaticCode?: boolean; isChanging?: boolean;
+    }) => (
+        <div className={hasStaticCode ? "markdown-stub" : ""} data-changing={isChanging}>
+            {html}
+        </div>
+    )
 }));
 
 import ChatMessage from "./ChatMessage.js";
@@ -142,13 +149,18 @@ describe("ChatMessage thinking", () => {
         expect(card?.querySelector("details")).toBeNull();
         expect(card?.querySelector(".bx-spin")).not.toBeNull();
         expect(card?.querySelector(".llm-chat-thinking-title")?.textContent).toBe("Checking the network");
-        expect(card?.querySelector(".llm-chat-thinking-content .markdown-stub")?.textContent).toContain("Second.");
+        const thoughtText = card?.querySelector<HTMLElement>(
+            ".llm-chat-thinking-content .markdown-stub");
+        expect(thoughtText?.textContent).toContain("Second.");
+        expect(thoughtText?.dataset.changing).toBe("true");
+        expect(card?.querySelector(".llm-chat-cursor")).toBeNull();
 
         target = renderMessage([thought, { type: "tool_call", toolCall: { id: "c1", toolName: "shell", input: {} } }], { isStreaming: true });
         card = target.querySelector(".llm-chat-thinking");
         expect(card?.classList.contains("llm-chat-thinking-live")).toBe(false);
         expect(card instanceof HTMLDetailsElement && !card.open).toBe(true);
         expect(card?.querySelector(".expandable-section-label")?.textContent).toBe("Reading the hostname");
+        expect(card?.querySelector("[data-changing]")).toBeNull();
     });
 
     it("renders a stored thinking message from before thoughts moved into the reply", () => {

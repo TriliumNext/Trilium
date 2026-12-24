@@ -7,6 +7,20 @@ Select an existing day note, and the menubar contains a calendar widget. Select 
 
 To reach a distant month quickly, click the month and the year above the days. The calendar then shows the months of that year, and clicking the year shows a list of years. Select a year to see its months, and a month to see its days. While the months are shown, the arrows, the mouse wheel and swiping move to the previous or the next year. Pressing <kbd>Backspace</kbd> does the same as clicking the month and the year: it goes from the days to the months, and from the months to the years. In every view, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> do the same as the arrows.
 
+Zooming also switches between the days, the months and the years, without changing the month. To zoom out from the days to the months, and then to the years, hold <kbd>Ctrl</kbd> and scroll down with the mouse wheel, press <kbd>Ctrl</kbd>+<kbd>-</kbd>, or pinch on a touchpad or a touch screen. To zoom back in, scroll up, press <kbd>Ctrl</kbd>+<kbd>+</kbd>, or spread two fingers. On a touch screen, a single pinch can go all the way from the days to the years.
+
+To check the edited notes or the reminders of a day, right-click it in the calendar. On a touch screen, press and hold the day instead. The menu has these items:
+
+*   _Notes edited on this day_ opens a search in a new tab, which lists the notes that were edited on that day.
+*   _Reminders for this day_ opens the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminder%20list.md">Reminder list</a> at that day. The number beside the item shows how many reminders the day has.
+
+These items are also available for a whole month or a whole year: right-click it while the calendar shows the months or the years, or right-click the month and the year above the days.
+
+The menu of the month and the year above the days also has these items:
+
+*   _Select today_ opens the day note of today, the same as clicking today in the calendar. It is available if the selected date is not today.
+*   _Jump to the selected date_ shows the days of the month that contains the selected date, which is the date of the day note that is open. It is available if the calendar shows another month or year.
+
 ![](Day%20Notes_image.jpg)
 
 This pattern works well also because of [Cloning Notes](../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) functionality - note can appear in multiple places in the note tree, so besides appearing under day note, it can also be categorized into other notes.
@@ -31,6 +45,8 @@ A day note can also have a [promoted attribute](../Attributes/Promoted%20Attribu
 ## Edited notes
 
 When a day note is opened, a collapsible section will appear underneath the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Title.md">Title</a> showing the notes edited on that day.
+
+To find the notes that were edited on another date or in a range of dates, use `note.isEditedOn()` in the search. For example, `note.isEditedOn(TODAY-6 -> TODAY)` finds the notes that were edited in the last seven days. For more information, see <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a>.
 
 ## Week Note and Quarter Note
 

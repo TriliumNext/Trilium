@@ -498,13 +498,13 @@ function writeState(
 }
 
 /**
- * The notes that `note.reminder = <range>` finds with the parameters of a backend script, in the
- * direction that the query takes by default.
+ * The notes that `note.hasReminderFor(<range>)` finds with the parameters of a backend script, in
+ * the direction that the query takes by default.
  */
 function searchNoteIds(range: string, params: Record<string, unknown> = {}) {
     const context = new SearchContext({ includeArchivedNotes: true, ignoreHoistedNote: true,
         orderDirection: "asc", ...params });
-    const query = `note.reminder = ${range.replace(/(\d)T(\d)/g, "$1 $2")}`;
+    const query = `note.hasReminderFor(${range.replace(/(\d)T(\d)/g, "$1 $2")})`;
     const noteIds = searchService.findResultsWithQuery(query, context).map(({ noteId }) => noteId);
     expect(context.getError(), query).toBeNull();
     return params.orderBy ? noteIds : noteIds.sort();

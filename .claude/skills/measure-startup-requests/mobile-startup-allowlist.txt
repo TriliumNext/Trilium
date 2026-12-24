@@ -400,6 +400,7 @@
 /src/widgets/shortcut_hints/shortcut_hint_button.css
 /src/widgets/shortcut_hints/shortcut_hint_button.tsx
 /src/widgets/shortcut_hints/shortcut_hints_kbd.css
+/src/widgets/type_widgets/constants.ts
 /src/widgets/type_widgets/file/media_environment.ts
 /src/widgets/type_widgets/helpers/split_editor_mode.ts
 /src/widgets/type_widgets/options/components/OptionsRow.css

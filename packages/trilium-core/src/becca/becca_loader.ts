@@ -70,7 +70,7 @@ function load() {
         // an object per row, and in one bulk read rather than a column at a time. Both
         // matter here: the load happens every run and blocks the app until it finishes.
 
-        // ownerId was added in migration 249; during the migration chain from older DBs the column
+        // ownerId was added in migration 250; during the migration chain from older DBs the column
         // may not exist yet. Detect at runtime so old JS migration modules (like 0220) can still call
         // load() without crashing.
         const noteColumns = hasColumn("notes", "ownerId") ? [...NOTE_COLUMNS, "ownerId"] : NOTE_COLUMNS;
@@ -98,7 +98,7 @@ function load() {
             new BOption(row);
         }
 
-        // Like `ownerId` above, `userId` was added in migration 249.
+        // Like `ownerId` above, `userId` was added in migration 250.
         const tokenUserId = hasColumn("etapi_tokens", "userId") ? "userId" : "NULL AS userId";
         for (const row of sql.getRows<EtapiTokenRow>(/*sql*/`SELECT etapiTokenId, name, tokenHash, ${tokenUserId}, utcDateCreated, utcDateModified FROM etapi_tokens WHERE isDeleted = 0`)) {
             new BEtapiToken(row);
