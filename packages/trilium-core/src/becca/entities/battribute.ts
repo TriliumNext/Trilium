@@ -48,6 +48,9 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     /** Pre-normalized (lowercase, diacritics removed) value for search. */
     normalizedValue!: string;
 
+    /** Whether {@link detachUnsaved} removed this attribute from `becca` after a failed save. */
+    private isDetached = false;
+
     constructor(row?: AttributeRow) {
         super();
 
@@ -204,22 +207,63 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
      */
     override save(opts: SavingOpts = {}): this {
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
-        const isServiceLabel = isReminderServiceLabel(this.name ?? "")
-            || (!!before && isReminderServiceLabel(before.name));
-        if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
-            throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
-                + "only the reminder code writes it.");
+        if (this.isDetached) {
+            this.isDetached = false;
+            this.init();
         }
 
-        getSql().transactional(() => {
-            super.save(opts);
-            const after = this.getPojo();
-            reminderHooks.recordRemoval({
-                before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+        try {
+            const isServiceLabel = isReminderServiceLabel(this.name ?? "")
+                || (!!before && isReminderServiceLabel(before.name));
+            if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
+                throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
+                    + "only the reminder code writes it.");
+            }
+
+            getSql().transactional(() => {
+                super.save(opts);
+                const after = this.getPojo();
+                reminderHooks.recordRemoval({
+                    before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+                });
+                reminderHooks.takeAttributeWrite(before, after);
             });
-            reminderHooks.takeAttributeWrite(before, after);
-        });
+        } catch (e) {
+            if (!before) {
+                this.detachUnsaved();
+            }
+            throw e;
+        }
         return this;
+    }
+
+    /**
+     * Removes an attribute without a stored row from `becca`, where `init()` registered it, after
+     * its save fails, so that `BNote.deleteNote()` does not try to delete it. The next `save()`
+     * calls `init()` again.
+     */
+    private detachUnsaved() {
+        const note = this.becca.notes[this.noteId];
+        if (!note?.ownedAttributes.includes(this)) {
+            return;
+        }
+
+        note.invalidateThisCache();
+        note.ownedAttributes = note.ownedAttributes.filter((attr) => attr !== this);
+
+        const targetNote = this.targetNote;
+        if (targetNote) {
+            targetNote.targetRelations = targetNote.targetRelations.filter((attr) => attr !== this);
+        }
+
+        // `beforeSaving()` can sanitize the name after `init()` indexed the attribute under it.
+        for (const attributes of Object.values(this.becca.attributeIndex)) {
+            attributes.delete(this);
+        }
+        if (this.becca.attributes[this.attributeId] === this) {
+            delete this.becca.attributes[this.attributeId];
+        }
+        this.isDetached = true;
     }
 
     /**
