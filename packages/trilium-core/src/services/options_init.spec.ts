@@ -1,12 +1,13 @@
-import type {
-    DeviceRecordEntry,
-    EntityChange,
-    EntityRow,
-    EtapiTokenRow,
-    OptionDefinitions,
-    OptionMap,
-    OptionNames,
-    OptionRow
+import {
+    type DeviceRecordEntry,
+    type EntityChange,
+    type EntityRow,
+    type EtapiTokenRow,
+    MIME_TYPES_DICT,
+    type OptionDefinitions,
+    type OptionMap,
+    type OptionNames,
+    type OptionRow
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -170,6 +171,21 @@ describe("initStartupOptions", () => {
         expect(created.has("locale")).toBe(false);
         expect(created.get("revisionSnapshotTimeInterval")).toBe("600");
         expect(created.get("codeBlockLineNumbers")).toBe("false");
+    });
+
+    it("enables the default languages of the dictionary in a new database only", () => {
+        const { created } = runWith({});
+        const enabled: (string | null)[] = JSON.parse(created.get("codeNotesMimeTypes") ?? "[]");
+        expect(enabled).toContain("text/x-ini");
+        // Plain text is always enabled. The list also has a `null`.
+        const defaults = MIME_TYPES_DICT
+            .filter((entry) => entry.default && entry.mime !== "text/plain")
+            .map(({ mime }) => mime);
+        expect(enabled.filter((mime) => mime !== null).sort()).toEqual(defaults.sort());
+
+        const existing = runWith({ codeNotesMimeTypes: "[\"text/x-python\"]" });
+        expect(existing.created.has("codeNotesMimeTypes")).toBe(false);
+        expect(existing.set.has("codeNotesMimeTypes")).toBe(false);
     });
 
     it("makes every note wait for a sync that the version before left incomplete", () => {

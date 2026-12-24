@@ -90,6 +90,7 @@ export const byMimeType: MimeRecord = {
     "text/x-hcl": () => import("./languages/terraform.js"),
     "text/x-hxml": null,
     "text/x-idl": null,
+    "text/x-ini": () => import("highlight.js/lib/languages/ini"),
     "text/x-java": () => import("highlight.js/lib/languages/java"),
     "text/x-julia": () => import("highlight.js/lib/languages/julia"),
     "text/x-pegjs": null,

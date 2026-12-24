@@ -66,19 +66,6 @@ describe("byMimeType", () => {
     });
 
     it("ends a quoted XQuery name at the end of its line, also in Markdown", async () => {
-        const load = async (mime: string) => {
-            const language = await loadLanguage(mime);
-            if (!language) throw new Error(`Expected a language for ${mime}.`);
-            return (code: string) => {
-                const tokens: [string, string][] = [];
-                const tree = language.parser.parse(code);
-                highlightTree(tree, classHighlighter, (from, to, classes) => {
-                    tokens.push([ code.slice(from, to), classes ]);
-                });
-                return tokens;
-            };
-        };
-
         const getTokens = await load("application/xquery");
         const variable = "tok-variableName";
         expect(getTokens(`$"open ; 1\n"a"`))
@@ -94,6 +81,20 @@ describe("byMimeType", () => {
         const getMarkdownTokens = await load("text/x-markdown");
         await vi.waitFor(() => expect(getMarkdownTokens("```xquery\nlet $\"a\n1\n```"))
             .toEqual(expect.arrayContaining([ [ `$"a`, variable ], [ "1", "tok-atom" ] ])));
+    });
+
+    it("highlights INI with its own tokenizer", async () => {
+        const { ini } = await import("./languages/ini.js");
+        expect(await byMimeType["text/x-ini"]?.()).toBe(ini);
+    });
+
+    it.each(MARKDOWN_MIMES)("highlights INI code blocks in %s", async (mime) => {
+        const getTokens = await load(mime);
+        // The language of a code block in Markdown loads on its first use.
+        await vi.waitFor(() => expect(getTokens("```ini\nport = 143 ; note\n```"))
+            .toEqual(expect.arrayContaining([
+                [ "port", "tok-propertyName" ], [ "143", "tok-number" ], [ "; note", "tok-comment" ]
+            ])));
     });
 
     it("highlights PEG.js with its grammar and Literate Haskell as Haskell", async () => {
@@ -146,6 +147,20 @@ describe("byMimeType", () => {
         });
     });
 });
+
+/** Loads the language of `mime`, and returns a function that reads the tokens of a code. */
+async function load(mime: string) {
+    const language = await loadLanguage(mime);
+    if (!language) throw new Error(`Expected a language for ${mime}.`);
+    return (code: string) => {
+        const tokens: [string, string][] = [];
+        const tree = language.parser.parse(code);
+        highlightTree(tree, classHighlighter, (from, to, classes) => {
+            tokens.push([ code.slice(from, to), classes ]);
+        });
+        return tokens;
+    };
+}
 
 /**
  * Builds an editor state from whatever shape a loader returned — a legacy `StreamParser`, a

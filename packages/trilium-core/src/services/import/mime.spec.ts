@@ -22,6 +22,11 @@ describe("#getMime", () => {
         ],
 
         [
+            "File extension ('.ini') that is defined in EXTENSION_TO_MIME, not as plain text",
+            ["config.ini"], "text/x-ini"
+        ],
+
+        [
             "File extension ('.js') resolves to plain JavaScript via mimeTypes.lookup",
             ["test.js"], "text/javascript"
         ],
@@ -109,6 +114,11 @@ describe("#getType", () => {
         ],
 
         [
+            "w/ codeImportedAsCode: true and 'text/x-ini' mime type – it should return 'code'",
+            [{codeImportedAsCode: true}, "text/x-ini"], "code"
+        ],
+
+        [
             "w/ codeImportedAsCode: false and a mime type that is in CODE_MIME_TYPES – it should return 'file' not 'code'",
             [{codeImportedAsCode: false}, "text/css"], "file"
         ],
@@ -185,6 +195,10 @@ describe("#normalizeMimeType", () => {
         [
             "a mime that's defined in CODE_MIME_TYPES should return the same mime",
             ["text/x-python"], "text/x-python"
+        ],
+        [
+            "INI should return the same mime",
+            ["text/x-ini"], "text/x-ini"
         ],
         [
             "a mime (with capitalization inconsistencies) that's defined in CODE_MIME_TYPES should return the same mime in lowercase",

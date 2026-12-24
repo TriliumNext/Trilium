@@ -193,7 +193,7 @@ Without the keyring, the channels show _No mail settings are set._, and you ente
 
 The relays for email without a sign-in are named in the `[Notifications]` section of `config.ini`, as `host:port`. Separate up to 10 relays with commas, and put an IPv6 address in brackets:
 
-```toml
+```ini
 [Notifications]
 mailRelaysWithoutSignIn=192.168.1.20:25,[fd00::25]:25
 ```

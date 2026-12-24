@@ -41,7 +41,8 @@ async function buildXQuery(): Promise<StreamParser<unknown>> {
 /**
  * Markdown with highlighted fenced code blocks. `@codemirror/language-data` has no Mermaid entry,
  * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block. Its XQuery
- * entry has the plain mode, so {@link buildXQuery} comes before it.
+ * entry has the plain mode, so {@link buildXQuery} comes before it. Its "Properties files" entry
+ * has the alias `ini`, so the INI description comes before it.
  */
 async function buildMarkdown() {
     const { markdown, markdownLanguage } = await import("@codemirror/lang-markdown");
@@ -56,9 +57,14 @@ async function buildMarkdown() {
         name: "XQuery",
         load: async () => new LanguageSupport(StreamLanguage.define(await buildXQuery()))
     });
+    const iniDescription = LanguageDescription.of({
+        name: "INI",
+        load: async () => new LanguageSupport(
+            StreamLanguage.define((await import("./languages/ini.js")).ini))
+    });
     return markdown({
         base: markdownLanguage,
-        codeLanguages: [ mermaidDescription, xQueryDescription, ...languages ]
+        codeLanguages: [ mermaidDescription, xQueryDescription, iniDescription, ...languages ]
     });
 }
 
@@ -167,6 +173,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "text/x-hcl": async () => (await import('codemirror-lang-hcl')).hcl(),
     "text/x-hxml": async () => (await import('@codemirror/legacy-modes/mode/haxe')).hxml,
     "text/x-idl": async () => (await import('@codemirror/legacy-modes/mode/idl')).idl,
+    "text/x-ini": async () => (await import("./languages/ini.js")).ini,
     "text/x-java": async () => (await import('@codemirror/legacy-modes/mode/clike')).java,
     "text/x-julia": async () => (await import('@codemirror/legacy-modes/mode/julia')).julia,
     "text/x-pegjs": async () => (await import('@codemirror/legacy-modes/mode/pegjs')).pegjs,

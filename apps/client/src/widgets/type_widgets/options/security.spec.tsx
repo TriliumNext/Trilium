@@ -32,6 +32,10 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
 
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
 
+vi.mock("../../react/CodeBlock", () => ({
+    default: ({ mimeType }: { mimeType?: string }) => <pre data-mime={mimeType} />
+}));
+
 import SecuritySettings from "./security";
 
 let host: HTMLElement;
@@ -163,6 +167,9 @@ describe("the security settings", () => {
 
         // The config-file and environment-variable instructions, which the desktop build has no use for.
         expect(host.querySelectorAll(".collapsible")).toHaveLength(2);
+        const snippets = [ ...host.querySelectorAll<HTMLElement>("pre[data-mime]") ];
+        expect(snippets.map(({ dataset }) => dataset.mime))
+            .toEqual([ "text/x-ini", "text/x-sh", "text/x-ini", "text/x-sh" ]);
         expect(restartOffered()).toBe(false);
     });
 });
