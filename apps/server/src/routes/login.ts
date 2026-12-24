@@ -1,5 +1,5 @@
 import { ForbiddenError, password as passwordService, ValidationError } from "@triliumnext/core";
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from "express-rate-limit";
 
 import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
@@ -10,6 +10,7 @@ import { markLoggedIn, markLoggedOut } from "../services/login_session.js";
 import openID from '../services/open_id.js';
 import totp from '../services/totp.js';
 import { isElectron } from "../services/utils.js";
+import { disconnectSession } from "./session_parser.js";
 
 function loginPage(req: Request, res: Response) {
     // The login screen is served by the SPA at the root now (driven by the bootstrap
@@ -107,8 +108,10 @@ function sendLoginError(req: Request, res: Response, { factor, reason, waitUntil
 }
 
 function logout(req: Request, res: Response) {
+    const endedSessionId = req.sessionID;
     req.session.regenerate(() => {
         markLoggedOut(req.session);
+        disconnectSession(endedSessionId, "logged out");
 
         if (openID.isOpenIDEnabled() && openIDEncryption.isSubjectIdentifierSaved() && res.oidc) {
             // oidc.logout() already issues the redirect (to the provider's end-session
@@ -124,8 +127,23 @@ function logout(req: Request, res: Response) {
 }
 
 /**
+ * Refuses a credential sent by the page of another site, which could otherwise sign the browser in to
+ * an account of its own choosing. There is no session yet to bind a CSRF token to. Clients other than
+ * browsers don't send the header.
+ */
+export function rejectOtherSites(req: Request, res: Response, next: NextFunction) {
+    const site = req.headers["sec-fetch-site"];
+    if (site === "same-site" || site === "cross-site") {
+        getLog().warn(`Refused ${req.path} from the page of another site.`);
+        res.status(403).json({ message: "This request must come from Trilium itself." });
+        return;
+    }
+    next();
+}
+
+/**
  * Caps password guessing per IP across every route that checks a credential: `/login`,
- * `/api/login/*`, `/api/setup/auth` and the ETAPI login.
+ * `/api/login/*`, `/api/password/change`, `/api/setup/auth` and the ETAPI login.
  *
  * `skipSuccessfulRequests` refunds the hit from a `res.on("finish")` handler, and
  * express-rate-limit decides what to refund with `requestWasSuccessful`, which defaults to

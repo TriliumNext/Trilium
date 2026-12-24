@@ -23,6 +23,7 @@ vi.mock("../../../services/link", async (importOriginal) => ({
 
 import appContext from "../../../components/app_context";
 import options from "../../../services/options";
+import { escapeHtml } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
 import { formatLabelDate } from "../../attribute_widgets/label_value_display";
 import { preloadDropdownPopups } from "../../react/Dropdown";
@@ -218,6 +219,28 @@ describe("buildColumnDefinitions — typed columns", () => {
         });
 
         expect(rowNumberColumn).toMatchObject({ title: "#", hozAlign: "center", headerHozAlign: "center" });
+    });
+
+    it("shows and prints every column title as text", () => {
+        const markup = "<img src=x onerror=alert(1)>";
+        const columns = buildColumnDefinitions({
+            info: [
+                { name: "aliased", type: "text", title: markup },
+                { name: "unnamed", type: "text", title: "" }
+            ],
+            movableRows: false,
+            // Tabulator reads the stored title of any column back itself.
+            existingColumnData: [ { field: "title", title: markup } ],
+            rowNumberHint: 1
+        });
+
+        expect(columns.length).toBeGreaterThan(5);
+        for (const { field, titleFormatter } of columns) {
+            expect(titleFormatter, field).toBe("plaintext");
+        }
+        const column = (field: string) => columns.find((candidate) => candidate.field === field);
+        expect(column("labels.aliased")?.titleHtmlOutput).toBe(escapeHtml(markup));
+        expect(column("labels.unnamed")?.title).toBe("unnamed");
     });
 
     it("hands a url column's href through the scheme guard rather than linking the value as stored", () => {

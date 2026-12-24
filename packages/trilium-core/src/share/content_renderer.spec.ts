@@ -19,6 +19,7 @@ import {
     assetUrlFragment, ensureShareHighlighting, getContent, preparePageContent, renderCode,
     renderNoteContent, renderNoteForExport, renderShareTemplate, type Result
 } from "./content_renderer.js";
+import SBranch from "./shaca/entities/sbranch.js";
 import type SNote from "./shaca/entities/snote.js";
 import shaca from "./shaca/shaca.js";
 import { getShareProvider } from "./share_provider.js";
@@ -2683,6 +2684,61 @@ describe("content_renderer pages", () => {
         script.isProtected = true;
         expect(renderNoteForExport(script, branch, "../", [], []))
             .toBe(`console.log("Protected note cannot be exported.");`);
+    });
+
+    it("exports an embed behind credentials only with the notes that have them", () => {
+        const embed = (noteId: string) => `<section class="include-note" data-note-id="${noteId}">&nbsp;</section>`;
+        const site = buildNote({
+            id: "credSite",
+            title: "Site",
+            content: "",
+            "#shareCredentials": "site:password",
+            children: [ {
+                id: "credPage", title: "Page",
+                content: [ "credOpen", "credSame", "credOther", "credExported" ].map(embed).join("")
+            } ]
+        });
+        buildNote({ id: "credOther", title: "Other", content: "", "#shareCredentials": "other:password" });
+        buildShareNotes([
+            { id: "credOpen", content: "<p>Open body</p>" },
+            { id: "credSame", content: "<p>Same body</p>", "#shareCredentials": "site:password" },
+            { id: "credOther", title: "Other", content: "<p>Other body</p>", "#shareCredentials": "other:password" },
+            { id: "credExported", content: "<p>Exported body</p>", "#shareCredentials": "other:password" }
+        ]);
+
+        const [ page ] = site.getChildNotes();
+        const getLink = (noteId: string) => (noteId === "credExported" ? "./exported.html" : null);
+        const content = parse(String(renderNoteForExport(page, page.getParentBranches()[0], "../",
+            [ "credSite" ], [], getLink))).querySelector("#content");
+
+        expect(content?.text).toContain("Open body");
+        expect(content?.text).toContain("Same body");
+        expect(content?.text).toContain("Exported body");
+        expect(content?.text).not.toContain("Other");
+        expect(content?.querySelectorAll(".include-note-forbidden").length).toBe(1);
+    });
+
+    it("finds the site of a page whose first parent is below the page itself", () => {
+        buildShareNote({
+            id: shareRoot.SHARE_ROOT_NOTE_ID,
+            children: [ { id: "cycleSite", title: "Cycle site", children: [
+                { id: "cycleChild", title: "Cycle child", content: "", children: [ { id: "cycleInner", content: "" } ] }
+            ] } ]
+        });
+        const child = shaca.getNote("cycleChild");
+        new SBranch([ "cycle", "cycleChild", "cycleInner", "", "", false ]);
+        child.parentBranches.reverse();
+
+        // The page model follows parents on its own, so the cycle ends before it reads them.
+        const getParentNotes = vi.spyOn(child, "getParentNotes")
+            .mockReturnValue([ shaca.getNote("cycleSite") ]);
+        const page = parse(String(renderNoteContent(child)));
+        expect(page.querySelector("body")?.getAttribute("data-ancestor-note-id")).toBe("cycleSite");
+        getParentNotes.mockRestore();
+
+        // A note without a way to the share root is a site of its own.
+        const lone = String(renderNoteContent(buildShareNote({ id: "loneNote", content: "" })));
+        expect(lone).toContain(`data-ancestor-note-id="loneNote"`);
     });
 
     it("hosts an exported collection with the app's view, linking the exported notes", () => {

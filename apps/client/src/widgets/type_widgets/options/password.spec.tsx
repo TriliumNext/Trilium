@@ -402,6 +402,15 @@ describe("changing the password", () => {
         expect(mocks.showError).toHaveBeenCalledWith("password.wrong_password");
     });
 
+    it("stays open after a wrong password, whose message the request has already shown", async () => {
+        mocks.post.mockRejectedValueOnce("the answer of the server");
+        await open();
+        await fillIn("wrong", "new", "new");
+
+        expect(boxes().map((box) => box.value)).toEqual([ "wrong", "new", "new" ]);
+        expect(mocks.showMessage).not.toHaveBeenCalled();
+    });
+
     it("says the data key cannot be read when that stops the password change", async () => {
         mocks.post.mockResolvedValueOnce({
             success: false,

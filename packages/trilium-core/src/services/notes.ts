@@ -1295,7 +1295,8 @@ export function saveLinks(note: BNote, content: string | Uint8Array) {
         throw new Error(`Unrecognized type '${note.type}'`);
     }
 
-    const existingLinks = note.getRelations().filter((rel) => ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(rel.name));
+    // The links that the note inherits belong to the content of its template.
+    const existingLinks = note.getOwnedRelations().filter((rel) => ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(rel.name));
 
     for (const foundLink of foundLinks) {
         const targetNote = becca.notes[foundLink.value];

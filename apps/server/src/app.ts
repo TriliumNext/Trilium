@@ -90,6 +90,13 @@ export default async function buildApp() {
         })
     );
 
+    // Only what no user script needs: a `script-src` would stop render notes, whose inline scripts
+    // and handlers run in the page, and plugin frames, which inherit the policy.
+    app.get("/", (_req, res, next) => {
+        res.setHeader("Content-Security-Policy", "base-uri 'self'");
+        next();
+    });
+
     // The ETAPI content routes store the body verbatim, so a JSON body is read as bytes.
     app.use(express.raw({
         type: (req) => isEtapiContentPut(req) && /\bjson\b/i.test(req.headers["content-type"] ?? ""),

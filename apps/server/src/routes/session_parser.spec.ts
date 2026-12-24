@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import sessionSecret from "../services/session_secret.js";
 import sql from "../services/sql.js";
-import sessionParser, { SQLiteSessionStore } from "./session_parser.js";
+import sessionParser, { sessionStore, SQLiteSessionStore } from "./session_parser.js";
 
 const store = new SQLiteSessionStore();
 
@@ -69,6 +69,56 @@ describe("SQLiteSessionStore", () => {
         // cookie.expires present → touch is a no-op (early return).
         await touch("sess-3", baseSession(new Date(Date.now() + 60_000)));
         expect(store.getSessionExpiry("sess-3")).toBeInstanceOf(Date);
+    });
+});
+
+describe("sessionParser with a session revoked during a request", () => {
+    it("does not bring the session back, while a new and a regenerated one are stored", async () => {
+        const app = express();
+        app.use(sessionParser);
+        const logIn = (req: express.Request) => Object.assign(req.session, { loggedIn: true, sessionKind: "interactive" });
+        app.get("/login", (req, res) => {
+            logIn(req);
+            res.json({ id: req.sessionID });
+        });
+        app.get("/regenerate", (req, res) => {
+            req.session.regenerate(() => {
+                logIn(req);
+                // Saved twice, as by a route that saves the session itself.
+                req.session.save(() => {
+                    req.session.ssoError = "wrong_account";
+                    res.json({ id: req.sessionID });
+                });
+            });
+        });
+        app.get("/modify", (req, res) => {
+            req.session.ssoError = "wrong_account";
+            res.json({ id: req.sessionID });
+        });
+        app.get("/revoke", (req, res) => {
+            cls.init(() => sql.execute("DELETE FROM sessions"));
+            req.session.ssoError = "not_enrolled";
+            res.json({ id: req.sessionID });
+        });
+        const ask = async (url: string, cookie = "") => {
+            const res = await supertest(app).get(url).set("Cookie", cookie).expect(200);
+            return { id: res.body.id as string, cookie: res.headers["set-cookie"]?.[0].split(";")[0] };
+        };
+        const stored = (id: string) => sql.getValue<string>("SELECT data FROM sessions WHERE id = ?", [ id ]);
+
+        const first = await ask("/login");
+        expect(stored(first.id)).toContain("interactive");
+        const second = await ask("/regenerate", first.cookie);
+        expect(second.id).not.toBe(first.id);
+        expect(stored(first.id)).toBeFalsy();
+        expect(stored(second.id)).toContain("wrong_account");
+
+        const third = await ask("/login");
+        await ask("/modify", third.cookie);
+        expect(stored(third.id)).toContain("wrong_account");
+        await ask("/revoke", third.cookie);
+        expect(stored(third.id)).toBeFalsy();
+        expect(sessionStore.getSessionExpiry(third.id)).toBeNull();
     });
 });
 
