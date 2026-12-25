@@ -90,7 +90,7 @@ export interface DateInputHandle {
     pickDate(date: string): void;
     /** Sets the time, or removes it with `undefined`, as a time column does. */
     pickTime(time: string | undefined): void;
-    /** Empties the field, as the Clear button does. */
+    /** Empties the field, as _No date_ does. */
     clear(): void;
     /** Gives a required time that is missing the time that the calendar shows, as _Done_ does. */
     confirmTime(): void;

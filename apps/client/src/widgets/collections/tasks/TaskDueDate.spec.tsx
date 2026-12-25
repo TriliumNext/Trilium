@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
 vi.mock("../../../services/i18n", () => ({
@@ -19,11 +19,15 @@ import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { useTimeZone } from "../../../test/time_zone";
+import { preloadDropdownPopups } from "../../react/Dropdown";
+import Menu from "../../react/Menu";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
     buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
     setTaskDueDate, TaskCompletedDateField, TaskDueDateField, TaskDueNotificationField
 } from "./TaskDueDate";
+
+beforeAll(() => preloadDropdownPopups());
 
 describe("TaskDueDate", () => {
     useTimeZone("Europe/Bucharest");
@@ -217,6 +221,57 @@ describe("TaskDueDate", () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
+    it("removes the due date at No date, once Done or a click outside confirms it", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        options.load({ firstDayOfWeek: 1 } as Parameters<typeof options.load>[0]);
+        const onChange = vi.fn();
+        const container = renderInto(
+            <DueDateButton value={{ date: "2026-12-28", time: "14:00" }} onChange={onChange} />);
+        const toggle = container.querySelector<HTMLElement>(".task-due-date-button button");
+        const pickNoDate = async () => {
+            toggle?.click();
+            await vi.waitFor(() => expect(isPressed("clear")).toBe("false"));
+            await act(async () => pickerButton("clear")?.click());
+            expect(isPressed("clear")).toBe("true");
+            expect(document.querySelector(".calendar-date-active")).toBeNull();
+            expect(onChange).not.toHaveBeenCalled();
+        };
+        const isClosed = () => vi.waitFor(() => expect(pickerButton("clear")).toBeNull());
+
+        const endings: [ string, () => void, boolean ][] = [
+            [ "done", () => pickerButton("done")?.click(), true ],
+            [ "outside", () => pressOutside(), true ],
+            [ "cancel", () => pickerButton("cancel")?.click(), false ],
+            [ "escape", () => document.body.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), false ]
+        ];
+        for (const [ name, end, isRemoved ] of endings) {
+            await pickNoDate();
+            await act(async () => end());
+            await isClosed();
+            expect(onChange.mock.calls, name).toEqual(isRemoved ? [ [ {} ] ] : []);
+            onChange.mockClear();
+        }
+    });
+
+    it("writes no due date for a time without a day", async () => {
+        const onChange = vi.fn();
+        const container = renderInto(<DueDateButton value={{}} onChange={onChange} />);
+        container.querySelector<HTMLElement>(".task-due-date-button button")?.click();
+        await vi.waitFor(() => expect(isPressed("clear")).toBe("true"));
+        const pickValue = (column: string, value: number) => act(async () => document
+            .querySelector<HTMLElement>(`.calendar-time-${column} [data-picker-offset='${value}']`)
+            ?.click());
+        await pickValue("minutes", 30);
+        await pickValue("hours", 9);
+        const hours = document.querySelector(".calendar-time-hours");
+        expect(hours?.getAttribute("aria-valuetext")).not.toBe("calendar.time_picker.not_set");
+        await act(async () => pickerButton("done")?.click());
+        await vi.waitFor(() => expect(pickerButton("done")).toBeNull());
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
     it("edits the due date in a field that takes an optional time, and empties it to remove both", async () => {
         options.set("formattingLocale", "en");
         const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
@@ -304,7 +359,42 @@ describe("TaskDueDate", () => {
         expect(item).toMatchObject({ title: "tasks_view.due-date", submenuClassName: "tn-picker-submenu" });
         expect("items" in item && item.items?.map((sub) => sub.kind)).toEqual([ "custom" ]);
     });
+
+    it("keeps the menu open at No date, and removes the due date at Done", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const task = buildNote({ id: "menuTask", title: "Task", "#dueDate": "2026-12-28" });
+        const item = buildDueDateMenuItem(task);
+        const items = "items" in item ? item.items ?? [] : [];
+        const onClose = vi.fn();
+        await act(async () => {
+            renderInto(<Menu anchor={{ x: 0, y: 0 }} items={items} onClose={onClose} />);
+        });
+
+        expect(isPressed("clear")).toBe("false");
+        await act(async () => pickerButton("clear")?.click());
+        expect(isPressed("clear")).toBe("true");
+        expect(onClose).not.toHaveBeenCalled();
+        expect(setAttributes).not.toHaveBeenCalled();
+
+        await act(async () => pickerButton("done")?.click());
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(setAttributes.mock.calls).toEqual([ [ "menuTask", dueChanges(null, null) ] ]);
+    });
 });
+
+/** A button of the row below the calendar, by its key. */
+function pickerButton(key: string) {
+    return document.querySelector<HTMLElement>(
+        `.tn-popup:not([data-closing]) [data-picker-button="${key}"]`);
+}
+
+function isPressed(key: string) {
+    return pickerButton(key)?.getAttribute("aria-pressed");
+}
+
+function pressOutside() {
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+}
 
 /** The changes that write `date` and `time` as a due date, `null` for a label to remove. */
 function dueChanges(date: string | null, time: string | null) {

@@ -1015,6 +1015,30 @@ describe("DateInput, dropdown", () => {
         expect(field.onChange).not.toHaveBeenCalled();
     });
 
+    it("empties the field at No date, at once without a time and at Done with one", async () => {
+        const isNoDatePressed = () => dialog()
+            ?.querySelector("[data-picker-button='clear']")?.getAttribute("aria-pressed");
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        expect(isNoDatePressed()).toBe("false");
+        field.clickButton("clear");
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
+        expect(dialog()).toBeNull();
+        await field.open();
+        expect(isNoDatePressed()).toBe("true");
+        field.press("F4");
+
+        const timed = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await timed.open();
+        timed.clickButton("clear");
+        expect([ timed.text(), isNoDatePressed() ]).toEqual([ "", "true" ]);
+        expect(timed.onChange).not.toHaveBeenCalled();
+        timed.clickDay("2026-12-20");
+        expect(isNoDatePressed()).toBe("false");
+        timed.clickButton("cancel");
+        expect(timed.text()).toBe("12/17/2026, 2:30 PM");
+    });
+
     it("takes back only the picks since the dropdown opened or the user typed", async () => {
         const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
         await field.open();

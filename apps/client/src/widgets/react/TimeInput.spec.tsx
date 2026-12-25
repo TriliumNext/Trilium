@@ -254,12 +254,21 @@ describe("TimeInput, dropdown", () => {
         expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
     });
 
-    it("clears and commits at Clear, which a required field has not", async () => {
+    it("empties the field at No time and Done, which a required field does not offer", async () => {
         const field = renderField({ value: "14:30" });
         await field.open();
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("false");
         field.clickButton("clear");
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("true");
+        expect([ field.text(), shownTime() ]).toEqual([ "", `${NOT_SET}:${NOT_SET} AM` ]);
+        field.clickButton("cancel");
+        expect(field.text()).toBe("2:30 PM");
+        expect(field.onChange).not.toHaveBeenCalled();
+
+        await field.open();
+        field.clickButton("clear");
+        field.clickButton("done");
         expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
-        expect(field.text()).toBe("");
         expect(dialog()).toBeNull();
 
         const required = renderField({ value: "14:30", isRequired: true });

@@ -6,6 +6,7 @@ import options from "../../services/options";
 import server from "../../services/server";
 import { swipeOver } from "../../test/dom_events";
 import DatePicker, { type DatePickerProps } from "./DatePicker";
+import { getTooltipInstance, loadTooltips } from "./hooks/tooltip";
 import Menu from "./Menu";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
@@ -39,7 +40,7 @@ describe("DatePicker", () => {
         act(() => preset("date_picker.tomorrow")?.click());
         act(() => preset("date_picker.next-week")?.click());
         expect(onChange.mock.calls).toEqual([ [ "2026-10-21" ], [ "2026-10-22" ], [ "2026-10-26" ] ]);
-        expect(preset("date_picker.clear")).toBeUndefined();
+        expect(preset("date_picker.no_date")).toBeUndefined();
     });
 
     it("starts next week on the configured first day", () => {
@@ -57,12 +58,22 @@ describe("DatePicker", () => {
         expect(preset("date_picker.today")?.getAttribute("aria-pressed")).toBe("false");
     });
 
-    it("offers Clear only when told how to clear", () => {
+    it("offers No date first when told how to clear, pressed while no day is picked", () => {
         const onClear = vi.fn();
-        renderPicker({ value: "2026-10-22", onClear });
+        const { onChange } = renderPicker({ value: "2026-10-22", onClear });
+        expect(buttonKeys()).toEqual([ "clear", "today", "tomorrow", "next-week" ]);
+        expect(pressedKeys()).toEqual([ "tomorrow" ]);
 
-        act(() => preset("date_picker.clear")?.click());
-        expect(onClear).toHaveBeenCalled();
+        act(() => preset("date_picker.no_date")?.click());
+        expect(onClear).toHaveBeenCalledOnce();
+        expect(onChange).not.toHaveBeenCalled();
+
+        for (const value of [ undefined, "not a date" ]) {
+            renderPicker({ value, onClear });
+            expect(pressedKeys()).toEqual([ "clear" ]);
+        }
+        renderPicker({ value: "2026-12-24", onClear });
+        expect(pressedKeys()).toEqual([]);
     });
 
     it("opens on the value's month with that day marked, and writes the day clicked", () => {
@@ -136,16 +147,36 @@ describe("DatePicker", () => {
         expect(today?.classList.contains("btn-sm")).toBe(false);
     });
 
+    it("scrolls the presets with the wheel where the wheel also moves the month", () => {
+        for (const enableScrollWheel of [ false, true ]) {
+            act(() => render(null, host));
+            renderPicker({ value: undefined, enableScrollWheel });
+            const line = document.querySelector<HTMLElement>(".scrollable-label");
+            if (!line) throw new Error("The presets do not scroll.");
+            Object.defineProperty(line, "scrollWidth", { value: 300 });
+            Object.defineProperty(line, "clientWidth", { value: 200 });
+
+            expect(wheel(preset("date_picker.today") ?? null, 40, 500).defaultPrevented)
+                .toBe(enableScrollWheel);
+            expect(line.scrollLeft).toBe(enableScrollWheel ? 40 : 0);
+            expect(title()).toBe("calendar.october 2026");
+        }
+    });
+
     describe("from the keyboard", () => {
         it("moves across the buttons, and up into the grid on the value's day", () => {
+            const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
             renderPicker({ value: "2026-10-14" });
             const today = preset("date_picker.today");
             expect(today?.tabIndex).toBe(0);
             today?.focus();
+            expect(scrollIntoView).not.toHaveBeenCalled();
 
             press("ArrowRight");
             expect(document.activeElement).toBe(preset("date_picker.tomorrow"));
             expect(preset("date_picker.today")?.tabIndex).toBe(-1);
+            expect(scrollIntoView.mock.contexts).toEqual([ preset("date_picker.tomorrow") ]);
+            expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
             press("ArrowUp");
             expect(document.activeElement).toBe(day("2026-10-14"));
@@ -340,9 +371,7 @@ describe("DatePicker", () => {
             renderPicker(props);
             expect(host.querySelector(".date-picker.calendar-has-time")).not.toBeNull();
             expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
-            expect(buttonNames()).toEqual([
-                "date_picker.today", "date_picker.tomorrow", "date_picker.next-week"
-            ]);
+            expect(buttonKeys()).toEqual([ "today", "tomorrow", "next-week" ]);
             act(() => timeRow("minutes", 15)?.click());
             expect(onTimeChange).not.toHaveBeenCalled();
             act(() => timeRow("hours", 10)?.click());
@@ -436,29 +465,38 @@ describe("DatePicker", () => {
         });
     });
 
-    it("adds Done and Cancel, and moves the focus over every button of the row", () => {
+    it("adds round Cancel and Done buttons, and moves the focus over the whole row", async () => {
+        await loadTooltips();
         const onDone = vi.fn();
         const onCancel = vi.fn();
         renderPicker({
             value: "2026-10-14", hasTime: true, isTimeRequired: false, onClear: vi.fn(), onDone,
             onCancel
         });
-        const names = [ "date_picker.today", "date_picker.tomorrow", "date_picker.next-week",
-            "date_picker.clear", "common.cancel", "date_picker.done" ];
-        expect(buttonNames()).toEqual(names);
-        expect(preset("date_picker.done")?.classList.contains("btn-primary")).toBe(true);
+        const keys = [ "clear", "today", "tomorrow", "next-week", "cancel", "done" ];
+        expect(buttonKeys()).toEqual(keys);
+        // Only the presets scroll, so the two round buttons stay in view.
+        expect(buttonKeys(".scrollable-label")).toEqual(keys.slice(0, 4));
+        const round = [ ...document.querySelectorAll(".picker-round-button") ];
+        expect(round).toEqual([ rowButton("cancel"), rowButton("done") ]);
+        expect(round.map((button) => [ button.textContent, tooltipOf(button) ]))
+            .toEqual([ [ "", "common.cancel" ], [ "", "date_picker.done" ] ]);
+        const icons = round.map((button) =>
+            [ "bx-x", "bx-check" ].filter((icon) => button.classList.contains(icon)));
+        expect(icons).toEqual([ [ "bx-x" ], [ "bx-check" ] ]);
 
-        preset("date_picker.today")?.focus();
-        for (const name of [ ...names.slice(1), names[0] ]) {
+        rowButton("clear")?.focus();
+        for (const key of [ ...keys.slice(1), keys[0] ]) {
             press("ArrowRight");
-            expect(document.activeElement).toBe(preset(name));
+            expect(document.activeElement).toBe(rowButton(key));
         }
         press("ArrowLeft");
-        expect(document.activeElement).toBe(preset("date_picker.done"));
-        expect(preset("date_picker.done")?.tabIndex).toBe(0);
+        expect(document.activeElement).toBe(rowButton("done"));
+        expect(keys.filter((key) => rowButton(key)?.tabIndex === 0)).toEqual([ "done" ]);
 
-        act(() => preset("common.cancel")?.click());
-        act(() => preset("date_picker.done")?.click());
+        act(() => rowButton("cancel")?.click());
+        expect([ onCancel.mock.calls.length, onDone.mock.calls.length ]).toEqual([ 1, 0 ]);
+        act(() => rowButton("done")?.click());
         expect([ onCancel.mock.calls.length, onDone.mock.calls.length ]).toEqual([ 1, 1 ]);
     });
 
@@ -524,7 +562,7 @@ describe("DatePicker", () => {
 
         it("says that no date is available when they leave none", () => {
             renderPicker({ value: undefined, minDate: "2026-10-20", maxDate: "2026-10-10" });
-            expect(document.querySelector(".date-picker-no-date")?.textContent)
+            expect(document.querySelector(".scrollable-label > .date-picker-no-date")?.textContent)
                 .toBe("date_picker.no_date_available");
             expect(preset("date_picker.today")).toBeUndefined();
             expect(document.querySelectorAll("[data-calendar-date]:not(.calendar-date-disabled)"))
@@ -605,23 +643,27 @@ describe("DatePicker", () => {
         // With the time, a pick waits for Done, as in the dropdown of a field.
         it("keeps the menu open on picks with the time, and closes it on Done or Cancel", () => {
             const onTimeChange = vi.fn();
+            const onClear = vi.fn();
             const onDone = vi.fn();
             const onCancel = vi.fn();
             const { onChange, onClose } = renderInMenu({
-                hasTime: true, time: "14:05", isTimeRequired: false, onTimeChange, onDone, onCancel
+                hasTime: true, time: "14:05", isTimeRequired: false, onTimeChange, onClear, onDone,
+                onCancel
             });
 
             act(() => day("2026-11-03")?.click());
             act(() => preset("date_picker.today")?.click());
+            act(() => preset("date_picker.no_date")?.click());
             act(() => timeRow("minutes", 30)?.click());
             act(() => clearButton()?.click());
             expect(onChange.mock.calls).toEqual([ [ "2026-11-03" ], [ "2026-10-21" ] ]);
+            expect(onClear).toHaveBeenCalledOnce();
             expect(onTimeChange.mock.calls).toEqual([ [ "14:30" ], [ undefined ] ]);
             expect(onClose).not.toHaveBeenCalled();
 
-            act(() => preset("common.cancel")?.click());
+            act(() => rowButton("cancel")?.click());
             expect([ onCancel.mock.calls.length, onClose.mock.calls.length ]).toEqual([ 1, 1 ]);
-            act(() => preset("date_picker.done")?.click());
+            act(() => rowButton("done")?.click());
             expect([ onDone.mock.calls.length, onClose.mock.calls.length ]).toEqual([ 1, 2 ]);
 
             // The switch between the date and the time of a phone's sheet.
@@ -666,10 +708,28 @@ function preset(title: string) {
         .find((button) => button.textContent?.trim() === title);
 }
 
-/** The names of the buttons of the row below the grid, in their order. */
-function buttonNames() {
-    return [ ...document.querySelectorAll<HTMLButtonElement>(".date-picker-presets button") ]
-        .map((button) => button.textContent?.trim());
+/** The keys of the buttons of the row below the grid, or of those in `container`, in order. */
+function buttonKeys(container = ".date-picker-presets") {
+    return [ ...document.querySelectorAll<HTMLElement>(`${container} button`) ]
+        .map((button) => button.dataset.pickerButton);
+}
+
+function pressedKeys() {
+    return buttonKeys().filter((key) => rowButton(key)?.getAttribute("aria-pressed") === "true");
+}
+
+function rowButton(key: string | undefined) {
+    return document.querySelector<HTMLElement>(`[data-picker-button="${key}"]`);
+}
+
+/** The text of the tooltip of `element`, shown while it is read, or `undefined` for none. */
+function tooltipOf(element: Element) {
+    const tooltip = getTooltipInstance(element);
+    if (!tooltip) return undefined;
+    act(() => tooltip.show());
+    const text = document.querySelector(".tooltip-inner")?.textContent;
+    act(() => tooltip.hide());
+    return text;
 }
 
 /** The segments that switch between the calendar and the time, the pressed one with a `*`. */

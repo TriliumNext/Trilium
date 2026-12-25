@@ -54,11 +54,11 @@ const EXAMPLE_TIME = "14:30";
  * A text field for a time of the day, with the time columns of the month calendar in a dropdown
  * that opens when the field takes the focus. It reads AM and PM in any of their names, and a time
  * without them on the 24-hour clock: `01:32 AM` and `17:50` are both times. A commit (Enter,
- * _Done_, _Clear_, the focus leaving the field and its dropdown, or `commit()`) reports a valid
- * edit as `HH:mm` and writes it in the format of the formatting locale; text that is not a time
- * stays, with a message under the field. A time picked in the columns waits for _Done_, and
- * _Cancel_ and Escape take it back. On mobile, the field takes no typing, only the picks of the
- * columns.
+ * _Done_, the focus leaving the field and its dropdown, or `commit()`) reports a valid edit as
+ * `HH:mm` and writes it in the format of the formatting locale; text that is not a time stays, with
+ * a message under the field. A time picked in the columns and _No time_ wait for _Done_, and
+ * _Cancel_ and Escape take them back. On mobile, the field takes no typing, only the picks of the
+ * dropdown.
  */
 export default function TimeInput(props: TimeInputProps) {
     const rootRef = useRef<HTMLDivElement>(null);
@@ -96,8 +96,8 @@ export default function TimeInput(props: TimeInputProps) {
                     }}
                     isTimeRequired={!!props.isRequired}
                     onClear={props.isRequired ? undefined : () => {
+                        field.rememberPicks();
                         field.clear();
-                        dropdown.finish();
                     }}
                     onCancel={dropdown.undo}
                     onDone={() => {

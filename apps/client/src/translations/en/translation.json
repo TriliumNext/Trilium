@@ -5794,7 +5794,9 @@
     "next-week": "Next week",
     "clear": "Clear",
     "done": "Done",
-    "no_date_available": "No date is available."
+    "no_date_available": "No date is available.",
+    "no_date": "No date",
+    "no_time": "No time"
   },
   "date_input": {
     "open_calendar": "Open calendar",
