@@ -3,6 +3,6 @@ type: highlight
 title: E-ink screens and Boox tablets
 ---
 
-The new _E-ink mode_ of the [Appearance settings](https://docs.triliumnotes.org/user-guide/concepts/themes) shows a plain white theme with black edges, without animations or shadows. It is set for each device, so your other screens keep their look.
+The [Appearance settings](https://docs.triliumnotes.org/user-guide/concepts/themes) have a new _E-ink mode_, with a plain white theme, black edges, and no animations or shadows. The setting applies only to the current device.
 
-On an Onyx Boox tablet, the mobile app starts in this mode, and the ink of a [handwriting note](https://docs.triliumnotes.org/user-guide/note-types/handwriting) follows the pen as closely as in the tablet's own notes app. The page-turn buttons switch between the pages of the note.
+On Onyx Boox tablets, the mobile app turns this mode on by default. Writing in a [handwriting note](https://docs.triliumnotes.org/user-guide/note-types/handwriting) has as little delay as in the tablet's own notes app, and the page-turn buttons change the page of the note.
