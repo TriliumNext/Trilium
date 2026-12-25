@@ -139,18 +139,28 @@ describe("the security settings", () => {
     it("leaves everything as it was when the main process refuses the write", async () => {
         mocks.confirms = false;
         open();
-        await flip(0);
+        for (const index of [ 0, 1, 2 ]) {
+            await flip(index);
+            expect(switches()[index].checked).toBe(false);
+        }
 
         expect(restartOffered()).toBe(false);
     });
 
     it("treats a setting turned back to what it already was as no change at all", async () => {
         open();
-        await flip(0);
-        expect(restartOffered()).toBe(true);
+        const description = (index: number) => switches()[index].closest(".tn-card-option")
+            ?.querySelector(".tn-card-option-description")?.textContent;
+        for (const index of [ 0, 1, 2 ]) {
+            const before = description(index);
+            await flip(index);
+            expect(restartOffered()).toBe(true);
+            expect(description(index)).toBe("security.restart_required");
 
-        await flip(0);
-        expect(restartOffered()).toBe(false);
+            await flip(index);
+            expect(restartOffered()).toBe(false);
+            expect(description(index)).toBe(before);
+        }
     });
 
     it("holds the switches out of reach on a server build, and says where to set them instead", () => {

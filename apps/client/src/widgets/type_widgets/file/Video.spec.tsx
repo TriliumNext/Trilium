@@ -72,6 +72,8 @@ describe("VideoPreview", () => {
             await press("ArrowRight");
             expect(video.currentTime).toBe(100);
 
+            await press("ArrowLeft", { ctrlKey: true });
+            expect(video.currentTime).toBe(40);
             video.currentTime = 5;
             await press("ArrowLeft");
             expect(video.currentTime).toBe(0);

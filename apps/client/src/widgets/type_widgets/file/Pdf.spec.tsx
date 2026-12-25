@@ -1150,6 +1150,25 @@ describe("the document that the outline shows", () => {
         expect(shown().renderedBlobId).toBe("blobB");
     });
 
+    it("keeps the document loaded meanwhile when the blob of a failed load is read late",
+        async () => {
+        let answer: (blobId: string) => void = () => {};
+        refreshBlobId.mockReturnValueOnce(new Promise((resolve) => {
+            answer = resolve;
+        }));
+        fromThisLoad({ type: "pdfjs-viewer-document-error" });
+        act(() => saveOptions.current?.onContentChange({ blobId: "blobB" }));
+        fromThisLoad({ type: "pdfjs-viewer-document-loaded" });
+        const { loadToken } = frame().dataset;
+
+        await act(async () => {
+            answer("blobA");
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(frame().dataset.loadToken).toBe(loadToken);
+        expect(shown().renderedBlobId).toBe("blobB");
+    });
+
     it("loads the blob that a refused fetch met, and stays rendering while it loads", async () => {
         refreshBlobId.mockResolvedValueOnce("blobB");
         fromThisLoad({ type: "pdfjs-viewer-document-error" });

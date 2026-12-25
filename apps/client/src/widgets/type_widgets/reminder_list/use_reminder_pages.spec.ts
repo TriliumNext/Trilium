@@ -205,6 +205,54 @@ describe("ReminderPages", () => {
             expect(calls.slice(11).map(({ request }) => request.direction)).toEqual([ "backward" ]);
         });
 
+    it("loads nothing without a query, whatever asks for it", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], []);
+        pages.setQuery(null);
+        expect([ pages.getState().phase, pages.getState().entries ]).toEqual([ "ready", [] ]);
+        pages.reanchor(null);
+        pages.retry();
+        pages.reload();
+        pages.onMessage();
+        expect(calls).toHaveLength(2);
+        expect(pages.getState().phase).toBe("ready");
+        pages.setQuery(QUERY);
+        expect(calls).toHaveLength(4);
+    });
+
+    it("loads again after a failed first load when the reminders change", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        calls[0].reject(new Error("timeout"));
+        await flush();
+        expect(pages.getState().phase).toBe("failed");
+        pages.onMessage();
+        expect([ pages.getState().phase, calls.length ]).toEqual([ "loading", 4 ]);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], []);
+        expect([ pages.getState().phase, ids(pages.getState().entries) ])
+            .toEqual([ "ready", [ "a" ] ]);
+    });
+
+    it("drops a page of an old query, whether it arrives or fails", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ],
+            [ listItem("b", "2027-03-16T10:00") ], { hasMore: true });
+        pages.onRangeChange({ firstItem: 0, lastItem: 1, itemCount: 2, reachableCount: 2,
+            firstEntry: null });
+        const [ backward, forward ] = calls.slice(2);
+        pages.setQuery({ ...QUERY, search: "dentist" });
+        expect([ backward, forward ].map(({ signal }) => signal.aborted)).toEqual([ true, true ]);
+        await answerReading([], [ listItem("c", "2027-03-16T11:00") ]);
+        backward.resolve(listPage([ listItem("z", "2027-03-16T07:00") ], NOW));
+        forward.reject(new Error("internal"));
+        await flush();
+        vi.advanceTimersByTime(RETRY_FIRST_MS);
+        expect(ids(pages.getState().entries)).toEqual([ "c" ]);
+        expect(calls).toHaveLength(6);
+    });
+
     it("aborts the loads of an old query and drops their answers, and every load at stop()",
         async () => {
             const pages = create(getRefreshDelay);

@@ -311,6 +311,25 @@ describe("the OpenID card", () => {
         expect(button("oauth-disconnect-button")).not.toBeNull();
     });
 
+    it("shows a key in place of a provider's icon that is missing or cannot load", async () => {
+        mocks.state.oauth = { missingVars: [], enrolled: false, name: "", email: "" };
+        await open();
+        const icon = () => host.querySelector<HTMLElement>(".oauth-provider-icon");
+        expect(icon()?.className).toContain("bx-key");
+
+        render(null, host);
+        mocks.state.oauth = {
+            ...mocks.state.oauth, issuerIcon: "https://accounts.example.com/icon.png"
+        };
+        await open();
+        expect(icon()?.getAttribute("src")).toBe("https://accounts.example.com/icon.png");
+        // An error counts only once the effects of the icon have run, a frame after it is drawn.
+        await vi.waitFor(async () => {
+            await act(async () => void icon()?.dispatchEvent(new Event("error")));
+            expect(icon()?.className).toContain("bx-key");
+        });
+    });
+
     it("asks before unbinding, then for the password alone, and does nothing on a no", async () => {
         mocks.state.oauth = { missingVars: [], enrolled: true, name: "Ada", email: "ada@example.com" };
         mocks.confirm.mockResolvedValueOnce(false);

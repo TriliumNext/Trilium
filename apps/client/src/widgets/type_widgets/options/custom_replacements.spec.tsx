@@ -187,3 +187,25 @@ describe("CustomReplacements", () => {
         ]);
     });
 });
+
+describe("leaving the pair with the pointer or Tab", () => {
+    const leave = (from: HTMLElement, to: HTMLElement | null) => act(() => void from
+        .dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to })));
+
+    it("takes a whole pair, but not while the focus only moves to the other box", () => {
+        const container = renderEditor();
+        const [ fromBox, toBox ] = draftBoxes(container);
+        type(fromBox, "TN");
+        leave(fromBox, document.body);
+        expect(state.writes).toEqual([]);
+        expect(fromBox.value).toBe("TN");
+
+        type(toBox, "Trilium Notes");
+        leave(toBox, fromBox);
+        expect(state.writes).toEqual([]);
+
+        leave(toBox, document.body);
+        expect(stored()).toEqual([ { from: "TN", to: "Trilium Notes" } ]);
+        expect(draftBoxes(container).map((box) => box.value)).toEqual([ "", "" ]);
+    });
+});
