@@ -86,6 +86,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.109.0" date="2026-12-25">
+      <description>
+        <p>You can now manage tasks in Trilium, set reminders on your notes and get notifications. The new Task List collection, in beta, groups tasks by due date or by priority, and tasks can repeat. Trilium shows a notification for a reminder or a task that is due, and can also forward it by email or to your phone.</p>
+        <p>Code blocks in text notes have the color schemes and code folding of code notes, and syntax highlighting for 48 more languages. Canvas notes have a new toolbar, which also fits on phones, and large note maps are much faster.</p>
+        <p>For e-paper screens, a new E-ink mode shows a plain white theme without animations. On Onyx Boox tablets, writing by hand has as little delay as in the tablet's own notes app. You can also import your notes from Samsung Notes, including the handwritten ones, and link to a note from other applications on the desktop.</p>
+        <p>This release also has many security fixes, in sync, sign-in, shared pages and the display of notes that come from others. Updating is recommended for everyone.</p>
+        <p>The sync protocol version went from 41 to 42: instances on different versions cannot sync with each other, so update the server and every desktop and mobile client together.</p>
+        <p>The database version went from 242 to 249: the database is migrated the first time this version opens it, after an automatic backup, and an earlier version refuses to open it afterwards.</p>
+        <p>Also in this release: 89 improvements and 105 bug fixes.</p>
+      </description>
+      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.109.0</url>
+    </release>
     <release version="0.108.1" date="2026-12-11">
       <description>
         <p>This is a maintenance release of 0.108, mostly for the mobile app that 0.108.0 introduced. The app now sets up sync with a server password that contains accented letters, a note created inside a protected note on a phone is protected as well, and repairing a sync mismatch from a phone can no longer erase large files on the sync server.</p>
@@ -124,18 +136,6 @@
         </ul>
       </description>
       <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.106.1</url>
-    </release>
-    <release version="0.106.0" date="2026-09-25">
-      <description>
-        <ul>
-          <li>Kanban board overhaul</li>
-          <li>Significant improvements to search</li>
-          <li>Geomap now features a built-in location search, current position indicator and shapes</li>
-          <li>Templates can now define a default parent for new notes</li>
-          <li>Also in this release: 33 improvements and 48 bug fixes.</li>
-        </ul>
-      </description>
-      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.106.0</url>
     </release>
   </releases>
   <provides>
