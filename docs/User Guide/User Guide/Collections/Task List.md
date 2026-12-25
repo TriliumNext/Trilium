@@ -1,4 +1,6 @@
 # Task List
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Task List_demo.webp" width="1152" height="720"></figure>
+
 > [!NOTE]
 > The Task List is currently considered beta. This means that it might face some changes in behavior until it is stabilized.
 

@@ -3,6 +3,8 @@
 
 The Board view lets you arrange subnotes as cards on a [Kanban board](https://en.wikipedia.org/wiki/Kanban_board).
 
+To see tasks by when they are due instead of by their status, use a <a class="reference-link" href="Task%20List.md">Task List</a>.
+
 ## Creating a Kanban board
 
 Right-click an existing note in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, select _Insert child note_ → _Collection_ → _Kanban Board_.
