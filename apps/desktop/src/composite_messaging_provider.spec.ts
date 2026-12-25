@@ -20,6 +20,7 @@ function makeFakeLeg() {
         dispose: vi.fn(),
         attachToHttpServer: vi.fn(),
         disconnectAllClients: vi.fn(),
+        disconnectSessionClients: vi.fn(),
         /** Simulate an inbound message arriving on this transport. */
         emit(id: string, message: unknown) { void handler?.(id, message); }
     };
@@ -95,10 +96,12 @@ describe("CompositeMessagingProvider", () => {
         const { ipc, ws, composite } = build();
         const httpServer = {} as unknown as HttpServer;
         const sessionParser = (() => {}) as unknown as express.RequestHandler;
+        const isValidCsrfToken = () => true;
 
-        composite.attachToHttpServer(httpServer, sessionParser);
+        composite.attachToHttpServer(httpServer, sessionParser, isValidCsrfToken);
 
-        expect(ws.attachToHttpServer).toHaveBeenCalledWith(httpServer, sessionParser);
+        expect(ws.attachToHttpServer)
+            .toHaveBeenCalledWith(httpServer, sessionParser, isValidCsrfToken);
         expect(ipc.attachToHttpServer).not.toHaveBeenCalled();
     });
 
@@ -106,8 +109,11 @@ describe("CompositeMessagingProvider", () => {
         const { ipc, ws, composite } = build();
 
         composite.disconnectAllClients("restarting");
+        composite.disconnectSessionClients("ended-session", "logged out");
 
         expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
+        expect(ws.disconnectSessionClients).toHaveBeenCalledWith("ended-session", "logged out");
+        expect(ipc.disconnectSessionClients).not.toHaveBeenCalled();
     });
 });

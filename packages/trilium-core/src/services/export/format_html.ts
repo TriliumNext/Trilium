@@ -90,6 +90,9 @@ function normalizeAllAttributes(root: HTMLElement) {
         if (node.nodeType === NodeType.ELEMENT_NODE) {
             const element = node as HTMLElement;
             element.rawAttrs = normalizeAttributes(element.rawAttrs);
+            // `toString()` writes `_rawAttrsSeparator` between the tag name and `rawAttrs`, and only
+            // the attribute setters reset it, so a tag parsed as `<a\n class=…>` keeps the newline.
+            element._rawAttrsSeparator = " ";
             for (const child of element.childNodes) {
                 pending.push(child);
             }

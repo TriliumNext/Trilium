@@ -9,10 +9,12 @@ import { PassThrough } from "stream";
 import zip, { removeTriliumTags } from "./zip.js";
 import imageService from "../image.js";
 import becca from "../../becca/becca.js";
+import BAttribute from "../../becca/entities/battribute.js";
 import BNote from "../../becca/entities/bnote.js";
 import noteService from "../notes.js";
 import TaskContext from "../task_context.js";
 import sql_init from "../sql_init.js";
+import { getSql } from "../sql/index.js";
 import {
     CANVAS_ATTACHMENT_MIME, isLocalPreviewImageSrc, trimIndentation
 } from "@triliumnext/commons";
@@ -661,6 +663,50 @@ describe("processNoteContent", () => {
         expect(becca.getBranchFromChildAndParent("root", "root")).toBeFalsy();
     });
 
+    it("saves the attributes of the metadata in one transaction", async () => {
+        const attributes = Array.from({ length: 5 }, (_, i) => (
+            { type: "label", name: `importedInBatch${i}`, value: "", isInheritable: false, position: i * 10 }
+        ));
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "batchAttrNote", title: "Batch attributes", type: "text", mime: "text/html",
+                format: "html", dataFileName: "Batch attributes.html", attributes, attachments: []
+            }]
+        };
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify(metaFile),
+            "Batch attributes.html": "<p>content</p>"
+        });
+
+        const sql = getSql();
+        const transactional = sql.transactional.bind(sql);
+        let depth = 0;
+        vi.spyOn(sql, "transactional").mockImplementation((fn) => {
+            depth++;
+            try {
+                return transactional(fn);
+            } finally {
+                depth--;
+            }
+        });
+        const saveOutsideTransaction: string[] = [];
+        const save = BAttribute.prototype.save;
+        vi.spyOn(BAttribute.prototype, "save").mockImplementation(function (this: BAttribute, ...args) {
+            if (this.name.startsWith("importedInBatch") && depth === 0) {
+                saveOutsideTransaction.push(this.name);
+            }
+            return save.apply(this, args);
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-batch-attributes");
+
+        expect(importedNote.getOwnedAttributes("label").map((l) => l.name).filter((n) => n.startsWith("importedInBatch")))
+            .toHaveLength(5);
+        expect(saveOutsideTransaction).toEqual([]);
+    });
+
     it("restoreAsRoot merges an archived root that has its own content into the destination root", async () => {
         const metaFile = {
             formatVersion: 2,
@@ -771,6 +817,37 @@ describe("processNoteContent", () => {
         expect(file?.getOwnedLabelValue("originalFileName")).toBe("Off.rnote");
     });
 
+    it("imports the Samsung Notes files of a zip as notes in its folders, and keeps a broken one as a file", async () => {
+        const sdocx = (name: string) => fs.readFileSync(`${scriptDir}/samples/Samsung Notes ${name}.sdocx`);
+        const zipBuffer = await createZipBuffer({
+            "Formatting test_261203_230809.sdocx": sdocx("formatting"),
+            "Work/Drawings/Handwriting test_261203_230834.sdocx": sdocx("handwriting"),
+            "Work/Broken.sdocx": Buffer.from("not a Samsung Notes file")
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx", { shrinkImages: false });
+        const text = rootNote.getChildNotes().find((n) => n.title === "Formatting test");
+        expect(text).toMatchObject({ type: "text", utcDateCreated: "2026-12-03 21:08:09.669Z" });
+        expect(String(text?.getContent())).toContain("todo-list");
+        expect(rootNote.getChildNotes().filter((n) => n.title === "Work")).toHaveLength(1);
+        const work = rootNote.getChildNotes().find((n) => n.title === "Work");
+        const drawings = work?.getChildNotes().find((n) => n.title === "Drawings");
+        expect(drawings?.getChildNotes().find((n) => n.title === "Handwriting test"))
+            .toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(work?.getChildNotes().find((n) => n.title === "Broken.sdocx")).toMatchObject({ type: "file" });
+    });
+
+    it("imports a Samsung Notes file under a folder named like a note into the import root", async () => {
+        // "Doc.md" becomes the note of the path "Doc", which the folder "Doc.md" then resolves to.
+        const zipBuffer = await createZipBuffer({
+            "Doc.md": "body",
+            "Doc.md/Formatting test.sdocx": fs.readFileSync(`${scriptDir}/samples/Samsung Notes formatting.sdocx`)
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx-collision", { shrinkImages: false });
+        expect(rootNote.getChildNotes().find((n) => n.title === "Formatting test")).toMatchObject({ type: "text" });
+    });
+
     it("imports a Xournal++ entry as a handwriting note with its images", async () => {
         // One transparent pixel, shown 30 by 15 points at the top left of the page.
         const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";
@@ -866,6 +943,17 @@ describe("processNoteContent", () => {
         const note = rootNote.getChildNotes().find((n) => n.title === "csv_as_file_sample");
         expect(note?.type).toBe("file");
         expect(note?.mime).toBe("text/csv");
+    });
+
+    it("imports an INI entry as a code note, or as a file with the code option off", async () => {
+        const content = "[server]\nport = 143 ; note";
+        const zipBuffer = await createZipBuffer({ "config.ini": content });
+        for (const type of [ "code", "file" ]) {
+            const { importedNote } = await testImportBuffer(
+                zipBuffer, `import-ini-${type}`, { codeImportedAsCode: type === "code" });
+            expect(importedNote).toMatchObject({ type, mime: "text/x-ini", title: "config.ini" });
+            expect(importedNote.getContent()).toBe(content);
+        }
     });
 
     it("drops the extension of a font or a recording in a plain archive, as a single-file import does", async () => {
@@ -1463,6 +1551,71 @@ describe("attribute handling on import", () => {
         expect(importedNote.getOwnedLabelValue("run")).toBeNull();
         expect(importedNote.getOwnedLabelValue("harmless")).not.toContain("onerror");
     });
+
+    it("disables a dangerous attribute whose name only reads as one after sanitization", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost2",
+                title: "Disguised Attr Host",
+                type: "code",
+                mime: "application/javascript;env=frontend",
+                dataFileName: "Disguised Attr Host.js",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "ru&#110;", value: "frontendStartup" },
+                    { type: "label", name: "r<x>un", value: "mobileStartup" },
+                    { type: "label", name: "wid<!-- -->get", value: "" },
+                    { type: "relation", name: "render&#78;ote", value: "safeAttrHost2" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Disguised Attr Host.js": "api.showMessage('x');" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-disguised", { textImportedAsText: true, safeImport: true });
+        const attributes = importedNote.getOwnedAttributes().map((a) => `${a.type}:${a.name}=${a.value}`).sort();
+
+        expect(attributes).toEqual([
+            "label:disabled:run=frontendStartup",
+            "label:disabled:run=mobileStartup",
+            "label:disabled:widget=",
+            `relation:disabled:renderNote=${importedNote.noteId}`
+        ]);
+    });
+
+    it("keeps a disabled child: attribute from reaching the notes created under it", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost3",
+                title: "Child Attr Host",
+                type: "text",
+                mime: "text/html",
+                format: "html",
+                dataFileName: "Child Attr Host.html",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "child:run", value: "frontendStartup" },
+                    { type: "label", name: "child:child:widget", value: "" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Child Attr Host.html": "<p>x</p>" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-child", { textImportedAsText: true, safeImport: true });
+        const { note: child } = getContext().init(() => noteService.createNewNote({
+            parentNoteId: importedNote.noteId,
+            title: "Created later",
+            content: "",
+            type: "code",
+            mime: "application/javascript;env=frontend"
+        }));
+
+        expect(child.getOwnedAttributes().map((a) => a.name)).toEqual([]);
+        expect(importedNote.getOwnedAttributes().map((a) => a.name).sort()).toEqual([ "disabled:child:child:widget", "disabled:child:run" ]);
+    });
 }, 60_000);
 
 describe("link and image rewriting on import", () => {
@@ -1837,6 +1990,7 @@ describe("link and image rewriting on import", () => {
         const body = [
             "See [[wikiTarget01?block=x1:y2]], [[outsideNote1]] and "
                 + "[link](Wiki Host/Wiki Target.md?block=z).",
+            "By path: [[root/wikiHost0001/wikiTarget01?block=w]] and [[wikiHost0001/wikiTarget01]].",
             `<a class="reference-link" href="#root/wikiHost0001/wikiTarget01?block=h">ref</a>`,
             `<figure class="include-note" data-note-id="wikiTarget01" data-block="p"></figure>`,
             `<figure class="include-note" data-note-id="outsideNote1"></figure>`,
@@ -1870,6 +2024,9 @@ describe("link and image rewriting on import", () => {
         expect(content).toContain(`See [[${target.noteId}?block=x1:y2]], [[outsideNote1]] and `
             + `[link](#root/${target.noteId}?block=z).`);
         expect(content).toContain(`href="#root/${importedNote.noteId}/${target.noteId}?block=h"`);
+        // Each note of the path of a Wikilink is mapped, and `root` is left as it is.
+        expect(content).toContain(`By path: [[root/${importedNote.noteId}/${target.noteId}?block=w]] and `
+            + `[[${importedNote.noteId}/${target.noteId}]].`);
         expect(content).toContain(`data-note-id="${target.noteId}" data-block="p"`);
         expect(content).toContain(`data-note-id="outsideNote1"`);
         expect(content).toContain(`data-attachment-id="${drawing?.attachmentId}"`);
@@ -1900,6 +2057,65 @@ describe("link and image rewriting on import", () => {
         expect(doc?.getContent().toString()).toContain(`src="api/images/${photo?.noteId}/photo.png"`);
     });
 
+    it("keeps the file name of a rewritten image inside its src on safe import", async () => {
+        const zipBuffer = await createZipBuffer({
+            "Quoted Src.html": `<p><img src="a%22%20onerror=%22alert(1)%22%20x=%22"></p>`
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-src-quote", { textImportedAsText: true, safeImport: true });
+        const content = importedNote.getContent().toString();
+
+        expect(importedNote.title).toBe("Quoted Src");
+        expect(content).toMatch(/<img src="api\/images\/\w+\/a%22%20onerror%3D%22alert\(1\)%22%20x%3D%22"/);
+        expect(content).not.toMatch(/\sonerror=/);
+    });
+
+    it("sanitizes a second data file of a text note on safe import", async () => {
+        const note = (dataFileName: string, extra: Record<string, unknown>) => ({
+            noteId: "dupData00001", title: "Dup", dataFileName, attachments: [], attributes: [], ...extra
+        });
+        const metaZip = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [
+                note("a.html", { type: "text", mime: "text/html", format: "html" }),
+                note("b.txt", { type: "code", mime: "text/plain" })
+            ] }),
+            "a.html": "<p>first</p>",
+            "b.txt": `<img src=x onerror="alert(1)">`
+        });
+        const plainZip = await createZipBuffer({
+            "Plain.html": "<p>first</p>",
+            "Plain.pdf": `<img src=x onerror="alert(1)">`
+        });
+
+        const { importedNote: fromMeta } = await testImportBuffer(metaZip, "import-dup-meta", { textImportedAsText: true, safeImport: true });
+        const { importedNote: plain } = await testImportBuffer(plainZip, "import-dup-plain", { textImportedAsText: true, safeImport: true });
+
+        for (const note of [ plain, fromMeta ]) {
+            expect(note.type).toBe("text");
+            expect(note.getContent()).toMatch(/^<img src="api\/images\/\w+\/x" \/>$/);
+        }
+    });
+
+    it("keeps a second data file of a code note as it is written", async () => {
+        const note = (dataFileName: string, extra: Record<string, unknown>) => ({
+            noteId: "dupCode00001", title: "Dup", dataFileName, attachments: [], attributes: [], ...extra
+        });
+        const source = `<h1>Dup</h1><b onclick="run()">source</b>`;
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [
+                note("a.txt", { type: "code", mime: "text/plain" }),
+                note("b.html", { type: "text", mime: "text/html", format: "html" })
+            ] }),
+            "a.txt": "first",
+            "b.html": source
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-dup-code", { textImportedAsText: true, safeImport: true });
+
+        expect(importedNote.type).toBe("code");
+        expect(importedNote.getContent()).toBe(source);
+    });
+
     it("drops an H1 that repeats the note title and demotes any other H1 to H2", async () => {
         const metaFile = {
             formatVersion: 2,
@@ -1925,6 +2141,24 @@ describe("link and image rewriting on import", () => {
 
         expect(content).not.toContain("<h1>");
         expect(content).toContain("<h2>Another heading</h2>");
+    });
+
+    it("takes the target of a relation map link as text, not as a pattern", async () => {
+        const content = JSON.stringify({ notes: [ { noteId: "relMapXTarget" }, { noteId: "relMap.Target" } ] });
+        const values = [ "", "(", "relMap.Target" ];
+        const buffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [ {
+                noteId: "literalRelMap1", title: "Literal map", type: "relationMap", mime: "application/json",
+                dataFileName: "Literal map.json", attachments: [], isClone: false,
+                attributes: values.map((value) => ({ type: "relation", name: "relationMapLink", value }))
+            } ] }),
+            "Literal map.json": content
+        });
+        const { importedNote } = await testImportBuffer(buffer, "import-relmap-literal", {});
+
+        const [ other, target ] = JSON.parse(String(importedNote.getContent())).notes;
+        expect(other.noteId).toBe("relMapXTarget");
+        expect(target.noteId).toMatch(/^[a-zA-Z0-9]{12}$/);
     });
 
     it("remaps relation map links onto the newly generated note ids", async () => {
@@ -2285,5 +2519,95 @@ describe("edge cases of the archive's shape", () => {
         await testImportBuffer(buffer, "obsidian-several", { textImportedAsText: true }, { onObsidianVault });
 
         expect(onObsidianVault).toHaveBeenCalled();
+    });
+});
+
+describe("the labels of reminders in an archive", () => {
+    const ENTRY_LABELS = [
+        { type: "label", name: "startDate", value: "2026-12-16", position: 10 },
+        { type: "label", name: "reminder", value: "2026-12-16 09:00", position: 20 },
+        { type: "label", name: "reminder:description", value: "Pay the bills", position: 30 },
+        { type: "label", name: "notificationGroup", value: "Bills", position: 40 },
+        { type: "label", name: "child:reminder:snooze", value: "5m", position: 50 },
+        { type: "label", name: "reminder:state", value: "k3Jd82LmQp0x 2026-12-16 dismissed "
+            + "2026-12-16T07:00:00.000Z 2026-12-16T07:20:04.512Z", position: 60 },
+        { type: "label", name: "reminder:activated", value: "all 2026-12-04T10:00:00.000Z",
+            position: 70 },
+        { type: "label", name: "reminder:mark", value: "x", position: 80 }
+    ];
+
+    function createArchive(attributes: Record<string, unknown>[]) {
+        return createZipBuffer({
+            "!!!meta.json": JSON.stringify({
+                formatVersion: 2, appVersion: "0.0.0", files: [ {
+                    noteId: "reminderEntry", title: "Entry", type: "text", mime: "text/html",
+                    format: "html", dataFileName: "Entry.html", attachments: [], attributes
+                } ]
+            }),
+            "Entry.html": "<p>entry</p>"
+        });
+    }
+
+    it.each([
+        [ "that can set reminders", {}, [
+            "child:reminder:snooze", "notificationGroup", "reminder", "reminder:description",
+            "startDate"
+        ] ],
+        [ "that cannot set reminders", { canSetReminders: false }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ],
+        [ "with Safe import", { safeImport: true }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ]
+    ])("are dropped for the service, and armed only by an importer %s", async (_, rules, names) => {
+        const { importedNote } = await testImportBuffer(await createArchive(ENTRY_LABELS),
+            `import-reminders-${Object.keys(rules).join("-") || "flag"}`,
+            { textImportedAsText: true, ...rules });
+
+        expect(importedNote.getOwnedAttributes().map((attribute) => attribute.name).sort())
+            .toEqual(names);
+    });
+
+    it("get IDs of their own, whatever attribute ID the metadata names", async () => {
+        const victim = getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root", title: "Victim", content: "", type: "text"
+        }).note);
+        const label = getContext().init(() => victim.addLabel("victimLabel", "kept"));
+
+        const { importedNote } = await testImportBuffer(await createArchive([ {
+            attributeId: label.attributeId, type: "label", name: "imported", value: "x"
+        } ]), "import-reminders-attribute-id");
+
+        const imported = importedNote.getOwnedLabels("imported");
+        expect(imported).toHaveLength(1);
+        expect(imported[0].attributeId).not.toBe(label.attributeId);
+        expect([ label.noteId, label.name, label.value ]).toEqual([
+            victim.noteId, "victimLabel", "kept"
+        ]);
+    });
+
+    it("give an entry imported with Safe import into a calendar that reminds active dates, "
+        + "and its text disabled", async () => {
+        const calendar = getContext().init(() => {
+            const note = noteService.createNewNote({
+                parentNoteId: "root", title: "Calendar", content: "", type: "book"
+            }).note;
+            note.addLabel("reminder", "", true);
+            return note;
+        });
+        const taskContext = TaskContext.getInstance("import-reminders-calendar", "importNotes",
+            { textImportedAsText: true, safeImport: true });
+
+        const archive = await createArchive(ENTRY_LABELS.slice(0, 4));
+
+        const entry = await getContext().init(() => zip.importZip(taskContext, archive, calendar));
+
+        expect(entry.getOwnedAttributes().map((attribute) => attribute.name).sort()).toEqual([
+            "disabled:notificationGroup", "disabled:reminder", "disabled:reminder:description",
+            "startDate"
+        ]);
+        expect(entry.getLabel("reminder")?.noteId).toBe(calendar.noteId);
     });
 });

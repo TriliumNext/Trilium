@@ -17,6 +17,11 @@
     clip-path: none;
 }
 
+/* 1 - `SLIDE_MARGIN` in fit.ts, the share of the viewport Reveal.js gives the slide. */
+.reveal .slides {
+    scale: 0.96;
+}
+
 .reveal .slides > section {
     top: 50%;
     translate: 0 -50%;

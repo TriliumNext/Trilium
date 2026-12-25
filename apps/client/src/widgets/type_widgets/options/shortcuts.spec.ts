@@ -45,6 +45,15 @@ describe("keyboardEventToShortcut", () => {
         expect(keyboardEventToShortcut(keyEvent({ key: " ", code: "Space", ctrlKey: true }))).toBe("Ctrl+Space");
     });
 
+    it("keeps the other keys as they are named or typed", () => {
+        const recorded = (key: string, code: string) =>
+            keyboardEventToShortcut(keyEvent({ key, code, ctrlKey: true }));
+        expect(recorded(",", "Comma")).toBe("Ctrl+,");
+        // A letter of a layout whose keys are not named after letters.
+        expect(recorded("ö", "Semicolon")).toBe("Ctrl+Ö");
+        expect(recorded("PageUp", "PageUp")).toBe("Ctrl+PageUp");
+    });
+
     it("returns null for a lone modifier key", () => {
         expect(keyboardEventToShortcut(keyEvent({ key: "Shift", code: "ShiftLeft", shiftKey: true }))).toBeNull();
         expect(keyboardEventToShortcut(keyEvent({ key: "Control", code: "ControlLeft", ctrlKey: true }))).toBeNull();
@@ -314,6 +323,15 @@ describe("computeConflictGroups", () => {
         expect(groups.map((g) => g.title)).toEqual([ "Ctrl+J", "Ctrl+K" ]);
         expect(groups[0].actions.map((a) => a.actionName)).toEqual([ "multi", "a" ]);
         expect(groups[1].actions.map((a) => a.actionName)).toEqual([ "multi", "b" ]);
+    });
+
+    it("lists an action once under a combination it has twice", () => {
+        const groups = computeConflictGroups([
+            action("twice", "Twice", [ "Ctrl+Shift+J", "Shift+Ctrl+J" ]),
+            action("a", "Action A", [ "Ctrl+Shift+J" ])
+        ]);
+        expect(groups.map(({ title, actions }) => [ title, actions.map((a) => a.actionName) ]))
+            .toEqual([ [ "Ctrl+Shift+J", [ "twice", "a" ] ] ]);
     });
 });
 

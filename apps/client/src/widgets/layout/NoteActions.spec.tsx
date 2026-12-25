@@ -1,27 +1,43 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import appContext from "../../components/app_context";
 import Component from "../../components/component";
+import FBranch from "../../entities/fbranch";
 import FNote from "../../entities/fnote";
+import branches from "../../services/branches";
+import * as clipboard from "../../services/clipboard_ext";
 import dialog from "../../services/dialog";
 import froca from "../../services/froca";
+import LoadResults from "../../services/load_results";
+import options from "../../services/options";
+import protectedSession from "../../services/protected_session";
 import server from "../../services/server";
+import sync from "../../services/sync";
 import toast from "../../services/toast";
 import ws from "../../services/ws";
 import NoteContext from "../../components/note_context";
+import type TabManager from "../../components/tab_manager";
 import Dropdown from "../react/Dropdown";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { buildNote } from "../../test/easy-froca";
 import NoteActions, { CommandItem, NoteContextMenu } from "./NoteActions";
 
-const ctrl = vi.hoisted(() => ({ mobile: false }));
+const ctrl = vi.hoisted(() => ({ mobile: false, electron: false }));
 vi.mock("../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/utils")>()),
-    isMobile: () => ctrl.mobile
+    isMobile: () => ctrl.mobile,
+    isElectron: () => ctrl.electron
 }));
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
+vi.mock("../../plugins/plugins", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../plugins/plugins")>(),
+    isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc",
+    isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc"
+}));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
 // The rows are read by their keys.
@@ -95,6 +111,11 @@ describe("NoteContextMenu", () => {
     const host = document.createElement("div");
     document.body.append(host);
 
+    beforeAll(() => {
+        // The export submenu of a canvas asks which tab shows it; the app sets the manager up at startup.
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
+
     afterEach(() => {
         render(null, host);
     });
@@ -139,6 +160,104 @@ describe("NoteContextMenu", () => {
             expect((await shownIn("ntx-tab", image)).paperclips).toBe(2);
             expect((await shownIn("_popup-editor", image)).paperclips).toBe(1);
         }
+    });
+
+    it("ends with Set reminder above Delete note, which opens the note's reminders", async () => {
+        const note = buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" });
+        const parentComponent = new Component();
+        const triggerCommand = vi.spyOn(parentComponent, "triggerCommand")
+            .mockReturnValue(undefined);
+        const noteContext = new NoteContext("ntx-tab");
+        noteContext.noteId = note.noteId;
+        noteContext.viewScope = { viewMode: "default" };
+        render((
+            <ParentComponent.Provider value={parentComponent}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+
+        const rows = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+        expect(rows.slice(-2).map((row) => row.textContent?.trim()))
+            .toEqual([ "reminder_dialog.set_reminder", "note_actions.delete_note" ]);
+        rows.at(-2)?.click();
+        expect(triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: note.noteId });
+    });
+
+    it("offers to keep a canvas light, and sets the label when turned on", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        onTestFinished(() => put.mockRestore());
+
+        const alwaysLightItem = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-tab");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            return [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+                .find((li) => li.querySelector(".bx-sun"));
+        };
+
+        expect(await alwaysLightItem(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBeUndefined();
+        render(null, host);
+        const ink = buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" });
+        expect(await alwaysLightItem(ink)).toBeDefined();
+        render(null, host);
+
+        const canvas = buildNote({ title: "Drawing", type: "canvas", content: "{}" });
+        const item = await alwaysLightItem(canvas);
+        expect(item).toBeDefined();
+        expect(item?.textContent).toContain("always_light_switch.title");
+        await act(async () => item?.click());
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(
+            `notes/${canvas.noteId}/set-attribute`,
+            expect.objectContaining({ type: "label", name: "alwaysLight", value: "" }),
+            undefined
+        ));
+    });
+
+    it("offers Word wrap on the notes that edit their source in a code editor", async () => {
+        const hasWordWrap = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-wrap");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            // The Word wrap menu loads lazily, after the other rows.
+            const found = await vi.waitFor(() => {
+                const item = document.querySelector(".tn-popup li.dropdown-item:has(.bx-align-justify)");
+                if (!item) throw new Error("no Word wrap row yet");
+                return true;
+            }, { timeout: 300 }).catch(() => false);
+            render(null, host);
+            return found;
+        };
+
+        expect(await hasWordWrap(buildNote({ title: "Code", type: "code", mime: "text/javascript" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Diagram", type: "mermaid" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+
+        expect(await hasWordWrap(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("offers the properties dialog of the collections that have one", async () => {
@@ -206,6 +325,10 @@ describe("NoteContextMenu", () => {
         expect(await isPrintEnabled(buildNote({ title: "Search", type: "search" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search list", type: "search", "#viewType": "list" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search grid", type: "search", "#viewType": "grid" }))).toBe(false);
+
+        // The manifest of its plugin says whether a plugin note prints.
+        expect(await isPrintEnabled(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+        expect(await isPrintEnabled(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("draws the actions that look into the note as a strip of tiles, or a row where one is left", async () => {
@@ -298,6 +421,66 @@ describe("NoteContextMenu", () => {
         });
         expect(submenu?.querySelector("li.dropdown-item:has(.bx-save)")).toBeTruthy();
         expect(submenu?.querySelector("li.dropdown-item:has(.bx-purchase-tag)")).toBeTruthy();
+    });
+
+    it("names the print item for what it does: printing alone on the desktop, which exports PDF elsewhere", async () => {
+        onTestFinished(() => { ctrl.electron = false; });
+        const printLabel = async () => {
+            const note = buildNote({ title: "Printable", type: "text", content: "<p>Hi</p>" });
+            const noteContext = new NoteContext("ntx-print");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const item = await vi.waitFor(() => {
+                const printItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-printer)");
+                expect(printItem).toBeTruthy();
+                return printItem;
+            });
+            const label = item?.textContent;
+            render(null, host);
+            return label;
+        };
+
+        expect(await printLabel()).toContain("note_actions.print_or_export_to_pdf");
+        ctrl.electron = true;
+        expect(await printLabel()).toContain("note_actions.print");
+        expect(await printLabel()).not.toContain("export_to_pdf");
+    });
+
+    it("copies a link to the note of the pane, by its note path", async () => {
+        const copy = vi.spyOn(clipboard, "copyNoteLinkWithToast").mockResolvedValue(undefined);
+        onTestFinished(() => copy.mockRestore());
+        const note = buildNote({ title: "Linked", type: "text", content: "<p>Hi</p>" });
+        const noteContext = new NoteContext("ntx-copy-link");
+        noteContext.noteId = note.noteId;
+        noteContext.notePath = `root/${note.noteId}`;
+        noteContext.viewScope = { viewMode: "default" };
+        const host = document.createElement("div");
+        document.body.append(host);
+        render((
+            <ParentComponent.Provider value={new Component()}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        const item = await vi.waitFor(() => {
+            const copyItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-link)");
+            expect(copyItem?.textContent).toContain("tree-context-menu.copy-link-to-note");
+            return copyItem;
+        });
+
+        item?.click();
+        expect(copy).toHaveBeenCalledExactlyOnceWith(`root/${note.noteId}`);
+        render(null, host);
     });
 
     it("offers to export a help page, but not an options page", async () => {
@@ -583,9 +766,10 @@ describe("NoteContextMenu", () => {
             "note_actions.convert_to_handwriting_skipped"
         ]);
         // One message of several paragraphs, shown with its line breaks.
-        expect(confirm.mock.lastCall?.[0]).toMatchObject({
-            type: "p", props: { className: "pre-wrap-text", children: "note_actions.convert_to_handwriting_warning" }
-        });
+        const warning = confirm.mock.lastCall?.[0];
+        expect(warning).toBeInstanceOf(HTMLParagraphElement);
+        expect(warning).toHaveProperty("className", "pre-wrap-text");
+        expect(warning).toHaveProperty("textContent", "note_actions.convert_to_handwriting_warning");
         expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
         expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
 
@@ -597,5 +781,311 @@ describe("NoteContextMenu", () => {
         await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
         expect(post).not.toHaveBeenCalled();
         render(null, host);
+    });
+});
+
+describe("the actions of the note menu", () => {
+    const host = document.createElement("div");
+    let parentComponent: Component;
+
+    beforeAll(() => {
+        document.body.append(host);
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
+
+    afterEach(() => {
+        act(() => render(null, host));
+        vi.restoreAllMocks();
+    });
+
+    function buildChild(def: Omit<Parameters<typeof buildNote>[0], "title">) {
+        const parent = buildNote({ title: "Parent", children: [ { title: "Child", ...def } ] });
+        const child = froca.getNoteFromCache(parent.children[0]);
+        if (!child) throw new Error("expected the child to be built");
+        return child;
+    }
+
+    /** Opens the menu of `note`, and returns a lookup of its rows by their key. */
+    async function openMenu(note: FNote, isReadOnly = false) {
+        act(() => render(null, host));
+        const noteContext = new NoteContext("ntx-actions");
+        noteContext.noteId = note.noteId;
+        noteContext.viewScope = { viewMode: "default" };
+        noteContext.isReadOnly = async () => isReadOnly;
+        parentComponent = new Component();
+        await act(async () => render((
+            <ParentComponent.Provider value={parentComponent}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host));
+        await act(async () => host.querySelector<HTMLButtonElement>("button")?.click());
+
+        const findRow = (key: string) =>
+            [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+                .find((item) => item.textContent?.includes(key));
+        const row = (key: string) => vi.waitFor(() => {
+            const found = findRow(key);
+            if (!found) throw new Error(`No row "${key}"`);
+            return found;
+        });
+        await row("note_actions.delete_note");
+        const click = async (key: string) => {
+            const found = await row(key);
+            await act(async () => found.click());
+        };
+        const openSubmenu = async (key: string) => {
+            const found = await row(key);
+            await act(async () => { found.dispatchEvent(new PointerEvent("pointerenter")); });
+        };
+        return { noteContext, row, findRow, click, openSubmenu };
+    }
+
+    it("converts a note into an attachment once confirmed, and opens it on its owner", async () => {
+        const image = buildChild({ type: "image", mime: "image/png" });
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+        const post = vi.spyOn(server, "post").mockResolvedValue({ attachment: null });
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const setNote = vi.fn();
+        const label = "note_actions.convert_into_attachment";
+
+        await (await openMenu(image)).click(label);
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+        await act(async () => {});
+        expect(post).not.toHaveBeenCalled();
+
+        confirm.mockResolvedValue(true);
+        await (await openMenu(image)).click(label);
+        await vi.waitFor(() =>
+            expect(showMessage)
+                .toHaveBeenCalledWith("note_actions.convert_into_attachment_failed"));
+
+        appContext.tabManager = {
+            getActiveContext: () => ({ setNote, getSubContexts: () => [] })
+        } as unknown as TabManager;
+        post.mockResolvedValue({
+            attachment: { attachmentId: "att1", ownerId: "owner1", title: "Child" }
+        });
+        await (await openMenu(image)).click(label);
+        await vi.waitFor(() => expect(setNote).toHaveBeenCalledWith("owner1", {
+            viewScope: { viewMode: "attachments", attachmentId: "att1" }
+        }));
+        expect(post).toHaveBeenLastCalledWith(`notes/${image.noteId}/convert-to-attachment`);
+        expect(showMessage)
+            .toHaveBeenLastCalledWith("note_actions.convert_into_attachment_successful");
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
+
+    it("deletes the note from its first place, and imports files into it", async () => {
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(true);
+        const note = buildChild({});
+        const [ first ] = note.getParentBranches();
+        const second = buildNote({ title: "Second parent" });
+        const branchId = `${second.noteId}_${note.noteId}`;
+        froca.branches[branchId] = new FBranch(froca, {
+            branchId, noteId: note.noteId, parentNoteId: second.noteId, notePosition: 0,
+            fromSearchNote: false
+        });
+        note.addParent(second.noteId, branchId, false);
+        expect(note.getParentBranches()).toHaveLength(2);
+        await (await openMenu(note)).click("note_actions.delete_note");
+        expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ first.branchId ]);
+
+        const { click } = await openMenu(note);
+        const triggerCommand = vi.spyOn(parentComponent, "triggerCommand")
+            .mockReturnValue(undefined);
+        await click("note_actions.import_files");
+        expect(triggerCommand).toHaveBeenCalledWith("showImportDialog", { noteId: note.noteId });
+
+        const search = await openMenu(buildChild({ type: "search" }));
+        expect((await search.row("note_actions.import_files")).classList.contains("disabled"))
+            .toBe(true);
+        const options = await openMenu(buildChild({ id: "_optionsActions" }));
+        expect((await options.row("note_actions.delete_note")).classList.contains("disabled"))
+            .toBe(true);
+    });
+
+    it("offers to edit a read-only note, but not one that cannot be written", async () => {
+        const triggerEvent = vi.spyOn(appContext, "triggerEvent").mockResolvedValue(undefined);
+        const note = buildChild({ "#readOnly": "" });
+        const { noteContext, click } = await openMenu(note, true);
+        await click("read-only-info.edit-note");
+        expect(noteContext.viewScope?.readOnlyTemporarilyDisabled).toBe(true);
+        expect(triggerEvent).toHaveBeenCalledWith("readOnlyTemporarilyDisabled", { noteContext });
+
+        expect((await openMenu(buildChild({}))).findRow("read-only-info.edit-note"))
+            .toBeUndefined();
+        const locked = buildChild({ "#readOnly": "" });
+        locked.isContentWritable = false;
+        expect((await openMenu(locked, true)).findRow("read-only-info.edit-note")).toBeUndefined();
+    });
+
+    it("sets the editability through its two labels, the one in force ticked", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        const isTicked = (row: HTMLElement) => !!row.querySelector(".bx-check");
+        const reopenEditability = async (of: FNote) => {
+            const opened = await openMenu(of);
+            await opened.openSubmenu("basic_properties.editable");
+            return opened;
+        };
+
+        const note = buildChild({ "#readOnly": "" });
+        const menu = await openMenu(note);
+        await menu.openSubmenu("basic_properties.editable");
+        expect(isTicked(await menu.row("editability_select.read_only"))).toBe(true);
+        expect(isTicked(await menu.row("editability_select.auto"))).toBe(false);
+        await menu.click("editability_select.always_editable");
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(
+            `notes/${note.noteId}/set-attribute`,
+            expect.objectContaining({ name: "autoReadOnlyDisabled", value: "" }), undefined));
+        await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(
+            `notes/${note.noteId}/attributes/${note.getOwnedLabel("readOnly")?.attributeId}`));
+
+        // The other two states leave no label that keeps the note editable.
+        put.mockClear();
+        remove.mockClear();
+        await (await reopenEditability(note)).click("editability_select.auto");
+        await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce());
+        expect(put).not.toHaveBeenCalled();
+        const editable = buildChild({ "#autoReadOnlyDisabled": "" });
+        await (await reopenEditability(editable)).click("editability_select.read_only");
+        await vi.waitFor(() => expect(remove).toHaveBeenLastCalledWith(
+            `notes/${editable.noteId}/attributes/`
+                + editable.getOwnedLabel("autoReadOnlyDisabled")?.attributeId));
+        expect(put).toHaveBeenCalledExactlyOnceWith(
+            `notes/${editable.noteId}/set-attribute`,
+            expect.objectContaining({ name: "readOnly" }), undefined);
+
+        // Neither state is in force where the labels contradict each other.
+        const both = await openMenu(buildChild({ "#readOnly": "", "#autoReadOnlyDisabled": "" }));
+        await both.openSubmenu("basic_properties.editable");
+        for (const state of [ "auto", "read_only", "always_editable" ]) {
+            expect(isTicked(await both.row(`editability_select.${state}`)), state).toBe(false);
+        }
+    });
+
+    it("protects and shares the note through their switches, except a system note", async () => {
+        const protect = vi.spyOn(protectedSession, "protectNote").mockResolvedValue(undefined);
+        vi.spyOn(sync, "syncNow").mockResolvedValue(undefined);
+        const clone = vi.spyOn(branches, "cloneNoteToParentNote").mockResolvedValue(undefined);
+        const note = buildChild({});
+        await (await openMenu(note)).click("protect_note.toggle-on");
+        await vi.waitFor(() => expect(protect).toHaveBeenCalledWith(note.noteId, true, false));
+        await (await openMenu(note)).click("shared_switch.shared");
+        await vi.waitFor(() => expect(clone).toHaveBeenCalledWith(note.noteId, "_share"));
+
+        const system = await openMenu(buildChild({ id: "_optionsShared" }));
+        expect((await system.row("shared_switch.shared")).classList.contains("disabled"))
+            .toBe(true);
+    });
+
+    it("bookmarks the note, and shows why the server refused", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({ success: true });
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        const note = buildChild({});
+        const url = `notes/${note.noteId}/toggle-in-parent/_lbBookmarks/true`;
+        await (await openMenu(note)).click("bookmark_switch.bookmark");
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(url));
+        expect(showError).not.toHaveBeenCalled();
+
+        put.mockResolvedValue({ success: false, message: "Refused" });
+        await (await openMenu(note)).click("bookmark_switch.bookmark");
+        await vi.waitFor(() => expect(showError).toHaveBeenCalledWith("Refused"));
+    });
+
+    it("ticks the bookmark once its branch arrives, and not for the branch of another",
+        async () => {
+        const note = buildChild({});
+        const { row } = await openMenu(note);
+        const isOn = async () => !!(await row("bookmark_switch.bookmark"))
+            .querySelector<HTMLInputElement>("input")?.checked;
+        expect(await isOn()).toBe(false);
+
+        buildNote({ id: "_lbBookmarks", title: "Bookmarks" });
+        const branchId = "_lbBookmarks_child";
+        froca.branches[branchId] = new FBranch(froca, {
+            branchId, noteId: note.noteId, parentNoteId: "_lbBookmarks", notePosition: 0,
+            fromSearchNote: false
+        });
+        note.addParent("_lbBookmarks", branchId, false);
+        const reload = (noteId: string) => act(async () => {
+            const loadResults = new LoadResults([ {
+                entityName: "branches", entityId: branchId,
+                entity: { branchId, noteId, parentNoteId: "_lbBookmarks" }
+            } as never ]);
+            loadResults.addBranch(branchId, "cid");
+            await parentComponent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await reload("another");
+        expect(await isOn()).toBe(false);
+        await reload(note.noteId);
+        expect(await isOn()).toBe(true);
+    });
+
+    it("converts between text and Markdown once confirmed, with the warning of its direction",
+        async () => {
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+        const post = vi.spyOn(server, "post")
+            .mockResolvedValue({ lostBlockIds: [], movedBlockIds: [] });
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const convert = async (note: FNote, row: string) => {
+            confirm.mockClear();
+            const menu = await openMenu(note);
+            await menu.openSubmenu("note_actions.advanced");
+            await menu.click(row);
+            await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+            await act(async () => {});
+            return confirm.mock.calls[0][0];
+        };
+        const markdown = buildChild({ type: "code", mime: "text/x-markdown", content: "# Hi" });
+        const text = buildChild({ type: "text", content: "<p>Hi</p>" });
+        expect(await convert(text, "note_actions.convert_to_markdown"))
+            .toBe("note_actions.convert_format_warning_risky");
+        expect(await convert(markdown, "note_actions.convert_to_text"))
+            .toBe("note_actions.convert_format_warning");
+        expect(post).not.toHaveBeenCalled();
+
+        confirm.mockResolvedValue(true);
+        await convert(markdown, "note_actions.convert_to_text");
+        await vi.waitFor(() => expect(showMessage)
+            .toHaveBeenCalledExactlyOnceWith("note_actions.convert_to_text_successful"));
+        expect(post).toHaveBeenCalledExactlyOnceWith(`notes/${markdown.noteId}/convert-format`);
+    });
+
+    it("leaves a document as it is when its conversion is not confirmed", async () => {
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        await (await openMenu(buildChild({ type: "file", mime })))
+            .click("note_actions.convert_to_text");
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+        await act(async () => {});
+        expect(post).not.toHaveBeenCalled();
+
+        const locked = buildChild({ type: "file", mime });
+        locked.isProtected = true;
+        expect((await openMenu(locked)).findRow("note_actions.convert_to_text")).toBeUndefined();
+    });
+
+    it("opens the note on the server only from a desktop app that syncs with one", async () => {
+        const hasRow = async (isElectron: boolean, host: string) => {
+            ctrl.electron = isElectron;
+            options.set("syncServerHost", host);
+            const menu = await openMenu(buildChild({}));
+            await menu.openSubmenu("note_actions.advanced");
+            await menu.row("note_actions.note_source");
+            return !!menu.findRow("note_actions.open_note_on_server");
+        };
+        try {
+            expect(await hasRow(true, "https://notes.example.com")).toBe(true);
+            expect(await hasRow(true, "")).toBe(false);
+            expect(await hasRow(false, "https://notes.example.com")).toBe(false);
+        } finally {
+            ctrl.electron = false;
+            options.set("syncServerHost", "");
+        }
     });
 });

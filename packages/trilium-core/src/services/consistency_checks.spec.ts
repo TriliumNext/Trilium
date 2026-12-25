@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getContext } from "./context.js";
 import { getSql } from "./sql/index.js";
-import consistency_checks from "./consistency_checks.js";
+import consistency_checks, { ConsistencyChecks } from "./consistency_checks.js";
+import entityChangesService from "./entity_changes.js";
 import eraseService from "./erase.js";
 import { getLog } from "./log.js";
 import syncOptions from "./sync_options.js";
@@ -442,7 +443,7 @@ describe("Consistency checks over a corrupted database", () => {
         expect(sql().getValue("SELECT COUNT(*) FROM branches WHERE noteId = ? AND isDeleted = 0", [ serviceNoteId ])).toBe(1);
         expect(isLive("branches", "branchId", "CC_br_dupb2")).toBe(false);
 
-        expect(sql().getValue("SELECT type FROM notes WHERE noteId = 'CC_BADTYPE'")).toBe("file");
+        expect(sql().getValue("SELECT type FROM notes WHERE noteId = 'CC_BADTYPE'")).toBe("bogus");
         const contentOf = (noteId: string) => sql().getValue("SELECT content FROM blobs JOIN notes USING (blobId) WHERE noteId = ?", [ noteId ]);
         expect(sql().getValue("SELECT blobId FROM notes WHERE noteId = 'CC_NOBLOB_PROT'")).toBe("CC_missing3");
         expect(String(contentOf("CC_NULL_JSON"))).toBe("{}");
@@ -539,6 +540,20 @@ describe("Consistency checks over a corrupted database", () => {
         expect(isLive("branches", "branchId", "CC_br_cy2a_cy2b") && isLive("branches", "branchId", "CC_br_cy2b_cy2a")).toBe(false);
     });
 
+    it("checks a tree with millions of paths for cycles in time", () => {
+        // Both notes of each level are below both notes of the level above, 2^24 paths in all.
+        const rows = [ { noteId: "CC_level0_0", parentNoteId: "root" }, { noteId: "CC_level0_1", parentNoteId: "root" } ];
+        for (let depth = 1; depth < 24; depth++) {
+            for (const [ child, parent ] of [ [ 0, 0 ], [ 0, 1 ], [ 1, 0 ], [ 1, 1 ] ]) {
+                rows.push({ noteId: `CC_level${depth}_${child}`, parentNoteId: `CC_level${depth - 1}_${parent}` });
+            }
+        }
+        vi.spyOn(sql(), "getRows").mockReturnValueOnce(rows);
+        const start = Date.now();
+        expect(new ConsistencyChecks(false).checkTreeCycles()).toBe(false);
+        expect(Date.now() - start).toBeLessThan(500);
+    });
+
     it("runs the entity change checks alone and on a schedule", async () => {
         getContext().init(() => insertRow("options", { name: "CC_option2", value: "1", isSynced: 1, utcDateModified: "2026-01-01 00:00:00Z" }));
         getContext().init(() => consistency_checks.runEntityChangesChecks());
@@ -559,5 +574,30 @@ describe("Consistency checks over a corrupted database", () => {
             vi.clearAllTimers();
             vi.useRealTimers();
         }
+    });
+
+    it("gives a notification its missing entity change, and keeps a mark that waits", () => {
+        const at = "2026-11-27 12:00:00.000Z";
+        getContext().init(() => {
+            insertRow("notifications", {
+                notificationId: "CCnotification0000001", id: "spec:cc", raisedAt: at, tag: null,
+                noteId: null, category: "general", type: "standard", attentionLevel: "low",
+                isSensitive: 0, producer: "client", content: "{\"v\":1}", utcDateCreated: at,
+                utcDateModified: at
+            });
+            insertRow("notification_marks", {
+                markId: "CCwaiting000000000001r", notificationId: "CCwaiting000000000001",
+                kind: "read", utcDateCreated: at
+            });
+            entityChangesService.putEntityChange({
+                entityName: "notification_marks", entityId: "CCwaiting000000000001r", hash: "h",
+                isErased: false, utcDateChanged: at, isSynced: true
+            });
+            consistency_checks.runEntityChangesChecks();
+        });
+
+        expect(exists("entity_changes", "entityId", "CCnotification0000001")).toBe(true);
+        expect(exists("notification_marks", "markId", "CCwaiting000000000001r")).toBe(true);
+        expect(exists("entity_changes", "entityId", "CCwaiting000000000001r")).toBe(true);
     });
 });

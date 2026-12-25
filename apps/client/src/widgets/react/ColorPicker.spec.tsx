@@ -1,4 +1,4 @@
-import { ComponentChild } from "preact";
+import { ComponentChild, render } from "preact";
 import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -207,6 +207,33 @@ describe("ColorPicker", () => {
         }
     });
 
+    it("drops a custom colour still in the debounce once another cell is picked", async () => {
+        vi.useFakeTimers();
+        try {
+            const onChange = vi.fn();
+            const container = await renderColorPicker(
+                <ColorPicker currentValue={null} onChange={onChange} />
+            );
+            const input = container.querySelector<HTMLInputElement>("input[type=color]");
+            expect(input).not.toBeNull();
+            if (!input) return;
+
+            await act(async () => {
+                input.value = "#aabbcc";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            // A preset picked while the native picker still has a change pending, as a click
+            // outside it does, which also closes a menu that holds the picker.
+            await act(async () => { presetCells(container)[0]?.click(); });
+            await act(async () => { render(null, container); });
+            await act(async () => { vi.advanceTimersByTime(250); });
+
+            expect(onChange.mock.calls).toEqual([ [ "#e64d4d" ] ]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("re-reports the already picked custom colour when the custom cell is clicked again", async () => {
         vi.useFakeTimers();
         try {
@@ -325,6 +352,25 @@ describe("ColorPicker", () => {
             key("ArrowRight");
             key(" ");
             expect(onChange).toHaveBeenLastCalledWith(DEFAULT_COLOR_PALETTE[1]);
+        });
+
+        it("follows the reading direction, and leaves the keys it has no use for", async () => {
+            const container = await renderColorPicker(
+                <ColorPicker currentValue={null} onChange={vi.fn()} />);
+            const all = cells(container);
+            all[0]?.focus();
+            window.glob.isRtl = true;
+            try {
+                key("ArrowLeft");
+                key("ArrowLeft");
+                expect(document.activeElement).toBe(all[2]);
+                key("ArrowRight");
+                expect(document.activeElement).toBe(all[1]);
+            } finally {
+                window.glob.isRtl = false;
+            }
+            expect(key("ArrowDown").defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(all[1]);
         });
 
         it("opens the native picker from the custom cell on Enter, as a click does", async () => {

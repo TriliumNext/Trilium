@@ -13,6 +13,6 @@ Accessing the print note in a web browser allows for easy debugging to understan
 
 Syntax highlighting for code blocks is supported as well:
 
-*   It works by injecting a Highlight.js stylesheet into the print.
-*   The theme used is hard-coded (the _Visual Studio Light theme_, at the time of writing) in order not to have a dark background in print.
+*   The code is shown as a static CodeMirror preview, as in the other places where code has no editor.
+*   The theme used is always the light one from the options, in order not to have a dark background in print.
 *   <a class="reference-link" href="Syntax%20highlighting.md">Syntax highlighting</a> is handled by the content renderer.

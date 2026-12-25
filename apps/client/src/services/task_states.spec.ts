@@ -48,6 +48,19 @@ describe("getTaskStateDefinitions", () => {
         }
     });
 
+    it("falls back to the defaults when the subtree comes back without the container, even after a failed tree load", async () => {
+        const realInitialized = froca.initializedPromise;
+        froca.initializedPromise = Promise.reject(new Error("tree failed"));
+        const loadSubTree = vi.spyOn(froca, "loadSubTree").mockResolvedValue(undefined as never);
+        try {
+            expect(await getTaskStateDefinitions()).toBe(DEFAULT_TASK_STATES);
+            expect(loadSubTree).toHaveBeenCalledWith(TASK_STATES_CONTAINER_ID);
+        } finally {
+            loadSubTree.mockRestore();
+            froca.initializedPromise = realInitialized;
+        }
+    });
+
     it("loads the container and its states in one request when froca holds neither", async () => {
         const row = (noteId: string, title: string) => ({ noteId, title, type: "text", mime: "text/html", isProtected: false, blobId: "" });
         const get = vi.spyOn(server, "get").mockResolvedValue({
@@ -139,6 +152,32 @@ describe("getTaskStateDefinitions", () => {
             icon: "bx bx-x",
             isHidden: false
         });
+    });
+
+    it("names a state without a title by its name, and keeps the first of two with one name", async () => {
+        const container = useContainer([
+            { id: "_taskStateLate", title: "", "#stateId": "waiting", "#iconClass": "bx bx-x" },
+            { id: "_taskStateEarly", title: "Paused", "#stateId": "waiting", "#iconClass": "bx bx-x" }
+        ]);
+        const [ late, early ] = container.getChildBranches();
+        const read = async () => (await getTaskStateDefinitions()).map(({ id, title }) => [ id, title ]);
+        expect(await read()).toEqual([ [ "_taskStateLate", "waiting" ] ]);
+
+        // At one position the branch IDs decide, as they do on the server.
+        early.notePosition = late.notePosition;
+        expect(early.branchId < late.branchId).toBe(true);
+        expect(await read()).toEqual([ [ "_taskStateEarly", "Paused" ] ]);
+    });
+
+    it("leaves out a state whose note could not be loaded", async () => {
+        const container = useContainer([
+            { id: "_taskStateGone", title: "Gone", "#stateId": "gone", "#iconClass": "bx bx-x" },
+            { id: "_taskStateKept", title: "Kept", "#stateId": "kept", "#iconClass": "bx bx-x" }
+        ]);
+        vi.spyOn(container, "getChildNotes").mockResolvedValue([ froca.notes["_taskStateKept"] ]);
+
+        expect((await getTaskStateDefinitions()).map(({ id }) => id)).toEqual([ "_taskStateKept" ]);
+        expect(toastService.showPersistent).not.toHaveBeenCalled();
     });
 
     it("reports dropped states in one persistent toast, deduplicates, re-reports on change and clears when fixed", async () => {

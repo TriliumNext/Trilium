@@ -54,6 +54,25 @@ describe("loadBlockReferenceLabel", () => {
         expect(getBlob).toHaveBeenCalledTimes(2);
     });
 
+    it("keeps a newer version cached when the read of an older one fails", async () => {
+        const note = buildNote({ title: "Source", content: CONTENT });
+        const loadBlob = note.getBlob.bind(note);
+        let failOldRead: (error: Error) => void = () => {};
+        vi.spyOn(note, "getBlob")
+            .mockImplementationOnce(() => new Promise((_, reject) => {
+                failOldRead = reject;
+            }))
+            .mockImplementation(loadBlob);
+
+        const oldRead = loadBlockReferenceLabel(note, "a");
+        note.blobId = "newer";
+        expect(await loadBlockReferenceLabel(note, "a")).toEqual(FIRST_LABEL);
+        failOldRead(new Error("gone"));
+
+        expect(await oldRead).toBeNull();
+        expect(getCachedBlockReferenceLabel(note, "a")).toEqual(FIRST_LABEL);
+    });
+
     it("reads nothing of a note that is not text or whose content is protected", async () => {
         const code = buildNote({ title: "Code", type: "code", content: CONTENT });
         const locked = buildNote({ title: "Locked", content: CONTENT });

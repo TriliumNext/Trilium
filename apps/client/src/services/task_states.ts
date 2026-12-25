@@ -1,7 +1,6 @@
-import type { TaskStateDef, TaskStateValidationError } from "@triliumnext/commons";
+import type { TaskStateDef, TaskStateSource, TaskStateValidationError } from "@triliumnext/commons";
 import {
-    DEFAULT_TASK_STATES, DONE_STATE_ID, DONE_TASK_STATE, NONE_STATE_ID, NONE_TASK_STATE,
-    TASK_STATES_CONTAINER_ID, validateTaskStates
+    DEFAULT_TASK_STATES, readTaskStates, TASK_STATES_CONTAINER_ID
 } from "@triliumnext/commons/src/lib/task_states.js";
 
 import appContext from "../components/app_context.js";
@@ -70,32 +69,22 @@ export async function getTaskStateDefinitions(): Promise<TaskStateDef[]> {
         return DEFAULT_TASK_STATES;
     }
 
-    const states = (await container.getChildNotes())
-        .map((note): TaskStateDef | null => {
-            if (note.noteId === NONE_STATE_ID) {
-                return NONE_TASK_STATE;
-            }
-            if (note.noteId === DONE_STATE_ID) {
-                return DONE_TASK_STATE;
-            }
-            // Archived definition notes are completely ignored — never enumerated.
-            if (note.isArchived) {
-                return null;
-            }
-            return {
-                id: note.noteId,
-                name: note.getLabelValue("stateId") ?? "",
+    const notes = new Map((await container.getChildNotes()).map((note) => [ note.noteId, note ]));
+    const sources: TaskStateSource[] = [];
+    for (const branch of container.getChildBranches()) {
+        const note = notes.get(branch.noteId);
+        if (note) {
+            sources.push({
+                noteId: note.noteId,
                 title: note.title,
-                markdownSymbol: note.getLabelValue("markdownSymbol") ?? "",
-                isCompleted: note.getLabelValue("isCompleted") === "true",
-                color: note.getLabelValue("color") ?? "",
-                icon: note.getLabelValue("iconClass") ?? "",
-                isHidden: note.getLabelValue("isHidden") === "true"
-            };
-        })
-        .filter((state): state is TaskStateDef => state !== null);
+                position: branch.notePosition,
+                branchId: branch.branchId,
+                readLabel: (name) => note.getLabelValue(name)
+            });
+        }
+    }
 
-    const {valid, errors} = validateTaskStates(states);
+    const {valid, errors} = readTaskStates(sources);
     reportValidationErrors(errors);
     return valid.length ? valid : DEFAULT_TASK_STATES;
 }

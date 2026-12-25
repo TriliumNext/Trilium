@@ -700,3 +700,53 @@ describe("getBlob", () => {
         expect(errorSpy).toHaveBeenCalled();
     });
 });
+
+describe("remote reads", () => {
+    it("reads search, maps, scripts and attachments from the app's API", async () => {
+        const get = vi.spyOn(server, "get").mockResolvedValue("answer");
+        const post = vi.spyOn(server, "post").mockResolvedValue("answer");
+        const postSilent = vi.spyOn(server, "postWithSilentInternalServerError").mockResolvedValue("bundle");
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        const filters = { excludeRelations: [], includeRelations: [ "x" ] };
+        const attachment = { role: "viewConfig", title: "t", mime: "application/json", content: "{}", position: 0 };
+
+        expect(await froca.searchInSubtree("a b", "root/x", true)).toBe("answer");
+        expect(get).toHaveBeenLastCalledWith("search?searchString=a%20b&ancestorNoteId=root%2Fx&includeTokens=true&includeArchivedNotes=true");
+        expect(await froca.getAttributeNames("label", "a&b")).toBe("answer");
+        expect(get).toHaveBeenLastCalledWith("attribute-names/?type=label&query=a%26b");
+
+        expect(await froca.lintSearch("#a")).toBe("answer");
+        expect(post).toHaveBeenLastCalledWith("search/lint", { searchString: "#a" });
+        expect(await froca.getNoteMap("map", "tree", filters)).toBe("answer");
+        expect(post).toHaveBeenLastCalledWith("note-map/map/tree", filters);
+        expect(await froca.getRelationMap("rel", [ "n1" ])).toBe("answer");
+        expect(post).toHaveBeenLastCalledWith("relation-map", { noteIds: [ "n1" ], relationMapNoteId: "rel" });
+        expect(await froca.saveAttachment("owner", attachment)).toBeUndefined();
+        expect(post).toHaveBeenLastCalledWith("notes/owner/attachments?matchBy=title", attachment);
+
+        expect(await froca.getScriptBundle("script")).toBe("bundle");
+        expect(postSilent).toHaveBeenCalledWith("script/bundle/script");
+        expect(await froca.removeAttachment("att")).toBeUndefined();
+        expect(remove).toHaveBeenCalledWith("attachments/att");
+    });
+
+    it("searches for note ids through the search service", async () => {
+        const { default: search } = await import("./search.js");
+        const searchForNoteIds = vi.spyOn(search, "searchForNoteIds").mockResolvedValue([ "n1" ]);
+
+        expect(await froca.searchNoteIds("#a", "root")).toEqual([ "n1" ]);
+        expect(searchForNoteIds).toHaveBeenCalledWith("#a");
+    });
+
+    it("reads from the source it is given instead of the app's API", async () => {
+        const serverSource = Reflect.get(froca, "source");
+        const searchNoteIds = vi.fn(async () => [ "from-source" ]);
+        froca.setSource({ ...serverSource, searchNoteIds });
+        try {
+            expect(await froca.searchNoteIds("#a", "anc")).toEqual([ "from-source" ]);
+            expect(searchNoteIds).toHaveBeenCalledWith("#a", "anc");
+        } finally {
+            froca.setSource(serverSource);
+        }
+    });
+});

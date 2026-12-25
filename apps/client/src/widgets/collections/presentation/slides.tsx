@@ -8,15 +8,13 @@ import utils from "../../../services/utils";
 import { CollectionControls } from "../../note_bars/CollectionProperties";
 import { DesktopWebView } from "../../type_widgets/WebView";
 import { SlideContent } from "./closing_slides";
-import { createFitObserver } from "./fit";
+import { createFitObserver, SLIDE_HEIGHT, SLIDE_MARGIN, SLIDE_WIDTH } from "./fit";
 import { canEditSlideInPlace, PresentationModel, PresentationSlideBaseModel } from "./model";
 import {
     followSlideLinks, getNoteIdFromSlide, goToSlide, isKeyForPresentation, isPressingButton, isTypingIn,
     keepKeyboardInPresentation, keepSlideShown
 } from "./reveal";
 
-const SLIDE_WIDTH = 1280;
-const SLIDE_HEIGHT = 720;
 const isElectron = utils.isElectron();
 const EmbeddedNoteList = lazy(() => import("../NoteList").then(({ EmbeddedNoteList }) => ({ default: EmbeddedNoteList })));
 
@@ -77,6 +75,8 @@ export function Presentation({
             minScale: 0,
             maxScale: Infinity,
             pdfMaxPagesPerSlide: 1,
+            // Printing adds the same margin around each slide, see `PRINTED_PAGE_SIZE`.
+            margin: SLIDE_MARGIN,
             // Reveal.js's own F puts its viewport in full-screen, which in the shadow root is not an
             // element, so F does what the "Start presentation" button does instead.
             keyboard: {

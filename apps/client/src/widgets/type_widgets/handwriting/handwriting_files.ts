@@ -1,4 +1,4 @@
-import type { AnnotatePdfResponse } from "@triliumnext/commons";
+import type { AnnotatePdfResponse, ConvertToHandwritingResponse } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 
 import appContext from "../../../components/app_context";
@@ -66,6 +66,29 @@ export async function uploadPdf(noteId: string, file: File) {
     } catch (e) {
         console.error(`Could not upload a PDF to the handwriting note '${noteId}'`, e);
         return undefined;
+    }
+}
+
+/**
+ * Converts the canvas note `noteId` into a handwriting note once the user confirms the warning of
+ * what it loses, and says how many elements it left out. The server saves a revision first.
+ */
+export async function convertToHandwriting(noteId: string) {
+    const { default: dialog } = await import("../../../services/dialog");
+    const warning = document.createElement("p");
+    warning.className = "pre-wrap-text";
+    warning.textContent = t("note_actions.convert_to_handwriting_warning");
+    if (!(await dialog.confirm(warning))) {
+        return;
+    }
+
+    const { skippedElements } = await server.post<ConvertToHandwritingResponse>(
+        `notes/${noteId}/convert-to-handwriting`);
+    await ws.waitForMaxKnownEntityChangeId();
+    toast.showMessage(t("note_actions.convert_to_handwriting_successful"));
+    if (skippedElements) {
+        const skipped = t("note_actions.convert_to_handwriting_skipped", { count: skippedElements });
+        toast.showMessage(skipped);
     }
 }
 

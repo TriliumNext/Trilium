@@ -42,6 +42,7 @@ import protectedNotesIcon from "../../assets/boxicons/bx-shield.svg?raw";
 import presentationIcon from "../../assets/boxicons/bx-slideshow.svg?raw";
 import tableIcon from "../../assets/boxicons/bx-table.svg?raw";
 import attributesIcon from "../../assets/boxicons/bx-tag.svg?raw";
+import tasksIcon from "../../assets/boxicons/bx-task.svg?raw";
 import mermaidIcon from "../../assets/boxicons/bx-vector-square.svg?raw";
 import renderIcon from "../../assets/boxicons/bx-window.svg?raw";
 import markdownIcon from "../../assets/boxicons/bxs-markdown.svg?raw";
@@ -53,12 +54,14 @@ import keepIcon from "../../assets/import/keep.svg?raw";
 import notionIcon from "../../assets/import/notion.svg?raw";
 import obsidianIcon from "../../assets/import/obsidian.svg?raw";
 import oneNoteIcon from "../../assets/import/onenote.svg?raw";
+import samsungNotesIcon from "../../assets/import/samsung-notes.svg?raw";
 import Button, { Link } from '../../components/Button.js';
 import Card from '../../components/Card.js';
 import DownloadButton from '../../components/DownloadButton.js';
 import Icon from '../../components/Icon.js';
 import Section from '../../components/Section.js';
 import SectionNav, { SectionNavItem } from '../../components/SectionNav.js';
+import { GOOGLE_PLAY_URL } from '../../download-helper.js';
 import { usePageTitle } from '../../hooks.js';
 import { StargazersContext } from '../../index.js';
 
@@ -402,6 +405,14 @@ function CollectionsSection() {
                     description: t("collections.board_description")
                 },
                 {
+                    title: t("collections.tasks_title"),
+                    iconSvg: tasksIcon,
+                    imageUrl: "/collection_tasks.webp",
+                    darkImageUrl: "/collection_tasks-dark.webp",
+                    moreInfo: "https://docs.triliumnotes.org/user-guide/collections/task-list",
+                    description: t("collections.tasks_description")
+                },
+                {
                     title: t("collections.geomap_title"),
                     iconSvg: geomapIcon,
                     imageUrl: "/collection_geomap.webp",
@@ -482,6 +493,7 @@ function ImportSection() {
                             <span className="import-logo" role="img" aria-label={t("import.keep_title")} title={t("import.keep_title")}><Icon svg={keepIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.evernote_title")} title={t("import.evernote_title")}><Icon svg={evernoteIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.anytype_title")} title={t("import.anytype_title")}><Icon svg={anytypeIcon} /></span>
+                            <span className="import-logo" role="img" aria-label={t("import.samsung_notes_title")} title={t("import.samsung_notes_title")}><Icon svg={samsungNotesIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.obsidian_title")} title={t("import.obsidian_title")}><Icon svg={obsidianIcon} /></span>
                         </div>
                     </div>
@@ -580,7 +592,12 @@ function FaqSection() {
         <Section id="faq" className="faq" title={t("faq.title")}>
             <div className="faq-list">
                 <FaqItem question={t("faq.free_question")}>{t("faq.free_answer")}</FaqItem>
-                <FaqItem question={t("faq.mobile_question")}>{t("faq.mobile_answer")}</FaqItem>
+                <FaqItem question={t("faq.mobile_question")}>
+                    <Trans
+                        i18nKey="faq.mobile_answer"
+                        components={[ <Link key="google-play" href={GOOGLE_PLAY_URL} openExternally /> ]}
+                    />
+                </FaqItem>
                 <FaqItem question={t("faq.server_question")}>{t("faq.server_answer")}</FaqItem>
                 <FaqItem question={t("faq.cloud_question")}>
                     <Trans

@@ -5,27 +5,16 @@ import appContext from "../../../components/app_context.js";
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca.js";
 import { t } from "../../../services/i18n.js";
-import { getTocUrl, rememberHeadingTitles } from "../../../services/link.js";
+import linkService, { getTocUrl, rememberHeadingTitles } from "../../../services/link.js";
 import server from "../../../services/server.js";
 import toast from "../../../services/toast.js";
 import type { EditLinkOpts } from "../../dialogs/edit_link.js";
 import {
-    insertText, type OwnLinkTargetReader, registerOwnLinkTargets, replaceSelection,
-    resolveWikilinkChip, showEditLinkDialog, toWikilink, uploadImageAndInsert
+    getPastedWikilinks, insertText, insertWithMarker, type OwnLinkTargetReader,
+    registerOwnLinkTargets, replaceSelection, resolveWikilinkChip, showEditLinkDialog,
+    showIncludeNoteDialog, toWikilink,
+    uploadImageAndInsert
 } from "./editor_utils.js";
-
-const { loadBlockReferenceLabel } = vi.hoisted(() => ({
-    loadBlockReferenceLabel: vi.fn(async (_note: FNote, block: string) => {
-        if (block === "broken") {
-            return { text: "Broken reference", isBroken: true, isHeading: false };
-        }
-        return block === "h1" ? { text: "Install", isBroken: false, isHeading: true } : null;
-    })
-}));
-vi.mock("../../../services/block_excerpts.js", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../../services/block_excerpts.js")>(),
-    loadBlockReferenceLabel
-}));
 
 // A minimal CodeMirror view stand-in: the helpers only read the cursor head and
 // call dispatch(), so we capture the dispatched transaction to assert against it.
@@ -87,36 +76,81 @@ describe("toWikilink", () => {
     });
 });
 
+describe("getPastedWikilinks", () => {
+    const page = (hash: string) => new URL(hash, document.baseURI).href;
+
+    it("turns copied links to notes into Wikilinks, keeping the note path and the place in the note", () => {
+        // A note copied in the tree: reference links separated by commas, the titles as text.
+        expect(getPastedWikilinks({
+            html: `<span><a class="reference-link" href="trilium://notes/root/parent1/abc123">A</a></span>, `
+                + `<span><a class="reference-link" href="${page("#root/def456")}">B</a></span>`,
+            text: "A, B"
+        })).toBe("[[root/parent1/abc123]], [[root/def456]]");
+        // A copied reference, its query kept and the state of the pane dropped.
+        expect(getPastedWikilinks({
+            html: `<a href="trilium-dev://notes/root/abc123?block=s1:e1">Note - Start</a>`, text: ""
+        })).toBe("[[root/abc123?block=s1:e1]]");
+        expect(getPastedWikilinks({ html: `<a href="#root/abc123?ntxId=x1&bookmark=Set%20up">A</a>`, text: "" }))
+            .toBe("[[root/abc123?bookmark=Set%20up]]");
+        // An address another application gave as text.
+        expect(getPastedWikilinks({ html: "", text: " trilium://notes/root/abc123?heading=h1 \n" }))
+            .toBe("[[root/abc123?heading=h1]]");
+        expect(getPastedWikilinks({ html: "<p>x</p>", text: page("#root/parent1/abc123") })).toBe("[[root/parent1/abc123]]");
+    });
+
+    it("leaves anything else to the usual paste", () => {
+        for (const clipboard of [
+            { html: `<p>See <a href="trilium://notes/abc123">A</a> here</p>`, text: "See A here" },
+            { html: `<a href="trilium://notes/abc123">A</a> <a href="https://example.com">B</a>`, text: "" },
+            { html: "", text: "#root/abc123" },
+            { html: "", text: "https://example.com/#root/abc123" },
+            { html: "", text: "trilium://notes/abc123 and more" },
+            { html: "", text: "trilium://search/abc123" },
+            { html: "", text: "trilium://notes/root/abc123?%E0%A4%A=1" },
+            { html: `<a href="#">Top</a>`, text: "Top" },
+            { html: "", text: "https://[" },
+            { html: "", text: "plain text" }
+        ]) {
+            expect(getPastedWikilinks(clipboard), JSON.stringify(clipboard)).toBeNull();
+        }
+    });
+});
+
 describe("resolveWikilinkChip", () => {
-    it("draws a link as the note, followed by the heading or anchor it points at", async () => {
-        const guide = {
-            noteId: "abc123", blobId: "blob1", title: "Guide", getIcon: () => "bx bx-book"
-        } as FNote;
-        vi.spyOn(froca, "getNoteFromCache").mockReturnValue(guide);
-        vi.spyOn(froca, "getNote").mockResolvedValue(guide);
-        rememberHeadingTitles(getTocUrl("notes", guide.noteId), "blob1", [
-            { id: "h9", title: "Methods" }
-        ]);
+    function buildNoteOf(noteId: string, title: string, icon: string) {
+        return { noteId, blobId: `blob-${noteId}`, title, getIcon: () => icon } as FNote;
+    }
 
-        expect(resolveWikilinkChip("abc123")).toEqual({ title: "Guide", icon: "bx bx-book" });
-        await expect(resolveWikilinkChip("abc123", "block=h1"))
-            .resolves.toEqual({ title: "Guide - Install", icon: "bx bx-book" });
-        expect(loadBlockReferenceLabel).toHaveBeenCalledWith(guide, "h1");
-        await expect(resolveWikilinkChip("abc123", "bookmark=Set%20up"))
-            .resolves.toEqual({ title: "Guide - Set up", icon: "bx bx-book" });
-        // A block that cannot be read leaves the title, and parameters naming neither change nothing.
-        await expect(resolveWikilinkChip("abc123", "block=gone"))
-            .resolves.toEqual({ title: "Guide", icon: "bx bx-book" });
-        // So does a broken reference, as in the text of a reference link.
-        await expect(resolveWikilinkChip("abc123", "block=broken"))
-            .resolves.toEqual({ title: "Guide", icon: "bx bx-book" });
-        expect(resolveWikilinkChip("abc123", "ntxId=x")).toEqual({ title: "Guide", icon: "bx bx-book" });
-        // A link into a PDF names its heading, before its page.
-        await expect(resolveWikilinkChip("abc123", "page=3&heading=h9"))
-            .resolves.toEqual({ title: "Guide - Methods", icon: "bx bx-book" });
+    it("draws a link as a reference link of a text note is, starting from the title it knows", async () => {
+        const guide = buildNoteOf("abc123", "Guide", "bx bx-book");
+        const card = buildNoteOf("card0001", "Fix the bug", "bx bx-task");
+        const notes: Record<string, FNote> = { abc123: guide, card0001: card };
+        const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockImplementation((id) => notes[id]);
+        rememberHeadingTitles(getTocUrl("notes", guide.noteId), guide.blobId, [ { id: "h9", title: "Methods" } ]);
+        const render = vi.spyOn(linkService, "loadReferenceLinkTitle").mockResolvedValue(undefined);
 
-        vi.spyOn(froca, "getNote").mockResolvedValue(null);
-        await expect(resolveWikilinkChip("gone", "block=h1")).resolves.toBeNull();
+        const chip = resolveWikilinkChip("abc123", undefined, "host0001");
+        expect(chip).toMatchObject({ title: "Guide", icon: "bx bx-book" });
+        // The title of a place in the note that is known already, and of a board column.
+        expect(resolveWikilinkChip("abc123", "page=3&heading=h9")).toMatchObject({ title: "Guide - Methods" });
+        expect(resolveWikilinkChip("abc123", "column=c1&columnTitle=To%20Do")).toMatchObject({ title: "Guide: To Do" });
+        // A card is drawn as the card, not as the board in the path.
+        expect(resolveWikilinkChip("abc123", "card=card0001")).toMatchObject({ title: "Fix the bug", icon: "bx bx-task" });
+
+        // The chip is then filled by the renderer of the reference links of text notes.
+        const element = document.createElement("span");
+        if (!chip || chip instanceof Promise) throw new Error("expected a chip drawn at once");
+        chip.render?.(element);
+        expect(element.classList.contains("reference-link")).toBe(true);
+        expect(render).toHaveBeenCalledOnce();
+        expect(render.mock.calls[0]?.[0][0]).toBe(element);
+        expect(render.mock.calls[0]?.slice(1)).toEqual([ "#root/abc123", "host0001" ]);
+
+        // A note that is not loaded yet is waited for, and a missing one leaves the ID as text.
+        getNoteFromCache.mockReturnValue(undefined);
+        vi.spyOn(froca, "getNote").mockResolvedValueOnce(guide).mockResolvedValueOnce(null);
+        await expect(resolveWikilinkChip("abc123", "block=h1")).resolves.toMatchObject({ icon: "bx bx-book" });
+        await expect(resolveWikilinkChip("gone0001")).resolves.toBeNull();
     });
 });
 
@@ -162,6 +196,25 @@ describe("showEditLinkDialog", () => {
         }));
     });
 
+    it("labels a web or note link with the selected text, else its title or address", async () => {
+        const insertedFor = async (
+            selected: string, ...link: [ string, string | null, boolean? ]
+        ) => {
+            const { opts, view } = open("See this page", selected);
+            await opts.addLink(...link);
+            const [ transaction ] = vi.mocked(view.dispatch).mock.calls[0] as unknown as [
+                { changes: { insert: string } }
+            ];
+            return transaction.changes.insert;
+        };
+        const url = "https://example.com";
+        expect(await insertedFor("this", url, "Title", true)).toBe(`[this](${url})`);
+        expect(await insertedFor("", url, "Title", true)).toBe(`[Title](${url})`);
+        expect(await insertedFor("", url, null, true)).toBe(`[${url}](${url})`);
+        expect(await insertedFor("this", "root/abc", "Title")).toBe("[this](#root/abc)");
+        expect(await insertedFor("", "root/abc", "Title")).toBe("[Title](#root/abc)");
+    });
+
     it("inserts nothing for a heading of the note whose pick was declined", async () => {
         const reader = {
             read: vi.fn(() => ({ headings: [], anchors: [ "top" ], getRange: () => null })),
@@ -176,6 +229,95 @@ describe("showEditLinkDialog", () => {
         expect(view.dispatch).not.toHaveBeenCalled();
         expect(view.focus).not.toHaveBeenCalled();
         expect(showErrorMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("showEditLinkDialog on a changed document", () => {
+    it("inserts nothing, and says that the listing changed", async () => {
+        const doc = {};
+        const view = {
+            state: {
+                doc, selection: { main: { from: 0, to: 0 } }, sliceDoc: () => ""
+            },
+            dispatch: vi.fn(),
+            focus: vi.fn()
+        };
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        showEditLinkDialog(view as unknown as VanillaCodeMirror);
+        const opts = triggerCommand.mock.lastCall?.[1] as EditLinkOpts;
+
+        view.state.doc = {};
+        await opts.addLink("root/abc", null);
+        expect(view.dispatch).not.toHaveBeenCalled();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+
+        view.state.doc = doc;
+        await opts.addLink("root/abc", null);
+        expect(view.dispatch).toHaveBeenCalledOnce();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+    });
+});
+
+describe("insertWithMarker", () => {
+    it("declines a link that touches the marker of its heading", () => {
+        const view = makeView();
+        const editorView = view as unknown as Parameters<typeof insertWithMarker>[0];
+        const marker = { from: 4, to: 4, insert: "^id" };
+        insertWithMarker(editorView, marker, { from: 2, to: 4, insert: "[[a]]" });
+        expect(view.dispatch).not.toHaveBeenCalled();
+        expect(showErrorMock).toHaveBeenCalledOnce();
+
+        insertWithMarker(editorView, undefined, { from: 2, to: 4, insert: "[[a]]" });
+        expect(view.dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            changes: { from: 2, to: 4, insert: "[[a]]" }, selection: { anchor: 7 }
+        }));
+    });
+});
+
+describe("showIncludeNoteDialog", () => {
+    interface EmbedApi {
+        addContentEmbed(noteId: string, boxSize?: string, options?: { hideTitle?: boolean }): void;
+        addImage(noteId: string): Promise<void>;
+    }
+
+    /** Opens the dialog, and returns the API it is given and the texts that the API inserts. */
+    function open() {
+        const inserted: string[] = [];
+        const focus = vi.fn();
+        const view = {
+            state: { selection: { main: { head: 0 } } },
+            dispatch: ({ changes }: { changes: { insert: string } }) =>
+                void inserted.push(changes.insert),
+            focus
+        } as unknown as VanillaCodeMirror;
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        showIncludeNoteDialog(view);
+        const { editorApi } = triggerCommand.mock.lastCall
+            ?.[1] as unknown as { editorApi: EmbedApi };
+        return { editorApi, inserted, focus };
+    }
+
+    it("inserts an embed with its box size, untitled on request", () => {
+        const { editorApi, inserted, focus } = open();
+        editorApi.addContentEmbed("abc");
+        editorApi.addContentEmbed("abc", "medium", { hideTitle: true });
+        expect(inserted).toEqual([
+            `<figure class="include-note" data-note-id="abc" data-box-size="full"></figure>\n`,
+            `<figure class="include-note" data-note-id="abc" data-box-size="medium"`
+                + ` data-hide-title="true"></figure>\n`
+        ]);
+        expect(focus).toHaveBeenCalledTimes(2);
+    });
+
+    it("inserts an image note as an image, and nothing for a missing note", async () => {
+        const { editorApi, inserted } = open();
+        const getNote = vi.spyOn(froca, "getNote")
+            .mockResolvedValueOnce({ title: "My cat?.png" } as FNote)
+            .mockResolvedValueOnce(null);
+        await editorApi.addImage("img1");
+        await editorApi.addImage("missing");
+        expect(inserted).toEqual([ "![My cat?.png](api/images/img1/My%20cat%3F.png)\n" ]);
+        getNote.mockRestore();
     });
 });
 

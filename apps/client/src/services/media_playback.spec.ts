@@ -26,6 +26,7 @@ describe("stopBackgroundMedia", () => {
             <figure class="media"><div data-oembed-url="x"><iframe src="https://www.youtube.com/embed/a"></iframe></div></figure>
             <div class="link-embed-video"><iframe src="https://www.youtube-nocookie.com/embed/b"></iframe></div>
             <iframe class="pdf" src="blob:pdf"></iframe>
+            <div class="link-embed-video"><iframe class="blank"></iframe></div>
         `;
 
         const video = container.querySelector("video") as HTMLVideoElement;
@@ -39,6 +40,7 @@ describe("stopBackgroundMedia", () => {
         const mediaSets = trackSrc(mediaIframe);
         const linkSets = trackSrc(linkEmbedIframe);
         const pdfSets = trackSrc(pdfIframe);
+        const blankSets = trackSrc(container.querySelector("iframe.blank") as HTMLIFrameElement);
 
         stopBackgroundMedia(container);
 
@@ -48,6 +50,8 @@ describe("stopBackgroundMedia", () => {
         expect(mediaSets()).toBe(1);
         expect(linkSets()).toBe(1);
         expect(pdfSets()).toBe(0);
+        // An embed without a source has nothing to reload.
+        expect(blankSets()).toBe(0);
     });
 
     it("drops autoplay when reloading, so a hidden player does not start over", () => {

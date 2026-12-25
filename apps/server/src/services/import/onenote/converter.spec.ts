@@ -380,6 +380,43 @@ describe("convertPageHtml", () => {
         expect(paragraphs).toEqual(["unplaced", "left", "right"]);
     });
 
+    it("places an image that lies on the page by itself between the outlines above and below it", () => {
+        const sample = `<body>
+            <div style="position:absolute;left:48px;top:115px;width:576px"><p>above</p></div>
+            <img width="638" height="391" src="https://graph.microsoft.com/v1.0/me/onenote/resources/img/$value" style="position:absolute;left:576px;top:475px" />
+            <div style="position:absolute;left:96px;top:907px;width:624px"><p>below</p></div>
+        </body>`;
+        const root = parse(converter.convertPageHtml(sample));
+        const order = root.querySelectorAll("p, img").map((el) => el.tagName === "IMG" ? "image" : el.textContent.trim());
+        expect(order).toEqual(["above", "image", "below"]);
+    });
+
+    it("turns an embedded YouTube video into the link preview that plays it, keeping its link and shape", () => {
+        const sample = `<body><div style="position:absolute;left:48px;top:115px;width:576px">
+            <p><a href="https://youtu.be/zGQjc5dXV4A?t=211">Video</a></p>
+            <br />
+            <iframe width="480" height="270" data-original-src="https://youtu.be/zGQjc5dXV4A?t=211" src="https://www.youtube.com/embed/zGQjc5dXV4A?start=211&feature=oembed&autoplay=true" />
+            <iframe width="480" height="270" src="https://example.com/player" />
+            <iframe data-original-src="https://youtu.be/bbbbbbbbbbb" />
+            <iframe />
+        </div></body>`;
+        const root = parse(converter.convertPageHtml(sample));
+        const embed = root.querySelector("section.link-embed");
+        expect(embed?.attributes).toMatchObject({
+            "data-url": "https://youtu.be/zGQjc5dXV4A?t=211",
+            "data-embed-type": "youtube",
+            "data-aspect-ratio": "480/270"
+        });
+        // A player without a size plays in the default shape, and one without an address goes away.
+        const [ , unsized ] = root.querySelectorAll("section");
+        expect(unsized?.attributes).toMatchObject({ "data-url": "https://youtu.be/bbbbbbbbbbb", "data-embed-type": "youtube" });
+        expect(unsized?.getAttribute("data-aspect-ratio")).toBeUndefined();
+        expect(root.querySelectorAll("section")).toHaveLength(2);
+        expect(root.querySelectorAll("iframe")).toHaveLength(0);
+        // Another player keeps its address as a link.
+        expect(root.querySelector('a[href="https://example.com/player"]')).not.toBeNull();
+    });
+
     it("moves OneNote list marker types from <li> onto the list, mapping alpha to latin", () => {
         const out = converter.convertPageHtml(LISTS_SAMPLE);
         const root = parse(out);

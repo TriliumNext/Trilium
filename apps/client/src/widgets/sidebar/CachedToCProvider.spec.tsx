@@ -92,7 +92,7 @@ describe("CachedToCProvider", () => {
 
         await vi.waitFor(() => expect(writes).toHaveLength(1));
         const written = await writes[0];
-        expect(written["text/plain"]).toBe("#root/doc?heading=usage");
+        expect(written["text/plain"]).toBe(new URL("#root/doc?heading=usage", document.baseURI).href);
         expect(written["text/html"]).toContain("Manual.docx - Usage");
         restoreClipboard();
     });
@@ -187,9 +187,44 @@ describe("CachedToCProvider", () => {
         await outline.retry();
         expect(outline.text()).toContain("toc.build_failed");
 
-        answerToc({ status: "ready", blobId: "blobA", headings: HEADINGS });
+        // The failure makes way for a spinner until the answer comes.
+        let answer = (_response: CachedTocResponse) => {};
+        getToc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
         await outline.retry();
+        expect(outline.text()).not.toContain("toc.build_failed");
+        expect(outline.container.querySelector(".cached-toc-waiting")).not.toBeNull();
+        await act(async () =>
+            answer({ status: "ready", blobId: "blobA", headings: HEADINGS } as CachedTocResponse));
         expect(getToc).toHaveBeenCalledTimes(3);
+        expect(outline.titles()).toHaveLength(3);
+    });
+
+    it("fails a build that left the cache stale, and shows its rows for a new rendering",
+        async () => {
+        answerToc({ status: "missing" });
+        buildToc.mockResolvedValueOnce({ status: "stale", blobId: "blobOld", headings: HEADINGS });
+        const outline = await renderOutline();
+        await outline.publish(shown());
+        expect(outline.text()).toContain("toc.build_failed");
+        expect(outline.titles()).toHaveLength(0);
+        await outline.publish({ status: "rendering" });
+        expect(outline.text()).not.toContain("toc.build_failed");
+        expect(outline.titles()).toHaveLength(3);
+    });
+
+    it("ignores why an earlier state was unavailable when that answer comes late", async () => {
+        const late = deferred<"protectedSession">();
+        getUnavailableReason.mockReturnValueOnce(late.promise);
+        const outline = await renderOutline();
+        getUnavailableReason.mockResolvedValue(null);
+        answerToc({ status: "ready", blobId: "blobA", headings: HEADINGS });
+        await outline.publish(shown());
+        await act(async () => {
+            late.resolve("protectedSession");
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(getUnavailableReason).toHaveBeenCalledTimes(2);
+        expect(outline.text()).not.toContain("toc.unavailable");
         expect(outline.titles()).toHaveLength(3);
     });
 
@@ -379,6 +414,19 @@ describe("the outline of an attachment", () => {
         getUnavailableReason.mockImplementation(async (entity) => (
             entity === attachment ? "blobStub" : null));
         await outline.publish({ status: "rendering", attachmentId: "attS" });
+        expect(outline.text()).toContain("toc.unavailable");
+    });
+
+    it("leaves a removed attachment to its widget, whatever its owner's blob", async () => {
+        const getAttachment = vi.spyOn(froca, "getAttachment").mockResolvedValue(null);
+        getUnavailableReason.mockResolvedValue("blobStub");
+        const outline = await renderOutline("text/html",
+            { viewMode: "attachments", attachmentId: "attGone" });
+        await outline.publish({ status: "rendering", attachmentId: "attGone" });
+        expect(getAttachment).toHaveBeenCalledWith("attGone", true);
+        expect(outline.text()).not.toContain("toc.unavailable");
+
+        await outline.publish({ status: "unavailable", attachmentId: "attGone" });
         expect(outline.text()).toContain("toc.unavailable");
     });
 });

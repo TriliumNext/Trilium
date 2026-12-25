@@ -155,11 +155,20 @@ describe("TemplateSelectionCard", () => {
         it("quick-edits and deletes from the keyboard", async () => {
             const command = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
             const deleted = vi.spyOn(branches, "deleteNotes").mockResolvedValue(true);
+            // Cleared, as an existing spy is returned with its calls.
+            command.mockClear();
+            deleted.mockClear();
             await draw();
 
             press(segments()[1], " ");
             expect(command)
                 .toHaveBeenCalledWith("openInPopup", { noteIdOrPath: "mine", showNoteTypeSwitcher: true });
+
+            // Any other key does nothing.
+            press(segments()[1], "a");
+            await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+            expect(command).toHaveBeenCalledOnce();
+            expect(deleted).not.toHaveBeenCalled();
 
             press(segments()[1], "Delete");
             await act(async () => { await Promise.resolve(); await Promise.resolve(); });

@@ -1,8 +1,9 @@
 "use strict";
 
 import { type CookieJar, type ExecOpts, type FetchApiOpts, type FetchedResource, type FetchResourceOpts, getLog, type RequestProvider, sync_options as syncOptions } from "@triliumnext/core";
-import { readCappedResponse } from "@triliumnext/core/src/services/request.js";
+import { readCappedResponse, RequestStallError, RequestStatusError } from "@triliumnext/core/src/services/request.js";
 import url from "url";
+import zlib from "zlib";
 
 import { createPinnedLookup, safeFetch, validateHostResolution, validateUrl } from "./safe_fetch.js";
 
@@ -31,11 +32,20 @@ export interface ClientOpts {
     cache?: "default" | "no-store";
 }
 
-type RequestEvent = "error" | "response" | "abort";
+/** The most bytes that `getImage()` reads into memory for one picture. */
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+
+/** How long `getImage()` waits for one whole picture. */
+export const IMAGE_TIMEOUT_MS = 2 * 60_000;
+
+type RequestEvent = "error" | "response" | "abort" | "finish";
 
 interface NetRequest {
     on(event: RequestEvent, cb: (e: any) => void): void;
-    end(payload?: string): void;
+    end(payload?: string | Uint8Array): void;
+    /** Electron's `ClientRequest` cancels with `abort()`; Node's prefers `destroy()`. */
+    abort?(): void;
+    destroy?(): void;
 }
 
 export interface Client {
@@ -88,6 +98,14 @@ export default class NodeRequestProvider implements RequestProvider {
         }
     }
 
+    /**
+     * Whether `client` hands bodies over already decoded from their `Content-Encoding`. Node's
+     * `http` does not, so {@link exec} asks for brotli or gzip and decodes the body itself.
+     */
+    protected decodesContentEncoding(_client: Client): boolean {
+        return false;
+    }
+
     async exec<T>(opts: ExecOpts): Promise<T> {
         const client = this.getClient(opts);
 
@@ -105,16 +123,21 @@ export default class NodeRequestProvider implements RequestProvider {
         const proxyAgent = await getProxyAgent(opts);
         const parsedTargetUrl = url.parse(opts.url);
         const resolvedClient = await client;
+        const clientDecodes = this.decodesContentEncoding(resolvedClient);
 
         return new Promise((resolve, reject) => {
             try {
                 const headers: Record<string, string | number> = {
                     Cookie: (opts.cookieJar && opts.cookieJar.header) || "",
-                    "Content-Type": paging.pageCount === 1 ? "application/json" : "text/plain",
+                    "Content-Type": requestContentType(opts.body, paging.pageCount),
                     pageCount: paging.pageCount,
                     pageIndex: paging.pageIndex,
                     requestId: paging.requestId
                 };
+
+                if (!clientDecodes) {
+                    headers["Accept-Encoding"] = "br, gzip";
+                }
 
                 if (opts.auth) {
                     headers["trilium-cred"] = Buffer.from(`dummy:${opts.auth.password}`).toString("base64");
@@ -139,28 +162,92 @@ export default class NodeRequestProvider implements RequestProvider {
                     cache: "no-store"
                 });
 
-                request.on("error", (err) => reject(generateError(opts, err)));
+                // A response that stops arriving for `idleTimeout` is given up, however long it has taken.
+                let idleTimer: ReturnType<typeof setTimeout> | undefined;
+                const restartIdleTimer = () => {
+                    if (!opts.idleTimeout) {
+                        return;
+                    }
+                    clearTimeout(idleTimer);
+                    idleTimer = setTimeout(() => {
+                        cancelRequest(request);
+                        reject(new RequestStallError(generateError(opts, `no data for ${opts.idleTimeout}ms`).message));
+                    }, opts.idleTimeout);
+                };
+
+                request.on("finish", () => opts.onSent?.());
+
+                request.on("error", (err) => {
+                    clearTimeout(idleTimer);
+                    reject(generateError(opts, err));
+                });
 
                 request.on("response", (response) => {
+                    restartIdleTimer();
                     // Once headers arrive, `electron.net` reports a mid-body failure by
                     // destroying the response stream rather than the request. An "error"
                     // event with no listener is rethrown by Node and crashes the Electron
                     // main process, so this listener is load-bearing, not defensive.
-                    response.on("error", (err: unknown) => reject(generateError(opts, String(err))));
+                    response.on("error", (err: unknown) => {
+                        clearTimeout(idleTimer);
+                        reject(generateError(opts, String(err)));
+                    });
 
                     if (opts.cookieJar && response.headers["set-cookie"]) {
                         absorbSetCookies(opts.cookieJar, response.headers["set-cookie"]);
                     }
 
-                    let responseStr = "";
-                    let chunks: Buffer[] = [];
+                    // A compressed body is decoded on the thread pool while it arrives.
+                    const encoding = response.headers["content-encoding"];
+                    const decoder = clientDecodes ? null : createContentDecoder(encoding);
+                    if (decoder === undefined) {
+                        clearTimeout(idleTimer);
+                        cancelRequest(request);
+                        reject(generateError(opts, `Unsupported Content-Encoding '${encoding}'`));
+                        return;
+                    }
 
-                    response.on("data", (chunk: Buffer) => chunks.push(chunk));
+                    const chunks: Buffer[] = [];
+
+                    response.on("data", (chunk: Buffer) => {
+                        restartIdleTimer();
+                        if (decoder) {
+                            decoder.write(chunk);
+                        } else {
+                            chunks.push(chunk);
+                        }
+                    });
 
                     response.on("end", () => {
+                        clearTimeout(idleTimer);
+                        if (decoder) {
+                            decoder.end();
+                        } else {
+                            settle(Buffer.concat(chunks));
+                        }
+                    });
+
+                    if (decoder) {
+                        decoder.on("data", (chunk: Buffer) => chunks.push(chunk));
+                        decoder.on("end", () => settle(Buffer.concat(chunks)));
+                        decoder.on("error", (err) => {
+                            clearTimeout(idleTimer);
+                            cancelRequest(request);
+                            reject(generateError(opts, err.message));
+                        });
+                    }
+
+                    function settle(body: Buffer) {
+                        let responseStr = "";
+
+                        if (opts.responseType === "bytes" && [200, 404].includes(response.statusCode)) {
+                            resolve((response.statusCode === 200 ? body : null) as T);
+                            return;
+                        }
+
                         // use Buffer instead of string concatenation to avoid implicit decoding for each chunk
                         // decode the entire data chunks explicitly as utf-8
-                        responseStr = Buffer.concat(chunks).toString("utf-8");
+                        responseStr = body.toString("utf-8");
 
                         if ([200, 201, 204].includes(response.statusCode)) {
                             try {
@@ -183,18 +270,22 @@ export default class NodeRequestProvider implements RequestProvider {
                                 errorMessage = responseStr.substr(0, Math.min(responseStr.length, 100));
                             }
 
-                            reject(generateError(opts, `${response.statusCode} ${response.statusMessage} ${errorMessage}`));
+                            const message = generateError(opts, `${response.statusCode} ${response.statusMessage} ${errorMessage}`).message;
+                            reject(new RequestStatusError(message, response.statusCode));
                         }
-                    });
+                    }
                 });
 
-                let payload;
+                let payload: string | Uint8Array | undefined;
 
-                if (opts.body) {
-                    payload = typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body;
+                if (opts.body instanceof Uint8Array) {
+                    payload = opts.body;
+                } else if (opts.body) {
+                    payload = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
                 }
 
-                request.end(payload as string);
+                request.end(payload);
+                restartIdleTimer();
             } catch (e: any) {
                 reject(generateError(opts, e.message));
             }
@@ -249,6 +340,8 @@ export default class NodeRequestProvider implements RequestProvider {
      * connection is pinned to the addresses that were actually checked. The pin is honoured by the
      * node clients; `electron.net` and a proxy each resolve the host themselves, and there it is
      * the check above that stands alone.
+     *
+     * Rejects a picture larger than {@link MAX_IMAGE_BYTES} or slower than {@link IMAGE_TIMEOUT_MS}.
      */
     async getImage(imageUrl: string): Promise<ArrayBuffer> {
         const parsedTargetUrl = validateUrl(imageUrl);
@@ -264,7 +357,8 @@ export default class NodeRequestProvider implements RequestProvider {
         const client = await this.getClient(opts);
         const proxyAgent = await getProxyAgent(opts);
 
-        return new Promise<ArrayBuffer>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const image = new Promise<ArrayBuffer>((resolve, reject) => {
             try {
                 const request = client.request({
                     method: opts.method,
@@ -281,6 +375,12 @@ export default class NodeRequestProvider implements RequestProvider {
                     lookup: createPinnedLookup(validatedAddresses)
                 });
 
+                const refuse = (reason: string) => {
+                    reject(generateError(opts, reason));
+                    cancelRequest(request);
+                };
+                timer = setTimeout(() => refuse(`it took longer than ${IMAGE_TIMEOUT_MS / 1000} seconds`), IMAGE_TIMEOUT_MS);
+
                 request.on("error", (err) => reject(generateError(opts, err)));
 
                 request.on("abort", (err) => reject(generateError(opts, err)));
@@ -291,12 +391,26 @@ export default class NodeRequestProvider implements RequestProvider {
                     response.on("error", (err: unknown) => reject(generateError(opts, String(err))));
 
                     if (![200, 201, 204].includes(response.statusCode)) {
-                        reject(generateError(opts, `${response.statusCode} ${response.statusMessage}`));
+                        refuse(`${response.statusCode} ${response.statusMessage}`);
+                        return;
+                    }
+                    if (Number(response.headers["content-length"]) > MAX_IMAGE_BYTES) {
+                        refuse("the picture is too large");
+                        return;
                     }
 
-                    const chunks: Buffer[] = [];
+                    let chunks: Buffer[] = [];
+                    let receivedBytes = 0;
 
-                    response.on("data", (chunk: Buffer) => chunks.push(chunk));
+                    response.on("data", (chunk: Buffer) => {
+                        receivedBytes += chunk.length;
+                        if (receivedBytes > MAX_IMAGE_BYTES) {
+                            chunks = [];
+                            refuse("the picture is too large");
+                            return;
+                        }
+                        chunks.push(chunk);
+                    });
                     response.on("end", () => {
                         const buf = Buffer.concat(chunks);
                         resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
@@ -308,6 +422,7 @@ export default class NodeRequestProvider implements RequestProvider {
                 reject(generateError(opts, e.message));
             }
         });
+        return image.finally(() => clearTimeout(timer));
     }
 }
 
@@ -349,4 +464,41 @@ export function absorbSetCookies(cookieJar: CookieJar, setCookieValues: string |
     }
 
     cookieJar.header = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+function cancelRequest(request: NetRequest) {
+    if (request.abort) {
+        request.abort();
+    } else {
+        request.destroy?.();
+    }
+}
+
+/** A byte body goes as is; text is JSON, unless it is one page of several. */
+function requestContentType(body: unknown, pageCount: number) {
+    if (body instanceof Uint8Array) {
+        return "application/octet-stream";
+    }
+    return pageCount === 1 ? "application/json" : "text/plain";
+}
+
+/**
+ * A decoder for the `Content-Encoding` of a response, `null` for a body sent as is, or
+ * `undefined` for an encoding it cannot decode.
+ */
+function createContentDecoder(encoding: string | undefined) {
+    switch (encoding?.trim().toLowerCase()) {
+        case undefined:
+        case "":
+        case "identity":
+            return null;
+        case "br":
+            return zlib.createBrotliDecompress();
+        case "gzip":
+            return zlib.createGunzip();
+        case "deflate":
+            return zlib.createInflate();
+        default:
+            return undefined;
+    }
 }

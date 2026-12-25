@@ -47,6 +47,12 @@ export default function buildLaunchBarConfig() {
             command: "showDeletedNotes",
             icon: "bx bx-trash-alt"
         },
+        reminders: {
+            title: t("hidden-subtree.reminder-list-title"),
+            type: "launcher",
+            command: "showReminderList",
+            icon: "bx-alarm-exclamation"
+        },
         searchNotes: {
             title: t("hidden-subtree.search-notes-title"),
             type: "launcher",
@@ -105,7 +111,8 @@ export default function buildLaunchBarConfig() {
             builtinWidget: "sidebarChat",
             icon: "bx bx-message-square-dots"
         },
-        { id: "_lbDeletedNotes", ...sharedLaunchers.deletedNotes }
+        { id: "_lbDeletedNotes", ...sharedLaunchers.deletedNotes },
+        { id: "_lbReminders", ...sharedLaunchers.reminders }
     ];
 
     const desktopVisibleLaunchers: HiddenSubtreeItem[] = [
@@ -206,7 +213,8 @@ export default function buildLaunchBarConfig() {
         { id: "_lbMobileToday", ...sharedLaunchers.openToday },
         { id: "_lbMobileRecentChanges", ...sharedLaunchers.recentChanges },
         { id: "_lbMobileBookmarks", ...sharedLaunchers.bookmarks },
-        { id: "_lbMobileSyncStatus", ...sharedLaunchers.syncStatus }
+        { id: "_lbMobileSyncStatus", ...sharedLaunchers.syncStatus },
+        { id: "_lbMobileReminders", ...sharedLaunchers.reminders }
     ];
 
     const mobileVisibleLaunchers: HiddenSubtreeItem[] = [
@@ -229,6 +237,13 @@ export default function buildLaunchBarConfig() {
             type: "launcher",
             builtinWidget: "mobileTabSwitcher",
             icon: "bx bx-rectangle"
+        },
+        {
+            id: "_lbMobileNotifications",
+            title: t("hidden-subtree.notifications-title"),
+            type: "launcher",
+            builtinWidget: "notifications",
+            icon: "bx bx-bell"
         }
     ];
 

@@ -48,8 +48,21 @@ reader.
 - **Check every claim about the old behavior** against `main` or the last release before writing
   it. "It used to load every dialog" is wrong if dialogs were already loaded on demand; when a
   claim can't be confirmed, drop it.
-- **Length follows the feature.** A new feature with many commands can need several paragraphs (the
-  Vim mode highlight); a performance gain fits in two short ones: what changed, then the numbers.
+
+## Highlights
+
+A highlight has at most 100 words, which `pnpm changelog:lint` checks, however large the feature is;
+50 to 85 is usual. It says what the user can do now, where to find it, and the one to three facts that
+decide whether they try it. The User Guide page it links to has the rest.
+
+Write or shorten one in two separate passes: cut first, then take out the phrasing that sounds
+generated. Follow [simplifying-highlights.md](simplifying-highlights.md), which has the questions for
+each pass, the patterns to look for and a complete example.
+
+**Order and pictures.** Highlights are listed by the timestamp in their file name, so rename a file
+to move it. For a picture, reuse the screenshot of the User Guide page and link to it at a pushed
+commit: `![<alt text>](https://raw.githubusercontent.com/TriliumNext/Trilium/<commit>/docs/…)`,
+with `%20` for the spaces. A relative path is broken in the nightly release body.
 
 ## The overview
 
@@ -68,5 +81,7 @@ The `type: overview` entry opens the release note in the maintainer's voice (`.c
 
 ## Before committing
 
-Read the entry as a user who skims the release note: every sentence should survive the questions
+Check the wording against the patterns in
+[simplifying-highlights.md](simplifying-highlights.md#3-second-pass-plain-wording), which apply to every
+entry. Read the entry as a user who skims the release note: every sentence should survive the questions
 "so what?" and "compared to what?". Then run `pnpm changelog:lint`.

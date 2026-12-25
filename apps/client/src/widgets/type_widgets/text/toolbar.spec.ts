@@ -11,11 +11,6 @@ vi.mock("../../../services/options.js", () => ({
     default: { get: (name: string) => optionsState.values[name] }
 }));
 
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
-vi.mock("../../../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
-}));
-
 // The group labels are translated when the toolbar is built (CKEditor renders a nested dropdown's
 // `label` verbatim), so echo the key back to make the lookup visible to the assertions below.
 vi.mock("../../../services/i18n.js", () => ({ t: (key: string) => key }));
@@ -101,55 +96,26 @@ describe("the Insert group", () => {
     });
 });
 
-describe("the extended code block", () => {
-    afterEach(() => experimentalState.enabled.clear());
-
-    it("has no button of its own: the code block button makes one while its feature is on", () => {
-        const getToolbars = () => [
-            buildClassicToolbar(false, true).toolbar.items,
-            buildFloatingToolbar(true).blockToolbar
-        ];
-        const before = JSON.stringify([ getToolbars(), getInsertGroups() ]);
-
-        experimentalState.enabled.add("extendedCodeBlocks");
-        expect(JSON.stringify([ getToolbars(), getInsertGroups() ])).toBe(before);
-        for (const items of getToolbars()) {
-            expect(items).toContain("codeBlock");
-        }
-        for (const items of getInsertGroups()) {
-            expect(items).toContain("multicolumnLayout");
-            expect(items).not.toContain("extendedCodeBlock");
-        }
-        // The mobile toolbar offers the code block in its Insert group.
+describe("the code block button", () => {
+    it("is on every toolbar, in the Insert group of the mobile one", () => {
+        expect(buildClassicToolbar(false, true).toolbar.items).toContain("codeBlock");
+        expect(buildFloatingToolbar(true).blockToolbar).toContain("codeBlock");
         expect(getInsertGroups()[2]).toContain("codeBlock");
     });
 });
 
 describe("the sort selection button", () => {
-    afterEach(() => experimentalState.enabled.clear());
-
-    /** The items each sort button follows: the indentation, or the block moves on a phone. */
-    function getPlacements() {
+    it("follows the indentation in every toolbar, or the block moves on a phone", () => {
         const mobile = buildMobileToolbar(true);
-        return [
+        const placements = [
             [ buildClassicToolbar(false, true).toolbar.items, "indent" ],
             [ buildFloatingToolbar(true).blockToolbar, "indent" ],
             [ mobile.toolbar.items, "moveBlockDown" ],
             [ mobile.listToolbar, "moveBlockDown" ]
         ] as const;
-    }
-
-    it("follows the indentation or the block moves in every toolbar while it is on", () => {
-        experimentalState.enabled.add("sortSelection");
-        for (const [ items, previous ] of getPlacements()) {
+        for (const [ items, previous ] of placements) {
             const index = items.indexOf(previous);
             expect(items.slice(index, index + 2)).toEqual([ previous, "sortSelection" ]);
-        }
-
-        experimentalState.enabled.clear();
-        for (const [ items, previous ] of getPlacements()) {
-            expect(items).toContain(previous);
-            expect(items).not.toContain("sortSelection");
         }
     });
 });
@@ -291,7 +257,7 @@ describe("buildMobileToolbar", () => {
         expect((textFormattingToolbar as unknown[]).every((item) => typeof item === "string")).toBe(true);
         expect(toolbar.items.slice(10)).toStrictEqual([
             "|",
-            "outdent", "indent", "moveBlockUp", "moveBlockDown",
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "aiAssistantMenu"
         ]);
@@ -329,9 +295,9 @@ describe("buildMobileToolbar", () => {
         }
     });
 
-    it("leads the list's own toolbar with the indentation and the moves, then the list properties", () => {
+    it("leads the list's own toolbar with the indentation, the moves and the sort", () => {
         expect(buildMobileToolbar(true).listToolbar).toStrictEqual([
-            "outdent", "indent", "moveBlockUp", "moveBlockDown",
+            "outdent", "indent", "moveBlockUp", "moveBlockDown", "sortSelection",
             "|",
             "listTypeMenu", "listStartAt", "listReversed"
         ]);

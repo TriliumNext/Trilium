@@ -382,7 +382,7 @@ function autocomplete(args: AutocompleteArgs) {
 const NEEDS_MAIN: NeedsMainResult = { needsMain: true };
 
 function etapiSearch({ search: query, params }: EtapiSearchArgs): EtapiSearchResponse {
-    const searchContext = new SearchContext(params);
+    const searchContext = new SearchContext({ ...params, excludeProtected: true });
     const results = searchService.findResultsWithQuery(query, searchContext);
 
     return {

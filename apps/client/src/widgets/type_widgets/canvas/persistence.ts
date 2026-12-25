@@ -21,7 +21,7 @@ import type { ContentEditor } from "../../../services/content_renderer";
 import froca from "../../../services/froca";
 import options from "../../../services/options";
 import server from "../../../services/server";
-import { useTriliumEvent } from "../../react/hooks/events";
+import { useTriliumEvent, useTriliumEvents } from "../../react/hooks/events";
 import { useWhenShown } from "../../react/hooks/dom";
 import { SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { isInFullscreen } from "../text/content_embed_tools";
@@ -159,7 +159,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
 
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files,
                 libraryItems: libraryResult.libraryItems
             });
@@ -175,7 +175,7 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
             // Resolve anyway so Excalidraw does not stay on its loading screen forever.
             initialData.resolve({
                 elements,
-                appState: { ...content.appState, theme },
+                appState: { ...getNoteAppState(content), theme },
                 files
             });
         }
@@ -349,6 +349,17 @@ export default function useCanvasPersistence(note: FNote, noteContext: NoteConte
                 scheduleNotePicture(saved.noteId, saved.scene, saved.files);
             }
         }
+    });
+
+    // The open canvas exports its scene as it is, with the changes not saved yet.
+    useTriliumEvents([ "exportSvg", "exportPng" ], async ({ ntxId }, eventName) => {
+        const api = apiRef.current;
+        if (!api || ntxId !== noteContext?.ntxId) return;
+
+        const { downloadPicture } = await import("../../../menus/export_menu_items");
+        const scene = buildSceneContent(api.getSceneElements(), api.getAppState(), {});
+        await downloadPicture(note.title, () => renderCanvasExport(scene, api.getFiles()),
+            eventName === "exportSvg" ? "svg" : "png");
     });
 
     return {
@@ -807,12 +818,14 @@ export async function loadDrawingFiles(
 /**
  * The picture of the canvas drawing `scene` with the images `files`, as the list of attachments,
  * print and shared pages show it, or `null` for an empty drawing. A drawing saved with a frame
- * shows the frame, at its size on screen.
+ * shows the frame, at its size on screen. With `background`, the picture is drawn on the
+ * scene's background color instead of a transparent one.
  */
 export async function exportDrawingPicture(
     scene: PictureScene,
     files: BinaryFiles,
-    isDark: boolean
+    isDark: boolean,
+    background = false
 ) {
     const elements = (scene.elements ?? []).filter((element) => !element.isDeleted);
     if (!elements.length) {
@@ -821,7 +834,7 @@ export async function exportDrawingPicture(
 
     const picture = await exportToSvg({
         elements,
-        appState: { ...scene.appState, exportBackground: false, exportWithDarkMode: isDark },
+        appState: { ...scene.appState, exportBackground: background, exportWithDarkMode: isDark },
         files,
         exportPadding: PICTURE_PADDING
     });
@@ -830,6 +843,21 @@ export async function exportDrawingPicture(
         framePicture(picture, elements, frame);
     }
     return picture;
+}
+
+/**
+ * The SVG a canvas note is exported as: `scene` on its background, in the light theme, as
+ * Excalidraw's own export draws it by default. `undefined` for an empty canvas.
+ */
+export async function renderCanvasExport(scene: PictureScene, files: BinaryFiles) {
+    return (await exportDrawingPicture(scene, files, false, true))?.outerHTML;
+}
+
+/** The SVG the canvas note `note` is exported as, drawn from its saved scene and images. */
+export async function renderSavedCanvasExport(note: FNote) {
+    const content = parseContent(await note.getContent() ?? "", note);
+    const { files } = await loadDrawingFiles(note, content);
+    return renderCanvasExport(content, files);
 }
 
 /**
@@ -1256,8 +1284,7 @@ function getImportantAppState(appState: ImportantAppState): ImportantAppState {
 
 function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: AppState["theme"]) {
     const { elements, files } = content;
-    const appState: Partial<AppState> = content.appState ?? {};
-    appState.theme = theme;
+    const appState: Partial<AppState> = { ...getNoteAppState(content), theme };
 
     // files are expected in an array when loading. they are stored as a key-index object
     // see example for loading here:
@@ -1281,6 +1308,15 @@ function loadData(api: ExcalidrawImperativeAPI, content: CanvasContent, theme: A
     });
     api.addFiles(fileArray);
     api.history.clear();
+}
+
+/**
+ * The app state of the canvas note `content`, transparent without a saved background, as a
+ * drawing in a text note is: it shows the note through it, where Excalidraw's default white turns
+ * black in a dark theme. A canvas saved with a background keeps it.
+ */
+function getNoteAppState(content: CanvasContent): Partial<AppState> {
+    return { viewBackgroundColor: "transparent", ...content.appState };
 }
 
 async function loadLibrary(note: FNote) {

@@ -3,7 +3,7 @@
  */
 
 import { isFontMimeType } from "./font_mimes.js";
-import { MIME_TYPES_DICT, type MimeTypeDefinition } from "./mime_type.js";
+import { getExtensionForMime, MIME_TYPES_DICT, type MimeTypeDefinition } from "./mime_type.js";
 import { isOfficeMimeType, XLSX_MIME } from "./office.js";
 import { NoteType } from "./rows.js";
 
@@ -11,7 +11,7 @@ export const NOTE_TYPE_ICONS = {
     file: "bx bx-file",
     image: "bx bx-image",
     code: "bx bx-code",
-    render: "bx bx-extension",
+    render: "bx bx-detail",
     search: "bx bx-file-find",
     relationMap: "bx bx-shape-polygon",
     book: "bx bx-book",
@@ -25,6 +25,7 @@ export const NOTE_TYPE_ICONS = {
     mindMap: "bx bx-sitemap",
     spreadsheet: "bx bx-table",
     llmChat: "bx bx-message-square-dots",
+    plugin: "bx bx-extension",
     handwriting: "bx bx-pencil"
 };
 
@@ -40,7 +41,9 @@ export const NOTE_TYPE_IMAGE_ATTACHMENTS = {
     mermaid: "mermaid-export.svg",
     mindMap: "mindmap-export.svg",
     spreadsheet: "spreadsheet-export.png",
-    handwriting: "handwriting-export.svg"
+    handwriting: "handwriting-export.svg",
+    /** Only a plugin note whose plugin draws it as a picture has this attachment. */
+    plugin: "plugin-export.svg"
 } as const satisfies Partial<Record<NoteType | "handwriting", string>>;
 
 /**
@@ -62,6 +65,9 @@ export function getImageAttachmentTitle(
 
     return (NOTE_TYPE_IMAGE_ATTACHMENTS as Partial<Record<NoteType, string>>)[type];
 }
+
+/** The media type of a GPX track, a file note that a geo map draws. */
+export const GPX_MIME = "application/gpx+xml";
 
 /** The media type of a canvas drawing saved in an attachment, such as one in a text note. */
 export const CANVAS_ATTACHMENT_MIME = "application/vnd.excalidraw+json";
@@ -229,7 +235,7 @@ export const MEETING_RECORDING_ICON = "bx bx-conversation";
  * result into HTML without escaping it.
  */
 export function getNoteIcon({
-    noteId, type, mime, iconClass, workspaceIconClass, isFolder, getLabelValue
+    noteId, type, mime, iconClass, workspaceIconClass, isFolder, getLabelValue, pluginIcon
 }: {
     noteId: string;
     type: NoteType;
@@ -239,6 +245,8 @@ export function getNoteIcon({
     isFolder: () => boolean;
     /** One of the note's labels, inherited ones included, as every note entity resolves them. */
     getLabelValue: (name: string) => string | null;
+    /** The icon that an installed plugin gives to notes of this MIME type, for a note of type `plugin`. */
+    pluginIcon?: string;
 }) {
     if (iconClass && isCssClassList(iconClass)) {
         return iconClass;
@@ -281,6 +289,8 @@ export function getNoteIcon({
         return getFileMimeIcon(mime);
     } else if (type === "image") {
         return getImageMimeIcon(mime);
+    } else if (type === "plugin" && pluginIcon) {
+        return pluginIcon;
     }
 
     return NOTE_TYPE_ICONS[type];
@@ -346,6 +356,14 @@ export function isFullWidthNoteType(type: string, mime: string) {
 }
 
 /**
+ * Whether the content of a note of `type` and `mime` adapts to a dark theme, and can therefore be
+ * kept light with the `#alwaysLight` label.
+ */
+export function isAlwaysLightNoteType(type: string, mime: string) {
+    return type === "canvas" || type === "spreadsheet" || isHandwritingNote(type, mime);
+}
+
+/**
  * The media type of a handwriting note. A handwriting note is a `code` note of this media type, as
  * a Markdown note is a `code` note of a Markdown one: an instance that does not know handwriting
  * notes then shows the note as code, where its consistency check would turn a note of a type it
@@ -353,10 +371,55 @@ export function isFullWidthNoteType(type: string, mime: string) {
  */
 export const HANDWRITING_MIME = "application/vnd.triliumnotes.handwriting+json";
 
+/**
+ * The MIME type of a `.triliummind` file, a mind map as Trilium stores it. Only the import reads
+ * it: a mind map note's own MIME type is `application/json`.
+ */
+export const MIND_MAP_FILE_MIME = "application/vnd.triliumnotes.mindmap+json";
+
+/**
+ * The MIME type of a `.triliumrelmap` file, a relation map as Trilium stores it. Only the
+ * import reads it: a relation map note's own MIME type is `application/json`.
+ */
+export const RELATION_MAP_FILE_MIME = "application/vnd.triliumnotes.relationmap+json";
+
+/**
+ * The MIME type of a `.triliumchat` file, an AI chat as Trilium stores it. Only the import reads
+ * it: an AI chat note's own MIME type is `application/json`.
+ */
+export const CHAT_FILE_MIME = "application/vnd.triliumnotes.chat+json";
+
 /** Whether a note of `type` and `mime` is a handwriting note. */
 export function isHandwritingNote(type: string | null | undefined, mime: string | null | undefined) {
     return type === "code" && mime === HANDWRITING_MIME;
 }
+
+/**
+ * The extension, without the dot, of a file holding the stored content of a note of the given type,
+ * as a download names it; `undefined` for a code language without one of its own and for a type
+ * whose file is named by its MIME type alone, such as a file or an image note.
+ */
+export function getNoteFileExtension(type: string | null | undefined, mime: string) {
+    if (isHandwritingNote(type, mime)) return "triliumink";
+
+    switch (type) {
+        case "text": return "html";
+        case "code": return getExtensionForMime(mime) ?? MARKDOWN_EXTENSIONS[mime];
+        case "canvas": return "excalidraw";
+        case "mermaid": return "mermaid";
+        case "spreadsheet": return "triliumsheet";
+        case "mindMap": return "triliummind";
+        case "relationMap": return "triliumrelmap";
+        case "llmChat": return "triliumchat";
+        case "search": return "json";
+        default: return undefined;
+    }
+}
+
+/** The extension of the Markdown MIME types missing from `MIME_TYPES_DICT`. */
+const MARKDOWN_EXTENSIONS: Partial<Record<string, string>> = {
+    "text/markdown": "md"
+};
 
 /** Whether a `code` note of `mime` holds Markdown, which renders as text rather than as code. */
 export function isMarkdownMime(mime: string) {

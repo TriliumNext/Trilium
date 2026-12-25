@@ -5,8 +5,9 @@ import type BBranch from "../../../becca/entities/bbranch.js";
 import type BNote from "../../../becca/entities/bnote.js";
 import { ExportFormat, NoteMeta, NoteMetaFile } from "../../../meta.js";
 import { captureContentJobEnv, type ContentJobEnv } from "../../content_jobs/env.js";
+import { getPluginNoteTypeExtension } from "../../plugins.js";
 import type { ZipArchive } from "../../zip_provider.js";
-import { mapCodeMimeToExtension } from "../single.js";
+import { mapCodeMimeToExtension } from "../../utils/index.js";
 
 type RewriteLinksFn = (content: string, noteMeta: NoteMeta) => string;
 
@@ -122,6 +123,10 @@ export abstract class ZipExportProvider {
 
         if (mime?.toLowerCase()?.trim() === "text/mermaid") {
             return "txt";
+        }
+        const pluginExtension = type === "plugin" ? getPluginNoteTypeExtension(mime) : undefined;
+        if (pluginExtension) {
+            return pluginExtension;
         }
         return mapCodeMimeToExtension(mime) || mimeTypes.extension(mime) || "dat";
 

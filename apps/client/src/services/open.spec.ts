@@ -61,6 +61,19 @@ describe("open service", () => {
         });
     });
 
+    describe("openUrlExternally", () => {
+        it("opens no address that would run script in the app", () => {
+            open.openUrlExternally("https://example.com/");
+            open.openUrlExternally("javascript:alert(1)");
+            expect(window.open).toHaveBeenCalledExactlyOnceWith(
+                "https://example.com/", "_blank", "noopener,noreferrer");
+
+            const shell = installElectronApi();
+            open.openUrlExternally("javascript:alert(1)");
+            expect(shell.openExternal).not.toHaveBeenCalled();
+        });
+    });
+
     describe("download", () => {
         it("uses electronApi.shell.downloadURL when running under Electron", () => {
             const shell = installElectronApi();
@@ -101,6 +114,11 @@ describe("open service", () => {
             open.download("api/notes/n1/download");
             await vi.waitFor(() => expect(saveUrl).toHaveBeenCalledTimes(2));
             expect(toastSpy).not.toHaveBeenCalled();
+
+            // A failure without a message is still reported.
+            saveUrl.mockResolvedValue({ status: "failed" } as never);
+            open.download("api/notes/n1/download");
+            await vi.waitFor(() => expect(toastSpy).toHaveBeenCalled());
         });
     });
 
@@ -337,6 +355,26 @@ describe("open service", () => {
 
             expect(errSpy).toHaveBeenCalledWith("Failed to open directory:", "/throws", "boom");
             expect(toastSpy).toHaveBeenCalled();
+
+            shell.openPath.mockRejectedValue("denied");
+            await open.openDirectory("/throws");
+            expect(errSpy).toHaveBeenCalledWith("Failed to open directory:", "/throws", "denied");
+        });
+    });
+
+    describe("revealFile", () => {
+        it("shows the file in the file manager under Electron, and only logs elsewhere", () => {
+            const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const showItemInFolder = vi.fn();
+            realWindow.electronApi = { shell: { showItemInFolder } };
+
+            open.revealFile("/data/document.db");
+            expect(showItemInFolder).not.toHaveBeenCalled();
+            expect(errSpy).toHaveBeenCalledWith("Not running in an Electron environment.");
+
+            vi.spyOn(utils, "isElectron").mockReturnValue(true);
+            open.revealFile("/data/document.db");
+            expect(showItemInFolder).toHaveBeenCalledWith("/data/document.db");
         });
     });
 });

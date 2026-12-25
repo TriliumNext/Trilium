@@ -28,6 +28,12 @@ export async function startDesktop(root: HTMLElement) {
 
     const succeeded = await started;
     const electronWindow = window.electronApi?.window;
+    if (succeeded) {
+        // Subscribed once the tabs are restored, because the main process sends the links it holds
+        // as soon as the window listens.
+        electronWindow?.onOpenAppLink((target) => void import("./services/app_links.js")
+            .then(({ openAppLink }) => openAppLink(target)));
+    }
     if (electronWindow) {
         await releaseFirstPaint(electronWindow);
     }
@@ -78,6 +84,7 @@ async function initOnElectron() {
     // follow the OS color scheme.
     onEffectiveThemeStyleChange(() => syncNativeWindowWithTheme());
     electronContextMenu.setupContextMenu();
+    electronContextMenu.setupPlainTextPaste();
 }
 
 /**

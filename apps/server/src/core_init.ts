@@ -3,7 +3,7 @@
  * are loaded later and will result in an empty string.
  */
 
-import { initializeCore, options } from "@triliumnext/core";
+import { becca_loader, initializeCore, options, ws } from "@triliumnext/core";
 import fs from "fs";
 import path from "path";
 
@@ -16,6 +16,7 @@ import ServerLogService from "./log_provider.js";
 import ServerPlatformProvider from "./platform_provider.js";
 import { applyPostInit, createCoreExtensions } from "./services/core_extensions.js";
 import dataDirs from "./services/data_dir.js";
+import { createServerKeyring } from "./services/keyring/index.js";
 import NodeRequestProvider from "./services/request.js";
 import { RESOURCE_DIR } from "./services/resource_dir.js";
 import { consumeSetupMarker, setupPlatform } from "./services/setup_marker.js";
@@ -54,26 +55,14 @@ export async function initializeServerCore() {
         dbConfig: {
             provider: dbProvider,
             isReadOnly: config.General.readOnly,
-            onTransactionCommit() {
-                // Core types these hooks as synchronous (() => void) and invokes them without
-                // awaiting, so the dynamic import must stay fire-and-forget rather than async.
-                void import("@triliumnext/core").then(({ ws }) => {
-                    ws.sendTransactionEntityChangesToAllClients();
-                });
+            // Both hooks run at once: `recoverFromRollback()` takes every change that the context
+            // still holds for one of the rolled back transaction. They are `async`, so that an
+            // error in them does not throw inside `transactional()`.
+            async onTransactionCommit() {
+                ws.sendTransactionEntityChangesToAllClients();
             },
-            onTransactionRollback() {
-                void import("@triliumnext/core").then(({ cls, becca_loader, entity_changes }) => {
-                    const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                    if (entityChangeIds.length > 0) {
-                        logService.info("Transaction rollback dirtied the becca, forcing reload.");
-
-                        becca_loader.load();
-                    }
-
-                    // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                    entity_changes.recalculateMaxEntityChangeId();
-                });
+            async onTransactionRollback() {
+                becca_loader.recoverFromRollback();
             }
         },
         crypto: new NodejsCryptoProvider(),
@@ -94,6 +83,7 @@ export async function initializeServerCore() {
         backup: new ServerBackupService(options),
         image: (await import("./services/image_provider.js")).serverImageProvider,
         config,
+        keyring: createServerKeyring("server"),
         // Read before core exists, because what it says is whether to open the database at all.
         setupMarker: consumeSetupMarker(),
         setupPlatform,

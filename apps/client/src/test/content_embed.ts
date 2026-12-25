@@ -56,8 +56,11 @@ export function buildVimPlugin() {
     const listeners = new Set<() => void>();
     const vim = {
         status: { mode: null as string | null },
-        on: (_event: string, listener: () => void) => listeners.add(listener),
-        off: (_event: string, listener: () => void) => listeners.delete(listener),
+        listeners,
+        watchStatus(listener: () => void) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
         setMode(mode: string | null) {
             vim.status = { mode };
             for (const listener of listeners) {

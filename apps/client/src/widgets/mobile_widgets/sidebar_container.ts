@@ -1,5 +1,6 @@
 import type { Screen } from "../../components/mobile_screen_switcher.js";
 import type NoteContext from "../../components/note_context.js";
+import options from "../../services/options.js";
 import { onSystemBack } from "../../services/system_back.js";
 import { isTreeStacked, onTreeStackedChange } from "../../services/utils.js";
 import { forgetTabs, getTabNavigation, setTabScreen } from "./tab_navigation.js";
@@ -119,9 +120,14 @@ export default class SidebarNavigation {
     }
 
     #onDragStart(e: TouchEvent) {
-        // The note comes back by opening it, not by a swipe. On the launch bar, a swipe changes tabs.
-        const isOnTabSwipe = e.target instanceof Element && !!e.target.closest("#launcher-pane.tab-swipe");
-        if (!isTreeStacked() || this.currentTranslate !== -100 || isOnTabSwipe) {
+        // The note comes back by opening it, not by a swipe. On the launch bar, a swipe changes
+        // tabs, in `SwipePages` it changes pages, and on the buttons of a toast it scrolls them.
+        // An e-paper tablet is written on with a pen, and the palm resting on its edge reads as a swipe.
+        const isOnOtherSwipe = e.target instanceof Element
+            && !!e.target.closest(
+                "#launcher-pane.tab-swipe, .swipe-pages-swipeable, .toast-buttons");
+        if (!isTreeStacked() || this.currentTranslate !== -100 || isOnOtherSwipe
+            || options.is("eInkMode")) {
             return;
         }
 

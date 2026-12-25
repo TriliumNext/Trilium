@@ -1,8 +1,8 @@
-import type VanillaCodeMirror from "@triliumnext/codemirror";
+import VanillaCodeMirror from "@triliumnext/codemirror";
 import { describe, expect, it, vi } from "vitest";
 
 import type FindWidget from "./find";
-import FindInCode from "./find_in_code";
+import FindInCode, { CodeMirrorFindTarget } from "./find_in_code";
 
 describe("FindInCode", () => {
     it("checks again once it holds the editor, before a step, a write or the focus", async () => {
@@ -58,9 +58,54 @@ describe("FindInCode", () => {
         expect(await handler.replace("pin", { start: () => true, show })).toEqual({
             isDropped: false, result: null
         });
+        // Nor does an overtaken search have a result, or an overtaken write reach the editor.
+        expect(await handler.performFind("needle", true, false,
+            vi.fn().mockReturnValueOnce(true).mockReturnValue(false))).toBeNull();
+        editor.performFind.mockClear();
+        editor.replace.mockClear();
+        expect(await handler.replace("pin", { start: () => false, show }))
+            .toEqual({ isDropped: true, result: null });
+        expect(editor.replace).not.toHaveBeenCalled();
         // A search whose check fails once its editor arrives runs nothing in it.
         expect(await handler.performFind("needle", false, false, () => false)).toBeNull();
-        expect(editor.performFind).toHaveBeenCalledTimes(2);
+        expect(editor.performFind).not.toHaveBeenCalled();
+    });
+
+    it("finds nothing without an editor, as before the note shows one", async () => {
+        const handler = new FindInCode({
+            noteContext: { getCodeEditor: async () => null }, invalidateResults: vi.fn()
+        } as unknown as FindWidget);
+        expect(await handler.performFind("needle", false, false))
+            .toEqual({ totalFound: 0, currentFound: 0 });
+        expect(await handler.findNext(1, 0, 1)).toBe(false);
+        expect(await handler.replaceAll("pin")).toEqual({ isDropped: false, result: null });
+    });
+});
+
+describe("CodeMirrorFindTarget", () => {
+    it("finds nothing once its editor has left the page, as with a removed embed", async () => {
+        const parent = document.body.appendChild(document.createElement("div"));
+        const view = new VanillaCodeMirror({ parent });
+        view.setText("needle and needle");
+        const target = new CodeMirrorFindTarget(view);
+        const options = { matchCase: false, wholeWord: false };
+        expect(await target.find("needle", options)).toBe(2);
+        expect(target.countMatches()).toBe(2);
+        expect(target.getMatchTargets()).toHaveLength(2);
+
+        parent.remove();
+        const findNext = vi.spyOn(view, "findNext");
+        const cleanSearch = vi.spyOn(view, "cleanSearch");
+        target.highlight(1);
+        expect(findNext).not.toHaveBeenCalled();
+        expect(target.countMatches()).toBe(0);
+        expect(target.getMatchTargets()).toEqual([]);
+        expect(await target.replaceAll("pin")).toBe(0);
+        expect(view.getText()).toBe("needle and needle");
+        expect(await target.find("needle", options)).toBe(0);
+        expect(target.close(1)).toBeNull();
+        expect(cleanSearch).not.toHaveBeenCalled();
+        view.destroy();
     });
 });
 

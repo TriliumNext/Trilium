@@ -273,9 +273,7 @@ function isBlack(color: string) {
 
 /**
  * Returns the image of an image element, or `undefined` for one that cannot be seen or that has
- * no URL. A handwriting note shows a whole image upright, so a rotated image keeps its place
- * without its rotation, and a cropped one is laid out so that the part the canvas showed stays
- * where it was.
+ * no URL. A rotated image keeps its place without its rotation, and a cropped one keeps its crop.
  */
 function convertImage(
     { fileId, x, y, width, height, opacity, crop }: JsonRecord, imageUrls: ReadonlyMap<string, string>
@@ -289,15 +287,11 @@ function convertImage(
     const fields = [ shown?.x, shown?.y, shown?.width, shown?.height, shown?.naturalWidth, shown?.naturalHeight ];
     if (!fields.every(isFiniteNumber)) return { url, x, y, w: width, h: height };
     const [ cropX, cropY, cropWidth, cropHeight, naturalWidth, naturalHeight ] = fields;
-    if (cropWidth <= 0 || cropHeight <= 0) return { url, x, y, w: width, h: height };
-    const [ scaleX, scaleY ] = [ width / cropWidth, height / cropHeight ];
-    return {
-        url,
-        x: x - cropX * scaleX,
-        y: y - cropY * scaleY,
-        w: naturalWidth * scaleX,
-        h: naturalHeight * scaleY
-    };
+    if (cropWidth <= 0 || cropHeight <= 0 || naturalWidth <= 0 || naturalHeight <= 0) {
+        return { url, x, y, w: width, h: height };
+    }
+    const c = [ cropX / naturalWidth, cropY / naturalHeight, cropWidth / naturalWidth, cropHeight / naturalHeight ];
+    return { url, x, y, w: width, h: height, c };
 }
 
 /**

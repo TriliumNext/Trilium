@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({
 const showUnhandledError = vi.hoisted(() => vi.fn());
 const bundle = vi.hoisted(() => ({ getAndExecuteBundle: vi.fn() }));
 const appCtx = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
-const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}) }));
+const frocaUpdater = vi.hoisted(() => ({ processEntityChanges: vi.fn(async () => {}), processDownloadedBlob: vi.fn(async () => {}) }));
 const utilsCtrl = vi.hoisted(() => ({
     reloadFrontendApp: vi.fn(),
     timeLimit: vi.fn(async (p: Promise<unknown>, _ms?: number) => p)
@@ -25,7 +25,10 @@ const optionsCtrl = vi.hoisted(() => ({ is: vi.fn(() => false) }));
 vi.mock("./toast.js", () => ({ default: toast, showUnhandledError }));
 vi.mock("./bundle.js", () => ({ default: bundle }));
 vi.mock("../components/app_context.js", () => ({ default: appCtx }));
-vi.mock("./froca_updater.js", () => ({ default: frocaUpdater }));
+vi.mock("./froca_updater.js", async (orig) => ({
+    ...(await orig<typeof import("./froca_updater.js")>()),
+    default: frocaUpdater
+}));
 vi.mock("./options.js", () => ({ default: optionsCtrl }));
 vi.mock("./utils.js", async (orig) => {
     const actual = (await orig()) as Record<string, unknown>;
@@ -94,13 +97,28 @@ describe("dispatchMessage", () => {
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
 
         await ws.dispatchMessage({ type: "sync-hash-check-failed", sectors: ["blobs/9"] } as any);
-        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(1);
+        // An older backend names no sectors.
+        await ws.dispatchMessage({ type: "sync-hash-check-failed" } as any);
+        expect(toast.showErrorTitleAndMessage).toHaveBeenCalledTimes(2);
 
         await ws.dispatchMessage({ type: "consistency-checks-failed" } as any);
         expect(toast.showError).toHaveBeenCalledTimes(1);
 
+        // Only a downloaded blob reloads content; the stub placeholder handles the other outcomes.
+        await ws.dispatchMessage({ type: "blob-download", blobId: "b1", outcome: "failed" });
+        await ws.dispatchMessage({ type: "blob-download", blobId: "b1", outcome: "downloaded" });
+        expect(frocaUpdater.processDownloadedBlob.mock.calls).toEqual([ [ "b1" ] ]);
+
         await ws.dispatchMessage({ type: "api-log-messages", noteId: "n1", messages: ["a"] } as any);
         expect(appCtx.triggerEvent).toHaveBeenCalledWith("apiLogMessages", { noteId: "n1", messages: ["a"] });
+
+        await ws.dispatchMessage({ type: "reminder-status-changed", noteIds: [ "n1", "n2" ] });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderStatusChanged", { noteIds: [ "n1", "n2" ] });
+
+        await ws.dispatchMessage({ type: "reminder-list-changed", revision: "k.5" });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
 
         await ws.dispatchMessage({ type: "toast", message: "hi", timeout: 5 } as any);
         expect(toast.showMessage).toHaveBeenCalledWith("hi", 5);
@@ -156,6 +174,29 @@ describe("dispatchMessage", () => {
         expect(utilsCtrl.reloadFrontendApp).not.toHaveBeenCalled();
     });
 
+    it("tracks a protected session that another window opened", async () => {
+        const ws = await loadWs();
+        (window as any).glob.isProtectedSessionAvailable = false;
+        const seenByHandlers: unknown[] = [];
+        const handler = (message: WebSocketMessage) => {
+            if (message.type === "protectedSessionLogin") {
+                seenByHandlers.push((window as any).glob.isProtectedSessionAvailable);
+            }
+        };
+        ws.subscribeToMessages(handler);
+        try {
+            await ws.dispatchMessage({ type: "protectedSessionLogin" } as WebSocketMessage);
+        } finally {
+            ws.unsubscribeToMessage(handler);
+        }
+        expect(seenByHandlers).toEqual([ true ]);
+
+        await ws.dispatchMessage(
+            { type: "ping", protectedSessionAvailable: false } as WebSocketMessage);
+        expect(utilsCtrl.reloadFrontendApp)
+            .toHaveBeenCalledWith(expect.stringContaining("protected session"));
+    });
+
     it("ignores unknown message types", async () => {
         const ws = await loadWs();
         await ws.dispatchMessage({ type: "totally-unknown" } as any);
@@ -198,6 +239,28 @@ describe("frontend-update / executeFrontendUpdate", () => {
 
         await ws.dispatchMessage({ type: "frontend-update", data: { entityChanges: [{ id: 101, entityName: "notes", entityId: "nA" }] } } as any);
         expect(utilsCtrl.reloadFrontendApp).toHaveBeenCalledWith(expect.stringContaining("boom"));
+    });
+
+    it("prints a change of notifications by its entity, ID and number, never its row", async () => {
+        const ws = await loadWs();
+        const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+        const log = vi.spyOn(console, "log").mockImplementation(() => {});
+        utilsCtrl.timeLimit
+            .mockRejectedValueOnce(Object.assign(new Error("boom3"), { stack: "stk" }));
+        optionsCtrl.is.mockReturnValue(true);
+        const changes = [
+            { id: 301, entityName: "notifications", entityId: "nKey",
+                entity: { protectedTitle: "Recognizable private title" } },
+            { id: 302, entityName: "notification_private_texts", entityId: "nKey",
+                entity: { protectedDescription: "Recognizable private description" } }
+        ];
+
+        await ws.dispatchMessage(
+            { type: "frontend-update", data: { entityChanges: changes } } as any);
+        const printed = JSON.stringify([ debug.mock.calls, log.mock.calls ]);
+        expect(printed).toContain("nKey");
+        expect(printed).not.toContain("Recognizable");
+        expect(toast.showError).toHaveBeenCalled();
     });
 
     it("shows a toast instead of reloading when debug mode is enabled", async () => {
@@ -367,6 +430,7 @@ class FakeSocket {
     readyState = 1;
     onopen: (() => void) | null = null;
     onmessage: ((e: MessageEvent<string>) => void) | null = null;
+    onclose: ((e: CloseEvent) => void) | null = null;
     sent: string[] = [];
     url: string;
     constructor(url: string) {
@@ -510,6 +574,107 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
     });
 
+    it("closes the socket for a logout and does not reconnect", async () => {
+        const ws = await loadWsFresh();
+        vi.advanceTimersByTime(0);
+        const socket = lastSocket;
+        const close = vi.fn(() => { socket.readyState = FakeSocket.CLOSED; });
+        Object.assign(socket, { close });
+
+        ws.default.closeForLogout();
+        vi.advanceTimersByTime(5000);
+
+        expect(close).toHaveBeenCalledOnce();
+        expect(lastSocket).toBe(socket);
+    });
+
+    it("tells the reconnect listeners and the reminder icons when a connection is admitted after "
+        + "another", async () => {
+        const ws = await loadWsFresh();
+        const listener = vi.fn();
+        ws.subscribeToReconnect(listener);
+        vi.advanceTimersByTime(0);
+        const ping = { data: JSON.stringify({ type: "ping" }) } as MessageEvent<string>;
+
+        lastSocket.onmessage?.(ping);
+        lastSocket.onmessage?.(ping);
+        expect(listener).not.toHaveBeenCalled();
+
+        const first = lastSocket;
+        first.readyState = FakeSocket.CLOSED;
+        vi.advanceTimersByTime(1000);
+        expect(lastSocket).not.toBe(first);
+        // The backend sends nothing before it admits a connection.
+        expect(listener).not.toHaveBeenCalled();
+        expect(appCtx.triggerEvent).not.toHaveBeenCalled();
+        lastSocket.onmessage?.(ping);
+        lastSocket.onmessage?.(ping);
+        expect(listener).toHaveBeenCalledOnce();
+        expect(appCtx.triggerEvent.mock.calls).toEqual([
+            [ "reminderStatusChanged", { noteIds: null } ], [ "reminderListChanged", {} ]
+        ]);
+    });
+
+    it("sends the page's CSRF token as the first message of a connection", async () => {
+        (window as any).glob = { ...baseGlob, dbInitialized: true, csrfToken: "page-token" };
+        await loadWsFresh();
+        vi.advanceTimersByTime(0);
+
+        lastSocket.onopen?.();
+
+        expect(JSON.parse(lastSocket.sent[0])).toEqual({ type: "csrf-token", token: "page-token" });
+    });
+
+    it("reconnects with a new token after a refusal, but not after a second one", async () => {
+        (window as any).glob = { ...baseGlob, dbInitialized: true, csrfToken: "stale-token" };
+        await loadWsFresh();
+        const { default: server } = await import("./server.js");
+        const refresh = vi.spyOn(server, "refreshCsrfToken").mockImplementation(async () => {
+            (window as any).glob.csrfToken = "fresh-token";
+        });
+        vi.advanceTimersByTime(0);
+        const refused = lastSocket;
+        refused.readyState = FakeSocket.CLOSED;
+
+        refused.onclose?.({ code: 4403 } as CloseEvent);
+        // The ping loop does not reconnect while the token is renewed.
+        vi.advanceTimersByTime(1000);
+        expect(lastSocket).toBe(refused);
+        await vi.waitFor(() => expect(lastSocket).not.toBe(refused));
+
+        expect(refresh).toHaveBeenCalledOnce();
+        lastSocket.onopen?.();
+        expect(JSON.parse(lastSocket.sent[0]))
+            .toEqual({ type: "csrf-token", token: "fresh-token" });
+
+        const second = lastSocket;
+        second.readyState = FakeSocket.CLOSED;
+        second.onclose?.({ code: 4403 } as CloseEvent);
+        await vi.waitFor(() => expect(toast.showPersistent).toHaveBeenCalledWith(
+            expect.objectContaining({ id: "lost-websocket-connection" })
+        ));
+        vi.advanceTimersByTime(5000);
+        expect(lastSocket).toBe(second);
+        expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it("renews a refused token again once a connection was served since", async () => {
+        await loadWsFresh();
+        const { default: server } = await import("./server.js");
+        const refresh = vi.spyOn(server, "refreshCsrfToken").mockResolvedValue(undefined);
+        vi.advanceTimersByTime(0);
+
+        lastSocket.onclose?.({ code: 4403 } as CloseEvent);
+        await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+        lastSocket.onmessage?.({ data: JSON.stringify({ type: "ping" }) } as MessageEvent<string>);
+        lastSocket.onclose?.({ code: 4403 } as CloseEvent);
+        await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+
+        // After any other close, the ping loop reconnects.
+        lastSocket.onclose?.({ code: 1006 } as CloseEvent);
+        expect(refresh).toHaveBeenCalledTimes(2);
+    });
+
     it("does not bootstrap a socket in print mode", async () => {
         lastSocket = undefined as any;
         (window as any).glob = { ...baseGlob, dbInitialized: true, device: "print" };
@@ -537,6 +702,12 @@ describe("WebSocket transport", () => {
         ws.subscribeToMessages((m) => seen.push((m as any).type));
         window.dispatchEvent(new CustomEvent("trilium:ws-message", { detail: { type: "ping" } }));
         expect(seen).toContain("ping");
+
+        window.dispatchEvent(new CustomEvent("trilium:ws-message",
+            { detail: { type: "reminder-list-changed", revision: "k.5" } }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
     });
 
     it("listens over the IPC bridge in electron mode and pings without a socket", async () => {

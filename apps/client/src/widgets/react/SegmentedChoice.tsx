@@ -54,6 +54,12 @@ interface SegmentedChoiceProps<T extends string> {
      * segments anywhere, and hiding those behind a menu costs a press for nothing.
      */
     collapseOnMobile?: boolean;
+    /**
+     * Also draws the dropdown, which replaces the group while the nearest size container
+     * (`container-type: inline-size`) is at most 700px wide. For a group whose room changes on any
+     * screen, such as in a pane of a split.
+     */
+    collapseWhenNarrow?: boolean;
 }
 
 /**
@@ -61,15 +67,31 @@ interface SegmentedChoiceProps<T extends string> {
  * between a few named views or sections where a dropdown would hide the alternatives.
  *
  * Where there is no room for the row — a mobile screen, with {@link SegmentedChoiceProps.collapseOnMobile}
- * set — the same choice is shown as a dropdown instead.
+ * set — the same choice is shown as a dropdown instead. With
+ * {@link SegmentedChoiceProps.collapseWhenNarrow}, a narrow container shows the dropdown too.
  */
-export default function SegmentedChoice<T extends string>({ options, currentValue, onChange, className, disabled, collapseOnMobile }: SegmentedChoiceProps<T>) {
+export default function SegmentedChoice<T extends string>({
+    options, currentValue, onChange, className, disabled, collapseOnMobile, collapseWhenNarrow
+}: SegmentedChoiceProps<T>) {
+    const collapsed = (
+        <CollapsedChoice
+            options={options}
+            currentValue={currentValue}
+            onChange={onChange}
+            className={className}
+            disabled={disabled}
+        />
+    );
     if (collapseOnMobile && isMobile()) {
-        return <CollapsedChoice options={options} currentValue={currentValue} onChange={onChange} className={className} disabled={disabled} />;
+        return collapsed;
     }
 
-    return (
-        <ButtonGroup size="sm" className={clsx("tn-segmented-choice", className)}>
+    const group = (
+        <ButtonGroup
+            size="sm"
+            className={clsx("tn-segmented-choice",
+                collapseWhenNarrow && "tn-segmented-choice-expanded", className)}
+        >
             {options.map(({ value, label, icon, iconSvg, title, glyph, count }) => (
                 <Button
                     key={value}
@@ -98,6 +120,14 @@ export default function SegmentedChoice<T extends string>({ options, currentValu
             ))}
         </ButtonGroup>
     );
+    if (!collapseWhenNarrow) {
+        return group;
+    }
+
+    return <>
+        {group}
+        <div className="tn-segmented-choice-collapsed">{collapsed}</div>
+    </>;
 }
 
 /** The label of a segment, under its glyph if it has one. */
@@ -113,7 +143,9 @@ function withGlyph(glyph: ComponentChildren, label: ComponentChildren) {
  * The narrow rendering of a {@link SegmentedChoice}: the same options as one dropdown, labelled with
  * whichever is current.
  */
-function CollapsedChoice<T extends string>({ options, currentValue, onChange, className, disabled }: Omit<SegmentedChoiceProps<T>, "collapseOnMobile">) {
+function CollapsedChoice<T extends string>({
+    options, currentValue, onChange, className, disabled
+}: Omit<SegmentedChoiceProps<T>, "collapseOnMobile" | "collapseWhenNarrow">) {
     // An icon per line, or a check mark against the current one — a list mixing the two would show the
     // current option's icon replaced by the mark, which reads as the option having changed.
     const hasIcons = options.some(({ icon }) => icon);
@@ -122,8 +154,7 @@ function CollapsedChoice<T extends string>({ options, currentValue, onChange, cl
         // An option that shows as an icon alone still needs its name once it is a line of text.
         label: label ?? title ?? value,
         icon: icon ? `bx ${icon}` : undefined,
-        // A menu line has the width for the count beside the name, so it goes there as a plain suffix
-        // rather than as the badge that keeps it legible against a button's own fill.
+        // Plain text at the end of the row; a segment needs the badge for contrast with its fill.
         count: count !== undefined ? String(count) : undefined
     }));
 
@@ -138,8 +169,7 @@ function CollapsedChoice<T extends string>({ options, currentValue, onChange, cl
             currentValue={currentValue}
             onChange={(newValue) => onChange(newValue as T)}
             disabled={disabled}
-            // This only ever renders on a phone, where a menu is a sheet from the bottom of the
-            // screen rather than a box beside the control it belongs to.
+            // On a phone, a menu is a sheet from the bottom of the screen.
             mobileBottomSheet
         />
     );

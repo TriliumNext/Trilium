@@ -1,7 +1,8 @@
 import { render } from "preact";
+import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SplitButton } from "./Button";
+import { ButtonOrActionButton, SplitButton } from "./Button";
 import { FormListItem } from "./FormList";
 
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
@@ -86,5 +87,35 @@ describe("SplitButton", () => {
 
         const [ main ] = host.querySelectorAll(".btn-group button");
         expect(main?.querySelector("kbd")).not.toBeNull();
+    });
+});
+
+
+describe("ButtonOrActionButton", () => {
+    const host = document.createElement("div");
+    const device = window.glob.device;
+
+    afterEach(() => {
+        act(() => render(null, host));
+        window.glob.device = device;
+    });
+
+    it("shows its text on the desktop, and only its icon on a phone", () => {
+        const onClick = vi.fn();
+        const draw = (on: typeof device) => {
+            window.glob.device = on;
+            act(() => render(null, host));
+            act(() => render(
+                <ButtonOrActionButton text="Save" icon="bx bx-save" onClick={onClick} />, host));
+            const button = host.querySelector("button");
+            if (!button) throw new Error("expected a button");
+            act(() => button.click());
+            return button;
+        };
+        expect(draw("desktop").textContent).toContain("Save");
+        const onPhone = draw("mobile");
+        expect(onPhone.textContent).toBe("");
+        expect(onPhone.classList.contains("bx-save")).toBe(true);
+        expect(onClick).toHaveBeenCalledTimes(2);
     });
 });

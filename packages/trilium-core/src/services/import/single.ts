@@ -1,4 +1,7 @@
-import { getAttachedFileMime, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
+import {
+    CHAT_FILE_MIME, getAttachedFileMime, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType,
+    RELATION_MAP_FILE_MIME
+} from "@triliumnext/commons";
 
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../../services/image.js";
@@ -11,10 +14,12 @@ import type { File } from "./common.js";
 import { convertDrawing } from "./drawing.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import mimeService from "./mime.js";
-import importUtils, { importedAttributeName } from "./utils.js";
+import importUtils, { addImportedAttribute } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
 import { processStringOrBuffer, wrapStringOrBuffer } from "../utils/binary.js";
+import { basename, extname } from "../utils/path.js";
 import { getLog } from "../log.js";
+import { getPluginNoteTypeOfFile } from "../plugins.js";
 
 // MIME of an `.xlsx` upload (Office Open XML spreadsheet), as resolved by `mime-types`.
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -78,9 +83,37 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
         return importCustomType(taskContext, file, parentNote, "spreadsheet", mime);
     }
 
+    // `.triliummind` is the mind map as Trilium stores it, which the download writes.
+    if (mime === MIND_MAP_FILE_MIME) {
+        return importCustomType(taskContext, file, parentNote, "mindMap", "application/json");
+    }
+
+    // `.triliumrelmap` is the relation map as Trilium stores it, which the download writes.
+    if (mime === RELATION_MAP_FILE_MIME) {
+        return importCustomType(taskContext, file, parentNote, "relationMap", "application/json");
+    }
+
+    // `.triliumchat` is the AI chat as Trilium stores it, which the download writes.
+    if (mime === CHAT_FILE_MIME) {
+        return importCustomType(taskContext, file, parentNote, "llmChat", "application/json");
+    }
+
+    // `.triliumink` is the handwriting note as Trilium stores it, which the download writes.
+    if (mime === HANDWRITING_MIME) {
+        return importCustomType(taskContext, file, parentNote, "code", HANDWRITING_MIME);
+    }
+
     if (taskContext?.data?.drawingImportedAsHandwriting) {
         const note = importDrawing(taskContext, file, parentNote);
         if (note) return note;
+    }
+
+    const pluginMime = getPluginNoteTypeOfFile(file.originalname);
+    if (pluginMime) {
+        // `getNoteTitle()` drops only the extensions it knows, and would drop one that precedes the plugin's.
+        const fileName = basename(file.originalname.slice(0, -extname(file.originalname).length));
+        const title = taskContext.data?.replaceUnderscoresWithSpaces ? fileName.replace(/_/g, " ").trim() : fileName;
+        return importCustomType(taskContext, file, parentNote, "plugin", pluginMime, title);
     }
 
     if (taskContext?.data?.codeImportedAsCode && mimeService.getType(taskContext.data, mime) === "code") {
@@ -112,7 +145,8 @@ function importFile(taskContext: TaskContext<"importNotes">, file: File, parentN
     const { note } = noteService.createNewNote({
         parentNoteId: parentNote.noteId,
         title: getNoteTitle(originalName, mime === "application/pdf", { mime }),
-        content: file.buffer,
+        // The content of a text file is stored as UTF-8, and an INI file can be UTF-16LE.
+        content: mime === "text/x-ini" ? processStringOrBuffer(file.buffer) : file.buffer,
         isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable(),
         type: "file",
         mime
@@ -150,8 +184,8 @@ function importCodeNote(taskContext: TaskContext<"importNotes">, file: File, par
     return note;
 }
 
-function importCustomType(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote, type: NoteType, mime: string) {
-    const title = getNoteTitle(file.originalname, !!taskContext.data?.replaceUnderscoresWithSpaces);
+function importCustomType(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote, type: NoteType, mime: string,
+    title = getNoteTitle(file.originalname, !!taskContext.data?.replaceUnderscoresWithSpaces)) {
     const content = processStringOrBuffer(file.buffer);
 
     const { note } = noteService.createNewNote({
@@ -301,7 +335,7 @@ async function importMarkdown(taskContext: TaskContext<"importNotes">, file: Fil
     });
 
     for (const attribute of attributes) {
-        note.addLabel(importedAttributeName("label", attribute.name, taskContext.data?.safeImport), attribute.value);
+        addImportedAttribute(note, "label", attribute.name, attribute.value, taskContext.data);
     }
 
     taskContext.increaseProgressCount();

@@ -1,7 +1,10 @@
-import { ClassicEditor, Code, CodeBlock, Essentials, Paragraph, _getModelData, _setModelData } from "ckeditor5";
+import {
+    _getModelData, _setModelData, ClassicEditor, Code, Essentials, Paragraph
+} from "ckeditor5";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createTestEditor } from "../../test/editor-kit.js";
+import ExtendedCodeBlock from "./content_embed/extended_code_block.js";
 import PasteFromVsCode, { codeBlockLanguage, isVsCodeHtml, VSCODE_EDITOR_DATA, vsCodePasteHtml } from "./paste_from_vscode.js";
 
 /** A CSS rule copied out of VS Code under a dark theme: the clipboard's HTML, verbatim. */
@@ -115,14 +118,9 @@ describe("PasteFromVsCode", () => {
         let editor: ClassicEditor;
 
         beforeEach(async () => {
-            editor = await createTestEditor([Essentials, Paragraph, Code, CodeBlock, PasteFromVsCode], {
-                codeBlock: {
-                    languages: [
-                        { language: "text-x-trilium-auto", label: "Auto-detected" },
-                        { language: "text-css", label: "CSS" }
-                    ]
-                }
-            });
+            editor = await createTestEditor(
+                [Essentials, Paragraph, Code, ExtendedCodeBlock, PasteFromVsCode]
+            );
         });
 
         /** Fires a paste the way `ClipboardObserver` does, with the clipboard HTML as the content. */
@@ -136,14 +134,17 @@ describe("PasteFromVsCode", () => {
             return _getModelData(editor.model, { withoutSelection: true });
         }
 
+        /** The code block a paste makes, as {@link paste} returns it. */
+        function codeBlock(language: string, source: string) {
+            return "<contentEmbed boxSize=\"full\" editable=\"true\" hideTitle=\"true\""
+                + ` language="${language}" source="${source}"></contentEmbed>`;
+        }
+
         it("pastes a multi-line copy as a code block in its language, without the theme colors", () => {
             _setModelData(editor.model, "<paragraph>[]</paragraph>");
 
-            expect(paste(clipboard(VSCODE_TEXT, VSCODE_CSS_DATA, VSCODE_HTML))).toBe(
-                "<codeBlock language=\"text-css\">#trilium-error-overlay .tn-eo-title {<softBreak></softBreak>"
-                + "    margin: 0;<softBreak></softBreak>    font-size: 1.4em;<softBreak></softBreak>"
-                + "    font-weight: 600;<softBreak></softBreak>}</codeBlock>"
-            );
+            expect(paste(clipboard(VSCODE_TEXT, VSCODE_CSS_DATA, VSCODE_HTML)))
+                .toBe(codeBlock("text-css", VSCODE_TEXT));
         });
 
         it("pastes a single line as inline code within the paragraph", () => {
@@ -153,30 +154,16 @@ describe("PasteFromVsCode", () => {
                 .toBe("<paragraph>Set <$text code=\"true\">margin: 0;</$text>to zero.</paragraph>");
         });
 
-        it("uses the default language for a language the editor does not offer", () => {
-            _setModelData(editor.model, "<paragraph>[]</paragraph>");
-
-            expect(paste(clipboard("a\nb", `{"mode":"python"}`))).toBe(
-                "<codeBlock language=\"text-x-trilium-auto\">a<softBreak></softBreak>b</codeBlock>"
-            );
-        });
-
-        it("pastes VS Code's HTML as a code block in the default language when the editor data is missing", () => {
-            _setModelData(editor.model, "<paragraph>[]</paragraph>");
-
-            expect(paste(clipboard(VSCODE_TEXT, undefined, VSCODE_HTML))).toBe(
-                "<codeBlock language=\"text-x-trilium-auto\">#trilium-error-overlay .tn-eo-title {<softBreak></softBreak>"
-                + "    margin: 0;<softBreak></softBreak>    font-size: 1.4em;<softBreak></softBreak>"
-                + "    font-weight: 600;<softBreak></softBreak>}</codeBlock>"
-            );
-        });
-
-        it("pastes plain text into an existing code block", () => {
-            _setModelData(editor.model, "<codeBlock language=\"text-css\">[]</codeBlock>");
-
-            expect(paste(clipboard("a\nb", VSCODE_CSS_DATA))).toBe(
-                "<codeBlock language=\"text-css\">a<softBreak></softBreak>b</codeBlock>"
-            );
+        it("leaves the language to be detected when VS Code names an unknown one or none", () => {
+            const copies: [ ReturnType<typeof clipboard>, string ][] = [
+                [ clipboard("a\nb", `{"mode":"makefile"}`), "a\nb" ],
+                // The editor data is missing, as in Firefox.
+                [ clipboard(VSCODE_TEXT, undefined, VSCODE_HTML), VSCODE_TEXT ]
+            ];
+            for (const [ copy, code ] of copies) {
+                _setModelData(editor.model, "<paragraph>[]</paragraph>");
+                expect(paste(copy)).toBe(codeBlock("text-x-trilium-auto", code));
+            }
         });
 
         it("leaves a paste from elsewhere alone", () => {

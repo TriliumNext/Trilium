@@ -74,8 +74,9 @@ describe("image info (GET /api/notes/:noteId/image-info)", () => {
             width: 320,
             height: 240,
             bitDepth: 8,
-            channels: 4,
-            hasAlpha: true,
+            // jimp writes an opaque image without an alpha channel.
+            channels: 3,
+            hasAlpha: false,
             indexed: false,
             // Nothing but a JPEG carries the tables a quality is read from.
             quality: null,

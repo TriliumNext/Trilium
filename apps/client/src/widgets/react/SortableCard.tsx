@@ -11,6 +11,7 @@ import { t } from "../../services/i18n";
 import { Card, type CardProps, ItemCreationRow, type ItemCreationRowButton } from "./Card";
 import { createEdgeScroller, type Insets, type ScrollTarget } from "./edge_scroll";
 import { useFlip } from "./flip";
+import { useLostFocus } from "./hooks/dom";
 import Icon from "./Icon";
 
 /** How many creation buttons fit at the foot of a card before each is too narrow to read. */
@@ -218,16 +219,15 @@ export function SortableCard<T extends SortableItem>({
         segmentOf(key)?.focus();
     }, [ segmentOf, select, shown ]);
 
-    // Removing the focused segment leaves the focus on `document.body`, so it moves to the entry
-    // in its place, else the one before it, else the creation row.
-    useLayoutEffect(() => {
-        if (!focused || shown.some((item) => item.key === focused.key)
-                || (document.activeElement && document.activeElement !== document.body)) {
+    // Removing the focused segment moves the focus to the entry in its place, else the one before
+    // it, else the creation row.
+    useLostFocus(focused, ({ key, index }) => {
+        if (shown.some((item) => item.key === key)) {
             return;
         }
 
         if (shown.length) {
-            focusEntry(Math.min(focused.index, shown.length - 1));
+            focusEntry(Math.min(index, shown.length - 1));
         } else {
             adderRef.current?.querySelector<HTMLElement>(".tn-card-adder")?.focus();
         }

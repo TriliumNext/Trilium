@@ -17,6 +17,7 @@ import { NewNoteLink } from "../../react/NoteLink.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";
 import { renderMarkdown } from "./chat_markdown.js";
 import { isFailedToolCall, type ToolCall } from "./llm_chat_types.js";
+import { getReminderToolView, isReminderViewTool } from "./ReminderToolViews.js";
 
 const HELP_NOTE_PREFIX = "_help_";
 const CONTENT_PREVIEW_SOURCE_LENGTH = 1000;
@@ -38,6 +39,7 @@ export interface ToolCallView {
  */
 export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
     if (isFailedToolCall(toolCall) || toolCall.approval === "declined") return null;
+    if (isReminderViewTool(toolCall.toolName)) return getReminderToolView(toolCall);
 
     // What a writing tool writes is in its input, so it shows before the result arrives.
     if (toolCall.toolName === "create_note") {
@@ -56,6 +58,12 @@ export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
                 type={typeof type === "string" ? type : undefined} mime={typeof mime === "string" ? mime : undefined}
             />
         ) };
+    }
+
+    if (toolCall.toolName === "edit_note_data") {
+        const { operations } = toolCall.input;
+        if (!Array.isArray(operations) || operations.length === 0) return null;
+        return { body: <div className="llm-chat-written"><CodeBlock code={JSON.stringify(operations, null, 2)} mimeType="application/json" wrap /></div> };
     }
 
     if (toolCall.toolName === "set_attribute") {
@@ -453,7 +461,13 @@ function WrittenContent({ type, mime, content, appended }: { type: string; mime?
         <div className="llm-chat-note-card">
             {noteType && <div className="llm-chat-note-card-facts">{noteType.title}</div>}
             <div className={`llm-chat-written ${appended ? "llm-chat-written-appended" : ""}`}>
-                {type === "text" && <ReadOnlyTextContent html={renderMarkdown(content)} className="llm-chat-markdown" />}
+                {type === "text" && (
+                    <ReadOnlyTextContent
+                        html={renderMarkdown(content)}
+                        className="llm-chat-markdown"
+                        hasStaticCode
+                    />
+                )}
                 {type === "code" && <CodeBlock code={content} mimeType={mime} wrap />}
                 {type === "mermaid" && <CodeBlock code={content} mimeType="text/mermaid" wrap />}
                 {type === "search" && <CodeBlock code={content} wrap />}
@@ -819,7 +833,8 @@ export function markdownToPlainPreview(markdown: string): string {
     return stripTags(markdown)
         .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, "")
+        // A table separator row: one class, with no line break in it, so each line is scanned once.
+        .replace(/^(?:[^\S\r\n\u2028\u2029]|[:|-])+$/gm, "")
         .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
         .replace(/\*\*|__|~~|`|\|/g, "")
         .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)

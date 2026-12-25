@@ -23,7 +23,9 @@
  * entry, so the wording is the entry's own.
  *
  * The previous release defaults to the newest `v*` tag reachable from `HEAD`, so a hotfix
- * tagged on the `stable` branch is skipped. GitHub data comes from the `gh` CLI. Usage:
+ * tagged on the `stable` branch is skipped until that branch is merged back. A hotfix is made of
+ * cherry-picks, so the original commits are still in the range after the merge;
+ * `withoutReleased()` leaves them out. GitHub data comes from the `gh` CLI. Usage:
  *
  *   pnpm chore:release-notes v0.107.0 [--from v0.106.0] [--stdout] [--force] [--unlisted]
  *   pnpm chore:release-notes unreleased [--from v0.106.0]
@@ -67,12 +69,14 @@ const SEPARATELY_SHIPPED_AREAS = /^(?:(?:web-)?clipper|website)\b/;
  */
 export const AREAS = [
     "Attributes", "Authentication", "Board", "Calendar", "Code", "Collections", "Desktop",
-    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Import and export", "Interface",
-    "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF", "Performance", "Printing",
-    "Quick edit", "Relation map", "Render notes", "Scripting", "Search", "Server", "Settings",
-    "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes", "Tabs",
-    "Templates", "Text editor", "Tree", "Web clipper"
+    "Drawing canvases", "ETAPI", "Flatpak", "General", "Geo map", "Handwriting",
+    "Import and export", "Interface", "Launch bar", "LLM", "Markdown", "Mermaid", "Mind map", "PDF",
+    "Performance", "Printing", "Quick edit", "Relation map", "Render notes", "Scripting", "Search",
+    "Server", "Settings", "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes",
+    "Tabs", "Templates", "Text editor", "Tree", "Web clipper"
 ];
+/** The most words a Key highlights entry can have, as `countWords()` counts them. */
+const MAX_HIGHLIGHT_WORDS = 100;
 /** Sections whose entries must name an area. */
 const AREA_SECTIONS = new Set<string>([ "Bugfixes", "Improvements" ]);
 /**
@@ -93,6 +97,7 @@ export const AREA_NAMES: Record<string, string> = {
     "desktop": "Desktop",
     "etapi": "ETAPI",
     "geomap": "Geo map",
+    "handwriting": "Handwriting",
     "collections/geomap": "Geo map",
     "import": "Import and export",
     "export": "Import and export",
@@ -276,7 +281,8 @@ export function main(
     const base = from
         ?? git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD").trim();
     const github = new GitHub(repository);
-    const { commits, pullRequests, closings } = readClosings(`${base}..HEAD`, github);
+    const { commits, pullRequests, closings } =
+        readClosings(`${base}..HEAD`, github, readReleasedCommits(base));
     const issues = github.fetchIssues(closings.map((closing) => closing.issue));
     const languages = collectNewLanguages(base, commits, issues, github);
     const collected =
@@ -299,7 +305,8 @@ export function main(
     if (stdout) {
         process.stdout.write(note);
     } else {
-        writeFileSync(outputPath, note);
+        // The docs export writes a note without a final newline.
+        writeFileSync(outputPath, note.trimEnd());
         console.error(`Wrote ${outputPath} from ${commits.length} commits `
             + `and ${entries.length} changelog entries since ${base}.`);
     }
@@ -376,9 +383,8 @@ export function announceNightlyFixes(
 }
 
 /** Reads the commits of `range` and the issues they close, directly or through their PRs. */
-function readClosings(range: string, github: GitHub) {
-    const commits = parseCommits(
-        git("log", "--reverse", "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", range));
+function readClosings(range: string, github: GitHub, released: Commit[] = []) {
+    const commits = readCommits(range);
     const pullRequests = github.fetchPullRequests(commits.flatMap((commit) => {
         const number = parsePullRequestNumber(commit.subject);
         return number ? [ number ] : [];
@@ -387,7 +393,28 @@ function readClosings(range: string, github: GitHub) {
         .filter((commit) => parseClosingReferences(`${commit.subject}\n${commit.body}`).length > 0
             && !parsePullRequestNumber(commit.subject))
         .map((commit) => commit.hash));
-    return { commits, pullRequests, closings: collectClosings(commits, pullRequests, authors) };
+    const closings = collectClosings(withoutReleased(commits, released), pullRequests, authors);
+    return { commits, pullRequests, closings };
+}
+
+function readCommits(range: string) {
+    return parseCommits(git("log", "--reverse", "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", range));
+}
+
+/** Reads the commits of the release tagged `tag`: those since the `v*` tag before it. */
+function readReleasedCommits(tag: string) {
+    const previous =
+        git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${tag}^`).trim();
+    return readCommits(`${previous}..${tag}`);
+}
+
+/**
+ * Leaves out the commits that `released` holds a cherry-pick of. A cherry-pick has a hash of its
+ * own but keeps the subject.
+ */
+export function withoutReleased(commits: Commit[], released: Commit[]) {
+    const subjects = new Set(released.map((commit) => commit.subject));
+    return commits.filter((commit) => !subjects.has(commit.subject));
 }
 
 function collectNewLanguages(base: string, commits: Commit[], issues: Map<number, Issue>,
@@ -991,9 +1018,9 @@ export function renderSection(items: NoteItem[],
             "<details>",
             `    <summary>${escapeHtml(group.area ?? "")} (${group.items.length})</summary>`,
             `    <${tag}>`,
-            ...group.items.map((item) => {
+            ...group.items.flatMap((item) => {
                 const [ text, ...details ] = renderItem("", item.text, item, "");
-                return `        <li>${markdownToHtml(text, details)}</li>`;
+                return layOutHtml(`<li>${markdownToHtml(text, details)}</li>`, 2);
             }),
             `    </${tag}>`,
             "</details>"
@@ -1056,19 +1083,81 @@ function inlineToHtml(text: string) {
         .replace(/`([^`]+)`/g, (_match, code: string) => keep(`<code>${escapeHtml(code)}</code>`))
         .replace(/\\([\\`*_[\]()#+\-.!<>])/g, (_match, character: string) =>
             keep(escapeHtml(character)))
+        .replace(/<\/?kbd>/g, (tag) => keep(tag))
         .replace(/&(?:[a-z]+|#\d+);/gi, (entity) => keep(entity));
     html = escapeHtml(html)
+        .replace(/ {2,}/g, " ")
         .replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) =>
-            `<a href="${url}">${label}</a>`)
+            `<a href="${url.replace(/"/g, "&quot;")}">${label}</a>`)
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>")
         .replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>");
     return html.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => kept[Number(index)]);
 }
 
+/** Escapes text as a DOM serializes a text node, which leaves quotes alone. */
 function escapeHtml(text: string) {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** The tags `buildDetailsFilter()` in trilium-core's `export/markdown.ts` lays out over lines. */
+const DETAILS_CONTAINER_TAGS = new Set([ "details", "ul", "ol", "li", "blockquote" ]);
+
+interface HtmlNode {
+    tag?: string;
+    open: string;
+    children: HtmlNode[];
+    html: string;
+}
+
+/**
+ * Lays out an element as `serializeStructuralHtml()` does when Trilium exports a `<details>` block
+ * to Markdown: a container tag without text of its own gets each child element on a line of its
+ * own, one level deeper, and every other element stays on one line. Takes the well-formed HTML
+ * that `markdownToHtml()` writes.
+ */
+function layOutHtml(html: string, depth: number): string[] {
+    const [ node ] = parseHtml(html);
+    return node ? layOutNode(node, depth) : [];
+}
+
+function layOutNode(node: HtmlNode, depth: number): string[] {
+    const indent = "    ".repeat(depth);
+    const hasText = node.children.some((child) => !child.tag && child.html.trim());
+    if (!node.tag || !DETAILS_CONTAINER_TAGS.has(node.tag) || hasText) {
+        return [ indent + node.html ];
+    }
+    return [
+        indent + node.open,
+        ...node.children.filter((child) => child.tag)
+            .flatMap((child) => layOutNode(child, depth + 1)),
+        `${indent}</${node.tag}>`
+    ];
+}
+
+function parseHtml(html: string): HtmlNode[] {
+    const root: HtmlNode = { open: "", children: [], html: "" };
+    const stack = [ root ];
+    const starts: number[] = [];
+    for (const token of html.matchAll(/<(\/?)([a-z0-9]+)[^>]*>|[^<]+/gi)) {
+        const parent = stack[stack.length - 1];
+        const [ text, closing, tag ] = token;
+        if (!tag) {
+            parent.children.push({ open: "", children: [], html: text });
+        } else if (closing) {
+            const start = starts.pop() ?? 0;
+            parent.html = html.slice(start, (token.index ?? 0) + text.length);
+            stack.pop();
+        } else if (tag.toLowerCase() === "br") {
+            parent.children.push({ tag: "br", open: text, children: [], html: text });
+        } else {
+            const node: HtmlNode = { tag: tag.toLowerCase(), open: text, children: [], html: "" };
+            parent.children.push(node);
+            stack.push(node);
+            starts.push(token.index ?? 0);
+        }
+    }
+    return root.children;
 }
 
 /**
@@ -1206,7 +1295,8 @@ export function parseChangelogEntry(file: string, source: string):
 }
 
 /**
- * Returns the problems of a well-formed entry: a fix or an improvement without an area, or an area
+ * Returns the problems of a well-formed entry: a key that has no effect in its section, a highlight
+ * without a title or over `MAX_HIGHLIGHT_WORDS`, a fix or an improvement without an area, or an area
  * missing from `AREAS`, with the closest known spelling when there is one.
  */
 export function lintChangelogEntry(entry: ChangelogEntry): string[] {
@@ -1215,6 +1305,13 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
     }
     if (entry.section === "Key highlights" && !entry.title) {
         return [ "`title` is required for a highlight: the heading its paragraphs go under" ];
+    }
+    if (entry.section === "Key highlights") {
+        const words = countWords([ entry.text, ...entry.details ].join("\n"));
+        if (words > MAX_HIGHLIGHT_WORDS) {
+            return [ `a highlight has at most ${MAX_HIGHLIGHT_WORDS} words, this one has ${words}; `
+                + "leave the details to the User Guide page it links to" ];
+        }
     }
     if (entry.title && entry.section !== "Key highlights") {
         return [ `\`title\` has no effect in ${entry.section}, which lists every entry` ];
@@ -1239,6 +1336,12 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
         ? `unknown area \`${entry.area}\`; did you mean \`${closest}\`?`
         : `unknown area \`${entry.area}\`; one of ${known}, or add it to \`AREAS\` in `
             + "scripts/release-notes.mts" ];
+}
+
+/** Counts the words a reader sees: images, link addresses and list markers are left out. */
+function countWords(markdown: string) {
+    return markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\]\([^)]*\)/g, "]").split(/\s+/)
+        .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 function editDistance(a: string, b: string) {

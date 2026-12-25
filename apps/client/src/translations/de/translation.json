@@ -59,7 +59,7 @@
     "note": "Notiz",
     "search_note": "Suche nach einer Notiz anhand ihres Namens",
     "link_title": "Linktitel",
-    "button_add_link": "Link hinzufügen",
+    "button_add_link": "Link einfügen",
     "edit_link": "Link bearbeiten",
     "button_edit_link": "Link speichern",
     "fix_link": "Link korrigieren",
@@ -74,11 +74,26 @@
     "display_card": "Karte",
     "description": "Beschreibung",
     "retrieving_from_page": "Webseite wird ausgelesen...",
-    "top_of_note": "Link zur kompletten Notiz",
+    "top_of_note": "Link zur Notiz (Standard)",
     "page_description": "Beschreibung der Webseite",
     "anchors": "Überschrift",
     "headings": "Überschriften",
-    "page_title": "Title der Website"
+    "page_title": "Title der Website",
+    "display_embed": "Einbetten",
+    "title_from_url": "Wie die URL",
+    "title_from_note": "Wenn nicht festgelegt, wird immer der Titel der Notiz verwendet",
+    "target_anchor": "Anker",
+    "no_headings_or_anchors": "Diese Notiz enthält keine Überschriften oder Anker.",
+    "title_from_heading": "Wenn nicht festgelegt, wird immer die Überschrift verwendet",
+    "title_from_attachment": "Wenn nicht festgelegt, wird immer der Titel des Anhangs verwendet",
+    "select_note_for_targets": "Notiz auswählen, um verlinkbare Überschriften und Anker anzuzeigen.",
+    "inspecting_note": "Notiz-Struktur untersuchen",
+    "heading_reference_failed": "Auf die angegebene Überschrift kann nicht referenziert werden",
+    "link_to_heading": "Link zu einer Überschrift",
+    "link_to_anchor": "Link zu einem Anker",
+    "no_link_targets": "Es gibt keine Überschriften oder Anker zu denen verlinkt werden kann.",
+    "open_file_for_targets": "Öffnen Sie die Datei, um die Überschriften anzuzeigen.",
+    "listing_changed": "Die Notiz wurde verändert, während die Überschriften angezeigt wurden. Wählen Sie die Überschriften erneut aus."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Zweigpräfix bearbeiten",
@@ -97,14 +112,22 @@
     "bulk_actions": "Massenaktionen",
     "include_descendants": "Unternotizen der ausgewählten Notizen einbeziehen",
     "chosen_actions": "Ausgewählte Aktionen",
-    "execute_bulk_actions_one": "Massenaktionen ausführen",
-    "execute_bulk_actions_other": "",
+    "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden",
+    "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
-    "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
+    "none_yet": "Noch keine Aktion vorhanden. Nutze \"Aktion hinzufügen\" um deine erste zu erstellen.",
     "labels": "Labels",
     "relations": "Relationen",
     "notes": "Notizen",
-    "other": "Andere"
+    "other": "Andere",
+    "selected_notes": "Ausgewählte Notizen",
+    "remove_from_selection": "Aus der Auswahl entfernen",
+    "affected_note_count_one": "Die Aktion wird auf {{count}} Notiz angewendet.",
+    "affected_note_count_other": "Die Aktion wird auf {{count}} Notizen angewendet.",
+    "add_action": "Aktion hinzufügen",
+    "remove_action": "Diese Aktion entfernen",
+    "no_actions_to_execute": "Zuerst eine Aktion hinzufügen.",
+    "no_notes_to_execute_on": "Keine der ausgewählten Notizen existiert noch."
   },
   "clone_to": {
     "clone_notes_to": "Notizen klonen nach...",
@@ -150,33 +173,36 @@
     "table_points_to": "Zeigt auf (gelöscht)"
   },
   "export": {
-    "export_note_title": "Notiz exportieren",
     "close": "Schließen",
-    "export_type_subtree": "Diese Notiz und alle Unternotizen",
+    "export_type_subtree": "Diese Notiz & Unternotizen",
     "export_type_single": "Nur diese Notiz",
     "export": "Export",
     "choose_export_type": "Bitte wählen Sie zuerst den Exporttyp aus",
     "export_finished_successfully": "Der Export wurde erfolgreich abgeschlossen.",
     "format_pdf": "PDF – für Ausdrucke oder Teilen.",
-    "what_to_export": "Was soll exportiert werden",
-    "format": "Format",
-    "format_html_name": "HTML",
-    "format_html_description": "Behält alle Formatierungen bei",
-    "format_markdown_name": "Markdown",
-    "format_markdown_description": "Behält die meisten Formatierungen bei",
+    "format_html_name": "Text als HTML",
+    "format_markdown_name": "Text als Markdown",
     "format_opml_name": "OPML",
-    "format_opml_description": "Gliederungsformat mit HTML-Inhalten",
-    "format_share_name": "HTML für das Web",
-    "format_share_description": "Veröffentlichbare statische Website mit dem Design für geteilte Notizen",
-    "recommended": "Empfohlen",
-    "result_subtree_html": "Ein ZIP-Archiv, in dem Textnotizen als HTML gespeichert werden. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format bei.",
-    "result_subtree_markdown": "Ein ZIP-Archiv, in dem Textnotizen als Markdown gespeichert werden. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format bei.",
-    "result_share": "Ein ZIP-Archiv mit einer veröffentlichbaren statischen Website, die das Design für geteilte Notizen verwendet.",
-    "result_opml": "Eine einzelne OPML-Gliederungsdatei. Notiztitel und Text sind enthalten; Bilder, Codedateien und Anhänge nicht.",
-    "result_single_html": "Eine einzelne HTML-Datei. Bilder und Anhänge werden darin eingebettet.",
-    "result_single_markdown": "Eine einzelne Markdown-Datei (.md).",
+    "format_share_name": "Statische Webseite",
     "preparing_export": "Export wird vorbereitet …",
-    "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert"
+    "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
+    "format_docx_name": "Word Dokument",
+    "subtree_html_tooltip": "Textnotizen werden als HTML mit ihrer gesamten Formatierung gespeichert. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format.",
+    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver.",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "Als PDF exportieren…",
+    "format_original_name": "Originalformat",
+    "format_xlsx_name": "Excel",
+    "docx_tooltip": "Wird in Word, Google Docs und LibreOffice geöffnet und behält dabei seine Farben, Tabellen, Listen und Bilder. Diagramme und eingebettete Notizen werden ausgelassen.",
+    "opml_tooltip": "Eine Datei mit den Überschriften und Inhalten deiner Notizen. Sie enthält keine Bilder, Codes oder Anhänge.",
+    "single_html_tooltip": "Eine HTML-Datei, in welcher die Bilder und Anhänge einer Notiz eingebettet sind.",
+    "pdf_tooltip": "Öffnet die Druckvorschau und aktiviert automatisch \"Als PDF speichern\".",
+    "svg_tooltip": "Eine Vektor-Grafik - grandiose Bildschärfe bei jeder Größe",
+    "png_tooltip": "Ein Bild, welches auf dem Bildschirm doppelt so groß dargestellt wird.",
+    "format_image_options_name": "Bild…",
+    "image_options_tooltip": "Öffnet den Exportdialog, in welchem du unter anderem den Hintergrund oder die Größe verändern kannst.",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "Jedes Blatt dieser Arbeitsmappe wird in eine CSV-Datei verwandelt und dann gemeinsam als ein ZIP-Archiv heruntergeladen."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
@@ -233,7 +259,8 @@
     "title": "Spickzettel",
     "editShortcuts": "Tastenkombinationen bearbeiten",
     "toggleArchivedNotes": "Archivierte Notizen anzeigen/ausblenden",
-    "openAiAssistant": "Den KI-Assistenten für die Auswahl öffnen"
+    "openAiAssistant": "Den KI-Assistenten für die Auswahl öffnen",
+    "moveActiveTab": "aktiven Tab nach links/rechts verschieben"
   },
   "import": {
     "importIntoNote": "In Notiz importieren",
@@ -273,9 +300,9 @@
     "throttled-with-total": "{{progress}} von {{total}} Notizen importiert – der Dienst drosselt die Anfragen, es wird auf die Fortsetzung des Zugriffs gewartet …"
   },
   "include_note": {
-    "dialog_title": "Notiz einbinden",
+    "dialog_title": "Notiz einbetten",
     "label_note": "Notiz",
-    "button_include": "Notiz einbinden"
+    "button_include": "Notiz einbetten"
   },
   "info": {
     "modalTitle": "Infonachricht",
@@ -836,8 +863,6 @@
     "logout": "Abmelden",
     "show-cheatsheet": "Cheatsheet anzeigen",
     "toggle-zen-mode": "Zen-Modus",
-    "new-version-available": "Neues Update verfügbar",
-    "download-update": "Version {{latestVersion}} herunterladen",
     "search_notes": "Notizen durchsuchen",
     "show_deleted_notes": "Gelöschte Notizen anzeigen",
     "show_space_usage": "Speicherplatzbelegung anzeigen"
@@ -867,7 +892,6 @@
     "open_note_externally_title": "Die Datei wird in einer externen Anwendung geöffnet und auf Änderungen überwacht. Anschließend können Sie die geänderte Version wieder auf Trilium hochladen.",
     "open_note_custom": "Notiz benutzerdefiniert öffnen",
     "import_files": "Dateien importieren",
-    "export_note": "Notiz exportieren",
     "delete_note": "Notiz löschen",
     "save_revision": "Revision speichern",
     "convert_into_attachment_failed": "Konvertierung der Notiz „{{title}}“ fehlgeschlagen.",
@@ -875,9 +899,6 @@
     "convert_into_attachment_prompt": "Möchten Sie die Notiz „{{title}}“ wirklich in einen Anhang der übergeordneten Notiz konvertieren?",
     "print_pdf": "Export als PDF...",
     "open_note_on_server": "Notiz auf dem Server öffnen",
-    "export_as_image": "Als Bild exportieren",
-    "export_as_image_png": "PNG (Raster)",
-    "export_as_image_svg": "SVG (Vektor)",
     "note_map": "Notizkarte",
     "view_revisions": "Notizrevisionen...",
     "advanced": "Erweitert",
@@ -903,9 +924,6 @@
   "protected_session_status": {
     "active": "Die geschützte Sitzung ist aktiv. Klicken Sie hier, um die geschützte Sitzung zu verlassen.",
     "inactive": "Klicken Sie hier, um die geschützte Sitzung aufzurufen"
-  },
-  "update_available": {
-    "update_available": "Update verfügbar"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Für diesen Starter ist keine Zielnotiz konfiguriert, daher gibt es nichts zu öffnen. Legen Sie die Relation \"target\" so fest, dass sie auf eine Notiz verweist."
@@ -1329,7 +1347,8 @@
     "color_scheme_switcher_light": "Heller Modus",
     "color_scheme_switcher_dark": "Dunkler Modus",
     "color_scheme_switcher_hint": "Klicken Sie, um das Farbschema zu wechseln.",
-    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas."
+    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas.",
+    "note_title_style_compact": "Kompakt"
   },
   "zoom_factor": {
     "title": "Zoomfaktor (nur Desktop-Build)",
@@ -1390,11 +1409,6 @@
     "description": "Anhänge, auf die keine Notiz mehr verweist, gelten als ungenutzt und können nach einer gewissen Zeit automatisch gelöscht werden.",
     "erase_attachments_after_description": "Zeitraum, nach dem ungenutzte Anhänge dauerhaft gelöscht werden.",
     "erase_now_button": "Jetzt löschen"
-  },
-  "network_connections": {
-    "network_connections_title": "Netzwerk",
-    "check_for_updates": "Automatisch nach Updates suchen",
-    "check_for_updates_description": "Prüft auf GitHub auf neue Versionen und zeigt bei Verfügbarkeit eine Benachrichtigung im globalen Menü an."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Gelöschte Notizen",
@@ -1616,7 +1630,6 @@
     "close": "Schließen"
   },
   "attachment_detail_2": {
-    "link_copied": "Anhangsverweis in die Zwischenablage kopiert.",
     "unrecognized_role": "Unbekannte Anhangsrolle „{{role}}“."
   },
   "bookmark_switch": {
@@ -1629,10 +1642,6 @@
     "note_is_editable": "Die Notiz kann bearbeitet werden, wenn sie nicht zu lang ist.",
     "note_is_read_only": "Die Notiz ist schreibgeschützt, kann aber per Knopfdruck bearbeitet werden.",
     "note_is_always_editable": "Die Notiz kann immer bearbeitet werden, unabhängig von ihrer Länge."
-  },
-  "note-map": {
-    "button-link-map": "Linkkarte",
-    "button-tree-map": "Baumkarte"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "In neuem Tab öffnen",
@@ -1659,7 +1668,6 @@
     "paste-into": "Als Unternotiz einfügen",
     "paste-after": "Danach einfügen",
     "duplicate": "Duplizieren",
-    "export": "Exportieren",
     "import-into-note": "In Notiz importieren",
     "apply-bulk-actions": "Massenaktionen anwenden",
     "converted-to-attachments_one": "{{count}} Notiz wurde als Anhang konvertiert.",
@@ -2197,7 +2205,11 @@
     "show-labels": "Markierungsnamen anzeigen"
   },
   "table_context_menu": {
-    "delete_row": "Zeile entfernen"
+    "delete_row": "Zeile entfernen",
+    "insert_rows_above": "Eine Zeile oberhalb einfügen",
+    "insert_columns_right": "Eine Spalte auf der rechten Seite einfügen",
+    "insert_columns_left": "Eine Spalte auf der linken Seite einfügen",
+    "insert_rows_below": "Eine Zeile unterhalb einfügen"
   },
   "board_view": {
     "delete-note": "Notiz löschen...",
@@ -2217,8 +2229,6 @@
   },
   "command_palette": {
     "tree-action-name": "Struktur: {{name}}",
-    "export_note_title": "Notiz exportieren",
-    "export_note_description": "Aktuelle Notiz exportieren",
     "show_attachments_title": "Anhänge anzeigen",
     "show_attachments_description": "Notizanhänge anzeigen",
     "search_notes_title": "Notizen durchsuchen",
@@ -2820,13 +2830,14 @@
       "collapsible_details": "Details",
       "table_column": "Spalte {{number}}",
       "tab_title": "Tab {{number}}",
-      "tab_content": "Inhalt"
+      "tab_content": "Inhalt",
+      "aside": "Randnotiz"
     },
     "page_break": "Seitenumbruch einfügen (zum Drucken)",
     "table": "Tabelle einfügen",
     "titles": {
       "date": "Datum/Zeit einfügen",
-      "include": "Notiz einfügen",
+      "include": "Notiz einbetten",
       "image": "Bild hochladen",
       "link": "Interne Verknüpfung",
       "footnote": "Fußnote",
@@ -2839,17 +2850,20 @@
       "important": "Wichtig",
       "caution": "Vorsicht",
       "warning": "Warnung",
-      "todo": "Aufgabe: {{title}}"
+      "todo": "Aufgabe: {{title}}",
+      "math": "Mathematische Formel",
+      "aside": "Randnotiz",
+      "tip": "Tipp",
+      "collapsible": "Einklappbarer Block"
     },
-    "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen"
+    "tabs": "Füge Tabs mit Titeln ein, welche maximal ein Panel gleichzeitig anzeigen",
+    "aside": "Fügt eine Textbox ein, um die der Haupttext fließt"
   },
   "revisions_snapshot": {
     "title": "Revisionsverlauf"
   },
   "spreadsheet": {
     "read-only": "Diese Notiz ist schreibgeschützt.",
-    "export-xlsx": "Als Excel exportieren (.xlsx)",
-    "export-csv": "Als CSV exportieren (.csv)",
     "export-failed": "Die Tabelle konnte nicht als Excel-Datei exportiert werden.",
     "export-csv-failed": "Die Tabelle konnte nicht als CSV-Datei exportiert werden."
   },
@@ -2864,7 +2878,8 @@
     "children_count_one": "{{count}} Notiz",
     "children_count_other": "{{count}} Notizen",
     "add_child": "Unternotiz hinzufügen",
-    "more_actions": "Weitere Aktionen"
+    "more_actions": "Weitere Aktionen",
+    "open": "Öffnen"
   },
   "launcher_button_context_menu": {
     "remove_from_launch_bar": "Aus der Startleiste entfernen",
@@ -2957,7 +2972,28 @@
       "task-state": "Aufgabenstatus:",
       "toggle-collapsible-block": "Einklappbaren Block umschalten",
       "type-the-content-here": "Inhalt hier eingeben...",
-      "undefined-custom-task-state": "Unbekannter benutzerdefinierter Aufgabenzustand"
+      "undefined-custom-task-state": "Unbekannter benutzerdefinierter Aufgabenzustand",
+      "aside": "Randnotiz",
+      "type-the-content-of-the-aside": "Den Inhalt der Randnotiz eingeben",
+      "remove-aside": "Randnotiz entfernen",
+      "aside-toolbar": "Randnotiz Werkzeugleiste",
+      "turn-the-current-block-into-a-heading": "Den aktuellen Block in eine Überschrift umwandeln.",
+      "quote-a-passage-from-another-source": "Passage einer anderen Quelle zitieren.",
+      "insert-a-block-of-preformatted-code": "Einen Block für formatierten Code einfügen.",
+      "insert-table": "Tabelle einfügen…",
+      "insert-a-table": "Eine Tabelle einfügen.",
+      "insert-a-horizontal-rule": "Eine horizontale Linie einfügen.",
+      "decrease-the-indentation-of-the-current-block": "Die Einrückung des aktuellen Blocks reduzieren.",
+      "increase-the-indentation-of-the-current-block": "Die Einrückung des aktuellen Blocks erhöhen.",
+      "indent": "Einrücken",
+      "indent-outdent": "Einrückung vergrößern/ reduzieren",
+      "indent-outdent-this-line": "Einrückung dieser Zeile vergrößern/ reduzieren",
+      "applies-to-the-current-paragraph": "Gilt für den aktuellen Absatz.",
+      "insert-paragraph-after-code-block": "Absatz nach Code-Block einfügen",
+      "insert-paragraph-before-code-block": "Absatz vor dem Code-Block einfügen",
+      "turn-the-current-block-into-a-paragraph": "Den aktuellen Block in einen Absatz umwandeln.",
+      "only-whole-paragraphs-of-one-kind-or-whole-list-items-can-be-sorted": "Nur ganze Absätze einer Art, oder ganze Listen können sortiert werden",
+      "include-note": "Notiz einbetten"
     }
   },
   "image_navigation": {
@@ -3196,5 +3232,21 @@
     "attributes_inherited_source": "Diese sind hier schreibgeschützt. Jede Zeile zeigt die Notiz an, von der sie stammt. Dort können sie geändert oder entfernt werden.",
     "attributes_definitions_what": "Eine Definition ist das Schema hinter einem Attributnamen: Sie legt fest, welchen Typ von Wert das Attribut annehmen kann, ob es mehrfach vergeben werden darf und ob es als promoted (hervorgehoben) gekennzeichnet ist.",
     "attributes_definitions_promoted": "Ein hervorgehobenes Attribut (promoted attribute) wird direkt in der Notiz als Formularfeld angezeigt, anstatt nur in diesem Bereich aufgelistet zu werden. Definitionen stammen in der Regel aus einer Vorlage (Template), und jede Zeile zeigt die Notiz an, in der die jeweilige Definition gespeichert ist."
+  },
+  "note_chips": {
+    "more": "+{{count}} weitere"
+  },
+  "block_handle_menu": {
+    "types": {
+      "aside": "Randnotiz"
+    }
+  },
+  "password_with_confirmation": {
+    "password": "Passwort"
+  },
+  "zoom_controls": {
+    "hints": {
+      "zoom": "Zoom"
+    }
   }
 }

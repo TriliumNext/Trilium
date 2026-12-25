@@ -8,6 +8,11 @@
  *
  * @packageDocumentation
  */
+import type { AppLinkTarget } from "./app_links.js";
+import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
+import type {
+    NotificationRenderFilter, NotificationRenderPatch, NotificationRendition
+} from "./notification_render_hooks.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -220,6 +225,15 @@ export interface ElectronWindowApi {
     onOpenInSameTab(callback: (noteId: string) => void): void;
 
     /**
+     * Subscribes to what app links (`trilium://notes/…`, `trilium://search?q=…`) ask to open, and
+     * tells the main process that this window can take them. Links received before that are sent
+     * then.
+     * @param callback Receives a note to open (its ID or a path of note IDs that ends with it, and
+     * the place in the note to show), which might not exist, or a search to run.
+     */
+    onOpenAppLink(callback: (target: AppLinkTarget) => void): void;
+
+    /**
      * Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium
      * disables the native window material (Mica / vibrancy).
      * @param callback Receives `true` while DevTools is attached to this window, and `false` when
@@ -244,6 +258,9 @@ export interface ElectronClipboardApi {
      * `electron.clipboard`. Used instead of `navigator.clipboard.readText()`
      * so the renderer's deny-by-default permission policy does not have to
      * grant the sensitive `clipboard-read` permission to the whole session.
+     *
+     * Without a text flavor, reads the files on the clipboard as their paths, one per line, as a
+     * file manager that offers only `text/uri-list` (Dolphin) leaves them.
      */
     readText(): Promise<string>;
 
@@ -468,7 +485,9 @@ export interface ElectronPrintingApi {
      * resulting bytes for the in-app preview. Result is delivered via
      * {@link onExportAsPdfPreviewResult}.
      * @param opts The note path, the page size, orientation, scale, margins and page ranges, and a
-     * `requestId` the result echoes back.
+     * `requestId` the result echoes back. `documentPageSize` (`{ width, height }` in CSS pixels)
+     * replaces the page size, orientation, scale and margins for a document laid out page by page,
+     * such as a presentation.
      */
     exportAsPdfPreview(opts: Record<string, unknown>): void;
 
@@ -901,6 +920,142 @@ export interface ElectronTranscriptionApi {
     onLevel(callback: (source: TranscriptSource, level: number) => void): () => void;
 }
 
+/** Why the desktop application cannot show system notifications on this device. */
+export type SystemNotificationUnavailableReason =
+    /** macOS, where a notification that Trilium closes can still appear. */
+    | "platform"
+    /** The portable build on Windows, which must not leave a Start menu entry behind. */
+    | "portable"
+    /** A build on Windows that the installer did not install, such as the zip build. */
+    | "not-installed"
+    /** The Flatpak build. */
+    | "flatpak"
+    /** The system has no support for notifications. */
+    | "unsupported";
+
+/** Why the system did not show a notification. */
+export type SystemNotificationFailure =
+    /** The system refused it, as when the notifications of Trilium are turned off. */
+    | "refused"
+    /** The system did not answer within three seconds. */
+    | "no-answer"
+    /** Electron could not create or show it. */
+    | "error";
+
+/** The state of the system notifications of the desktop application. */
+export interface SystemNotificationStatus {
+    /** Why this device cannot show system notifications. Absent when it can. */
+    unavailableReason?: SystemNotificationUnavailableReason;
+    /** Whether the value `default` of the option `systemNotifications` turns them on. */
+    isOnByDefault: boolean;
+    /** The last display that failed, until a later one succeeds. */
+    failure?: SystemNotificationFailure;
+}
+
+/** The result of the test notification of the settings. */
+export type SystemNotificationTestOutcome =
+    | "shown"
+    | SystemNotificationFailure
+    /** The device cannot show system notifications. */
+    | "unavailable"
+    /** The last test has not ended yet. */
+    | "busy";
+
+/** A press on a system notification, which the main process passes to one window to run. */
+export interface RelayedPress {
+    pressId: string;
+    /** The generation that the system notification showed. */
+    id: string;
+    raisedAt: string;
+    /** The button that was pressed, or `null` for a click. */
+    action: ActionRef | null;
+}
+
+/** The picture of an icon that the main process asks a window to draw for a system notification. */
+export interface NotificationIconRequest {
+    requestId: string;
+    /** The classes of the icon, such as `bx bx-alarm`. */
+    iconClass: string;
+    /** The color of the disc behind the glyph, as a CSS color. */
+    color: string;
+    /**
+     * Whether `color` is the color of a note. The disc and the glyph then take its hue, with the
+     * saturation and the lightness of a note's icon in the light TriliumNext theme.
+     */
+    isNoteColor?: boolean;
+    /** The width and the height of the picture, in pixels. */
+    size: number;
+}
+
+/** A notification that the main process asks a window to pass through its render hooks. */
+export interface NotificationRenderRequest {
+    requestId: string;
+    id: string;
+    /** Names the generation of the notification, together with `id`. */
+    raisedAt: string;
+    /** The revision that the main process read, which the window has to answer for. */
+    revision: string;
+    /** What the system notification shows without a render hook. */
+    base: NotificationRendition;
+}
+
+/**
+ * The system notifications of the desktop application. The main process shows them, and a window
+ * runs their presses, draws their icons and applies its render hooks to them.
+ */
+export interface ElectronNotificationsApi {
+    /**
+     * Tells the main process which handlers this window has, and which notifications its render
+     * hooks select. The first call starts the presses.
+     */
+    reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void;
+
+    /**
+     * Subscribes to the presses that the main process passes to this window.
+     *
+     * @returns A function that removes the listener.
+     */
+    onPress(callback: (press: RelayedPress) => void): () => void;
+
+    /**
+     * Reports that a press passed by {@link onPress} starts to run. The main process does not pass
+     * a started press to another window when this one reloads or crashes.
+     */
+    reportPressStarted(pressId: string): void;
+
+    /** Reports what a press passed by {@link onPress} did. */
+    reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
+
+    /**
+     * Subscribes to the pictures of icons that the main process asks this window to draw.
+     *
+     * @returns A function that removes the listener.
+     */
+    onIconRequest(callback: (request: NotificationIconRequest) => void): () => void;
+
+    /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
+    sendIcon(requestId: string, dataUrl: string | null): void;
+
+    /**
+     * Subscribes to the notifications that the main process asks this window to render.
+     *
+     * @returns A function that removes the listener.
+     */
+    onRenderRequest(callback: (request: NotificationRenderRequest) => void): () => void;
+
+    /**
+     * Answers a request of {@link onRenderRequest} with what the render hooks changed of the base,
+     * or with `null` when they changed nothing.
+     */
+    sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void;
+
+    /** The state of the system notifications on this device, which the settings show. */
+    getStatus(): Promise<SystemNotificationStatus>;
+
+    /** Shows a system notification with a fixed text. */
+    sendTest(): Promise<SystemNotificationTestOutcome>;
+}
+
 /**
  * The complete surface exposed to the renderer as `window.electronApi` via
  * `contextBridge`. The renderer must access Electron-only functionality through
@@ -949,4 +1104,6 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
+    /** System notifications: their state, a test, their presses, icons and render hooks. */
+    notifications: ElectronNotificationsApi;
 }

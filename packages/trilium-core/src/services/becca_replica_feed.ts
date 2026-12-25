@@ -1,4 +1,4 @@
-import eventService, { type BeccaReloadedEvent } from "./events.js";
+import eventService, { type BeccaLoadedEvent } from "./events.js";
 import { getLog } from "./log.js";
 import { getDataKey } from "./protected_session.js";
 import { getSql } from "./sql/index.js";
@@ -59,7 +59,7 @@ export function feedCommit(changes: EntityChangeRef[]) {
     }
 }
 
-eventService.subscribe(eventService.BECCA_RELOADED, (event?: BeccaReloadedEvent) => {
+eventService.subscribe(eventService.BECCA_LOADED, (event?: BeccaLoadedEvent) => {
     if (!sink || event?.cause === "leaveProtectedSession") {
         return;
     }

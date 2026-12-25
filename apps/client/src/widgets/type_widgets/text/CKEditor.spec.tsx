@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CKEditor, { type CKEditorApi } from "./CKEditor";
 import { buildConfig } from "./config";
 
+type ChangeListener = (event: unknown, batch: unknown) => void;
+
 const mocks = vi.hoisted(() => ({
     options: {} as Record<string, string | boolean>,
     create: vi.fn(async () => {}),
@@ -22,8 +24,8 @@ const mocks = vi.hoisted(() => ({
     vimConfig: { host: {} },
     buildVimConfig: vi.fn(),
     useVimMode: vi.fn(),
-    changeListeners: new Set<() => void>(),
-    isRedrawOnly: vi.fn((_document: unknown) => false)
+    changeListeners: new Set<ChangeListener>(),
+    isRedrawOnly: vi.fn((_document: unknown, _batch: unknown) => false)
 }));
 
 vi.mock("@triliumnext/ckeditor5", () => {
@@ -31,10 +33,10 @@ vi.mock("@triliumnext/ckeditor5", () => {
         plugins = { has: () => false };
         model = {
             document: {
-                on(name: string, listener: () => void) {
+                on(name: string, listener: ChangeListener) {
                     if (name === "change:data") mocks.changeListeners.add(listener);
                 },
-                off(_name: string, listener: () => void) {
+                off(_name: string, listener: ChangeListener) {
                     mocks.changeListeners.delete(listener);
                 }
             }
@@ -136,15 +138,16 @@ describe("CKEditor", () => {
         await vi.waitFor(() => expect(mocks.changeListeners.size).toBe(1));
         const [ listener ] = mocks.changeListeners;
 
-        listener();
+        const batch = { operations: [] };
+        listener(undefined, batch);
         expect(props.onChange).toHaveBeenCalledOnce();
 
         // `reconvertItem()` draws a reference link again with the new title of its note.
         mocks.isRedrawOnly.mockReturnValueOnce(true);
-        listener();
+        listener(undefined, batch);
         expect(props.onChange).toHaveBeenCalledOnce();
         expect(mocks.isRedrawOnly)
-            .toHaveBeenLastCalledWith(props.editorRef.current?.model.document);
+            .toHaveBeenLastCalledWith(props.editorRef.current?.model.document, batch);
     });
 
     it("rebuilds an open editor when the MathLive option changes", async () => {

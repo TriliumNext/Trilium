@@ -1,0 +1,13 @@
+.technical-info {
+    position: absolute;
+    top: 12px;
+    inset-inline-end: 12px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 70%);
+    color: white;
+    font-family: var(--monospace-font-family);
+    font-size: 12px;
+    white-space: pre;
+    pointer-events: none;
+}

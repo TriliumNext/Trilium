@@ -1,7 +1,7 @@
 import {
     _getModelData as getModelData, _setModelData as setModelData, Alignment, BlockQuote, Bold, Code,
-    CodeBlock, type Editor, Essentials, Heading, HorizontalLine, Image, ImageCaption, ImageInline,
-    Indent, IndentBlock, Italic, Link, List, type ModelElement, Paragraph, Table, TableCaption
+    type Editor, Essentials, Heading, HorizontalLine, Image, ImageCaption, ImageInline, Indent,
+    IndentBlock, Italic, Link, List, type ModelElement, Paragraph, Table, TableCaption
 } from "ckeditor5";
 
 import Admonition from "../src/plugins/admonition/admonition.js";
@@ -9,6 +9,7 @@ import Aside from "../src/plugins/aside/aside.js";
 import Collapsible from "../src/plugins/collapsible/collapsible.js";
 import CollapsibleHeadings from "../src/plugins/collapsible_headings/collapsible_headings.js";
 import CollapsibleListItems from "../src/plugins/collapsible_list_items.js";
+import ExtendedCodeBlock from "../src/plugins/content_embed/extended_code_block.js";
 import DropDisallowedAttributes from "../src/plugins/drop_disallowed_attributes.js";
 import KeepViewMappings from "../src/plugins/keep_view_mappings.js";
 import Multicolumn from "../src/plugins/multicolumn/multicolumn.js";
@@ -24,10 +25,11 @@ type Plugins = NonNullable<Parameters<typeof createTestEditor>[0]>;
 
 /** The plugins of the editors of the Vim specs: the structures a text note has. */
 export const VIM_PLUGINS: Plugins = [
-    Essentials, Paragraph, Heading, Bold, Italic, Code, Link, List, BlockQuote, CodeBlock, Table,
-    TableCaption, HorizontalLine, Image, ImageCaption, ImageInline, Indent, IndentBlock, Alignment,
-    Admonition, Aside, Collapsible, CollapsibleHeadings, CollapsibleListItems, Multicolumn, Tabs,
-    SortSelection, TestBoxPlugin, KeepViewMappings, DropDisallowedAttributes, TriliumVim
+    Essentials, Paragraph, Heading, Bold, Italic, Code, Link, List, BlockQuote, ExtendedCodeBlock,
+    Table, TableCaption, HorizontalLine, Image, ImageCaption, ImageInline, Indent, IndentBlock,
+    Alignment, Admonition, Aside, Collapsible, CollapsibleHeadings, CollapsibleListItems,
+    Multicolumn, Tabs, SortSelection, TestBoxPlugin, KeepViewMappings, DropDisallowedAttributes,
+    TriliumVim
 ];
 
 /** An editor with Vim mode on, and the content `data` in the model data format. */

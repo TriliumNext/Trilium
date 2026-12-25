@@ -173,6 +173,7 @@ function serialize(fragment: DocumentFragment, context?: { from: Node; root: HTM
 function ancestorsBetween(node: Node, root: HTMLElement) {
     const ancestors: Element[] = [];
 
+    /* v8 ignore next -- a range that holds an image has an element as its common ancestor */
     let current = node instanceof Element ? node : node.parentElement;
     while (current && current !== root) {
         ancestors.push(current);
@@ -194,8 +195,8 @@ function ancestorsBetween(node: Node, root: HTMLElement) {
  * Returns `undefined` (leave the event alone) when no note content is involved at all, or when the
  * text editor is, since its own plugin serializes that far better than this can.
  */
-function noteContentScope(node: Node | null) {
-    const element = node instanceof Element ? node : node?.parentElement;
+function noteContentScope(node: Node) {
+    const element = node instanceof Element ? node : node.parentElement;
     if (!element || element.closest(EDITOR_SELECTOR)) {
         return undefined;
     }
@@ -214,10 +215,9 @@ function noteContentScope(node: Node | null) {
     return undefined;
 }
 
-/** The note-content container holding `node`, used to decide whether a dragged image qualifies. */
-function contentRootFor(node: Node | null) {
-    const element = node instanceof Element ? node : node?.parentElement;
-    const root = element?.closest<HTMLElement>(CONTENT_SELECTOR);
+/** The note-content container holding `element`, which decides whether a dragged image counts. */
+function contentRootFor(element: Element) {
+    const root = element.closest<HTMLElement>(CONTENT_SELECTOR);
 
     return root && !root.closest(EDITOR_SELECTOR) ? root : null;
 }

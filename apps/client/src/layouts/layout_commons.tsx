@@ -51,10 +51,13 @@ export function modals(): VNode[] {
         <LazyDialog key="clone_to" triggerEvents={["cloneNoteIdsTo"]} loader={() => import("../widgets/dialogs/clone_to.js")} />,
         <LazyDialog key="move_to" triggerEvents={["moveBranchIdsTo"]} loader={() => import("../widgets/dialogs/move_to.js")} />,
         <LazyDialog key="import" triggerEvents={["showImportDialog"]} loader={() => import("../widgets/dialogs/import/import_dialog.js")} />,
-        <LazyDialog key="export" triggerEvents={["showExportDialog"]} loader={() => import("../widgets/dialogs/export.js")} />,
+        <LazyDialog key="reminders" triggerEvents={["showReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/reminders_dialog.js")} />,
+        <LazyDialog key="reschedule_reminder" triggerEvents={["showRescheduleReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/reschedule_dialog.js")} />,
+        <LazyDialog key="snooze_reminder" triggerEvents={["showSnoozeReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/snooze_dialog.js")} />,
         <LazyDialog key="markdown_import" triggerEvents={["showPasteMarkdownDialog"]} loader={() => import("../widgets/dialogs/markdown_import.js")} />,
         <LazyDialog key="protected_session_password" triggerEvents={["showProtectedSessionPasswordDialog"]} loader={() => import("../widgets/dialogs/protected_session_password.js")} />,
         <LazyDialog key="protect_subtree" triggerEvents={["showProtectSubtreeDialog"]} loader={() => import("../widgets/dialogs/protect_subtree.js")} />,
+        <LazyDialog key="password_not_set" triggerEvents={["showPasswordNotSet"]} loader={() => import("../widgets/dialogs/password_not_set.js")} />,
         <LazyDialog key="revisions" triggerEvents={["showRevisions"]} loader={() => import("../widgets/dialogs/revisions.js")} />,
         <LazyDialog key="delete_notes" triggerEvents={["showDeleteNotesDialog"]} loader={() => import("../widgets/dialogs/delete_notes.js")} />,
         <LazyDialog key="print_preview" triggerEvents={["showPrintPreview"]} loader={() => import("../widgets/dialogs/print_preview.jsx")} />,
@@ -144,6 +147,7 @@ export function LazyDialog({ loader, triggerEvents }: LazyDialogProps) {
     const [ Dialog, setDialog ] = useState<ComponentType>();
     const [ pendingEvent, setPendingEvent ] = useState<{ name: EventNames, data: unknown }>();
     const loadStarted = useRef(false);
+    const isLoaded = useRef(false);
 
     useLayoutEffect(() => {
         if (!parentComponent) return;
@@ -154,13 +158,15 @@ export function LazyDialog({ loader, triggerEvents }: LazyDialogProps) {
     // Stable identity so it does not churn useTriliumEvents' handler registration on each of the
     // load's state updates.
     const handleSummons = useCallback(async (data: EventData<EventNames>, name: EventNames) => {
+        if (isLoaded.current) return;
+        setPendingEvent({ name, data });
         // Guards against a second summons that arrives before the import resolves (the component
         // state is still undefined then, so it cannot be used to short-circuit the load).
         if (loadStarted.current) return;
         loadStarted.current = true;
         const module = await loader();
+        isLoaded.current = true;
         setDialog(() => module.default);
-        setPendingEvent({ name, data });
     }, [ loader ]);
     useTriliumEvents(triggerEvents, handleSummons);
 
@@ -213,11 +219,12 @@ export function useAppearance() {
 
 /**
  * Runs the command that an element of a legacy widget names in `data-trigger-command`, from the
- * widget it belongs to. A layout handles it on its root, for every legacy widget inside it.
+ * widget it belongs to. A layout handles it on its root, for every legacy widget inside it. The
+ * content of a note (`.ck-content`) names no commands, as someone else can have written it.
  */
 export function triggerLegacyCommand(e: MouseEvent) {
     const target = (e.target as Element).closest<HTMLElement>("[data-trigger-command]");
-    if (!target || target.classList.contains("disabled")) return;
+    if (!target || target.classList.contains("disabled") || target.closest(".ck-content")) return;
 
     const component = $(target).closest(".component").prop("component") as Component | undefined;
     void component?.triggerCommand(target.dataset.triggerCommand as CommandNames, { $el: $(target) });

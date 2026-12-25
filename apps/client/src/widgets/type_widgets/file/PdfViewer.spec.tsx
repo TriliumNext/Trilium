@@ -6,7 +6,10 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import server from "../../../services/server";
-import PdfViewer, { getFontFaceCss, getPdfUrl, type PdfLinkTarget, type PdfTocDocument } from "./PdfViewer";
+import * as theme from "../../../services/theme";
+import PdfViewer, {
+    getFontFaceCss, getPdfUrl, nextPdfLoadToken, type PdfLinkTarget, type PdfTocDocument
+} from "./PdfViewer";
 
 describe("PdfViewer", () => {
     function viewerUrl(props: {
@@ -163,6 +166,112 @@ describe("PdfViewer for a document of its own", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
 
         expect(get).not.toHaveBeenCalled();
+    });
+});
+
+describe("PdfViewer styles its frame", () => {
+    let container: HTMLDivElement;
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+        vi.restoreAllMocks();
+        document.documentElement.style.removeProperty("--main-text-color");
+    });
+
+    /** Loads the viewer over a document of its own, whose styles it returns. */
+    function show(props: { disableSelection?: boolean; onLoad?(): void } = {}) {
+        container = document.createElement("div");
+        document.body.append(container);
+        act(() => render(<PdfViewer pdfUrl="/api/notes/abc123/open" {...props} />, container));
+        const iframe = container.querySelector("iframe") as HTMLIFrameElement;
+        const viewerDocument = document.implementation.createHTMLDocument();
+        Object.defineProperty(iframe, "contentDocument", { value: viewerDocument });
+        act(() => { iframe.dispatchEvent(new Event("load")); });
+        return () => [ ...viewerDocument.querySelectorAll("style") ]
+            .map(({ textContent }) => textContent);
+    }
+
+    it("passes the variables of the theme and the fonts on, and follows the theme", () => {
+        // The variables happy-dom lists on the root are those of its computed style.
+        const colors = { "--main-text-color": " red " };
+        vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({
+            ...[ "color", "--main-text-color" ], length: 2,
+            getPropertyValue: (name: string) => colors[name as keyof typeof colors] ?? "black"
+        }) as unknown as CSSStyleDeclaration);
+        let changeTheme: ((themeStyle: "light" | "dark") => void) | undefined;
+        const unsubscribe = vi.fn(() => true);
+        vi.spyOn(theme, "onEffectiveThemeStyleChange").mockImplementation((listener) => {
+            changeTheme = listener;
+            return unsubscribe;
+        });
+        const onLoad = vi.fn();
+        const styles = show({ onLoad });
+
+        expect(styles()).toEqual([ ":root {\n  --tn-main-text-color: red;\n}", getFontFaceCss() ]);
+        expect(onLoad).toHaveBeenCalledOnce();
+        colors["--main-text-color"] = "blue";
+        changeTheme?.("dark");
+        expect(styles()[0]).toBe(":root {\n  --tn-main-text-color: blue;\n}");
+
+        expect(unsubscribe).not.toHaveBeenCalled();
+        act(() => render(null, container));
+        expect(unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the text from being selected only when asked", () => {
+        expect(show()().join()).not.toContain("user-select");
+        act(() => render(null, container));
+        container.remove();
+        expect(show({ disableSelection: true })().join()).toContain("user-select: none !important");
+    });
+});
+
+describe("PdfViewer reports its load", () => {
+    it("tells its owner when the document of its own load opened or failed", async () => {
+        const container = document.createElement("div");
+        document.body.append(container);
+        const reports: string[] = [];
+        const builds: string[] = [];
+        vi.spyOn(server, "getWithSilentErrors")
+            .mockResolvedValue({ status: "missing", pendingToc: { format: "pdf" } });
+        const tocDocument = { tocUrl: "attachments/att1/toc", isProtected: false };
+        act(() => render(<PdfViewer pdfUrl="/api/attachments/att1/open" loadToken="5"
+            minPixelRatio={2} editable toolbar={false} tocDocument={tocDocument}
+            onDocumentLoaded={() => reports.push("loaded")}
+            onDocumentError={() => reports.push("error")}
+            onTocBuild={({ status }) => builds.push(status)} />, container));
+        const iframe = container.querySelector("iframe") as HTMLIFrameElement;
+        const params = new URL(iframe.getAttribute("src") ?? "", "http://localhost").searchParams;
+        expect([ "minPixelRatio", "editable", "toolbar" ].map((name) => params.get(name)))
+            .toEqual([ "2", "1", "0" ]);
+        const frameWindow = Object.assign(new EventTarget(), { postMessage: vi.fn() });
+        Object.defineProperty(iframe, "contentWindow", { value: frameWindow });
+        const send = (type: string, loadToken: string) => act(() => {
+            window.dispatchEvent(new MessageEvent("message", {
+                data: { type, loadToken }, source: frameWindow as unknown as MessageEventSource
+            }));
+        });
+
+        send("pdfjs-viewer-document-loaded", "4");
+        expect(reports).toEqual([]);
+        send("pdfjs-viewer-document-loaded", "5");
+        expect(reports).toEqual([ "loaded" ]);
+
+        // The build that waits for the document fails with it, instead of after a timeout.
+        act(() => { iframe.dispatchEvent(new Event("load")); });
+        expect(builds.at(-1)).toBe("building");
+        send("pdfjs-viewer-document-error", "5");
+        expect(reports).toEqual([ "loaded", "error" ]);
+        expect(builds.at(-1)).toBe("failed");
+
+        act(() => render(null, container));
+        container.remove();
+        vi.restoreAllMocks();
+    });
+
+    it("names each load apart", () => {
+        expect(nextPdfLoadToken()).not.toBe(nextPdfLoadToken());
     });
 });
 

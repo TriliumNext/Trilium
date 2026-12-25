@@ -15,10 +15,12 @@ import LabelValueInput, { useLabelValueSuggestions } from "./attribute_widgets/l
 import MultiValueInput from "./attribute_widgets/multi_value_input";
 import RelationValuesInput from "./attribute_widgets/relation_values_input";
 import { type Cell, usePromotedAttributeData } from "./promoted_attribute_cells";
+import DateInput from "./react/DateInput";
 import FormAutocomplete from "./react/FormAutocomplete";
 import { useUniqueName } from "./react/hooks/dom";
 import { useNoteContext } from "./react/hooks/note_context";
 import NoteAutocomplete from "./react/NoteAutocomplete";
+import TimeInput from "./react/TimeInput";
 
 interface CellProps {
     note: FNote;
@@ -118,15 +120,38 @@ function LabelInput(props: CellProps & { inputId: string }) {
         setDraft(valueAttr.value);
     }, [ valueAttr.value ]);
 
-    const inputProps = {
-        className: "form-control promoted-attribute-input",
+    const fieldProps = {
         tabIndex: 200 + definitionAttr.position,
-        id: inputId,
-        placeholder: t("promoted_attributes.unset-field-placeholder"),
         "data-attribute-id": valueAttr.attributeId,
         "data-attribute-type": valueAttr.type,
         "data-attribute-name": valueAttr.name
     };
+    const inputProps = {
+        ...fieldProps,
+        className: "form-control promoted-attribute-input",
+        id: inputId,
+        placeholder: t("promoted_attributes.unset-field-placeholder")
+    };
+
+    /** Shows `value` at once, and the stored value again if the save fails. */
+    async function saveDraft(value: string) {
+        setDraft(value);
+        try {
+            await commit(value);
+        } catch {
+            setDraft(valueAttr.value);
+        }
+    }
+
+    if (labelType === "date" || labelType === "datetime" || labelType === "time") {
+        const pickerProps = {
+            id: inputId, value: valueDraft, inputProps: fieldProps,
+            onChange: (value: string | null) => void saveDraft(value ?? "")
+        };
+        return labelType === "time"
+            ? <TimeInput {...pickerProps} />
+            : <DateInput {...pickerProps} hasTime={labelType === "datetime"} />;
+    }
 
     // A text value commits on blur like the other types, so a picked suggestion only fills in the
     // draft.

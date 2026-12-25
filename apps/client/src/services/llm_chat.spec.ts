@@ -1,8 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LlmChatConfig, LlmMessage } from "@triliumnext/commons";
+import type { LlmChatConfig, LlmMessage, WebSocketMessage } from "@triliumnext/commons";
 
-import { fetchProviderModels, streamChatCompletion, type StreamCallbacks } from "./llm_chat.js";
+const platform = vi.hoisted(() => ({ isStandalone: false }));
+vi.mock("./utils.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./utils.js")>(),
+    get isStandalone() {
+        return platform.isStandalone;
+    }
+}));
+
+const wsHandlers = vi.hoisted(() => new Set<(message: WebSocketMessage) => void>());
+vi.mock("./ws.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./ws.js")>(),
+    subscribeToMessages: (handler: (message: WebSocketMessage) => void) => wsHandlers.add(handler),
+    unsubscribeToMessage: (handler: (message: WebSocketMessage) => void) => wsHandlers.delete(handler)
+}));
+
+import {
+    fetchProviderModels, streamChatCompletion, type StreamCallbacks, testSearchProvider
+} from "./llm_chat.js";
 import server from "./server.js";
 
 /**
@@ -350,5 +367,123 @@ describe("streamChatCompletion", () => {
         await streamChatCompletion(messages, config, cb, controller.signal);
         const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(init.signal).toBe(controller.signal);
+    });
+});
+
+describe("testSearchProvider", () => {
+    it("returns the results of the test search, or none, and rejects with the server's message", async () => {
+        const results = [{ title: "Trilium", url: "https://example.com", snippet: "Notes" }];
+        server.postWithTimeout = vi.fn(async () => ({ results })) as typeof server.postWithTimeout;
+        const query = { provider: "brave", apiKey: "key" };
+        await expect(testSearchProvider(query)).resolves.toBe(results);
+        expect(server.postWithTimeout).toHaveBeenCalledWith(
+            "llm-chat/test-search-provider", 45_000, query, undefined, { silentBadRequest: true });
+
+        server.postWithTimeout = vi.fn(async () => ({})) as typeof server.postWithTimeout;
+        await expect(testSearchProvider(query)).resolves.toEqual([]);
+
+        server.postWithTimeout = vi.fn(async () => {
+            throw "{\"message\":\"Invalid key\"}";
+        }) as typeof server.postWithTimeout;
+        await expect(testSearchProvider(query)).rejects.toThrow("Invalid key");
+    });
+});
+
+describe("streamChatCompletion over messages (standalone)", () => {
+    beforeEach(() => {
+        platform.isStandalone = true;
+    });
+
+    afterEach(() => {
+        platform.isStandalone = false;
+        wsHandlers.clear();
+        vi.restoreAllMocks();
+    });
+
+    function emit(message: object) {
+        for (const handler of [ ...wsHandlers ]) handler(message as WebSocketMessage);
+    }
+
+    /** Mocks `server.post`, and resolves with the stream id the completion was started with. */
+    function mockStart(start: () => Promise<unknown> = async () => ({})) {
+        const post = vi.fn(async (url: string) => {
+            if (url === "llm-chat/stream-start") return await start();
+            throw new Error("aborted already");
+        });
+        server.post = post as unknown as typeof server.post;
+        const streamId = () => {
+            const call = post.mock.calls.find(([ url ]) => url === "llm-chat/stream-start") as
+                unknown as [ string, { streamId: string } ] | undefined;
+            return call?.[1].streamId ?? "";
+        };
+        return { post, streamId };
+    }
+
+    it("handles the chunks of its own stream in order until the end marker", async () => {
+        const { post, streamId } = mockStart();
+        const cb = makeCallbacks();
+
+        const done = streamChatCompletion(messages, config, cb);
+        await vi.waitFor(() => expect(streamId()).not.toBe(""));
+        const id = streamId();
+        emit({ type: "llm-stream", streamId: "other", chunk: { type: "text", content: "foreign" } });
+        emit({ type: "llm-stream", streamId: id, chunk: { type: "text", content: "a" } });
+        emit({ type: "llm-stream", streamId: id, chunk: { type: "text", content: "b" } });
+        emit({ type: "llm-stream-end", streamId: "other" });
+        emit({ type: "something-else" });
+        emit({ type: "llm-stream-end", streamId: id });
+        await done;
+
+        expect(post).toHaveBeenCalledWith("llm-chat/stream-start", { streamId: id, messages, config });
+        expect(cb.onChunk.mock.calls).toEqual([ [ "a" ], [ "b" ] ]);
+        expect(wsHandlers.size).toBe(0);
+    });
+
+    it("rejects with the error of a chunk handler that throws", async () => {
+        const { streamId } = mockStart();
+        const cb = makeCallbacks();
+        cb.onChunk.mockImplementation(() => {
+            throw new Error("render failed");
+        });
+
+        const done = streamChatCompletion(messages, config, cb);
+        await vi.waitFor(() => expect(streamId()).not.toBe(""));
+        emit({ type: "llm-stream", streamId: streamId(), chunk: { type: "text", content: "a" } });
+        emit({ type: "llm-stream-end", streamId: streamId() });
+
+        await expect(done).rejects.toThrow("render failed");
+        expect(wsHandlers.size).toBe(0);
+    });
+
+    it("reports a stream that fails to start", async () => {
+        mockStart(async () => {
+            throw new Error("worker gone");
+        });
+        const cb = makeCallbacks();
+
+        await streamChatCompletion(messages, config, cb);
+
+        expect(cb.onError.mock.calls).toEqual([ [ "Failed to start the LLM stream: worker gone" ] ]);
+        expect(wsHandlers.size).toBe(0);
+    });
+
+    it("asks the backend to stop and rejects with an AbortError when aborted", async () => {
+        const { post } = mockStart();
+        const controller = new AbortController();
+
+        const done = streamChatCompletion(messages, config, makeCallbacks(), controller.signal);
+        await vi.waitFor(() => expect(post).toHaveBeenCalled());
+        // Lets the stream start settle, so the abort reaches a stream that is waiting.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        controller.abort();
+
+        await expect(done).rejects.toMatchObject({ name: "AbortError" });
+        expect(post).toHaveBeenCalledWith("llm-chat/stream-abort", { streamId: expect.any(String) });
+
+        const aborted = new AbortController();
+        aborted.abort();
+        await expect(streamChatCompletion(messages, config, makeCallbacks(), aborted.signal))
+            .rejects.toMatchObject({ name: "AbortError" });
+        expect(wsHandlers.size).toBe(0);
     });
 });

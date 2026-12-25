@@ -10,10 +10,7 @@ import ToolCallDetailsDialog from "./tool_call_details";
 vi.mock("../../services/i18n", () => ({
     t: (key: string) => (key.startsWith("llm.tools.") ? key.slice("llm.tools.".length) : key)
 }));
-vi.mock("../../services/syntax_highlight", () => ({
-    applySingleBlockSyntaxHighlight: vi.fn(),
-    isSyntaxHighlightEnabled: () => false
-}));
+vi.mock("../../services/syntax_highlight", () => ({ showCodeBlock: vi.fn() }));
 
 async function open(toolCall: ToolCall) {
     const host = new Component();

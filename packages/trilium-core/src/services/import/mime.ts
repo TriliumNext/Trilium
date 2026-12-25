@@ -1,7 +1,10 @@
 "use strict";
 
 import { types as extToMime } from "mime-types";
-import type { NoteType, TaskData } from "@triliumnext/commons";
+import {
+    CHAT_FILE_MIME, HANDWRITING_MIME, MIND_MAP_FILE_MIME, type NoteType, RELATION_MAP_FILE_MIME,
+    type TaskData
+} from "@triliumnext/commons";
 import { extname } from "../utils/path";
 
 const CODE_MIME_TYPES = new Set([
@@ -22,6 +25,7 @@ const CODE_MIME_TYPES = new Set([
     "text/x-go",
     "text/x-groovy",
     "text/x-haskell",
+    "text/x-ini",
     "text/x-java",
     "text/x-kotlin",
     "text/x-lua",
@@ -68,6 +72,7 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".hs", "text/x-haskell"],
     [".lhs", "text/x-haskell"],
     [".http", "message/http"],
+    [".ini", "text/x-ini"],
     [".kt", "text/x-kotlin"],
     [".m", "text/x-objectivec"],
     [".nim", "text/x-nim"],
@@ -79,7 +84,11 @@ const EXTENSION_TO_MIME = new Map<string, string>([
     [".excalidraw", "application/json"],
     [".mermaid", "text/vnd.mermaid"],
     [".mmd", "text/vnd.mermaid"],
-    [".triliumsheet", "text/x-spreadsheet"]
+    [".triliumsheet", "text/x-spreadsheet"],
+    [".triliummind", MIND_MAP_FILE_MIME],
+    [".triliumrelmap", RELATION_MAP_FILE_MIME],
+    [".triliumink", HANDWRITING_MIME],
+    [".triliumchat", CHAT_FILE_MIME]
 ]);
 
 /** @returns false if MIME is not detected */

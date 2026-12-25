@@ -104,7 +104,7 @@ The replica runs with `deferScripts: true`. A saved search with a `~searchScript
 The database is in WAL mode, so the replica's connection sees every committed row. The feed only tells it which rows to read again:
 
 *   **Commits:** `ws.sendTransactionEntityChangesToAllClients()` calls `feedCommit()` after every outermost commit with `{ entityName, entityId, isErased }` refs. The replica applies them with `applyEntityChanges()` (`packages/trilium-core/src/becca/becca_follower.ts`), which re-reads the rows and updates becca so that it matches a fresh `becca_loader.load()`. A commit that fails to apply makes the replica load again.
-*   **Reloads:** every full `becca_loader.load()` emits `BECCA_RELOADED`, which the sink forwards as `onReload()`. This covers imports (which run with entity events and change ids off, including one that fails partway), a rolled-back transaction that dirtied becca, consistency checks and migrations. A reload inside a transaction is sent at the next commit in place of its changes.
+*   **Reloads:** every full `becca_loader.load()` emits `BECCA_LOADED`, which the sink forwards as `onReload()`. This covers imports (which run with entity events and change ids off, including one that fails partway), a rolled-back transaction that dirtied becca, consistency checks and migrations. A reload inside a transaction is sent at the next commit in place of its changes.
 *   **Protected session:** entering sends the data key, and the replica decrypts its protected notes. Leaving sends `null`; the replica resets the key and loads again, with no separate reload message.
 *   A feed message that arrives while the replica boots makes it load again once ready.
 

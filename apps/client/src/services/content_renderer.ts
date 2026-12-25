@@ -9,11 +9,11 @@ import {
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import { hasCompactContent } from "@triliumnext/commons/src/lib/content_embeds.js";
 import { isAcceptedImageMime } from "@triliumnext/commons/src/lib/image_mimes.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.js";
 import {
-    getFileContentType, getNoteContentType, isMarkdownMime
+    getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
 } from "@triliumnext/commons/src/lib/notes.js";
-import DOMPurify from "dompurify";
 import { h, type JSX, render } from "preact";
 
 import type Component from "../components/component.js";
@@ -45,9 +45,10 @@ import openService from "./open.js";
 import { waitForPendingRenders } from "./pending_renders.js";
 import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
+import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
-import { getErrorMessage } from "./utils.js";
+import { getErrorMessage, loadOnce } from "./utils.js";
 
 let idCounter = 1;
 
@@ -131,6 +132,11 @@ export interface RenderOptions {
      * media session), which the renderer has no access to, so its hosts mount {@link MediaPreview} themselves.
      */
     mediaEnvironment?: "preview" | "embedded" | "native";
+    /**
+     * The theme that Mermaid diagrams are drawn in, here and in the embeds of the content, over the
+     * `--mermaid-theme` of the page. A presentation passes the one that suits its slide theme.
+     */
+    mermaidTheme?: MermaidTheme;
     /**
      * If enabled, PDFs render with the pdf.js toolbar (zoom, page navigation, print, download).
      * Off by default so that lightweight previews (attachment list, tooltips, embeds) stay bare;
@@ -368,6 +374,8 @@ export async function getRenderedContent(
         await renderWebView(entity, $renderedContent);
     } else if (type === "llmChat" && entity instanceof FNote) {
         await renderLlmChat(entity, $renderedContent, options);
+    } else if (type === "plugin" && entity instanceof FNote && await hasPluginPicture(entity)) {
+        await renderImage(entity, $renderedContent, options);
     } else if (entity instanceof FNote || entity instanceof FAttachment) {
         const icon = entity instanceof FNote
             ? entity.getIcon()
@@ -459,18 +467,16 @@ async function renderEditableText(
     const canEditBlocks = !options.block || isEditableBlockRange(content, options.block);
 
     const $container = $('<div class="text-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(TextEmbed, {
-            note,
-            editor: canEditBlocks ? getContentEditor(note, options) : undefined,
-            content,
-            block: options.block,
-            preview,
-            renderPreview,
-            onBlockChange: options.onBlockChange
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(TextEmbed, {
+        note,
+        editor: canEditBlocks ? getContentEditor(note, options) : undefined,
+        content,
+        block: options.block,
+        preview,
+        renderPreview,
+        onBlockChange: options.onBlockChange
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -504,7 +510,7 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
 
     const { renderToHtml } = await CONTENT_RENDERERS.markdown();
     const html = renderToHtml(source, note.title, {
-        sanitize: (dirty) => DOMPurify.sanitize(dirty),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` }
     });
     const $content = $('<div class="ck-content">').html(html);
@@ -544,13 +550,11 @@ async function renderMarkdownEmbed(
     const preview = await renderPreview(content);
 
     const $container = $('<div class="markdown-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(
-            h(MarkdownEmbed, { entity, editor, content, preview, renderPreview }),
-            container
-        );
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(
+        h(MarkdownEmbed, { entity, editor, content, preview, renderPreview }),
+        container
+    );
     $renderedContent.append($container);
 }
 
@@ -594,12 +598,10 @@ async function renderIconPack(note: FNote, $renderedContent: JQuery<HTMLElement>
 
     const { IconPackPreview } = await CONTENT_RENDERERS.iconPack();
     const $container = $('<div class="icon-pack-rendered">');
-    const container = $container.get(0);
-    if (container) {
-        render(h(IconPackPreview, { note, content, interactive: false }), container);
-        // Mark the standalone Preact root so disposeInteractiveContent() can unmount the frame/effects.
-        container.setAttribute(INTERACTIVE_MOUNT_ATTR, "");
-    }
+    const container = $container[0];
+    render(h(IconPackPreview, { note, content, interactive: false }), container);
+    // Mark the standalone Preact root so disposeInteractiveContent() can unmount the frame/effects.
+    container.setAttribute(INTERACTIVE_MOUNT_ATTR, "");
     $renderedContent.append($container);
 }
 
@@ -630,12 +632,10 @@ async function renderCode(
 
     const { default: CodeEmbed } = await CONTENT_RENDERERS.editableCode();
     const $container = $('<div class="code-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(CodeEmbed, {
-            entity, editor, content, mime, codeLanguage, isCodeWrapped, hasCodeLineNumbers
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(CodeEmbed, {
+        entity, editor, content, mime, codeLanguage, isCodeWrapped, hasCodeLineNumbers
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -754,6 +754,15 @@ function getContentEditor(
     } : undefined;
 }
 
+/** Whether a plugin note has the picture that its plugin drew of it, which only some plugin note types save. */
+async function hasPluginPicture(note: FNote) {
+    return (await note.getAttachments()).some(isPluginPicture);
+}
+
+function isPluginPicture(attachment: FAttachment) {
+    return attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin;
+}
+
 async function renderImage(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
     $renderedContent // styles needed for the zoom to work well
         .css("display", "flex")
@@ -785,16 +794,14 @@ async function renderImageViewer(
 ) {
     const ImageViewer = (await CONTENT_RENDERERS.image()).default;
     const $container = $('<div class="rendered-image-viewer">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(ImageViewer, {
-            src: getImageUrl(entity),
-            alt: entity.title,
-            environment: "embedded"
-        }), container);
-        // The viewer's <img> takes no pointer events, so the menu goes on its container.
-        imageContextMenuService.setupContextMenu($container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(ImageViewer, {
+        src: getImageUrl(entity),
+        alt: entity.title,
+        environment: "embedded"
+    }), container);
+    // The viewer's <img> takes no pointer events, so the menu goes on its container.
+    imageContextMenuService.setupContextMenu($container);
     $renderedContent.append($container);
 }
 
@@ -812,13 +819,11 @@ async function renderCanvasDrawing(
 
     if (options.interactive && entity instanceof FAttachment) {
         const $container = $('<div class="canvas-drawing">');
-        const container = $container.get(0);
-        if (container) {
-            await mountInteractiveWidget(h(CanvasDrawing, {
-                attachment: entity,
-                editor: getContentEditor(entity, options)
-            }), container);
-        }
+        const container = $container[0];
+        await mountInteractiveWidget(h(CanvasDrawing, {
+            attachment: entity,
+            editor: getContentEditor(entity, options)
+        }), container);
         $renderedContent.append($container);
         return;
     }
@@ -845,13 +850,14 @@ async function renderSourceEmbed(
     options: RenderOptions
 ) {
     const sourceType = getSourceEmbedTypeByContentType(type);
+    /* v8 ignore next -- `getRenderedContent()` calls this only for a source embed type */
     if (!sourceType) return;
 
     // A presentation slide, for one, takes the HTML as soon as this returns.
     if (!options.interactive) {
         const container = document.createElement("div");
         container.className = "source-embed";
-        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container);
+        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container, options);
         $renderedContent.append(container);
         return;
     }
@@ -864,12 +870,10 @@ async function renderSourceEmbed(
     const content = editor?.getUnsavedContent() ?? (await entity.getBlob())?.content ?? "";
 
     const $container = $('<div class="source-embed">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(AttachmentSourceEmbed, {
-            entity, editor, content, component, containerRef: { current: container }
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(AttachmentSourceEmbed, {
+        entity, editor, content, component, containerRef: { current: container }
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -915,7 +919,7 @@ async function renderFile(entity: FNote | FAttachment, type: string, $renderedCo
 
     if (type === "pdf") {
         const $viewer = $(`<div style="height: 100%">`);
-        const viewer = $viewer.get(0)!;
+        const viewer = $viewer[0];
         contentTargets.set($renderedContent[0], await mountPdfViewer(entity, viewer, options));
         $content.append($viewer);
 
@@ -1170,10 +1174,8 @@ function getEntityTypeAndId(entity: FNote | FAttachment): { entityType: "notes" 
 async function renderMedia(entity: FNote | FAttachment, environment: MediaEnvironment, $content: JQuery<HTMLElement>) {
     const MediaPreview = (await CONTENT_RENDERERS.file.media()).default;
     const $container = $('<div class="rendered-media">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(MediaPreview, { entity, environment }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(MediaPreview, { entity, environment }), container);
     $content.append($container);
 }
 
@@ -1186,16 +1188,14 @@ async function renderMedia(entity: FNote | FAttachment, environment: MediaEnviro
 async function renderWebView(note: FNote, $renderedContent: JQuery<HTMLElement>) {
     const WebView = (await CONTENT_RENDERERS.webView()).default;
     const $container = $('<div class="note-detail-web-view">');
-    const container = $container.get(0);
-    if (container) {
-        await mountInteractiveWidget(h(WebView, {
-            note,
-            ntxId: undefined,
-            viewScope: undefined,
-            parentComponent: undefined,
-            noteContext: undefined
-        }), container);
-    }
+    const container = $container[0];
+    await mountInteractiveWidget(h(WebView, {
+        note,
+        ntxId: undefined,
+        viewScope: undefined,
+        parentComponent: undefined,
+        noteContext: undefined
+    }), container);
     $renderedContent.append($container);
 }
 
@@ -1237,8 +1237,7 @@ async function renderLlmChat(note: FNote, $renderedContent: JQuery<HTMLElement>,
 
     const ChatPreview = (await CONTENT_RENDERERS.llmChat()).default;
     const $container = $('<div class="note-detail-llm-chat-preview">');
-    const container = $container.get(0);
-    if (!container) return;
+    const container = $container[0];
 
     if (options.tooltip) {
         messages = messages.slice(0, TOOLTIP_MAX_MESSAGES);
@@ -1276,11 +1275,9 @@ const INTERACTIVE_MOUNT_ATTR = "data-interactive-mount";
  * written onto its parent component, and `AppContext.triggerCommand` never looks there.
  */
 export async function mountInteractiveWidget(vnode: JSX.Element, container: HTMLElement) {
-    const [ { renderReactWidgetAtElement }, { default: appContext }, { default: Component } ] = await Promise.all([
-        import("../widgets/react/react_utils"),
-        import("../components/app_context"),
-        import("../components/component")
-    ]);
+    const [
+        { renderReactWidgetAtElement }, { default: appContext }, { default: Component }
+    ] = await loadWidgetModules();
     const component = new Component();
     appContext.child(component);
     addContentDisposer(container, () => appContext.removeChild(component));
@@ -1301,6 +1298,12 @@ export async function mountInteractiveWidget(vnode: JSX.Element, container: HTML
         }
     }
 }
+
+const loadWidgetModules = loadOnce(() => Promise.all([
+    import("../widgets/react/react_utils"),
+    import("../components/app_context"),
+    import("../components/component")
+]));
 
 /**
  * Unmounts any interactive widgets (web views, collections) that {@link getRenderedContent} mounted
@@ -1377,20 +1380,18 @@ async function renderCollection(note: FNote, $renderedContent: JQuery<HTMLElemen
     }
 
     const $container = $('<div class="rendered-collection">');
-    const container = $container.get(0);
-    if (container) {
-        const list = h(EmbeddedNoteList, {
-            note,
-            notePath: note.getBestNotePathString(),
-            ntxId: undefined,
-            media: "screen",
-            highlightedTokens: note.highlightedTokenInfos ?? note.highlightedTokens,
-            // Search results get text-representation (highlighted snippets); books don't.
-            showTextRepresentation: note.type === "search",
-            isReadOnly
-        });
-        await mountInteractiveWidget(isReadOnly ? await withoutCollectionControls(list) : list, container);
-    }
+    const container = $container[0];
+    const list = h(EmbeddedNoteList, {
+        note,
+        notePath: note.getBestNotePathString(),
+        ntxId: undefined,
+        media: "screen",
+        highlightedTokens: note.highlightedTokenInfos ?? note.highlightedTokens,
+        // Search results get text-representation (highlighted snippets); books don't.
+        showTextRepresentation: note.type === "search",
+        isReadOnly
+    });
+    await mountInteractiveWidget(isReadOnly ? await withoutCollectionControls(list) : list, container);
     $renderedContent.append($container);
 }
 
@@ -1408,15 +1409,13 @@ async function withoutCollectionControls(list: JSX.Element) {
  */
 async function showRenderError($content: JQuery<HTMLElement>, error: unknown, noteId?: string) {
     const { default: RenderErrorCard } = await import("../widgets/react/RenderErrorCard.js");
-    const container = $content.empty().get(0);
-    if (container) {
-        render(h(RenderErrorCard, { error, noteId }), container);
-    }
+    const container = $content.empty()[0];
+    render(h(RenderErrorCard, { error, noteId }), container);
 }
 
 /**
  * The box size a new embed of `entity` starts with: Compact when the embed shows no preview of
- * it and for audio, Full for code and Resizable for the rest.
+ * it and for audio, Full for code and the picture of a plugin note, and Resizable for the rest.
  */
 export function getEmbedBoxSize(entity: FNote | FAttachment): BoxSize {
     return getBoxSize(getContentType(entity), hasRenderedPreview(entity));
@@ -1451,9 +1450,20 @@ export function getEmbedContentInfo(entity: FNote | FAttachment) {
  */
 export function hasRenderedPreview(entity: FNote | FAttachment) {
     const type = getContentType(entity);
-    return type === "webView"
-        ? entity instanceof FNote && entity.hasLabel("webViewSrc")
-        : PREVIEWED_TYPES.has(type);
+    if (type === "webView") return entity instanceof FNote && entity.hasLabel("webViewSrc");
+    if (type === "plugin") {
+        return entity instanceof FNote && !!entity.attachments?.some(isPluginPicture);
+    }
+    return PREVIEWED_TYPES.has(type);
+}
+
+/**
+ * Loads what the box defaults of `entity` read besides the note itself: the attachments of a
+ * plugin note, which hold the picture its plugin saved. Call it before `getEmbedBoxDefaults()`
+ * and the other box helpers, which only read the cache.
+ */
+export async function loadEmbedBoxInputs(entity: FNote | FAttachment) {
+    if (entity instanceof FNote && entity.type === "plugin") await entity.getAttachments();
 }
 
 /** How a new embed of a file being uploaded starts, from the attachment it becomes. */
@@ -1469,7 +1479,7 @@ function getBoxDefaults(type: string, hasPreview: boolean): EmbedBoxDefaults {
 
 function getBoxSize(type: string, hasPreview: boolean): BoxSize {
     if (!hasPreview || hasCompactContent(type)) return "compact";
-    if (type === "code") return "full";
+    if (type === "code" || type === "plugin") return "full";
     return "resizable";
 }
 

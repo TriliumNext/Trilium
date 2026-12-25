@@ -7,6 +7,11 @@ export interface NoteChip {
     title: string;
     /** The icon's classes, such as `bx bx-file`. */
     icon: string;
+    /**
+     * Fills the chip once it is drawn with `title` and `icon`, replacing them, for a host that draws
+     * a richer label (such as the place in the note a link points at). Can finish asynchronously.
+     */
+    render?(element: HTMLElement): void;
 }
 
 /**
@@ -183,6 +188,7 @@ class NoteChipWidget extends WidgetType {
         icon.setAttribute("aria-hidden", "true");
 
         element.append(icon, this.chip.title);
+        this.chip.render?.(element);
 
         return element;
     }
@@ -209,10 +215,10 @@ function findSearchNoteIds(state: EditorState, from: number, to: number) {
 }
 
 /**
- * A Markdown note link as Trilium writes one: `[[noteId]]`, or `[[noteId?block=a1]]` for a part
- * of the note.
+ * A Markdown note link: `[[noteId]]`, `[[root/parent/noteId]]` with the path of the note, and either
+ * followed by a query for a part of the note (`[[noteId?block=a1]]`).
  */
-const WIKILINK = /\[\[([A-Za-z0-9_]+)(?:\?([^[\]\s]+))?\]\]/g;
+const WIKILINK = /\[\[(?:[A-Za-z0-9_]+\/)*([A-Za-z0-9_]+)(?:\?([^[\]\s]+))?\]\]/g;
 
 /**
  * The `[[noteId]]` links of a Markdown note, each drawn whole, brackets included, with the query

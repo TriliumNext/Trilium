@@ -20,10 +20,34 @@ import { type ContentJobExecutor, initContentJobExecutor } from "./services/cont
 import { InAppHelpProvider, initInAppHelp } from "./services/in_app_help";
 import { type ImageProvider, initImageProvider } from "./services/image_provider";
 import { type CoreConfig, initConfig } from "./services/config";
+import { initKeyring, type KeyringProvider } from "./services/keyring/keyring";
+import { initReminders } from "./services/reminders/index";
 
 export { default as LogService, getLog } from "./services/log";
 export { default as FileBasedLogService, type LogFileInfo, type LogFileTail } from "./services/file_based_log";
-export { default as BackupService, getBackup, initBackup, type BackupOptionsService } from "./services/backup";
+export {
+    default as BackupService,
+    getBackup,
+    initBackup,
+    type BackupOptionsService,
+    TOTP_STEP_MS
+} from "./services/backup";
+export * as device_records from "./services/device_records";
+export * as notifications from "./services/notifications/index";
+export * as reminders from "./services/reminders/index";
+export {
+    checkIdentifier as checkKeyringIdentifier,
+    checkValue as checkKeyringValue,
+    getKeyring,
+    KeyringError,
+    type KeyringProvider,
+    MAX_VALUE_BYTES as MAX_KEYRING_VALUE_BYTES,
+    type WriteGuard
+} from "./services/keyring/keyring";
+export type {
+    ChannelAddressState, ChannelSendRequest, DeliveryRecordPort, NotificationChannelType
+} from "./services/notifications/channels/types";
+export { ChannelSendError } from "./services/notifications/channels/types";
 export type * from "./services/sql/types";
 export * from "./services/sql/index";
 export { default as sql_init } from "./services/sql_init";
@@ -169,6 +193,7 @@ export { type CoreConfig, initConfig, getConfig } from "./services/config";
 export { default as imageService } from "./services/image";
 export { t } from "i18next";
 export type { RequestProvider, ExecOpts, CookieJar, FetchApiOpts, FetchResourceOpts, FetchedResource } from "./services/request";
+export { RequestStallError, RequestStatusError } from "./services/request";
 export type * from "./meta";
 export type {
     QueryString, QueryValue, Request, RequestHeaders, Response, ResponseLocals
@@ -178,6 +203,8 @@ export { resolveYouTubePreview, storeFavicon } from "./routes/api/link_embed";
 
 export { getZipProvider, type ZipArchive, type ZipProvider } from "./services/zip_provider";
 export { default as zipImportService } from "./services/import/zip";
+export { importedAttributeName } from "./services/import/utils";
+export { getInstalledPlugins, getPluginFile, installPlugin, type PluginFile } from "./services/plugins";
 export { default as importDispatchService, type ImportOptions } from "./services/import/dispatch";
 export type { File } from "./services/import/common";
 export { default as zipExportService } from "./services/export/zip";
@@ -216,7 +243,11 @@ export {
 } from "./services/becca_replica_feed";
 export { applyEntityChanges } from "./becca/becca_follower";
 
-export async function initializeCore({ dbConfig, executionContext, crypto, zip, zipExportProviderFactory, translations, messaging, request, schema, extraAppInfo, platform, getDemoArchive, inAppHelp, log, backup, image, config, setupMarker, setupPlatform, search, contentJobs }: {
+export async function initializeCore({
+    dbConfig, executionContext, crypto, zip, zipExportProviderFactory, translations, messaging,
+    request, schema, extraAppInfo, platform, getDemoArchive, inAppHelp, log, backup, image, config,
+    setupMarker, setupPlatform, keyring, search, contentJobs
+}: {
     dbConfig: SqlServiceParams,
     executionContext: ExecutionContext,
     crypto: CryptoProvider,
@@ -244,6 +275,8 @@ export async function initializeCore({ dbConfig, executionContext, crypto, zip, 
     setupMarker?: SetupMarker | null;
     /** How this platform writes that file, for the route that asks for the next start to be setup. */
     setupPlatform?: SetupPlatform;
+    /** The store of secrets. Without one, the keyring is unavailable. */
+    keyring?: KeyringProvider;
     /** Runs the import and export conversions; they run in this process when it is left out. */
     contentJobs?: ContentJobExecutor;
     /** Runs the route-level searches; they run in this process when it is left out. */
@@ -251,6 +284,9 @@ export async function initializeCore({ dbConfig, executionContext, crypto, zip, 
 }) {
     if (config) {
         initConfig(config);
+    }
+    if (keyring) {
+        initKeyring(keyring);
     }
     initPlatform(platform);
     initLog(log);
@@ -270,6 +306,7 @@ export async function initializeCore({ dbConfig, executionContext, crypto, zip, 
     initZipExportProviderFactory(zipExportProviderFactory);
     initContentJobExecutor(contentJobs);
     initContext(executionContext);
+    initReminders();
     if (inAppHelp) {
         // Must precede initSql: it registers the _help virtual note provider, and initSql can
         // resolve dbReady, which triggers the becca load that injects virtual subtrees.

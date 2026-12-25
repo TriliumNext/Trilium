@@ -9,6 +9,7 @@ interface SeedNote {
     title: string;
     type: string;
     getChildNotes(): SeedNote[];
+    setLabel(name: string, value?: string): void;
 }
 
 /**
@@ -117,6 +118,38 @@ export function SEED(packingMarkdown: string) {
     api.createNewNote({ parentNoteId: trip.noteId, title: "Packing for Rome", type: "llmChat",
         mime: "application/json", content: JSON.stringify(chat) });
 }
+
+/**
+ * Gives the tasks of the demo's "Before the trip" list the labels of `labelsByTitle` and groups the
+ * list by due date. The demo has no due dates, because they would all be overdue there; a scene that
+ * shows the list sets the clock with `now`. The tasks get no `#due` or `#reminder`, which would
+ * raise notifications about dates in the past.
+ */
+export function SEED_TASK_DATES(labelsByTitle: Record<string, Record<string, string>>) {
+    const list = api.searchForNote("note.title = 'Before the trip'");
+    if (!list) throw new Error("The demo document has no Before the trip note.");
+    list.setLabel("tasks:groupBy", "dueDate");
+    for (const [ title, labels ] of Object.entries(labelsByTitle)) {
+        const task = list.getChildNotes().find((candidate) => candidate.title === title);
+        if (!task) throw new Error(`The Before the trip list has no task named ${title}.`);
+        for (const [ name, value ] of Object.entries(labels)) task.setLabel(name, value);
+    }
+}
+
+/** The moment the scene of the Task List takes place, a Friday, four days before the trip. */
+export const TASKS_NOW = "2026-05-08T10:00:00+03:00";
+
+/** The dates of the tasks of the "Before the trip" list, around `TASKS_NOW`. */
+export const TASK_DATES: Record<string, Record<string, string>> = {
+    "Tell the bank about the trip": { dueDate: "2026-05-06" },
+    "Book the Colosseum tickets": { dueDate: "2026-05-08", dueTime: "18:00" },
+    "Water the plants": {
+        dueDate: "2026-05-08", taskRecurrence: "RRULE:FREQ=WEEKLY;BYDAY=TU,FR"
+    },
+    "Download an offline map": { dueDate: "2026-05-09" },
+    "Check in for the flight": { dueDate: "2026-05-11", dueTime: "08:30" },
+    "Pack the suitcase": { dueDate: "2026-05-11" }
+};
 
 /** The demo's "What to pack" note, as the Markdown the chat sends to `create_note`. */
 export const PACKING_MARKDOWN = `## Packing for Rome, May 12 to 15

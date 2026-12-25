@@ -333,6 +333,13 @@ export function randomString(len: number = 16) {
     return text;
 }
 
+/** A random string of letters and digits for a secret, from `crypto.getRandomValues()`. */
+export function randomSecret(length: number) {
+    const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(length));
+    return Array.from(bytes, (byte) => possible[byte % possible.length]).join("");
+}
+
 export function isMobile() {
     return (
         window.glob?.device === "mobile" ||
@@ -486,8 +493,8 @@ export function isHtmlEmpty(html: string) {
         !html.includes("link-mention") &&
         // A block with an id is content: references point at it.
         !html.includes(BLOCK_ID_ATTRIBUTE) &&
-        // the line below will actually attempt to load images so better to check for images first
-        $("<div>").html(html).text().trim().length === 0
+        // An inert document loads no media and runs no handlers of the unsanitized markup.
+        !new DOMParser().parseFromString(html, "text/html").documentElement.textContent?.trim()
     );
 }
 
@@ -879,57 +886,6 @@ export function getSizeFromSvg(svgContent: string) {
 
 }
 
-/**
- * Compares two semantic version strings.
- * Returns:
- *   1  if v1 is greater than v2
- *   0  if v1 is equal to v2
- *   -1 if v1 is less than v2
- *
- * @param v1 First version string
- * @param v2 Second version string
- * @returns
- */
-function compareVersions(v1: string, v2: string): number {
-    // Remove 'v' prefix and everything after dash if present
-    v1 = v1.replace(/^v/, "").split("-")[0];
-    v2 = v2.replace(/^v/, "").split("-")[0];
-
-    const v1parts = v1.split(".").map(Number);
-    const v2parts = v2.split(".").map(Number);
-
-    // Pad shorter version with zeros
-    while (v1parts.length < 3) v1parts.push(0);
-    while (v2parts.length < 3) v2parts.push(0);
-
-    // Compare major version
-    if (v1parts[0] !== v2parts[0]) {
-        return v1parts[0] > v2parts[0] ? 1 : -1;
-    }
-
-    // Compare minor version
-    if (v1parts[1] !== v2parts[1]) {
-        return v1parts[1] > v2parts[1] ? 1 : -1;
-    }
-
-    // Compare patch version
-    if (v1parts[2] !== v2parts[2]) {
-        return v1parts[2] > v2parts[2] ? 1 : -1;
-    }
-
-    return 0;
-}
-
-/**
- * Compares two semantic version strings and returns `true` if the latest version is greater than the current version.
- */
-export function isUpdateAvailable(latestVersion: string | null | undefined, currentVersion: string): boolean {
-    if (!latestVersion) {
-        return false;
-    }
-    return compareVersions(latestVersion, currentVersion) > 0;
-}
-
 export function isLaunchBarConfig(noteId: string) {
     return ["_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers", "_lbMobileRoot", "_lbMobileAvailableLaunchers", "_lbMobileVisibleLaunchers"].includes(noteId);
 }
@@ -1061,6 +1017,22 @@ export function reuseAcrossHotReloads<T>(hot: ViteHotContext | undefined, create
     return data.instance;
 }
 
+/**
+ * Returns a function that calls `load` once and keeps the promise, unless the load fails. Use it
+ * for an `import()` that repeats: even one of a loaded module takes a task in Chromium, so the
+ * page can paint before it resolves, while the kept promise resolves in a microtask.
+ */
+export function loadOnce<T>(load: () => Promise<T>) {
+    let loading: Promise<T> | undefined;
+    return () => {
+        loading ??= load().catch((error: unknown) => {
+            loading = undefined;
+            throw error;
+        });
+        return loading;
+    };
+}
+
 export function replaceHtmlEscapedSlashes(str: string) {
     return str.replace(/&#x2F;/g, "/");
 }
@@ -1129,7 +1101,5 @@ export default {
     downloadSvg,
     downloadSvgAsPng,
     triggerDownload,
-    compareVersions,
-    isUpdateAvailable,
     isLaunchBarConfig
 };

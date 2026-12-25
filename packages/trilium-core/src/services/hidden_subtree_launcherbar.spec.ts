@@ -83,14 +83,18 @@ describe("buildLaunchBarConfig", () => {
             "_lbMobileToday",
             "_lbMobileRecentChanges",
             "_lbMobileBookmarks",
-            "_lbMobileSyncStatus"
+            "_lbMobileSyncStatus",
+            "_lbMobileReminders"
         ]);
+        // The bell comes last, where a database of before gets it too, since a launcher that is new
+        // to a database is added at the end of its parent.
         expect(mobileVisibleLaunchers.map((l) => l.id)).toEqual([
             "_lbMobileBackInHistory",
             "_lbMobileForwardInHistory",
             "_lbMobileJumpTo",
             "_lbMobileCalendar",
-            "_lbMobileTabSwitcher"
+            "_lbMobileTabSwitcher",
+            "_lbMobileNotifications"
         ]);
     });
 
@@ -102,6 +106,10 @@ describe("buildLaunchBarConfig", () => {
         expect(byId(config.desktopVisibleLaunchers, "_lbJumpTo").command).toBe("jumpToNote");
         expect(byId(config.desktopVisibleLaunchers, "_lbRecentChanges").command).toBe("showRecentChanges");
         expect(byId(config.desktopAvailableLaunchers, "_lbDeletedNotes").command).toBe("showDeletedNotes");
+        expect(byId(config.desktopAvailableLaunchers, "_lbReminders").command)
+            .toBe("showReminderList");
+        expect(byId(config.mobileAvailableLaunchers, "_lbMobileReminders").command)
+            .toBe("showReminderList");
         expect(byId(config.desktopVisibleLaunchers, "_lbSettings").command).toBe("showOptions");
         expect(byId(config.desktopAvailableLaunchers, "_commandPalette").command).toBe("commandPalette");
         expect(byId(config.desktopAvailableLaunchers, "_zenMode").command).toBe("toggleZenMode");
@@ -119,6 +127,8 @@ describe("buildLaunchBarConfig", () => {
         expect(byId(config.desktopAvailableLaunchers, "_lbSidebarChat").builtinWidget).toBe("sidebarChat");
         expect(byId(config.desktopAvailableLaunchers, "_lbBackInHistory").builtinWidget).toBe("backInHistoryButton");
         expect(byId(config.desktopAvailableLaunchers, "_lbForwardInHistory").builtinWidget).toBe("forwardInHistoryButton");
+        expect(byId(config.mobileVisibleLaunchers, "_lbMobileNotifications").builtinWidget)
+            .toBe("notifications");
     });
 
     it("points target-note launchers at the right hidden notes", () => {

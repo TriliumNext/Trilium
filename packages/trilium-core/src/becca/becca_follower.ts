@@ -21,7 +21,7 @@ import BOption from "./entities/boption.js";
  * entities it unlinks from. Creations and updates follow, notes before branches before attributes,
  * so that each one finds the notes it links to; a note that has not arrived yet becomes a skeleton,
  * as in a load. Changes to blobs, revisions, attachments and recent notes are ignored, since becca
- * holds none of them.
+ * holds none of them, and changes to notifications, since no search reads them.
  */
 export function applyEntityChanges(changes: EntityChangeRef[]) {
     if (!becca.loaded || changes.length === 0) {

@@ -7,7 +7,9 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
-import { getEmbedBoxSize, getEmbedContentInfo } from "../../services/content_renderer";
+import {
+    getEmbedBoxSize, getEmbedContentInfo, loadEmbedBoxInputs
+} from "../../services/content_renderer";
 import froca from "../../services/froca";
 import { t } from "../../services/i18n";
 import { Suggestion } from "../../services/note_autocomplete";
@@ -110,6 +112,7 @@ function useContentEmbedForm(opts: ContentEmbedOpts | undefined) {
     // The size chosen by hand, otherwise the one that suits the picked note.
     const [chosenBoxSize, setChosenBoxSize] = useState<BoxSize | null>(null);
     const note = useNote(suggestion?.notePath ? tree.getNoteIdFromUrl(suggestion.notePath) : null);
+    useEmbedBoxInputs(note);
     const boxSize = chosenBoxSize ?? getSuitedBoxSize(note);
 
     const changeSuggestion = useCallback((newSuggestion: Suggestion | null) => {
@@ -133,7 +136,7 @@ function useContentEmbedForm(opts: ContentEmbedOpts | undefined) {
         /** Includes the picked note at the selection, or inserts it as an image. */
         async include() {
             if (!suggestion?.notePath || !opts) return;
-            await embedNote(suggestion.notePath, opts.editorApi, boxSize);
+            await embedNote(suggestion.notePath, opts.editorApi, chosenBoxSize);
         },
         body: (
             <Card>
@@ -192,6 +195,19 @@ function useContentEmbedForm(opts: ContentEmbedOpts | undefined) {
 
 const HELP_PAGE_ID = "nBAXQFj20hS1";
 
+/** Loads what the box size of `note` reads, and renders the form again once it has. */
+function useEmbedBoxInputs(note: FNote | null | undefined) {
+    const [ , setLoadedNote ] = useState<FNote | null>(null);
+    useEffect(() => {
+        if (!note) return;
+        let isCurrent = true;
+        void loadEmbedBoxInputs(note).then(() => {
+            if (isCurrent) setLoadedNote(note);
+        });
+        return () => { isCurrent = false; };
+    }, [ note ]);
+}
+
 /** The size that suits a new include of `note`, Resizable without one. */
 function getSuitedBoxSize(note: FNote | null | undefined): BoxSize {
     return note ? getEmbedBoxSize(note) : "resizable";
@@ -226,7 +242,12 @@ const BOX_SIZE_SHAPES: Record<BoxSize, JSX.Element> = {
     </>
 };
 
-async function embedNote(notePath: string, editorApi: Pick<CKEditorApi, "addContentEmbed" | "addImage">, boxSize: BoxSize) {
+/** Includes the note at `notePath` in the box size chosen by hand, otherwise the one that suits it. */
+async function embedNote(
+    notePath: string,
+    editorApi: Pick<CKEditorApi, "addContentEmbed" | "addImage">,
+    chosenBoxSize: BoxSize | null
+) {
     const noteId = tree.getNoteIdFromUrl(notePath);
     if (!noteId) {
         return;
@@ -236,6 +257,8 @@ async function embedNote(notePath: string, editorApi: Pick<CKEditorApi, "addCont
     if (note && insertsAsImage(note)) {
         editorApi.addImage(noteId);
     } else {
+        if (note) await loadEmbedBoxInputs(note);
+        const boxSize = chosenBoxSize ?? getSuitedBoxSize(note);
         const hideTitle = !!note && boxSize === "compact"
             && getEmbedContentInfo(note).hasCompactContent;
         editorApi.addContentEmbed(noteId, boxSize, { hideTitle });

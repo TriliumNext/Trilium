@@ -15,6 +15,7 @@ import type { PrintReport } from "../print";
 import attributes from "../services/attributes";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
+import { canDisplayPluginNote } from "../plugins/plugins";
 import protected_session_holder from "../services/protected_session_holder";
 import { isMobile } from "../services/utils";
 import { ExtendedNoteType, TYPE_MAPPINGS, TypeWidget } from "./note_types";
@@ -154,16 +155,19 @@ export default function NoteDetail() {
         resolve(component);
     });
 
-    useTriliumEvent("printActiveNote", ({ ntxId }) => {
+    function print(ntxId: string | null | undefined, destination?: "pdf") {
         if (!noteContext?.isCommandTarget(ntxId) || !note) return;
 
         // PDF printing is handled by the PDF viewer's own print mechanism.
         if (note.type === "file" && note.mime === "application/pdf") return;
 
         void import("./NoteDetailPrint").then(({ printNote }) => {
-            printNote(note, noteContext, containerRef.current, type);
+            printNote(note, noteContext, containerRef.current, type, destination);
         });
-    });
+    }
+
+    useTriliumEvent("printActiveNote", ({ ntxId }) => print(ntxId));
+    useTriliumEvent("exportAsPdf", ({ ntxId }) => print(ntxId, "pdf"));
 
     return (
         <div
@@ -303,7 +307,7 @@ export function NoteDetailWrapper({ Element, type, isVisible, isFullHeight, prop
  */
 const EVENTS_FOR_HIDDEN_TYPE_WIDGETS = new Set<EventNames>([
     "entitiesReloaded", "frocaReloaded", "refreshEmbeddedNote", "searchRefreshed", "apiLogMessages",
-    "sqlQueryResults",
+    "sqlQueryResults", "reminderListChanged",
     "themeChanged", "protectedSessionStarted", "readOnlyTemporarilyDisabled", "contextDataChanged",
     "setNoteContext", "activeContextChanged", "activeNoteChanged", "hoistedNoteChanged",
     "noteSwitched", "noteSwitchedAndActivated", "beforeNoteSwitch", "noteTypeMimeChanged",
@@ -352,18 +356,25 @@ function useTypeWidgetEventGate(isDisplayed: boolean) {
  *
  * Driven by the `contentLoad` context data published from `useNoteInfo` (type resolution,
  * which fetches the content for the auto-readonly check) and `useNoteBlob` (the editors'
- * own content fetch), and paced by {@link useDelayedVisibility}: fast loads never flash it,
+ * own content fetch), and by `typeWidgetLoading`, which a type widget publishes while its view
+ * is not ready after that, and paced by {@link useDelayedVisibility}: fast loads never flash it,
  * slow loads fade it in, and loads stuck past the stall threshold (or failed outright)
  * offer a retry.
  */
-function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
+export function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
     noteContext: NoteContext | null | undefined,
     /** Whether the module of the note's type widget is still being imported. */
     isLoadingWidget: boolean
 }) {
     const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
-    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget);
+    const typeWidgetLoading = useGetContextDataFrom(noteContext, "typeWidgetLoading");
+    const isTypeWidgetLoading = !!typeWidgetLoading?.isLoading && typeWidgetLoading.noteId === noteContext?.noteId;
+    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget || isTypeWidgetLoading);
     const isError = contentLoad?.state === "error";
+    // The content can have loaded while the type widget still starts, which its own retry restarts.
+    const retryStalled = isTypeWidgetLoading && contentLoad?.state !== "loading" && typeWidgetLoading.retry
+        ? typeWidgetLoading.retry
+        : () => contentLoad?.retry();
 
     if (!isError && phase === "hidden") {
         return null;
@@ -377,7 +388,7 @@ function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
                 </NoItems>
             ) : phase === "stalled" ? (
                 <NoItems icon="bx bx-loader-alt bx-spin" text={t("note_detail.content_load_stalled")}>
-                    <Button text={t("note_detail.content_load_retry")} onClick={() => contentLoad?.retry()} />
+                    <Button text={t("note_detail.content_load_retry")} onClick={retryStalled} />
                 </NoItems>
             ) : (
                 <Icon icon="bx bx-loader-alt bx-spin" />
@@ -527,8 +538,11 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
         resultingType = "editableCode";
     } else if (type === "launcher") {
         resultingType = "doc";
+    } else if (type === "plugin") {
+        resultingType = (await canDisplayPluginNote(note.mime)) ? "plugin" : "unsupported";
     } else {
-        resultingType = type;
+        // A note synced from a newer version of Trilium can have a type that this one does not know.
+        resultingType = Object.hasOwn(TYPE_MAPPINGS, type) ? type : "unsupported";
     }
 
     // A note whose blob was withheld by the sync server (device blob size limit) has empty content;
@@ -573,7 +587,7 @@ export async function getUnavailableReason(
 const BLOB_BACKED_TYPES = new Set<ExtendedNoteType>([
     "editableText", "readOnlyText", "editableCode", "readOnlyCode", "markdown",
     "file", "image", "mermaid", "canvas", "mindMap", "render", "spreadsheet",
-    "handwriting"
+    "handwriting", "plugin"
 ]);
 
 export function checkFullHeight(noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined) {
@@ -595,9 +609,12 @@ export function checkFullHeight(noteContext: NoteContext | undefined, type: Exte
         || isBackendNote;
 }
 
+/** The tool notes whose page lays itself out across the pane. */
+const PANE_FILLING_NOTES = new Set([ "_spaceUsage", "_reminderList" ]);
+
 /** Whether the note's page lays itself out across the pane and scrolls inside itself. */
 export function checkFillsPane(
     noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined
 ) {
-    return type === "contentWidget" && noteContext?.noteId === "_spaceUsage";
+    return type === "contentWidget" && PANE_FILLING_NOTES.has(noteContext?.noteId ?? "");
 }

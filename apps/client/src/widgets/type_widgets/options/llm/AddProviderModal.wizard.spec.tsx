@@ -359,6 +359,17 @@ describe("what gets saved", () => {
 
         expect(mocks.searchCheck).toBeUndefined();
         expect(mocks.onSave).toHaveBeenCalledWith(expect.objectContaining({ id: "searxng_1", baseURL: "http://localhost:8888" }));
+
+        // The same for one saved without a key at all.
+        mocks.onSave.mockClear();
+        open({
+            id: "searxng_2", name: "SearXNG", provider: "searxng", kind: "search",
+            baseURL: "http://localhost:8888"
+        } as LlmProviderConfig);
+        act(() => void nextButton()?.click());
+        expect(mocks.searchCheck).toBeUndefined();
+        expect(mocks.onSave)
+            .toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "searxng_2" }));
     });
 
     it("puts the dialog away once it has saved", () => {
@@ -367,5 +378,38 @@ describe("what gets saved", () => {
         finish();
 
         expect(mocks.onHidden).toHaveBeenCalled();
+    });
+});
+
+describe("an endpoint that is not an address", () => {
+    it("is refused with the reason in place of the hint, until it is one", () => {
+        open();
+        act(() => providerCard("Ollama")?.click());
+        const box = textBoxes().find((candidate) => candidate.value.startsWith("http"));
+        const content = () => document.querySelector(".wizard-step")?.textContent;
+        expect(box).toBeDefined();
+        expect(content()).not.toContain("llm.base_url_invalid");
+
+        type(box, "not an address");
+        expect(content()).toContain("llm.base_url_invalid");
+        expect(nextButton()?.disabled).toBe(true);
+
+        type(box, "http://box:11434");
+        expect(content()).not.toContain("llm.base_url_invalid");
+        expect(nextButton()?.disabled).toBe(false);
+    });
+});
+
+describe("a provider that signs in through its own program", () => {
+    it("cannot be chosen in the browser version, which has no program to run", () => {
+        open();
+        const card = () => providerCard("Claude Code") as HTMLButtonElement | undefined;
+        expect(card()?.disabled).toBe(false);
+
+        mocks.standalone = true;
+        open();
+        expect(card()?.disabled).toBe(true);
+        expect(card()?.textContent).toContain("llm.provider_unavailable_standalone");
+        expect((providerCard("Ollama") as HTMLButtonElement | undefined)?.disabled).toBe(false);
     });
 });

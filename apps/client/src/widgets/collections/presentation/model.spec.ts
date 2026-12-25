@@ -15,7 +15,7 @@ import { buildNote } from "../../../test/easy-froca";
 import {
     applySlideMove, buildPresentationModel, createSlide, deleteSlide, duplicateSlide, getNewSlidePosition,
     canEditSlideInPlace, getNewSlideTypes, getNewVerticalSlidePosition, getSlideMove, isSlideRebuilt, moveSlideNote, PresentationModel,
-    type PresentationSlideBaseModel, renderSlideContent
+    type PresentationSlideBaseModel, renderSlideContent, withSlideTextClass
 } from "./model";
 
 // The code languages enabled in the code note options, in their order.
@@ -29,6 +29,34 @@ vi.mock("../../../services/mime_types", async (importOriginal) => {
                 { mime: "text/plain", title: "Plain text" },
                 { mime: "text/x-python", title: "Python", icon: "bx bxl-python" }
             ]
+        }
+    };
+});
+
+// The options that each text slide was rendered with.
+const textRenderOptions = vi.hoisted(() => [] as unknown[]);
+
+// Adds a diagram as the renderer draws it, with an HTML label, after content that asks for one.
+vi.mock("../../../services/content_renderer_text", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../services/content_renderer_text")>();
+    const drawDiagrams = ($renderedContent: JQuery<HTMLElement>) => {
+        if ($renderedContent.html().includes("data-test-diagram")) {
+            $renderedContent.append(`<svg class="test-diagram"><style>.label { color: red; }</style>`
+                + `<g class="cluster-label"><foreignObject width="10" height="10">`
+                + `<div xmlns="http://www.w3.org/1999/xhtml">Label</div></foreignObject></g></svg>`);
+        }
+    };
+    return {
+        ...actual,
+        default: async (...args: Parameters<typeof actual.default>) => {
+            textRenderOptions.push(args[2]);
+            await actual.default(...args);
+            drawDiagrams(args[1]);
+        },
+        renderTextContent: async (...args: Parameters<typeof actual.renderTextContent>) => {
+            textRenderOptions.push(args[3]);
+            await actual.renderTextContent(...args);
+            drawDiagrams(args[2]);
         }
     };
 });
@@ -108,12 +136,12 @@ describe("Presentation model", () => {
     });
 
     it("rewrites links to other slides", () => {
-        expect(data.slides[1].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide1"><span><span class="tn-icon bx bx-folder"></span>First slide</span></a>.</p></div>`);
-        expect(data.slides[1].verticalSlides![0].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide2"><span><span class="tn-icon bx bx-note"></span>First-sub</span></a>.</p></div>`);
+        expect(data.slides[1].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide1"><span><span class="tn-icon bx bx-folder"></span>First slide</span></a>.</p></div>`);
+        expect(data.slides[1].verticalSlides![0].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-slide2"><span><span class="tn-icon bx bx-note"></span>First-sub</span></a>.</p></div>`);
     });
 
     it("rewrites links even if they are not part of the slideshow", () => {
-        expect(data.slides[0].verticalSlides![0].content.__html).toStrictEqual(`<div class="ck-content"><p>Go to&nbsp;<a class="reference-link" href="#/slide-other"><span><span class="tn-icon bx bx-note"></span>Other note</span></a>.</p></div>`);
+        expect(data.slides[0].verticalSlides![0].content.__html).toStrictEqual(`<div class="slide-text"><p>Go to&nbsp;<a class="reference-link" href="#/slide-other"><span><span class="tn-icon bx bx-note"></span>Other note</span></a>.</p></div>`);
     });
 
     it("keeps the content of a slide that mounts a component", async () => {
@@ -136,6 +164,24 @@ describe("Presentation model", () => {
     });
 });
 
+describe("Presentation model with backgrounds", () => {
+    it("gives a color and a gradient of `#slide:background` apart", async () => {
+        const gradient = "linear-gradient(red, blue)";
+        const presentation = buildNote({
+            title: "Backgrounds",
+            children: [
+                { title: "Color", "#slide:background": "#ff0000" },
+                { title: "Gradient", "#slide:background": gradient },
+                { title: "None" }
+            ]
+        });
+        const { slides } = await buildPresentationModel(presentation);
+        expect(slides.map((slide) => [ slide.backgroundColor, slide.backgroundGradient ])).toEqual([
+            [ "#ff0000", undefined ], [ undefined, gradient ], [ undefined, undefined ]
+        ]);
+    });
+});
+
 describe("Presentation model with web views", () => {
     it("shows a web view in the slide background, but only for an http or https URL", async () => {
         const presentation = buildNote({
@@ -144,6 +190,10 @@ describe("Presentation model with web views", () => {
             children: [
                 { id: "webHttps", title: "Site", type: "webView", "#webViewSrc": "https://example.com/page" },
                 { id: "webScript", title: "Script", type: "webView", "#webViewSrc": "javascript:alert(1)" },
+                {
+                    id: "webOwn", title: "Own", type: "webView",
+                    "#webViewSrc": `${window.location.origin}/share/a?raw`
+                },
                 { id: "webBlank", title: "Blank", type: "webView" }
             ]
         });
@@ -153,6 +203,7 @@ describe("Presentation model with web views", () => {
         expect(slides.map(({ noteId, webViewSrc, content }) => ({ noteId, webViewSrc, content }))).toStrictEqual([
             { noteId: "webHttps", webViewSrc: "https://example.com/page", content: { __html: "" } },
             { noteId: "webScript", webViewSrc: undefined, content: { __html: "" } },
+            { noteId: "webOwn", webViewSrc: undefined, content: { __html: "" } },
             { noteId: "webBlank", webViewSrc: undefined, content: { __html: "" } }
         ]);
     });
@@ -214,6 +265,28 @@ describe("Presentation model with read-only slides", () => {
     });
 });
 
+describe("Mermaid theme of slides", () => {
+    it("renders the diagrams of every slide in the Mermaid theme of the presentation", async () => {
+        const presentation = buildNote({
+            title: "Dark deck",
+            "#viewType": "presentation",
+            children: [ {
+                id: "darkSlide", title: "Slide", content: "<p>Slide</p>",
+                children: [ { id: "darkVertical", title: "Vertical", content: "<p>Vertical</p>" } ]
+            } ]
+        });
+
+        textRenderOptions.length = 0;
+        await buildPresentationModel(presentation, undefined, "dark");
+        await renderSlideContent(froca.notes["darkSlide"], "<p>Typed</p>", "dark");
+
+        expect(textRenderOptions).toHaveLength(3);
+        for (const options of textRenderOptions) {
+            expect(options).toMatchObject({ mermaidTheme: "dark" });
+        }
+    });
+});
+
 describe("renderSlideContent", () => {
     it("renders the content an editor held, with its links pointing at slides", async () => {
         const note = buildNote({ id: "editedSlide", title: "Edited", content: "<p>Saved</p>" });
@@ -224,6 +297,82 @@ describe("renderSlideContent", () => {
         expect(content.__html).toContain("Typed");
         expect(content.__html).not.toContain("Saved");
         expect(content.__html).toContain(`href="#/slide-slide1"`);
+    });
+
+    it("renames the `ck-content` roots of every slide, so the app's text note rules miss it", async () => {
+        const nested = `<p>Text</p><div class="ck-content nested"><figure class="table"><table></table></figure></div>`;
+        const presentation = buildNote({
+            title: "Tables",
+            "#viewType": "presentation",
+            children: [ { id: "tableSlide", title: "Table", content: nested } ]
+        });
+
+        for (const { __html: html } of [
+            await renderSlideContent(froca.notes["tableSlide"], nested),
+            (await buildPresentationModel(presentation)).slides[0].content
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            expect(container.querySelectorAll(".slide-text")).toHaveLength(2);
+            expect(container.querySelector(".slide-text.nested figure.table")).not.toBeNull();
+            expect(container.querySelector(".ck-content")).toBeNull();
+        }
+
+        expect(withSlideTextClass(".ck-content aside, body .ck-content.type-code, .ck-content-x {}"))
+            .toBe(":is(.ck-content, .slide-text) aside, body :is(.ck-content, .slide-text).type-code, .ck-content-x {}");
+    });
+
+    it("shows the code of text and Markdown slides as previews, without copy buttons", async () => {
+        const text = `<pre><code class="language-text-x-python">x = 1</code></pre>`;
+        const presentation = buildNote({
+            title: "Code",
+            "#viewType": "presentation",
+            children: [
+                { id: "codeTextSlide", title: "Text", content: text },
+                {
+                    id: "codeMarkdownSlide", title: "Markdown", type: "code",
+                    mime: "text/x-markdown", content: "```python\nx = 1\n```"
+                }
+            ]
+        });
+        const { slides } = await buildPresentationModel(presentation);
+
+        for (const { __html: html } of [
+            ...slides.map(({ content }) => content),
+            await renderSlideContent(froca.notes["codeTextSlide"], text)
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            const code = container.querySelector("pre.code-block-preview > code");
+            expect(code?.textContent).toBe("x = 1");
+            expect(code?.querySelector(".code-preview-line span")?.className).toMatch(/^t\d+$/);
+            expect(container.querySelector("button")).toBeNull();
+        }
+    });
+
+    it("keeps the diagram labels the renderer draws, and still sanitizes the note's own HTML", async () => {
+        const typed = `<p data-test-diagram="">Typed</p>`
+            + `<svg class="typed-svg"><foreignObject><div>Typed label</div></foreignObject></svg>`;
+        const presentation = buildNote({
+            title: "Diagrams",
+            "#viewType": "presentation",
+            children: [ { id: "diagramSlide", title: "Diagram", content: typed } ]
+        });
+        const slide = froca.notes["diagramSlide"];
+
+        for (const { __html: html } of [
+            await renderSlideContent(slide, typed),
+            (await buildPresentationModel(presentation)).slides[0].content
+        ]) {
+            const container = document.createElement("div");
+            container.innerHTML = html;
+            const diagram = container.querySelector("svg.test-diagram");
+            expect(diagram?.querySelector("foreignObject")?.textContent).toBe("Label");
+            expect(diagram?.querySelector("style")).not.toBeNull();
+            expect(container.querySelector("svg.typed-svg")).not.toBeNull();
+            expect(container.querySelector("svg.typed-svg foreignObject")).toBeNull();
+            expect(html).not.toContain("Typed label");
+        }
     });
 });
 
@@ -463,6 +612,25 @@ describe("moving slides", () => {
             .toEqual({ ...slide("a2"), verticalSlides: undefined });
         // The model it was given stays as it was.
         expect(order(model)).toEqual([ "a a1 a2 a3", "b", "c", "board" ]);
+    });
+
+    it("changes nothing for a slide or a target that is gone by now", async () => {
+        for (const position of [ "before", "after", "into" ] as const) {
+            for (const [ noteId, targetNoteId ] of [ [ "gone", "a" ], [ "c", "gone" ] ]) {
+                expect(applySlideMove(model, { noteId, targetNoteId, position })).toBe(model);
+                await expect(moveSlideNote(model, "deck", { noteId, targetNoteId, position }))
+                    .resolves.toBe(false);
+            }
+        }
+        expect(move("gone", 0)).toBeUndefined();
+
+        const post = vi.spyOn(server, "post");
+        const deleteNotes = vi.spyOn(branches, "deleteNotes");
+        await expect(duplicateSlide(model, "deck", "gone")).resolves.toBeUndefined();
+        await expect(deleteSlide(model, "deck", "gone")).resolves.toBe(false);
+        expect(post).not.toHaveBeenCalled();
+        expect(deleteNotes).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
     });
 
     it("tells whether a move rebuilds the section of a slide", () => {

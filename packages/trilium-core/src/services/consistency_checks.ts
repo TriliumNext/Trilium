@@ -3,7 +3,6 @@ import type { EntityChange } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import BBranch from "../becca/entities/bbranch.js";
-import noteTypesService from "../services/note_types.js";
 import { hashedBlobId, randomString } from "../services/utils/index.js";
 import * as cls from "./context.js";
 import * as utils from "./utils/index.js";
@@ -17,9 +16,8 @@ import { getVirtualNoteProvider } from "./virtual_notes.js";
 import ws from "./ws.js";
 import { default as eraseService } from "./erase.js";
 import becca_loader from "../becca/becca_loader.js";
-const noteTypes = noteTypesService.getNoteTypeNames();
 
-class ConsistencyChecks {
+export class ConsistencyChecks {
     private autoFix: boolean;
     private unrecoveredConsistencyErrors: boolean;
     private fixedIssues: boolean;
@@ -73,9 +71,12 @@ class ConsistencyChecks {
             childToParents[childNoteId].push(parentNoteId);
         }
 
+        /** The notes above which every path is walked already. */
+        const checkedNoteIds = new Set<string>();
+
         /** @returns true if cycle was found and we should try again */
         const checkTreeCycle = (noteId: string, path: string[]) => {
-            if (noteId === "root") {
+            if (noteId === "root" || checkedNoteIds.has(noteId)) {
                 return false;
             }
 
@@ -105,6 +106,7 @@ class ConsistencyChecks {
                 }
             }
 
+            checkedNoteIds.add(noteId);
             return false;
         };
 
@@ -456,30 +458,7 @@ class ConsistencyChecks {
     }
 
     findLogicIssues() {
-        const noteTypesStr = noteTypes.map((nt) => `'${nt}'`).join(", ");
         const sql = getSql();
-
-        this.findAndFixIssues(
-            `
-                    SELECT noteId, type
-                    FROM notes
-                    WHERE isDeleted = 0
-                    AND type NOT IN (${noteTypesStr})`,
-            ({ noteId, type }) => {
-                if (this.autoFix) {
-                    const note = becca.getNote(noteId);
-                    if (!note) return;
-                    note.type = "file"; // file is a safe option to recover notes if the type is not known
-                    note.save();
-
-                    this.reloadNeeded = true;
-
-                    logFix(`Note '${noteId}' type has been change to file since it had invalid type '${type}'`);
-                } else {
-                    logError(`Note '${noteId}' has invalid type '${type}'`);
-                }
-            }
-        );
 
         this.findAndFixIssues(
             `
@@ -771,11 +750,12 @@ class ConsistencyChecks {
             }
         );
 
+        // The columns are named in full: `notifications` has an `id` column too.
         this.findAndFixIssues(
             `
-            SELECT id, entityId
+            SELECT entity_changes.id AS id, entity_changes.entityId AS entityId
             FROM entity_changes
-            LEFT JOIN ${entityName} ON entityId = ${entityName}.${key}
+            LEFT JOIN ${entityName} ON entity_changes.entityId = ${entityName}.${key}
             WHERE
             entity_changes.isErased = 0
             AND entity_changes.entityName = '${entityName}'
@@ -793,9 +773,9 @@ class ConsistencyChecks {
 
         this.findAndFixIssues(
             `
-            SELECT id, entityId
+            SELECT entity_changes.id AS id, entity_changes.entityId AS entityId
             FROM entity_changes
-            JOIN ${entityName} ON entityId = ${entityName}.${key}
+            JOIN ${entityName} ON entity_changes.entityId = ${entityName}.${key}
             WHERE
             entity_changes.isErased = 1
             AND entity_changes.entityName = '${entityName}'`,
@@ -821,6 +801,10 @@ class ConsistencyChecks {
         this.runEntityChangeChecks("branches", "branchId");
         this.runEntityChangeChecks("attributes", "attributeId");
         this.runEntityChangeChecks("etapi_tokens", "etapiTokenId");
+        this.runEntityChangeChecks("notifications", "notificationId");
+        this.runEntityChangeChecks("notification_marks", "markId");
+        this.runEntityChangeChecks("notification_private_texts", "notificationId");
+        this.runEntityChangeChecks("notification_channel_records", "recordId");
         this.runEntityChangeChecks("options", "name");
     }
 
@@ -913,7 +897,11 @@ class ConsistencyChecks {
             return `${tableName}: ${count}`;
         }
 
-        const tables = ["notes", "revisions", "attachments", "branches", "attributes", "etapi_tokens", "blobs"];
+        const tables = [
+            "notes", "revisions", "attachments", "branches", "attributes", "etapi_tokens", "blobs",
+            "notifications", "notification_marks", "notification_private_texts",
+            "notification_channel_records"
+        ];
 
         getLog().info(`Table counts: ${tables.map((tableName) => getTableRowCount(tableName)).join(", ")}`);
     }

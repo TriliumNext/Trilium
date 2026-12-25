@@ -148,8 +148,10 @@ export function formatSize(bytes: number): string {
     if (bytes < 1024) {
         return `${bytes} B`;
     }
-    if (bytes < 1024 * 1024) {
-        return `${Math.round((bytes / 1024) * 10) / 10} KiB`;
+    // Compared after rounding, so 1,048,575 bytes reads "1 MiB" and not "1024 KiB".
+    const kib = Math.round((bytes / 1024) * 10) / 10;
+    if (kib < 1024) {
+        return `${kib} KiB`;
     }
     return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;
 }

@@ -34,6 +34,36 @@ describe("date utils", () => {
         });
     });
 
+    describe("parseFixedUtcDateTime", () => {
+        it("reads the form that Becca writes, with either separator, as Date.parse() does", () => {
+            for (let step = 0; step < 2000; step++) {
+                const ms = Date.UTC(1000, 0, 1) + step * 141_998_765_431;
+                const iso = new Date(ms).toISOString();
+                expect(date.parseFixedUtcDateTime(iso, "T")).toBe(ms);
+                expect(date.parseFixedUtcDateTime(iso.replace("T", " "), " ")).toBe(ms);
+            }
+            expect(date.parseFixedUtcDateTime("2024-02-29 23:59:59.999Z", " "))
+                .toBe(Date.parse("2024-02-29T23:59:59.999Z"));
+        });
+
+        it("gives null for other text, a day that does not exist, and a year before 1000", () => {
+            for (const text of [
+                "2026-12-05T12:00:00.000Z", "2026-12-05 12:00:00.000", "2026-12-05 12:00:00Z",
+                "2026/12/05 12:00:00.000Z", "2026-12-05 12-00:00.000Z", "2026-12-05 12:00-00.000Z",
+                "2026-12-05 12:00:00,000Z", "2026-12-05 12:00:00.000+", "2026-1x-05 12:00:00.000Z",
+                "2026-00-05 12:00:00.000Z", "2026-13-05 12:00:00.000Z", "2026-12-00 12:00:00.000Z",
+                "2026-12-32 12:00:00.000Z", "2023-02-29 12:00:00.000Z", "1900-02-29 12:00:00.000Z",
+                "2026-12-05 24:00:00.000Z", "2026-12-05 12:60:00.000Z", "2026-12-05 12:00:60.000Z",
+                "2026-12-05 12:00:00.00xZ", "0999-12-05 12:00:00.000Z", "2026-12-05 1a:00:00.000Z",
+                "2026-12-05 12:0a:00.000Z", "2026-12-05 12:00:0a.000Z", "2026-12-0a 12:00:00.000Z",
+                "202a-12-05 12:00:00.000Z"
+            ]) {
+                expect(date.parseFixedUtcDateTime(text, " "), text).toBeNull();
+            }
+            expect(date.parseFixedUtcDateTime("2000-02-29 12:00:00.000Z", " ")).not.toBeNull();
+        });
+    });
+
     describe("parseDateTime", () => {
         it("round-trips a value produced by utcDateTimeStr", () => {
             const original = new Date("2023-08-21T23:38:51.110Z");

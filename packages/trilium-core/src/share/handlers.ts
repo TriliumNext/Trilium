@@ -1,4 +1,4 @@
-import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS, toLinkMapDepth } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
 import { t } from "i18next";
@@ -36,6 +36,11 @@ export interface ShareRequest {
     query: Record<string, string | string[] | undefined>;
     /** Returns the named request header, or `undefined` when the caller did not send it. */
     getHeader(name: string): string | undefined;
+    /**
+     * Called at most once per request when it sends HTTP Basic credentials that a note refuses and
+     * that match no `#shareCredentials` label, so the transport can limit password guessing.
+     */
+    onCredentialGuess?: () => void;
 }
 
 /** What a handler answers with, for the caller's transport to write out. */
@@ -80,7 +85,8 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
     try {
         shacaLoader.ensureLoad();
 
-        return route.handle(req);
+        const canRead = (note: SNote) => hasCredentialAccess(note, req);
+        return shaca.withContentReader(canRead, () => route.handle(req));
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
             return e.reply;
@@ -134,14 +140,13 @@ function getShareRoot(req: ShareRequest): ShareReply {
 
 function getShareNote(req: ShareRequest): ShareReply {
     const shareId = req.params.shareId ?? "";
-    const aliasedNote = shaca.aliasToNote[shareId];
-    if (aliasedNote) {
-        return renderNote(aliasedNote, req);
+    if (!Object.hasOwn(shaca.notes, shareId)) {
+        return renderNote(shaca.aliasToNote[shareId], req);
     }
 
     // An app view links a note it knows only by ID to `./<noteId>`, which lands on its own link.
     const note = shaca.notes[shareId];
-    if (note && typeof req.query.raw === "undefined") {
+    if (typeof req.query.raw === "undefined") {
         checkNoteAccess(note.noteId, req);
         const link = getShareLink(note, sanitize.sanitizeUrl).href;
         if (link !== `./${note.noteId}`) {
@@ -190,7 +195,7 @@ function renderNote(note: SNote | undefined, req: ShareRequest): ShareReply {
     return {
         status: 200,
         headers,
-        body: renderNoteContent(note, (embeddedNote) => hasCredentialAccess(embeddedNote, req))
+        body: renderNoteContent(note, (embeddedNote) => isAccessible(embeddedNote, req))
     };
 }
 
@@ -208,32 +213,33 @@ function getNote(req: ShareRequest): ShareReply {
  */
 function loadTree(req: ShareRequest): ShareReply {
     const noteIds = String(req.query.noteIds ?? "").split(",").filter(Boolean);
-    const canAccess = (note: SNote) => hasCredentialAccess(note, req);
+    const canAccess = (note: SNote) => isAccessible(note, req);
     const notes = noteIds.flatMap((noteId) => {
         const note = shaca.getNote(noteId);
-        return note ? [ note ] : [];
+        return note && canAccess(note) ? [ note ] : [];
     });
     return jsonReply(200, buildFrocaRows(notes, canAccess));
 }
 
 /**
- * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
- * notes a visitor of the share can read and the links between them. The tree leaves out the notes
- * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters.
+ * Answers a view of the note map the app draws of a shared note, with only the notes a visitor of
+ * the share can read and the links between them. The tree leaves out the notes the share tree does
+ * not list. The relations to leave out or to keep come as repeated `excludeRelation` and
+ * `includeRelation` parameters, and the number of relations the link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
     const { mapType } = req.params;
-    if (!mapRoot || (mapType !== "tree" && mapType !== "link")) {
+    if (!mapRoot || (mapType !== "tree" && mapType !== "link" && mapType !== "rootLinks")) {
         return jsonReply(404, { message: `No note map of '${req.params.noteId}'.` });
     }
 
     const toNames = (value: string | string[] | undefined) => [ value ?? [] ].flat();
     return jsonReply(200, buildVisibleNoteMap(mapRoot, mapType, {
         excludeRelations: toNames(req.query.excludeRelation),
-        includeRelations: toNames(req.query.includeRelation)
-    }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
+        includeRelations: toNames(req.query.includeRelation),
+        depth: toLinkMapDepth(req.query.depth)
+    }, (noteId) => isReadable(noteId, req) && (mapType !== "tree" || isListedInShareTree(noteId))));
 }
 
 /**
@@ -263,7 +269,7 @@ function getScriptBundle(req: ShareRequest): ShareReply {
 /** Whether the shared note `noteId` is one the caller can read. */
 function isReadable(noteId: string, req: ShareRequest) {
     const note = shaca.getNote(noteId);
-    return !!note && !note.isProtected && hasCredentialAccess(note, req);
+    return !!note && !note.isProtected && isAccessible(note, req);
 }
 
 /**
@@ -349,6 +355,8 @@ function getImage(req: ShareRequest): ShareReply {
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
         case "mindMap":
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        case "plugin":
+            return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         default:
             return jsonReply(400, { message: "Requested note is not a shareable image" });
     }
@@ -550,7 +558,7 @@ function readableBy(req: ShareRequest) {
         let readable = decided.get(note.noteId);
         if (readable === undefined) {
             const sharedNote = shaca.notes[note.noteId];
-            readable = !!sharedNote && !sharedNote.isProtected && hasCredentialAccess(sharedNote, req);
+            readable = !!sharedNote && !sharedNote.isProtected && isAccessible(sharedNote, req);
             decided.set(note.noteId, readable);
         }
         return readable;
@@ -592,7 +600,7 @@ function checkNoteAccess(noteId: string, req: ShareRequest): SNote {
         throw new ShareReplyError(jsonReply(404, { message: `Note '${noteId}' not found.` }));
     }
 
-    if (noteId === "_share" && !shaca.shareIndexEnabled) {
+    if (isDisabledIndex(note)) {
         throw new ShareReplyError(jsonReply(403, { message: `Accessing share index is forbidden.` }));
     }
 
@@ -601,6 +609,16 @@ function checkNoteAccess(noteId: string, req: ShareRequest): SNote {
     }
 
     return note;
+}
+
+/** Whether the note is one that `checkNoteAccess()` lets the caller read. */
+function isAccessible(note: SNote, req: ShareRequest) {
+    return !isDisabledIndex(note) && hasCredentialAccess(note, req);
+}
+
+/** Whether the note is the share root, whose children are every share, while no index is enabled. */
+function isDisabledIndex(note: SNote) {
+    return note.noteId === shareRoot.SHARE_ROOT_NOTE_ID && !shaca.shareIndexEnabled;
 }
 
 /**
@@ -657,17 +675,43 @@ function hasCredentialAccess(note: SNote, req: ShareRequest) {
         return false;
     }
 
-    let authString: string;
+    let given: Uint8Array | null;
 
     try {
-        authString = decodeUtf8(decodeBase64(header.substring("Basic ".length)));
+        given = encodeUtf8(decodeUtf8(decodeBase64(header.substring("Basic ".length))));
     } catch {
-        return false;
+        given = null;
     }
 
-    const given = encodeUtf8(authString);
+    if (given && matchesAny(given, credentials)) {
+        return true;
+    }
 
-    return credentials.some((credentialLabel) => getCrypto().constantTimeCompare(given, encodeUtf8(credentialLabel.value)));
+    reportGuess(req, given);
+    return false;
+}
+
+/** Requests whose refused credentials were already checked against every `#shareCredentials` label. */
+const checkedGuesses = new WeakSet<ShareRequest>();
+
+/**
+ * Calls `req.onCredentialGuess()` unless the credentials match some `#shareCredentials` label,
+ * which a visitor of another share sends without guessing. Only the first refusal of a request is
+ * checked, since a filtered list refuses the same credentials once per note.
+ */
+function reportGuess(req: ShareRequest, given: Uint8Array | null) {
+    if (!req.onCredentialGuess || checkedGuesses.has(req)) {
+        return;
+    }
+    checkedGuesses.add(req);
+
+    if (!given || !matchesAny(given, becca.findAttributes("label", "shareCredentials"))) {
+        req.onCredentialGuess();
+    }
+}
+
+function matchesAny(given: Uint8Array, credentials: { value: string }[]) {
+    return credentials.some((credential) => getCrypto().constantTimeCompare(given, encodeUtf8(credential.value)));
 }
 
 function requestCredentials(): ShareReply {

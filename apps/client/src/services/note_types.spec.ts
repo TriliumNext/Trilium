@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../components/app_context";
+import type FNote from "../entities/fnote";
+import { pluginNoteTypeMappings } from "../plugins/plugins";
 import { buildNote } from "../test/easy-froca";
 import froca from "./froca";
 import options from "./options";
@@ -20,8 +22,8 @@ vi.mock("./experimental_features.js", () => ({
 
 import { isExperimentalFeatureEnabled } from "./experimental_features.js";
 import noteTypesService, {
-    currentNoteTypeOption, findNoteTypeMapping, isCurrentNoteType, type NoteTypeOption,
-    noteTypeOptionIcon,
+    currentNoteTypeOption, findNoteTypeMapping, isCurrentNoteType, NOTE_TYPES, type NoteTypeOption,
+    noteTypeOptionGroupTitle, noteTypeOptionIcon,
     selectableNoteTypes
 } from "./note_types";
 
@@ -727,5 +729,87 @@ describe("currentNoteTypeOption and noteTypeOptionIcon", () => {
         expect(noteTypeOptionIcon(template)).toBe("bx bx-user");
         expect(noteTypeOptionIcon(option("type:text:text/html", "Text"))).toBe("bx bx-note");
         expect(noteTypeOptionIcon(undefined)).toBeUndefined();
+    });
+});
+
+describe("plugin note types", () => {
+    const PLUGIN_MIME = "application/x-music-sheet";
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        llmFlag.mockReturnValue(false);
+        pluginNoteTypeMappings.push({ type: "plugin", mime: PLUGIN_MIME, title: "<b>Sheet</b>", static: true });
+    });
+
+    afterEach(() => {
+        pluginNoteTypeMappings.length = 0;
+    });
+
+    it("finds and ticks a plugin's entry by its mime, falling back to the placeholder entry", () => {
+        expect(findNoteTypeMapping("plugin", PLUGIN_MIME)?.title).toBe("<b>Sheet</b>");
+        expect(findNoteTypeMapping("plugin", "application/x-uninstalled")?.title).toBe("note_types.plugin");
+
+        const sheet = buildNote({ title: "sheet", type: "plugin", mime: PLUGIN_MIME });
+        expect(isCurrentNoteType({ type: "plugin", mime: PLUGIN_MIME }, sheet)).toBe(true);
+        expect(isCurrentNoteType({ type: "plugin", mime: "application/x-other" }, sheet)).toBe(false);
+    });
+
+    it("offers an installed plugin's note type, escaped in the menu and with a default icon", async () => {
+        withTemplates();
+        const restore = withTemplatesRoot([]);
+        try {
+            const items: any[] = await noteTypesService.getNoteTypeItems();
+            const plugin = items.find((i) => i.type === "plugin");
+            expect(plugin?.title).toContain("&lt;b&gt;Sheet");
+            expect(items[items.indexOf(plugin) - 1].kind).toBe("separator");
+
+            const options = await noteTypesService.getNoteTypeOptions();
+            expect(options.find((o) => o.options.type === "plugin")?.icon).toBe("bx bx-note");
+        } finally {
+            restore();
+        }
+    });
+});
+
+describe("noteTypeOptionGroupTitle", () => {
+    it("names each group", () => {
+        expect(noteTypeOptionGroupTitle("type")).toBe("note_types.note-types");
+        expect(noteTypeOptionGroupTitle("builtin")).toBe("note_types.built-in-templates");
+        expect(noteTypeOptionGroupTitle("user")).toBe("note_type_chooser.templates");
+    });
+});
+
+describe("getTemplateItems and menu groups", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        llmFlag.mockReturnValue(false);
+    });
+
+    it("lists the user's or a built-in group's templates, badging beta ones", () => {
+        const user = buildNote({ id: "userTpl", title: "Mine", "#template": "" });
+        const beta = fakeTemplate("tpl-beta", [ "template", "beta" ]) as unknown as FNote;
+        const data = { builtInTemplateNotes: [ beta ], userTemplateNotes: [ user ], newTemplates: new Set<string>() };
+
+        expect(noteTypesService.getTemplateItems(data, "user").map((i: any) => i.templateNoteId)).toEqual([ "userTpl" ]);
+        const [ betaItem ] = noteTypesService.getTemplateItems(data, "other") as any[];
+        expect(betaItem.templateNoteId).toBe("tpl-beta");
+        expect(betaItem.badges).toEqual([ { title: "note_types.beta-feature" } ]);
+    });
+
+    it("skips a menu group none of whose note types exist", () => {
+        const groupTypes = new Set([ "canvas", "mermaid", "mindMap", "relationMap" ]);
+        const removed = NOTE_TYPES.filter((nt) => groupTypes.has(nt.type) || nt.mime === "application/vnd.triliumnotes.handwriting+json");
+        const original = [ ...NOTE_TYPES ];
+        NOTE_TYPES.splice(0, NOTE_TYPES.length, ...original.filter((nt) => !removed.includes(nt)));
+        try {
+            const items: any[] = noteTypesService.buildNoteTypeItems({
+                builtInTemplateNotes: [], userTemplateNotes: [], newTemplates: new Set()
+            });
+            // The first group, the empty second one, then straight on to "More".
+            expect(items.filter((i) => i.kind === "separator")).toHaveLength(1);
+            expect(items.some((i) => i.type === "canvas")).toBe(false);
+        } finally {
+            NOTE_TYPES.splice(0, NOTE_TYPES.length, ...original);
+        }
     });
 });

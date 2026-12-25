@@ -1,12 +1,15 @@
-import type { CKTextEditor } from "@triliumnext/ckeditor5";
+import type { CKTextEditor, InlineEmbedSource } from "@triliumnext/ckeditor5";
 import { attachmentIcon } from "@triliumnext/commons/src/lib/attachment_roles.js";
 import type { VNode } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type TabManager from "../../../components/tab_manager";
 import type FAttachment from "../../../entities/fattachment";
 import type FNote from "../../../entities/fnote";
+import { fakeFrames } from "../../../test/dom_events";
 
 const MediaPreviewStub = vi.hoisted(() => () => null);
+const InlineSourceEmbedStub = vi.hoisted(() => () => null);
 
 vi.mock("../../../services/froca", () => ({
     default: { getNote: vi.fn(), getAttachment: vi.fn() }
@@ -22,7 +25,12 @@ vi.mock("../../../services/content_renderer", () => ({
         disposeInteractiveContent: vi.fn(),
         mountInteractiveWidget: vi.fn()
     },
-    CONTENT_RENDERERS: { file: { media: async () => ({ default: MediaPreviewStub }) } },
+    CONTENT_RENDERERS: {
+        file: {
+            media: async () => ({ default: MediaPreviewStub }),
+            sourceEmbed: async () => ({ InlineSourceEmbed: InlineSourceEmbedStub })
+        }
+    },
     getEmbedContentInfo: (entity: { mime?: string }) => ({
         defaultBoxSize: "resizable",
         hasCompactContent: !!entity.mime?.startsWith("audio/")
@@ -42,6 +50,8 @@ vi.mock("../../../services/attachment_actions", () => ({
     getOpenExternallyAction: vi.fn(),
     getDownloadAction: vi.fn()
 }));
+vi.mock("../../../services/source_embeds", () => ({ getInlineEmbedType: vi.fn() }));
+vi.mock("./mount_turns", () => ({ mountInTurn: vi.fn(), mountWaitingEmbeds: vi.fn() }));
 vi.mock("../../../menus/link_context_menu", () => ({
     default: {
         openContextMenu: vi.fn(),
@@ -50,12 +60,16 @@ vi.mock("../../../menus/link_context_menu", () => ({
     }
 }));
 
+import appContext from "../../../components/app_context";
 import linkContextMenu from "../../../menus/link_context_menu";
 import { getDownloadAction, getOpenExternallyAction } from "../../../services/attachment_actions";
 import content_renderer from "../../../services/content_renderer";
 import froca from "../../../services/froca";
 import link from "../../../services/link";
-import { registerContentEmbedTools } from "./content_embed_tools";
+import { getInlineEmbedType, type InlineEmbedType } from "../../../services/source_embeds";
+import {
+    MountedEmbedContext, registerContentEmbedTools, registerEmbedCaretTarget
+} from "./content_embed_tools";
 import ContentEmbed, {
     ContentEmbedError,
     getNoteActions,
@@ -65,14 +79,18 @@ import ContentEmbed, {
     type CompactContentEmbedProps
 } from "./ContentEmbed";
 import EmbedHistories from "./embed_history";
+import { mountInTurn, mountWaitingEmbeds } from "./mount_turns";
 import {
+    enterEmbed,
     getAttachmentHref,
     loadEmbeddedAttachment,
     loadEmbeddedNote,
+    loadInlineEmbed,
     loadUnknownEmbed,
     loadMediaEmbed,
     openContentEmbedMenu,
     refreshEmbeddedNote,
+    setupImageOpening,
     setupTodoCheckboxTaps,
     showsAttachmentSave,
     watchContentEmbeds
@@ -415,6 +433,130 @@ describe("loadEmbeddedAttachment", () => {
     });
 });
 
+describe("loadInlineEmbed", () => {
+    const source = { language: "text-x-python" } as InlineEmbedSource;
+    const component = () => null;
+    let embed: HTMLElement;
+    let wrapper: HTMLElement;
+
+    beforeEach(() => {
+        embed = inPage(document.createElement("figure"));
+        embed.className = "include-note";
+        wrapper = createWrapper();
+        embed.append(wrapper);
+        vi.mocked(content_renderer.mountInteractiveWidget).mockReset();
+        vi.mocked(mountInTurn).mockReset();
+    });
+
+    function setType(type: Partial<InlineEmbedType>) {
+        const load = async () => component;
+        vi.mocked(getInlineEmbedType).mockReturnValue({
+            contentType: "extendedCodeBlock", load, ...type
+        });
+    }
+
+    /** What was mounted, in order: a vnode, and the element that it was mounted in. */
+    function mounts() {
+        return vi.mocked(content_renderer.mountInteractiveWidget).mock.calls
+            .map(([ vnode, container ]) => ({ vnode, container }));
+    }
+
+    it("shows a placeholder in the box until the content mounts in its turn", async () => {
+        const placeholder = document.createElement("pre");
+        const renderPlaceholder = vi.fn(async () => placeholder);
+        setType({ renderPlaceholder });
+
+        await loadInlineEmbed(source, $(wrapper), "full", { isFocused: false });
+        expect(renderPlaceholder).toHaveBeenCalledExactlyOnceWith(source, embed);
+        expect(mounts()).toHaveLength(1);
+        const { container: boxContainer, vnode: box } = mounts()[0];
+        expect([ boxContainer, box.type ]).toEqual([ wrapper, ContentEmbed ]);
+        expect(box.props).toMatchObject({ boxSize: "full", contentType: "extendedCodeBlock" });
+
+        const [ shown, container, mount ] = vi.mocked(mountInTurn).mock.calls[0];
+        expect(placeholder.parentElement).toBe(shown);
+        expect(shown.parentElement).toBe(box.props.content);
+        expect(shown.className).toBe("source-embed");
+        expect(container.className).toBe("source-embed");
+        expect(container.parentElement).toBeNull();
+
+        const newEmbed = inPage(document.createElement("figure"));
+        newEmbed.className = "include-note";
+        newEmbed.append(wrapper);
+        await mount();
+        expect(mounts()).toHaveLength(2);
+        const { container: contentContainer, vnode: provider } = mounts()[1];
+        expect(contentContainer).toBe(container);
+        expect(provider.type).toBe(MountedEmbedContext.Provider);
+        expect(provider.props.value).toBe(newEmbed);
+        expect(provider.props.children).toMatchObject({
+            type: InlineSourceEmbedStub, props: { source, component }
+        });
+    });
+
+    it("mounts the content before its box where it cannot wait for a turn", async () => {
+        const renderPlaceholder = vi.fn(async () => document.createElement("pre"));
+        const shown = createWrapper();
+        shown.append(document.createElement("div"));
+        embed.append(shown);
+        const nestedEmbed = document.createElement("figure");
+        nestedEmbed.className = "include-note";
+        const nested = nestedEmbed.appendChild(document.createElement("div"));
+        nested.className = "include-note-wrapper";
+        const loads: [ HTMLElement, Parameters<typeof loadInlineEmbed>[3], boolean? ][] = [
+            [ wrapper, { isFocused: true } ],
+            [ shown, { isFocused: false } ],
+            [ nested, { isFocused: false, isNested: true } ],
+            [ wrapper, { isFocused: false }, false ]
+        ];
+        for (const [ target, options, hasPlaceholder = true ] of loads) {
+            vi.mocked(content_renderer.mountInteractiveWidget).mockReset();
+            setType(hasPlaceholder ? { renderPlaceholder } : {});
+            await loadInlineEmbed(source, $(target), "full", options);
+
+            expect(mounts().map(({ vnode }) => vnode.type))
+                .toEqual([ InlineSourceEmbedStub, ContentEmbed ]);
+            const [ content, box ] = mounts();
+            expect(box.container).toBe(target);
+            expect(box.vnode.props.content.contains(content.container)).toBe(true);
+            expect(box.vnode.props.isFocusedOnMount).toBe(options.isFocused || undefined);
+        }
+        expect(renderPlaceholder).not.toHaveBeenCalled();
+        expect(mountInTurn).not.toHaveBeenCalled();
+    });
+});
+
+describe("enterEmbed", () => {
+    it("puts the caret in the content, once it has mounted if it still waits", async () => {
+        const embed = inPage(document.createElement("figure"));
+        const content = embed.appendChild(document.createElement("div"));
+        const enter = vi.fn(() => true);
+        vi.mocked(mountWaitingEmbeds).mockReset().mockReturnValue(null);
+
+        const unregister = registerEmbedCaretTarget(content, { enter });
+        expect(enterEmbed(embed, "start")).toBe(true);
+        expect(enter).toHaveBeenCalledExactlyOnceWith("start");
+        // The blocks of an included note can wait while its own editor takes the caret.
+        expect(mountWaitingEmbeds).not.toHaveBeenCalled();
+        unregister();
+        enter.mockClear();
+        expect(enterEmbed(embed, "start")).toBe(false);
+
+        let finishMounting = () => {};
+        vi.mocked(mountWaitingEmbeds).mockReturnValue(new Promise((resolve) => {
+            finishMounting = resolve;
+        }));
+        expect(enterEmbed(embed, "end")).toBe(true);
+        expect(mountWaitingEmbeds).toHaveBeenLastCalledWith([ embed ]);
+        const unregisterMounted = registerEmbedCaretTarget(content, { enter });
+        await Promise.resolve();
+        expect(enter).not.toHaveBeenCalled();
+        finishMounting();
+        await vi.waitFor(() => expect(enter).toHaveBeenCalledExactlyOnceWith("end"));
+        unregisterMounted();
+    });
+});
+
 describe("loadUnknownEmbed", () => {
     it("mounts an error box in the editor's wrapper, even before it is in the page", async () => {
         const wrapper = document.createElement("div");
@@ -714,6 +856,7 @@ describe("watchContentEmbeds", () => {
 
     afterEach(() => {
         container.remove();
+        vi.restoreAllMocks();
     });
 
     function disposed() {
@@ -752,25 +895,32 @@ describe("watchContentEmbeds", () => {
         expect(disposed()).toHaveLength(2);
     });
 
-    it("updates the editor when content in an embed adds or removes toolbar buttons", () => {
+    it("updates the editor once in a frame in which embeds add or remove toolbar buttons", () => {
         const provider = { getTools: () => [], execute: vi.fn(), subscribe: () => () => {} };
-        const [ inside, outside ] = [ container, document.body ].map((parent) => {
+        const [ first, second, outside ] = [ container, container, document.body ].map((parent) => {
             const element = document.createElement("div");
             parent.append(element);
             return element;
         });
+        const frames = fakeFrames();
         update.mockClear();
         const stop = watchContentEmbeds(container, editor);
 
-        const unregisterInside = registerContentEmbedTools(inside, provider);
+        const unregisterFirst = registerContentEmbedTools(first, provider);
+        const unregisterSecond = registerContentEmbedTools(second, provider);
+        expect(update).not.toHaveBeenCalled();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(1);
         registerContentEmbedTools(outside, provider)();
-        expect(update).toHaveBeenCalledTimes(1);
-        unregisterInside();
+        expect(frames.isPending).toBe(false);
+        unregisterFirst();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(2);
 
+        unregisterSecond();
         stop();
-        registerContentEmbedTools(inside, provider)();
+        registerContentEmbedTools(first, provider)();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(2);
         outside.remove();
     });
@@ -953,5 +1103,119 @@ describe("setupTodoCheckboxTaps", () => {
         first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
         touch(first, "touchend", 23, 108);
         expect(first.checked).toBe(false);
+    });
+
+    it("takes a finger that shakes as a tap, but not two fingers", () => {
+        const [ first ] = checkboxes();
+        touch(first, "touchstart", 23, 108);
+        touch(first, "touchmove", 29, 112);
+        touch(first, "touchend", 29, 112);
+        expect(first.checked).toBe(true);
+
+        const pinch = new Event("touchstart", { bubbles: true, cancelable: true });
+        Object.defineProperty(pinch, "touches", {
+            value: [ { clientX: 23, clientY: 108 }, { clientX: 90, clientY: 300 } ]
+        });
+        first.dispatchEvent(pinch);
+        const end = touch(first, "touchend", 23, 108);
+        expect(first.checked).toBe(true);
+        expect(pinch.defaultPrevented).toBe(false);
+        expect(end.defaultPrevented).toBe(false);
+    });
+});
+
+describe("setupImageOpening", () => {
+    describe("with an image of the knowledge base", () => {
+        const setNote = vi.fn();
+        const openTabWithNoteWithHoisting = vi.fn();
+        const { tabManager } = appContext;
+
+        beforeEach(() => {
+            setNote.mockClear();
+            openTabWithNoteWithHoisting.mockClear();
+            appContext.tabManager = {
+                getActiveContext: () => ({ setNote }), openTabWithNoteWithHoisting
+            } as unknown as TabManager;
+        });
+
+        afterEach(() => {
+            appContext.tabManager = tabManager;
+        });
+
+        function showImage(src: string, singleClickOpens = true) {
+            const container = inPage(document.createElement("div"));
+            setupImageOpening(container, singleClickOpens);
+            const image = document.createElement("img");
+            image.src = src;
+            container.append(image);
+            const click = (init: object) => $(image).trigger($.Event("click", init));
+            return { image, click };
+        }
+
+        it("opens its note in place, and in a tab for a middle or Ctrl click", async () => {
+            const { click } = showImage("/api/images/img1/photo.png");
+            click({ which: 3 });
+            click({ which: 1 });
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalled());
+            expect(setNote.mock.calls).toEqual([ [ "img1", { viewScope: {} } ] ]);
+            expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
+
+            // Shift brings the new tab to the front.
+            click({ which: 2 });
+            click({ which: 2, shiftKey: true });
+            click({ which: 1, ctrlKey: true });
+            click({ which: 1, ctrlKey: true, shiftKey: true });
+            await vi.waitFor(() => expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(4));
+            expect(openTabWithNoteWithHoisting.mock.calls).toEqual(
+                [ false, true, false, true ].map((activate) =>
+                    [ "img1", { activate, viewScope: {} } ]));
+            expect(setNote).toHaveBeenCalledOnce();
+        });
+
+        it("waits for a double click where a single one selects the image", async () => {
+            const { image, click } = showImage("/api/images/img1/photo.png", false);
+            click({ which: 1 });
+            await Promise.resolve();
+            expect(setNote).not.toHaveBeenCalled();
+            $(image).trigger("dblclick");
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalledOnce());
+        });
+
+        it("opens an attachment at its owner, or as a file once deleted", async () => {
+            const open = vi.spyOn(window, "open").mockReturnValue(null);
+            const { image, click } = showImage("/api/attachments/att1/image/photo.png");
+            vi.mocked(froca.getAttachment).mockResolvedValue(attachment);
+            click({ which: 1 });
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalledExactlyOnceWith(
+                "owner", { viewScope: ATTACHMENT_SCOPE }));
+            expect(open).not.toHaveBeenCalled();
+
+            vi.mocked(froca.getAttachment).mockResolvedValue(null);
+            click({ which: 1 });
+            await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+            expect(open.mock.calls[0][0]).toBe(image.src);
+            expect(setNote).toHaveBeenCalledOnce();
+            open.mockRestore();
+        });
+    });
+
+    it("opens the file of an image, unless its address would run script", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const container = inPage(document.createElement("div"));
+        setupImageOpening(container, true);
+
+        for (const src of [ "javascript:alert(1)", "https://example.com/a.png" ]) {
+            const image = document.createElement("img");
+            image.src = src;
+            container.append(image);
+            // A click opens it in place, and a middle click in a new tab.
+            for (const which of [ 1, 2 ]) $(image).trigger($.Event("click", { which }));
+            $(image).trigger("dblclick");
+        }
+
+        await vi.waitFor(() => expect(open.mock.calls.length).toBeGreaterThanOrEqual(3));
+        expect(open.mock.calls).toEqual(
+            Array(3).fill([ "https://example.com/a.png", "_blank", "noopener,noreferrer" ]));
+        open.mockRestore();
     });
 });

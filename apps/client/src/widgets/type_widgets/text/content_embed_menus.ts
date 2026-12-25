@@ -2,7 +2,9 @@ import type { RefObject } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
-import contextMenu, { type ContextMenuOptions, type MenuItem } from "../../../menus/context_menu";
+import contextMenu, {
+    type ContextMenuOptions, type ContextMenuPlace, type MenuItem
+} from "../../../menus/context_menu";
 import linkContextMenu from "../../../menus/link_context_menu";
 import { keepEditorFocused } from "../../../menus/text_editor_context_menu";
 import {
@@ -23,6 +25,16 @@ export interface ContentEmbedMenu {
     filterable?: boolean;
 }
 
+/** A command of the content that a button of the embed toolbar runs. */
+export interface ContentEmbedCommand {
+    id: string;
+    /** The name of the command, shown as the tooltip of its button. */
+    title: string;
+    /** The SVG of the icon of its button. */
+    icon: string;
+    run(): void;
+}
+
 /** What `ContentEmbedMenus` adds to the embed toolbar besides its buttons. */
 export interface ContentEmbedMenusOptions {
     /** Whether the toolbar and the menu of the embed offer the Editable toggle. On by default. */
@@ -33,30 +45,33 @@ export interface ContentEmbedMenusOptions {
     hiddenToolbarItems?: readonly ContentEmbedToolbarItem[];
     /** Whether the toolbar and the menu of the embed set where it is placed in the text. */
     hasPositions?: boolean;
+    /** The name that the mobile formatting toolbar gives the buttons of the embed. */
+    toolbarTitle?: string;
 }
 
 /**
- * Adds a button for each of `menus` to the toolbar of the embed around `rootRef`, besides the
- * Editable toggle unless `hasEditableFlag` is off, and `menuItems` to the menu of the embed. Both
- * follow their arguments as they change.
+ * Adds a button for each of `commands` and `menus` to the toolbar of the embed around `rootRef`,
+ * besides the Editable toggle unless `hasEditableFlag` is off, and `menuItems` to the menu of the
+ * embed. All follow their arguments as they change.
  */
 export function useContentEmbedMenus(
     rootRef: RefObject<HTMLElement | null>,
     menus: ContentEmbedMenu[],
     menuItems: MenuItem<CommandNames>[] = [],
     {
-        hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems, hasPositions = false
-    }: ContentEmbedMenusOptions = {}
+        commands = [], hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems,
+        hasPositions = false, toolbarTitle
+    }: ContentEmbedMenusOptions & { commands?: ContentEmbedCommand[] } = {}
 ) {
     // The toolbar reads the options when the provider of the selected embed changes.
     const provider = useMemo(
         () => new ContentEmbedMenus(rootRef, {
-            hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions
+            hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle
         }),
-        [ rootRef, hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions ]
+        [ rootRef, hasEditableFlag, boxSizeIcon, hiddenToolbarItems, hasPositions, toolbarTitle ]
     );
 
-    useEffect(() => provider.setMenus(menus, menuItems));
+    useEffect(() => provider.setMenus(menus, menuItems, commands));
 
     useEffect(() => {
         const root = rootRef.current;
@@ -66,14 +81,16 @@ export function useContentEmbedMenus(
     }, [ rootRef, provider ]);
 }
 
-/** The buttons of the embed toolbar that open menus with `contextMenu`. */
+/** The buttons of the embed toolbar that run commands, and those that open menus. */
 export class ContentEmbedMenus implements ContentEmbedToolProvider {
     readonly hasEditableFlag: boolean;
     readonly boxSizeIcon: string | undefined;
     readonly hiddenToolbarItems: readonly ContentEmbedToolbarItem[] | undefined;
     readonly hasPositions: boolean;
+    readonly toolbarTitle: string | undefined;
     private menus: ContentEmbedMenu[] = [];
     private menuItems: MenuItem<CommandNames>[] = [];
+    private commands: ContentEmbedCommand[] = [];
     /** The menu that is open, whose button shows as on. */
     private openMenuId: string | null = null;
     /** The menu that closed last. */
@@ -85,19 +102,26 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
     constructor(
         private readonly rootRef: RefObject<HTMLElement | null>,
         {
-            hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems, hasPositions = false
+            hasEditableFlag = true, boxSizeIcon, hiddenToolbarItems, hasPositions = false,
+            toolbarTitle
         }: ContentEmbedMenusOptions = {}
     ) {
         this.hasEditableFlag = hasEditableFlag;
         this.boxSizeIcon = boxSizeIcon;
         this.hiddenToolbarItems = hiddenToolbarItems;
         this.hasPositions = hasPositions;
+        this.toolbarTitle = toolbarTitle;
     }
 
-    /** Sets the menus of the buttons, and the items of the menu of the embed. */
-    setMenus(menus: ContentEmbedMenu[], menuItems: MenuItem<CommandNames>[] = []) {
+    /** Sets the menus and the commands of the buttons, and the items of the menu of the embed. */
+    setMenus(
+        menus: ContentEmbedMenu[],
+        menuItems: MenuItem<CommandNames>[] = [],
+        commands: ContentEmbedCommand[] = []
+    ) {
         this.menus = menus;
         this.menuItems = menuItems;
+        this.commands = commands;
         this.update();
     }
 
@@ -106,7 +130,10 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
     }
 
     getTools(): ContentEmbedTool[] {
-        return this.menus.map(({ id, title, text }) => ({
+        const commands = this.commands.map(({ id, title, icon }) => ({
+            id, label: title, icon, group: "commands"
+        }));
+        const menus = this.menus.map(({ id, title, text }) => ({
             id,
             label: title,
             text,
@@ -114,33 +141,22 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
             isOn: id === this.openMenuId,
             group: "menus"
         }));
+        return [ ...commands, ...menus ];
     }
 
-    /** Every button opens a menu, with `openMenu()`. */
-    execute() {}
+    execute(id: string) {
+        this.commands.find((command) => command.id === id)?.run();
+    }
 
     openMenu(id: string, anchor: HTMLElement) {
         const menu = this.menus.find((candidate) => candidate.id === id);
         // A press on the button of the open menu only closes the menu.
         if (!menu || (contextMenu.dismissedByLastPress && this.closedMenuId === id)) return;
 
-        const editor = findTextEditorAround(this.rootRef.current);
-        const editorFocus: Pick<ContextMenuOptions<unknown>, "onShow" | "onHide"> = editor
-            ? keepEditorFocused(editor)
-            : {};
         const { pageX, pageY } = linkContextMenu.getOriginBelow(anchor);
-        void contextMenu.show({
-            x: pageX,
-            y: pageY,
-            items: menu.items,
-            filterable: menu.filterable,
-            selectMenuItemHandler: () => {},
-            onShow: (container) => {
-                editorFocus.onShow?.(container);
-                this.setOpenMenu(id);
-            },
+        showMenuFromEmbed(this.rootRef.current, menu, { x: pageX, y: pageY }, {
+            onShow: () => this.setOpenMenu(id),
             onHide: () => {
-                editorFocus.onHide?.();
                 this.closedMenuId = id;
                 this.setOpenMenu(null);
             }
@@ -168,4 +184,35 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
             }
         }
     }
+}
+
+/**
+ * Opens `menu` at `place`. The text editor around `element`, which is in an embed, stays focused
+ * while the menu is up.
+ */
+export function showMenuFromEmbed(
+    element: HTMLElement | null,
+    { items, filterable, focusFilter }: Pick<
+        ContextMenuOptions<CommandNames>, "items" | "filterable" | "focusFilter"
+    >,
+    place: ContextMenuPlace,
+    { onShow, onHide }: { onShow: () => void; onHide: () => void }
+) {
+    const editor = findTextEditorAround(element);
+    const editorFocus = editor && keepEditorFocused(editor);
+    void contextMenu.show({
+        ...place,
+        items,
+        filterable,
+        focusFilter,
+        selectMenuItemHandler: () => {},
+        onShow: (container) => {
+            editorFocus?.onShow?.(container);
+            onShow();
+        },
+        onHide: () => {
+            editorFocus?.onHide?.();
+            onHide();
+        }
+    });
 }

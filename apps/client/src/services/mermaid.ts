@@ -1,17 +1,30 @@
 import {
-    getMermaidConfig as getSharedMermaidConfig, parseMermaidTheme
+    getMermaidConfig as getSharedMermaidConfig, type MermaidTheme, parseMermaidTheme
 } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import type { MermaidConfig } from "mermaid";
 
-export function getMermaidConfig(): MermaidConfig {
-    const documentStyle = window.getComputedStyle(document.documentElement);
-    return getSharedMermaidConfig(parseMermaidTheme(documentStyle.getPropertyValue("--mermaid-theme")));
+/** The Mermaid configuration in `theme`, or else in the `--mermaid-theme` of the page. */
+export function getMermaidConfig(theme = getMermaidTheme(document.documentElement)): MermaidConfig {
+    return getSharedMermaidConfig(theme);
+}
+
+/**
+ * The `--mermaid-theme` that applies at `element`, such as the one a presentation sets on its
+ * shadow host, or the page's one for a detached element.
+ */
+export function getMermaidTheme(element: Element) {
+    const styledElement = element.isConnected ? element : document.documentElement;
+    const style = window.getComputedStyle(styledElement);
+    return parseMermaidTheme(style.getPropertyValue("--mermaid-theme"));
 }
 
 let renderId = 0;
 
-/** Renders the Mermaid `source` to an SVG string, or `""` for empty source. Throws on bad syntax. */
-export async function renderMermaidSvg(source: string) {
+/**
+ * Renders the Mermaid `source` to an SVG string in `theme` (by default the page's), or `""` for
+ * empty source. Throws on bad syntax.
+ */
+export async function renderMermaidSvg(source: string, theme?: MermaidTheme) {
     if (!source.trim()) {
         return "";
     }
@@ -19,7 +32,7 @@ export async function renderMermaidSvg(source: string) {
     const mermaid = (await import("mermaid")).default;
     mermaid.initialize({
         startOnLoad: false,
-        ...(getMermaidConfig() as any),
+        ...(getMermaidConfig(theme) as any),
     });
 
     renderId++;

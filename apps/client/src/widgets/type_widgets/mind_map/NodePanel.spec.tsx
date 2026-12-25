@@ -458,6 +458,29 @@ describe("the memo field of the panel", () => {
         expect(faceOf([ written("a", "<p>About A</p>"), buildNode({ id: "b" }) ])).toBe("bx-notepad");
     });
 
+    it("shows no memo, and takes none, for nodes whose memos differ", async () => {
+        const nodes = [
+            buildNode({ id: "a", memo: "<p>About A</p>" } as Partial<NodeObj>),
+            buildNode({ id: "b", memo: "<p>About B</p>" } as Partial<NodeObj>)
+        ];
+        const { mind, reshapeNode } = buildMind(nodes);
+        const mount = (shown: NodeObj[]) => act(async () => {
+            render(<NodePanel mind={mind} noteId="map" nodes={shown} />, panel);
+        });
+        const panel = renderInto(<NodePanel mind={mind} noteId="map" nodes={nodes} />);
+        await openMemoTab(panel);
+        expect(shownMemo(panel)).toBe("");
+        await typeMemo("<p>Typed</p>");
+        await mount(nodes.slice(0, 1));
+        expect(shownMemo(panel)).toBe("<p>About A</p>");
+        expect(reshapeNode).not.toHaveBeenCalled();
+
+        // One node takes what is typed.
+        await typeMemo("<p>Typed</p>");
+        await mount(nodes.slice(1));
+        expect(reshapeNode).toHaveBeenCalledOnce();
+    });
+
     it("holds the memo alone, and nothing to edit with, on a map that can only be read", async () => {
         const node = buildNode({ id: "a", memo: "<p>About A</p>" } as Partial<NodeObj>);
 
@@ -618,6 +641,15 @@ describe("NodePanel", () => {
         reshapeNode.mockClear();
         presetCells(section(container, BRANCH))[1].click();
         expect(reshapeNode).toHaveBeenNthCalledWith(1, mind.currentNodes[0], { branchColor: NODE_COLORS[1] });
+
+        const clear = (index: number) => section(container, index)
+            .querySelector<HTMLElement>(".color-cell-reset")?.click();
+        reshapeNode.mockClear();
+        clear(TEXT);
+        clear(BRANCH);
+        expect(reshapeNode.mock.calls.map(([ , patch ]) => patch)).toEqual([
+            { style: { color: "" } }, { style: { color: "" } }, { branchColor: "" }, { branchColor: "" }
+        ]);
     });
 
     it("shows every icon the selection wears, and a button for one more", () => {
@@ -703,6 +735,28 @@ describe("NodePanel", () => {
         await vi.waitFor(() => expect(reshapeNode).toHaveBeenCalledTimes(2));
         expect(reshapeNode).toHaveBeenNthCalledWith(1, mind.currentNodes[0], { image: { url: "a.png", width: 240, height: 240, fit: "cover" } });
         expect(reshapeNode).toHaveBeenNthCalledWith(2, mind.currentNodes[1], { image: { url: "b.png", width: 120, height: 120, fit: "cover" } });
+    });
+
+    it("marks no shape where the pictures differ in it, and gives none to a node without", async () => {
+        const nodes = [
+            buildNode({ id: "a", image: { url: "a.png", width: 240, height: 240, fit: "cover" } }),
+            buildNode({ id: "b", image: { url: "b.png", width: 240, height: 180 } }),
+            buildNode({ id: "c" })
+        ];
+        const pictures = nodes.slice(0, 2);
+        const { mind, reshapeNode } = buildMind(nodes);
+
+        const container = renderInto(<NodePanel mind={mind} noteId="mapNote" nodes={pictures} />);
+        expect(imageShapeButtons(container)).toHaveLength(3);
+        expect(activeImageShape(container)).toBe(-1);
+
+        imageShapeButtons(container)[1].click();
+        await vi.waitFor(() => expect(reshapeNode).toHaveBeenCalledTimes(3));
+        expect(reshapeNode.mock.calls.map(([ , patch ]) => patch)).toEqual([
+            { image: { url: "a.png", width: 240, height: 240, fit: "cover" } },
+            { image: { url: "b.png", width: 240, height: 240, fit: "cover" } },
+            { image: undefined }
+        ]);
     });
 
     it("takes no picture in where the selection carries different ones", () => {

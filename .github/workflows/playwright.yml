@@ -20,6 +20,9 @@ on:
       - "apps/icon-pack-builder/**"
       - "apps/client/src/translations/**"
       - "apps/server/src/assets/translations/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "apps/mobile/**"
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -35,6 +38,9 @@ on:
       - "apps/icon-pack-builder/**"
       - "apps/client/src/translations/**"
       - "apps/server/src/assets/translations/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "apps/mobile/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -200,7 +206,7 @@ jobs:
           path: apps/standalone/test-output
 
   e2e-desktop:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     name: Desktop E2E tests on linux-x64
     steps:
       - uses: actions/checkout@v7

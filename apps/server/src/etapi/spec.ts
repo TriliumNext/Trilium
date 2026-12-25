@@ -3,7 +3,7 @@ import type { Router } from "express";
 import fs from "fs";
 import path from "path";
 import { RESOURCE_DIR } from "../services/resource_dir";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 const specPath = path.join(RESOURCE_DIR, "etapi.openapi.yaml");
 let spec: string | null = null;

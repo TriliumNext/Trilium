@@ -1,11 +1,11 @@
-import { type Bounds, boundsIntersect, type InkImage, type Sheet } from "./ink_document";
+import { type Bounds, boundsIntersect, drawTurned, type InkImage, isPointInImage, type Sheet } from "./ink_document";
 
 /** How much of the view a new image fills at most on a canvas without bounds. */
 const VIEW_FILL = 0.8;
 /** The opacity of the text color that fills the place of an image not loaded yet, or not found. */
 const PLACEHOLDER_ALPHA = 0.08;
 
-/** The longest side of the copy of a picture that a dark theme shows, in pixels. */
+/** The longest side of the copy of a PDF page that a dark theme shows, in pixels. */
 const MAX_DARK_PICTURE_SIZE = 2048;
 
 /** A decoded picture that a canvas can draw. */
@@ -26,8 +26,6 @@ export default class ImageLayer {
     private images = new Set<InkImage>();
     /** The picture of each URL once loaded, or `null` for one that could not be. */
     private pictures = new Map<string, Picture | null>();
-    /** The copy of each picture that a dark theme shows, made when first drawn. */
-    private darkPictures = new Map<string, Picture>();
     private loading = new Map<string, Promise<void>>();
 
     constructor(private host: ImageLayerHost) {}
@@ -68,53 +66,49 @@ export default class ImageLayer {
         await Promise.all(this.loading.values());
     }
 
-    /** The picture of `image` once loaded, or with `dark`, its copy for a dark theme. */
-    getPicture(image: InkImage, dark = false) {
-        const picture = this.pictures.get(image.url) ?? undefined;
-        if (!picture || !dark) return picture;
-        let darkPicture = this.darkPictures.get(image.url);
-        if (!darkPicture) {
-            darkPicture = darkenPicture(picture);
-            this.darkPictures.set(image.url, darkPicture);
-        }
-        return darkPicture;
+    /** The picture of `image` once loaded. */
+    getPicture(image: InkImage) {
+        return this.pictures.get(image.url) ?? undefined;
     }
 
     /**
-     * Draws the images that intersect `bounds` on `ctx`, which is in world units, with `dark` as
-     * a dark theme shows them, leaving out those that `skip` returns `true` for.
+     * Draws the images that intersect `bounds` on `ctx`, which is in world units, in their own
+     * colors in any theme, as a canvas note shows them, leaving out those that `skip` returns
+     * `true` for.
      */
     draw(
-        ctx: CanvasRenderingContext2D, bounds: Bounds, placeholderColor: string, dark: boolean,
+        ctx: CanvasRenderingContext2D, bounds: Bounds, placeholderColor: string,
         skip?: (image: InkImage) => boolean
     ) {
         if (!this.images.size) return;
         for (const image of this.getAll()) {
             if (!boundsIntersect(image.bounds, bounds) || skip?.(image)) continue;
-            this.drawImage(ctx, image, placeholderColor, dark);
+            this.drawImage(ctx, image, placeholderColor);
         }
     }
 
-    /** Draws `image` on `ctx`, or a rectangle of `placeholderColor` while it has no picture. */
-    drawImage(
-        ctx: CanvasRenderingContext2D, image: InkImage, placeholderColor: string, dark: boolean
-    ) {
-        const picture = this.getPicture(image, dark);
-        if (picture) {
-            ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(picture, image.x, image.y, image.width, image.height);
-        } else {
-            ctx.globalAlpha = PLACEHOLDER_ALPHA;
-            ctx.fillStyle = placeholderColor;
-            ctx.fillRect(image.x, image.y, image.width, image.height);
-            ctx.globalAlpha = 1;
-        }
+    /**
+     * Draws `image` on `ctx`, turned by its rotation, or a rectangle of `placeholderColor` while
+     * it has no picture.
+     */
+    drawImage(ctx: CanvasRenderingContext2D, image: InkImage, placeholderColor: string) {
+        const picture = this.getPicture(image);
+        drawTurned(ctx, image, () => {
+            if (picture) {
+                ctx.imageSmoothingQuality = "high";
+                drawPicture(ctx, picture, image);
+            } else {
+                ctx.globalAlpha = PLACEHOLDER_ALPHA;
+                ctx.fillStyle = placeholderColor;
+                ctx.fillRect(image.x, image.y, image.width, image.height);
+                ctx.globalAlpha = 1;
+            }
+        });
     }
 
     /** The topmost image at a point, in world units. */
     hit(x: number, y: number) {
-        return this.getAll().reverse().find(({ bounds }) =>
-            x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
+        return this.getAll().reverse().find((image) => isPointInImage(image, x, y));
     }
 
     private request({ url }: InkImage) {
@@ -133,16 +127,37 @@ export default class ImageLayer {
     }
 }
 
+/** Draws the part of `picture` that `image` shows over the rectangle of `image`, upright. */
+export function drawPicture(ctx: CanvasRenderingContext2D, picture: Picture, image: InkImage) {
+    const { x, y, width, height, crop } = image;
+    if (!crop) {
+        ctx.drawImage(picture, x, y, width, height);
+        return;
+    }
+    const [ pictureWidth, pictureHeight ] = getPictureSize(picture);
+    ctx.drawImage(
+        picture,
+        crop.x * pictureWidth, crop.y * pictureHeight, crop.width * pictureWidth, crop.height * pictureHeight,
+        x, y, width, height
+    );
+}
+
+/** The size of `picture` in pixels, as its source holds it. */
+export function getPictureSize(picture: Picture) {
+    return "naturalWidth" in picture
+        ? [ picture.naturalWidth, picture.naturalHeight ]
+        : [ picture.width, picture.height ];
+}
+
 /**
- * Returns a copy of `picture` as a dark theme shows it: with the same `invert(93%)
- * hue-rotate(180deg)` that turns the thumbnail of a note dark (`DARK_FILTER` in ink_thumbnail.ts),
- * so that a white sheet with dark print becomes a dark one with light print, under ink that is
- * light too. The filter is computed here because Safari's canvas has no `filter`. Returns
+ * Returns a copy of `picture`, a page of a PDF, as a dark theme shows it: with the same
+ * `invert(93%) hue-rotate(180deg)` that turns the ink of the thumbnail light (`DARK_FILTER` in
+ * ink_thumbnail.ts), so that a white sheet with dark print becomes a dark one with light print,
+ * under ink that is light too. The filter is computed here because Safari's canvas has no `filter`. Returns
  * `picture` itself when its pixels cannot be read.
  */
 export function darkenPicture(picture: Picture): Picture {
-    const naturalWidth = "naturalWidth" in picture ? picture.naturalWidth : picture.width;
-    const naturalHeight = "naturalHeight" in picture ? picture.naturalHeight : picture.height;
+    const [ naturalWidth, naturalHeight ] = getPictureSize(picture);
     const scale = Math.min(1, MAX_DARK_PICTURE_SIZE / Math.max(naturalWidth, naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(naturalWidth * scale));

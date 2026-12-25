@@ -95,7 +95,7 @@ trilium/
 │   ├── commons/           # Shared interfaces and utilities
 │   ├── ckeditor5/         # Custom rich text editor
 │   ├── codemirror/        # Code editor customizations
-│   ├── highlightjs/       # Syntax highlighting
+│   ├── highlightjs/       # Language detection of code blocks
 │   ├── share-theme/              # Shared note theme
 │   ├── splitjs/                  # Split pane library
 │   └── turndown-plugin-gfm/      # Markdown conversion

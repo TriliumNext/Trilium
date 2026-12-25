@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
     /** Every option write, as `[ name, value ]`. */
     saved: [] as [ string, string ][],
     showError: vi.fn(),
+    /** The fonts of the user that cannot be loaded, by note ID. */
+    brokenFonts: [] as string[],
+    /** Holds back the registration of the fonts of the user until it resolves. */
+    registration: undefined as Promise<void> | undefined,
     /** How often each lookup that loads fonts was made. */
     calls: { getCustomFonts: 0, listSystemFonts: 0, filterAvailableFamilies: 0 }
 }));
@@ -47,7 +51,11 @@ vi.mock("../../../services/custom_fonts", () => ({
         mocks.calls.getCustomFonts++;
         return mocks.userFonts;
     },
-    registerFontNote: async (_noteId: string, family: string) => ({ family })
+    registerFontNote: async (noteId: string, family: string) => {
+        await mocks.registration;
+        if (mocks.brokenFonts.includes(noteId)) throw new Error("not a font");
+        return { family };
+    }
 }));
 
 // happy-dom exposes no `queryLocalFonts`, so what the desktop app would find is stood in for.
@@ -103,6 +111,8 @@ beforeEach(() => {
     mocks.systemFonts = [];
     mocks.availableFamilies = null;
     mocks.blankFamilies = [];
+    mocks.brokenFonts = [];
+    mocks.registration = undefined;
     mocks.saved = [];
     mocks.showError.mockClear();
     mocks.calls = { getCustomFonts: 0, listSystemFonts: 0, filterAvailableFamilies: 0 };
@@ -527,6 +537,102 @@ describe("the font settings", () => {
         host = document.body.appendChild(document.createElement("div"));
         await openPicker();
         expect(document.querySelector(".font-picker-modal .font-preview")).toBeInstanceOf(HTMLElement);
+    });
+
+    it("stores a size that is dragged to or typed, for the area the picker is on", async () => {
+        mocks.stored = { overrideThemeFonts: true, mainFontSize: "120", treeFontSize: "90" };
+        open();
+        await openFirstRow();
+        const change = (selector: string, value: string) => act(async () => {
+            const field = document
+                .querySelector<HTMLInputElement>(`.font-picker-modal ${selector}`);
+            if (!field) throw new Error(`The picker has no ${selector}.`);
+            field.value = value;
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+        await change(".slider", "135");
+        expect(mocks.saved).toEqual([ [ "mainFontSize", "135" ] ]);
+        await act(async () => pickerTargets()[1].click());
+        await change(".font-size-value", "150");
+        expect(mocks.saved.slice(1)).toEqual([ [ "treeFontSize", "150" ] ]);
+        await change(".font-size-value", "999");
+        expect(mocks.saved.slice(2)).toEqual([ [ "treeFontSize", "200" ] ]);
+    });
+
+    it("draws the system font and a font of the user in the family they stand for", () => {
+        mocks.stored = {
+            overrideThemeFonts: true, mainFontFamily: "system", treeFontFamily: "theme",
+            detailFontFamily: "customFont:fontNoteA1", monospaceFontFamily: "system"
+        };
+        open();
+        const families = fontRows().map((row) =>
+            row.querySelector<HTMLElement>(".font-option-specimen")?.style.fontFamily ?? "");
+
+        expect(families[0]).toContain("system-ui");
+        expect(families[1]).toBe("var(--tree-font-family)");
+        expect(families[2]).toBe("trilium-font-fontNoteA1");
+        expect(families[3]).toContain("ui-monospace");
+    });
+
+    it("shows the head of the tree of the user, with the first note open", async () => {
+        await openPicker();
+        await act(async () => pickerTargets()[1].click());
+        await vi.waitFor(() => {
+            expect(document.querySelectorAll(".font-preview-tree-row")).toHaveLength(2);
+        });
+
+        const [ first, nested ] = document.querySelectorAll(".font-preview-tree-row");
+        expect(first.textContent?.trim()).toBe("Projects");
+        expect(first.querySelector(".bx-chevron-down")).not.toBeNull();
+        expect(first.classList.contains("nested")).toBe(false);
+        expect(nested.textContent?.trim()).toBe("Roadmap");
+        expect(nested.querySelector(".bx-chevron-down, .bx-chevron-right")).toBeNull();
+        expect(nested.classList.contains("nested")).toBe(true);
+    });
+
+    it("starts on the search each time, with the last one forgotten", async () => {
+        await openPicker();
+        const modal = document.querySelector(".font-picker-modal");
+        const search = () =>
+            document.querySelector<HTMLInputElement>(".font-picker-modal .settings-search input");
+        await act(async () => void modal?.dispatchEvent(new Event("shown.bs.modal")));
+        expect(document.activeElement).toBe(search());
+        await act(async () => searchFonts("georgia"));
+        expect(listedFonts()).toEqual([ "Georgia" ]);
+
+        await act(async () => void modal?.dispatchEvent(new Event("hidden.bs.modal")));
+        await openFirstRow();
+        expect(search()?.value).toBe("");
+        expect(listedFonts()).toContain("Arial");
+    });
+
+    it("lists a font that cannot be loaded, and unloads the others with the page", async () => {
+        const remove = vi.mocked(document.fonts.delete);
+        mocks.userFonts = [
+            { noteId: "good1", title: "Good", blobId: "b1" },
+            { noteId: "broken1", title: "Broken", blobId: "b2" }
+        ];
+        mocks.brokenFonts = [ "broken1" ];
+        await openPicker();
+        expect(listedFonts().slice(0, 2)).toEqual([ "Good", "Broken" ]);
+        expect(remove).not.toHaveBeenCalled();
+        act(() => render(null, host));
+        expect(remove.mock.calls).toEqual([ [ { family: "trilium-font-good1" } ] ]);
+
+        // The page can also close before the font has loaded.
+        remove.mockClear();
+        let finish = () => {};
+        mocks.registration = new Promise((resolve) => {
+            finish = resolve;
+        });
+        await openPicker();
+        act(() => render(null, host));
+        expect(remove).not.toHaveBeenCalled();
+        finish();
+        await vi.waitFor(() => {
+            expect(remove.mock.calls).toEqual([ [ { family: "trilium-font-good1" } ] ]);
+        });
     });
 
     it("leaves ligatures alone, since they come from the theme's own font", () => {

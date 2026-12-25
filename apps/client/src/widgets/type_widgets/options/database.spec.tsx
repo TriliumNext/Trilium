@@ -381,6 +381,21 @@ describe("database maintenance", () => {
         expect(server.postWithTimeout).toHaveBeenCalledWith("database/vacuum-database", expect.any(Number));
         expect(toast.showMessage).toHaveBeenCalledWith("database_integrity_check.integrity_check_succeeded");
     });
+
+    it("reports what a failed integrity check found", async () => {
+        renderPage();
+        await settle();
+        server.get.mockResolvedValueOnce({
+            results: [ { integrity_check: "row 3 missing from index" } ]
+        });
+        button("check-integrity-button")?.click();
+        await settle();
+
+        const messages = toast.showMessage.mock.calls.map(([ message ]) => String(message));
+        expect(messages.some((message) => message
+            .startsWith("database_integrity_check.integrity_check_failed"))).toBe(true);
+        expect(messages).not.toContain("database_integrity_check.integrity_check_succeeded");
+    });
 });
 
 describe("anonymized copies", () => {
@@ -399,8 +414,28 @@ describe("anonymized copies", () => {
         await settle();
 
         expect(server.post).toHaveBeenCalledWith("database/anonymize/light");
+        const messages = toast.showMessage.mock.calls
+            .map(([ message ]) => String(message).split(" ")[0]);
+        expect(messages).toEqual([
+            "database_anonymization.creating_lightly_anonymized_database",
+            "database_anonymization.successfully_created_lightly_anonymized_database"
+        ]);
         // The copy is a file beside the database, so the list is the only way back to it.
         expect(server.get.mock.calls.filter(([url]) => url === "database/anonymized-databases")).toHaveLength(2);
+    });
+
+    it("names the kind of copy it makes", async () => {
+        renderPage();
+        await settle();
+        button("full-anonymization-button")?.click();
+        await settle();
+
+        const messages = toast.showMessage.mock.calls
+            .map(([ message ]) => String(message).split(" ")[0]);
+        expect(messages).toEqual([
+            "database_anonymization.creating_fully_anonymized_database",
+            "database_anonymization.successfully_created_fully_anonymized_database"
+        ]);
     });
 
     it("says nothing about where copies are kept while there are none", async () => {

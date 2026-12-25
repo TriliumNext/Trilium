@@ -27,8 +27,7 @@ export function VimKeyReference({ vim }: { vim: TriliumVim }) {
     useEffect(() => {
         const onChange = () => setSections(vim.getKeyReference());
         onChange();
-        vim.on("change:status", onChange);
-        return () => vim.off("change:status", onChange);
+        return vim.watchStatus(onChange);
     }, [ vim ]);
 
     return (

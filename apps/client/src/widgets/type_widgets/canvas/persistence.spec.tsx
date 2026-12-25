@@ -31,7 +31,8 @@ import type { EmbedHostHistory } from "../text/embed_history";
 import { applyDrawingView, type DrawingView } from "./drawing_view";
 import { CANVAS_EXPORT_TITLE } from "./image_attachments";
 import useCanvasPersistence, {
-    roundStroke, saveDrawingFrame, saveDrawingPicture, useCanvasDrawingPersistence
+    renderSavedCanvasExport, roundStroke, saveDrawingFrame, saveDrawingPicture,
+    useCanvasDrawingPersistence
 } from "./persistence";
 
 interface FakeElement {
@@ -108,12 +109,12 @@ function Probe({ note, apiRef, isReadOnly = false }: {
     return null;
 }
 
-function buildCanvasNote(elementIds: string[]) {
+function buildCanvasNote(elementIds: string[], appState: Record<string, unknown> = {}) {
     const elements = elementIds.map((id, i) => ({ id, type: "rectangle", version: 10 + i }));
     const note = buildNote({
         title: "Canvas",
         type: "canvas",
-        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState: {} })
+        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState })
     });
     note.getAttachmentsByRole = async () => [];
     return { note, elements };
@@ -271,6 +272,62 @@ describe("useCanvasPersistence content loading (#10279)", () => {
         expect(updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "NEVER" });
     });
 
+    it("starts with the note switched to while the attachments of the first one load", async () => {
+        const { note: noteA } = buildCanvasNote([ "a1" ]);
+        const { note: noteB, elements } = buildCanvasNote([ "b1", "b2" ]);
+        let finishLoad = () => {};
+        const load = new Promise<FAttachment[]>((resolve) => {
+            finishLoad = () => resolve([]);
+        });
+        noteA.getAttachmentsByRole = () => load;
+        let sceneElements: FakeElement[] = [];
+        const { api } = buildApi(() => sceneElements);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+
+        await mount(noteA, apiRef);
+        await mount(noteB, apiRef);
+        const initialData = await resolvedInitialData();
+        expect(initialData?.elements?.map(({ id }) => id)).toEqual([ "b1", "b2" ]);
+        sceneElements = elements;
+        props?.onChange?.([], {} as never, {} as never);
+        await act(async () => {
+            finishLoad();
+            await vi.advanceTimersByTimeAsync(10);
+        });
+
+        // The late answer does not make the scene of the shown note look like a change.
+        props?.onChange?.([], {} as never, {} as never);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1500);
+        });
+        expect(puts).toEqual([]);
+    });
+
+    it("starts empty for a note whose content has no elements yet", async () => {
+        const note = buildNote({ title: "Canvas", type: "canvas", content: "{}" });
+        note.getAttachmentsByRole = async () => [];
+        const { api } = buildApi(() => []);
+        await mount(note, { current: api });
+        expect(await resolvedInitialData()).toMatchObject({ elements: [], files: {} });
+        expect(await renderSavedCanvasExport(note)).toBeUndefined();
+    });
+
+    it("shows the note through a canvas saved without a background, keeping a saved one", async () => {
+        const { note: blank } = buildCanvasNote([ "a1" ]);
+        const { note: white } = buildCanvasNote([ "b1" ], { viewBackgroundColor: "#ffffff" });
+        const { api, updateScene } = buildApi(() => []);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+
+        await mount(blank, apiRef);
+        expect((await resolvedInitialData())?.appState?.viewBackgroundColor).toBe("transparent");
+
+        // A note shown after another in the same editor replaces its background too.
+        await mount(white, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("#ffffff");
+        await mount(blank, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("transparent");
+    });
+
     it("stashes a subsequent note's content while the API is unavailable and replays it on arrival", async () => {
         const { note: noteA } = buildCanvasNote([ "a1" ]);
         const { note: noteB } = buildCanvasNote([ "b1" ]);
@@ -290,6 +347,79 @@ describe("useCanvasPersistence content loading (#10279)", () => {
 
         expect(updateScene).toHaveBeenCalledTimes(1);
         expect(loadedElementIds(updateScene)).toEqual([ "b1" ]);
+    });
+});
+
+describe("canvas export", () => {
+    const downloadPicture = vi.fn(async (_title: string, getSvg: () => Promise<string | undefined>) => {
+        await getSvg();
+    });
+
+    beforeEach(() => {
+        vi.mocked(exportToSvg).mockClear();
+        vi.doMock("../../../menus/export_menu_items", () => ({ downloadPicture }));
+    });
+
+    afterEach(() => {
+        vi.doUnmock("../../../menus/export_menu_items");
+        downloadPicture.mockClear();
+    });
+
+    /** The background and the theme of each picture Excalidraw was asked for. */
+    const exportedLooks = () => vi.mocked(exportToSvg).mock.calls.map(([ { elements, appState } ]) =>
+        [ elements?.map(({ id }) => id), appState?.exportBackground, appState?.exportWithDarkMode ]);
+
+    it("draws a saved canvas on its background in the light theme, and none for an empty one", async () => {
+        const { note } = buildCanvasNote([ "a1" ]);
+        expect(await renderSavedCanvasExport(note)).toBe("<svg></svg>");
+        expect(exportedLooks()).toEqual([ [ [ "a1" ], true, false ] ]);
+
+        expect(await renderSavedCanvasExport(buildCanvasNote([]).note)).toBeUndefined();
+    });
+
+    it("draws a saved canvas with the images that the note keeps as attachments", async () => {
+        const note = buildNote({
+            title: "Canvas", type: "canvas", content: JSON.stringify({
+                elements: [ { id: "i1", type: "image", version: 1, fileId: "f1" } ], files: {}
+            })
+        });
+        note.getAttachmentsByRole = (async () => [
+            { attachmentId: "img1", title: "f1" }, { attachmentId: "img2", title: "unused" }
+        ]) as never;
+        vi.stubGlobal("fetch", vi.fn(async () =>
+            new Response(new Blob([ "ABC" ], { type: "image/png" }))));
+        await renderSavedCanvasExport(note);
+        vi.unstubAllGlobals();
+        expect(vi.mocked(exportToSvg).mock.lastCall?.[0].files).toEqual({
+            f1: expect.objectContaining({ dataURL: "data:image/png;base64,QUJD" })
+        });
+    });
+
+    it("exports the open canvas as its scene stands, for the tab that shows it only", async () => {
+        const { note } = buildCanvasNote([ "a1" ]);
+        const { api } = buildApi(() => [ { id: "unsaved", type: "rectangle", version: 1 } ]);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+        const parent = new Component();
+        const container = document.createElement("div");
+        function ExportProbe() {
+            useCanvasPersistence(note, { ntxId: "tab1", setContextData: vi.fn() } as never, apiRef, "light", false);
+            return null;
+        }
+        await act(async () => {
+            render(<ParentComponent.Provider value={parent}><ExportProbe /></ParentComponent.Provider>, container);
+        });
+
+        await act(async () => { await parent.handleEvent("exportPng", { ntxId: "tab2" }); });
+        expect(downloadPicture).not.toHaveBeenCalled();
+
+        await act(async () => { await parent.handleEvent("exportPng", { ntxId: "tab1" }); });
+        await vi.waitFor(() => expect(downloadPicture).toHaveBeenCalledWith("Canvas", expect.any(Function), "png"));
+        expect(exportedLooks()).toEqual([ [ [ "unsaved" ], true, false ] ]);
+
+        await act(async () => { await parent.handleEvent("exportSvg", { ntxId: "tab1" }); });
+        await vi.waitFor(() => expect(downloadPicture.mock.lastCall)
+            .toEqual([ "Canvas", expect.any(Function), "svg" ]));
+        act(() => render(null, container));
     });
 });
 
@@ -381,6 +511,22 @@ describe("useCanvasPersistence saves", () => {
         expect(content).toContain(`<use href="#image-f1" class="trilium-drawing-bitmap"`);
     });
 
+    it("saves an empty picture once the canvas is emptied", async () => {
+        const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
+        await mount(note);
+        sceneElements = elements;
+        change();
+        sceneElements = [];
+        change();
+        await waitFor(6500);
+        expect(puts).toHaveLength(1);
+        expect(exportToSvg).not.toHaveBeenCalled();
+        expect(post).toHaveBeenCalledExactlyOnceWith(
+            expect.any(String), expect.objectContaining({
+                content: `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>`
+            }));
+    });
+
     it("saves no picture of a note that is no longer a canvas", async () => {
         const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
         await mount(note);
@@ -432,6 +578,15 @@ describe("useCanvasPersistence saves", () => {
         await waitFor(1500);
         expect(puts).toHaveLength(1);
         expect(JSON.parse(puts[0].data.content).elements).toMatchObject([ { version: 105 } ]);
+
+        // A drag that pauses for longer than a save waits, with no change before it.
+        sceneElements = [ { ...elements[0], version: 106 } ];
+        change({ cursorButton: "down" });
+        await waitFor(3000);
+        expect(puts).toHaveLength(1);
+        change({ cursorButton: "up" });
+        await waitFor(1500);
+        expect(puts).toHaveLength(2);
     });
 
     it("keeps the picture of a save made while it checks the loaded picture", async () => {
@@ -473,6 +628,268 @@ describe("useCanvasPersistence saves", () => {
         await mount(unpictured);
         await waitFor(5000);
         expect(postedNoteIds()).toEqual([ stale.noteId, unpictured.noteId ]);
+    });
+});
+
+describe("useCanvasPersistence attachments", () => {
+    interface LibraryEntry { id: string; name: string }
+    let container: HTMLElement;
+    let puts: SavedData[];
+    let remove: ReturnType<typeof vi.spyOn>;
+    let library: LibraryEntry[];
+    let files: Record<string, { id: string, dataURL: string, mimeType: string }>;
+    let api: ExcalidrawImperativeAPI;
+    let sceneElements: (FakeElement & { fileId?: string })[];
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        puts = [];
+        library = [];
+        files = {};
+        sceneElements = [];
+        server.put = vi.fn(async (_url: string, data: SavedData) => {
+            puts.push(data);
+            return {};
+        }) as typeof server.put;
+        remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        vi.stubGlobal("fetch", vi.fn(async () =>
+            new Response(new Blob([ "x" ], { type: "image/png" }))));
+        api = {
+            ...buildApi(() => sceneElements).api,
+            getFiles: () => files,
+            // As Excalidraw does, adds to its library or replaces it, and answers with the result.
+            updateLibrary: vi.fn(async ({ libraryItems, merge }: {
+                libraryItems: LibraryEntry[] | (() => LibraryEntry[]), merge?: boolean
+            }) => {
+                const items = typeof libraryItems === "function" ? libraryItems() : libraryItems;
+                library = merge ? [ ...items, ...library ] : items;
+                return library;
+            })
+        } as unknown as ExcalidrawImperativeAPI;
+        container = document.createElement("div");
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        remove.mockRestore();
+        vi.unstubAllGlobals();
+        vi.stubGlobal("logError", vi.fn());
+        vi.stubGlobal("logInfo", vi.fn());
+        vi.useRealTimers();
+    });
+
+    /** A canvas note whose library and images are stored as attachments. */
+    function buildNoteWith(entries: LibraryEntry[], imageIds: string[] = []) {
+        const { note, elements } = buildCanvasNote([ "a1" ]);
+        note.getMetadata = (async () => ({ utcDateModified: "" })) as never;
+        const attachments = {
+            canvasLibraryItem: entries.map((entry) => ({
+                attachmentId: `att-${entry.id}`, title: `${entry.id}${entry.name}`,
+                getBlob: async () => ({ getJsonContentSafely: () => entry })
+            })),
+            image: [
+                { attachmentId: "export", title: CANVAS_EXPORT_TITLE, utcDateModified: "1" },
+                ...imageIds.map((id) => ({ attachmentId: `att-${id}`, title: id }))
+            ]
+        };
+        note.getAttachmentsByRole =
+            (async (role: keyof typeof attachments) => attachments[role]) as never;
+        note.getAttachments = async () => [];
+        return { note, elements };
+    }
+
+    async function mount(note: FNote, isReadOnly = false) {
+        await act(async () => {
+            render(
+                <Probe note={note} apiRef={{ current: api }} isReadOnly={isReadOnly} />, container);
+        });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(20);
+        });
+        await resolvedInitialData();
+    }
+
+    async function save() {
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1500);
+        });
+    }
+
+    it("saves the library items as attachments, and deletes the one that is removed", async () => {
+        const [ kept, dropped ] = [ { id: "l1", name: "Kept" }, { id: "l2", name: "Dropped" } ];
+        const { note, elements } = buildNoteWith([ kept, dropped ]);
+        await mount(note);
+        expect((await resolvedInitialData())?.libraryItems).toEqual([ kept, dropped ]);
+
+        // Excalidraw reports the library it loaded, which is no change.
+        library = [ kept, dropped ];
+        await props?.onLibraryChange?.(library as never);
+        await save();
+        expect(puts).toEqual([]);
+
+        const added = { id: "l3", name: "Added" };
+        library = [ kept, added ];
+        await props?.onLibraryChange?.(library as never);
+        await save();
+        expect(remove.mock.calls).toEqual([ [ "attachments/att-l2" ] ]);
+        expect(puts).toHaveLength(1);
+        expect(puts[0].attachments).toEqual([ kept, added ].map((entry, index) => ({
+            role: "canvasLibraryItem", title: `${entry.id}${entry.name}`, mime: "application/json",
+            content: JSON.stringify(entry), position: 10 * (index + 1)
+        })));
+
+        // A later change of the scene alone does not send the library again.
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        props?.onChange?.([], {} as never, {} as never);
+        await save();
+        expect(puts).toHaveLength(2);
+        expect(puts[1].attachments).toEqual([]);
+        expect(remove).toHaveBeenCalledOnce();
+    });
+
+    it("saves the library when only the name of an item changes", async () => {
+        await mount(buildNoteWith([ { id: "l1", name: "Old" } ]).note);
+        library = [ { id: "l1", name: "New" } ];
+        await props?.onLibraryChange?.(library as never);
+        await save();
+        expect(puts).toHaveLength(1);
+        expect(puts[0].attachments?.map(({ title }) => title)).toEqual([ "l1New" ]);
+    });
+
+    it("saves neither the library nor the scene of a read-only canvas", async () => {
+        const { note, elements } = buildNoteWith([]);
+        await mount(note, true);
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        props?.onChange?.([], {} as never, {} as never);
+        library = [ { id: "l1", name: "New" } ];
+        await props?.onLibraryChange?.(library as never);
+        await save();
+        expect(puts).toEqual([]);
+    });
+
+    it("loads the images from their attachments, and uploads only new ones", async () => {
+        const { note, elements } = buildNoteWith([], [ "img1" ]);
+        await mount(note);
+        expect(Object.values((await resolvedInitialData())?.files ?? {}))
+            .toMatchObject([
+                { id: "img1", mimeType: "image/png", dataURL: "data:image/png;base64,eA==" }
+            ]);
+
+        files = {
+            img1: { id: "img1", dataURL: "data:image/png;base64,eA==", mimeType: "image/png" },
+            img2: { id: "img2", dataURL: "data:image/png;base64,eQ==", mimeType: "image/png" }
+        };
+        const images = [ "img1", "img2" ].map((fileId) =>
+            ({ id: `e-${fileId}`, type: "image", version: 1, fileId }));
+        sceneElements = [ ...elements, ...images ];
+        props?.onChange?.([], {} as never, {} as never);
+        await save();
+        expect(puts[0].attachments?.map(({ title, role }) => [ title, role ]))
+            .toEqual([ [ "img2", "image" ] ]);
+        expect(JSON.parse(puts[0].content).files).toEqual({});
+
+        sceneElements = [ ...sceneElements, { id: "a2", type: "rectangle", version: 1 } ];
+        props?.onChange?.([], {} as never, {} as never);
+        await save();
+        expect(puts[1].attachments).toEqual([]);
+
+        // The next note in the same editor brings its own images and library.
+        const next = buildNoteWith([ { id: "l9", name: "Next" } ], [ "img9" ]);
+        await mount(next.note);
+        await vi.waitFor(() => expect(vi.mocked(api.addFiles).mock.lastCall?.[0])
+            .toMatchObject([ { id: "img9" } ]));
+        expect(api.updateLibrary).toHaveBeenLastCalledWith(
+            { libraryItems: [ { id: "l9", name: "Next" } ], merge: false });
+    });
+
+    it("leaves out the images and the library of a note left before they loaded", async () => {
+        await mount(buildNoteWith([]).note);
+        const left = buildNoteWith([ { id: "l1", name: "Left" } ], [ "img1" ]).note;
+        const readAttachments = left.getAttachmentsByRole.bind(left);
+        let finish = () => {};
+        const hold = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        left.getAttachmentsByRole = async (role) => {
+            await hold;
+            return readAttachments(role);
+        };
+        await mount(left);
+        const shown = [ { id: "l2", name: "Shown" } ];
+        await mount(buildNoteWith(shown, [ "img2" ]).note);
+        const addedImages = () => vi.mocked(api.addFiles).mock.calls
+            .flatMap(([ added ]) => added.map(({ id }) => id));
+        await vi.waitFor(() => expect(addedImages()).toEqual([ "img2" ]));
+        finish();
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+        await save();
+        expect(addedImages()).toEqual([ "img2" ]);
+        expect(library).toEqual(shown);
+    });
+
+    it("shows an image that an old note keeps in its content, and saves it as an attachment",
+        async () => {
+            const { note, elements } = buildNoteWith([]);
+            const image = {
+                id: "old", dataURL: "data:image/png;base64,eA==", mimeType: "image/png"
+            };
+            const scene = [ ...elements, { id: "e1", type: "image", version: 1, fileId: "old" } ];
+            const { blobId } = (await note.getBlob()) ?? {};
+            note.getBlob = (async () => ({ blobId, content: JSON.stringify({
+                type: "excalidraw", version: 2, elements: scene, files: { old: image }, appState: {}
+            }) })) as never;
+            await mount(note);
+            expect((await resolvedInitialData())?.files).toEqual({ old: image });
+
+            files = { old: image };
+            sceneElements = [ { ...scene[0], version: 99 }, scene[1] ];
+            props?.onChange?.([], {} as never, {} as never);
+            await save();
+            expect(puts[0].attachments).toMatchObject([ { title: "old", role: "image" } ]);
+            expect(JSON.parse(puts[0].content).files).toEqual({});
+        });
+
+    it("starts with an empty canvas for content that is not a drawing", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { note } = buildNoteWith([]);
+        const { blobId } = (await note.getBlob()) ?? {};
+        note.getBlob = (async () => ({ blobId, content: "<p>text</p>" })) as never;
+        await mount(note);
+        const initialData = await resolvedInitialData();
+        expect(initialData).toMatchObject({ elements: [], files: {}, libraryItems: [] });
+        expect(logged).toHaveBeenCalledOnce();
+        logged.mockRestore();
+    });
+
+    it("shows the scene even when its attachments cannot be read", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const { note } = buildNoteWith([]);
+        note.getAttachmentsByRole = async () => {
+            throw new Error("offline");
+        };
+        await mount(note);
+        expect((await resolvedInitialData())?.elements).toMatchObject([ { id: "a1" } ]);
+        expect(logged).toHaveBeenCalled();
+        logged.mockRestore();
+    });
+
+    it("saves a change to the grid or the background that no element shows", async () => {
+        const { note, elements } = buildNoteWith([]);
+        const appState = { gridModeEnabled: false };
+        api.getAppState = (() => appState) as never;
+        await mount(note);
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        props?.onChange?.([], appState as never, {} as never);
+        await save();
+        props?.onChange?.([], appState as never, {} as never);
+        await save();
+        expect(puts).toHaveLength(1);
+
+        appState.gridModeEnabled = true;
+        props?.onChange?.([], appState as never, {} as never);
+        await save();
+        expect(puts).toHaveLength(2);
+        expect(JSON.parse(puts[1].content).appState.gridModeEnabled).toBe(true);
     });
 });
 

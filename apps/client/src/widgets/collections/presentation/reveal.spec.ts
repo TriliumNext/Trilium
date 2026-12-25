@@ -82,8 +82,14 @@ describe("followSlideLinks", () => {
         expect(api.getIndices).toHaveBeenCalledWith(target);
         expect(api.slide).toHaveBeenCalledWith(2, 1, undefined);
 
-        // A link to a note that is not a slide, or a link after stopping, does not move.
+        // A link to a note that is not a slide, or a link after stopping, does not move. Nor does
+        // a link of another kind, or a click beside the links.
         api.slide.mockClear();
+        const stay = (e: Event) => e.preventDefault();
+        container.addEventListener("click", stay);
+        container.click();
+        link.href = "#root/x/target";
+        link.click();
         link.href = "#/slide-missing";
         link.click();
         link.href = "#/slide-target";

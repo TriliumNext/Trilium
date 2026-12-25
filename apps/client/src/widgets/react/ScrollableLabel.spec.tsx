@@ -72,6 +72,8 @@ function isPrevented(target: Element, type: string) {
 /** Turns the wheel over `target` and tells whether the label took the turn. */
 function wheel(target: Element, init: WheelEventInit) {
     const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+    // happy-dom ignores `ctrlKey` in the init dictionary.
+    Object.defineProperty(event, "ctrlKey", { value: !!init.ctrlKey });
     target.dispatchEvent(event);
     return event.defaultPrevented;
 }
@@ -123,6 +125,24 @@ describe("ScrollableLabel", () => {
             vi.advanceTimersByTime(60_000);
             expect(label.scrollLeft).toBe(200);
         } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("walks a right-to-left label toward the negative offsets", () => {
+        vi.useFakeTimers();
+        const getStyle = window.getComputedStyle.bind(window);
+        const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
+            element.classList.contains("scrollable-label")
+                ? Object.assign(Object.create(null), { direction: "rtl" })
+                : getStyle(element)));
+
+        try {
+            const label = renderLabel("a name that reads itself out", 300, 100, true);
+            vi.advanceTimersByTime(60_000);
+            expect(label.scrollLeft).toBe(-200);
+        } finally {
+            styles.mockRestore();
             vi.useRealTimers();
         }
     });
@@ -285,6 +305,9 @@ describe("ScrollableLabel", () => {
         expect(label.scrollLeft).toBe(130);
         // A horizontal wheel scrolls the line as it does anywhere.
         expect(wheel(label, { deltaX: 40, deltaY: 10 })).toBe(false);
+        // Ctrl+wheel zooms the application.
+        expect(wheel(label, { deltaY: 50, ctrlKey: true })).toBe(false);
+        expect(label.scrollLeft).toBe(130);
 
         label.style.direction = "rtl";
         label.scrollLeft = 0;

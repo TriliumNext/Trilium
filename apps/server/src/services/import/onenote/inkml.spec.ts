@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { encodePoints, EVEN_PRESSURE, pathToPoints, polygonToPoints } from "@triliumnext/commons";
 import { describe, expect, it } from "vitest";
 
 import { parsePageContent } from "./graph.js";
@@ -47,7 +48,19 @@ describe("inkmlToStrokes", () => {
         // Another unit of the X channel scales the trace, here a centimeter of 37.8 px.
         const context = `<inkml:context xml:id="cm"><inkml:channel name="X" units="cm"/><inkml:channel name="Y" units="cm"/></inkml:context>`;
         const [ metric ] = inkmlToStrokes(ink(brush("br0") + context, `<inkml:trace contextRef="#cm" brushRef="#br0">1 1, 2 1</inkml:trace>`));
-        expect(metric.p).toEqual([ 378, 378, 128, 378, 0, 0 ]);
+        expect(metric.p).toEqual([ 378, 378, 128, 189, 0, 0, 189, 0, 0 ]);
+    });
+
+    it("keeps the corners of a shape, whose few points lie far apart", () => {
+        const traces = `<inkml:trace brushRef="#br0">10266 14737, 5768 14737, 5768 17357, 10266 17357, 10266 14737</inkml:trace>`
+            + `<inkml:trace brushRef="#br0">11747 6853, 11747 9366</inkml:trace>`;
+        const [ rectangle, line ] = inkmlToStrokes(ink(brush("br0"), traces));
+        const toPixels = (himetric: number) => himetric * 96 / 2540;
+        const corners = [ [ 10266, 14737 ], [ 5768, 14737 ], [ 5768, 17357 ], [ 10266, 17357 ] ]
+            .map((corner) => corner.map(toPixels));
+        expect(rectangle.p).toEqual(encodePoints(polygonToPoints(corners, EVEN_PRESSURE)));
+        expect(line.p).toEqual(encodePoints(pathToPoints([ [ 11747, 6853 ], [ 11747, 9366 ] ]
+            .map((point) => point.map(toPixels)), EVEN_PRESSURE)));
     });
 
     it("keeps the pressure of a trace that has it, unless the brush ignores it", () => {

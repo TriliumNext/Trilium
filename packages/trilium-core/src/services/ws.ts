@@ -3,9 +3,12 @@ import { type EntityChange, type SyncPullProgress, WebSocketMessage } from "@tri
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
 import { getLog } from "./log.js";
+import { getNotificationService } from "./notifications/index.js";
+import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
 import protectedSessionService from "./protected_session.js";
 import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
+import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
 import { feedCommit, getBeccaReplicaSink } from "./becca_replica_feed.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
@@ -95,6 +98,8 @@ function fillInAdditionalProperties(entityChange: EntityChange) {
         if (!entityChange.entity) {
             entityChange.entity = sql.getRow(/*sql*/`SELECT * FROM options WHERE name = ?`, [entityChange.entityId]);
         }
+    } else if (isNotificationEntityName(entityChange.entityName)) {
+        fillInNotificationEntity(entityChange);
     } else if (entityChange.entityName === "attachments") {
         entityChange.entity = becca.getAttachment(entityChange.entityId);
 
@@ -118,6 +123,24 @@ function fillInAdditionalProperties(entityChange: EntityChange) {
     }
 }
 
+/**
+ * Attaches a row of the four tables of notifications only once it is complete, so that the error
+ * line of `buildFrontendUpdateMessage()` has no row to print. A failure is logged by its code.
+ */
+function fillInNotificationEntity(entityChange: EntityChange) {
+    try {
+        const entity = getNotificationService()
+            .getClientEntity(entityChange.entityName, entityChange.entityId);
+        if (entity) {
+            entityChange.entity = entity;
+        }
+    } catch (e) {
+        const code = getNotificationErrorCode(e);
+        getLog().error(`Could not attach ${entityChange.entityName} `
+            + `${JSON.stringify(entityChange.entityId.substring(0, 40))} for clients: ${code}.`);
+    }
+}
+
 // entities with higher number can reference the entities with lower number
 const ORDERING: Record<string, number> = {
     etapi_tokens: 0,
@@ -129,6 +152,10 @@ const ORDERING: Record<string, number> = {
     attachments: 3,
     notes: 1,
     options: 0,
+    notifications: 2,
+    notification_marks: 3,
+    notification_private_texts: 3,
+    notification_channel_records: 2
 };
 
 /**
@@ -187,6 +214,13 @@ function sendTransactionEntityChangesToAllClients() {
     }
 
     const entityChangeIds = cls.getAndClearEntityChangeIds();
+    // No page holding froca loads before the first sync has converged, and one that loads
+    // afterwards reads the database, so an initial sync builds no update for each pulled chunk.
+    // `applyPostInit()` sets the replica sink only after that too.
+    if (entityChangeIds.length > 0 && !sqlInit.isDbInitialized()) {
+        return;
+    }
+
     const entityChanges = entityChangeIds.length > 0
         ? getSql().getManyRows<EntityChange>(
             /*sql*/`SELECT * FROM entity_changes WHERE id IN (???)`, entityChangeIds) ?? null
@@ -202,6 +236,19 @@ function sendTransactionEntityChangesToAllClients() {
         if (message) {
             messagingProvider.sendMessageToAllClients(message);
         }
+        if (entityChangeIds.length > 0) {
+            notifyNotificationListeners();
+        }
+    }
+}
+
+/** Has the notification service look at the committed changes. A failure is logged by its code. */
+function notifyNotificationListeners() {
+    try {
+        getNotificationService().notifyChanged();
+    } catch (e) {
+        const code = getNotificationErrorCode(e);
+        getLog().error(`Could not tell the notification listeners of a change: ${code}.`);
     }
 }
 

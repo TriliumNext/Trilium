@@ -12,8 +12,8 @@ import contextMenu, { type MenuItem } from "./context_menu.js";
 import { splitMenuItem } from "./context_menu_utils.js";
 import { buildTableContextMenuSections, hasTableCellSelection } from "./table_context_menu.js";
 import {
-    buildAiActionsMenuItem, buildSortSelectionMenuItem, getTextEditorAtSelection,
-    getTextEditorContaining
+    buildAiActionsMenuItem, buildSortSelectionMenuItem, getAnyTextEditorContaining,
+    getTextEditorAtSelection, getTextEditorContaining
 } from "./text_editor_context_menu.js";
 
 /** What the pointer was over when the menu was summoned. */
@@ -350,16 +350,22 @@ function browserPaste(
     };
 }
 
-async function pasteFromClipboard(
+/**
+ * Pastes the clipboard `read` returns at the selection of `editor`, or else of the text editor
+ * around `element`, such as the attribute editor, which holds no note. Outside a text editor,
+ * types the text into the editable around `element`.
+ */
+export async function pasteFromClipboard(
     editor: CKTextEditor | null,
     element: Element | null | undefined,
-    asPlainText: boolean
+    asPlainText: boolean,
+    read: () => Promise<{ html: string; text: string }> = readClipboard
 ) {
     // Pinned before the read, which can wait on a permission prompt, so the paste lands where the
     // menu was opened.
-    const pasteTarget = editor?.capturePasteTarget();
+    const pasteTarget = (editor ?? getAnyTextEditorContaining(element))?.capturePasteTarget();
     try {
-        const { html, text } = await readClipboard();
+        const { html, text } = await read();
 
         // The editor's clipboard pipeline, so a paste lands the way a native one does — a table
         // pasted into a multi-cell selection merges into it.

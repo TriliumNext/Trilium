@@ -1,8 +1,8 @@
 import type { EmbedEdge } from "@triliumnext/ckeditor5";
 import { EMBED_HEIGHT_PROPERTY } from "@triliumnext/commons/src/lib/content_embeds.js";
-import type { RefObject } from "preact";
+import { createContext, type RefObject } from "preact";
 import { flushSync } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
 import type { MenuItem } from "../../../menus/context_menu";
@@ -323,6 +323,12 @@ export function useIsContentEmbedEditable(ref: RefObject<HTMLElement | null>) {
     });
 }
 
+/**
+ * The embed that content mounts in, while its box is in the page already. The content then has the
+ * state of the embed in its first render. `null` for content that mounts apart from its box.
+ */
+export const MountedEmbedContext = createContext<HTMLElement | null>(null);
+
 interface EmbedStateOptions<T> {
     /** The value until the content is in the page. */
     initial: T;
@@ -335,13 +341,15 @@ interface EmbedStateOptions<T> {
 
 /**
  * What `read` tells of the embed that contains `ref`, again whenever one of `attributes` changes.
- * Content rendered apart, such as inline source, finds its embed once it joins the page.
+ * Content rendered apart, such as inline source, finds its embed once it joins the page. The text
+ * editor puts the content of an embed that it moves into a new embed element, which is read next.
  */
 function useEmbedState<T>(
     ref: RefObject<HTMLElement | null>,
     { initial, outsideEmbed, attributes, read }: EmbedStateOptions<T>
 ) {
-    const [ value, setValue ] = useState(initial);
+    const mountedEmbed = useContext(MountedEmbedContext);
+    const [ value, setValue ] = useState(() => mountedEmbed ? read(mountedEmbed) : initial);
 
     useEffect(() => {
         const element = ref.current;
@@ -350,7 +358,8 @@ function useEmbedState<T>(
             return;
         }
 
-        let attributeObserver: MutationObserver | undefined;
+        let stopWaiting = () => {};
+        let observer: MutationObserver | undefined;
         const watch = () => {
             const embed = element.closest<HTMLElement>(".include-note");
             if (!embed) {
@@ -358,16 +367,25 @@ function useEmbedState<T>(
                 return;
             }
 
-            const update = () => setValue(read(embed));
-            attributeObserver = new MutationObserver(update);
-            attributeObserver.observe(embed, { attributes: true, attributeFilter: attributes });
+            const update = () => {
+                if (embed.contains(element)) {
+                    setValue(read(embed));
+                    return;
+                }
+                observer?.disconnect();
+                stopWaiting = whenInPage(element, watch);
+            };
+            observer = new MutationObserver(update);
+            observer.observe(embed, {
+                attributes: true, attributeFilter: attributes, childList: true
+            });
             update();
         };
 
-        const stopWaiting = whenInPage(element, watch);
+        stopWaiting = whenInPage(element, watch);
         return () => {
             stopWaiting();
-            attributeObserver?.disconnect();
+            observer?.disconnect();
         };
     }, [ ref ]);
 

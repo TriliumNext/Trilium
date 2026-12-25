@@ -8,10 +8,14 @@ import Component from "../components/component";
 import NoteContext from "../components/note_context";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
+import protectedSessionHolder from "../services/protected_session_holder";
 
 // NoteDetail pulls in note_tree, which loads jquery.fancytree at import time and needs a `jQuery`
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
 vi.mock("./note_tree", () => ({ default: class {} }));
+vi.mock("../plugins/plugins", () => ({
+    canDisplayPluginNote: async (mime: string) => mime === "application/x-installed"
+}));
 
 import {
     checkFillsPane, getExtendedWidgetType, NoteDetailWrapper, shouldFocusOnNoteChange,
@@ -76,17 +80,73 @@ describe("getExtendedWidgetType blob-stub routing", () => {
         expect(await getExtendedWidgetType(note, fakeContext())).toBe("doc");
         expect(getBlob).not.toHaveBeenCalled();
     });
+
+    it("follows the view, then the kind of the note, then whether it is read-only", async () => {
+        const viewType = (viewScope: Record<string, unknown>) =>
+            getExtendedWidgetType(fakeNote(), fakeContext({ viewScope }));
+        expect(await viewType({ viewMode: "source" })).toBe("readOnlyCode");
+        expect(await viewType({ viewMode: "attachments" })).toBe("attachmentList");
+        expect(await viewType({ viewMode: "attachments", attachmentId: "a1" }))
+            .toBe("attachmentDetail");
+        expect(await viewType({ viewMode: "note-map" })).toBe("noteMap");
+
+        const kindOf = (overrides: Record<string, unknown>, isReadOnly = false) =>
+            getExtendedWidgetType(fakeNote(overrides),
+                fakeContext({ isReadOnly: async () => isReadOnly }));
+        expect(await kindOf({}, true)).toBe("readOnlyText");
+        expect(await kindOf({ type: "code" })).toBe("editableCode");
+        expect(await kindOf({ type: "code" }, true)).toBe("readOnlyCode");
+        // These handle a read-only note themselves.
+        expect(await kindOf({ type: "code", isTriliumSqlite: () => true }, true))
+            .toBe("sqlConsole");
+        expect(await kindOf({ type: "code", isMarkdown: () => true }, true)).toBe("markdown");
+        expect(await kindOf({ type: "code", isHandwriting: () => true }, true))
+            .toBe("handwriting");
+        expect(await kindOf({ type: "file", isIconPack: () => true })).toBe("iconPack");
+        expect(await kindOf({ type: "canvas" })).toBe("canvas");
+    });
+
+    it("tells a new tab from a note that is still loading", async () => {
+        expect(await getExtendedWidgetType(null, fakeContext())).toBe("empty");
+        expect(await getExtendedWidgetType(undefined, fakeContext())).toBeUndefined();
+        expect(await getExtendedWidgetType(null, undefined)).toBeUndefined();
+    });
+
+    it("asks for the protected session before it shows a protected note", async () => {
+        const isAvailable = vi.spyOn(protectedSessionHolder, "isProtectedSessionAvailable");
+        const getBlob = vi.fn(async () => ({ isStubbed: false }));
+        const note = fakeNote({ isProtected: true, getBlob });
+        isAvailable.mockReturnValue(false);
+        expect(await getExtendedWidgetType(note, fakeContext())).toBe("protectedSession");
+        expect(getBlob).not.toHaveBeenCalled();
+        isAvailable.mockReturnValue(true);
+        expect(await getExtendedWidgetType(note, fakeContext())).toBe("editableText");
+        isAvailable.mockRestore();
+    });
+
+    it("routes a plugin note by its MIME type, and what it cannot display to the unsupported screen", async () => {
+        const widgetType = (overrides: Record<string, unknown>) => getExtendedWidgetType(fakeNote(overrides), fakeContext());
+
+        expect(await widgetType({ type: "plugin", mime: "application/x-installed" })).toBe("plugin");
+        expect(await widgetType({ type: "plugin", mime: "application/x-missing" })).toBe("unsupported");
+        expect(await widgetType({ type: "typeOfTheFuture" })).toBe("unsupported");
+        expect(await widgetType({ type: "constructor" })).toBe("unsupported");
+    });
 });
 
 describe("checkFillsPane", () => {
-    it("lets the space usage page fill the pane, in its own view only", () => {
-        const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
-        const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
-        expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
-        expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
-        expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
-        expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
-    });
+    it("lets the space usage page and the list of reminders fill the pane, in their own view only",
+        () => {
+            const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
+            const reminderList = { noteId: "_reminderList" } as unknown as NoteContext;
+            const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
+            expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
+            expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
+            expect(checkFillsPane(reminderList, "contentWidget")).toBe(true);
+            expect(checkFillsPane(reminderList, "attachmentList")).toBe(false);
+            expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
+            expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
+        });
 });
 
 describe("useDeferredDetailFocus", () => {
@@ -265,6 +325,7 @@ describe("NoteDetailWrapper", () => {
         useTriliumEvent("entitiesReloaded", () => received.push("entitiesReloaded"));
         useTriliumEvent("noteSwitched", () => received.push("noteSwitched"));
         useTriliumEvent("sqlQueryResults", () => received.push("sqlQueryResults"));
+        useTriliumEvent("reminderListChanged", () => received.push("reminderListChanged"));
         return h("div", {}, h("p", { className: "type-widget-content" }));
     }
 
@@ -289,6 +350,8 @@ describe("NoteDetailWrapper", () => {
         await hostComponent.handleEventInChildren("noteSwitched", {} as EventData<"noteSwitched">);
         await hostComponent.handleEventInChildren("sqlQueryResults",
             {} as EventData<"sqlQueryResults">);
+        await hostComponent.handleEventInChildren("reminderListChanged",
+            {} as EventData<"reminderListChanged">);
     }
 
     afterEach(() => {
@@ -301,21 +364,21 @@ describe("NoteDetailWrapper", () => {
     });
 
     it("sends requests only to the displayed type widget, and syncs a hidden one", async () => {
+        const synced = [ "entitiesReloaded", "noteSwitched", "sqlQueryResults",
+            "reminderListChanged" ];
         renderWrapper(false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true, false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true);
         await dispatchAll();
-        expect(received).toEqual(
-            [ "findInText", "executeWithCodeEditor", "entitiesReloaded", "noteSwitched",
-                "sqlQueryResults" ]);
+        expect(received).toEqual([ "findInText", "executeWithCodeEditor", ...synced ]);
     });
 
     it("gives the type widget a parent that saves and commands as the host", () => {

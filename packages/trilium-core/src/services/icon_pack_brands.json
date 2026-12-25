@@ -120,27 +120,33 @@
         "perplexity"
       ]
     },
-    "tn-brand-searxng": {
+    "tn-brand-samsung-notes": {
       "glyph": "",
+      "terms": [
+        "samsung-notes"
+      ]
+    },
+    "tn-brand-searxng": {
+      "glyph": "",
       "terms": [
         "searxng"
       ]
     },
     "tn-brand-serper": {
-      "glyph": "",
+      "glyph": "",
       "terms": [
         "serper"
       ]
     },
     "tn-brand-tavily": {
-      "glyph": "",
+      "glyph": "",
       "terms": [
         "tavily"
       ]
     }
   },
   "metrics": {
-    "ascent": 0.85,
-    "descent": 0.15
+    "ascent": 0.850732,
+    "descent": 0.149268
   }
 }

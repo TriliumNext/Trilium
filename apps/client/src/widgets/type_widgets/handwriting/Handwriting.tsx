@@ -4,41 +4,48 @@ import { HANDWRITING_FORMAT_VERSION } from "@triliumnext/commons/src/lib/handwri
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import clsx from "clsx";
 import { createPortal, type TargetedKeyboardEvent } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import appContext from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
+import { escapeHtml } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import FormFileUpload from "../../react/FormFileUpload";
 import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
+import TechnicalInfo, { type TechnicalFigures, useTechnicalInfoShown } from "../../react/TechnicalInfo";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import { TypeWidgetProps } from "../type_widget";
+import { getBooxInkPlugin, useBooxInk } from "./boox_ink";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
-import { useNoteFullscreen } from "./handwriting_fullscreen";
-import HandwritingToolbar, { type NoteTool, TOOLS } from "./HandwritingToolbar";
+import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
-    DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
+    createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
     type InkView, parseInkDocument
 } from "./ink_document";
+import { useInkPalette } from "./ink_palette";
 import { openPdf } from "./ink_pdf";
 import InkSurface, { type EraserMode, HIGHLIGHTER_WIDTH_FACTOR, type InkSurfaceState } from "./ink_surface";
 import TextBoxMeasurer from "./ink_text";
 import {
-    DEFAULT_INK_SETTINGS, EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP
+    EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
-import NoteBoxLayer, { createNoteBoxes, showLayerView } from "./NoteBoxLayer";
-import TechnicalInfo, { useTechnicalInfoShown } from "./TechnicalInfo";
-import TextBoxLayer, { isInTextBox } from "./TextBoxLayer";
+import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
+import TextBoxLayer, {
+    type BoxDrag, DEFAULT_TEXT_BOX_WIDTH, isInEditedBox, isInTextBox, showLayerView
+} from "./TextBoxLayer";
 
 /** The view of each note left in this session, which reopening the note shows again. */
 const sessionViews = new Map<string, InkView>();
@@ -76,28 +83,36 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const [ textBoxes, setTextBoxes ] = useState<InkTextBox[]>([]);
     const [ textBoxesNoteId, setTextBoxesNoteId ] = useState<string>();
     const [ noteBoxes, setNoteBoxes ] = useState<InkNoteBox[]>([]);
+    const [ boxDrag, setBoxDrag ] = useState<BoxDrag>();
     const noteLayerRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
+    /** Opens the editor of a text box, once `TextBoxLayer` gives the function. */
+    const editTextBoxRef = useRef<((id: string) => void) | undefined>(undefined);
     const textMeasurerRef = useRef(new TextBoxMeasurer(() => textLayerRef.current));
-    const [ inkSettings, setInkSettings ] = useState(DEFAULT_INK_SETTINGS);
+    const [ inkSettings, setInkSettings ] = useInkSettings();
     const inkTool: InkTool | undefined = tool === "pen" || tool === "highlighter" ? tool : undefined;
     const imageInputRef = useRef<HTMLInputElement>(null);
     const pdfInputRef = useRef<HTMLInputElement>(null);
     const { color, size } = inkSettings[inkTool ?? "pen"];
     const [ state, setState ] = useState<InkSurfaceState>({
-        zoom: 1, paper: "ruled", layout: "pages", canUndo: false, canRedo: false, penErasing: false,
-        page: 0, pageCount: 1, hasSelection: false, selectionStyle: undefined, pdfs: []
+        zoom: 1, paper: "ruled", lightPaper: false, layout: "pages", canUndo: false, canRedo: false, penErasing: false,
+        page: 0, pageCount: 1, hasSelection: false, isCropping: false, selectionStyle: undefined, pdfs: []
     });
     /** Whether a later build saved the note, which this one shows and does not save. */
     const [ isNewer, setNewer ] = useState(false);
     const isNewerRef = useRef(isNewer);
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
+    const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
     const sensitivity = Number.isFinite(savedSensitivity) ? savedSensitivity : DEFAULT_PRESSURE_SENSITIVITY;
     const [ savedEraserMode, setEraserMode ] = useTriliumOption("handwritingEraserMode");
     const eraserMode: EraserMode = savedEraserMode === "partial" ? "partial" : "stroke";
+    const [ savedHand ] = useTriliumOption("handwritingHand");
+    const palette = useInkPalette();
+    const hand: WritingHand = savedHand === "left" ? "left" : "right";
     /** Whether the space bar is held over the surface, which makes a pen or a mouse pan. */
     const [ spaceHeld, setSpaceHeld ] = useState(false);
     /**
@@ -164,6 +179,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     async function saveMissingThumbnail(surface: InkSurface, shown: FNote) {
         const attachments = await shown.getAttachments();
         if (attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting)) return;
+        await saveThumbnail(surface, shown);
+    }
+
+    /** Saves the thumbnail of `shown` alone, for a change that leaves its content as it is. */
+    async function saveThumbnail(surface: InkSurface, shown: FNote) {
         if (surface.readOnly || isNewerRef.current || shownNoteIdRef.current !== shown.noteId) return;
 
         surface.invalidateThumbnail();
@@ -187,9 +207,20 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             },
             onGesture: () => spacedUpdate.resetUpdateTimer(),
             onStateChange: setState,
+            onModeChange: (mode) => booxInkRef.current?.setMode(mode),
+            onShape: () => booxInkRef.current?.handOverStroke(),
             loadImage: loadPicture,
             openPdf,
             measureTexts: (boxes) => textMeasurerRef.current.measure(boxes),
+            getTextBoxLayout: (box) => textMeasurerRef.current.getLayout(box),
+            onBoxesChange: () => {
+                if (!surfaceRef.current) return;
+                setTextBoxes(surfaceRef.current.getTextBoxes());
+                setNoteBoxes(surfaceRef.current.getNoteBoxes());
+            },
+            onBoxDrag: (boxes, transform) => setBoxDrag(transform && { ids: new Set(boxes.map(({ id }) => id)), transform }),
+            openNote: (noteId) => void appContext.tabManager.openInNewTab(noteId, null, true),
+            openTextBox: (id) => editTextBoxRef.current?.(id),
             onViewChange: () => {
                 // The surface reports its first view from its constructor, before the ref holds it.
                 const view = surfaceRef.current?.getView() ?? { zoom: 1, x: 0, y: 0 };
@@ -222,10 +253,33 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.sensitivity = sensitivity;
         surface.eraserMode = eraserMode;
         surface.fingerDrawing = fingerDrawing;
+        surface.twoFingerUndo = twoFingerUndo;
         surface.spacePanning = spaceHeld;
-    }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, spaceHeld ]);
+    }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
 
-    useTriliumEvent("themeChanged", () => surfaceRef.current?.refreshTheme());
+    useAlwaysLightPaper(shownSurface, note?.noteId, isAlwaysLight, (surface) => {
+        if (note) void saveThumbnail(surface, note);
+    });
+
+    // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
+    const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
+    const booxInkRef = useBooxInk(getBooxInkPlugin(), shownSurface, containerEl, surfaceElRef, inkActive);
+    usePageKeysFromBody((step) => {
+        const surface = surfaceRef.current;
+        if (!surface || state.layout !== "pages" || !noteContext?.isActive()) return false;
+        if (!containerEl?.getClientRects().length) return false;
+        surface.goToPage(state.page + step);
+        return true;
+    });
+
+    // The selection is as tall as its text boxes, which are laid out once rendered.
+    useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);
+
+    useTriliumEvent("themeChanged", () => {
+        surfaceRef.current?.refreshTheme();
+        // The ink's color adapts to the paper, which the theme changes without a render.
+        booxInkRef.current?.schedule();
+    });
 
     /**
      * Uploads `files` as attachments of the note and adds each to the middle of the view. The
@@ -264,9 +318,15 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
-    function updateInk(changes: Partial<InkSettings>) {
-        if (!inkTool) return;
-        setInkSettings((current) => ({ ...current, [inkTool]: { ...current[inkTool], ...changes } }));
+    function updateInk(changes: Partial<InkSettings>, target = inkTool) {
+        if (!target) return;
+        setInkSettings(target, changes);
+    }
+
+    /** Restyles the selected strokes, and keeps a color picked for them as their tool's custom color. */
+    function restyleSelection(changes: Partial<InkSettings>, selectionTool: InkTool) {
+        surfaceRef.current?.restyleSelection(changes);
+        if (changes.customColor) updateInk({ customColor: changes.customColor }, selectionTool);
     }
 
     /** Puts the selected strokes and images on the clipboard of `e`; `cut` removes them. */
@@ -290,12 +350,65 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             return false;
         }
         if (typeof data.content !== "string") return false;
-        if (!surfaceRef.current.paste(data.content, data.noteId === note?.noteId)) return false;
+        if (!surfaceRef.current.paste(data.content, data.noteId === note?.noteId, note?.noteId)) return false;
         setTool("select");
         return true;
     }
 
+    /** Adds the plain text on the clipboard of `e` as a text box in the middle of the view. */
+    function pasteText(e: ClipboardEvent) {
+        const surface = surfaceRef.current;
+        const text = e.clipboardData?.getData("text/plain");
+        if (!surface || !text?.trim()) return false;
+        const { x, y } = surface.getCenterView();
+        const html = text.split(/\r?\n/).map((line) => `<p>${escapeHtml(line)}</p>`).join("");
+        const box: InkTextBox = {
+            id: createObjectId(), at: Date.now(), order: surface.takeOrder(),
+            x: x - DEFAULT_TEXT_BOX_WIDTH / 2, y, width: DEFAULT_TEXT_BOX_WIDTH, html
+        };
+        surface.addBoxes([ box ]);
+        setTool("select");
+        return true;
+    }
+
+    /** Handles a paste while the focus lies in the note, which a `div` does not receive in Firefox. */
+    function onPaste(e: ClipboardEvent) {
+        if (isInTextBox(e.target) || isReadOnly) return;
+        if (pasteInk(e)) {
+            e.preventDefault();
+            return;
+        }
+        const files = getImageFiles(e.clipboardData);
+        if (files.length) {
+            e.preventDefault();
+            void insertImages(files);
+        } else if (pasteText(e)) {
+            e.preventDefault();
+        }
+    }
+
+    const onPasteRef = useRef(onPaste);
+    onPasteRef.current = onPaste;
+    useEffect(() => {
+        if (!containerEl) return;
+        const listener = (e: ClipboardEvent) => {
+            if (!containerEl.contains(document.activeElement)) return;
+            onPasteRef.current(e);
+        };
+        document.addEventListener("paste", listener);
+        return () => document.removeEventListener("paste", listener);
+    }, [ containerEl ]);
+
     function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
+        // The zoom chords zoom the canvas from a text box too, instead of the whole application.
+        const keyboardZoom = getKeyboardZoom(e);
+        if (keyboardZoom) {
+            if (keyboardZoom === "reset") surfaceRef.current?.resetZoom();
+            else surfaceRef.current?.zoomBy(keyboardZoom);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
         if (isInTextBox(e.target)) return;
         // Only on the surface itself, so that the space bar still presses a toolbar button that
         // the keyboard focused. A click on one leaves the focus here (`keepFocusOnSurface()`).
@@ -305,8 +418,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             e.stopPropagation();
             return;
         }
-        const pageStep = { PageUp: -1, PageDown: 1 }[e.key];
-        if (pageStep && state.layout === "pages" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const pageStep = getPageStep(e);
+        if (pageStep && state.layout === "pages") {
             surfaceRef.current?.goToPage(state.page + pageStep);
             e.preventDefault();
             e.stopPropagation();
@@ -316,7 +429,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const key = e.key.toLowerCase();
         const modifier = e.ctrlKey || e.metaKey;
         let handled = true;
-        if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
+        if (state.isCropping && e.key === "Enter") {
+            surfaceRef.current?.finishCrop();
+        } else if (state.isCropping && e.key === "Escape") {
+            surfaceRef.current?.cancelCrop();
+        } else if (state.hasSelection && (e.key === "Delete" || e.key === "Backspace")) {
             surfaceRef.current?.deleteSelection();
         } else if (state.hasSelection && e.key === "Escape") {
             surfaceRef.current?.clearSelection();
@@ -350,7 +467,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     }
 
     function addNoteBoxes(surface: InkSurface, boxes: InkNoteBox[]) {
-        changeNoteBoxes([ ...surface.getNoteBoxes(), ...boxes ]);
+        surface.addBoxes(boxes);
         // The boxes take presses with the select tool, to be moved and resized.
         setTool("select");
     }
@@ -372,38 +489,24 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         addNoteBoxes(surface, [ { ...box, x: x - box.width / 2, y: y - box.height / 2 } ]);
     }
 
-    function changeNoteBoxes(boxes: InkNoteBox[]) {
-        setNoteBoxes(boxes);
-        surfaceRef.current?.setNoteBoxes(boxes);
-    }
-
     return (
         <div
             ref={setContainerEl}
-            className={clsx("handwriting-container", isPageFullscreen && "handwriting-page-fullscreen")}
+            className={clsx("handwriting-container", isPageFullscreen && "handwriting-page-fullscreen",
+                hand === "left" && "handwriting-left-handed")}
             tabIndex={-1}
             onKeyDown={onKeyDown}
             onKeyUp={(e) => {
                 if (e.key === " ") setSpaceHeld(false);
             }}
             onBlur={() => setSpaceHeld(false)}
+            onWheel={(e) => zoomOnCtrlWheel(e, surfaceRef.current)}
             onMouseDown={keepFocusOnSurface}
             onPointerDown={(e) => {
-                if (!isInTextBox(e.target)) containerEl?.focus({ preventScroll: true });
+                if (!isInEditedBox(e.target)) containerEl?.focus({ preventScroll: true });
             }}
             onCopy={(e) => copySelection(e, false)}
             onCut={(e) => copySelection(e, true)}
-            onPaste={(e) => {
-                if (isInTextBox(e.target) || isReadOnly) return;
-                if (pasteInk(e)) {
-                    e.preventDefault();
-                    return;
-                }
-                const files = getImageFiles(e.clipboardData);
-                if (!files.length || isReadOnly) return;
-                e.preventDefault();
-                void insertImages(files);
-            }}
             onDragOver={(e) => {
                 const types = e.dataTransfer?.types ?? [];
                 if (!isReadOnly && (types.includes("Files") || types.includes(TREE_CLIPBOARD_TYPE))) e.preventDefault();
@@ -438,32 +541,27 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             {shownSurface && createPortal((
                 <NoteBoxLayer
                     layerRef={noteLayerRef}
+                    surface={shownSurface}
                     noteId={textBoxesNoteId}
                     boxes={noteBoxes}
                     isInteractive={!isReadOnly && activeTool === "select"}
-                    inkOverlays={shownSurface}
-                    getView={() => shownSurface.getView()}
-                    onChange={changeNoteBoxes}
-                    onSelect={() => shownSurface.clearSelection()}
+                    drag={boxDrag}
                 />
             ), shownSurface.boxHost)}
 
-            <TextBoxLayer
-                layerRef={textLayerRef}
-                surfaceRef={surfaceElRef}
-                noteId={textBoxesNoteId}
-                boxes={textBoxes}
-                isAdding={!isReadOnly && activeTool === "text"}
-                isInteractive={!isReadOnly && (activeTool === "text" || activeTool === "select")}
-                toWorld={(clientX, clientY) => surfaceRef.current?.toWorld(clientX, clientY) ?? { x: 0, y: 0 }}
-                getZoom={() => surfaceRef.current?.getView().zoom ?? 1}
-                takeOrder={() => surfaceRef.current?.takeOrder() ?? 0}
-                onChange={(boxes) => {
-                    setTextBoxes(boxes);
-                    surfaceRef.current?.setTextBoxes(boxes);
-                }}
-                onSelect={() => surfaceRef.current?.clearSelection()}
-            />
+            {shownSurface && (
+                <TextBoxLayer
+                    layerRef={textLayerRef}
+                    surfaceRef={surfaceElRef}
+                    surface={shownSurface}
+                    noteId={textBoxesNoteId}
+                    boxes={textBoxes}
+                    isAdding={!isReadOnly && activeTool === "text"}
+                    isSelecting={!isReadOnly && activeTool === "select"}
+                    drag={boxDrag}
+                    editRef={editTextBoxRef}
+                />
+            )}
 
             {!isReadOnly && (
                 <HandwritingToolbar
@@ -484,7 +582,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 />
             )}
 
-            {showsTechnicalInfo && <TechnicalInfo surfaceRef={surfaceRef} />}
+            {showsTechnicalInfo && (
+                <TechnicalInfo
+                    className="handwriting-technical-info"
+                    getFigures={() => getInkFigures(surfaceRef.current)} />
+            )}
 
             {isNewer && (
                 <div className="handwriting-toolbar">
@@ -493,15 +595,26 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             )}
 
             {!isReadOnly && inkTool && (
-                <InkRail tool={inkTool} color={color} size={size} onChange={updateInk} />
+                <InkRail
+                    tool={inkTool}
+                    color={color}
+                    size={size}
+                    customColor={inkSettings[inkTool].customColor}
+                    palette={palette}
+                    hand={hand}
+                    onChange={(changes) => updateInk(changes)}
+                />
             )}
-            {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} onChange={setEraserMode} />}
+            {!isReadOnly && tool === "eraser" && <EraserRail mode={eraserMode} hand={hand} onChange={setEraserMode} />}
             {selectionStyle && (
                 <InkRail
                     tool={selectionStyle.tool}
                     color={selectionStyle.color}
                     size={selectionStyle.size}
-                    onChange={(changes) => surfaceRef.current?.restyleSelection(changes)}
+                    customColor={inkSettings[selectionStyle.tool].customColor}
+                    palette={palette}
+                    hand={hand}
+                    onChange={(changes) => restyleSelection(changes, selectionStyle.tool)}
                 />
             )}
 
@@ -574,8 +687,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             <OverlayControlGroup placement="bottom-end" className="handwriting-zoom">
                 <ZoomControls
                     percent={Math.round(state.zoom * 100)}
-                    onZoomIn={() => surfaceRef.current?.zoomBy(1.25)}
-                    onZoomOut={() => surfaceRef.current?.zoomBy(0.8)}
+                    onZoomIn={() => surfaceRef.current?.zoomBy(ZOOM_STEP)}
+                    onZoomOut={() => surfaceRef.current?.zoomBy(1 / ZOOM_STEP)}
                     onReset={() => surfaceRef.current?.resetZoom()}
                 />
                 <OverlayControlButton
@@ -589,6 +702,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     );
 }
 
+/** What one press of the zoom buttons, or of Ctrl+= and Ctrl+-, multiplies the zoom by. */
+export const ZOOM_STEP = 1.25;
+
 /** Cursors browsers show reliably are at most 128 px wide; this leaves room for the outline. */
 const MAX_CURSOR_DIAMETER = 120;
 const MIN_CURSOR_DIAMETER = 4;
@@ -598,6 +714,59 @@ const MIN_CURSOR_DIAMETER = 4;
  * draw at a pressure of one half, drawn black inside white to show on any background. Returns
  * `undefined` for the eraser, whose cursor is in the stylesheet.
  */
+/**
+ * Draws the note on light paper while its `#alwaysLight` label is set. The thumbnail shows whether
+ * the paper is light, so a change of the label on the note shown calls `onChange` to save it
+ * again, while opening a note applies its label without a save.
+ */
+export function useAlwaysLightPaper<S extends Pick<InkSurface, "setLightPaper">>(
+    surface: S | undefined,
+    noteId: string | undefined,
+    isAlwaysLight: boolean,
+    onChange: (surface: S) => void
+) {
+    const appliedNoteIdRef = useRef<string | undefined>(undefined);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    useEffect(() => {
+        if (!surface) return;
+        const isChanged = surface.setLightPaper(isAlwaysLight);
+        if (isChanged && noteId && appliedNoteIdRef.current === noteId) {
+            onChangeRef.current(surface);
+        }
+        appliedNoteIdRef.current = noteId;
+    }, [ surface, noteId, isAlwaysLight ]);
+}
+
+/**
+ * Calls `onStep` with -1 or 1 for a Page Up or Page Down that reaches the body because nothing has
+ * the focus, as after a tap outside the note; a Boox tablet's page buttons send these keys. The key
+ * is prevented when `onStep` returns `true`.
+ */
+export function usePageKeysFromBody(onStep: (step: number) => boolean) {
+    const onStepRef = useRef(onStep);
+    onStepRef.current = onStep;
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.target !== document.body || e.defaultPrevented) return;
+            const step = getPageStep(e);
+            if (step && onStepRef.current(step)) {
+                e.preventDefault();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+}
+
+/** Returns -1 for Page Up and 1 for Page Down without a modifier, otherwise `undefined`. */
+function getPageStep(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return undefined;
+    return ({ PageUp: -1, PageDown: 1 } as Record<string, number | undefined>)[e.key];
+}
+
 function getInkCursor(tool: NoteTool, size: number, zoom: number) {
     if (tool !== "pen" && tool !== "highlighter") return undefined;
     const width = tool === "highlighter" ? size * HIGHLIGHTER_WIDTH_FACTOR : size;
@@ -610,6 +779,22 @@ function getInkCursor(tool: NoteTool, size: number, zoom: number) {
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${center} ${center}, crosshair`;
 }
 
+/** What `TechnicalInfo` shows of a handwriting note, once its surface exists. */
+export function getInkFigures(surface: Pick<InkSurface, "getStats"> | undefined): TechnicalFigures | undefined {
+    const stats = surface?.getStats();
+    if (!stats) return undefined;
+    const { width, height, dpr, strokeDrawTime } = stats;
+    return {
+        width, height, dpr,
+        lines: [
+            strokeDrawTime !== undefined
+                && t("handwriting.technical_info_stroke", { time: strokeDrawTime.toFixed(2) }),
+            t("handwriting.technical_info_strokes", { count: stats.strokes }),
+            t("handwriting.technical_info_tiles", { count: stats.tiles })
+        ]
+    };
+}
+
 /**
  * Keeps a click on a button of the note's controls from moving the focus to it, so that the
  * surface keeps it and the space bar pans. A button reached with Tab still takes the focus, and a
@@ -618,5 +803,27 @@ function getInkCursor(tool: NoteTool, size: number, zoom: number) {
 export function keepFocusOnSurface(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest("button") && !isInTextBox(e.target)) {
         e.preventDefault();
+    }
+}
+
+/**
+ * Zooms the canvas on a Ctrl+wheel over a text or note box, which the surface leaves to the box,
+ * so that `zoom.ts` does not zoom the whole application.
+ */
+export function zoomOnCtrlWheel(e: WheelEvent, surface: Pick<InkSurface, "wheel"> | null | undefined) {
+    if ((e.ctrlKey || e.metaKey) && !e.defaultPrevented) surface?.wheel(e);
+}
+
+/**
+ * The zoom that the application's zoom chords (Ctrl+=, Ctrl+- and Ctrl+0) ask of the note: a factor,
+ * `"reset"`, or `undefined` for any other key, which is left to the application.
+ */
+export function getKeyboardZoom(e: { key: string, ctrlKey: boolean, metaKey: boolean, altKey: boolean }) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return undefined;
+    switch (e.key) {
+        case "=": case "+": return ZOOM_STEP;
+        case "-": return 1 / ZOOM_STEP;
+        case "0": return "reset";
+        default: return undefined;
     }
 }

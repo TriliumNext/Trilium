@@ -26,6 +26,8 @@ describe("diffHtml", () => {
     it("ignores a changed attribute, but marks a changed image", () => {
         expect(diffHtml("<p><a href=\"1\">x</a></p>", "<p><a href=\"2\">x</a></p>"))
             .toBe("<p><a href=\"2\">x</a></p>");
+        expect(diffHtml("<p>a<br/>b</p>", "<p>a<br class=\"soft\"/>b</p>"))
+            .toBe("<p>a<br class=\"soft\"/>b</p>");
         expect(diffHtml("<p><img src=\"a.png\"></p>", "<p><img src=\"b.png\"></p>"))
             .toBe("<p><del class=\"diffmod\"><img src=\"a.png\"></del><ins class=\"diffmod\"><img src=\"b.png\"></ins></p>");
     });

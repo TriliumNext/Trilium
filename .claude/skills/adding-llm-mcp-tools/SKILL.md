@@ -58,6 +58,16 @@ try {
 }
 ```
 
+**A tool over primitives that throw typed refusals** (`reminder_tools.ts` over `ReminderApiError`
+and `ReminderAnswerError`) converts only the refusals, to `{ error, code }`, and **rethrows any
+other error** after logging its stack: in a mutating tool, a returned `{ error }` would let the
+call's transaction commit after a failed write, while a throw rolls it back. The AI SDK and the
+MCP server both report a thrown error to the model as a failed call.
+
+**A read-only database**: `sql.ts` drops every write there silently, so a write tool reports
+success for nothing. A tool over a primitive that leaves the read-only check to its adapter (the
+answers of reminders do) checks `config.General.readOnly` itself, before the primitive.
+
 ## Footgun #5: protected / system-note guards are mandatory and ordered
 
 Skipping these lets the LLM corrupt protected or system notes. Apply in this order (see `note_tools.ts`):
@@ -72,6 +82,8 @@ Skipping these lets the LLM corrupt protected or system notes. Apply in this ord
 | Delete/move/clone a system note | `PROTECTED_SYSTEM_NOTES.has(noteId)` | `{ error: "Cannot delete system notes" }` |
 
 `PROTECTED_SYSTEM_NOTES` lives in `helpers.ts:19` = `new Set(["root", "_hidden", "_share", "_lbRoot", "_globalNoteMap"])`. For attribute writes, also guard `attributeService.isAttributeDangerous(type, name)` and (for relations) a missing target note (`attribute_tools.ts:75`).
+
+The labels of reminders need more than `isAttributeDangerous()`, which covers the grant labels but not the service labels. Refuse a name for which `isReminderServiceLabel()` holds (`reminder:state`, `reminder:activated`, `reminder:mark`): only the reminder code writes them, and `BAttribute.save()` throws for them inside the tool's transaction. Save a grant label (`isReminderGrantLabel()`: `#reminder` and its parameters) disabled beside the active ones, as `set_attribute` does, and never delete one: a model arms and removes reminders only through `reminder_tools.ts`. Background: the `developing-reminders` skill, `references/guards.md`.
 
 **Mirror ETAPI's field choices, but never import its mappers.** A tool that returns a note should
 pick the same fields ETAPI's response does, so the two surfaces describe an entity the same way —

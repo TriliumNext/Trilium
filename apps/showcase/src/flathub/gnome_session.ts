@@ -96,11 +96,8 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
     return {
         env,
         evaluate,
-        /**
-         * Resizes the app's window to `width` x `height` logical pixels and saves it with its
-         * frame and shadow, as GNOME's screenshot tool does.
-         */
-        async screenshotWindow(file: string, { width, height }: { width: number; height: number }) {
+        /** Focuses the app's window and resizes it to `width` x `height` logical pixels. */
+        async resizeWindow({ width, height }: { width: number; height: number }) {
             // The overview opens once the shell has started, so it can open after `hide()` above.
             if (evaluate("Main.overview.visible")) {
                 evaluate("Main.overview.hide()");
@@ -124,6 +121,14 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
                 appWindow.activate(global.get_current_time());
             })()`);
             await new Promise((resolve) => setTimeout(resolve, 1000));
+        },
+        /**
+         * Resizes the app's window as `resizeWindow()` does and saves it with its frame and
+         * shadow, as GNOME's screenshot tool does.
+         */
+        async screenshotWindow(file: string, size: { width: number; height: number }) {
+            // Again, since the overview or a prompt can take the focus while a scene is prepared.
+            await this.resizeWindow(size);
             fs.mkdirSync(path.dirname(file), { recursive: true });
             const output = call("org.gnome.Shell.Screenshot", "/org/gnome/Shell/Screenshot",
                 "org.gnome.Shell.Screenshot.ScreenshotWindow", "true", "false", "false", file);

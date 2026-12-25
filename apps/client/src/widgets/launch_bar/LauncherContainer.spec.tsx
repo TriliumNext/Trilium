@@ -1,9 +1,13 @@
+import { untracked } from "@preact/signals";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component.js";
 import type FNote from "../../entities/fnote.js";
+import type { EntityChange } from "../../server_types.js";
+import dateNotes from "../../services/date_notes.js";
+import LoadResults from "../../services/load_results.js";
 import options from "../../services/options.js";
 import { buildNote } from "../../test/easy-froca.js";
 import { TREE_CLIPBOARD_TYPE } from "../react/hooks/drag.js";
@@ -64,7 +68,9 @@ vi.mock("./GenericButtons", async (importOriginal) => ({
     }) => (
         <span
             className="custom-note-launcher"
-            data-target={`${getTargetNoteId(launcherNote)}`}
+            // Untracked, as a missing target shows a toast: writing the list of toasts that this
+            // render reads would render it again without end.
+            data-target={`${untracked(() => getTargetNoteId(launcherNote))}`}
             data-open-mode={`${getOpenMode?.(launcherNote)}`}
             data-parent={`${parentNoteId}`}
         />
@@ -322,6 +328,173 @@ describe("LauncherContainer", () => {
     });
 });
 
+describe("LauncherContainer launcher types", () => {
+    afterEach(() => {
+        window.glob.TRILIUM_SAFE_MODE = false;
+        options.set("syncServerHost", "");
+        vi.restoreAllMocks();
+    });
+
+    async function mountLaunchers(
+        launchers: NonNullable<Parameters<typeof buildNote>[0]["children"]>,
+        isHorizontalLayout = false
+    ) {
+        buildNote({ id: "_lbVisibleLaunchers", title: "Visible Launchers",
+            children: launchers.map((launcher) => ({ type: "launcher", ...launcher })) });
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        act(() => render(
+            <ParentComponent.Provider value={new Component()}>
+                <LauncherContainer isHorizontalLayout={isHorizontalLayout} />
+            </ParentComponent.Provider>, container));
+        await flush();
+        return (id: string) => container.querySelector(`[data-launcher-id='${id}']`);
+    }
+
+    it("draws each built-in launcher, and warns about the unknown ones", async () => {
+        const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+        const getTodayNote = vi.spyOn(dateNotes, "getTodayNote").mockResolvedValue(null);
+        const triggerCommand = vi.spyOn(Component.prototype, "triggerCommand")
+            .mockReturnValue(undefined);
+        const executeScript = vi.spyOn(
+            buildNote({ id: "scriptToRun", title: "Script", type: "code" }), "executeScript")
+            .mockResolvedValue(undefined);
+        options.set("syncServerHost", "https://example.com");
+        buildNote({ id: "_lbBookmarks", title: "Bookmarks", children: [
+            { id: "bookmarked", title: "Bookmarked" }
+        ] });
+        const builtin = (id: string, builtinWidget: string) => ({
+            id, title: id, "#launcherType": "builtinWidget", "#builtinWidget": builtinWidget
+        });
+        const slot = await mountLaunchers([
+            builtin("back", "backInHistoryButton"), builtin("forward", "forwardInHistoryButton"),
+            builtin("session", "protectedSession"), builtin("scheme", "colorSchemeSwitcher"),
+            builtin("marks", "bookmarks"), builtin("sync", "syncStatus"),
+            builtin("days", "calendar"), builtin("today", "todayInJournal"),
+            builtin("find", "quickSearch"),
+            { ...builtin("gap", "spacer"), "#baseSize": "0", "#growthFactor": "7" },
+            { ...builtin("defaultGap", "spacer") },
+            { id: "note", title: "note", "#launcherType": "note", "~target": "targetNote" },
+            {
+                id: "script", title: "script", "#launcherType": "script", "~script": "scriptToRun"
+            },
+            { id: "cmd", title: "cmd", "#launcherType": "command", "#command": "showOptions" },
+            builtin("newer", "fromNewerVersion"),
+            { id: "odd", title: "odd", "#launcherType": "odd" }
+        ]);
+        const commandOf = (id: string) => {
+            triggerCommand.mockClear();
+            act(() => slot(id)?.querySelector("button")?.click());
+            return triggerCommand.mock.lastCall?.[0];
+        };
+        expect([ "back", "forward", "cmd" ].map(commandOf))
+            .toEqual([ "backInNoteHistory", "forwardInNoteHistory", "showOptions" ]);
+        expect(commandOf("script")).toBeUndefined();
+        await vi.waitFor(() => expect(executeScript).toHaveBeenCalledOnce());
+        expect(slot("session")?.querySelector(".bx-shield-quarter, .bx-check-shield"))
+            .not.toBeNull();
+        expect(slot("scheme")?.querySelector(".color-scheme-switcher")).not.toBeNull();
+        expect(slot("sync")?.querySelector(".sync-status")).not.toBeNull();
+        expect(slot("note")?.querySelector(".custom-note-launcher")?.getAttribute("data-target"))
+            .toBe("targetNote");
+        expect(slot("marks")?.querySelector("[data-target=bookmarked]")).not.toBeNull();
+
+        expect(slot("days")?.querySelector("button")).not.toBeNull();
+        expect(getTodayNote).toHaveBeenCalled();
+        expect(slot("today")?.querySelector(".custom-note-launcher")).not.toBeNull();
+        // A vertical bar has no room for its field.
+        expect(slot("find")?.childElementCount).toBe(1);
+
+        const flexOf = (id: string) => {
+            const { flexBasis, flexGrow } = slot(id)?.querySelector<HTMLElement>(".spacer")
+                ?.style ?? {};
+            return [ parseInt(flexBasis ?? "", 10), flexGrow ];
+        };
+        expect(flexOf("gap")).toEqual([ 0, "7" ]);
+        expect(flexOf("defaultGap")).toEqual([ 40, "100" ]);
+
+        for (const id of [ "newer", "odd" ]) {
+            expect(slot(id)?.childElementCount).toBe(0);
+            expect(warn.mock.calls.flat().some((text) => `${text}`.includes(id))).toBe(true);
+        }
+    });
+
+    it("leaves custom widgets out in safe mode", async () => {
+        window.glob.TRILIUM_SAFE_MODE = true;
+        const custom = { id: "custom", title: "Custom", "#launcherType": "customWidget" };
+        const inSafeMode = await mountLaunchers([ custom ]);
+        expect(inSafeMode("custom")?.childElementCount).toBe(0);
+        act(() => render(null, container));
+        container.remove();
+
+        window.glob.TRILIUM_SAFE_MODE = false;
+        const slot = await mountLaunchers([ custom ]);
+        await vi.waitFor(() =>
+            expect(slot("custom")?.querySelector(".custom-widget-stub")).not.toBeNull());
+    });
+
+    it("scrolls a horizontal bar with the wheel, outside of its menus", async () => {
+        const slot = await mountLaunchers([ {
+            id: "gap", title: "gap", "#launcherType": "builtinWidget", "#builtinWidget": "spacer"
+        } ], true);
+        const bar = container.querySelector("#launcher-container");
+        const wheel = (target: Element | null | undefined) => {
+            const event = new WheelEvent("wheel",
+                { deltaY: 30, bubbles: true, cancelable: true });
+            target?.dispatchEvent(event);
+            return [ event.defaultPrevented, bar?.scrollLeft ];
+        };
+        expect(wheel(slot("gap"))).toEqual([ true, 30 ]);
+        const menu = document.createElement("div");
+        menu.className = "dropdown-menu";
+        slot("gap")?.append(menu);
+        expect(wheel(menu)).toEqual([ false, 30 ]);
+        menu.remove();
+        act(() => render(null, container));
+        container.remove();
+
+        const inColumn = await mountLaunchers([ { id: "gap", title: "gap" } ]);
+        const event = new WheelEvent("wheel", { deltaY: 30, bubbles: true, cancelable: true });
+        inColumn("gap")?.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("shows a launcher added to the bar", async () => {
+        const host = new Component();
+        const root = buildNote({ id: "_lbVisibleLaunchers", title: "Visible", children: [
+            { id: "first", title: "First", "#bookmarkOpenMode": "newTab" }
+        ] });
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        act(() => render(
+            <ParentComponent.Provider value={host}>
+                <LauncherContainer isHorizontalLayout={false} />
+            </ParentComponent.Provider>, container));
+        await flush();
+        const ids = () => [ ...container.querySelectorAll("[data-launcher-id]") ]
+            .map((slot) => slot.getAttribute("data-launcher-id"));
+        expect(ids()).toEqual([ "first" ]);
+
+        const grown = buildNote({ id: "_lbVisibleLaunchers", title: "Visible", children: [
+            { id: "first", title: "First" }, { id: "second", title: "Second" }
+        ] });
+        root.children = grown.children;
+        root.childToBranch = grown.childToBranch;
+        const change = async (parentNoteId: string) => {
+            const loadResults = new LoadResults([ {
+                entityName: "branches", entityId: "b",
+                entity: { branchId: "b", noteId: "second", parentNoteId }
+            } as unknown as EntityChange ]);
+            loadResults.addBranch("b", "other");
+            await act(async () => { await host.handleEvent("entitiesReloaded", { loadResults }); });
+            await flush();
+            return ids();
+        };
+        expect(await change("first")).toEqual([ "first" ]);
+        expect(await change("_lbVisibleLaunchers")).toEqual([ "first", "second" ]);
+    });
+});
+
 describe("LauncherContainer on a tablet", () => {
     afterEach(() => {
         h.isMobile = false;
@@ -333,7 +506,11 @@ describe("LauncherContainer on a tablet", () => {
         h.isMobile = true;
         buildNote({ id: "_lbMobileVisibleLaunchers", title: "Mobile Visible Launchers", children: [
             { id: "_lbMobileSpacerStub", title: "Spacer", type: "launcher", "#launcherType": "builtinWidget", "#builtinWidget": "spacer" },
-            { id: "_lbMobileJumpToStub", title: "Jump to", type: "launcher", "#launcherType": "command", "#command": "jumpToNote", "#desktopOnly": "" }
+            { id: "_lbMobileJumpToStub", title: "Jump to", type: "launcher", "#launcherType": "command", "#command": "jumpToNote", "#desktopOnly": "" },
+            {
+                id: "_lbMobileBellStub", title: "Notifications", type: "launcher",
+                "#launcherType": "builtinWidget", "#builtinWidget": "notifications"
+            }
         ] });
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -345,6 +522,9 @@ describe("LauncherContainer on a tablet", () => {
 
         expect(container.querySelector(".launcher-slot[data-launcher-id='_lbMobileSpacerStub']")).not.toBeNull();
         expect(container.querySelector(".launcher-slot[data-launcher-id='_lbMobileJumpToStub']")).toBeNull();
+        // A phone has no tab bar, so its bell is a launcher.
+        const bell = "[data-launcher-id='_lbMobileBellStub'] .notification-bell-glyph";
+        expect(container.querySelector(bell)).toBeInstanceOf(HTMLElement);
     });
 
     it("shows the AI chat launcher on desktop, where the right pane takes the chat", async () => {

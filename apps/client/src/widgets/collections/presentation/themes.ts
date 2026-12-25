@@ -1,3 +1,5 @@
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
+
 export const DEFAULT_THEME = "white";
 
 const themes = {
@@ -85,6 +87,11 @@ export function getPresentationThemes() {
 /** Whether the background of the theme `name`, or of the default theme for an unknown one, is dark. */
 export function isPresentationThemeDark(name: string) {
     return (themes[name as keyof typeof themes] ?? themes[DEFAULT_THEME]).isDark;
+}
+
+/** The Mermaid theme that suits the background of the theme `name`. */
+export function getPresentationMermaidTheme(name: string): MermaidTheme {
+    return isPresentationThemeDark(name) ? "dark" : "default";
 }
 
 export async function loadPresentationTheme(name: keyof typeof themes | string) {

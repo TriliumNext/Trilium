@@ -1,0 +1,45 @@
+.swipe-pages {
+    &.swipe-pages-swipeable {
+        touch-action: pan-y;
+    }
+
+    &.swipe-pages-sliding {
+        overflow: clip;
+
+        > .swipe-pages-track {
+            position: relative;
+        }
+    }
+
+    > .swipe-pages-track > .swipe-page-before,
+    > .swipe-pages-track > .swipe-page-after {
+        position: absolute;
+        top: 0;
+        width: 100%;
+    }
+
+    > .swipe-pages-track > .swipe-page-before {
+        inset-inline-end: 100%;
+    }
+
+    > .swipe-pages-track > .swipe-page-after {
+        inset-inline-start: 100%;
+    }
+
+    &.swipe-pages-stacked > .swipe-pages-track {
+        display: grid;
+
+        > .swipe-page {
+            grid-area: 1 / 1;
+        }
+
+        > .swipe-page-before,
+        > .swipe-page-after {
+            position: relative;
+        }
+
+        > .swipe-page-hidden {
+            visibility: hidden;
+        }
+    }
+}

@@ -44,6 +44,24 @@ describe("PeekPaneButton", () => {
         expect(openButton.classList.contains("peek-pane-button-action-collapse")).toBe(true);
     });
 
+    it("puts its tooltip at the height the pointer entered at, else at the middle", () => {
+        const button = renderButton("end", false, () => {});
+        const { offset, placement } = useStaticTooltipWithKeyboardShortcut.mock.lastCall?.[3] as {
+            offset: () => [number, number], placement: string
+        };
+        expect(placement).toBe("left");
+        button.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
+        const [ middle, distance ] = offset();
+        expect(middle).toBe(0);
+
+        const move = (type: string, clientY: number) =>
+            act(() => void button.dispatchEvent(new MouseEvent(type, { clientY })));
+        move("mouseenter", 150);
+        expect(offset()).toEqual([ -150, distance ]);
+        move("mouseleave", 150);
+        expect(offset()).toEqual([ 0, distance ]);
+    });
+
     function arrow(side: PaneSide, isOpen: boolean) {
         const button = renderButton(side, isOpen, () => {});
         const chevrons = [ ...button.classList ].filter((name) => name.startsWith("bx-chevron-"));

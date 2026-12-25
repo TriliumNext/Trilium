@@ -10269,7 +10269,7 @@ exports[`import golden output > safeImport=false > zip sample: silverbullet.zip 
                 "content": "<p>After another busy visit to the <a class="reference-link" href="#root/<R/0/2/1>">other/shop</a> I
           spoke to my friend <a class="reference-link" href="#root/<R/0/2/0>">other/bob</a> whos
           dog had just been to the groomers, heres the handsome boy
-          <img src="api/images/<R/0/0/0>/2025-06-20 14-05-20.jpeg"
+          <img src="api/images/<R/0/0/0>/2025-06-20%2014-05-20.jpeg"
           />
         </p>",
                 "isExpanded": false,
@@ -10312,7 +10312,7 @@ exports[`import golden output > safeImport=false > zip sample: silverbullet.zip 
             gone off! I’m taking it back to the <a class="reference-link" href="#root/<R/0/2/1>">other/shop</a> for
             a refund</li>
           <li>Heres the apple I got with my refund
-            <img src="api/images/<R/0/0/1>/2025-06-20 14-06-57.jpeg"
+            <img src="api/images/<R/0/0/1>/2025-06-20%2014-06-57.jpeg"
             />
           </li>
         </ul>",
@@ -10354,7 +10354,7 @@ exports[`import golden output > safeImport=false > zip sample: silverbullet.zip 
                 "children": [],
                 "content": "<ul>
           <li>My best friend Bob
-            <img src="api/images/<R/0/0/3>/2025-06-20 14-08-52.jpeg" />
+            <img src="api/images/<R/0/0/3>/2025-06-20%2014-08-52.jpeg" />
           </li>
         </ul>",
                 "isExpanded": false,
@@ -10380,7 +10380,7 @@ exports[`import golden output > safeImport=false > zip sample: silverbullet.zip 
                 "children": [],
                 "content": "<ul>
           <li>The shop near my house:
-            <img src="api/images/<R/0/0/2>/2025-06-20 14-07-50.jpeg"
+            <img src="api/images/<R/0/0/2>/2025-06-20%2014-07-50.jpeg"
             />
           </li>
         </ul>",
@@ -10481,7 +10481,7 @@ exports[`import golden output > safeImport=false > zip sample: silverbullet.zip 
         <p>For your convenience we're embedding some on-boarding info below. Feel
           free to delete it once you're done reading it.</p>
         <p>
-          <img src="api/images/<dangling-1>/Getting Started" />
+          <img src="api/images/<dangling-1>/Getting%20Started" />
         </p>",
             "isExpanded": false,
             "isProtected": false,
@@ -13106,7 +13106,7 @@ exports[`import golden output > safeImport=true > zip sample: silverbullet.zip 1
                 "content": "<p>After another busy visit to the <a class="reference-link" href="#root/<R/0/2/1>">other/shop</a> I
           spoke to my friend <a class="reference-link" href="#root/<R/0/2/0>">other/bob</a> whos
           dog had just been to the groomers, heres the handsome boy
-          <img src="api/images/<R/0/0/0>/2025-06-20 14-05-20.jpeg" />
+          <img src="api/images/<R/0/0/0>/2025-06-20%2014-05-20.jpeg" />
         </p>",
                 "isExpanded": false,
                 "isProtected": false,
@@ -13148,7 +13148,7 @@ exports[`import golden output > safeImport=true > zip sample: silverbullet.zip 1
             gone off! I’m taking it back to the <a class="reference-link" href="#root/<R/0/2/1>">other/shop</a> for
             a refund</li>
           <li>Heres the apple I got with my refund
-            <img src="api/images/<R/0/0/1>/2025-06-20 14-06-57.jpeg" />
+            <img src="api/images/<R/0/0/1>/2025-06-20%2014-06-57.jpeg" />
           </li>
         </ul>",
                 "isExpanded": false,
@@ -13189,7 +13189,7 @@ exports[`import golden output > safeImport=true > zip sample: silverbullet.zip 1
                 "children": [],
                 "content": "<ul>
           <li>My best friend Bob
-            <img src="api/images/<R/0/0/3>/2025-06-20 14-08-52.jpeg" />
+            <img src="api/images/<R/0/0/3>/2025-06-20%2014-08-52.jpeg" />
           </li>
         </ul>",
                 "isExpanded": false,
@@ -13215,7 +13215,7 @@ exports[`import golden output > safeImport=true > zip sample: silverbullet.zip 1
                 "children": [],
                 "content": "<ul>
           <li>The shop near my house:
-            <img src="api/images/<R/0/0/2>/2025-06-20 14-07-50.jpeg" />
+            <img src="api/images/<R/0/0/2>/2025-06-20%2014-07-50.jpeg" />
           </li>
         </ul>",
                 "isExpanded": false,
@@ -13314,7 +13314,7 @@ exports[`import golden output > safeImport=true > zip sample: silverbullet.zip 1
         <p>For your convenience we're embedding some on-boarding info below. Feel
           free to delete it once you're done reading it.</p>
         <p>
-          <img src="api/images/<dangling-1>/Getting Started" />
+          <img src="api/images/<dangling-1>/Getting%20Started" />
         </p>",
             "isExpanded": false,
             "isProtected": false,

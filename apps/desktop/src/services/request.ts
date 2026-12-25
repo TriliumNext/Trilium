@@ -27,6 +27,14 @@ export default class ElectronRequestProvider extends NodeRequestProvider {
         }
         return super.getClient(opts);
     }
+
+    /**
+     * `electron.net` asks for brotli, gzip and zstd on its own and hands bodies over decoded, while
+     * still reporting their `Content-Encoding`, so decoding them again would fail.
+     */
+    protected override decodesContentEncoding(client: Client): boolean {
+        return client === (electron.net as unknown as Client);
+    }
 }
 
 /**

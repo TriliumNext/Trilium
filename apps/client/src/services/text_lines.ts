@@ -46,7 +46,7 @@ export function measureTextLines(element: HTMLElement, splitNodes = false): Text
     const isOneRun = !splitNodes || textNodes.length === 1;
     if (isOneRun && rects.every((rect) => Math.abs(rect.top - rects[0].top) < rects[0].height / 2)) {
         const source = (splitNodes && textNodes[0].parentElement) || element;
-        return [ toLine((element.textContent ?? "").replace(/\n/g, "").trimEnd(), rects[0], source) ];
+        return [ toLine(element.textContent.replace(/\n/g, "").trimEnd(), rects[0], source) ];
     }
 
     const lines: { text: string; rect: DOMRect; node: Text }[] = [];
@@ -80,7 +80,7 @@ export function estimateTextLines(element: HTMLElement, style: CSSStyleDeclarati
     const x = (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.paddingLeft) || 0);
     const top = (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.paddingTop) || 0);
 
-    return (element.textContent ?? "").split("\n")
+    return element.textContent.split("\n")
         .map((text, index) => ({
             text: text.trimEnd(), x, centerY: top + lineHeight * (index + 0.5), source: element
         }))

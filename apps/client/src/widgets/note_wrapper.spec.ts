@@ -6,6 +6,8 @@ import type FAttachment from "../entities/fattachment";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import LoadResults from "../services/load_results";
+import { loadPlugins } from "../plugins/plugins";
+import server from "../services/server";
 import { buildNote } from "../test/easy-froca";
 import NoteWrapperWidget, {
     hasBackgroundEffects, isAlwaysFullWidthByType, isFullWidthNote, markVisibleSplits
@@ -97,6 +99,63 @@ describe("NoteWrapperWidget", () => {
         const doc = buildNote({ title: "Doc", type: "file" });
         doc.mime = "application/msword";
         expect(hasBackgroundEffects(doc)).toBe(false);
+    });
+
+    it("marks the settings, protected notes and notes written from right to left", () => {
+        const widget = new NoteWrapperWidget();
+        widget.render();
+        const marks = (note: FNote) => {
+            showNote(widget, note);
+            return [ "options", "protected", "rtl", "bgfx", "full-content-width" ]
+                .filter((cls) => widget.$widget.hasClass(cls));
+        };
+
+        expect(marks(buildNote({ title: "Plain", type: "text" }))).toEqual([]);
+        expect(marks(buildNote({ title: "Arabic", type: "text", "#language": "ar" })))
+            .toEqual([ "rtl" ]);
+        const secret = buildNote({ title: "Secret", type: "text" });
+        secret.isProtected = true;
+        expect(marks(secret)).toEqual([ "protected" ]);
+        expect(marks(buildNote({ id: "_optionsLook", title: "Look", type: "contentWidget" })))
+            .toEqual([ "options", "bgfx" ]);
+    });
+
+    it("follows the labels that style its note, and no others", async () => {
+        const note = buildNote({ title: "Styled", type: "text" });
+        const widget = new NoteWrapperWidget();
+        widget.render();
+        showNote(widget, note);
+        const refresh = vi.spyOn(widget, "refresh");
+        const reload = async (
+            name: string, noteId: string, type: "label" | "relation" = "label"
+        ) => {
+            const loadResults = new LoadResults([]);
+            const row = {
+                attributeId: `${noteId}-${name}`, noteId, type, name, value: "x",
+                isInheritable: false, componentId: "other"
+            };
+            vi.spyOn(loadResults, "getAttributeRows").mockReturnValue([ row ]);
+            await widget.entitiesReloadedEvent({ loadResults });
+        };
+
+        await reload("archived", note.noteId);
+        await reload("color", note.noteId, "relation");
+        await reload("color", buildNote({ title: "Other" }).noteId);
+        expect(refresh).not.toHaveBeenCalled();
+        const styling = [ "color", "cssClass", "language", "viewType", "fullContentWidth" ];
+        for (const name of styling) {
+            await reload(name, note.noteId);
+        }
+        expect(refresh).toHaveBeenCalledTimes(styling.length);
+
+        refresh.mockClear();
+        const changes = [ [ "theme", 0 ], [ "defaultContentLanguage", 1 ] ] as const;
+        for (const [ name, calls ] of changes) {
+            const loadResults = new LoadResults([]);
+            loadResults.addOption(name);
+            await widget.entitiesReloadedEvent({ loadResults });
+            expect(refresh, name).toHaveBeenCalledTimes(calls);
+        }
     });
 
     it("places a caret stop at both ends of the split", () => {
@@ -220,6 +279,28 @@ describe("isAlwaysFullWidthByType", () => {
     });
 });
 
+describe("isAlwaysFullWidthByType for plugin notes", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is true where the manifest marks the note type full width", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([ {
+            manifest: {
+                id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+                noteTypes: [
+                    { mime: "application/x-wide", title: "Wide", fullWidth: true },
+                    { mime: "application/x-narrow", title: "Narrow" }
+                ]
+            },
+            entryAttachmentId: "shapes"
+        } ]);
+        await loadPlugins();
+
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Wide", type: "plugin", mime: "application/x-wide" }))).toBe(true);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Narrow", type: "plugin", mime: "application/x-narrow" }))).toBe(false);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Missing", type: "plugin", mime: "application/x-missing" }))).toBe(false);
+    });
+});
+
 describe("NoteWrapperWidget attachment width", () => {
     afterEach(() => {
         delete froca.attachments.pdfAttachment;
@@ -243,6 +324,19 @@ describe("NoteWrapperWidget attachment width", () => {
         expect(widget.$widget.hasClass("full-content-width")).toBe(false);
     });
 
+    it("widens the split for the note map of a note, not for the note", () => {
+        const note = buildNote({ title: "Text", type: "text" });
+        const widget = new NoteWrapperWidget();
+        widget.render();
+
+        widget.setNoteContextEvent({
+            noteContext: { note, viewScope: { viewMode: "note-map" } } as unknown as NoteContext
+        });
+        expect(widget.$widget.hasClass("full-content-width")).toBe(true);
+        showNote(widget, note);
+        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+    });
+
     it("widens the split once an attachment it does not hold yet has loaded", async () => {
         const note = buildNote({ title: "Owner", type: "text" });
         vi.spyOn(froca, "getAttachment").mockImplementation(async (attachmentId) => {
@@ -257,6 +351,24 @@ describe("NoteWrapperWidget attachment width", () => {
         expect(widget.$widget.hasClass("full-content-width")).toBe(false);
         await vi.waitFor(() => expect(widget.$widget.hasClass("full-content-width")).toBe(true));
         expect(froca.getAttachment).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the split alone once an attachment arrives that it no longer shows", async () => {
+        const note = buildNote({ title: "Owner", type: "text" });
+        let arrive = () => {};
+        const loading = new Promise<FAttachment>((resolve) => {
+            arrive = () => resolve({ attachmentId: "pdfAttachment" } as FAttachment);
+        });
+        vi.spyOn(froca, "getAttachment").mockReturnValue(loading);
+        const widget = new NoteWrapperWidget();
+        widget.render();
+        showAttachment(widget, note, "pdfAttachment");
+        showNote(widget, note);
+
+        const refresh = vi.spyOn(widget, "refresh");
+        arrive();
+        await loading;
+        expect(refresh).not.toHaveBeenCalled();
     });
 
     it("follows the open attachment when a new file replaces it, and ignores other attachments", async () => {

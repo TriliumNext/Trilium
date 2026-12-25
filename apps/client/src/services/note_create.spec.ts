@@ -65,7 +65,7 @@ vi.mock("./i18n.js", () => ({
     t: (key: string, opts?: Record<string, unknown>) => `${key}:${JSON.stringify(opts ?? {})}`
 }));
 
-import noteCreateService from "./note_create.js";
+import noteCreateService, { type CreateNoteOpts } from "./note_create.js";
 
 // Build a real note + parent branch in froca so getNote/getBranch resolve.
 const parentNote = buildNote({
@@ -275,6 +275,23 @@ describe("createNote", () => {
         );
     });
 
+    it("gives a note the attributes of its template, before those of the caller", async () => {
+        setActiveContext(false);
+        const due = { type: "label", name: "due", value: "", isInheritable: true };
+        const color = { type: "label" as const, name: "color", value: "red" };
+
+        const cases: [ CreateNoteOpts, unknown[] ][] = [
+            [ { templateNoteId: "_template_tasks", attributes: [ color ] }, [ due, color ] ],
+            [ { templateNoteId: "_template_board", attributes: [ color ] }, [ color ] ],
+            [ { templateNoteId: "_template_tasks" }, [ due ] ]
+        ];
+        for (const [ options, attributes ] of cases) {
+            await noteCreateService.createNote("root", options);
+            expect(server.post).toHaveBeenLastCalledWith(
+                expect.anything(), expect.objectContaining({ attributes }), undefined);
+        }
+    });
+
     it("honors an explicit target and targetBranchId in the URL", async () => {
         setActiveContext(true);
         await noteCreateService.createNote("root", { target: "after", targetBranchId: "tb-9" });
@@ -310,6 +327,14 @@ describe("createTemplateNote", () => {
             showNoteTypeSwitcher: true
         });
         expect(result).toBe(childNote);
+    });
+
+    it("returns undefined and opens nothing when the note does not reach froca", async () => {
+        const getNote = vi.spyOn(froca, "getNote").mockResolvedValueOnce(null);
+
+        expect(await noteCreateService.createTemplateNote("board1", "New card template")).toBeUndefined();
+        expect(triggerCommand).not.toHaveBeenCalled();
+        getNote.mockRestore();
     });
 });
 
@@ -456,6 +481,14 @@ describe("chooseNoteType", () => {
                 .resolves.toEqual({ success: true, noteType: "text" });
             await expect(choose({ success: true, noteType: "text", templateNoteId: "plain-tpl" }))
                 .resolves.not.toHaveProperty("notePath", expect.any(String));
+        });
+
+        it("leaves the path unset when the template note cannot be loaded", async () => {
+            const getNote = vi.spyOn(froca, "getNote").mockResolvedValueOnce(null);
+
+            await expect(choose({ success: true, noteType: "text", templateNoteId: "missing-tpl" }))
+                .resolves.toEqual({ success: true, noteType: "text", templateNoteId: "missing-tpl" });
+            getNote.mockRestore();
         });
 
         it("creates the note in the first default parent and clones it into the others through createNoteWithTypePrompt", async () => {

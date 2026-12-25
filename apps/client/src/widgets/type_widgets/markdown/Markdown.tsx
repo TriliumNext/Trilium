@@ -3,19 +3,17 @@ import "./MarkdownCommons.css";
 
 import { revealTab } from "@triliumnext/ckeditor5/src/plugins/tabs/tabs_read_only.js";
 import VanillaCodeMirror from "@triliumnext/codemirror";
+import { isInCode } from "@triliumnext/codemirror/src/extensions/block_markers";
 import {
     findWikilinkNoteIds, triliumNoteChips
 } from "@triliumnext/codemirror/src/extensions/trilium_note_chips";
 import { stripBlockMarkers } from "@triliumnext/commons/src/lib/block_reference";
-import {
-    CustomMarkdownRenderer, renderToHtml
-} from "@triliumnext/commons/src/lib/markdown_renderer";
+import { renderToHtml } from "@triliumnext/commons/src/lib/markdown_renderer";
 import { countLineBreaks, walkBlockTokens } from "@triliumnext/commons/src/lib/markdown_source";
 import {
     createBlockMarkerExtensions, createLiteralTildeExtension, createTabsExtensions
 } from "@triliumnext/commons/src/lib/marked_extensions";
-import DOMPurify from "dompurify";
-import { Marked, type Token, type Tokens } from "marked";
+import { Marked, type Token } from "marked";
 import { createContext, type RefObject } from "preact";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -26,6 +24,7 @@ import { consumeBlockReference } from "../../../services/block_reference";
 import { consumeBookmark } from "../../../services/bookmark_jump";
 import keyboard_actions from "../../../services/keyboard_actions";
 import note_create from "../../../services/note_create";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { removeIndividualBinding } from "../../../services/shortcuts";
 import { isDesktop } from "../../../services/utils";
 import { useTriliumEvent } from "../../react/hooks/events";
@@ -42,8 +41,8 @@ import {
     getMarkdownHeadingTarget, getSavedMarkdownHeadingTarget, revealInSource, useBlockMarkers
 } from "./editor_block_references";
 import {
-    insertDateTime, insertText, replaceSelection, resolveWikilinkChip, showEditLinkDialog,
-    showIncludeNoteDialog, uploadImageAndInsert
+    getPastedWikilinks, insertDateTime, insertText, replaceSelection, resolveWikilinkChip,
+    showEditLinkDialog, showIncludeNoteDialog, uploadImageAndInsert
 } from "./editor_utils";
 
 const marked = new Marked({ breaks: true, gfm: true });
@@ -55,23 +54,6 @@ marked.use({
         ...createBlockMarkerExtensions(), createLiteralTildeExtension(), ...createTabsExtensions()
     ]
 });
-
-/**
- * The default {@link CustomMarkdownRenderer} falls back to
- * `language-text-x-trilium-auto` on unlabeled fences, which drives
- * `syntax_highlight.ts` into `highlightAuto` — that dynamic-imports every hljs
- * language bundle on first render and runs detection on each block, which is
- * both slow and often wrong on short snippets. For the live preview we instead
- * emit unlabeled fences without a `language-` class so the highlighter skips
- * them entirely.
- */
-class MarkdownPreviewRenderer extends CustomMarkdownRenderer {
-    override code(token: Tokens.Code): string {
-        const html = super.code(token);
-        if (token.lang) return html;
-        return html.replace(`class="language-text-x-trilium-auto"`, `class="language-text-plain"`);
-    }
-}
 
 export interface MarkdownTocHeading {
     id: string;
@@ -153,7 +135,8 @@ export default function Markdown(props: TypeWidgetProps) {
         noteId: props.note.noteId,
         notePath: props.noteContext?.notePath ?? props.note.getBestNotePathString()
     }));
-    useNoteLinkChips(editorView);
+    useNoteLinkChips(editorView, props.note.noteId);
+    useNoteLinkPaste(editorView);
     useMarkdownKeymap(editorView);
 
     const ctx = useMemo<MarkdownContextValue>(
@@ -566,15 +549,48 @@ function useTextCommands(
  * Draws the `[[noteId]]` links as chips with the note's icon and title, as the search field draws
  * its note ids, showing a link's text while the selection touches it so it stays editable.
  */
-export function useNoteLinkChips(editorView: VanillaCodeMirror | null) {
+export function useNoteLinkChips(editorView: VanillaCodeMirror | null, hostNoteId: string | undefined) {
     useEffect(() => {
         if (!editorView) return;
 
-        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolveWikilinkChip, {
+        const resolve = (noteId: string, params?: string) =>
+            resolveWikilinkChip(noteId, params, hostNoteId);
+        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolve, {
             find: findWikilinkNoteIds,
             revealAtSelection: true
         }));
         return () => editorView.setNamedExtension("noteLinkChips", []);
+    }, [ editorView, hostNoteId ]);
+}
+
+/**
+ * Pastes links to notes as Wikilinks, rather than as their address or their title: notes copied in
+ * the note tree, a copied reference, or an app link. The listener captures the paste on the
+ * editor's outer element, so it runs before CodeMirror, which skips a paste already handled.
+ */
+export function useNoteLinkPaste(editorView: VanillaCodeMirror | null) {
+    useEffect(() => {
+        if (!editorView) return;
+
+        function handlePaste(e: ClipboardEvent) {
+            const data = e.clipboardData;
+            const { state } = editorView ?? {};
+            if (!editorView || !data || !state || state.readOnly) return;
+
+            const { from, to } = state.selection.main;
+            if (isInCode(state, from)) return;
+
+            const wikilinks = getPastedWikilinks({
+                html: data.getData("text/html"), text: data.getData("text/plain")
+            });
+            if (!wikilinks) return;
+
+            e.preventDefault();
+            replaceSelection(editorView, wikilinks, from, to);
+        }
+
+        editorView.dom.addEventListener("paste", handlePaste, true);
+        return () => editorView.dom.removeEventListener("paste", handlePaste, true);
     }, [editorView]);
 }
 
@@ -762,7 +778,7 @@ export function renderWithSourceLines(src: string): {
         line += countLineBreaks(token.raw);
         if (token.type === "heading") {
             const rawText = token.text ?? "";
-            const inlineHtml = DOMPurify.sanitize(marked.parseInline(rawText) as string).trim();
+            const inlineHtml = sanitizeNoteContentHtml(marked.parseInline(rawText) as string).trim();
             headings.push({
                 id: `md-heading-${headingIdx++}`,
                 level: (token as { depth: number }).depth,
@@ -773,10 +789,9 @@ export function renderWithSourceLines(src: string): {
     }
 
     const html = renderToHtml(src, "", {
-        sanitize: (h) => DOMPurify.sanitize(h),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` },
-        demoteH1: false,
-        renderer: new MarkdownPreviewRenderer({ async: false })
+        demoteH1: false
     });
     if (!html) return { html: "", headings, highlights: [] };
 
@@ -823,7 +838,7 @@ function getBlockLines(tokens: Token[]): number[] {
 
     // A template parses its content without loading the images of the raw HTML.
     const template = document.createElement("template");
-    template.innerHTML = DOMPurify.sanitize(outline);
+    template.innerHTML = sanitizeNoteContentHtml(outline);
 
     const lines: number[] = [];
     let blockLine = 1;
