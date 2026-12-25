@@ -204,6 +204,29 @@ describe("streamToChunks", () => {
         });
     });
 
+    it("reports a call whose input fails validation as a failed result, so its card settles", async () => {
+        // The SDK emits `tool-error` (not `tool-result`) when tool input fails
+        // schema validation or `execute` throws; dropping it left the call
+        // showing as "[Stopped]" instead of the error.
+        const error = new Error("Invalid input for tool get_subtree: depth must be at most 5");
+        error.name = "AI_InvalidToolInputError";
+        const chunks = await collect(fakeResult(
+            [
+                { type: "tool-call", toolCallId: "c1", toolName: "get_subtree", input: { noteId: "root", depth: 6 } },
+                { type: "tool-error", toolCallId: "c1", toolName: "get_subtree", input: { noteId: "root", depth: 6 }, error }
+            ],
+            Promise.resolve({ inputTokens: 1, outputTokens: 1 })
+        ));
+
+        expect(chunks).toContainEqual({
+            type: "tool_result",
+            toolCallId: "c1",
+            toolName: "get_subtree",
+            result: JSON.stringify({ error: "AI_InvalidToolInputError: Invalid input for tool get_subtree: depth must be at most 5" }),
+            isError: true
+        });
+    });
+
     it("emits citations only for url sources and ignores other source types", async () => {
         const chunks = await collect(fakeResult(
             [
