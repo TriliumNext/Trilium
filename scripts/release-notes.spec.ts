@@ -281,6 +281,20 @@ describe("lintChangelogEntry", () => {
             .toEqual([ "`title` has no effect in Bugfixes, which lists every entry" ]);
     });
 
+    it("limits the words of a highlight, leaving out addresses, images and list markers", () => {
+        const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
+        const highlight = { ...entry, section: "Key highlights" as const, area: undefined,
+            title: "Tables" };
+        const atLimit = { ...highlight, text: `[${words(50)}](https://example.com/a)`,
+            details: [ "", "![A code block](https://example.com/b.png)", "",
+                `*   ${words(50)}` ] };
+        expect(lintChangelogEntry(atLimit)).toEqual([]);
+        expect(lintChangelogEntry({ ...atLimit, details: [ ...atLimit.details, "", "more" ] }))
+            .toEqual([ "a highlight has at most 100 words, this one has 101; "
+                + "leave the details to the User Guide page it links to" ]);
+        expect(lintChangelogEntry({ ...entry, text: words(101) })).toEqual([]);
+    });
+
     it("allows notable only where areas fold", () => {
         expect(lintChangelogEntry({ ...entry, notable: true })).toEqual([]);
         expect(lintChangelogEntry({ ...entry, section: "Security improvements", notable: true }))

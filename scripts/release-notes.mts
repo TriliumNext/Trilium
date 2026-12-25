@@ -73,6 +73,8 @@ export const AREAS = [
     "Server", "Settings", "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes",
     "Tabs", "Templates", "Text editor", "Tree", "Web clipper"
 ];
+/** The most words a Key highlights entry can have, as `countWords()` counts them. */
+const MAX_HIGHLIGHT_WORDS = 100;
 /** Sections whose entries must name an area. */
 const AREA_SECTIONS = new Set<string>([ "Bugfixes", "Improvements" ]);
 /**
@@ -1269,7 +1271,8 @@ export function parseChangelogEntry(file: string, source: string):
 }
 
 /**
- * Returns the problems of a well-formed entry: a fix or an improvement without an area, or an area
+ * Returns the problems of a well-formed entry: a key that has no effect in its section, a highlight
+ * without a title or over `MAX_HIGHLIGHT_WORDS`, a fix or an improvement without an area, or an area
  * missing from `AREAS`, with the closest known spelling when there is one.
  */
 export function lintChangelogEntry(entry: ChangelogEntry): string[] {
@@ -1278,6 +1281,13 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
     }
     if (entry.section === "Key highlights" && !entry.title) {
         return [ "`title` is required for a highlight: the heading its paragraphs go under" ];
+    }
+    if (entry.section === "Key highlights") {
+        const words = countWords([ entry.text, ...entry.details ].join("\n"));
+        if (words > MAX_HIGHLIGHT_WORDS) {
+            return [ `a highlight has at most ${MAX_HIGHLIGHT_WORDS} words, this one has ${words}; `
+                + "leave the details to the User Guide page it links to" ];
+        }
     }
     if (entry.title && entry.section !== "Key highlights") {
         return [ `\`title\` has no effect in ${entry.section}, which lists every entry` ];
@@ -1302,6 +1312,12 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
         ? `unknown area \`${entry.area}\`; did you mean \`${closest}\`?`
         : `unknown area \`${entry.area}\`; one of ${known}, or add it to \`AREAS\` in `
             + "scripts/release-notes.mts" ];
+}
+
+/** Counts the words a reader sees: images, link addresses and list markers are left out. */
+function countWords(markdown: string) {
+    return markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\]\([^)]*\)/g, "]").split(/\s+/)
+        .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 function editDistance(a: string, b: string) {
