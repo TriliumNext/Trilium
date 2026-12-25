@@ -50,6 +50,8 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     /** Pre-normalized (lowercase, diacritics removed) value for search. */
     normalizedValue!: string;
 
+    private detachedFromBecca = false;
+
     constructor(row?: AttributeRow) {
         super();
 
@@ -207,7 +209,8 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
      */
     override save(opts: SavingOpts = {}): this {
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
-        const isNew = !before;
+        const isExistingVirtual = !!this.attributeId && !!this.becca.notes[this.noteId]?.isVirtual;
+        const isNew = !before && !isExistingVirtual;
 
         try {
             const isServiceLabel = isReminderServiceLabel(this.name ?? "")
@@ -219,6 +222,10 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
             getSql().transactional(() => {
                 super.save({ ...opts, storedRow: before });
+                if (this.detachedFromBecca) {
+                    this.detachedFromBecca = false;
+                    this.init();
+                }
                 const after = this.getPojo();
                 reminderHooks.recordRemoval({
                     before, after, removedAt: this.getUtcDateChanged(), deleteId: null
@@ -257,6 +264,8 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
                 targetNote.targetRelations.splice(idx, 1);
             }
         }
+
+        this.detachedFromBecca = true;
     }
 
     /**

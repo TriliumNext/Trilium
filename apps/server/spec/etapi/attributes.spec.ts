@@ -1,6 +1,6 @@
-import { attributes as attributeService, becca, cls } from "@triliumnext/core";
-import type { Application } from "express";
+import { attributes as attributeService, BAttribute, becca, cls } from "@triliumnext/core";
 import { randomUUID } from "crypto";
+import type { Application } from "express";
 import supertest from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import config from "../../src/services/config.js";
@@ -78,5 +78,50 @@ describe("etapi/attributes", () => {
             .delete(`/etapi/notes/${noteId}`)
             .auth(USER, token, { type: "basic" })
             .expect(204);
+    });
+
+    it("restores becca links when a detached new BAttribute is retried successfully", async () => {
+        const noteId = await createNote(app, token, randomUUID());
+        const note = becca.getNoteOrThrow(noteId);
+
+        const attr = new BAttribute({
+            noteId,
+            type: "label",
+            name: "",
+            value: "x",
+            position: 10,
+            isInheritable: false,
+        });
+
+        expect(() => {
+            cls.init(() => attr.save());
+        }).toThrow();
+        expect(note.ownedAttributes).not.toContain(attr);
+
+        attr.name = "validLabel";
+        cls.init(() => attr.save());
+
+        expect(note.ownedAttributes).toContain(attr);
+        expect(becca.attributes[attr.attributeId]).toBe(attr);
+        expect(becca.attributeIndex["label-validlabel"]?.has(attr)).toBe(true);
+
+        await supertest(app)
+            .delete(`/etapi/notes/${noteId}`)
+            .auth(USER, token, { type: "basic" })
+            .expect(204);
+    });
+
+    it("does not detach an existing virtual note attribute when save throws", () => {
+        const virtualNote = Object.values(becca.notes)
+            .find(note => note.isVirtual && note.ownedAttributes.some(attr => !!attr.attributeId));
+        expect(virtualNote).toBeDefined();
+
+        const attr = virtualNote!.ownedAttributes.find(a => !!a.attributeId)!;
+        expect(() => {
+            cls.init(() => attr.save());
+        }).toThrow();
+
+        expect(virtualNote!.ownedAttributes).toContain(attr);
+        expect(becca.attributes[attr.attributeId]).toBe(attr);
     });
 });
