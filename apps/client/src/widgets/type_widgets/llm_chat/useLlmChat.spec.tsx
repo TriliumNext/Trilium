@@ -1,3 +1,4 @@
+import type { LlmCitation, LlmErrorDetails, LlmUsage } from "@triliumnext/commons";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +36,9 @@ vi.mock("../../../services/i18n.js", async (importOriginal) => ({
     t: (key: string) => key
 }));
 
+import { renderInto } from "../../../test/render";
+import { useTriliumEvent } from "../../react/hooks/events.js";
+import type { StoredMessage } from "./llm_chat_types.js";
 import { useLlmChat } from "./useLlmChat.js";
 
 type LlmChatApi = ReturnType<typeof useLlmChat>;
@@ -135,6 +139,20 @@ describe("useLlmChat", () => {
         expect(costById.get("opus")).toBe("llm.model_cost_per_mtok"); // metered → per-Mtok price label (key echoed by the i18n mock)
         expect(costById.get("mini")).toBeUndefined(); // unknown pricing — no annotation
         expect(costById.get("llama3.2")).toBe("llm_chat.free"); // locally run (zero-priced) → "free" label
+    });
+
+    it("prefers the default model over the first one, and takes the first without a default",
+        async () => {
+        const [ withDefault, ...others ] = PROVIDERS;
+        optionsGetJsonMock.mockReturnValue([ ...others, withDefault ]);
+        await mountChat();
+        expect(api().selectedModel).toBe("sonnet");
+        if (host) render(null, host);
+        host?.remove();
+        optionsGetJsonMock.mockReturnValue(others);
+        await mountChat();
+        expect(api().selectedModel).toBe("opus");
+        expect(api().selectedProviderId).toBe("a_1");
     });
 
     it("groups models per provider, keeping a provider with no selected models as an empty group", async () => {
@@ -271,14 +289,19 @@ describe("useLlmChat", () => {
             api().loadFromContent({
                 version: 1,
                 messages: [
-                    { id: "m1", role: "user", content: "hi", createdAt: "2026-01-01T00:00:00.000Z" },
+                    {
+                        id: "m0", role: "assistant", content: "hey",
+                        createdAt: "2026-01-01T00:00:00.000Z",
+                        usage: { promptTokens: 40, completionTokens: 4, totalTokens: 44 }
+                    },
                     {
                         id: "m2",
                         role: "assistant",
                         content: "hello",
                         createdAt: "2026-01-01T00:00:01.000Z",
                         usage: { promptTokens: 90, completionTokens: 10, totalTokens: 100 }
-                    }
+                    },
+                    { id: "m3", role: "user", content: "hi", createdAt: "2026-01-01T00:00:02.000Z" }
                 ]
             });
         });
@@ -738,5 +761,669 @@ describe("useLlmChat", () => {
         });
         expect(api().permissionMode).toBe("ask_before_changes");
         permissionModeOption.save.mockClear();
+    });
+});
+
+interface StreamCallbacks {
+    onChunk(text: string): void;
+    onToolInputStart(toolCallId: string, toolName: string): void;
+    onToolInputDelta(toolCallId: string, delta: string): void;
+    onToolUse(toolCallId: string, toolName: string, input: Record<string, unknown>): void;
+    onToolResult(toolCallId: string, toolName: string, result: string, isError?: boolean): void;
+    onToolApprovalRequest(
+        request: { toolCallId: string; toolName: string; toolInput: Record<string, unknown> },
+        answer: (approved: boolean, scope?: "chat") => Promise<void>
+    ): void;
+    onCitation(citation: LlmCitation): void;
+    onUsage(usage: LlmUsage): void;
+    onError(message: string, details?: LlmErrorDetails): void;
+    onDone(): void;
+}
+
+const USER: StoredMessage = {
+    id: "u1", role: "user", content: "hi", createdAt: "2026-01-01T00:00:00.000Z"
+};
+const REPLY: StoredMessage = {
+    id: "a1", role: "assistant", content: "hello", createdAt: "2026-01-01T00:00:01.000Z"
+};
+
+describe("useLlmChat turns and timeline", () => {
+    let captured: LlmChatApi | undefined;
+    let callbacks: StreamCallbacks | undefined;
+    let signal: AbortSignal | undefined;
+    /** Settles the running `streamChatCompletion()`. */
+    let endStream: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+    const onMessagesChange = vi.fn();
+
+    /** Renders the timeline elements the hook measures and scrolls. */
+    function Timeline({ options }: { options?: LlmChatOptions }) {
+        const chat = useLlmChat(onMessagesChange, options);
+        captured = chat;
+        return (
+            <div className="timeline" ref={chat.scrollContainerRef}>
+                {chat.messages.map((m) => <div key={m.id} data-message-role={m.role} />)}
+                <div className="end" ref={chat.messagesEndRef} />
+                <div className="spacer" ref={chat.bottomSpacerRef} />
+            </div>
+        );
+    }
+
+    function api(): LlmChatApi {
+        if (!captured) throw new Error("The harness has not rendered");
+        return captured;
+    }
+
+    function stream(): StreamCallbacks {
+        if (!callbacks) throw new Error("No stream is running");
+        return callbacks;
+    }
+
+    async function mount(options?: LlmChatOptions) {
+        let container = document.createElement("div");
+        await act(async () => {
+            container = renderInto(<Timeline options={options} />);
+        });
+        return container;
+    }
+
+    async function send(text: string) {
+        await act(async () => api().setInput(text));
+        await act(async () => void api().handleSubmit(new Event("submit")));
+    }
+
+    async function load(messages: StoredMessage[]) {
+        await act(async () => api().loadFromContent({ version: 1, messages }));
+    }
+
+    beforeEach(() => {
+        optionsGetJsonMock.mockReturnValue(PROVIDERS);
+        onMessagesChange.mockClear();
+        streamChatCompletionMock.mockReset();
+        streamChatCompletionMock.mockImplementation((_messages, _options, cb, abortSignal) => {
+            callbacks = cb;
+            signal = abortSignal;
+            return new Promise<void>((resolve, reject) => { endStream = { resolve, reject }; });
+        });
+    });
+
+    afterEach(() => {
+        captured = undefined;
+        callbacks = undefined;
+        signal = undefined;
+        endStream = undefined;
+        streamChatCompletionMock.mockReset();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it("shows a tool call's arguments as they arrive, after the whole text before it", async () => {
+        await mount();
+        await send("find it");
+        await act(async () => stream().onChunk("Let me "));
+        await vi.waitFor(() => expect(api().streamingBlocks)
+            .toEqual([ { type: "text", content: "Let me " } ]));
+        await act(async () => {
+            stream().onChunk("look.");
+            stream().onToolInputStart("c1", "search_notes");
+            stream().onToolInputStart("c2", "get_note");
+            stream().onToolInputDelta("c1", "{\"query\":");
+            stream().onToolInputDelta("c1", "\"cats\"}");
+        });
+        expect(api().streamingBlocks).toEqual([
+            { type: "text", content: "Let me look." },
+            {
+                type: "tool_call",
+                toolCall: {
+                    id: "c1", toolName: "search_notes", input: {},
+                    inputStreaming: "{\"query\":\"cats\"}"
+                }
+            },
+            {
+                type: "tool_call",
+                toolCall: { id: "c2", toolName: "get_note", input: {}, inputStreaming: "" }
+            }
+        ]);
+
+        // The parsed input replaces the streamed text on the call it belongs to.
+        await act(async () => stream().onToolUse("c1", "search_notes", { query: "cats" }));
+        expect(api().streamingBlocks).toHaveLength(3);
+        expect(api().streamingBlocks[1]).toEqual({
+            type: "tool_call",
+            toolCall: {
+                id: "c1", toolName: "search_notes", input: { query: "cats" },
+                inputStreaming: undefined
+            }
+        });
+    });
+
+    it("asks about a call it already shows in its place, and stops asking once it has run",
+        async () => {
+        await mount();
+        await send("delete it");
+        const toolInput = { noteId: "n1" };
+        await act(async () => {
+            stream().onToolInputStart("c1", "delete_note");
+            stream().onToolInputDelta("c1", "{\"noteId\":\"n1\"}");
+            stream().onToolApprovalRequest(
+                { toolCallId: "c1", toolName: "delete_note", toolInput }, async () => {});
+        });
+        expect(api().streamingBlocks).toEqual([ {
+            type: "tool_call",
+            toolCall: {
+                id: "c1", toolName: "delete_note", input: toolInput, inputStreaming: undefined,
+                approval: "pending"
+            }
+        } ]);
+
+        // The result can arrive with the call answered elsewhere.
+        await act(async () => {
+            stream().onToolResult("c1", "delete_note", "{}");
+            stream().onDone();
+        });
+        expect(api().messages.at(-1)?.content).toEqual([ {
+            type: "tool_call",
+            toolCall: expect.objectContaining({ id: "c1", result: "{}", approval: undefined })
+        } ]);
+    });
+
+    it("lists a tool once when two of its calls are allowed for the chat together", async () => {
+        await mount();
+        await send("delete both");
+        const answers = [ "c1", "c2" ].map((toolCallId) => ({ toolCallId, arrive: () => {} }));
+        await act(async () => {
+            for (const answer of answers) {
+                stream().onToolApprovalRequest(
+                    { toolCallId: answer.toolCallId, toolName: "delete_note", toolInput: {} },
+                    () => new Promise<void>((resolve) => { answer.arrive = resolve; })
+                );
+            }
+        });
+        await act(async () => {
+            for (const { toolCallId } of answers) {
+                void api().answerToolCall(toolCallId, true, "chat");
+            }
+        });
+        expect(api().allowedTools).toEqual([]);
+        await act(async () => { for (const { arrive } of answers) arrive(); });
+        expect(api().allowedTools).toEqual([ "delete_note" ]);
+    });
+
+    it("allows no tool in the chat opened while the answer of another was on its way", async () => {
+        await mount();
+        await act(async () => api().setChatNoteId("chat1"));
+        await send("delete it");
+        let arrive = () => {};
+        await act(async () => stream().onToolApprovalRequest(
+            { toolCallId: "c1", toolName: "delete_note", toolInput: {} },
+            () => new Promise<void>((resolve) => { arrive = resolve; })
+        ));
+        await act(async () => void api().answerToolCall("c1", true, "chat"));
+        await act(async () => api().setChatNoteId("chat2"));
+        await act(async () => arrive());
+        expect(api().allowedTools).toEqual([]);
+        // The answer itself still counts for the call it was given to.
+        expect(api().streamingBlocks).toMatchObject([ { toolCall: { approval: undefined } } ]);
+    });
+
+    it("sends an attachment without a message, and keeps no details of a failure without any",
+        async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await mount();
+        const image = {
+            type: "image" as const, attachmentId: "img", mime: "image/png", title: "c.png", url: "i"
+        };
+        await act(async () => api().addPendingAttachment(image));
+        await send("  ");
+        expect(api().messages.at(-1)?.content).toEqual([ image ]);
+
+        await act(async () => stream().onError("Offline"));
+        expect(api().messages.at(-1)).toMatchObject({ type: "error", content: "Offline" });
+        expect(api().messages.at(-1)).not.toHaveProperty("errorDetails");
+    });
+
+    it("saves the finished reply once with its citations, one per URL, and its usage", async () => {
+        await mount();
+        await send("sources?");
+        expect(api().isStreaming).toBe(true);
+        expect(api().hasInputText).toBe(false);
+        await act(async () => {
+            stream().onChunk("Here.");
+            stream().onCitation({ url: "https://a.example", title: "A" });
+            stream().onCitation({ url: "https://a.example", title: "A again" });
+            stream().onCitation({ title: "No link 1" });
+            stream().onCitation({ title: "No link 2" });
+        });
+        const citations = [
+            { url: "https://a.example", title: "A" }, { title: "No link 1" }, { title: "No link 2" }
+        ];
+        expect(api().pendingCitations).toEqual(citations);
+        expect(onMessagesChange).not.toHaveBeenCalled();
+
+        const usage = { promptTokens: 5, completionTokens: 2, totalTokens: 7 };
+        await act(async () => {
+            stream().onUsage(usage);
+            stream().onDone();
+        });
+        expect(api().messages).toMatchObject([
+            { role: "user", content: "sources?" },
+            { role: "assistant", content: [ { type: "text", content: "Here." } ], citations, usage }
+        ]);
+        expect(onMessagesChange).toHaveBeenCalledExactlyOnceWith(api().messages);
+        expect(api().pendingCitations).toEqual([]);
+        expect(api().streamingBlocks).toEqual([]);
+        expect(api().isStreaming).toBe(false);
+    });
+
+    it("sends the turn again without the error that ended it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await mount();
+        await load([ USER, REPLY ]);
+        // Nothing failed yet, so there is nothing to retry.
+        await act(async () => api().retryLast());
+        expect(streamChatCompletionMock).not.toHaveBeenCalled();
+
+        await send("again");
+        await act(async () => {
+            stream().onChunk("Partial");
+            stream().onError("Overloaded", { statusCode: 529 });
+        });
+        expect(api().isStreaming).toBe(false);
+        expect(api().streamingBlocks).toEqual([]);
+        expect(api().messages).toHaveLength(4);
+        expect(api().messages[3]).toMatchObject({
+            role: "assistant", type: "error", content: "Overloaded",
+            errorDetails: { statusCode: 529 }
+        });
+        expect(onMessagesChange).toHaveBeenLastCalledWith(api().messages);
+
+        await act(async () => void api().retryLast());
+        expect(streamChatCompletionMock).toHaveBeenCalledTimes(2);
+        expect(streamChatCompletionMock.mock.calls[1][0]).toEqual([
+            { role: "user", content: "hi" },
+            { role: "assistant", content: "hello" },
+            { role: "user", content: "again" }
+        ]);
+        // A second retry waits for the running turn.
+        await act(async () => void api().retryLast());
+        expect(streamChatCompletionMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps what a stopped reply said, and reports any other failure in the chat", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await mount();
+        await send("count");
+        await act(async () => {
+            stream().onChunk("One, two");
+            stream().onToolUse("c1", "get_note", {});
+        });
+        await act(async () => {
+            api().stopStreaming();
+            endStream?.reject(new DOMException("Stopped", "AbortError"));
+        });
+        expect(signal?.aborted).toBe(true);
+        expect(api().isStreaming).toBe(false);
+        expect(api().messages[1]).toMatchObject({
+            role: "assistant",
+            content: [
+                { type: "text", content: "One, two" },
+                { type: "tool_call", toolCall: { id: "c1", result: "[Stopped]", isError: true } }
+            ]
+        });
+        expect(api().messages[1].type).toBeUndefined();
+
+        const failures = [ [ new Error("broken pipe"), "broken pipe" ], [ "odd", "odd" ] ];
+        for (const [ failure, text ] of failures) {
+            await send("more");
+            await act(async () => endStream?.reject(failure));
+            expect(api().messages.at(-1)).toMatchObject({ type: "error", content: text });
+            expect(api().isStreaming).toBe(false);
+        }
+    });
+
+    it("regenerates only a reply, dropping it from what is sent", async () => {
+        await mount();
+        await load([ USER, REPLY, { ...USER, id: "u2", content: "and?" } ]);
+        await act(async () => api().regenerateLastReply());
+        expect(streamChatCompletionMock).not.toHaveBeenCalled();
+
+        await load([ REPLY ]);
+        await act(async () => api().regenerateLastReply());
+        expect(streamChatCompletionMock).not.toHaveBeenCalled();
+
+        await load([ USER, REPLY ]);
+        await act(async () => void api().regenerateLastReply());
+        expect(streamChatCompletionMock.mock.calls[0][0])
+            .toEqual([ { role: "user", content: "hi" } ]);
+        expect(api().messages).toEqual([ USER ]);
+        await act(async () => {
+            stream().onChunk("Hey");
+            stream().onDone();
+        });
+        expect(api().messages[1].content).toEqual([ { type: "text", content: "Hey" } ]);
+    });
+
+    it("sends attachments as parts, and neither tool calls nor quote sources", async () => {
+        await mount();
+        const image = {
+            type: "image" as const, attachmentId: "img", mime: "image/png", title: "c.png", url: "i"
+        };
+        const pdf = {
+            type: "file" as const, attachmentId: "pdf", mime: "application/pdf",
+            title: "r.pdf", url: "p"
+        };
+        const text = {
+            type: "text_file" as const, attachmentId: "txt", mime: "text/plain",
+            title: "n.txt", url: "t"
+        };
+        await load([
+            { ...USER, content: "> cats\n> (Quoted from <<mid:a1>>)\nwhy?" },
+            {
+                ...REPLY,
+                content: [ {
+                    type: "tool_call",
+                    toolCall: { id: "c1", toolName: "get_note", input: {}, result: "{}" }
+                } ]
+            }
+        ]);
+        await act(async () => {
+            api().addPendingAttachment(image);
+            api().addPendingAttachment(pdf);
+            api().addPendingAttachment({ ...pdf, attachmentId: "dropped" });
+            api().addPendingAttachment(text);
+        });
+        await act(async () => api().removePendingAttachment("dropped"));
+        const quote = "> dogs\n> (Quoted from <<mid:a1>>)";
+        await send(`${quote}\nand these?`);
+
+        expect(streamChatCompletionMock.mock.calls[0][0]).toEqual([
+            { role: "user", content: "> cats\nwhy?" },
+            { role: "assistant", content: "" },
+            {
+                role: "user",
+                content: [
+                    { type: "text", text: "> dogs\nand these?" },
+                    { type: "image", attachmentId: "img", mime: "image/png" },
+                    {
+                        type: "file", attachmentId: "pdf", mime: "application/pdf",
+                        filename: "r.pdf"
+                    },
+                    { type: "text_attachment", attachmentId: "txt", filename: "n.txt" }
+                ]
+            }
+        ]);
+        // The chat keeps the quote's source, which its jump link reads.
+        expect(api().messages[2].content).toEqual([
+            { type: "text", content: `${quote}\nand these?` }, image, pdf, text
+        ]);
+        expect(api().pendingAttachments).toEqual([]);
+    });
+
+    it("submits on Enter alone, and only with something to send and a model for it", async () => {
+        await mount();
+        const press = async (init: KeyboardEventInit) => {
+            const event = new KeyboardEvent("keydown", { cancelable: true, ...init });
+            await act(async () => api().handleKeyDown(event));
+            return event.defaultPrevented;
+        };
+        await act(async () => api().setInput("   "));
+        await press({ key: "Enter" });
+        await act(async () => api().setInput("hello"));
+        expect(await press({ key: "Enter", shiftKey: true })).toBe(false);
+        await act(async () => api().setSelectedModel("removed-model"));
+        await press({ key: "Enter" });
+        expect(streamChatCompletionMock).not.toHaveBeenCalled();
+
+        await act(async () => api().setSelectedModel("opus", "anthropic", "a_1"));
+        expect(await press({ key: "Enter" })).toBe(true);
+        expect(streamChatCompletionMock).toHaveBeenCalledOnce();
+
+        // Nothing else goes out while the reply streams.
+        await act(async () => api().setInput("too early"));
+        await press({ key: "Enter" });
+        expect(streamChatCompletionMock).toHaveBeenCalledOnce();
+        expect(api().getInput()).toBe("too early");
+    });
+
+    it("follows the providers as they are configured", async () => {
+        optionsGetJsonMock.mockReturnValue([]);
+        const subscribe = vi.mocked(useTriliumEvent);
+        subscribe.mockClear();
+        await mount();
+        expect(api()).toMatchObject({
+            hasProvider: false, selectedModel: "", isCheckingProvider: false
+        });
+
+        const reload = (names: string[]) => act(async () => {
+            const handler = subscribe.mock.lastCall?.[1] as ((data: unknown) => void) | undefined;
+            expect(handler).toBeDefined();
+            handler?.({ loadResults: { getOptionNames: () => names } });
+        });
+        optionsGetJsonMock.mockReturnValue(PROVIDERS);
+        await reload([ "theme" ]);
+        expect(api().hasProvider).toBe(false);
+        await reload([ "llmProviders" ]);
+        expect(api()).toMatchObject({ hasProvider: true, selectedModel: "sonnet" });
+        optionsGetJsonMock.mockReturnValue([]);
+        await reload([ "aiEnabled" ]);
+        expect(api().hasProvider).toBe(false);
+    });
+
+    it("sends and saves extended thinking only where the host supports it", async () => {
+        const content = { version: 1 as const, messages: [], enableExtendedThinking: true };
+        await mount({ supportsExtendedThinking: true, contextNoteId: "n1", chatNoteId: "chat1" });
+        await act(async () => api().loadFromContent({ ...content, enableNoteTools: true }));
+        await act(async () => {
+            api().setChatNoteId("chat2");
+            api().setContextNoteId("n2");
+        });
+        await send("hi");
+        expect(streamChatCompletionMock.mock.calls[0][1]).toMatchObject({
+            enableExtendedThinking: true, enableNoteTools: true,
+            chatNoteId: "chat2", contextNoteId: "n2"
+        });
+        expect(api().getContent()).toMatchObject({
+            enableExtendedThinking: true, enableNoteTools: true
+        });
+
+        await mount();
+        await act(async () => api().loadFromContent(content));
+        await send("hi");
+        expect(streamChatCompletionMock.mock.calls[1][1])
+            .not.toHaveProperty("enableExtendedThinking");
+        expect(api().getContent()).not.toHaveProperty("enableExtendedThinking");
+    });
+
+    it("quotes into the registered input only", async () => {
+        await mount();
+        const editor = { appendBlockQuote: vi.fn(), focus: vi.fn() };
+        api().registerInputEditor(editor);
+        api().appendToInput("> cats");
+        expect(editor.appendBlockQuote).toHaveBeenCalledExactlyOnceWith("> cats");
+        api().registerInputEditor(undefined);
+        api().appendToInput("> dogs");
+        expect(editor.appendBlockQuote).toHaveBeenCalledOnce();
+    });
+
+    it("aborts the running turn when it unmounts", async () => {
+        const container = await mount();
+        await send("hi");
+        expect(signal?.aborted).toBe(false);
+        act(() => render(null, container));
+        expect(signal?.aborted).toBe(true);
+    });
+
+    /**
+     * Lays the timeline out: a 400px viewport over 2000px of content, the last user message ending
+     * at 500px, `replyHeight` px of content after it.
+     */
+    function stubLayout({ replyHeight = 50, viewport = 400, userHeight = 60 } = {}) {
+        vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(2000);
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(viewport);
+        function rectOf(this: Element) {
+            if (this.matches("[data-message-role=user]")) {
+                return new DOMRect(0, 500 - userHeight, 100, userHeight);
+            }
+            if (this.matches(".end")) return new DOMRect(0, 500 + replyHeight, 100, 0);
+            return new DOMRect(0, 0, 100, viewport);
+        }
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(rectOf);
+        return vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    }
+
+    it("parks a sent message near the top, which a reload does not undo", async () => {
+        const scrollIntoView = stubLayout();
+        const container = await mount();
+        const timeline = container.querySelector<HTMLElement>(".timeline");
+        const spacer = container.querySelector<HTMLElement>(".spacer");
+        if (!timeline) throw new Error("No timeline");
+        expect(spacer?.style.height).toBe("0px");
+        vi.useFakeTimers({
+            toFake: [ "requestAnimationFrame", "cancelAnimationFrame", "performance" ]
+        });
+
+        await send("hi");
+        // 75% of the viewport below the message, less the 50px already there.
+        expect(spacer?.style.height).toBe("250px");
+        vi.advanceTimersByTime(150);
+        expect(timeline.scrollTop).toBeGreaterThan(0);
+        expect(timeline.scrollTop).toBeLessThan(440);
+        await load([ USER ]);
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(200);
+        // The message is 60px high, less than a quarter of the viewport, so its top is pinned.
+        expect(timeline.scrollTop).toBe(440);
+
+        // Once parked, opening a chat lands on its latest message.
+        await load([ USER, REPLY ]);
+        expect(scrollIntoView)
+            .toHaveBeenCalledExactlyOnceWith({ block: "end", behavior: "instant" });
+        expect(scrollIntoView.mock.contexts[0]).toBe(container.querySelector(".end"));
+    });
+
+    it("parks a retried message as a sent one, while a chat opened later shows its end",
+        async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const scrollIntoView = stubLayout();
+        const container = await mount();
+        await load([ USER, { ...REPLY, type: "error", content: "Overloaded" } ]);
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+        const timeline = container.querySelector<HTMLElement>(".timeline");
+        expect(timeline?.scrollTop).toBe(0);
+        vi.useFakeTimers({
+            toFake: [ "requestAnimationFrame", "cancelAnimationFrame", "performance" ]
+        });
+        await act(async () => void api().retryLast());
+        vi.advanceTimersByTime(400);
+        expect(timeline?.scrollTop).toBe(440);
+        expect(scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("parks a long message by its end, also when a reload arrives with the send", async () => {
+        const scrollIntoView = stubLayout({ userHeight: 300 });
+        const container = await mount();
+        const timeline = container.querySelector<HTMLElement>(".timeline");
+        vi.useFakeTimers({
+            toFake: [ "requestAnimationFrame", "cancelAnimationFrame", "performance" ]
+        });
+        const sendDuringReload = () => act(async () => {
+            api().setInput("hi");
+            void api().handleSubmit(new Event("submit"));
+            api().loadFromContent({ version: 1, messages: [ USER ] });
+        });
+        await sendDuringReload();
+        vi.advanceTimersByTime(400);
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        // A quarter of the viewport shows the message, whose end is at 500px.
+        expect(timeline?.scrollTop).toBe(400);
+
+        // An unmount during the scroll stops it.
+        await act(async () => stream().onDone());
+        await sendDuringReload();
+        expect(vi.getTimerCount()).toBe(1);
+        act(() => render(null, container));
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("scrolls once for a message sent while the last one is still being parked", async () => {
+        stubLayout();
+        const container = await mount();
+        const timeline = container.querySelector<HTMLElement>(".timeline");
+        vi.useFakeTimers({
+            toFake: [ "requestAnimationFrame", "cancelAnimationFrame", "performance" ]
+        });
+        await send("hi");
+        vi.advanceTimersByTime(100);
+        const top = timeline?.scrollTop ?? 0;
+        expect(top).toBeGreaterThan(0);
+        await act(async () => stream().onDone());
+        await send("and?");
+        expect(vi.getTimerCount()).toBe(1);
+        vi.advanceTimersByTime(400);
+        // The stubbed message keeps its place in the viewport, 440px below where the scroll was.
+        expect(timeline?.scrollTop).toBe(top + 440);
+    });
+
+    it("leaves the scroll to the user who takes over", async () => {
+        stubLayout({ replyHeight: 900 });
+        const container = await mount();
+        const timeline = container.querySelector<HTMLElement>(".timeline");
+        if (!timeline) throw new Error("No timeline");
+        vi.useFakeTimers({
+            toFake: [ "requestAnimationFrame", "cancelAnimationFrame", "performance" ]
+        });
+        await send("hi");
+        // A long reply needs no blank room under it.
+        expect(container.querySelector<HTMLElement>(".spacer")?.style.height).toBe("0px");
+        vi.advanceTimersByTime(100);
+        expect(timeline.scrollTop).toBeGreaterThan(0);
+        timeline.scrollTop = 1000;
+        vi.advanceTimersByTime(500);
+        expect(timeline.scrollTop).toBe(1000);
+    });
+
+    it("offers the jump to the latest content only while it lies below the view", async () => {
+        let report: IntersectionObserverCallback = () => {};
+        const observe = vi.fn();
+        const disconnect = vi.fn();
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { report = callback; }
+            observe = observe;
+            disconnect = disconnect;
+        });
+        const container = await mount();
+        expect(observe).toHaveBeenCalledExactlyOnceWith(container.querySelector(".end"));
+        const intersect = (top: number, bottom?: number) => act(() => report([ {
+            boundingClientRect: new DOMRect(0, top, 0, 0),
+            rootBounds: bottom === undefined ? null : new DOMRect(0, 0, 100, bottom)
+        } as IntersectionObserverEntry ], {} as IntersectionObserver));
+
+        intersect(900, 450);
+        expect(api().showScrollToBottom).toBe(true);
+        intersect(300, 450);
+        expect(api().showScrollToBottom).toBe(false);
+        intersect(900, 450);
+        intersect(900);
+        expect(api().showScrollToBottom).toBe(false);
+
+        act(() => render(null, container));
+        expect(disconnect).toHaveBeenCalled();
+    });
+
+    it("fits the room under the last message again when the timeline is resized", async () => {
+        let resize: () => void = () => {};
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) { resize = callback; }
+            observe() {}
+            disconnect() {}
+        });
+        stubLayout();
+        const container = await mount();
+        await load([ USER ]);
+        const spacer = container.querySelector<HTMLElement>(".spacer");
+        expect(spacer?.style.height).toBe("250px");
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
+        resize();
+        expect(spacer?.style.height).toBe("550px");
     });
 });

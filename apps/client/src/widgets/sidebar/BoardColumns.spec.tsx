@@ -96,6 +96,21 @@ describe("BoardColumns", () => {
         expect(container.querySelector(".no-columns")?.textContent)
             .toBe("board_view.columns-empty");
     });
+
+    it("answers Space as it does Enter, and leaves the other keys alone", () => {
+        act(() => render(<BoardColumns />, container));
+        const entry = container.querySelectorAll<HTMLElement>(".board-column-entry")[1];
+        const press = (key: string) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            act(() => { entry.dispatchEvent(event); });
+            return event.defaultPrevented;
+        };
+        expect(press("Tab")).toBe(false);
+        expect(shown.board?.scrollToColumn).not.toHaveBeenCalled();
+        // Space would scroll the panel.
+        expect(press(" ")).toBe(true);
+        expect(shown.board?.scrollToColumn).toHaveBeenCalledExactlyOnceWith("To Do");
+    });
 });
 
 function renderPanel() {

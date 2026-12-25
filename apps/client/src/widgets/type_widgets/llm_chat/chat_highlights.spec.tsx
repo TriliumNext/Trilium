@@ -21,6 +21,7 @@ describe("useChatHighlights", () => {
     afterEach(() => {
         for (const unmount of unmounts) unmount();
         Object.assign(document, { caretPositionFromPoint: undefined, caretRangeFromPoint: undefined });
+        vi.unstubAllGlobals();
     });
 
     function anchor(id: string, quotedText: string): HighlightAnchor {
@@ -29,7 +30,7 @@ describe("useChatHighlights", () => {
     }
 
     /** Shows a chat with the given highlights by message, whose changes are rendered as in the app. */
-    function mount(highlights: Record<string, HighlightAnchor[]>) {
+    function mount(highlights: Record<string, HighlightAnchor[] | undefined>) {
         const container = document.createElement("div");
         document.body.appendChild(container);
         const scrollContainerRef: { current: HTMLDivElement | null } = { current: null };
@@ -121,7 +122,7 @@ describe("useChatHighlights", () => {
     });
 
     it("adds a highlight for a selection of prose, but not while a reply streams", () => {
-        const chat = mount({ m1: [], m2: [] });
+        const chat = mount({ m1: undefined, m2: [] });
         expect(chat.menu("m1")).toEqual([]);
         expect(chat.menu("m1", { selection: [ 0, 4 ], selector: "pre" })).toEqual([]);
         expect(chat.menu("m1", { selection: [ 6, 10 ], streaming: true })).toEqual([]);
@@ -150,6 +151,26 @@ describe("useChatHighlights", () => {
         expect(chat.highlightsOf("m1")).toBeUndefined();
         expect(chat.highlightsOf("m2")).toHaveLength(1);
         expect(painted()).toEqual([ "alpha" ]);
+    });
+
+    it("prefers the shorter highlight wherever it is stored, and finds none beside the text",
+        () => {
+        const chat = mount({ m1: [ anchor("narrow", "alpha"), anchor("wide", "alpha beta") ] });
+        pointAt(chat.textNode("m1"), 2);
+        press(chat.menu("m1")[0]);
+        expect(chat.highlightsOf("m1")?.map(({ id }) => id)).toEqual([ "wide" ]);
+        Object.assign(document, { caretPositionFromPoint: () => null });
+        expect(chat.menu("m1")).toEqual([]);
+    });
+
+    it("still lists the highlights where the browser cannot paint them", () => {
+        vi.stubGlobal("Highlight", undefined);
+        vi.stubGlobal("CSS", {});
+        const chat = mount({ m1: [ anchor("h1", "beta") ] });
+        expect(chat.published().highlights)
+            .toEqual([ { id: "h1", messageId: "m1", text: "beta" } ]);
+        chat.unmount();
+        expect(chat.clearContextData).toHaveBeenCalledExactlyOnceWith("chatHighlights");
     });
 
     it("finds the highlight under the pointer in browsers with only `caretRangeFromPoint()`", () => {
