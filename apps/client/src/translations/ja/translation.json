@@ -6298,7 +6298,52 @@
     "snooze": "スヌーズ",
     "delete_changed": "リマインダーが変更されたため、削除されませんでした。",
     "delete_failed": "リマインダーを削除できませんでした。",
-    "snooze_refused": "このリマインダーはすでに適用対象外のため、スヌーズされませんでした。"
+    "snooze_refused": "このリマインダーはすでに適用対象外のため、スヌーズされませんでした。",
+    "priority_high_description": "通知音を鳴らし、閉じるまで消えないトースト通知を表示",
+    "priority_medium_description": "通知音を鳴らし、数秒間トースト通知を表示",
+    "priority_low_description": "通知音やトースト通知は出さず、未読数のみを増やす",
+    "request_reschedule_help": "有効にすると、このリマインダーの新しい日付を選択するよう求められます。書類の更新、ドメインの有効期限、フォローアップの予定など、決まった周期で繰り返さない予定に便利です。",
+    "due_now": "現在が期限",
+    "due_tomorrow": "明日が期限",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "期限まであと {{count}} 分",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "期限を {{count}} 分超過",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "期限まであと {{count}} 時間",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "期限を {{count}} 時間超過",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "期限まであと {{count}} 日",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "期限を {{count}} 日超過",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "期限まであと {{count}} 週間",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "期限を {{count}} 週間超過",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "期限まであと {{count}} か月",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "期限を {{count}} か月超過",
+    "mark_as_title": "ステータスを変更",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "{{date}} を完了",
+    "mark_skips": "{{date}} をスキップ",
+    "mark_ends": "繰り返しを終了",
+    "mark_reminds_again": "{{date}} に再通知",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "{{count}} 件の通知を削除",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "{{date}} の通知 {{count}} 件も削除",
+    "mark_choose_again": "選択肢が変更されました。もう一度選択してください。",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "どの選択肢を選んでも {{count}} 件の通知が削除されます。",
+    "mark_zone": "時刻は {{zone}} 基準です。",
+    "mark_moved": "次回: {{date}}。元に戻すとタスクは復元されますが、通知は復元されません。",
+    "mark_not_restored": "タスクが再度変更されたため、復元されませんでした。",
+    "mark_gone": "この通知は最新ではありません。タスクを確認してください。",
+    "mark_unsure": "Trilium で回答を確認できませんでした。再試行する前にタスクを確認してください。",
+    "open_task": "タスクを開く"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6439,7 +6484,8 @@
     "empty": "リマインダーはありません",
     "empty_search": "検索条件に一致するリマインダーはありません。",
     "search_too_long": "検索は 10 単語以内、1,000 文字以内で入力してください。",
-    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。"
+    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。",
+    "mark_as": "ステータスを変更..."
   },
   "tasks_view": {
     "no-tasks": "このコレクションにタスクはありません。",
@@ -6529,5 +6575,10 @@
       "chat_follows": "タスクの期限に連動して移動します",
       "defaults_off_elsewhere_hint": "この通知は、タスクリストが継承するラベルによってオフになっています。"
     }
+  },
+  "code_editor": {
+    "fold_line": "行を折りたたむ",
+    "unfold_line": "行を展開する",
+    "folded_code": "折りたたまれたコード"
   }
 }
