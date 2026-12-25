@@ -5465,7 +5465,9 @@
     "next-week": "来週",
     "clear": "クリア",
     "done": "完了",
-    "no_date_available": "選択可能な日付がありません。"
+    "no_date_available": "選択可能な日付がありません。",
+    "no_date": "日付なし",
+    "no_time": "時刻なし"
   },
   "canvas": {
     "thin_stroke": "細いペン先",
@@ -6343,7 +6345,9 @@
     "mark_not_restored": "タスクが再度変更されたため、復元されませんでした。",
     "mark_gone": "この通知は最新ではありません。タスクを確認してください。",
     "mark_unsure": "Trilium で回答を確認できませんでした。再試行する前にタスクを確認してください。",
-    "open_task": "タスクを開く"
+    "open_task": "タスクを開く",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}}（{{date}}から）"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
