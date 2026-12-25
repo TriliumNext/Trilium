@@ -11,7 +11,7 @@ import {
     parseProtocolVersions, parsePullRequestNumber, type PullRequest, rankContributors,
     renderReleaseNote, renderSection, selectNightlyFixes, splitExplanations,
     stripAreaPrefix, unreleasedNotice,
-    renderHighlights, lintOverview,
+    renderHighlights, lintOverview, withoutReleased,
 } from "./release-notes.mjs";
 
 describe("parseClosingReferences", () => {
@@ -74,6 +74,18 @@ describe("collectClosings", () => {
             { issue: 40, date: 4, subjects: [ "feat(tree): menu (closes #40)" ],
                 contributors: [ "other" ] }
         ]);
+    });
+});
+
+describe("withoutReleased", () => {
+    it("drops the originals of cherry-picked commits, but keeps a later fix of the issue", () => {
+        const commit = (hash: string, subject: string): Commit =>
+            ({ hash, date: 1, subject, body: "" });
+        const original = commit("a1", "fix(server): ignore stale binaries (closes #10)");
+        const cherryPick = commit("b1", "fix(server): ignore stale binaries (closes #10)");
+        const again = commit("a2", "fix(server): ignore binaries on Windows too (closes #10)");
+        expect(withoutReleased([ original, again ], [ cherryPick ])).toEqual([ again ]);
+        expect(withoutReleased([ original, again ], [])).toEqual([ original, again ]);
     });
 });
 
