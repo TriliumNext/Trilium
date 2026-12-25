@@ -135,7 +135,7 @@ Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
 
 ## Due dates and reminders
 
-A due date is a day, optionally with a time. Picking it in the bar, the pane or the menu opens a calendar with buttons for today, tomorrow and next week. To remove the due date, press _No date_, and then the <span class="tn-icon bx bx-check"></span> button.
+A due date is a day, optionally with a time. Picking it in the bar, the pane or the menu opens a calendar with buttons for today, tomorrow and next week. If you pick only a time, the day is set to today. To remove the due date, press _No date_, and then the <span class="tn-icon bx bx-check"></span> button.
 
 A new task list notifies you when its tasks are due. If a task has no time, the notification comes at 09:00 on the day it is due. If you add a task for the same day after that time, the notification comes at once.
 

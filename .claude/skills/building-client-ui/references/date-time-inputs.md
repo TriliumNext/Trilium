@@ -66,7 +66,7 @@ Its text box is 8.5em wide, or 13em with `hasTime` (`DateInput.css`), enough for
 | `cancel()` | both | ends the edit without a report, and shows `value`. |
 | `focus()` | both | focuses the text field, which opens the picker as any focus from outside does. |
 | `pickDate(date)` | `DateInput` | sets the date and keeps the time, as a click on a day does. |
-| `pickTime(time)` | `DateInput` | sets the time, or removes it with `undefined`, as a time column does. |
+| `pickTime(time)` | `DateInput` | sets the time, or removes it with `undefined`, as a time column does. In an empty field, a time also gets today as its date when the limits allow it, or in a range mode the day of the other end. |
 | `clear()` | `DateInput` | empties the field, as _No date_ does. |
 | `confirmTime()` | `DateInput` | gives a date whose required time is missing the first time that its limits allow, as _Done_ does. |
 
@@ -151,7 +151,7 @@ An editor that ends its edit when the focus leaves it, such as the overlay of th
 | `enableScrollWheel` | `boolean` | the wheel moves the month and the time columns. Turn it on in a popup or a menu. |
 | `hasTime` | `boolean` | adds the time columns beside the days. |
 | `time` | `string \| undefined` | `HH:mm`. Without it, the columns show the first time that the limits allow on the day, or "--" with `isTimeRequired` off. |
-| `onTimeChange` | `(time: string \| undefined) => void` | a column moved, or `undefined` once the time is cleared. |
+| `onTimeChange` | `(time: string \| undefined) => void` | a column moved, or `undefined` once the time is cleared. A host that keeps the picks in a draft uses `withTime()` (`utils/date_text.ts`), which gives a time without a date today, as `DateInput` does. |
 | `isTimeRequired` | `boolean` | with `hasTime`, on by default. Off: the hours and the minutes have a "--" entry for no time, right before their first value within the limits (on a 12-hour clock, between 12 and 1 while both can be picked); a time is reported once both have a value, `undefined` when either goes back to "--", and an X after the last column clears the time. |
 | `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a required time and "--" without an optional one. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
 | `minDate` / `maxDate` | `string` | either form of a `DateInput` value. Days, months, years, presets and, on the limit's day, times outside are disabled. |

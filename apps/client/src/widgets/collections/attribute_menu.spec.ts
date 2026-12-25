@@ -365,7 +365,19 @@ describe("buildAttributeMenuItems", () => {
                 .toHaveBeenLastCalledWith(empty, "due", [ "2026-12-24T00:00" ]);
         });
 
-        it("changes nothing on Done without a change or a day, nor on Cancel", () => {
+        it("gives a time picked without a day today", () => {
+            vi.useFakeTimers({ toFake: [ "Date" ], now: new Date(2026, 11, 17, 10) });
+            onTestFinished(() => { vi.useRealTimers(); });
+            const empty = buildNote({ title: "Empty" });
+            const picker = renderPicker(DatePicker, due, empty);
+            act(() => run(picker().onTimeChange, "18:45"));
+            expect(picker()).toMatchObject({ value: "2026-12-17", time: "18:45" });
+            act(() => run(picker().onDone));
+            expect(writes.setLabelValues.mock.calls)
+                .toEqual([ [ empty, "due", [ "2026-12-17T18:45" ] ] ]);
+        });
+
+        it("changes nothing on Done without a change, nor on Cancel", () => {
             // The seconds, which a pick drops, stay while nothing is picked.
             const picker = renderPicker(DatePicker, due,
                 buildNote({ title: "Card", "#due": "2026-12-01T09:30:15" }));
@@ -375,7 +387,6 @@ describe("buildAttributeMenuItems", () => {
 
             act(() => render(null, host));
             const empty = renderPicker(DatePicker, due, buildNote({ title: "Empty" }));
-            act(() => run(empty().onTimeChange, "18:45"));
             act(() => run(empty().onDone));
 
             expect(writes.setLabelValues).not.toHaveBeenCalled();

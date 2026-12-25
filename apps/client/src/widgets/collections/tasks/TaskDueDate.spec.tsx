@@ -255,7 +255,9 @@ describe("TaskDueDate", () => {
         }
     });
 
-    it("writes no due date for a time without a day", async () => {
+    it("gives a time picked without a day today", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         const onChange = vi.fn();
         const container = renderInto(<DueDateButton value={{}} onChange={onChange} />);
         container.querySelector<HTMLElement>(".task-due-date-button button")?.click();
@@ -264,12 +266,12 @@ describe("TaskDueDate", () => {
             .querySelector<HTMLElement>(`.calendar-time-${column} [data-picker-offset='${value}']`)
             ?.click());
         await pickValue("minutes", 30);
+        expect(isPressed("clear")).toBe("true");
         await pickValue("hours", 9);
-        const hours = document.querySelector(".calendar-time-hours");
-        expect(hours?.getAttribute("aria-valuetext")).not.toBe("calendar.time_picker.not_set");
+        expect([ isPressed("clear"), isPressed("today") ]).toEqual([ "false", "true" ]);
         await act(async () => pickerButton("done")?.click());
         await vi.waitFor(() => expect(pickerButton("done")).toBeNull());
-        expect(onChange).not.toHaveBeenCalled();
+        expect(onChange.mock.calls).toEqual([ [ { date: "2026-12-21", time: "09:30" } ] ]);
     });
 
     it("edits the due date in a field that takes an optional time, and empties it to remove both", async () => {

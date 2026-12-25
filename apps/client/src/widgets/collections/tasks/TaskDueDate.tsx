@@ -13,7 +13,9 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
-import { getDateValueTimestamp, joinDateValue, splitDateValue } from "../../../utils/date_text";
+import {
+    getDateValueTimestamp, joinDateValue, splitDateValue, withTime
+} from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { Badge, BadgeWithDropdown } from "../../react/Badge";
 import { getComposerToggleProps } from "../../react/Composer";
@@ -329,8 +331,8 @@ function DueDateChip({ value, rawDate, isDone, disabled, now, onPick }: {
 
 /**
  * A {@link DatePicker} with an optional time, or a required one with `isTimeRequired`. _Done_
- * passes the picked date to `onPick`, or an empty one after _No date_. `draftRef` receives what is
- * picked so far.
+ * passes the picked date to `onPick`, or an empty one after _No date_. A time picked without a date
+ * gets today. `draftRef` receives what is picked so far.
  */
 export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick, onClose }: {
     value: DueDate;
@@ -350,7 +352,7 @@ export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick,
             hasTime
             isTimeRequired={isTimeRequired}
             time={draft.time}
-            onTimeChange={(time) => setDraft((current) => ({ ...current, time }))}
+            onTimeChange={(time) => setDraft((current) => withTime(current, time))}
             isTimeSeparate={isMobile() && isNarrow}
             onDone={() => {
                 if (isComplete(draft, isTimeRequired)) onPick(draft);
@@ -381,9 +383,9 @@ export function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => vo
     return { draftRef, onHidden };
 }
 
-/** Whether `value` has a date, with a time where `isTimeRequired`, or neither a date nor a time. */
+/** Whether `value` has no date, or a date with a time where `isTimeRequired`. */
 function isComplete({ date, time }: DueDate, isTimeRequired: boolean) {
-    return date ? !isTimeRequired || !!time : !time;
+    return !date || !isTimeRequired || !!time;
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */

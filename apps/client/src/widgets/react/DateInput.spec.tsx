@@ -405,14 +405,29 @@ describe("DateInput, time picks", () => {
         expect(field.text()).toBe("12/17/2026, 2:45 PM");
     });
 
-    it("keeps a time picked in an empty field for the next day pick", () => {
+    it("gives a time picked in an empty field today, within the limits", () => {
         const field = renderField({ value: null, hasTime: true });
+        act(() => field.handle.pickTime(undefined));
+        expect(field.text()).toBe("");
+        act(() => field.handle.pickTime("09:15"));
+        expect(field.text()).toBe("12/17/2026, 9:15 AM");
+        expect(field.lastDraft()).toEqual(draft("2026-12-17", "09:15"));
+        act(() => field.handle.pickDate("2026-12-20"));
+        expect(field.text()).toBe("12/20/2026, 9:15 AM");
+
+        const later = renderField({ value: null, hasTime: true, minDate: "2026-12-17T14:30" });
+        act(() => later.handle.pickTime("09:15"));
+        expect(later.text()).toBe("12/17/2026, 2:30 PM");
+    });
+
+    it("keeps a time picked in an empty field for a day pick when today is not allowed", () => {
+        const field = renderField({ value: null, hasTime: true, minDate: "2026-12-18" });
         act(() => field.handle.pickTime("09:15"));
         expect(field.text()).toBe("");
         expect(field.message()).toBeUndefined();
         expect(field.lastDraft()).toEqual(draft(undefined, "09:15"));
-        act(() => field.handle.pickDate("2026-12-17"));
-        expect(field.text()).toBe("12/17/2026, 9:15 AM");
+        act(() => field.handle.pickDate("2026-12-20"));
+        expect(field.text()).toBe("12/20/2026, 9:15 AM");
     });
 
     it("gives a time picked in an empty range field the day of the other end", () => {
@@ -435,6 +450,10 @@ describe("DateInput, time picks", () => {
         });
         act(() => begin.handle.pickTime("08:00"));
         expect(begin.text()).toBe("12/20/2026, 8:00 AM");
+
+        const alone = renderField({ value: null, hasTime: true, mode: "rangeEnd" });
+        act(() => alone.handle.pickTime("08:00"));
+        expect(alone.text()).toBe("12/17/2026, 8:00 AM");
     });
 
     it("removes the time with a pick of no time", () => {
@@ -977,6 +996,8 @@ describe("DateInput, dropdown", () => {
         const timeFirst = renderField({ value: null, hasDropdown: true, hasTime: true });
         await timeFirst.open();
         timeFirst.clickTime(".calendar-time-hours", 9);
+        expect(timeFirst.text()).toBe("12/17/2026, 9:00 AM");
+        expect(dayAt("2026-12-17")?.classList.contains("calendar-date-active")).toBe(true);
         timeFirst.clickDay("2026-12-20");
         expect(timeFirst.text()).toBe("12/20/2026, 9:00 AM");
         timeFirst.clickButton("done");
@@ -993,6 +1014,25 @@ describe("DateInput, dropdown", () => {
         expect(optional.text()).toBe("12/17/2026, 9:15 AM");
         optional.clickButton("done");
         expect(optional.onChange.mock.calls).toEqual([ [ "2026-12-17T09:15" ] ]);
+    });
+
+    it("gives an hour picked alone today and the full hour, which Cancel takes back", async () => {
+        const field = renderField({
+            value: null, hasDropdown: true, hasTime: true, isTimeRequired: false
+        });
+        await field.open();
+        field.clickTime(".calendar-time-hours", 9);
+        // The minutes move to 00 once the hours stop.
+        await vi.waitFor(() => expect(field.text()).toBe("12/17/2026, 9:00 AM"));
+        field.clickButton("cancel");
+        expect(field.text()).toBe("");
+        expect(field.onChange).not.toHaveBeenCalled();
+
+        await field.open();
+        field.clickTime(".calendar-time-hours", 9);
+        await vi.waitFor(() => expect(field.text()).toBe("12/17/2026, 9:00 AM"));
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17T09:00" ] ]);
     });
 
     it("takes the picks back at Cancel and at Escape, with no report", async () => {
