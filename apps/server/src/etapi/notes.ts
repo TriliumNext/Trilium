@@ -71,6 +71,9 @@ function register(router: Router) {
 
         try {
             const resp = noteService.createNewNote(params);
+            if (typeof params.content === "string" && params.content) {
+                noteService.addInternalLinks(resp.note, params.content);
+            }
             // `save()` stamps the current time, so `setDateCreatedAndModified()` applies the
             // requested date afterwards.
             if (req.body.utcDateModified) {
