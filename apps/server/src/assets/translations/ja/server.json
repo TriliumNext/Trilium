@@ -775,6 +775,7 @@
     "starts-on": "{{- start}} に開始します。",
     "ends-at": "{{- end}} に終了します。",
     "ends-on": "{{- end}} に終了します。",
-    "due-text": "期限: {{- start}}。"
+    "due-text": "期限: {{- start}}。",
+    "mark-as": "ステータスを変更..."
   }
 }
