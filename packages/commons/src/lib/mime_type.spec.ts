@@ -76,6 +76,11 @@ describe("getMimeTypeFromMarkdownName", () => {
         expect(getMimeTypeFromMarkdownName("toml")?.mime).toBe("text/x-toml");
     });
 
+    it("resolves both fence names of regular expressions", () => {
+        expect(getMimeTypeFromMarkdownName("regex")?.mime).toBe("text/x-regex");
+        expect(getMimeTypeFromMarkdownName("regexp")?.mime).toBe("text/x-regex");
+    });
+
     it("resolves the fence names of GitHub Linguist", () => {
         expect(getMimeTypeFromMarkdownName("scala")?.mime).toBe("text/x-scala");
         expect(getMimeTypeFromMarkdownName("restructuredtext")?.mime).toBe("text/x-rst");
@@ -140,6 +145,7 @@ describe("getMarkdownNameFromCKEditorLanguage", () => {
     it("keeps the last segment of the language when it resolves back", () => {
         expect(getMarkdownNameFromCKEditorLanguage("text-x-toml")).toBe("toml");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-ini")).toBe("ini");
+        expect(getMarkdownNameFromCKEditorLanguage("text-x-regex")).toBe("regex");
         expect(getMarkdownNameFromCKEditorLanguage("application-x-bat")).toBe("bat");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-vb")).toBe("vb");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-hcl")).toBe("hcl");
@@ -234,6 +240,7 @@ describe("resolveEnabledMimeTypes", () => {
         for (const enabled of [ enabledMimes(null), enabledMimes(undefined) ]) {
             expect(enabled).toContain("text/x-python");
             expect(enabled).toContain("text/x-ini");
+            expect(enabled).toContain("text/x-regex");
             expect(enabled).not.toContain("text/x-cobol");
         }
     });

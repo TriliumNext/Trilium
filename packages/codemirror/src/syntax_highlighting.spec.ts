@@ -102,6 +102,21 @@ describe("byMimeType", () => {
             ])));
     });
 
+    it("highlights regular expressions with their own tokenizer", async () => {
+        expect((await loadLanguage("text/x-regex"))?.name).toBe("regex");
+    });
+
+    it.each(MARKDOWN_MIMES)("highlights RegEx code blocks in %s", async (mime) => {
+        const getTokens = await load(mime);
+        for (const name of [ "regex", "regexp" ]) {
+            // The language of a code block in Markdown loads on its first use.
+            await vi.waitFor(() => expect(getTokens(`\`\`\`${name}\n^\\d+\n\`\`\``))
+                .toEqual(expect.arrayContaining([
+                    [ "^", "tok-keyword" ], [ "\\d", "tok-className" ], [ "+", "tok-number" ]
+                ])));
+        }
+    });
+
     it("highlights PEG.js with its grammar and Literate Haskell as Haskell", async () => {
         const { pegjs } = await import("@codemirror/legacy-modes/mode/pegjs");
         expect(await byMimeType["text/x-pegjs"]?.()).toBe(pegjs);

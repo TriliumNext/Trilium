@@ -182,6 +182,7 @@ const MIME_TYPES_DICT_RAW = [
     { title: "Python", mime: "text/x-python", extension: "py", mdLanguageCode: "python", aliases: ["py"], default: true, icon: "bx bxl-python" },
     { title: "Q", mime: "text/x-q", extension: "q", mdLanguageCode: "q" },
     { title: "R", mime: "text/x-rsrc", extension: "r", mdLanguageCode: "r" },
+    { title: "RegEx", mime: "text/x-regex", extension: "txt", mdLanguageCode: "regex", aliases: ["regexp"], default: true },
     { title: "reStructuredText", mime: "text/x-rst", extension: "rst", aliases: ["restructuredtext", "rst"] },
     { title: "RPM Changes", mime: "text/x-rpm-changes", extension: "changes" },
     { title: "RPM Spec", mime: "text/x-rpm-spec", extension: "spec", aliases: ["rpm-spec", "specfile"] },

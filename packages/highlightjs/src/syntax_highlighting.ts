@@ -129,6 +129,7 @@ export const byMimeType: MimeRecord = {
     "text/x-puppet": () => import("highlight.js/lib/languages/puppet"),
     "text/x-python": () => import("highlight.js/lib/languages/python"),
     "text/x-q": () => import("highlight.js/lib/languages/q"),
+    "text/x-regex": null,
     "text/x-rpm-changes": null,
     "text/x-rpm-spec": () => import("./languages/rpm-specfile.js"),
     "text/x-rsrc": () => import("highlight.js/lib/languages/r"),

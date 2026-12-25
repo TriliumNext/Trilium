@@ -289,6 +289,8 @@ export function mapCodeMimeToExtension(mime: string): string | null {
             return "md";
         case "text/x-ini":
             return "ini";
+        case "text/x-regex":
+            return "txt";
         default:
             return null;
     }

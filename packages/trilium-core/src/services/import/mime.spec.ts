@@ -69,6 +69,11 @@ describe("#getMime", () => {
             "unknown MIME type not recognized by mimeTypes.lookup",
             ["test.fake"], false
         ],
+
+        [
+            "'.regex' is not associated with the RegEx language",
+            ["pattern.regex"], false
+        ],
     ];
 
     testCases.forEach((testCase) => {
