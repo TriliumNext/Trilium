@@ -1167,11 +1167,12 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
 }
 
 .ck.ck-editor__editable pre[data-language]::after {
-    --ck-color-code-block-label-background: rgba(128, 128, 128, 0.5);
-    border-radius: 0 0 5px 5px;
+    --ck-color-code-block-label-background: var(--main-border-color);
+    --ck-widget-label-border-radius: 0 0 4px 4px;
+
     padding: 0px 10px;
     letter-spacing: 0.5px;
-    font-weight: bold;
+    font-weight: 500;
     top: 0;
 }
 

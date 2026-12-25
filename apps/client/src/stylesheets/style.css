@@ -2095,6 +2095,21 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
              var(--_include-note-active-outline-color, var(--input-focus-outline-color));
 }
 
+/* The language label of a code block that shows its focus outline. */
+.ck-focused .extended-code-block.ck-widget_selected:not([class*="show-fake-caret"])
+    pre[data-language],
+.extended-code-block .include-note-body.active pre[data-language] {
+    --ck-code-block-label-background: var(--ck-color-focus-border);
+    --ck-code-block-label-text-color: var(--main-background-color);
+}
+
+.extended-code-block pre[data-language]::after {
+    transition: background-color var(--ck-widget-handler-animation-duration)
+                    var(--ck-widget-handler-animation-curve),
+                color var(--ck-widget-handler-animation-duration)
+                    var(--ck-widget-handler-animation-curve);
+}
+
 /* A code block of a read-only text note. */
 :root .include-note.extended-code-block:not(.ck-widget) {
     outline: none;
