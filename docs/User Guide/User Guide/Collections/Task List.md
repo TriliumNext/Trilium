@@ -71,7 +71,7 @@ A task's row shows, after its title:
 *   The priority, unless the task is completed: a <span class="tn-icon bx bxs-down-arrow"></span> blue triangle for _Low_, an orange bar for _Medium_ and a <span class="tn-icon bx bxs-up-arrow"></span> red triangle for _High_.
 *   A <span class="tn-icon bx bx-repeat"></span> icon if the task repeats, unless it is completed. Hovering over it shows how often.
 *   The due date, in red when the task is overdue. A completed task shows when it was completed instead, with a <span class="tn-icon bx bx-check"></span> icon; hovering over it also shows the due date.
-*   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
+*   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed. A repeating reminder shows its next date, and a reminder without a time fades after the time set for such reminders, 09:00 by default.
 
 ## Task states
 
