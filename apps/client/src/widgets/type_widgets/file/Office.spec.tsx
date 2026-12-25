@@ -20,6 +20,11 @@ vi.mock("../../../services/office_renderer", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/office_renderer")>(),
     renderOfficeToHtml: (...args: RenderArgs) => renderOfficeToHtml(...args)
 }));
+// i18next is not initialized here and would answer every key with the same empty text.
+vi.mock("../../../services/i18n", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../../services/i18n")>(),
+    t: (key: string) => key
+}));
 vi.mock("./toc_build", () => ({ refreshBlobId }));
 // The landing scrolls with these; happy-dom lays nothing out.
 vi.mock("@triliumnext/ckeditor5/src/plugins/block_reference/block_reference_read_only.js", () => ({
@@ -117,6 +122,21 @@ describe("OfficePreview", () => {
         // Let the microtask run; the cancelled effect must not re-render into the container.
         await Promise.resolve();
         expect(container.innerHTML).toBe("");
+    });
+
+    it("ignores the failure of a conversion that another replaced", async () => {
+        const failures: ((error: unknown) => void)[] = [];
+        renderOfficeToHtml.mockImplementation(() => new Promise((_resolve, reject) => {
+            failures.push(reject);
+        }));
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await act(async () => mount("note1", "blobA"));
+        await act(async () => mount("note1", "blobB"));
+        await act(async () => failures[0]?.(new Error("aborted")));
+        expect(container.querySelector(".office-preview-loading")).not.toBeNull();
+        expect(container.querySelector(".file-preview-not-available")).toBeNull();
+        await act(async () => failures[1]?.(new Error("broken")));
+        expect(container.querySelector(".file-preview-not-available")).not.toBeNull();
     });
 
     it("discards the conversion of a replaced blob that resolves late", async () => {
@@ -329,6 +349,24 @@ describe("OfficePreview and the outline", () => {
         // The note learns of the blob later, and the preview of it stays.
         await act(async () => view.rerender({ ...view.note, blobId: "blob2" } as FNote));
         expect(renderOfficeToHtml).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops the blob read after a refusal once another version of the note shows", async () => {
+        let answer: (blobId: string) => void = () => {};
+        refreshBlobId.mockReturnValueOnce(new Promise((resolve) => {
+            answer = resolve;
+        }));
+        renderOfficeToHtml
+            .mockRejectedValueOnce(new OfficePreviewChangedError())
+            .mockResolvedValue({ css: "", html: PREVIEW });
+        const view = await show();
+        await vi.waitFor(() => expect(refreshBlobId).toHaveBeenCalledOnce());
+        await act(async () => view.rerender({ ...view.note, blobId: "blob3" } as FNote));
+        expect((await view.shown()).renderedBlobId).toBe("blob3");
+
+        await act(async () => answer("blob2"));
+        expect(renderOfficeToHtml).toHaveBeenCalledTimes(2);
+        expect((await view.shown()).renderedBlobId).toBe("blob3");
     });
 
     it("gives up after three refusals in a row, and when the read of the blob fails", async () => {

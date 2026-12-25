@@ -1252,6 +1252,28 @@ describe("content_renderer", () => {
                 }
             });
 
+            it("shows the title of an attachment as text", () => {
+                const href = "#root/note?viewMode=attachments&amp;attachmentId=markupTitle1";
+                const note = buildShareNote({
+                    id: "note",
+                    content: `<p><a href="${href}">report</a></p>`
+                        + `<p><a class="reference-link" href="${href}">report</a></p>`,
+                    attachments: [ {
+                        id: "markupTitle1", title: "Q&A <img src=x onerror=alert(1)>.pdf"
+                    } ]
+                });
+
+                const document = parse(getContent(note).content as string);
+
+                const links = document.querySelectorAll("a.attachment-link");
+                expect(links.map((link) => ({
+                    text: link.text, images: link.querySelectorAll("img").length
+                }))).toEqual([
+                    { text: "Q&A <img src=x onerror=alert(1)>.pdf", images: 0 },
+                    { text: "Q&A <img src=x onerror=alert(1)>.pdf", images: 0 }
+                ]);
+            });
+
             it("replaces a reference link to a missing attachment with its text", () => {
                 buildShareNote({ id: "attachOwner01", title: "Owner" });
                 const href = "#root/attachOwner01?viewMode=attachments&amp;attachmentId=missing01";

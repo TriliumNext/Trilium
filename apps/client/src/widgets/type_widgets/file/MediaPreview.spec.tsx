@@ -318,6 +318,22 @@ describe("MediaPreview", () => {
             expect(container.querySelector(".bx-download, .bx-link-external")).toBeNull();
         });
 
+        it("names the audio on the button of a preview, as it has no title of its own", async () => {
+            const source = getExternalMediaSource({ url: "https://example.com/a.mp3" }, "audio");
+            await act(async () => render(
+                <MediaPreview source={source} environment="preview" />, container));
+            const button = proxyPlayButton();
+            expect(button).not.toBeNull();
+            act(() => {
+                if (button) Tooltip.getInstance(button)?.show();
+            });
+            expect(document.querySelector(".tooltip-inner")?.textContent)
+                .toBe("link_embed.play_audio");
+            act(() => {
+                if (button) Tooltip.getInstance(button)?.hide();
+            });
+        });
+
         it("mounts an audio player with no address until play is pressed", async () => {
             const { loadWaveform } = await import("./audio_waveform");
             const url = "https://example.com/a.mp3";

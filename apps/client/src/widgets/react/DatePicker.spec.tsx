@@ -220,6 +220,42 @@ describe("DatePicker", () => {
             expect(document.activeElement).toBe(day("2026-10-22"));
         });
 
+        it("follows the reading direction, in the grid and across the buttons below it", () => {
+            renderPicker({ value: "2026-10-14" });
+            const buttons = () => [ "date_picker.today", "date_picker.tomorrow" ].map(preset);
+            window.glob.isRtl = true;
+            try {
+                act(() => day("2026-10-14")?.focus());
+                press("ArrowLeft");
+                expect(document.activeElement).toBe(day("2026-10-15"));
+                press("ArrowRight");
+                press("ArrowRight");
+                expect(document.activeElement).toBe(day("2026-10-13"));
+
+                act(() => buttons()[0]?.focus());
+                press("ArrowLeft");
+                expect(document.activeElement).toBe(buttons()[1]);
+                press("ArrowRight");
+                expect(document.activeElement).toBe(buttons()[0]);
+            } finally {
+                window.glob.isRtl = false;
+            }
+            press("ArrowRight");
+            expect(document.activeElement).toBe(buttons()[1]);
+        });
+
+        it("moves the focus to the day of a new value only from another day", () => {
+            renderPicker({ value: "2026-10-14" });
+            act(() => day("2026-10-16")?.focus());
+            renderPicker({ value: "2026-11-05" });
+            expect(document.activeElement).toBe(day("2026-11-05"));
+
+            act(() => preset("date_picker.today")?.focus());
+            renderPicker({ value: "2026-11-09" });
+            expect(document.activeElement).toBe(preset("date_picker.today"));
+            expect(tabStops()).toEqual([ "2026-11-09" ]);
+        });
+
         it("writes the focused day on Enter", () => {
             const { onChange } = renderPicker({ value: "2026-10-14" });
             preset("date_picker.today")?.focus();

@@ -320,6 +320,12 @@ describe("QuickSearch", () => {
         expect(document.activeElement).toBe(rows[29]);
         press("PageDown");
         expect(document.activeElement).toBe(rows[29]);
+
+        // Beside the rows there is no page to move from.
+        scroller.tabIndex = -1;
+        scroller.focus();
+        press("PageUp");
+        expect(document.activeElement).toBe(scroller);
     });
 
     it("drops an open completion list on Escape before the results", async () => {

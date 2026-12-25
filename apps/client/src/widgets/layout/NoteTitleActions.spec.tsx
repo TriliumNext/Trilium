@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
+import type FNote from "../../entities/fnote";
 import options from "../../services/options";
+import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
@@ -71,5 +73,42 @@ describe("NoteTitleActions", () => {
 
         options.set("noteTitleStyle", "compact");
         expect(render()).toBeNull();
+    });
+
+    it("lists the notes edited on the day of a day note, leaving out the day note", async () => {
+        const day = buildNote({ id: "dayNote", title: "Monday", "#dateNote": "2025-01-06" });
+        buildNote({ id: "editedThen", title: "Edited then" });
+        options.set("editedNotesOpenInRibbon", "true");
+        const get = vi.spyOn(server, "get")
+            .mockResolvedValue([ { noteId: "dayNote" }, { noteId: "editedThen" } ]);
+        const mount = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-day");
+            noteContext.noteId = note.noteId;
+            let container = document.body;
+            await act(async () => {
+                container = renderInto(
+                    <ParentComponent.Provider value={new Component()}>
+                        <NoteContextContext.Provider value={noteContext}>
+                            <NoteTitleActions />
+                        </NoteContextContext.Provider>
+                    </ParentComponent.Provider>
+                );
+            });
+            await act(async () => {});
+            return container.querySelector(".edited-notes");
+        };
+        const section = await mount(day);
+        expect(get).toHaveBeenCalledWith("edited-notes/2025-01-06");
+        await vi.waitFor(() => {
+            const links = [ ...section?.querySelectorAll("a") ?? [] ];
+            expect(links.map((link) => link.getAttribute("href"))).toEqual([ "#editedThen" ]);
+        });
+
+        get.mockResolvedValue([ { noteId: "dayNote" } ]);
+        const none = await mount(day);
+        await vi.waitFor(() =>
+            expect(none?.querySelector(".no-edited-notes-found")).not.toBeNull());
+        expect(await mount(buildNote({ title: "Undated" }))).toBeNull();
+        get.mockRestore();
     });
 });

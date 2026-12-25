@@ -234,7 +234,13 @@ describe("ResourcesSettings", () => {
         expect(mocks.revealed).toEqual([ "/data/resources/notes.txt" ]);
         expect(mocks.opened).toEqual([ "/data/resources/stray" ]);
 
-        await act(async () => directory.querySelector<HTMLElement>(".destructive-action-icon")?.click());
+        const remove = directory.querySelector<HTMLElement>(".destructive-action-icon");
+        mocks.confirmed = false;
+        await act(async () => remove?.click());
+        expect(mocks.removed).toEqual([]);
+
+        mocks.confirmed = true;
+        await act(async () => remove?.click());
         expect(mocks.removed).toEqual([ "resources/foreign/stray" ]);
     });
 

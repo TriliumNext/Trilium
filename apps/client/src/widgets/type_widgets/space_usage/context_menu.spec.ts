@@ -170,7 +170,7 @@ describe("openSpaceUsageContextMenu", () => {
         expect(mocks.showDetails).toHaveBeenCalledWith([ "root", "p", "n1" ]);
 
         invoke(COMPRESS_IMAGES);
-        expect(mocks.showCompressionDialog).toHaveBeenCalledWith({ type: "note", noteId: "n1" });
+        expect(mocks.showCompressionDialog).toHaveBeenLastCalledWith({ type: "note", noteId: "n1" });
 
         expect(itemByIcon(EXPORT)).toMatchObject({ title: "root/p/n1", enabled: true });
 
@@ -215,6 +215,15 @@ describe("openSpaceUsageContextMenu", () => {
         invoke(COMPRESS_IMAGES);
         await vi.waitFor(() => expect(mocks.showCompressionDialog).toHaveBeenCalledTimes(3));
         expect(mocks.contentChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the compression dialog which kind of image an image note is", async () => {
+        givenNote("i1", "image");
+        Object.assign(mocks.notes.get("i1") ?? {}, { mime: "image/png" });
+        await openFor([ "root", "i1" ]);
+        invoke(COMPRESS_IMAGES);
+        expect(mocks.showCompressionDialog)
+            .toHaveBeenCalledExactlyOnceWith({ type: "note", noteId: "i1", mime: "image/png" });
     });
 
     it("leaves the Download of a file to the export items, so it is not listed twice", async () => {

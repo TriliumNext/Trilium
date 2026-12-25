@@ -336,6 +336,13 @@ describe("ScrollRailLocator", () => {
         const body = append(details, "div", { top: 0 });
         body.style.display = "none";
         expect(new ScrollRailLocator(scroller).locate(append(body, "p", {}))).toBe(600);
+
+        // An ancestor of no height is passed over, and with none left the target has no place.
+        const wrapper = append(content, "div", { top: 900, height: 0 });
+        wrapper.prepend(body);
+        expect(new ScrollRailLocator(scroller).locate(append(body, "p", {}))).toBe(50);
+        scroller.replaceChildren(wrapper);
+        expect(new ScrollRailLocator(scroller).locate(append(body, "p", {}))).toBeNull();
     });
 
     it("places nothing for a detached target, one outside the scroller, or no target", () => {
@@ -536,6 +543,13 @@ describe("goToTarget", () => {
         goToTarget(document.createElement("p"), scroller);
         goToTarget(null, scroller);
         expect(revealElement).not.toHaveBeenCalled();
+        expect(scrollCalls).toEqual([]);
+
+        // Revealed, but still hidden, with nothing on screen to stand in for it.
+        paragraph.style.display = "none";
+        scroller.replaceChildren(paragraph);
+        goToTarget(paragraph, scroller);
+        expect(revealElement).toHaveBeenCalledOnce();
         expect(scrollCalls).toEqual([]);
     });
 });

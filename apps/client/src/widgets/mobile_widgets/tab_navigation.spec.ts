@@ -25,6 +25,9 @@ describe("tab navigation", () => {
         // A tab whose tree never moved: the column of its note, or a folder's own column.
         expect(getTreeStack("other", "root/folder/page", "root")).toEqual([ "root", "root/folder" ]);
         expect(getTreeStack("other", "root/folder/inner", "root")).toEqual(drilled);
+        // A note outside the hoisted one: its columns from the root.
+        expect(getTreeStack("other", "root/folder/page", "inner"))
+            .toEqual([ "root", "root/folder" ]);
     });
 
     it("rebuilds the column a tablet enters or goes back to when it opens the folder there, hoisted or not", () => {

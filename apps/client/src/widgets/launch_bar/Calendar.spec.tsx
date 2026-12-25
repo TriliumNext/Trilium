@@ -532,6 +532,10 @@ describe("views", () => {
                 [ { top: layout.height, behavior: "instant" } ],
                 [ { top: -layout.height, behavior: "instant" } ]
             ]);
+            document.body.classList.remove("motion-disabled");
+            act(() => arrows().next?.click());
+            document.body.classList.add("motion-disabled");
+            expect(scrollBy).toHaveBeenLastCalledWith({ top: layout.height, behavior: "smooth" });
 
             act(() => year("2031")?.click());
             expect(labelText()).toBe("2031");
@@ -850,6 +854,8 @@ describe("views", () => {
             expect(focusedMonth()).toBe("2027-01");
             withRightToLeft(() => press("ArrowLeft"));
             expect(focusedMonth()).toBe("2027-02");
+            withRightToLeft(() => press("ArrowRight"));
+            expect(focusedMonth()).toBe("2027-01");
             press("End");
             expect(focusedMonth()).toBe("2027-12");
             expect(press("ArrowLeft", { ctrlKey: true }).defaultPrevented).toBe(false);

@@ -26,7 +26,7 @@ vi.mock("./chat_save", async (importOriginal) => ({
 }));
 
 describe("useChatContextMenu", () => {
-    const messages = [
+    const MESSAGES = [
         { id: "m1", role: "user", content: "Question" },
         { id: "m2", role: "assistant", content: "**Answer**" }
     ] as StoredMessage[];
@@ -56,9 +56,12 @@ describe("useChatContextMenu", () => {
         isStreaming?: boolean;
         readOnly?: boolean;
         notePath?: string;
+        messages?: StoredMessage[];
     }
 
-    function mount({ isStreaming = false, readOnly = false, notePath }: Setup = {}) {
+    function mount({
+        isStreaming = false, readOnly = false, notePath, messages = MESSAGES
+    }: Setup = {}) {
         const scrollContainerRef: { current: HTMLDivElement | null } = { current: null };
         const chat = {
             scrollContainerRef, messages, isStreaming, setMessages, appendToInput, regenerateLastReply
@@ -139,7 +142,8 @@ describe("useChatContextMenu", () => {
         expect(setMessages).not.toHaveBeenCalled();
         confirm.mockResolvedValue(true);
         press("llm_chat.delete_message");
-        await vi.waitFor(() => expect(setMessages).toHaveBeenCalledExactlyOnceWith([ messages[0] ]));
+        await vi.waitFor(() =>
+            expect(setMessages).toHaveBeenCalledExactlyOnceWith([ MESSAGES[0] ]));
     });
 
     it("saves to the inbox from the sidebar chat, which has no note", () => {
@@ -204,6 +208,18 @@ describe("useChatContextMenu", () => {
         select(content("m2"));
         expect(rightClick(content("m2"))).toEqual([ "llm_chat.copy" ]);
         expect(contextMenuItems).not.toHaveBeenCalled();
+    });
+
+    it("leaves the native menu on a message there is nothing to do with", () => {
+        const image = { type: "image", attachmentId: "a1", mime: "image/png", title: "", url: "i" };
+        const messages = [ { id: "m1", role: "user", content: [ image ] } ] as StoredMessage[];
+        contextMenuItems.mockReturnValue([]);
+        mount({ messages, isStreaming: true });
+        expect(rightClick(content("m1"))).toBeNull();
+
+        act(() => render(null, container));
+        mount({ messages });
+        expect(rightClick(content("m1"))).toEqual([ "llm_chat.delete_message" ]);
     });
 
     it("leaves the native menu outside the messages and once unmounted", () => {

@@ -149,6 +149,20 @@ describe("ConfirmDialog", () => {
         expect(body?.querySelector("img")?.getAttribute("onerror")).toBeNull();
     });
 
+    it("renders a message that is an element as it is", async () => {
+        const onClick = vi.fn();
+        await act(async () => {
+            void host.handleEventInChildren("showConfirmDialog", {
+                message: <button className="own" onClick={onClick}>Details</button>,
+                callback: () => {}
+            });
+        });
+        const button = container.querySelector<HTMLElement>(".modal-body .own");
+        expect(button?.textContent).toBe("Details");
+        act(() => button?.click());
+        expect(onClick).toHaveBeenCalledOnce();
+    });
+
     it("offers nothing to tick when it is only being asked to confirm", async () => {
         await act(async () => {
             void host.handleEventInChildren("showConfirmDialog", {

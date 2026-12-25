@@ -40,6 +40,7 @@ vi.mock("./widgets/collections/NoteList", async () => {
 import Component from "./components/component";
 import { App, Error404, loadCustomCss, main, SingleNoteRenderer } from "./print";
 import froca from "./services/froca";
+import { trackPendingRender } from "./services/pending_renders";
 import { buildNote } from "./test/easy-froca";
 
 const containers: HTMLDivElement[] = [];
@@ -87,7 +88,7 @@ afterEach(() => {
     containers.length = 0;
     document.body.replaceChildren();
     document.head
-        .querySelectorAll('style[data-font-stylesheet], link[href^="/api/notes/"]')
+        .querySelectorAll('style[data-font-stylesheet], link[href^="api/notes/"]')
         .forEach((n) => n.remove());
     [...document.head.querySelectorAll("style")]
         .filter((s) => (s.textContent ?? "").includes("@page"))
@@ -147,7 +148,12 @@ describe("App", () => {
         const readyListener = vi.fn();
         window.addEventListener("note-ready", readyListener);
         const report = { type: "collection" as const, ignoredNoteIds: [] };
+        // The style of the collection loads first.
+        const style = buildNote({ id: "book-css", title: "Style", type: "code" });
+        if (note) note.getRelationTargets = async () => [ style ];
         await h.noteListProps.onReady(report);
+        expect(document.head.querySelector('link[href="api/notes/book-css/download"]'))
+            .not.toBeNull();
         expect(readyListener).toHaveBeenCalledTimes(1);
         expect(window._noteReady).toEqual(report);
         await h.noteListProps.onReady({ type: "collection", ignoredNoteIds: ["x"] });
@@ -194,6 +200,58 @@ describe("App", () => {
     });
 });
 
+describe("CollectionRenderer of a saved search", () => {
+    const report = vi.fn();
+    const onNoteReady = (e: Event) => report((e as CustomEvent).detail);
+
+    beforeEach(() => {
+        report.mockReset();
+        window.addEventListener("note-ready", onNoteReady);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        window.removeEventListener("note-ready", onNoteReady);
+        vi.restoreAllMocks();
+    });
+
+    it("reports a search that could not run", async () => {
+        const note = buildNote({ id: "search-offline", title: "Search", type: "search" });
+        const loadSearchNote = vi.spyOn(froca, "loadSearchNote");
+        const error = new Error("offline");
+        loadSearchNote.mockRejectedValueOnce(error);
+        renderInto(<App note={note} noteId="search-offline" />);
+        await vi.waitFor(() => expect(report).toHaveBeenCalledExactlyOnceWith(
+            { type: "error", message: "offline", stack: error.stack }));
+
+        loadSearchNote.mockRejectedValueOnce("refused");
+        renderInto(<App note={note} noteId="search-offline" />);
+        await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith(
+            { type: "error", message: "refused", stack: undefined }));
+    });
+
+    it("reports nothing once it is unmounted", async () => {
+        const note = buildNote({ id: "search-gone", title: "Search", type: "search" });
+        const settle: { resolve: (result: { error: string }) => void, reject: () => void }[] = [];
+        vi.spyOn(froca, "loadSearchNote").mockImplementation(() =>
+            new Promise((resolve, reject) => {
+                settle.push({ resolve, reject: () => reject(new Error("offline")) });
+            }));
+        for (let index = 0; index < 2; index++) {
+            const container = renderInto(<App note={note} noteId="search-gone" />);
+            await vi.waitFor(() => expect(settle).toHaveLength(index + 1));
+            render(null, container);
+        }
+        renderInto(<App note={note} noteId="search-gone" />);
+        await vi.waitFor(() => expect(settle).toHaveLength(3));
+        settle[0].resolve({ error: "first" });
+        settle[1].reject();
+        settle[2].resolve({ error: "third" });
+        await vi.waitFor(() => expect(report).toHaveBeenCalled());
+        expect(report.mock.calls).toEqual([ [ { type: "error", message: "third" } ] ]);
+    });
+});
+
 describe("SingleNoteRenderer", () => {
     it("renders a spreadsheet note as inline HTML tables, falling back to empty when the blob is missing", async () => {
         const note = buildNote({ id: "sheet", title: "Sheet", type: "spreadsheet", content: "" });
@@ -234,6 +292,22 @@ describe("SingleNoteRenderer", () => {
         expect(lazyImg.getAttribute("loading")).toBe("eager");
         // Printing preserves full embed nesting via expandNestedEmbeds.
         expect(h.getRenderedContent).toHaveBeenCalledWith(note, { noChildrenList: true, expandNestedEmbeds: true, mediaEnvironment: "native", parentComponent: expect.any(Component) });
+    });
+
+    it("waits for what the content still draws once it is in the page", async () => {
+        const note = buildNote({ id: "chat", title: "Chat", type: "llmChat" });
+        const chat = document.createElement("div");
+        let finish = () => {};
+        trackPendingRender(chat, new Promise<void>((resolve) => { finish = resolve; }));
+        h.getRenderedContent.mockResolvedValueOnce({ $renderedContent: [ chat ] });
+        const onReady = vi.fn();
+        const container = renderInto(
+            <SingleNoteRenderer note={note} onReady={onReady} onProgressChanged={() => {}} />);
+        await vi.waitFor(() => expect(container.contains(chat)).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(onReady).not.toHaveBeenCalled();
+        finish();
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalledWith({ type: "single-note" }));
     });
 
     it("gives a render note a root component for its JSX to mount under", async () => {
@@ -388,6 +462,39 @@ describe("main", () => {
         const titles = [...document.body.querySelectorAll("h1")].map((el) => el.textContent);
         expect(titles).toContain("Main Note");
         expect(document.title).toBe("Main Note");
+    });
+
+    it("reports a note that could not be loaded, and shows which one", async () => {
+        vi.spyOn(console, "debug").mockImplementation(() => {});
+        vi.spyOn(froca, "getNote").mockResolvedValue(null);
+        const report = vi.fn();
+        const onNoteReady = (e: Event) => report((e as CustomEvent).detail);
+        window.addEventListener("note-ready", onNoteReady);
+        window.location.hash = "root/deleted-note";
+        document.title = "Trilium Notes";
+        try {
+            await main();
+        } finally {
+            window.removeEventListener("note-ready", onNoteReady);
+            vi.restoreAllMocks();
+        }
+        expect(report).toHaveBeenCalledExactlyOnceWith({
+            type: "error",
+            message: expect.stringContaining("deleted-note"),
+            stack: expect.any(String)
+        });
+        expect(document.body.querySelector("small")?.textContent).toBe("deleted-note");
+        expect(document.title).toBe("Trilium Notes");
+    });
+
+    it("logs the errors of the page, but not a delayed resize", () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const message = "ResizeObserver loop completed with undelivered notifications.";
+        window.dispatchEvent(new ErrorEvent("error", { message }));
+        expect(error).not.toHaveBeenCalled();
+        window.dispatchEvent(new ErrorEvent("error", { message: "Broken script" }));
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "Broken script");
+        error.mockRestore();
     });
 
     it("skips @page injection under Electron", async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import appContext from "../../../components/app_context";
 import type NoteContext from "../../../components/note_context";
 import FAttribute from "../../../entities/fattribute";
-import type FBranch from "../../../entities/fbranch";
+import FBranch from "../../../entities/fbranch";
 import branches from "../../../services/branches";
 import attributes from "../../../services/attributes";
 import { executeBulkActions } from "../../../services/bulk_action";
@@ -182,6 +182,52 @@ describe("BoardApi column mutations", () => {
         const { api, saved } = createApi({ columns: [ { value: "To Do" } ] }, [ "To Do" ]);
         expect(await api.addNewColumn("To Do")).toBe(false);
         expect(saved).toHaveLength(0);
+    });
+
+    it("adds a column at the head of the board, behind the inbox", async () => {
+        const { api, saved } = createApi(
+            { columns: [ { value: "To Do", icon: "bx bx-list-ul" } ] }, [ "To Do", "Derived" ]);
+        expect(await api.addNewColumn("First", true)).toBe(true);
+        expect(saved.at(-1)?.columns).toEqual([
+            { value: "First", id: expect.any(String) },
+            { value: "To Do", icon: "bx bx-list-ul" },
+            { value: "Derived" }
+        ]);
+
+        const withInbox = createApi({ columns: [ { value: "" } ] }, [ "", "To Do" ]);
+        await withInbox.api.addNewColumn("First", true);
+        expect(withInbox.saved.at(-1)?.columns?.map((col) => col.value))
+            .toEqual([ "", "First", "To Do" ]);
+    });
+
+    it("adds no column for a blank name", async () => {
+        const { api, saved } = createApi({ columns: [] }, []);
+        await api.addNewColumn("  ");
+        expect(saved).toHaveLength(0);
+        await api.addNewColumn("Named");
+        expect(saved).toHaveLength(1);
+    });
+
+    it("places a column beside a derived one, and last beside an unknown one", async () => {
+        const { api, saved } = createApi(
+            { columns: [ { value: "To Do" } ] }, [ "To Do", "Derived" ]);
+        await api.insertColumn("Derived", "before");
+        expect(saved.at(-1)?.columns?.map((col) => col.value))
+            .toEqual([ "To Do", "board_view.new-column", "Derived" ]);
+        await api.insertColumn("Gone", "before");
+        expect(saved.at(-1)?.columns?.at(-1)?.value).toBe("board_view.new-column 2");
+    });
+
+    it("draws the config the server answers a rename with, and builds on it", async () => {
+        const renamed: BoardViewData = { columns: [ { value: "Shipped", icon: "bx bx-check" } ] };
+        vi.spyOn(server, "put").mockResolvedValue({ config: renamed });
+        const { api, saved } = createApi(
+            { columns: [ { value: "Done", icon: "bx bx-check" } ] }, [ "Done" ]);
+        await api.renameColumn("Done", "Shipped");
+        expect(api.getColumnIcon("Shipped")).toBe("bx bx-check");
+
+        await api.addNewColumn("Later");
+        expect(saved.at(-1)?.columns?.map((col) => col.value)).toEqual([ "Shipped", "Later" ]);
     });
 
     it("puts a new column on either side of the one it is given", async () => {
@@ -511,6 +557,28 @@ describe("BoardApi column mutations", () => {
      * #10689 (second symptom): `columns` is derived render state, so it can lag behind the persisted
      * config. Rebuilding the whole config from it drops every column it has not caught up with.
      */
+    it("clears the relation from the cards of a column a relation board removes", async () => {
+        const byColumn = cards({ target: [ "n1", "n2" ] });
+        const { api } = createApi({}, [ "target" ], undefined, "~status", byColumn);
+
+        await api.removeColumn("target");
+        expect(executeBulkActions).toHaveBeenLastCalledWith(
+            [ "n1", "n2" ], [ { name: "deleteRelation", relationName: "status" } ],
+            { silent: true });
+    });
+
+    it("saves nothing for a column put where it stands, or before the inbox", () => {
+        const { api, saved } = createApi({}, [ INBOX_COLUMN, "To Do", "Doing" ]);
+
+        expect(api.reorderColumn(2, 2)).toBeUndefined();
+        expect(api.reorderColumn(2, 0)).toBeUndefined();
+        expect(saved).toEqual([]);
+        expect(api.reorderColumn(2, 1)).toEqual([ INBOX_COLUMN, "Doing", "To Do" ]);
+        expect(saved.map(({ columns }) => columns)).toEqual([
+            [ { value: INBOX_COLUMN }, { value: "Doing" }, { value: "To Do" } ]
+        ]);
+    });
+
     it("preserves persisted columns missing from the derived column list", () => {
         const { api, saved } = createApi(
             { columns: [ { value: "To Do" }, { value: "Done" }, { value: "In Progress" } ] },
@@ -582,6 +650,25 @@ describe("BoardApi card operations", () => {
 
             expect(own).toHaveBeenCalledWith("targetNote");
             expect(focused).not.toHaveBeenCalled();
+        });
+
+        it("hands the note to the board's host where it opens notes itself", () => {
+            const { api, items } = createBoardWithCards();
+            const onOpenNote = vi.fn();
+            const setNote = vi.fn();
+            api.onOpenNote = onOpenNote;
+            api.noteContext = { setNote } as never;
+            const open = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+
+            api.openNote("root/board/card");
+            expect(onOpenNote).toHaveBeenLastCalledWith("card");
+            api.openCard(items[0].note);
+            expect(onOpenNote).toHaveBeenLastCalledWith(items[0].note.noteId);
+            addRedirect(items[1].note, "targetNote");
+            api.openCard(items[1].note);
+            expect(onOpenNote).toHaveBeenLastCalledWith("targetNote");
+            expect(setNote).not.toHaveBeenCalled();
+            expect(open).not.toHaveBeenCalled();
         });
 
         it("opens the card itself where it redirects nowhere", () => {
@@ -1006,6 +1093,40 @@ describe("BoardApi card operations", () => {
         expect(logged).toHaveBeenCalled();
     });
 
+    it("gives a new card no value in the inbox, and a relation where the board groups by one",
+        async () => {
+            const attributesOf = async (column: string, statusAttribute: string) => {
+                const { api } = createApi({}, [ column ], undefined, statusAttribute);
+                await api.createNewItem(column, "Created");
+                return vi.mocked(note_create.createNote).mock.lastCall?.[1]?.attributes;
+            };
+
+            expect(await attributesOf(INBOX_COLUMN, "status")).toEqual([]);
+            expect(await attributesOf("target", "~status")).toEqual([
+                { type: "relation", name: "status", value: "target", isInheritable: false }
+            ]);
+        });
+
+    it("writes nothing for a move that names no card", async () => {
+        const { api, items } = createBoardWithCards();
+        await api.moveToColumnEnd([], "To Do");
+        expect(server.put).not.toHaveBeenCalled();
+
+        await api.moveToColumnEnd(
+            [ { noteId: items[0].note.noteId, branchId: items[0].branch.branchId } ], "To Do");
+        expect(server.put).toHaveBeenCalled();
+    });
+
+    it("opens no title editor on a read-only board", () => {
+        const { api, editing } = createApi({}, []);
+        api.startEditing("branch1");
+        expect(editing).toEqual([ "branch1" ]);
+
+        vi.spyOn(api, "isReadOnly", "get").mockReturnValue(true);
+        api.startEditing("branch2");
+        expect(editing).toEqual([ "branch1" ]);
+    });
+
     /**
      * A column is drawn in the order its notes stand in, so the head of one is the card before its
      * first, not the first child of the board: the columns share one list between them.
@@ -1210,6 +1331,8 @@ describe("BoardApi.addExistingItem", () => {
 
         expect(await api.addExistingItem("To Do", insiderId)).toBe(true);
         expect(branches.cloneNoteToParentNote).not.toHaveBeenCalled();
+        // Its value is of this board, so there is nothing to warn about.
+        expect(dialog.confirm).not.toHaveBeenCalled();
     });
 
     it("warns before taking a note that carries the grouping label from elsewhere", async () => {
@@ -1223,6 +1346,57 @@ describe("BoardApi.addExistingItem", () => {
 
         expect(await api.addExistingItem("To Do", outsiderId)).toBe(false);
         expect(branches.cloneNoteToParentNote).not.toHaveBeenCalled();
+    });
+
+    it("places a note above the card it is added before, once its branch is known", async () => {
+        const { api, boardId, outsiderId } = createBoardWith();
+        const moveBefore = vi.mocked(branches.moveBeforeBranch).mockClear();
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        const waited = wait.mockImplementation(async () => {
+            expect(moveBefore).not.toHaveBeenCalled();
+            // The clone arrives with the changes that are waited for.
+            const outsider = froca.getNoteFromCache(outsiderId);
+            const branchId = `${boardId}_${outsiderId}`;
+            froca.branches[branchId] = new FBranch(froca, {
+                branchId, noteId: outsiderId, parentNoteId: boardId, notePosition: 10,
+                fromSearchNote: false
+            });
+            outsider?.addParent(boardId, branchId, false);
+        });
+        await api.addExistingItem("To Do", outsiderId, "beforeBranch");
+        expect(moveBefore).toHaveBeenCalledExactlyOnceWith(
+            [ `${boardId}_${outsiderId}` ], "beforeBranch");
+
+        // It already stands where it is to go.
+        moveBefore.mockClear();
+        await api.addExistingItem("To Do", outsiderId, `${boardId}_${outsiderId}`);
+        expect(moveBefore).not.toHaveBeenCalled();
+        waited.mockRestore();
+    });
+
+    it("adds nothing for a note that cannot be found", async () => {
+        const { api } = createBoardWith();
+        const getNote = vi.spyOn(froca, "getNote").mockResolvedValue(null);
+        put.mockClear();
+        expect(await api.addExistingItem("To Do", "gone")).toBe(false);
+        expect(put).not.toHaveBeenCalled();
+        getNote.mockRestore();
+    });
+
+    it("warns on a relation board about a note that points at another column", async () => {
+        const board = buildNote({ title: "Board" });
+        const target = buildNote({ title: "Column" });
+        const outsider = buildNote({ title: "Outsider", "~status": target.noteId });
+        const { api } = createApi({}, [], board, "~status");
+        const setRelation = vi.spyOn(attributes, "setRelation").mockResolvedValue(undefined);
+        vi.mocked(dialog.confirm).mockResolvedValue(false);
+        expect(await api.addExistingItem("other", outsider.noteId)).toBe(false);
+        expect(setRelation).not.toHaveBeenCalled();
+
+        vi.mocked(dialog.confirm).mockResolvedValue(true);
+        expect(await api.addExistingItem("other", outsider.noteId)).toBe(true);
+        expect(setRelation).toHaveBeenCalledWith(outsider.noteId, "status", "other");
+        setRelation.mockRestore();
     });
 
     it("does not warn for a note that carries no value of its own", async () => {
@@ -2064,6 +2238,33 @@ describe("filing a card under the inbox", () => {
     });
 });
 
+describe("what the board shows besides its cards", () => {
+    it("writes each choice to its label on the board, the button's inverted", async () => {
+        const { api, board } = createApi({}, []);
+        const setBoolean = vi.spyOn(attributes, "setBooleanWithInheritance").mockResolvedValue();
+        await api.setInboxEnabled(true);
+        await api.disableInbox();
+        await api.setAddColumnShown(false);
+        await api.setAddColumnShown(true);
+        await api.setArchivedShown(true);
+        expect(setBoolean.mock.calls).toEqual([
+            [ board, "board:showInbox", true ],
+            [ board, "board:showInbox", false ],
+            [ board, "board:hideAddColumn", true ],
+            [ board, "board:hideAddColumn", false ],
+            [ board, "includeArchived", true ]
+        ]);
+        setBoolean.mockRestore();
+    });
+
+    it("stores on the inbox whether it collects deeper notes", async () => {
+        const { api, saved } = createApi({ columns: [ { value: "" } ] }, [ "" ]);
+        await api.setInboxNested(true);
+        expect(saved.at(-1)?.columns)
+            .toEqual([ expect.objectContaining({ value: "", nested: true }) ]);
+    });
+});
+
 describe("the limit set on a column", () => {
     /**
      * The inbox takes every card without a grouping value, however many that is. A limit stored
@@ -2080,6 +2281,9 @@ describe("the limit set on a column", () => {
         await api.setColumnLimit("", 5);
 
         expect(saved).toHaveLength(0);
+
+        await api.setColumnLimit("To Do", 5);
+        expect(saved.at(-1)?.columns?.[1]).toEqual({ value: "To Do", limit: 5 });
     });
 });
 

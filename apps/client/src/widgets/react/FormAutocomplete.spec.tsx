@@ -57,6 +57,43 @@ describe("the dropdown", () => {
         expect((await open(440)).style.width).toBe("440px");
         expect((await open(100)).style.width).toBe("240px");
     });
+
+    it("shows its headings as text, which the keys and a click pass over", async () => {
+        vi.useFakeTimers();
+        const onPick = vi.fn();
+        const container = renderInto(
+            <FormAutocomplete
+                currentValue="" onChange={() => {}} onPick={onPick} openOnFocus autoActivate
+                source={async () => [ "Nearby", "a", "b" ]}
+                isHeading={(item) => item === "Nearby"}
+            />);
+        const input = container.querySelector("input");
+        const press = (key: string) => act(async () => {
+            input?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        });
+        await act(async () => { input?.focus(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+
+        const heading = document.querySelector<HTMLElement>(".form-autocomplete-heading");
+        const active = () => document.querySelector(".form-autocomplete-item.active")?.textContent;
+        expect(heading?.textContent).toBe("Nearby");
+        await act(async () => { heading?.click(); });
+        expect(onPick).not.toHaveBeenCalled();
+        expect(active()).toBe("a");
+        await press("x");
+        expect(active()).toBe("a");
+        await press("ArrowDown");
+        await press("Enter");
+        expect(onPick).toHaveBeenCalledExactlyOnceWith("b");
+
+        // Tab leaves the field, and picks nothing.
+        await press("ArrowDown");
+        await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+        expect(document.querySelector(".form-autocomplete-item")).not.toBeNull();
+        await press("Tab");
+        expect(document.querySelector(".form-autocomplete-item")).toBeNull();
+        expect(onPick).toHaveBeenCalledOnce();
+    });
 });
 
 describe("Enter pressed before the newer query's suggestions", () => {
@@ -128,6 +165,37 @@ describe("Enter pressed between typing and the render it causes", () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(300); });
 
         expect(onPick).toHaveBeenCalledExactlyOnceWith("ab!");
+        vi.useRealTimers();
+    });
+
+    it("picks nothing when no suggestion arrives for it", async () => {
+        vi.useFakeTimers();
+        const onPick = vi.fn();
+        function Field() {
+            const [ value, setValue ] = useState("");
+            return <FormAutocomplete currentValue={value} onChange={setValue} onPick={onPick} autoActivate
+                source={async (query) => (query === "ab" ? [] : [ `${query}!` ])} />;
+        }
+        const input = renderInto(<Field />).querySelector("input");
+        const type = (text: string) => act(async () => {
+            if (input) input.value = text;
+            input?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(300); });
+        await type("a");
+        await wait();
+        await type("ab");
+        await act(async () => {
+            input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        await wait();
+        expect(onPick).not.toHaveBeenCalled();
+
+        // The key is spent, so it does not pick from a later list.
+        await type("abc");
+        await wait();
+        expect(document.querySelector(".form-autocomplete-item.active")?.textContent).toBe("abc!");
+        expect(onPick).not.toHaveBeenCalled();
         vi.useRealTimers();
     });
 });

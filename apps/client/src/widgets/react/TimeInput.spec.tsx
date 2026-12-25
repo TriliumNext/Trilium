@@ -147,6 +147,13 @@ describe("TimeInput, dropdown", () => {
             }));
         });
         expect(focusedColumn()).toBe("hours");
+        // Only Tab leads out of the popup.
+        const digit = new KeyboardEvent("keydown", {
+            key: "X", shiftKey: true, bubbles: true, cancelable: true
+        });
+        act(() => { document.activeElement?.dispatchEvent(digit); });
+        expect(digit.defaultPrevented).toBe(false);
+        expect(focusedColumn()).toBe("hours");
         act(() => field.input.focus());
         field.press("ArrowUp", { altKey: true });
         expect(dialog()).toBeNull();

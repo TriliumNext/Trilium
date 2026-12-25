@@ -1,12 +1,16 @@
 import type { MimeType } from "@triliumnext/commons";
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component.js";
 import NoteContext, { type SaveState } from "../../components/note_context.js";
+import type FNote from "../../entities/fnote.js";
 import type { MenuCommandItem, MenuItem } from "../../menus/context_menu.js";
 import type { TreeCommandNames } from "../../menus/tree_context_menu.js";
+import dialog from "../../services/dialog.js";
+import LoadResults from "../../services/load_results.js";
 import options from "../../services/options.js";
 import type { NoteTypeData } from "../../services/note_types.js";
 import server from "../../services/server.js";
@@ -15,7 +19,7 @@ import { NoteTypeSwitcherBar } from "../note_title.js";
 import { noteSavedDataStore } from "../react/NoteStore.js";
 import { NoteContextContext, ParentComponent } from "../react/react_utils.js";
 import NoteTypeSwitcher, {
-    codeLanguageItems, NoteTypeBadges, toSwitcherItems, useNoteTypeData
+    codeLanguageItems, NoteTypeBadges, toSwitcherItems, useNoteTypeData, useNoteTypeItems
 } from "./NoteTypeSwitcher.js";
 
 vi.mock("../../services/i18n.js", () => ({
@@ -109,6 +113,42 @@ describe("NoteTypeSwitcher", () => {
         const icons = [ ...host.querySelectorAll(".ext-badge > .bx:first-child, .ext-badge .bx:not(.arrow)") ]
             .map((icon) => [ ...icon.classList ].find((name) => name !== "bx"));
         expect(icons).toEqual([ "bxl-markdown", "bx-chalkboard", "bx-pencil", "bx-code", "bx-book", "bx-copy-alt", "bx-dots-vertical-rounded" ]);
+
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        host.querySelector<HTMLElement>(".ext-badge:has(.bxl-markdown)")?.click();
+        expect(put)
+            .toHaveBeenCalledWith("notes/someNote/type", { type: "code", mime: "text/x-markdown" });
+    });
+});
+
+describe("the templates of the switcher", () => {
+    it("lists the user's own apart from the ones that come with Trilium", async () => {
+        buildNote({ id: "_templates", title: "Templates", children: [
+            { id: "_meeting", title: "Meeting", "#template": "" }
+        ] });
+        buildNote({ id: "ownTemplate", title: "Recipe", "#template": "" });
+        const listTemplates = async (templateNoteIds: string[]) => {
+            vi.spyOn(server, "get").mockResolvedValue({ templateNoteIds, newTemplateNoteIds: [] });
+            const host = mount(<NoteTypeBadges noteId="someNote" />);
+            await flush();
+            const toggle = host.querySelector<HTMLElement>("button:has(.bx-copy-alt)");
+            expect(toggle).not.toBeNull();
+            await act(async () => {
+                toggle?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+                toggle?.click();
+            });
+            const rows = await vi.waitFor(() => {
+                const found = [ ...document.querySelectorAll<HTMLElement>(
+                    ".tn-popup :is(li.dropdown-item, .dropdown-divider)") ];
+                expect(found.length).toBeGreaterThan(0);
+                return found;
+            });
+            const listed = rows.map((row) => row.textContent?.trim() || "---");
+            act(() => render(null, host));
+            return listed;
+        };
+        expect(await listTemplates([ "ownTemplate" ])).toEqual([ "Recipe", "---", "Meeting" ]);
+        expect(await listTemplates([])).toEqual([ "Meeting" ]);
     });
 });
 
@@ -194,6 +234,112 @@ describe("useNoteTypeData", () => {
         await flush();
         expect(serverGet).toHaveBeenCalledWith("search-templates");
         expect(data?.userTemplateNotes.map((note) => note.title)).toEqual([ "Meeting Notes" ]);
+    });
+
+    it("loads the templates again once a note gains or loses #template, not on another label",
+        async () => {
+        buildNote({ id: "_templates", title: "Templates" });
+        const serverGet = vi.spyOn(server, "get")
+            .mockResolvedValue({ templateNoteIds: [], newTemplateNoteIds: [] });
+        const host = new Component();
+        function Harness() {
+            useNoteTypeData();
+            return null;
+        }
+        mount(<Harness />, host);
+        await flush();
+        serverGet.mockClear();
+
+        const reload = (name: string, type = "label") => act(async () => {
+            const loadResults = new LoadResults([ {
+                entityName: "attributes", entityId: "attr",
+                entity: { attributeId: "attr", noteId: "any", type, name }
+            } as never ]);
+            loadResults.addAttribute("attr", "cid");
+            await host.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await reload("color");
+        await reload("template", "relation");
+        expect(serverGet).not.toHaveBeenCalled();
+        await reload("template");
+        expect(serverGet).toHaveBeenCalledWith("search-templates");
+    });
+});
+
+describe("useNoteTypeItems", () => {
+    /** The rows for `note`, each with the heading it stands under. */
+    function itemsFor(note: FNote | null, noCodeNotes: boolean, setModalShown = vi.fn()) {
+        let items: MenuItem<unknown>[] = [];
+        function Harness() {
+            items = useNoteTypeItems({
+                currentNoteType: note?.type, currentNoteMime: note?.mime, note, setModalShown,
+                noCodeNotes
+            });
+            return null;
+        }
+        mount(<Harness />);
+        const rows = items.filter((item): item is MenuCommandItem<unknown> => !("kind" in item));
+        const run = async (title: string) => {
+            const row = rows.find((item) => item.title === title);
+            if (!row) throw new Error(`No row "${title}"`);
+            await act(async () => { row.handler?.(row, new MouseEvent("click")); });
+        };
+        return { rows, run, checked: rows.filter((row) => row.checked).map((row) => row.title) };
+    }
+
+    it("switches an empty note at once, and one with content only once confirmed", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+        const empty = buildNote({ title: "Empty", type: "text", content: "  " });
+        const first = itemsFor(empty, true);
+        expect(first.checked).toEqual([ "note_types.text" ]);
+        await first.run("note_types.text");
+        expect(put).not.toHaveBeenCalled();
+        await first.run("note_types.canvas");
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(`notes/${empty.noteId}/type`,
+            { type: "canvas", mime: "application/json" }));
+        expect(confirm).not.toHaveBeenCalled();
+
+        put.mockClear();
+        const written = buildNote({ title: "Written", type: "text", content: "<p>Hi</p>" });
+        const second = itemsFor(written, true);
+        await second.run("note_types.canvas");
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+        await flush();
+        expect(put).not.toHaveBeenCalled();
+        confirm.mockResolvedValue(true);
+        await second.run("note_types.canvas");
+        await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    });
+
+    it("lists the code languages under a heading, switching between them without a question",
+        async () => {
+        options.set("codeNotesMimeTypes", JSON.stringify([ "text/css", "application/json" ]));
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+        const setModalShown = vi.fn();
+        const code = buildNote({ title: "Style", type: "code", mime: "text/css", content: "a {}" });
+        const { rows, run, checked } = itemsFor(code, false, setModalShown);
+        const heading = rows.findIndex((row) => row.enabled === false);
+        expect(rows[heading].title).toBe("<strong>note_types.code</strong>");
+        expect(rows.findIndex((row) => row.title === "CSS")).toBeGreaterThan(heading);
+        expect(checked).toEqual([ "CSS" ]);
+
+        await run("JSON");
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(`notes/${code.noteId}/type`,
+            { type: "code", mime: "application/json" }));
+        expect(confirm).not.toHaveBeenCalled();
+        await run("basic_properties.configure_code_notes");
+        expect(setModalShown).toHaveBeenCalledWith(true);
+
+        // Ink reads as JSON in another code note, so that switch asks.
+        const ink = buildNote({
+            title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "{\"pages\":[]}"
+        });
+        put.mockClear();
+        await itemsFor(ink, false).run("JSON");
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+        expect(put).not.toHaveBeenCalled();
     });
 });
 

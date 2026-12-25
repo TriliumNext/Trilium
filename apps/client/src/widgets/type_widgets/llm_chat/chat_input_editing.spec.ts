@@ -113,6 +113,39 @@ describe("chat input editing", () => {
             expect(data).not.toContain("<paragraph></paragraph>");
         });
 
+        it("stays in a code block whose blank lines do not end it, or while text is selected",
+            () => {
+            const blankLines = "<softBreak></softBreak><softBreak></softBreak>";
+            for (const [ before, after ] of [
+                [ `foo${blankLines}[]bar`, `foo${blankLines}<softBreak></softBreak>[]bar` ],
+                [ `fo[o${blankLines}]`, "fo<softBreak></softBreak>[]" ]
+            ]) {
+                const block = '<codeBlock language="plaintext">';
+                _setModelData(editor.model, `${block}${before}</codeBlock>`);
+                insertNewBlock(editor);
+                expect(_getModelData(editor.model)).toBe(`${block}${after}</codeBlock>`);
+            }
+        });
+
+        it("splits a paragraph of a quote, and removes a quote left empty", () => {
+            _setModelData(
+                editor.model,
+                "<blockQuote><paragraph></paragraph><paragraph>quo[]ted</paragraph></blockQuote>",
+            );
+            insertNewBlock(editor);
+            expect(_getModelData(editor.model)).toBe(
+                "<blockQuote><paragraph></paragraph><paragraph>quo</paragraph>"
+                    + "<paragraph>[]ted</paragraph></blockQuote>",
+            );
+
+            _setModelData(
+                editor.model,
+                "<blockQuote><paragraph></paragraph><paragraph>[]</paragraph></blockQuote>",
+            );
+            insertNewBlock(editor);
+            expect(_getModelData(editor.model)).toBe("<paragraph>[]</paragraph>");
+        });
+
         it("splits a plain paragraph into a new paragraph", () => {
             _setModelData(editor.model, "<paragraph>hello[]</paragraph>");
             insertNewBlock(editor);

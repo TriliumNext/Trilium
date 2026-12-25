@@ -164,6 +164,24 @@ describe("Presentation model", () => {
     });
 });
 
+describe("Presentation model with backgrounds", () => {
+    it("gives a color and a gradient of `#slide:background` apart", async () => {
+        const gradient = "linear-gradient(red, blue)";
+        const presentation = buildNote({
+            title: "Backgrounds",
+            children: [
+                { title: "Color", "#slide:background": "#ff0000" },
+                { title: "Gradient", "#slide:background": gradient },
+                { title: "None" }
+            ]
+        });
+        const { slides } = await buildPresentationModel(presentation);
+        expect(slides.map((slide) => [ slide.backgroundColor, slide.backgroundGradient ])).toEqual([
+            [ "#ff0000", undefined ], [ undefined, gradient ], [ undefined, undefined ]
+        ]);
+    });
+});
+
 describe("Presentation model with web views", () => {
     it("shows a web view in the slide background, but only for an http or https URL", async () => {
         const presentation = buildNote({
@@ -594,6 +612,25 @@ describe("moving slides", () => {
             .toEqual({ ...slide("a2"), verticalSlides: undefined });
         // The model it was given stays as it was.
         expect(order(model)).toEqual([ "a a1 a2 a3", "b", "c", "board" ]);
+    });
+
+    it("changes nothing for a slide or a target that is gone by now", async () => {
+        for (const position of [ "before", "after", "into" ] as const) {
+            for (const [ noteId, targetNoteId ] of [ [ "gone", "a" ], [ "c", "gone" ] ]) {
+                expect(applySlideMove(model, { noteId, targetNoteId, position })).toBe(model);
+                await expect(moveSlideNote(model, "deck", { noteId, targetNoteId, position }))
+                    .resolves.toBe(false);
+            }
+        }
+        expect(move("gone", 0)).toBeUndefined();
+
+        const post = vi.spyOn(server, "post");
+        const deleteNotes = vi.spyOn(branches, "deleteNotes");
+        await expect(duplicateSlide(model, "deck", "gone")).resolves.toBeUndefined();
+        await expect(deleteSlide(model, "deck", "gone")).resolves.toBe(false);
+        expect(post).not.toHaveBeenCalled();
+        expect(deleteNotes).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
     });
 
     it("tells whether a move rebuilds the section of a slide", () => {

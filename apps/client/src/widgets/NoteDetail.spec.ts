@@ -8,6 +8,7 @@ import Component from "../components/component";
 import NoteContext from "../components/note_context";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
+import protectedSessionHolder from "../services/protected_session_holder";
 
 // NoteDetail pulls in note_tree, which loads jquery.fancytree at import time and needs a `jQuery`
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
@@ -78,6 +79,49 @@ describe("getExtendedWidgetType blob-stub routing", () => {
         const note = fakeNote({ type: "launcher", getBlob });
         expect(await getExtendedWidgetType(note, fakeContext())).toBe("doc");
         expect(getBlob).not.toHaveBeenCalled();
+    });
+
+    it("follows the view, then the kind of the note, then whether it is read-only", async () => {
+        const viewType = (viewScope: Record<string, unknown>) =>
+            getExtendedWidgetType(fakeNote(), fakeContext({ viewScope }));
+        expect(await viewType({ viewMode: "source" })).toBe("readOnlyCode");
+        expect(await viewType({ viewMode: "attachments" })).toBe("attachmentList");
+        expect(await viewType({ viewMode: "attachments", attachmentId: "a1" }))
+            .toBe("attachmentDetail");
+        expect(await viewType({ viewMode: "note-map" })).toBe("noteMap");
+
+        const kindOf = (overrides: Record<string, unknown>, isReadOnly = false) =>
+            getExtendedWidgetType(fakeNote(overrides),
+                fakeContext({ isReadOnly: async () => isReadOnly }));
+        expect(await kindOf({}, true)).toBe("readOnlyText");
+        expect(await kindOf({ type: "code" })).toBe("editableCode");
+        expect(await kindOf({ type: "code" }, true)).toBe("readOnlyCode");
+        // These handle a read-only note themselves.
+        expect(await kindOf({ type: "code", isTriliumSqlite: () => true }, true))
+            .toBe("sqlConsole");
+        expect(await kindOf({ type: "code", isMarkdown: () => true }, true)).toBe("markdown");
+        expect(await kindOf({ type: "code", isHandwriting: () => true }, true))
+            .toBe("handwriting");
+        expect(await kindOf({ type: "file", isIconPack: () => true })).toBe("iconPack");
+        expect(await kindOf({ type: "canvas" })).toBe("canvas");
+    });
+
+    it("tells a new tab from a note that is still loading", async () => {
+        expect(await getExtendedWidgetType(null, fakeContext())).toBe("empty");
+        expect(await getExtendedWidgetType(undefined, fakeContext())).toBeUndefined();
+        expect(await getExtendedWidgetType(null, undefined)).toBeUndefined();
+    });
+
+    it("asks for the protected session before it shows a protected note", async () => {
+        const isAvailable = vi.spyOn(protectedSessionHolder, "isProtectedSessionAvailable");
+        const getBlob = vi.fn(async () => ({ isStubbed: false }));
+        const note = fakeNote({ isProtected: true, getBlob });
+        isAvailable.mockReturnValue(false);
+        expect(await getExtendedWidgetType(note, fakeContext())).toBe("protectedSession");
+        expect(getBlob).not.toHaveBeenCalled();
+        isAvailable.mockReturnValue(true);
+        expect(await getExtendedWidgetType(note, fakeContext())).toBe("editableText");
+        isAvailable.mockRestore();
     });
 
     it("routes a plugin note by its MIME type, and what it cannot display to the unsupported screen", async () => {

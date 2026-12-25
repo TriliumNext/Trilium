@@ -71,6 +71,26 @@ describe("whenEditorHoldsContent", () => {
         expect(stopped.onReady).not.toHaveBeenCalled();
     });
 
+    it("gives up the focus for an editor closed, or still hidden, after it was ready", async () => {
+        vi.useFakeTimers();
+        try {
+            for (const wait of [ "stop", "timeout" ]) {
+                const { onReady, focus, stop, mountEditor } = setUp("<p>Slide</p>");
+                const editable = mountEditor("<p>Slide</p>", { hidden: true });
+                await vi.advanceTimersByTimeAsync(50);
+                expect(onReady).toHaveBeenCalledOnce();
+                if (wait === "stop") stop();
+                else await vi.advanceTimersByTimeAsync(60_000);
+
+                editable.style.visibility = "";
+                await vi.advanceTimersByTimeAsync(1000);
+                expect(focus, wait).not.toHaveBeenCalled();
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("shows the editor anyway when it takes too long to load", async () => {
         vi.useFakeTimers();
         try {
@@ -168,6 +188,49 @@ describe("collectEditorStylesheet", () => {
         expect(css).not.toContain(".note-detail-editable-text");
         expect(css).not.toContain("--ck-color-text");
         expect(css).not.toContain("@media print");
+    });
+
+    it("keeps the other conditions around the copied rules, and drops the emptied ones", () => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            @supports (display: grid) { .ck-toolbar { color: red; } .slide { color: blue; } }
+            @supports (display: flex) { .slide { color: blue; } }
+        `);
+
+        const css = collectEditorStylesheet([ sheet ]);
+
+        expect(css).toMatch(/@supports \(display: grid\) \{\n\.ck-toolbar \{ color: red; \}\n\}/);
+        expect(css).not.toContain("display: flex");
+        expect(css).not.toContain(".slide");
+    });
+
+    it("keeps a container condition, unwraps a layer, and leaves out rules of other kinds", () => {
+        // happy-dom has no cascade layers, so the rule that holds one is a stand-in.
+        class LayerBlockRule {
+            constructor(readonly cssRules: CSSRule[]) {}
+        }
+        vi.stubGlobal("CSSLayerBlockRule", LayerBlockRule);
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(`
+                @font-face { font-family: "ck-font"; }
+                @container box (min-width: 100px) { .ck-toolbar { color: red; } }
+                .ck-button { color: blue; }
+            `);
+            const [ fontFace, container, button ] = sheet.cssRules;
+            // happy-dom tells the two parts of the condition only as one text.
+            Object.assign(container, { containerName: "box", containerQuery: "(min-width: 100px)" });
+            const layered = {
+                cssRules: [ fontFace, container, new LayerBlockRule([ button ]) ]
+            } as unknown as CSSStyleSheet;
+
+            const css = collectEditorStylesheet([ layered ]);
+            expect(css).toMatch(/^@container box \(min-width: 100px\) \{\n\.ck-toolbar/);
+            expect(css).toMatch(/\n\.ck-button \{[^}]*\}$/);
+            expect(css).not.toContain("ck-font");
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("skips a stylesheet whose rules cannot be read", () => {

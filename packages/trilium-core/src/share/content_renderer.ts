@@ -1027,7 +1027,7 @@ function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNot
             linkEl.classList.add(`attachment-link`);
             linkEl.classList.add(`role-${attachment.role}`);
             linkEl.childNodes.length = 0;
-            linkEl.appendChild(new TextNode(attachment.title));
+            linkEl.appendChild(new TextNode(utils.escapeHtml(attachment.title)));
         } else {
             linkEl.removeAttribute("href");
             getLog().error(`Broken attachment link detected in shared note: unable to find attachment with ID ${attachmentId}`);
@@ -1086,7 +1086,7 @@ function cleanUpReferenceLinks(
 
     // Handle attachment reference links
     if (linkEl.classList.contains("attachment-link")) {
-        const title = linkEl.innerText;
+        const title = linkEl.text;
         linkEl.innerHTML = `<span><span class="tn-icon bx bx-download"></span>${utils.escapeHtml(title)}</span>`;
         return;
     }

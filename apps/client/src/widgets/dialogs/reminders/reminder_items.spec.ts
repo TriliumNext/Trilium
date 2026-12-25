@@ -72,6 +72,14 @@ describe("readReminderItems", () => {
             }
         });
         expect(disabled.draft && isDraftOff(disabled.draft)).toBe(true);
+        // Off, unless the notification of the end is on for a reminder that has an end.
+        const draft = createNewDraft(parseLocalDateTime("2027-03-20 09:30") ?? 0);
+        const startOff = { ...draft, start: { ...draft.start, isOn: false } };
+        const withEnd = { ...startOff, startTime: "10:00", endTime: "11:00" };
+        const endOn = { ...draft.end, isOn: true };
+        expect(isDraftOff({ ...withEnd, end: endOn })).toBe(false);
+        expect(isDraftOff({ ...withEnd, end: { ...endOn, isOn: false } })).toBe(true);
+        expect(isDraftOff({ ...startOff, end: endOn })).toBe(true);
         expect(unreadable).toMatchObject({ draft: null, value: "tomorrow | Unreadable" });
     });
 
@@ -186,6 +194,8 @@ describe("the dates of a reschedule", () => {
         expect(getMovedEnd(days, { ...createRescheduleDraft(days), startDate: "2027-04-01" }))
             .toBe("2027-04-03");
         expect(getMovedEnd({ ...days, endDate: null }, createRescheduleDraft(days))).toBe("");
+        // So does one whose start field is empty for now.
+        expect(getMovedEnd(offered, { ...draft, startDate: "" })).toBe("");
     });
 
     it("sends the start, and an end only where the field has one", () => {

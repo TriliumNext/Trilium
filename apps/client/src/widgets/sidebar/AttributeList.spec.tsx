@@ -72,6 +72,7 @@ import { buildNote } from "../../test/easy-froca";
 import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import AttributeList, { getAttributeKind, getDisplayName, listInherited, listInternal, listOwned, splitIntoSections } from "./AttributeList";
+import { TabHeaderSlot } from "./RightPanelWidget";
 
 beforeAll(() => preloadDropdownPopups());
 
@@ -424,6 +425,38 @@ describe("AttributeList", () => {
             { type: "label", name: "label:myLabel", value: "promoted,single,text", isInheritable: false });
     });
 
+    it("adds a relation definition from the panel's menu, with its settings", async () => {
+        renderPanel(noteWithAttributes());
+        act(() => container.querySelector<HTMLElement>(".attribute-toolbar .bx-plus")?.click());
+        act(() => showContextMenu.mock.calls[0][0].items[4].handler?.());
+        await act(async () => {
+            document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        });
+        const [ , saved ] = put.mock.calls[0] as [ string, Attribute[] ];
+        expect(saved.at(-1)).toEqual({
+            type: "label",
+            name: "relation:myRelation",
+            value: "promoted,single",
+            isInheritable: false
+        });
+    });
+
+    it("takes the focus for the copy and paste keys, unless the press is in an open field", () => {
+        renderPanel(noteWithAttributes());
+        const press = (target: Element | null) => {
+            expect(target).not.toBeNull();
+            act(() => void target?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+        };
+        press(rows()[0].querySelector(".attribute-name"));
+        expect(document.activeElement).toBe(firstPanel());
+
+        act(() => rows()[0].querySelector<HTMLElement>(".attribute-value")?.click());
+        const field = container.querySelector<HTMLElement>(".attribute-value-editor input");
+        act(() => field?.focus());
+        press(field);
+        expect(document.activeElement).toBe(field);
+    });
+
     it("creates a label straight in its row, and a draft left nameless not at all", async () => {
         renderPanel(noteWithAttributes());
 
@@ -729,6 +762,13 @@ describe("AttributeList", () => {
         const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
         expect(saved.find((attribute) => attribute.name === "done")?.value).toBe("true");
         expect(firstRow().querySelector(".attribute-value .label-flag-set")).not.toBeNull();
+
+        // Another press turns it back.
+        await act(async () => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        expect(put.mock.lastCall?.[1]).toMatchObject([
+            { name: "done", value: "false" }, { name: "label:done" }
+        ]);
+        expect(firstRow().querySelector(".attribute-value .label-flag-unset")).not.toBeNull();
     });
 
     it("shows a colour label as the colour itself, and edits it through the picker", () => {
@@ -1417,6 +1457,24 @@ describe("AttributeList", () => {
         expect(firstPanel().className).not.toContain("selecting");
     });
 
+    it("lets the selection go on Escape, and leaves the key to others without one", () => {
+        renderPanel(noteWithAttributes());
+        const outside = vi.fn();
+        container.addEventListener("keydown", outside);
+        const escape = () => act(() => {
+            rows()[0].dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        pick(0, { ctrlKey: true });
+        expect(selectedNames()).toEqual([ "author" ]);
+        escape();
+        expect(selectedNames()).toEqual([]);
+        expect(outside).not.toHaveBeenCalled();
+        escape();
+        expect(outside).toHaveBeenCalledOnce();
+        container.removeEventListener("keydown", outside);
+    });
+
     it("selects every row from the toolbar's checkbox with none selected, and clears any selection from it", () => {
         renderPanel(noteWithAttributes());
         const box = selectAllBox();
@@ -1539,6 +1597,125 @@ describe("AttributeList", () => {
         act(() => clipboardItem("bx bx-x")?.click());
         expect(getHeldAttributes()).toEqual([]);
         expect(clipboardToggle()).toBeNull();
+    });
+
+    it("shows a held relation by the ID of its target when the target is not loaded", () => {
+        holdAttributes([
+            { type: "relation", name: "author", value: "unloadedNote", isInheritable: false }
+        ]);
+        renderPanel(buildNote({ id: "receiver", title: "Receiver" }));
+
+        act(() => clipboardToggle()?.click());
+        const held = document.querySelector(
+            ".tn-dropdown-portal [role=menuitem][aria-disabled=true] .description");
+        expect(held?.textContent).toBe("unloadedNote");
+    });
+
+    it("lists nothing and offers nothing once no note is shown, and starts over with the next",
+        () => {
+        renderPanel(noteWithAttributes());
+        expect(toolbarIcons()).toContain("bx bx-plus");
+        expect(rows().length).toBeGreaterThan(0);
+
+        showNote(null);
+        expect(rows()).toHaveLength(0);
+        expect(cardIds()).toEqual([ "attributes" ]);
+        expect(container.querySelector(".attribute-toolbar")).toBeNull();
+        expect(container.querySelector(".attribute-add-row")).toBeNull();
+
+        showNote(buildNote({ id: "next", title: "Next", "#other": "x" }));
+        expect(namesIn(container)).toEqual([ "other" ]);
+    });
+
+    it("puts its toolbar in the header of the tab when the host gives it a place there", () => {
+        const slot = document.createElement("div");
+        shownNote.current = noteWithAttributes();
+        act(() => render(
+            <TabHeaderSlot.Provider value={slot}><AttributeList /></TabHeaderSlot.Provider>,
+            container));
+        expect(slot.querySelector(".attribute-toolbar .bx-plus")).not.toBeNull();
+        expect(container.querySelector(".attribute-toolbar")).toBeNull();
+        expect(rows().length).toBeGreaterThan(0);
+    });
+
+    it("sums up a definition by its inverse relation and its display name", () => {
+        renderPanel(buildNote({
+            id: "defining", title: "Defining",
+            "#relation:parentOf": "promoted,alias=Child of,single,inverse=childOf",
+            "#relation:plain": "promoted,single"
+        }));
+        const summaries = [
+            ...card("attributes-definitions").querySelectorAll(".attribute-value.definition")
+        ];
+        expect(summaries.map((summary) => summary.querySelector(".definition-display-name")
+            ?.textContent)).toEqual([ "Child of", undefined ]);
+        expect(summaries.map((summary) => !!summary.querySelector(".bx-reply")))
+            .toEqual([ true, false ]);
+    });
+
+    it("deletes nothing when the deletion of several is refused, or confirmed for another note",
+        async () => {
+        renderPanel(noteWithAttributes());
+        pick(0, { ctrlKey: true });
+        pick(1, { ctrlKey: true });
+        confirm.mockResolvedValueOnce(false);
+        rightPress(1);
+        await act(async () => menuItem("bx bx-trash")?.handler?.());
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(put).not.toHaveBeenCalled();
+        expect(selectedNames()).toEqual([ "author", "cssClass" ]);
+
+        let answer: (confirmed: boolean) => void = () => {};
+        confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+            answer = resolve;
+        }));
+        rightPress(1);
+        menuItem("bx bx-trash")?.handler?.();
+        showNote(buildNote({ id: "elsewhere", title: "Elsewhere", "#other": "x", "#more": "y" }));
+        await act(async () => answer(true));
+        expect(put).not.toHaveBeenCalled();
+        expect(namesIn(container)).toEqual([ "other", "more" ]);
+
+        // On the note they were picked on, the answer does delete them.
+        pick(0, { ctrlKey: true });
+        pick(1, { ctrlKey: true });
+        rightPress(1);
+        await act(async () => menuItem("bx bx-trash")?.handler?.());
+        expect(put).toHaveBeenCalledOnce();
+        expect(put.mock.calls[0].slice(0, 2)).toEqual([ "notes/elsewhere/attributes", [] ]);
+    });
+
+    it("keeps the value editor open while the window has lost the focus to a dialog", async () => {
+        renderPanel(noteWithAttributes());
+        act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        const input = container.querySelector<HTMLInputElement>(".attribute-value-editor input");
+        expect(input).not.toBeNull();
+        const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        const leave = () => act(async () => {
+            input?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        input?.blur();
+        await leave();
+        expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+
+        hasFocus.mockReturnValue(true);
+        await leave();
+        expect(container.querySelector(".attribute-value-editor")).toBeNull();
+        hasFocus.mockRestore();
+    });
+
+    it("keeps the focus in the field for a press on a button beside it", () => {
+        renderPanel(buildNote({ id: "tinted", title: "Tinted", "#color": "#8000ff" }));
+        act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        const press = (selector: string) => {
+            const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+            const target = container.querySelector(`.attribute-value-editor ${selector}`);
+            expect(target, selector).not.toBeNull();
+            act(() => void target?.dispatchEvent(event));
+            return event.defaultPrevented;
+        };
+        expect(press("input")).toBe(false);
+        expect(press(":not(input, :has(input))")).toBe(true);
     });
 
     function clipboardToggle() {
@@ -1679,7 +1856,7 @@ describe("AttributeList", () => {
     }
 
     /** Reads another note in the panel already rendered, as navigating to one does. */
-    function showNote(note: FNote) {
+    function showNote(note: FNote | null) {
         act(() => {
             shownNote.current = note;
             for (const listener of shownNote.listeners) {

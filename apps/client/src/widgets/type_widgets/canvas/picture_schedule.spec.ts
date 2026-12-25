@@ -63,6 +63,11 @@ describe("schedulePicture", () => {
         const draw = vi.fn(async () => {});
         schedulePicture("d1", draw, 30000);
 
+        // Nothing is drawn as the page shows again.
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(draw).not.toHaveBeenCalled();
+
         const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         document.dispatchEvent(new Event("visibilitychange"));
         await vi.advanceTimersByTimeAsync(0);

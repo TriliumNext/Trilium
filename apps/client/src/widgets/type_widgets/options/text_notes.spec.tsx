@@ -1,7 +1,7 @@
 import type { EditorConfig } from "@triliumnext/codemirror";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     stored: {} as Record<string, string | boolean>,
@@ -57,7 +57,10 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
 vi.mock("../text/vim_mode", () => ({ showVimModeNotice: mocks.showVimModeNotice }));
 
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import TextNoteSettings from "./text_notes";
+
+beforeAll(() => preloadDropdownPopups());
 
 let host: HTMLElement;
 
@@ -328,5 +331,31 @@ describe("the automatic replacements", () => {
         });
 
         expect(mocks.saved).toContainEqual([ "textNoteDoubleQuoteStyle", "off" ]);
+    });
+});
+
+describe("the heading style", () => {
+    it("previews each choice as headings show with it, and writes the picked one", async () => {
+        mocks.stored = { ...mocks.stored, headingStyle: "plain" };
+        open();
+        const buttons = host.querySelectorAll<HTMLElement>(".text-notes-editor .dropdown button");
+        const button = [ ...buttons ]
+            .find((entry) => entry.textContent?.includes("heading_style"));
+        await act(async () => button?.click());
+
+        const styleOf = (preview: Element | null | undefined) =>
+            preview?.className.match(/heading-preview-(\w+)/)?.[1];
+        const having = (selector: string) =>
+            [ ...document.querySelectorAll(`.heading-preview ${selector}`) ]
+                .map((mark) => styleOf(mark.closest(".heading-preview")));
+        expect([ ...document.querySelectorAll(".heading-preview") ].map(styleOf))
+            .toEqual([ "plain", "underline", "markdown" ]);
+        expect(having(".heading-prefix")).toEqual([ "markdown" ]);
+        expect(having(".heading-underline")).toEqual([ "underline" ]);
+
+        const underline = document.querySelector(".heading-preview-underline")
+            ?.closest<HTMLElement>(".dropdown-item");
+        await act(async () => underline?.click());
+        expect(mocks.saved).toEqual([ [ "headingStyle", "underline" ] ]);
     });
 });

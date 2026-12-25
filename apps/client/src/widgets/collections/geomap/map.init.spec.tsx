@@ -178,6 +178,42 @@ describe("Map initialization", () => {
         expect(warn.mock.calls[0][0]).toContain("Could not create a WebGL context");
     });
 
+    it("warns once of a tile server that fails for every tile", () => {
+        MapConstructor.mockImplementation(workingMap);
+        renderMap();
+        const fail = (status: number, tile: number) => lastMap?.fire("error", {
+            error: Object.assign(new Error("failed"), {
+                status, statusText: "", url: `https://tiles.example.org/10/${tile}/1.png`
+            })
+        });
+
+        fail(403, 1);
+        fail(403, 2);
+        expect(warn).toHaveBeenCalledTimes(1);
+        fail(500, 3);
+        expect(warn).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports where the map was moved to, and the place that was clicked", () => {
+        MapConstructor.mockImplementation(workingMap);
+        const viewportChanged = vi.fn();
+        const onClick = vi.fn();
+        act(() => render(
+            <Map
+                coordinates={[ 45, 24 ]} zoom={2} layerData={LAYER}
+                viewportChanged={viewportChanged} onClick={onClick} scale={false}
+            >{null}</Map>, container));
+        // MapLibre puts the longitude first.
+        expect(MapConstructor.mock.calls[0][0].center).toEqual([ 24, 45 ]);
+
+        Object.assign(lastMap ?? {}, { getCenter: () => ({ lat: 1, lng: 2 }), getZoom: () => 7 });
+        lastMap?.fire("moveend");
+        expect(viewportChanged).toHaveBeenCalledExactlyOnceWith({ lat: 1, lng: 2 }, 7);
+        lastMap?.fire("click", { lngLat: { lat: 3, lng: 4 }, point: { x: 0, y: 0 } });
+        expect(onClick).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ latlng: { lat: 3, lng: 4 } }));
+    });
+
     it("keeps the container, so a remount has somewhere to build", () => {
         MapConstructor.mockImplementation(failingMap);
 

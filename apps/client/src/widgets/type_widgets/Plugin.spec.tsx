@@ -63,6 +63,7 @@ import LoadResults from "../../services/load_results";
 import {
     PluginNoteContext, useLanguage, useNoteContent, useNotePreview, useResource
 } from "../../plugins/plugin_host";
+import * as customFonts from "../../services/custom_fonts";
 import server from "../../services/server";
 import utils from "../../services/utils";
 import { ParentComponent } from "../react/react_utils";
@@ -457,6 +458,32 @@ describe("Plugin type widget", () => {
         port.close();
     });
 
+    it("keeps the font of the latest theme when an earlier one loads late", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        type Font = Awaited<ReturnType<typeof customFonts.readInterfaceFont>>;
+        const reads: ((font: Font) => void)[] = [];
+        vi.spyOn(customFonts, "readInterfaceFont")
+            .mockImplementation(() => new Promise((resolve) => void reads.push(resolve)));
+
+        await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+        const frame = await vi.waitFor(() => container.querySelector("iframe")
+            ?? expect.unreachable());
+        const { port, known } = await connectFrame(frame);
+        await act(async () => void widgetHost.handleEvent("themeChanged", { themeStyle: "light" }));
+        await vi.waitFor(() => expect(reads.length).toBeGreaterThan(1));
+
+        const font = (family: string): Font => ({ family, size: "16px", faces: [] });
+        await act(async () => reads.at(-1)?.(font("NewFont")));
+        await vi.waitFor(() => expect(known("themeFont")).toMatchObject({ family: "NewFont" }));
+        await act(async () => reads[0](font("OldFont")));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(known("themeFont")).toMatchObject({ family: "NewFont" });
+        port.close();
+    });
+
     it("keeps the frame of a split editor off screen, and asks it for each picture, which the page shows", async () => {
         const mime = "application/x-sheet";
         const plugin = {
@@ -544,6 +571,7 @@ describe("Plugin type widget", () => {
         await vi.waitFor(() => expect(editorProps().liveSvg).toBe("themed:<svg data-playing/>"));
         await sendFromFrame({ type: "liveSvg" });
         await vi.waitFor(() => expect(editorProps().liveSvg).toBeUndefined());
+
         const failing = expect(editorProps().renderSvg("X:bad")).rejects.toThrow("No such key");
         await vi.waitFor(() => expect(draws()).toHaveLength(2));
         await sendFromFrame({ type: "drawn", id: draws()[1].id, error: "No such key" });

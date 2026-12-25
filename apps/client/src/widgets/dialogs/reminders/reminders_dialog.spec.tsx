@@ -1078,6 +1078,12 @@ describe("RemindersDialog on the due date of a task", () => {
             await report(null);
             await vi.waitFor(() => expect(countSuppressed()).toBe(1));
             expect(countRequests()).toBe(requests + 2);
+
+            // Without an answer, the list claims no state.
+            vi.mocked(server.getWithSilentErrors).mockRejectedValueOnce(new Error("offline"));
+            await report(null);
+            await vi.waitFor(() => expect(countSuppressed()).toBe(0));
+            expect(rows()).toHaveLength(6);
         });
 });
 

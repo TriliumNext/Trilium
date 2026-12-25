@@ -125,6 +125,73 @@ describe("GhostPopover", () => {
         expect(onCommit).toHaveBeenLastCalledWith("Fair", draft, TEXT, null);
     });
 
+    it("asks for the note once on Enter in the title, and on no other key", async () => {
+        const onCommit = vi.fn().mockReturnValue(new Promise<void>(() => {}));
+        mount(onCommit);
+        const press = (key: string) => act(() => {
+            titleInput()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        });
+
+        press("a");
+        expect(onCommit).not.toHaveBeenCalled();
+        press("Enter");
+        press("Enter");
+        expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it("is a dialog on a phone, which answers Escape itself", async () => {
+        const onCancel = vi.fn();
+        glob.device = "mobile";
+        try {
+            await act(async () => render(
+                <GhostPopover
+                    draft={draft} anchor={null} container={container} parentNote={calendar}
+                    templates={{ offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }}
+                    onCommit={vi.fn()} onCancel={onCancel} onDismiss={() => {}}
+                />,
+                container));
+            expect(document.querySelector(".modal.calendar-ghost-sheet .calendar-ghost-body"))
+                .not.toBeNull();
+            expect(document.querySelector(".calendar-ghost-popover")).toBeNull();
+            act(() => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+            });
+            expect(onCancel).not.toHaveBeenCalled();
+        } finally {
+            await act(async () => render(null, container));
+            delete (glob as Partial<typeof glob>).device;
+        }
+    });
+
+    it("opens beside the slot on the side that the language reads toward", async () => {
+        const placement = async () => {
+            act(() => render(
+                <GhostPopover
+                    draft={draft} anchor={{ x: 500, y: 300 }} container={container}
+                    parentNote={calendar}
+                    templates={{ offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }}
+                    onCommit={vi.fn()} onCancel={() => {}} onDismiss={() => {}}
+                />,
+                container));
+            const card = () => document.querySelector<HTMLElement>(".calendar-ghost-popover");
+            await vi.waitFor(() => expect(card()?.dataset.placement).toBeTruthy());
+            const side = card()?.dataset.placement;
+            act(() => render(null, container));
+            return side;
+        };
+        // happy-dom gives the page no size, and a card without room goes to the other side.
+        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+        vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(800);
+        try {
+            expect(await placement()).toBe("right-start");
+            glob.isRtl = true;
+            expect(await placement()).toBe("left-start");
+        } finally {
+            delete (glob as Partial<typeof glob>).isRtl;
+            vi.restoreAllMocks();
+        }
+    });
+
     it("focuses the title field once the popover is shown", async () => {
         // `Popover` keeps the card hidden until `placeFloating()` resolves, and a browser ignores
         // `focus()` on a hidden element, so the field must be focused only once the card shows.

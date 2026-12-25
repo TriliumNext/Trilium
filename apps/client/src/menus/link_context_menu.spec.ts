@@ -1176,6 +1176,12 @@ describe("openContextMenu", () => {
         await linkContextMenu.openContextMenu("root/p1/n1", contextMenuEvent(), { bookmark: "setup" });
         mocks.show.mock.calls[1][0].items.at(-1).handler();
         expect(copy).toHaveBeenLastCalledWith("#root/p1/n1?bookmark=setup", { isPortable: true });
+
+        await linkContextMenu.openContextMenu(
+            "root/p1/n1", contextMenuEvent(), { viewMode: "source", bookmark: "a&b" });
+        mocks.show.mock.calls[2][0].items.at(-1).handler();
+        expect(copy).toHaveBeenLastCalledWith(
+            "#root/p1/n1?viewMode=source&bookmark=a%26b", { isPortable: true });
         copy.mockRestore();
     });
 
