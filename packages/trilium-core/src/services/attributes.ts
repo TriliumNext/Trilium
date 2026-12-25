@@ -58,6 +58,9 @@ function createRelation(noteId: string, name: string, targetNoteId: string) {
 }
 
 function createAttribute(attribute: AttributeRow) {
+    if (attribute.noteId && becca.notes[attribute.noteId]?.isVirtual) {
+        throw new Error(`Cannot save attribute '${attribute.name}' for note '${attribute.noteId}': attributes of virtual notes cannot be modified.`);
+    }
     return new BAttribute(attribute).save();
 }
 

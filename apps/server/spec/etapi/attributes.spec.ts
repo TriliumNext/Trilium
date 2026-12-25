@@ -115,13 +115,42 @@ describe("etapi/attributes", () => {
         const virtualNote = Object.values(becca.notes)
             .find(note => note.isVirtual && note.ownedAttributes.some(attr => !!attr.attributeId));
         expect(virtualNote).toBeDefined();
+        if (!virtualNote) {
+            throw new Error("Expected a virtual note with attributes in becca");
+        }
 
-        const attr = virtualNote!.ownedAttributes.find(a => !!a.attributeId)!;
+        const virtualAttr = virtualNote.ownedAttributes.find(a => Boolean(a.attributeId));
+        expect(virtualAttr).toBeDefined();
+        if (!virtualAttr) {
+            throw new Error("Expected an existing virtual attribute");
+        }
+
         expect(() => {
-            cls.init(() => attr.save());
+            cls.init(() => virtualAttr.save());
         }).toThrow();
 
-        expect(virtualNote!.ownedAttributes).toContain(attr);
-        expect(becca.attributes[attr.attributeId]).toBe(attr);
+        expect(virtualNote.ownedAttributes).toContain(virtualAttr);
+        expect(becca.attributes[virtualAttr.attributeId]).toBe(virtualAttr);
+    });
+
+    it("rejects creating an attribute on a virtual note without attaching it to becca", async () => {
+        const virtualNote = Object.values(becca.notes)
+            .find(note => note.isVirtual);
+        expect(virtualNote).toBeDefined();
+        if (!virtualNote) {
+            throw new Error("Expected a virtual note in becca");
+        }
+
+        const ownedCountBefore = virtualNote.ownedAttributes.length;
+        const attributeId = `label${randomUUID().replace(/-/g, "")}`.substring(0, 32);
+
+        const response = await supertest(app)
+            .post("/etapi/attributes")
+            .auth(USER, token, { type: "basic" })
+            .send({ attributeId, noteId: virtualNote.noteId, type: "label", name: "custom", value: "x" });
+
+        expect(response.status).toBeGreaterThanOrEqual(400);
+        expect(virtualNote.ownedAttributes).toHaveLength(ownedCountBefore);
+        expect(becca.attributes[attributeId]).toBeUndefined();
     });
 });

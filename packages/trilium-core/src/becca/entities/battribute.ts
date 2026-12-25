@@ -209,8 +209,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
      */
     override save(opts: SavingOpts = {}): this {
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
-        const isExistingVirtual = !!this.attributeId && !!this.becca.notes[this.noteId]?.isVirtual;
-        const isNew = !before && !isExistingVirtual;
+        const isNew = !before && !this.isVirtual;
 
         try {
             const isServiceLabel = isReminderServiceLabel(this.name ?? "")
