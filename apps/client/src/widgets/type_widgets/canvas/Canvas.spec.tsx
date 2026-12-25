@@ -1,8 +1,17 @@
+import type {
+    ExcalidrawEmbeddableElement, NonDeleted, NonDeletedExcalidrawElement
+} from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import { type ComponentChildren, type RefObject, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { EventData } from "../../../components/app_context";
+import Component from "../../../components/component";
+import NoteContext from "../../../components/note_context";
+import trilium_options from "../../../services/options";
+import { buildNote } from "../../../test/easy-froca";
+import { ParentComponent } from "../../react/react_utils";
 import type { CanvasEditorProps } from "./Canvas";
 
 const excalidrawProps = vi.fn((_props: ExcalidrawProps) => undefined);
@@ -36,7 +45,28 @@ type LibraryBrowserProps = {
     addLibrary(library: Promise<Blob>): Promise<void>;
 };
 
-const { CanvasEditor, getExcalidrawAssetPath } = await import("./Canvas");
+const goToLinkExt = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
+vi.mock("../../../services/link", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/link")>()), goToLinkExt
+}));
+const useCanvasPersistence = vi.hoisted(() => vi.fn());
+vi.mock("./persistence", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./persistence")>()), default: useCanvasPersistence
+}));
+vi.mock("./CanvasDrawingMenu", () => ({ CanvasNoteMenu: () => <span className="mock-menu" /> }));
+vi.mock("./CanvasToolChooser", () => ({
+    default: ({ isDarkCanvas, fullscreen }: {
+        isDarkCanvas: boolean;
+        fullscreen: { onToggle(): void };
+    }) => (
+        <button
+            className={`mock-tools ${isDarkCanvas ? "dark" : "light"}`}
+            onClick={fullscreen.onToggle}
+        />
+    )
+}));
+
+const { CanvasEditor, default: Canvas, getExcalidrawAssetPath } = await import("./Canvas");
 
 describe("CanvasEditor", () => {
     let container: HTMLElement;
@@ -219,6 +249,59 @@ describe("CanvasEditor", () => {
         expect(getFactor()).toBe(1);
     });
 
+    it("opens the link of an element in Trilium, with a note path made into a hash", async () => {
+        await mount();
+        const nativeEvent = new MouseEvent("click");
+        const open = (link: string | null) => {
+            const event = new CustomEvent("link", { cancelable: true, detail: { nativeEvent } });
+            const onLinkOpen = excalidrawProps.mock.lastCall?.[0].onLinkOpen;
+            const result = onLinkOpen?.(
+                { link } as NonDeletedExcalidrawElement, event as Parameters<typeof onLinkOpen>[1]);
+            return { result, isPrevented: event.defaultPrevented };
+        };
+        expect(open("root/abc")).toEqual({ result: true, isPrevented: true });
+        expect(goToLinkExt).toHaveBeenLastCalledWith(nativeEvent, "#root/abc", null);
+        open("https://example.com");
+        expect(goToLinkExt).toHaveBeenLastCalledWith(nativeEvent, "https://example.com", null);
+
+        goToLinkExt.mockClear();
+        expect(open(null)).toEqual({ result: false, isPrevented: false });
+        expect(goToLinkExt).not.toHaveBeenCalled();
+    });
+
+    it("embeds the note that a link points at, and leaves other links to Excalidraw", async () => {
+        await mount();
+        const { validateEmbeddable, renderEmbeddable } = excalidrawProps.mock.lastCall?.[0] ?? {};
+        const embeddedNoteId = (link: string | null) => {
+            const isValid = typeof validateEmbeddable === "function"
+                && validateEmbeddable(link ?? "");
+            const embed = renderEmbeddable?.(
+                { link } as NonDeleted<ExcalidrawEmbeddableElement>, {} as never
+            ) as { props: { noteId: string } } | null | undefined;
+            return [ isValid, embed && embed.props.noteId ];
+        };
+        expect(embeddedNoteId("root/parent/abc123")).toEqual([ true, "abc123" ]);
+        expect(embeddedNoteId("#root/abc123")).toEqual([ true, "abc123" ]);
+        expect(embeddedNoteId("https://example.com/root/abc123")).toEqual([ undefined, null ]);
+        expect(embeddedNoteId(null)).toEqual([ undefined, null ]);
+    });
+
+    it("keeps a Ctrl+wheel in the canvas, and lets others through", async () => {
+        const excalidraw = await mount();
+        const onOuterWheel = vi.fn();
+        container.addEventListener("wheel", onOuterWheel);
+        const wheel = (ctrlKey: boolean) => {
+            const event = new WheelEvent("wheel", { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "ctrlKey", { value: ctrlKey });
+            excalidraw?.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(wheel(true)).toBe(true);
+        expect(onOuterWheel).not.toHaveBeenCalled();
+        expect(wheel(false)).toBe(false);
+        expect(onOuterWheel).toHaveBeenCalledOnce();
+    });
+
     describe("pickers", () => {
         let showPopover: ReturnType<typeof vi.fn>;
 
@@ -264,6 +347,112 @@ describe("CanvasEditor", () => {
             expect(picker?.hasAttribute("popover")).toBe(false);
             expect(showPopover).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("Canvas", () => {
+    const toggleSidebar = vi.fn();
+    const updateScene = vi.fn();
+    let container: HTMLElement;
+    let parent: Component;
+    let noteContext: NoteContext;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        trilium_options.load({});
+        useCanvasPersistence.mockImplementation((_note, _context, apiRef) => {
+            apiRef.current = { toggleSidebar, updateScene };
+            return { name: "persisted" };
+        });
+        parent = new Component();
+        noteContext = new NoteContext("ntx");
+        container = document.createElement("div");
+        document.body.append(container);
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+    });
+
+    async function show(labels: { "#readOnly"?: string, "#alwaysLight"?: string } = {}) {
+        const note = buildNote({ title: "Canvas", type: "canvas", ...labels });
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={parent}>
+                    <Canvas
+                        note={note} noteContext={noteContext} viewScope={undefined} ntxId="ntx"
+                        parentComponent={undefined}
+                    />
+                </ParentComponent.Provider>, container);
+        });
+        return note;
+    }
+
+    it("shows its scene with the tools of Trilium, for viewing when read-only", async () => {
+        const isLight = () => container.querySelector(".canvas-render")
+            ?.classList.contains("always-light");
+        const note = await show();
+        expect(useCanvasPersistence.mock.lastCall?.[0]).toBe(note);
+        expect(useCanvasPersistence.mock.lastCall?.[4]).toBe(false);
+        expect(excalidrawProps.mock.lastCall?.[0])
+            .toMatchObject({ name: "persisted", viewModeEnabled: false });
+        expect(container.querySelector(".mock-tools")).not.toBeNull();
+        expect(container.querySelector(".mock-menu")).not.toBeNull();
+        expect(isLight()).toBe(false);
+
+        await show({ "#readOnly": "", "#alwaysLight": "" });
+        expect(useCanvasPersistence.mock.lastCall?.[4]).toBe(true);
+        expect(excalidrawProps.mock.lastCall?.[0].viewModeEnabled).toBe(true);
+        expect(isLight()).toBe(true);
+
+        // A read-only database shows every canvas for viewing.
+        trilium_options.load({ databaseReadonly: "true" });
+        await show();
+        expect(excalidrawProps.mock.lastCall?.[0].viewModeEnabled).toBe(true);
+    });
+
+    it("shows its tools on a dark canvas in a dark theme, unless the canvas is always light",
+        async () => {
+            await show();
+            expect(container.querySelector(".mock-tools.light")).not.toBeNull();
+            await act(async () => {
+                await parent.handleEvent("themeChanged", { themeStyle: "dark" });
+            });
+            expect(container.querySelector(".mock-tools.dark")).not.toBeNull();
+            await show({ "#alwaysLight": "" });
+            expect(container.querySelector(".mock-tools.light")).not.toBeNull();
+        });
+
+    it("fills the page on an iPad, which has no fullscreen for it", async () => {
+        const isFillingPage = () => container.querySelector(".canvas-render")
+            ?.classList.contains("canvas-page-fullscreen");
+        const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPad");
+        await show();
+        expect(isFillingPage()).toBe(false);
+        const toggle = () => container.querySelector<HTMLElement>(".mock-tools")?.click();
+        act(toggle);
+        expect(isFillingPage()).toBe(true);
+        act(toggle);
+        expect(isFillingPage()).toBe(false);
+        userAgent.mockRestore();
+    });
+
+    it("opens the search and the picture export of Excalidraw for its own tab only", async () => {
+        await show();
+        const send = async (ntxId: string) => {
+            await parent.handleEvent("findInText", { ntxId } as EventData<"findInText">);
+            await parent.handleEvent(
+                "showImageExportDialog", { ntxId } as EventData<"showImageExportDialog">);
+        };
+        await send("other");
+        expect(toggleSidebar).not.toHaveBeenCalled();
+        expect(updateScene).not.toHaveBeenCalled();
+        await send("ntx");
+        expect(toggleSidebar).toHaveBeenCalledExactlyOnceWith(
+            { name: "default", tab: "search", force: true });
+        expect(updateScene).toHaveBeenCalledExactlyOnceWith(
+            { appState: { openDialog: { name: "imageExport" } } });
     });
 });
 

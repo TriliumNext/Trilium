@@ -6,6 +6,7 @@ import contextMenu, { type MenuItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
+import server from "../../../services/server";
 import toast from "../../../services/toast";
 import { buildNote } from "../../../test/easy-froca";
 import type RelationMapApi from "./api";
@@ -30,6 +31,7 @@ describe("relation map note context menu", () => {
             container.remove();
             container = undefined;
         }
+        mapApiRef.current = null;
     });
 
     /** Opens the menu of the box for `boxnote`, and returns the items it shows. */
@@ -59,6 +61,60 @@ describe("relation map note context menu", () => {
 
         expect(openMenu(true)).toEqual([ { title: "Open in a new tab" } ]);
     });
+
+    it("renames the note to the title given, and leaves it alone without one", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const prompt = vi.spyOn(dialog, "prompt").mockResolvedValue("");
+        await choose("bx bx-pencil");
+        expect(prompt.mock.calls[0][0]).toMatchObject({ defaultValue: "Specification" });
+        expect(put).not.toHaveBeenCalled();
+
+        prompt.mockResolvedValue("Design");
+        await choose("bx bx-pencil");
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/boxnote/title", { title: "Design" });
+    });
+
+    it("removes the note once confirmed, and from the tree only if asked", async () => {
+        const removeItem = vi.fn();
+        mapApiRef.current = {
+            branchIdFor: () => "branch", removeItem
+        } as unknown as RelationMapApi;
+        const confirm = vi.spyOn(dialog, "confirmDeleteNoteBoxWithNote");
+
+        confirm.mockResolvedValue({ confirmed: false, isDeleteNoteChecked: true });
+        await choose("bx bx-trash");
+        expect(confirm).toHaveBeenCalledWith("Specification", {
+            noteId: "boxnote", branchId: "branch"
+        });
+        expect(removeItem).not.toHaveBeenCalled();
+
+        for (const isDeleteNoteChecked of [ false, true ]) {
+            confirm.mockResolvedValue({ confirmed: true, isDeleteNoteChecked });
+            await choose("bx bx-trash");
+            expect(removeItem).toHaveBeenLastCalledWith("boxnote", isDeleteNoteChecked);
+        }
+    });
+
+    it("opens the note of the box through the link's own items", () => {
+        const handle = vi.spyOn(link_context_menu, "handleLinkContextMenuItem")
+            .mockReturnValue(false);
+        openMenu(false);
+        show.mock.lastCall?.[0].selectMenuItemHandler(
+            { title: "New tab", command: "openNoteInNewTab" }, new MouseEvent("click")
+        );
+
+        expect(handle).toHaveBeenCalledExactlyOnceWith(
+            "openNoteInNewTab", expect.any(MouseEvent), "boxnote"
+        );
+    });
+
+    /** Opens the menu and chooses the item with `icon`, waiting for what it does. */
+    async function choose(icon: string) {
+        const item = openMenu(false).find((entry) => entry && "uiIcon" in entry
+            && entry.uiIcon === icon);
+        if (!item || !("handler" in item)) throw new Error(`no menu item with ${icon}`);
+        await item.handler?.(item, new MouseEvent("click"));
+    }
 });
 
 describe("relation map canvas context menu", () => {
