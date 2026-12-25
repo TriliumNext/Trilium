@@ -189,6 +189,20 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                     };
                     break;
 
+                // The SDK emits `tool-error` instead of `tool-result` when a call's
+                // input fails schema validation or its `execute` throws. Without a
+                // case here the call never gets a result chunk, so the client marks
+                // it "[Stopped]" instead of showing the error.
+                case "tool-error":
+                    yield {
+                        type: "tool_result",
+                        toolCallId: part.toolCallId,
+                        toolName: part.toolName,
+                        result: JSON.stringify({ error: describeStreamError(part.error).message }),
+                        isError: true
+                    };
+                    break;
+
                 case "source":
                     // Citation from web search (only URL sources have url property)
                     if (part.sourceType === "url") {
