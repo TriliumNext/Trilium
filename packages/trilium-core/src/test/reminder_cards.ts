@@ -103,10 +103,14 @@ export function readReminderDefinitions(note: BNote, zone: string) {
     return readNoteReminders(note.noteId, { zone, allDayTime: "09:00" }).reminders;
 }
 
-/** The labels that a state of a task is planned from, none for a note that is not read. */
+/** The labels that a state of a task is planned from. */
 export function readTaskPlanLabels(noteId: string): TaskPlanLabel[] {
     const list = walkReminderNote(noteId);
-    return typeof list === "string" ? [] : toPlanLabels(noteId, list);
+    /* v8 ignore next 3 -- a spec that gives a note whose reminders are not read */
+    if (typeof list === "string") {
+        throw new Error(`The note is not walked: ${list}`);
+    }
+    return toPlanLabels(noteId, list);
 }
 
 /**

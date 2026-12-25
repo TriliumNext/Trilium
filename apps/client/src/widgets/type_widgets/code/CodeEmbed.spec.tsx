@@ -841,7 +841,7 @@ describe("InlineCodeEmbed", () => {
     }
 
     function getLabel(figure: HTMLElement) {
-        return getBadge(figure)?.textContent ?? null;
+        return getBadge(figure)?.textContent?.trim() ?? null;
     }
 
     it("shows the code in the language of its embed", async () => {

@@ -6,6 +6,7 @@ import type { CommandNames } from "../../../components/app_context";
 import contextMenu from "../../../menus/context_menu";
 import { isMobile } from "../../../services/utils";
 import type { CodeMenu } from "../../layout/code_menus";
+import Button from "../../react/Button";
 import { useStaticTooltip } from "../../react/hooks/tooltip";
 import Icon from "../../react/Icon";
 import { showMenuFromEmbed } from "../text/content_embed_menus";
@@ -47,19 +48,17 @@ export default function CodeLanguageBadge({ menu, focusCode }: CodeLanguageBadge
     };
 
     return (
-        <button
-            ref={badgeRef}
-            type="button"
+        <Button
+            buttonRef={badgeRef}
+            kind="lowProfile"
             className="code-language-badge"
+            text={<>{menu.text}<Icon icon="bx bx-chevron-down" /></>}
             tabIndex={-1}
             aria-haspopup="menu"
             aria-expanded={isMenuOpen}
             // Keeps the focus where it is.
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => openMenu(e.currentTarget)}
-        >
-            {menu.text}
-            <Icon icon="bx bx-chevron-down" />
-        </button>
+        />
     );
 }
