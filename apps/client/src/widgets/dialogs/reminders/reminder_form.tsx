@@ -24,8 +24,8 @@ import { Card, ExpandableCardSection, OptionCardSection } from "../../react/Card
 import DateInput from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
 import {
-    isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES, ReminderDurationInput,
-    ReminderFlagSections, useIsCustom
+    isPresetLeadTime, LeadTimeSelect, PrioritySelect, ReminderDurationInput, ReminderFlagSections,
+    useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import ReminderDates, { type ReminderDateFields } from "./reminder_dates";
@@ -227,12 +227,12 @@ function DescriptionAndOptions({
             </div>
             <Card>
                 <ExpandableCardSection label={t("reminder_dialog.more_options")}>
-                    <OptionCardSection label={t("reminders.priority")} inline>
-                        <SegmentedChoice
-                            options={PRIORITY_OPTIONS.map((priority) => ({
-                                value: priority, label: PRIORITY_TITLES[priority]()
-                            }))}
-                            currentValue={draft.priority}
+                    <OptionCardSection
+                        name="reminder-form-priority"
+                        label={t("reminders.priority")}
+                    >
+                        <PrioritySelect
+                            priority={draft.priority}
                             onChange={(priority) => change({ priority })}
                         />
                     </OptionCardSection>
@@ -361,6 +361,3 @@ function getNoticeHint(
     return getEdgeHint(reminder, !draft.isOn && reminder.blocker === "off-elsewhere",
         item.reminderClass);
 }
-
-/** The priorities from the lowest, as a row reads them. */
-const PRIORITY_OPTIONS = [ ...PRIORITIES ].reverse();

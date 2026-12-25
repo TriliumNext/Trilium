@@ -17,7 +17,7 @@ import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import {
     /* canTrackProgress, */ type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
-    PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
+    PRIORITY_DESCRIPTIONS, PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -185,6 +185,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
     return (
         <Dropdown
             className="calendar-event-reminder-menu"
+            dropdownContainerClassName="reminder-priority-menu"
             buttonClassName="bx bx-dots-vertical-rounded"
             title={t("calendar.reminders.more_options")}
             iconAction
@@ -215,6 +216,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
                     key={priority}
                     checkable
                     checked={draft.priority === priority}
+                    description={PRIORITY_DESCRIPTIONS[priority]()}
                     onClick={() => void onChange({ ...draft, priority })}
                 >
                     {PRIORITY_TITLES[priority]()}

@@ -1,3 +1,5 @@
+import "./ReminderFields.css";
+
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     getReminderClass, type ReminderClassName
@@ -28,6 +30,7 @@ import {
 } from "../collections/reminder_model";
 import { OptionCardSection } from "./Card";
 import DurationInput from "./DurationInput";
+import FormDropdownList from "./FormDropdownList";
 import FormSelect from "./FormSelect";
 import FormToggle from "./FormToggle";
 import { useSpacedUpdate } from "./hooks/dom";
@@ -46,6 +49,13 @@ export const PRIORITY_TITLES: Record<ReminderPriority, () => string> = {
     high: () => t("reminders.priority_high"),
     medium: () => t("reminders.priority_medium"),
     low: () => t("reminders.priority_low")
+};
+
+/** What the notifications of each priority do, shown under its title in a list. */
+export const PRIORITY_DESCRIPTIONS: Record<ReminderPriority, () => string> = {
+    high: () => t("reminders.priority_high_description"),
+    medium: () => t("reminders.priority_medium_description"),
+    low: () => t("reminders.priority_low_description")
 };
 
 /**
@@ -242,6 +252,41 @@ export function LeadTimeSelect({
             disabled={isDisabled}
             aria-label={LEAD_TIME_TITLES[edge]()}
             onChange={onPick}
+        />
+    );
+}
+
+interface PrioritySelectProps {
+    priority: ReminderPriority;
+    /** The ID of the toggle, for a `<label for>`. */
+    id?: string;
+    onChange(priority: ReminderPriority): void;
+}
+
+/** The list of the priorities, each with its description. */
+export function PrioritySelect({ priority: current, id, onChange }: PrioritySelectProps) {
+    return (
+        <FormDropdownList
+            id={id}
+            className="reminder-priority-select"
+            dropdownContainerClassName="reminder-priority-menu"
+            placement="bottom-end"
+            mobileBottomSheet
+            values={PRIORITIES.map((priority) => ({
+                priority,
+                title: PRIORITY_TITLES[priority](),
+                description: PRIORITY_DESCRIPTIONS[priority]()
+            }))}
+            keyProperty="priority"
+            titleProperty="title"
+            descriptionProperty="description"
+            currentValue={current}
+            onChange={(picked) => {
+                const priority = PRIORITIES.find((candidate) => candidate === picked);
+                if (priority) {
+                    onChange(priority);
+                }
+            }}
         />
     );
 }

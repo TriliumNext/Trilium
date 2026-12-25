@@ -1,0 +1,7 @@
+.dropdown-menu.reminder-priority-menu:not(.mobile-bottom-menu) .description {
+    max-width: 20rem;
+}
+
+body.desktop .tn-dropdown-portal.reminder-priority-select .dropdown-menu {
+    width: 250px;
+}

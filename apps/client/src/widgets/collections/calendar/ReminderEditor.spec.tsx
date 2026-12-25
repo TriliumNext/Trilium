@@ -380,12 +380,16 @@ describe("ReminderEditor", () => {
             expect(reschedule.querySelector<HTMLInputElement>("input.switch-toggle")?.checked)
                 .toBe(true);
             expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
-            expect(priorities.map((row) => [ row.textContent, row.getAttribute("aria-checked") ]))
-                .toEqual([
-                    [ "reminders.priority_high", "false" ],
-                    [ "reminders.priority_medium", "true" ],
-                    [ "reminders.priority_low", "false" ]
-                ]);
+            // Each priority says what its notifications do.
+            expect(priorities.map((row) => [
+                row.querySelector(".description")?.textContent, row.getAttribute("aria-checked")
+            ])).toEqual([
+                [ "reminders.priority_high_description", "false" ],
+                [ "reminders.priority_medium_description", "true" ],
+                [ "reminders.priority_low_description", "false" ]
+            ]);
+            expect(priorities[0].textContent)
+                .toBe("reminders.priority_highreminders.priority_high_description");
 
             // The switch keeps the menu open.
             await click(reschedule);
