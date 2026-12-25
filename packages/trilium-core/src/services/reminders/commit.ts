@@ -8,6 +8,12 @@
  */
 
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    parseReminderTag,
+    type ReminderMarkKind,
+    type ReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import type { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -32,7 +38,6 @@ import {
     isLiveCard
 } from "./decide.js";
 import type { ReminderDefinition } from "./definitions.js";
-import type { ReminderMarkKind } from "./identity.js";
 import { readMarks, removeStateAndMarks, writeMark } from "./marks.js";
 import {
     buildEntry,
@@ -47,6 +52,7 @@ import {
 import {
     getReminderSchedule,
     isRetired,
+    isSkipped,
     type ReminderSchedule,
     type ScheduleAnswer,
     type SeriesContext
@@ -59,8 +65,6 @@ import {
     type ReminderAnswer,
     type ReminderState
 } from "./state.js";
-import { parseReminderTag, type ReminderTag } from "./tags.js";
-import type { ReminderZone } from "./zone.js";
 
 /** The synced options that a commit reads. */
 export interface CommitSettings {
@@ -161,15 +165,16 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
                 key: definition.key,
                 isAllDay: definition.schedule.isAllDay,
                 schedule,
-                exceptions: definition.schedule.rule?.exceptions ?? null,
                 isCardRetired: !!card && !!zone
-                    && isCardRetired(definition, card, { zone, allDayTime })
+                    && isCardRetired(definition, card, { zone, allDayTime }),
+                isCardSkipped: !!card && isCardSkipped(definition, card)
             }
             : null,
         wasFound: target.wasFound,
         removedBy: target.removedBy,
         answer,
         snoozedUntilMs: countedAnswer?.untilMs ?? null,
+        returnedMs: getReturnTime(target.id, answer, schedule?.current ?? null, env.nowMs),
         card,
         marks: readMarks(target.noteId, target.key),
         capacity: env.capacity,
@@ -259,6 +264,27 @@ export function isCardRetired(
     const occurrence = parseLocalDateTime(card.tag.occurrence);
     const untilMs = getAnswerOfTag(card.tag, card.raisedAtMs)?.untilMs ?? null;
     return occurrence !== null && isRetired(schedule, { occurrence, untilMs }, context);
+}
+
+/** Whether a card is about an occurrence that its series lacks: see `isSkipped()`. */
+function isCardSkipped({ schedule }: ReminderDefinition, { tag }: CardOfAnswer) {
+    const occurrence = parseLocalDateTime(tag.occurrence);
+    return occurrence !== null && isSkipped(schedule, occurrence);
+}
+
+/**
+ * When the card of an answer came back from its snooze. The newest generation of the ID tells it,
+ * also one that was erased since. Read only where a later occurrence was due before that: one of
+ * the same instant can be the card of that occurrence itself.
+ */
+function getReturnTime(
+    id: string, answer: ReminderAnswer | null, current: ReminderSchedule["current"], nowMs: number
+) {
+    const untilMs = answer?.untilMs ?? null;
+    if (untilMs === null || !current || current.raisedAtMs >= untilMs) {
+        return null;
+    }
+    return store.getNewestKnownTime(id, nowMs) === untilMs ? untilMs : null;
 }
 
 /** An answer as the schedule counts it: a snooze that counts no more is a dismissal. */

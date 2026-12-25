@@ -4,7 +4,7 @@ import { SharedHistory } from "@triliumnext/codemirror";
 import { renderStaticEditor } from "@triliumnext/codemirror/src/static_editor.js";
 import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
 import clsx from "clsx";
-import type { RefObject } from "preact";
+import type { ComponentChildren, RefObject } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
@@ -43,8 +43,6 @@ export interface CodeEmbedEditorProps {
     wrapLines?: boolean;
     /** Whether to show the line numbers, or `undefined` to follow the global option. */
     hasLineNumbers?: boolean;
-    /** The name of the language, shown in the corner of the editor as on a code block. */
-    languageLabel?: string;
     /** Holds the CodeMirror view while the editor is open, and `null` once it goes away. */
     viewRef: RefObject<VanillaCodeMirror | null>;
     /** Whether the editor shows. "Search in note" skips a hidden one. Shown by default. */
@@ -63,6 +61,8 @@ export interface CodeEmbedEditorProps {
     hasCodeBlockKeys?: boolean;
     /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
     hasLanguageService?: boolean;
+    /** Shown over the code, such as the language badge of a code block. */
+    children?: ComponentChildren;
 }
 
 /**
@@ -71,8 +71,8 @@ export interface CodeEmbedEditorProps {
  */
 export default function CodeEmbedEditor({
     note, ownerNote, editor, history, content, mime, codeOptions, tabWidth, useTabs, wrapLines,
-    hasLineNumbers, languageLabel, viewRef, isShown = true, onClose, onChange, onReady,
-    hasCodeBlockKeys, hasLanguageService
+    hasLineNumbers, viewRef, isShown = true, onClose, onChange, onReady, hasCodeBlockKeys,
+    hasLanguageService, children
 }: CodeEmbedEditorProps) {
     const isLoadingRef = useRef(false);
     const containerRef = useRef<HTMLPreElement>(null);
@@ -168,14 +168,15 @@ export default function CodeEmbedEditor({
             readOnly={!editor}
             hasArrowKeyScrolling={hasCodeBlockKeys}
             lineNumbers={hasLineNumbers}
-            languageLabel={languageLabel}
             hasLanguageService={hasLanguageService}
             onInitialized={() => setView(viewRef.current)}
             onContentChanged={() => handleChangeRef.current()}
             {...(tabWidth !== undefined && { indentSize: tabWidth })}
             {...(useTabs !== undefined && { useTabs })}
             {...(lineWrapping != null && { lineWrapping })}
-        />
+        >
+            {children}
+        </CodeEditor>
     );
 }
 

@@ -3,6 +3,12 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    formatReminderTag,
+    parseReminderTag,
+    type ReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -39,8 +45,6 @@ import {
     type ShownCardValues,
     toTarget
 } from "./status.js";
-import { formatReminderTag, parseReminderTag, type ReminderTag } from "./tags.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const ALL_DAY_TIME = 9 * 60;

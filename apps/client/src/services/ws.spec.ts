@@ -116,8 +116,9 @@ describe("dispatchMessage", () => {
         expect(appCtx.triggerEvent)
             .toHaveBeenCalledWith("reminderStatusChanged", { noteIds: [ "n1", "n2" ] });
 
-        await ws.dispatchMessage({ type: "reminder-list-changed" });
-        expect(appCtx.triggerEvent).toHaveBeenCalledWith("reminderListChanged", {});
+        await ws.dispatchMessage({ type: "reminder-list-changed", revision: "k.5" });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
 
         await ws.dispatchMessage({ type: "toast", message: "hi", timeout: 5 } as any);
         expect(toast.showMessage).toHaveBeenCalledWith("hi", 5);
@@ -703,9 +704,10 @@ describe("WebSocket transport", () => {
         expect(seen).toContain("ping");
 
         window.dispatchEvent(new CustomEvent("trilium:ws-message",
-            { detail: { type: "reminder-list-changed" } }));
+            { detail: { type: "reminder-list-changed", revision: "k.5" } }));
         await vi.advanceTimersByTimeAsync(0);
-        expect(appCtx.triggerEvent).toHaveBeenCalledWith("reminderListChanged", {});
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderListChanged", { revision: "k.5" });
     });
 
     it("listens over the IPC bridge in electron mode and pings without a socket", async () => {

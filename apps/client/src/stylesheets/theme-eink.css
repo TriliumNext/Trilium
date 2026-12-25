@@ -87,6 +87,7 @@
     --cmd-button-background-color: white;
     --input-action-button-color: black;
     --left-pane-text-color: black;
+    --code-block-expander-color-light: black;
     --launcher-pane-vert-text-color: black;
     --inactive-tab-text-color: black;
     --new-tab-button-color: black;
@@ -129,6 +130,7 @@ body.eink {
     --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
     --text-note-table-border-color: var(--main-border-color);
+    --ck-code-block-label-text-color: white;
     --eink-hard-shadow: 3px 3px 0 #bfbfbf;
     /* The accents of `admonitions.css`, darkened to stay solid on a color panel. */
     --admonition-note-accent-color: #0060c0;

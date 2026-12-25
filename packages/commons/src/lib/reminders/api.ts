@@ -6,6 +6,7 @@
  * reminder object of scripts and ETAPI, and the definition that names the labels of a reminder.
  */
 
+import type { TaskStateMeaning } from "../task_states.js";
 import { normalize } from "../utils.js";
 import { findReminderClass, type ReminderClassName } from "./classes.js";
 import { getReminderMode, type ReminderPriority } from "./shorthand.js";
@@ -35,6 +36,24 @@ export interface ReminderPromptInfo {
      * both. Left out for a reminder without an end.
      */
     end?: string;
+    /**
+     * Only for a request with the `raisedAt` of the generation that the view shows. Left out for a
+     * card that takes no state, which `POST /api/reminders/mark` refuses.
+     */
+    mark?: ReminderMarkInfo;
+}
+
+/** What a choice of a state needs from the card of a task's own due date. */
+export interface ReminderMarkInfo {
+    /** The current day of the reminder zone on the backend's clock, `YYYY-MM-DD`. */
+    day: string;
+    /** The other cards of the task's own due date that wait, about this date or another one. */
+    otherCards: ReminderWaitingCard[];
+    /**
+     * When the same date notifies again if the task stays open: at a later notification time, or
+     * at the end of a snooze. In UTC to the millisecond, and left out for never.
+     */
+    nextAt?: string;
 }
 
 /** The generation of a card that an answer is about, as the notification API names it. */
@@ -43,6 +62,12 @@ export interface ReminderCardRef {
     id: string;
     /** The `raisedAt` of the generation, to the millisecond. */
     raisedAt: string;
+}
+
+/** A card that waits for an answer. */
+export interface ReminderWaitingCard extends ReminderCardRef {
+    /** The occurrence of the card in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
 }
 
 /** `POST /api/reminders/snooze`. */
@@ -80,7 +105,8 @@ export interface ReminderCardInfo {
     occurrence: string;
     /**
      * Whether a program can answer the generation: it is a card that no stored answer covers, and
-     * its occurrence was not completed with its task.
+     * its occurrence still counts. It does not once its task is closed or moves on, or its series
+     * lost it.
      */
     isWaiting: boolean;
     /** How the occurrence was answered, while `isWaiting` is false. */
@@ -103,6 +129,99 @@ export interface ReminderCardInfo {
     zone: string;
 }
 
+/**
+ * The labels that setting the state of a task writes, in the order of the writes: the due date with
+ * its rule, the label that keeps the series of a due date that moved, the reminder of the task, the
+ * time at which it was completed, and the state.
+ */
+export const TASK_STATE_LABELS = [
+    "dueDate", "taskRecurrence", "taskSeries", "reminder", "taskCompletedDate", "taskState"
+] as const;
+
+/**
+ * The labels that the state of a task is planned from: those that it writes, the time of the due
+ * date, and the flag of the notifications about that date.
+ */
+export const TASK_PLAN_LABELS = [ ...TASK_STATE_LABELS, "dueTime", "due" ] as const;
+
+export type TaskStateLabelName = typeof TASK_STATE_LABELS[number];
+export type TaskPlanLabelName = typeof TASK_PLAN_LABELS[number];
+
+/** A label that a plan was made from, with every field that a write can change. */
+export interface TaskPlanLabel {
+    attributeId: string;
+    name: TaskPlanLabelName;
+    value: string;
+    position: number;
+    isInheritable: boolean;
+    /** Whether the task owns the label, and does not take it from a parent or a template. */
+    isOwned: boolean;
+}
+
+/** One change of a plan. */
+export interface TaskPlanChange {
+    name: TaskStateLabelName;
+    /** The new value, or `null` to remove the labels of the name that the task owns. */
+    value: string | null;
+    /** The label to write, for the reminder of a task, which can have several of them. */
+    attributeId?: string;
+}
+
+/**
+ * `POST /api/reminders/mark`: sets the state of a task from the card of its own due date. The
+ * request has what the choice was made from, and is `stale` where any of it has changed.
+ */
+export interface ReminderMarkRequest extends ReminderCardRef {
+    /** The state that the task has. */
+    from: TaskStateMeaning;
+    /** The chosen state. */
+    to: TaskStateMeaning;
+    /** The other cards that waited, as `ReminderMarkInfo` gave them. */
+    otherCards: ReminderCardRef[];
+    /**
+     * Only with a state that leaves the task open: `nextAt` of `ReminderMarkInfo`, or `null`
+     * where it had none.
+     */
+    nextAt?: string | null;
+    /** Every label that the plan was made from, in the order of the walk. */
+    labels: TaskPlanLabel[];
+    /** The changes of the plan in the order of their writes, each label once. Can be empty. */
+    changes: TaskPlanChange[];
+    /** Only with a change of the due date: `day` of `ReminderMarkInfo`, from which it counts. */
+    day?: string;
+}
+
+/** The answer of `POST /api/reminders/mark`. */
+export interface ReminderMarkResponse {
+    /** The body of the request that takes the labels back. */
+    undo: ReminderMarkUndoRequest;
+}
+
+/**
+ * `POST /api/reminders/mark/undo`: gives a task the labels back that it had before
+ * `POST /api/reminders/mark`. The answer of the notification stays. `stale` where the labels of
+ * the task have changed since.
+ */
+export interface ReminderMarkUndoRequest {
+    noteId: string;
+    /** The labels of the task that a state is planned from, after the writes. */
+    labels: TaskPlanLabel[];
+    /** The labels that the writes changed or removed, as they were before. */
+    restore: TaskPlanLabel[];
+    /** The IDs of the labels that the writes added. */
+    added: string[];
+}
+
+/** What an answer with a state does to the due date of the task. */
+export interface AnsweredDueDate {
+    /** The occurrence that the pressed card is about. */
+    occurrence: string;
+    /** Whether the state closes a task, as `isClosingState()` tells it. */
+    isClosing: boolean;
+    /** The new due date, `YYYY-MM-DD`, where the state moves the task instead of closing it. */
+    nextDate?: string | null;
+}
+
 /** What an answer of a program did. */
 export interface ReminderAnswerResult {
     answer: "snoozed" | "dismissed";
@@ -117,11 +236,11 @@ export interface ReminderAnswerResult {
 /**
  * Why a reminder route refused: a field of the request has the wrong type or form
  * (`invalid-input`), the database has not opened yet (`not-initialized`) or is read-only
- * (`read-only`), the card of a Dismiss with a new start no longer waits, since another device
- * answered it or the reminder changed (`stale`), the new start has passed (`date-passed`), the
- * reminder cannot take the new start (`date-unwritable`), it takes no new start
- * (`no-reschedule`), the programs answered too often (`budget`), or another error, such as a
- * failed write (`internal`).
+ * (`read-only`), the card or its task is not as the request takes it to be (`stale`): the card of a
+ * Dismiss with a new start or of a state no longer waits, that of a snooze counts no more, or the
+ * task changed since a state or its undo was planned. The new start has passed (`date-passed`), the
+ * reminder cannot take it (`date-unwritable`) or takes none (`no-reschedule`), the programs
+ * answered too often (`budget`), or another error, such as a failed write (`internal`).
  */
 export type ReminderErrorCode =
     "invalid-input" | "not-initialized" | "read-only" | "stale" | "date-passed"
@@ -437,6 +556,21 @@ export type ReminderApiErrorCode = typeof REMINDER_API_ERROR_CODES[number];
 /** The body of every refusal of the routes of the methods of reminders. */
 export interface ReminderApiErrorBody {
     code: ReminderApiErrorCode;
+}
+
+/**
+ * Whether an answer with a state also answers another card of the task's own due date, one about
+ * `occurrence`: a state that leaves the task open answers the cards of the same date, a state that
+ * moves the task those of every date before the next one, and a state that closes it every card.
+ */
+export function isCoveredByAnswer(
+    occurrence: string, { occurrence: answered, isClosing, nextDate = null }: AnsweredDueDate
+): boolean {
+    if (!isClosing) {
+        return occurrence === answered;
+    }
+    // An occurrence starts with its date, so it sorts before a later date and not before its own.
+    return nextDate === null || occurrence < nextDate;
 }
 
 /** What a definition names: the longhand of a class, or its shorthand labels of one value. */

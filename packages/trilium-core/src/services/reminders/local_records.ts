@@ -11,6 +11,7 @@
  * reminderPullHolds    "*" | ,"<noteId>","<noteId>"...      appended per batch
  * reminderServerHolds  {"server": "<instanceId>", "version": "...", "notes": {"<noteId>": <endMs>}}
  * reminderPushHolds    one JSON hold per line                appended per batch
+ * reminderPushers      ["<instanceId>", ...]
  * reminderAnnounced    ["<notificationId>", ...]
  * ```
  */
@@ -24,10 +25,13 @@ export const HELD_SINCE_RECORD = "reminderHeldSince";
 export const PULL_HOLDS_RECORD = "reminderPullHolds";
 export const SERVER_HOLDS_RECORD = "reminderServerHolds";
 export const PUSH_HOLDS_RECORD = "reminderPushHolds";
+export const PUSHERS_RECORD = "reminderPushers";
 export const ANNOUNCED_RECORD = "reminderAnnounced";
 
 /** The value of the pull set that makes every note wait. */
 const EVERY_NOTE = "*";
+/** The most instance IDs kept of the starts that pushed and completed no sync. */
+const MAX_PUSHERS = 10;
 
 /** The notes that pulls changed since the last converged sync. */
 export interface PullHolds {
@@ -140,6 +144,27 @@ export function appendPushHold(hold: PushHold) {
 
 export function writePushHolds(holds: PushHold[]) {
     writeRecord(PUSH_HOLDS_RECORD, holds.map((hold) => JSON.stringify(hold)).join("\n"));
+}
+
+/** The instance IDs under which this device pushed since its last completion, oldest first. */
+export function readPushers(): string[] {
+    const parsed = parseJson(readRecord(PUSHERS_RECORD));
+    return Array.isArray(parsed)
+        ? parsed.filter((instanceId) => typeof instanceId === "string")
+        : [];
+}
+
+/** Adds an instance ID to the pushers, of which the record keeps the last ones. */
+export function addPusher(instanceId: string) {
+    const known = readPushers();
+    if (!known.includes(instanceId)) {
+        writeRecord(PUSHERS_RECORD, JSON.stringify([ ...known, instanceId ].slice(-MAX_PUSHERS)));
+    }
+}
+
+/** Empties the pushers, once a completion named each of them. */
+export function clearPushers() {
+    writeRecord(PUSHERS_RECORD, "[]");
 }
 
 /** The generations that this instance announced by an alert or a summary (plan 3.10). */

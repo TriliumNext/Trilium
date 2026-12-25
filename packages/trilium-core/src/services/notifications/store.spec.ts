@@ -335,6 +335,45 @@ describe("erasure", () => {
     });
 });
 
+describe("the earliest time dated ahead", () => {
+    const earliestAt = (nowMs: number) => cls.init(() => store.getEarliestTimeAhead(nowMs));
+
+    it("is that of a stored or an erased generation, as the clock moves on and is set back", () => {
+        expect(earliestAt(NOW)).toBeNull();
+        storeRow(newId(), NOW + 4 * DAY);
+        erase(storeRow(newId(), NOW + 2 * DAY).notificationId);
+        erase(storeRow(newId(), NOW - DAY).notificationId);
+        expect(earliestAt(NOW)).toBe(NOW + 2 * DAY);
+
+        // An erasure since the last look comes before the one that it knows.
+        erase(storeRow(newId(), NOW + DAY).notificationId);
+        expect(earliestAt(NOW)).toBe(NOW + DAY);
+        // A time within the hour is not ahead any more.
+        expect(earliestAt(NOW + DAY - HOUR)).toBe(NOW + 2 * DAY);
+        expect(earliestAt(NOW + DAY - HOUR - 1)).toBe(NOW + DAY);
+        expect(earliestAt(NOW + 3 * DAY)).toBe(NOW + 4 * DAY);
+        expect(earliestAt(NOW + 4 * DAY)).toBeNull();
+        expect(earliestAt(NOW - 3 * DAY)).toBe(NOW - DAY);
+        expect(earliestAt(NOW)).toBe(NOW + DAY);
+    });
+
+    it("reads the entity changes since the last look, and every one after a load of Becca", () => {
+        const { notificationId } = storeRow(newId(), NOW + DAY);
+        expect(earliestAt(NOW)).toBe(NOW + DAY);
+        storeRow(newId(), NOW + 2 * DAY);
+
+        // An erased generation always has a new entity change. This one keeps its old one.
+        getSql().execute("UPDATE entity_changes SET isErased = 1 WHERE entityId = ?",
+            [ notificationId ]);
+        delete becca.notifications[notificationId];
+        expect(earliestAt(NOW)).toBe(NOW + 2 * DAY);
+
+        // A load gives Becca new maps, also the one after a transaction that was rolled back.
+        becca.notifications = { ...becca.notifications };
+        expect(earliestAt(NOW)).toBe(NOW + DAY);
+    });
+});
+
 describe("housekeeping", () => {
     it("erases what a newer or an erased generation covers, and leaves what is dated ahead", () => {
         const id = newId();

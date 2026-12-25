@@ -4,11 +4,11 @@ import {
     getDayNumber,
     MINUTES_PER_DAY
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
 import { makeLabel, makeNote, resetTree } from "../../../test/reminder_fixtures.js";
-import { getReminderZone } from "../../reminders/zone.js";
 import SearchContext from "../search_context.js";
 import { parseDateRange, type ProcessClock, readProcessClock } from "./date_range.js";
 import searchService from "./search.js";

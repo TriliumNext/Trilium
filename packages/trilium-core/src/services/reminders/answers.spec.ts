@@ -1,7 +1,13 @@
 import {
-    compareText, type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+    compareText, type CoreChannelActor, DUE_REMINDER_HANDLER, REMINDER_HANDLER,
+    REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import {
+    formatReminderTag,
+    parseReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -60,8 +66,6 @@ import { readMarks, writeMark } from "./marks.js";
 import { REMINDER_PRODUCER } from "./payload.js";
 import type ReminderService from "./service.js";
 import { parseReminderState, readState, type ReminderState, writeState } from "./state.js";
-import { formatReminderTag, parseReminderTag } from "./tags.js";
-import { getReminderZone, ReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const MINUTE = 60_000;
@@ -856,6 +860,31 @@ describe("a press of a card's button through a backend port", () => {
         expect(answer(() => person.invoke(ref, dismiss, options))).toMatchObject({
             outcome: "handled", result: { answer: "dismissed" }
         });
+    });
+
+    it("snoozes and dismisses the card of a due date, whose handler is its own", () => {
+        const port = connectPort("user");
+        const tasks = [ 1, 2 ].map(() => createLabeled(
+            [ [ "due", "" ], [ "dueDate", "2026-12-14" ], [ "dueTime", "09:00" ] ]));
+        const [ first, second ] = tasks.map((task) => findShown(port, raise(task)[0]));
+        expect(first.handler).toBe(DUE_REMINDER_HANDLER);
+        expect(answer(() => port.invoke(first, { index: 0, id: "snooze" },
+            { input: { duration: "1h" }, nowMs: NOW }))).toMatchObject({
+            outcome: "handled", result: { answer: "snoozed", occurrence: "2026-12-14T09:00" }
+        });
+        expect(answer(() => port.invoke(second, { index: 1, id: "dismiss" }, { nowMs: NOW })))
+            .toMatchObject({ outcome: "handled", result: { answer: "dismissed" } });
+    });
+
+    it("refuses a state for the task of a card, which a window plans", () => {
+        const port = connectPort("user");
+        const [ card ] = raise(createLabeled([ [ "due", "" ], [ "dueDate", "2026-12-14" ] ]));
+        const shown = findShown(port, card);
+        expect(port.getActions(shown).map(({ id }) => id)).toEqual([ "snooze", "dismiss", "mark" ]);
+        const before = tableState();
+        expect(codeOf(() => port.invoke(shown, { index: 2, id: "mark" }, { nowMs: NOW })))
+            .toBe("invalid-input");
+        expect(tableState()).toEqual(before);
     });
 
     it("refuses a card synced without its buttons, another action and an input of another type",
@@ -1800,7 +1829,16 @@ describe("the reminders of a closed task", () => {
                 "2026-12-14 RRULE:FREQ=WEEKLY 2026-12-21 RRULE:FREQ=WEEKLY");
             moved.setLabel("dueDate", "2026-12-21");
         });
-        for (const [ task, card ] of [ [ closed, closedCard ], [ moved, movedCard ] ] as const) {
+        // After an Undo, the last date of the rule is again the one before the card's.
+        const { task: undone, card: undoneCard } = createTask("RRULE:FREQ=DAILY;COUNT=1");
+        getContext().init(() => {
+            undone.setLabel("taskSeries", "2026-12-14 RRULE:FREQ=DAILY;COUNT=1 "
+                + "2026-12-13 RRULE:FREQ=DAILY;COUNT=1");
+            undone.setLabel("dueDate", "2026-12-13");
+        });
+        for (const [ task, card ] of [
+            [ closed, closedCard ], [ moved, movedCard ], [ undone, undoneCard ]
+        ] as const) {
             const before = tableState();
             for (const context of [ user(NOW + 2 * MINUTE), program(NOW + 2 * MINUTE) ]) {
                 expect(answer(() => snoozeCard(refOf(card), { duration: "1h" }, context)))

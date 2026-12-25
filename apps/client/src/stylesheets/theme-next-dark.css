@@ -412,6 +412,9 @@
 
     --bell-icon-progress-color: color-mix(in srgb, currentColor 50%, transparent);
     --bell-icon-segment-color: #fff;
+
+    --notification-card-due-now-color: #f2a541;
+    --notification-card-overdue-color: #ff9189;
 }
 
 /*

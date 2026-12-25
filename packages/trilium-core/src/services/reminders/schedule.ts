@@ -30,8 +30,7 @@ import {
     SERIES_END_BOUND,
     type SimpleRule
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
-
-import type { ReminderZone } from "./zone.js";
+import type { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -195,9 +194,19 @@ export function withoutLastingPause(definition: ScheduleDefinition): ScheduleDef
     return { ...definition, pauses };
 }
 
+/** The definition as it is when the task is opened at an instant, where the last pause ends. */
+export function withPauseEndedAt(
+    definition: ScheduleDefinition, endMs: number
+): ScheduleDefinition {
+    const pauses = definition.pauses?.map((pause) =>
+        (pause.untilMs === null ? { ...pause, untilMs: endMs } : pause));
+    return { ...definition, pauses };
+}
+
 /**
  * Whether a card or an answer counts no more: its occurrence comes before the start of a series
- * that moved on, or a pause silences it, or the snooze of the answer came back in a pause.
+ * that moved on, or the series lacks it (`isSkipped()`), or a pause silences it, or the snooze of
+ * the answer came back in a pause.
  *
  * @param untilMs the end of the snooze that the answer gave, or that the card came back from.
  */
@@ -207,6 +216,12 @@ export function isRetired(
     context: SeriesContext
 ): boolean {
     return new Series(definition, context).isRetired(occurrence, untilMs);
+}
+
+/** Whether the rule skips the day of an occurrence or ends before it, as after an _Undo_. */
+export function isSkipped({ rule, lastOccurrence }: ScheduleDefinition, occurrence: number) {
+    return !!rule && (occurrence > lastOccurrence
+        || !!rule.exceptions?.has(Math.floor(occurrence / MINUTES_PER_DAY)));
 }
 
 /** The end of an occurrence as an instant, or its start for an event without an end. */
@@ -412,7 +427,7 @@ class Series {
     }
 
     isRetired(occurrence: number, untilMs: number | null): boolean {
-        if (occurrence < this.definition.start) {
+        if (occurrence < this.definition.start || isSkipped(this.definition, occurrence)) {
             return true;
         }
         return (this.definition.pauses ?? []).some((pause) => {

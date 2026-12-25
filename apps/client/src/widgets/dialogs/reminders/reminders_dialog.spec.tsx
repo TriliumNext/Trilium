@@ -2,7 +2,7 @@ import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/
 import { Modal as BootstrapModal, Tooltip } from "bootstrap";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
@@ -15,6 +15,7 @@ import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { useTimeZone } from "../../../test/time_zone";
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import { registerOpenPopup } from "../../react/open_popups";
 import { ParentComponent } from "../../react/react_utils";
 import ReminderForm from "./reminder_form";
@@ -52,6 +53,8 @@ const initialDevice = window.glob.device;
 let puts: [ string, unknown ][];
 let removes: string[];
 let answers: ReminderNoteAnswer[];
+
+beforeAll(() => preloadDropdownPopups());
 
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2027, 2, 16, 8, 10), toFake: [ "Date" ] });
@@ -292,22 +295,51 @@ describe("RemindersDialog", () => {
             .toEqual([ "01/03/2099, 9:00 AM", "01/03/2099, 11:00 AM" ]);
     });
 
-    it("keeps the priority, the tracking and the reschedule under More options, collapsed at first",
+    it("keeps the priority and the reschedule under More options, collapsed at first",
         async () => {
             const container = await open(buildNote({ title: "Plain" }));
             const [ edge, more ] = [ ...container.querySelectorAll(".reminder-form > .tn-card") ];
             const row = more?.querySelector<HTMLElement>(".tn-card-expandable");
             expect(row?.textContent).toBe("reminder_dialog.more_options");
             expect(row?.getAttribute("aria-expanded")).toBe("false");
-            expect(container.textContent).not.toContain("reminders.track_progress");
+            expect(container.textContent).not.toContain("reminders.request_reschedule");
 
             await click(row);
             const nested = more?.querySelectorAll(".tn-card-section-nested .tn-card-option-title");
             expect([ ...(nested ?? []) ].map((title) => title.textContent)).toEqual([
-                "reminders.priority", "reminders.track_progress", "reminders.request_reschedule"
+                "reminders.priority", "reminders.request_reschedule"
             ]);
+            expect([ ...(nested ?? []) ].map((title) =>
+                title.querySelector(".contextual-help-icon") !== null)).toEqual([ false, true ]);
             expect(edge?.textContent).not.toContain("reminders.priority");
         });
+
+    it("picks the priority from a list that says what each one does", async () => {
+        const container = await open(buildNote({ title: "Plain" }));
+        await click(container.querySelector(".tn-card-expandable"));
+        const row = rowTitled(container, "reminders.priority");
+        const toggle = row.querySelector<HTMLButtonElement>(".dropdown > button");
+        expect(toggle?.textContent).toBe("reminders.priority_medium");
+        expect(row.querySelector("label")?.htmlFor).toBe(toggle?.id);
+
+        await click(toggle);
+        const items = [ ...document.querySelectorAll(".reminder-priority-menu .dropdown-item") ];
+        expect(items.map((item) => [
+            item.querySelector(".description")?.textContent,
+            item.querySelector(".bx-check") !== null
+        ])).toEqual([
+            [ "reminders.priority_high_description", false ],
+            [ "reminders.priority_medium_description", true ],
+            [ "reminders.priority_low_description", false ]
+        ]);
+
+        await click(items[2]);
+        expect(toggle?.textContent).toBe("reminders.priority_low");
+        await click(buttonWithText(container, "reminder_dialog.create"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { name: "reminder", value: "2027-03-16 09:00 priority=low" }
+        ]);
+    });
 
     it("lists the reminders with the badges of their state, and edits one of them", async () => {
         const note = buildNote({

@@ -378,13 +378,15 @@ function tooltipWidth(tip: HTMLElement) {
 }
 
 export function FormListToggleableItem({
-    title, currentValue, onChange, disabled, helpPage, helpTooltip, className, ...props
+    title, currentValue, onChange, disabled, helpPage, helpTooltip, afterName, className, ...props
 }: Omit<FormListItemOpts, "onClick" | "children"> & {
     title: string;
     currentValue: boolean;
     helpPage?: string;
     /** What the setting does, shown beside the menu while the row is hovered. */
     helpTooltip?: string;
+    /** Shown after the name. A press on a `ContextualHelp` icon here doesn't flip the switch. */
+    afterName?: ComponentChildren;
     /** Called with the click that flipped the switch, which a press of Enter stands in for. */
     onChange(newValue: boolean, e: MouseEvent): void | Promise<void>;
 }) {
@@ -397,11 +399,16 @@ export function FormListToggleableItem({
             title={helpTooltip}
             disabled={disabled}
             onClick={async (e) => {
-                if ((e.target as HTMLElement | null)?.classList.contains("contextual-help")) {
+                const pressed = (e.target as HTMLElement | null)?.classList;
+                if (pressed?.contains("contextual-help")) {
                     return;
                 }
 
                 e.stopPropagation();
+                if (pressed?.contains("contextual-help-icon")) {
+                    return;
+                }
+
                 if (!disabled && !isWaiting.current) {
                     isWaiting.current = true;
                     await onChange(!currentValue, e);
@@ -420,6 +427,7 @@ export function FormListToggleableItem({
                             onClick={() => openInAppHelpFromUrl(helpPage)}
                         />
                     )}
+                    {afterName}
                     <span class="switch-spacer" />
                 </>}
             />

@@ -1,5 +1,5 @@
 import {
-    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
+    REMINDER_HANDLERS, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import bundleService from "../services/bundle.js";
@@ -70,12 +70,14 @@ export async function startAppAroundLayout(root: HTMLElement) {
     return true;
 }
 
-/** Registers the handler of reminder cards. Its module loads at the first press. */
+/** Registers one handler for the cards of every class. Its module loads at the first press. */
 function registerReminderHandler() {
-    notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
-        const { handleReminderAction } = await import("../services/reminder_actions.js");
-        await handleReminderAction(context);
-    });
+    for (const name of REMINDER_HANDLERS) {
+        notificationStore.registerActionHandler(name, async (context) => {
+            const { handleReminderAction } = await import("../services/reminder_actions.js");
+            await handleReminderAction(context);
+        });
+    }
 }
 
 /**

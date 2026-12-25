@@ -71,6 +71,16 @@ describe("getMimeTypeFromMarkdownName", () => {
         expect(getMimeTypeFromMarkdownName("clike")?.mime).toBe("text/x-csrc");
     });
 
+    it("tells INI and TOML apart", () => {
+        expect(getMimeTypeFromMarkdownName("ini")?.mime).toBe("text/x-ini");
+        expect(getMimeTypeFromMarkdownName("toml")?.mime).toBe("text/x-toml");
+    });
+
+    it("resolves both fence names of regular expressions", () => {
+        expect(getMimeTypeFromMarkdownName("regex")?.mime).toBe("text/x-regex");
+        expect(getMimeTypeFromMarkdownName("regexp")?.mime).toBe("text/x-regex");
+    });
+
     it("resolves the fence names of GitHub Linguist", () => {
         expect(getMimeTypeFromMarkdownName("scala")?.mime).toBe("text/x-scala");
         expect(getMimeTypeFromMarkdownName("restructuredtext")?.mime).toBe("text/x-rst");
@@ -134,6 +144,8 @@ describe("getMimeTypeFromCKEditorLanguage", () => {
 describe("getMarkdownNameFromCKEditorLanguage", () => {
     it("keeps the last segment of the language when it resolves back", () => {
         expect(getMarkdownNameFromCKEditorLanguage("text-x-toml")).toBe("toml");
+        expect(getMarkdownNameFromCKEditorLanguage("text-x-ini")).toBe("ini");
+        expect(getMarkdownNameFromCKEditorLanguage("text-x-regex")).toBe("regex");
         expect(getMarkdownNameFromCKEditorLanguage("application-x-bat")).toBe("bat");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-vb")).toBe("vb");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-hcl")).toBe("hcl");
@@ -195,11 +207,13 @@ describe("getMimeTypeFromFileName", () => {
     it("names the language of a file by its extension, in any case", () => {
         expect([
             "app.js", "app.MJS", "types.ts", "script.py", "main.rb", "lib.rs", "Main.kt",
-            "Program.cs", "header.h", "README.md", "page.htm", "build.ps1", "Dockerfile"
+            "Program.cs", "header.h", "README.md", "page.htm", "build.ps1", "Dockerfile",
+            "Desktop.INI", "Cargo.toml"
         ].map(getMimeTypeFromFileName)).toEqual([
             "text/javascript", "text/javascript", "application/typescript", "text/x-python",
             "text/x-ruby", "text/x-rustsrc", "text/x-kotlin", "text/x-csharp", "text/x-csrc",
-            "text/x-gfm", "text/html", "application/x-powershell", "text/x-dockerfile"
+            "text/x-gfm", "text/html", "application/x-powershell", "text/x-dockerfile",
+            "text/x-ini", "text/x-toml"
         ]);
     });
 
@@ -225,6 +239,8 @@ describe("resolveEnabledMimeTypes", () => {
     it("falls back to the default MIME types when nothing is configured", () => {
         for (const enabled of [ enabledMimes(null), enabledMimes(undefined) ]) {
             expect(enabled).toContain("text/x-python");
+            expect(enabled).toContain("text/x-ini");
+            expect(enabled).toContain("text/x-regex");
             expect(enabled).not.toContain("text/x-cobol");
         }
     });

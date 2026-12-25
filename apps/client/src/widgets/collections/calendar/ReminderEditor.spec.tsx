@@ -17,7 +17,8 @@ import type { EventDateValues, ReminderDraft } from "../reminder_model";
 import ReminderEditor, { NewEventReminderEditor } from "./ReminderEditor";
 
 vi.mock("../../../services/i18n", () => ({
-    t: (key: string) => key
+    // The name of a help icon is its message.
+    t: (key: string, values?: { message?: string }) => values?.message ?? key
 }));
 
 beforeAll(() => preloadDropdownPopups());
@@ -78,15 +79,14 @@ describe("ReminderEditor", () => {
     }
 
     /**
-     * Opens the menu of the row and gives its rows: the progress flag of an event, the reschedule
-     * request, then the priorities.
+     * Opens the menu of the row and gives its rows: the reschedule request, then the priorities.
      */
-    function openMenu(count = 5) {
+    function openMenu() {
         const toggle = menuToggle();
         act(() => toggle.click());
         const rows = [ ...document.querySelectorAll<HTMLElement>(
             ".tn-dropdown-portal.calendar-event-reminder-menu li.dropdown-item") ];
-        expect(rows).toHaveLength(count);
+        expect(rows).toHaveLength(4);
         return rows;
     }
 
@@ -367,7 +367,7 @@ describe("ReminderEditor", () => {
         expect(customOf(blocked)?.classList.contains("is-disabled")).toBe(true);
     });
 
-    it("writes the priority and the flags, and removes the reminder with its last switch",
+    it("writes the priority and the reschedule, and removes the reminder with its last switch",
         async () => {
             const note = buildNote({
                 title: "Report", "#startDate": "2027-03-16",
@@ -375,28 +375,33 @@ describe("ReminderEditor", () => {
                 "#reminder:askForReschedule": ""
             });
             open(note);
-            const [ track, reschedule, ...priorities ] = openMenu();
-            // Two switches with their icons, then the priorities.
-            expect([ track, reschedule ].map((row) => [
-                row.classList.contains("tn-menu-toggle"),
-                row.querySelector<HTMLInputElement>("input.switch-toggle")?.checked
-            ])).toEqual([ [ true, false ], [ true, true ] ]);
-            expect([ track.querySelector(".bx-timer"), reschedule.querySelector(".bx-calendar") ])
-                .not.toContain(null);
-            expect(priorities.map((row) => [ row.textContent, row.getAttribute("aria-checked") ]))
-                .toEqual([
-                    [ "reminders.priority_high", "false" ],
-                    [ "reminders.priority_medium", "true" ],
-                    [ "reminders.priority_low", "false" ]
-                ]);
+            const [ reschedule, ...priorities ] = openMenu();
+            // A switch with its icon, then the priorities.
+            expect(reschedule.classList.contains("tn-menu-toggle")).toBe(true);
+            expect(reschedule.querySelector<HTMLInputElement>("input.switch-toggle")?.checked)
+                .toBe(true);
+            expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            // Its help icon explains it, and a press on the icon doesn't flip the switch.
+            const help = reschedule.querySelector<HTMLElement>(".contextual-help-icon");
+            expect(help?.getAttribute("aria-label")).toBe("reminders.request_reschedule_help");
+            await click(help ?? undefined);
+            expect(writes()).toEqual([]);
+            // Each priority says what its notifications do.
+            expect(priorities.map((row) => [
+                row.querySelector(".description")?.textContent, row.getAttribute("aria-checked")
+            ])).toEqual([
+                [ "reminders.priority_high_description", "false" ],
+                [ "reminders.priority_medium_description", "true" ],
+                [ "reminders.priority_low_description", "false" ]
+            ]);
+            expect(priorities[0].textContent)
+                .toBe("reminders.priority_highreminders.priority_high_description");
 
-            // The switches keep the menu open.
-            await click(track);
+            // The switch keeps the menu open.
             await click(reschedule);
             await click(priorities[0]);
             const rescheduleId = note.getOwnedLabel("reminder:askForReschedule")?.attributeId;
             expect(writes()).toEqual([
-                [ "reminder:trackOngoingProgress", "" ],
                 [ "reminder:priority", "high" ],
                 [ "removed", rescheduleId ]
             ]);
@@ -440,8 +445,9 @@ describe("ReminderEditor", () => {
             put.mockClear();
             open(notifying, { reminderClass: "due" });
             await pick(selectOf(groups(1)[0]), "1d");
-            const [ reschedule, high ] = openMenu(4);
+            const [ reschedule, high ] = openMenu();
             expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            expect(reschedule.querySelector(".contextual-help-icon")).not.toBeNull();
             await click(reschedule);
             await click(high);
             expect(writes()).toEqual([ [ "due:notifyBeforeStart", "1d" ],

@@ -35,7 +35,7 @@ The row of a reminder shows:
 *   The dates of the event. For a repeating reminder, these are the dates of the occurrence that the notification is about.
 *   A _Due date_ badge after the title, if the notification is about the due date of a task.
 *   The description of the reminder, if it has one.
-*   Badges: _Expired_ when the last date of the reminder is over, _Snoozed_ with the time when the notification comes back in its tooltip, _Dismissed_, how the reminder repeats, its priority, _Track ongoing progress_ and _Request reschedule_.
+*   Badges: _Expired_ when the last date of the reminder is over, _Snoozed_ with the time when the notification comes back in its tooltip, _Dismissed_, how the reminder repeats, its priority, _Track ongoing progress_ (an upcoming feature) and _Request reschedule_.
 
 For a reminder that notifies about both ends, _Start_ or _End_ after the title says which notification the row is about. A link after the dates leads to the row of the other notification.
 
@@ -54,7 +54,7 @@ The _Now_ line separates the notifications that already came from those that are
 To open the menu of a reminder, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button of its row, or right-click the row.
 
 *   The first items open the note in a new tab, in a new split, in a new window or in Quick edit.
-*   _Dismiss_ and _Snooze…_ are shown when the notification of the reminder waits for an answer. They work like the buttons of the notification. For a reminder that asks for a new date, the item reads _Dismiss…_.
+*   _Dismiss_ and _Snooze…_ are shown when the notification of the reminder waits for an answer, and _Mark as…_ also for the due date of a task. They work like the buttons of the notification. For a reminder that asks for a new date, the item reads _Dismiss…_.
 *   _Edit reminder…_ opens the reminder in the reminders dialog, which is described in <a class="reference-link" href="Reminders.md">Reminders</a>.
 *   _Delete reminder…_ removes the reminder, after asking for confirmation. For a calendar event or the due date of a task, only the reminder labels are removed, and the dates stay.
 

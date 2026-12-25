@@ -21,14 +21,16 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 
 | Spec | Covers |
 | --- | --- |
+| commons `reminders/tags`, `zone` | The tag forms with fixed expected values, a part of the sync protocol; gaps, repeated hours, a skipped day |
 | commons `reminders/durations`, `shorthand`, `recurrence_rules`, `event_dates`, `label_order`, `local_time` | The grammars with each fault and its position; the bounds; the end rules on the shared fixtures; the walk under every order of input, cycles against a plain iteration, the group limits |
 | commons `builtin_attributes.spec.ts` | The entries of the grant labels of every class (the alias among them) and of the three service labels, the two lists, the predicates with `child:` and capitals |
 | commons `reminders/classes`, `reminders/series_identity`, `task_states` | The table and its lookups; the label of a series that moves; the closed states, whatever the order of the definitions |
 | core `class_behavior`, `closings`, `schedule_pauses`, `state_change` | The callback; the records and their form; the dates that a closing covers, with a model over random closings; the records of every way to open a task, against an observer that asks after each write ([classes.md](classes.md)) |
-| core `task_scenarios.spec.ts` | Tasks on one and two databases: a repeating due date through its closings, a completion in the Task List with its undo, a closing on another device, a definition that arrives in parts |
+| core `task_scenarios.spec.ts` | Tasks on one and two databases: a repeating due date through its closings, a completion in the Task List with its undo, a closing on another device, a definition that arrives in parts, and the choice of a state on two devices |
+| core `answers_mark`, `mark_request` | `markCard()` and `undoMark()`: which cards take a state, every difference that makes a request `stale`, the cards that a state answers, a write that fails half way, the labels after an _Undo_; each field of the two bodies |
 | core `api_classes.spec.ts`, `search/expressions/due_date_comparison.spec.ts` | The methods of scripts for the class `due`, and the reminders of closed tasks in their results; `note.isDueOn()` |
-| core `identity`, `tags`, `state`, `activation`, `marks` | Fixed expected values: the sync protocol ([contracts.md](contracts.md)) |
-| core `zone`, `schedule` | Gaps, repeated hours, a skipped day; the rules, each under two zones; series stepped from wake to wake |
+| core `identity`, `state`, `activation`, `marks` | Fixed expected values: the sync protocol ([contracts.md](contracts.md)) |
+| core `schedule` | The rules, each under two zones; series stepped from wake to wake |
 | core `label_walk`, `definitions`, `payload` | The order under two orders of loading; skip rules; both syntaxes; `effectiveSince` by each kind of row; faults; each card field |
 | core `decide`, `commit`, `limits`, `candidates`, `service`, `summary` | Every row of the commit's table; slots, parking, the pace; what a row marks; the timer, the check, start and wake; announcements across a restart |
 | core `sync_wait`, `local_records`, `index` | Both rows of a change; the pull set, the push holds, the list and its versions; the records; the hooks |
@@ -51,6 +53,7 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | server `spec/etapi/create-entities`, `patch-attribute`, `delete-entities`, `permissions`, `import-zip`; `src/routes/api/sender.spec.ts`; `anonymization.spec.ts` | The flag and the reserved names |
 | server `spec/etapi/notifications-reminders.spec.ts` | The three ETAPI routes of the answers: the reach, the bodies, the codes, the flags, the database, the cap, the long poll, A23's refusals |
 | client `services/reminders.spec.ts`, `reminder_actions.spec.ts`, `components/app_startup.spec.ts`, `options/notifications.spec.tsx`, `notifications.spec.ts`, `notification_alerts.spec.ts` | The zone check, the prompts and codes, the card, the summary |
+| client `services/reminder_mark.spec.ts`, `services/reminder_cards.spec.ts`, `collections/tasks/TaskState.spec.tsx`, `TaskRecurrence.spec.tsx` | The choices and their lines, the request of each, `stale`, a lost answer, the _Undo_; the status line at each boundary, on both sides of a change of the clock; the planner of a state, for the list and for a card |
 | client `fattribute.spec.ts`, `attribute_detail.spec.tsx`, `ActiveContentBadges.spec.tsx`, the calendar's specs, `recurrence_reference.spec.ts` | Hidden labels, help entries, the switch; the calendar over the shared rules; the occurrences against `rrule` |
 | core `status.spec.ts`, `reminder_index.spec.ts`, `list.spec.ts`; client `services/reminder_list.spec.ts`, `type_widgets/reminder_list/*.spec.ts(x)` | The list of reminders ([list.md](list.md)) |
 | client `notification_presses.spec.ts`, `notification_core_channels.spec.ts`, `llm_chat/ReminderToolViews.spec.tsx` | A click on a reminder card opens its note, and the handler gets the buttons alone; the summary offered to the core channels; the chat's views of the nine AI tools |
@@ -75,8 +78,9 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 - commons `event_date_fixtures.ts`: `EVENT_DATE_FIXTURES` (labels and the start and end they mean)
   and `EVENT_TREE_FIXTURES` (trees in which two values of one date label reach a note), shared by
   the commons, core and calendar specs, so the backend and the calendar read them alike.
-  `TASK_MOVE_FIXTURES` holds what the Task List writes at a completion and the key that core must
-  give before and after it, shared by the client and core.
+  `TASK_MOVE_FIXTURES` holds what a move to the next date writes and the key that core must give
+  before and after it, shared by the client and core. A core spec has no planner:
+  `planTaskMove()` of `src/test/reminder_cards.ts` stands for that of the client.
 - A spec builds its own `ReminderService` with dependencies it controls, and its own
   `NotificationService` (`new NotificationService({ store, transport, settings,
   getLastSyncedBatchTime })`) with a transport that records its messages.
@@ -88,9 +92,9 @@ process: it swaps the database, loads Becca again and sets each instance's clock
 
 | Method | Does |
 | --- | --- |
-| `run(instance, fn)` | Runs `fn` on the instance with its wait, its reminder service and its timers as those of the process |
+| `run(instance, fn)` | Runs `fn` on the instance with its wait, its reminder service and its timers as those of the process, and calls `notifyChanged()` of its notification service at each commit, as a host's commit hook does |
 | `startServices(instance)` | Builds a `NotificationService` and a `ReminderService` for the instance, registers the gate, starts both and runs what is due. `getServices()` gives them with the messages they `sent` |
-| `tick(instance)` | One second later: reports the committed notification changes (`notifyChanged()`, as a host's commit hook does), runs the service and the instance's timers |
+| `tick(instance)` | One second later: runs the service and the instance's timers |
 | `wakeUp(instance)` | Runs the instance's timers first, which find the clock moved on as after a suspend, then the service |
 | `push()`, `pull()` | Each batch through `applyPushBatch()` or `applyPullBatch()`; a pull hands the client the server's list of each answer, also of an answer without changes |
 | `fetchPage()`, `arrive()`, `commit()` | One answer of a pull in three steps: a spec can stop between the arrival of a list and the commit of its rows |
@@ -126,8 +130,9 @@ process: it swaps the database, loads Becca again and sets each instance's clock
 - **No case depends on the machine's zone.** Every spec names the zone that the option holds;
   CI runs in UTC.
 - **The suites commit without telling `ws`**, so `subscribeToChanges()` reports nothing by itself.
-  Call `notifyChanged()` after a run (the harness's `tick()` does), or the service never sees the
-  cards that a commit wrote.
+  A host reports each commit at once, in the middle of a slice too. The harness does the same in
+  `run()`, and `service.spec.ts` through the `onTransactionCommit` of the database. Another spec
+  calls `notifyChanged()` itself, or its listeners never hear of a commit.
 - **`setDataKey()` emits no event.** A spec that opens a protected session calls
   `onProtectedSessionOpened()` itself (inside a CLS context) or emits `ENTER_PROTECTED_SESSION`,
   and resets the key in `afterEach`.

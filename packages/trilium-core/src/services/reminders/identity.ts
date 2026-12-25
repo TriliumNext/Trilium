@@ -7,6 +7,7 @@
  */
 
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { formatTimeKey } from "@triliumnext/commons/src/lib/notification_rules.js";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     getReminderClass,
@@ -16,8 +17,8 @@ import {
     formatReminderDuration,
     type ReminderDuration
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import type { ReminderMarkKind } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
-import { formatTimeKey } from "../notifications/model.js";
 import { hashedBlobId } from "../utils/index.js";
 
 const KEY_LENGTH = 12;
@@ -32,9 +33,6 @@ export type LonghandScope = "longhand" | ReminderEdge;
  */
 export type ActivationKind =
     "all" | "self" | LonghandScope | `${ReminderClassName}:${LonghandScope}`;
-
-/** The mark of a withdrawn card that a mark label keeps (design 6.6). */
-export type ReminderMarkKind = "seen" | "read";
 
 export interface ReminderKeyInput {
     reminderClass: ReminderClassName;

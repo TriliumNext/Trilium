@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { ReminderListRequest } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { render, type VNode } from "preact";
 import { act } from "preact/test-utils";
@@ -595,6 +598,51 @@ describe("ReminderListPage", () => {
                 || title === "reminder_list.delete").map((entry) => entry.enabled));
         }
         expect(enabled).toEqual([ [ true, true ], [ true, true ] ]);
+    });
+
+    it("takes the colors of the dots from the stylesheet that every layout loads", () => {
+        const [ list, shared ] = [ "index.css", "../../../stylesheets/style.css" ]
+            .map((path) => readFileSync(join(__dirname, path), "utf8"));
+        const names = [ ...list.matchAll(/var\((--tree-reminder-[a-z]+-color)\)/g) ]
+            .map(([ , name ]) => name);
+        expect(names).toHaveLength(4);
+        expect(names.filter((name) => !shared.includes(`${name}: `))).toEqual([]);
+    });
+
+    it("reads a change once its tab shows, and none that its answer has", async () => {
+        const observers: (() => void)[] = [];
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) {
+                observers.push(callback);
+            }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        });
+        try {
+            const host = new Component();
+            const page = await mount(undefined, {}, host);
+            await answer([ listItem("a", "2027-03-16T08:00") ], [], { revision: "5" });
+            const change = (revision: string) => act(async () => {
+                await host.handleEventInChildren("reminderListChanged", { revision });
+            });
+            await change("5");
+            expect(mocks.calls).toHaveLength(2);
+
+            page.style.display = "none";
+            await change("6");
+            await change("7");
+            expect(mocks.calls).toHaveLength(2);
+            page.style.display = "";
+            await act(async () => {
+                for (const callback of observers) {
+                    callback();
+                }
+            });
+            expect(mocks.calls).toHaveLength(4);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("places Now on the backend's clock when the browser's is ahead", async () => {

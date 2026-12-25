@@ -24,7 +24,7 @@ import { useZoomSteps } from "./zoom_pan";
 export interface TimelineItem<T = unknown> {
     /** Identifies the item while the data changes. Unique in the timeline. */
     key: string;
-    /** The text of the time column. */
+    /** The text of the time column. Read only for the rows that are drawn, as `timeTitle` is. */
     time?: string;
     /** The tooltip of the time, such as the full date. */
     timeTitle?: string;

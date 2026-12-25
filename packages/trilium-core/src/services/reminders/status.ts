@@ -3,8 +3,9 @@
  *
  * The readings of a reminder at a moment, from the facts of its schedule: the status that the
  * reminder icon of the tree shows (`readStatus()`), the entry of the list of reminders
- * (`readListReading()`), and the generation of a card that the view shows, which the answers and
- * the list take alike (`findShownCard()`).
+ * (`readListReading()`), the reminders that are snoozed, which the service and the answers take
+ * alike (`readSnoozedReminders()`), and the generation of a card that the view shows, which the
+ * answers and the list do (`findShownCard()`).
  */
 
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
@@ -18,18 +19,24 @@ import {
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { getOccurrenceAfter } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { parseReminderTag, type ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import type { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import { getTimeOfNotificationId, isShownRow } from "../notifications/model.js";
 import * as store from "../notifications/store.js";
-import { isCardRetired, type ScheduleFacts, toScheduleAnswer } from "./commit.js";
-import type { ReminderDefinition } from "./definitions.js";
+import {
+    isCardRetired, readScheduleFacts, type ScheduleFacts, toScheduleAnswer
+} from "./commit.js";
+import {
+    readDefinitionSettings, readNoteReminders, type ReminderDefinition
+} from "./definitions.js";
+import { createLabelWalkPass } from "./label_walk.js";
 import {
     findNextOccurrence, getDueTime, getEndTime, getPausedThrough, isSuppressed, type SeriesContext
 } from "./schedule.js";
-import { isCardCovered, type ReminderAnswer } from "./state.js";
-import { parseReminderTag, type ReminderTag } from "./tags.js";
-import type { ReminderZone } from "./zone.js";
+import { isCardCovered, isSnoozeText, type ReminderAnswer, STATE_LABEL } from "./state.js";
 
 /** The status of a note's reminders that the reminder icon of the tree shows. */
 export interface NoteReminderStatus {
@@ -56,6 +63,14 @@ export interface ShownCardValues {
     noteId: string;
     raisedAtMs: number;
     tag: ReminderTag;
+}
+
+/** A reminder whose answer that counts is a snooze, while no later date of it has come. */
+export interface SnoozedReminder {
+    definition: ReminderDefinition;
+    answer: ReminderAnswer & { untilMs: number };
+    /** Whether the snooze has ended, so that the reminder is due again. */
+    isEnded: boolean;
 }
 
 /** An entry of the list at a moment. */
@@ -118,6 +133,28 @@ export function toTarget(definition: ReminderDefinition) {
     return {
         noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition
     };
+}
+
+/**
+ * The snoozed reminders of every note. A snooze that counts no more (`isRetired()`) is left out.
+ * Read from the state labels and the stored entries, since an answer can leave no entry.
+ */
+export function readSnoozedReminders(context: ReadingContext): SnoozedReminder[] {
+    const settings = readDefinitionSettings();
+    const pass = createLabelWalkPass();
+    const snoozed: SnoozedReminder[] = [];
+    for (const noteId of collectSnoozedNotes()) {
+        for (const definition of readNoteReminders(noteId, settings, pass).reminders) {
+            const { countedAnswer: answer, schedule } =
+                readScheduleFacts(toTarget(definition), context);
+            const untilMs = answer?.untilMs ?? null;
+            const current = schedule?.current ?? null;
+            if (answer && untilMs !== null && (!current || current.isSnoozeReturn)) {
+                snoozed.push({ definition, answer: { ...answer, untilMs }, isEnded: !!current });
+            }
+        }
+    }
+    return snoozed;
 }
 
 /**
@@ -268,6 +305,23 @@ export function readOffReading(
         card: null,
         validUntilMs: hasLater && endMs > context.nowMs ? endMs : null
     };
+}
+
+/** The notes with a state or a stored entry that names a snooze. */
+function collectSnoozedNotes() {
+    const noteIds = new Set<string>();
+    for (const label of becca.findAttributes("label", STATE_LABEL)) {
+        if (isSnoozeText(label.value)) {
+            noteIds.add(label.noteId);
+        }
+    }
+    for (const { producer, tag, noteId } of store.getStoredNotifications()) {
+        if (noteId && tag && producer === REMINDER_PRODUCER_NAME
+            && parseReminderTag(tag)?.form === "snoozed") {
+            noteIds.add(noteId);
+        }
+    }
+    return noteIds;
 }
 
 /**

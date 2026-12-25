@@ -778,6 +778,7 @@
     "withdrawn": "This reminder changed",
     "fault-unreadable": "A reminder of this note could not be read",
     "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
-    "more-due": "More reminders are due"
+    "more-due": "More reminders are due",
+    "mark-as": "Mark as..."
   }
 }

@@ -1,4 +1,5 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { formatReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -20,7 +21,6 @@ import {
     readMarkRoot
 } from "./candidates.js";
 import { readNoteReminders } from "./definitions.js";
-import { formatReminderTag } from "./tags.js";
 
 const NOW = Date.UTC(2026, 11, 14, 7, 0, 0);
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };
@@ -166,10 +166,12 @@ describe("readCardEntry", () => {
     beforeEach(() => resetTree());
 
     it("takes a generation of the producer whose tag parses and that names a note", () => {
-        const tag = formatReminderTag({ form: "due", key: "aaaaaaaaaaaa",
-            occurrence: "2026-12-14T09:00" });
+        const base = { key: "aaaaaaaaaaaa", occurrence: "2026-12-14T09:00" };
+        const tag = formatReminderTag({ form: "due", ...base });
         expect(readCardEntry(generation({ tag }))).toEqual({ id: ID, notificationId: "row1",
-            noteId: "n1", key: "aaaaaaaaaaaa" });
+            noteId: "n1", key: "aaaaaaaaaaaa", isLive: true });
+        const answered = formatReminderTag({ form: "dismissed", ...base, atMs: NOW });
+        expect(readCardEntry(generation({ tag: answered }))).toMatchObject({ isLive: false });
         expect(readCardEntry(generation({ tag, producer: "script" }))).toBeNull();
         expect(readCardEntry(generation({ tag: "not a tag" }))).toBeNull();
         expect(readCardEntry(generation({ tag, noteId: null }))).toBeNull();

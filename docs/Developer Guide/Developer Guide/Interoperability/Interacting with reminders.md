@@ -83,7 +83,7 @@ These rules keep the copies of a card together:
 
 *   **One row for all the copies.** Trilium computes the key of a generation, `notificationId`, from `id` and `raisedAt`. All the copies of a card therefore have the same key, and the sync stores them as one row. The copies also have the same date, the `raisedAt` of the card. If two instances raised the card before they synchronized, the row that the sync brings replaces the local one, which describes the same card.
 *   **Two generations when the rules of the time zone differ.** A device converts the due time with the time-zone data of its runtime, such as Node.js or the browser. If that data is older or newer than on another device, for example after a country changed its rules, the two devices can raise the same occurrence an hour apart. Both copies have the same `id`, but different `raisedAt` values, so they are two generations, and their entries have different keys too. After a sync, every device keeps the later generation. A _Dismiss_ of either generation covers the occurrence on all of them. A snooze covers the other generation only if the snooze ends after that generation was raised.
-*   **No second raise.** Before it raises a card, the service reads the stored generations of its `id`. If the card is already stored, for example because a sync brought it, or if a later generation is stored, the service raises nothing.
+*   **No second raise.** Before it raises a card, the service reads the stored generations of its `id`. If the card is already stored, for example because a sync brought it, or if a later generation is stored, the service raises nothing. The one exception is a later generation of an earlier date. A repeating task can move to a date whose due time passed while the card of the date before it was snoozed. The new card then follows that generation by one or two milliseconds, and a card that comes back from a snooze at the next whole second.
 *   **One answer for all the copies.** An answer writes the label `reminder:state` on the note. The sync merges the values of this label instead of comparing their dates, so every instance keeps the same answer. Each instance then replaces its own card with an entry, one millisecond after the card. The entries of all the copies have the same key too.
 *   **No raise from an incomplete sync.** An instance raises nothing for a note that a sync changed, until the sync is complete. After a start, or when the computer wakes up, an instance with a sync server waits up to one minute for a sync. Until then, it doesn't raise a reminder that came due more than a minute ago, because another device might have answered it.
 *   **No alert before a check.** A card is _held_ while the reminder service of the instance hasn't confirmed it, for example a card that a sync brought before the service read its note. The instance lists a held card, but shows no toast, plays no sound, and doesn't send the card to the notification channels.
@@ -115,7 +115,7 @@ A closed task also affects the cards of the occurrences that Trilium leaves out:
 *   Trilium erases the card that waits for an answer, and writes no entry in its place. It doesn't raise this card again, even if the user opens the task again.
 *   A snoozed card comes back only if the task is open when the snooze ends.
 
-The Task List of Trilium doesn't close a repeating task that the user completes, as long as the task has a next date. Instead, it writes this date to the `#dueDate` label. Trilium then erases the card of an earlier date in the same way. The due date keeps its key and its `id`, as described in [Tasks that move to their next date](#tasks-that-move-to-their-next-date).
+Trilium doesn't close a repeating task that the user completes or cancels in the Task List or [from the card of its due date](#setting-the-state-of-a-task), as long as the task has a next date. Instead, it writes this date to the `#dueDate` label. Trilium then erases the card of an earlier date in the same way. The due date keeps its key and its `id`, as described in [Tasks that move to their next date](#tasks-that-move-to-their-next-date).
 
 ## Recognizing a reminder notification
 
@@ -130,7 +130,17 @@ The cards and the entries of reminders have these fields, through ETAPI, through
 | `noteId` | The note whose labels define the reminder. |
 | `type` | `persistent` for a card, `standard` for an entry. |
 | `attentionLevel` | For a card, the priority of the reminder: `low`, `medium` (the default) or `high`. For an entry, `low`. |
-| `handler`, `actions` | For a card, the handler `trilium:reminders` and the actions `snooze` and `dismiss`. An entry has neither. |
+| `handler`, `actions` | For a card, the handler of its class and its buttons. An entry has neither. |
+
+There are three kinds of cards:
+
+| Card | `handler` | `actions` |
+| --- | --- | --- |
+| A reminder of the class `reminder` | `trilium:reminders` | `snooze`, `dismiss` |
+| A due date that a `#due` label defines in its value | `trilium:reminders:due` | `snooze`, `dismiss` |
+| The due date of a task, which the `#dueDate` label of the note defines | `trilium:reminders:due` | `snooze`, `dismiss`, `mark` |
+
+A program that looks for cards tests whether the `handler` starts with `trilium:reminders`. The action `mark` [sets the state of the task](#setting-the-state-of-a-task).
 
 The producer `trilium:reminders` also raises two notices, which have no `tag`:
 
@@ -170,7 +180,7 @@ This card was due at 21:38 in Bucharest, as the internal API lists it:
 
 *   ETAPI lists the same fields, without `notificationId` and `revision`.
 *   The card has no `title`, because its note has no `#notificationGroup`. See [The content of a card](#the-content-of-a-card).
-*   No field of a card gives the class of its reminder. A program can read the class with the requests that read a card, described in [Answering a card](#answering-a-card).
+*   The `handler` depends on the class of the reminder. The requests that read a card, described in [Answering a card](#answering-a-card), also return the `class`.
 
 ## The notification ID
 
@@ -220,12 +230,12 @@ withdrawn = card [ ":" at ] ":withdrawn:" line [ ":seen" | ":read" ]
 
 | Form | Is | `raisedAt` | Trilium writes it when |
 | --- | --- | --- | --- |
-| `due` | a card | The due time of the occurrence. | The occurrence is due. |
-| `return` | a card | `until` | A snooze ends. |
+| `due` | a card | The due time of the occurrence, or a time right after a later generation of an earlier date. | The occurrence is due. |
+| `return` | a card | `until`, or the next whole second after a later generation of an earlier date. | A snooze ends. |
 | `back` | a card | One millisecond after the `withdrawn` entry. | A withdrawn card is valid again, for example because the user set its date back. |
 | `snoozed` | an entry | One millisecond after the card. | The card is snoozed. |
 | `dismissed` | an entry | One millisecond after the card. | The card is dismissed. |
-| `withdrawn` | an entry | One millisecond after the card. | The reminder of a waiting card changed or was removed, a `#recurrenceException` skips the date of the card, the reminder settings changed, or Trilium held the card without its reminder for at least an hour. `seen` or `read` keeps the mark of the card. |
+| `withdrawn` | an entry | One millisecond after the card. | The reminder of a waiting card changed or was removed, a `#recurrenceException` skips the date of the card, an _Undo_ took the date of the card from a repeating task, the reminder settings changed, or Trilium held the card without its reminder for at least an hour. `seen` or `read` keeps the mark of the card. |
 
 *   Only a card waits for an answer. An entry has no buttons, and Trilium marks it as read.
 *   When the task of a card is closed or moves to its next date, Trilium erases the card instead of writing an entry. See [Closed tasks](#closed-tasks).
@@ -271,7 +281,7 @@ A refused new date answers nothing: the card stays as it was, and the reminder k
 
 The answer applies on every instance, the same as pressing the buttons. Trilium removes the card instead of replacing it if the user turned off the _Reminders_ category. An answer through the `/api/` requests also removes the card if the reminders already wrote 30 notifications in the last minute. In both cases, the answer still counts. ETAPI refuses an answer while the reminders have written 30 notifications in the last minute, and Trilium then writes nothing.
 
-A snooze ends after the given duration. Its days are calendar days in the reminder time zone, and its hours and minutes are real time. Trilium rounds the end up to a whole second. A snooze lasts from one minute to 366 days.
+A snooze ends after the given duration. Its days are calendar days in the reminder time zone, and its hours and minutes are real time. Trilium rounds the end up to a whole second. A snooze lasts from one minute to 366 days. The card doesn't come back if the reminder has lost its date by then, for example because a `#recurrenceException` skips it, or because an _Undo_ took it from a repeating task.
 
 These requests answer a card:
 
@@ -280,9 +290,11 @@ These requests answer a card:
 | `GET /etapi/notifications/{id}/reminder` |  | What the buttons of the card would do. |
 | `POST /etapi/notifications/{id}/snooze` | `raisedAt`, and optionally `duration` | `{ "answer": "snoozed", "occurrence", "until" }` |
 | `POST /etapi/notifications/{id}/dismiss` | `raisedAt`, and optionally `start` | `{ "answer": "dismissed", "occurrence" }`, and `start` when the reminder moved |
-| `GET /api/reminders/notification/{id}` |  | `{ "class", "snooze", "asksForReschedule", "isEntryDate" }`, and the `start` and the `end` of the reminder |
+| `GET /api/reminders/notification/{id}` |  | `{ "class", "snooze", "asksForReschedule", "isEntryDate" }`, and the `start` and the `end` of the reminder. With the `raisedAt` of the card in the query, also `mark`, for a card that takes a state. |
 | `POST /api/reminders/snooze` | `id`, `raisedAt` and `duration` | Status 204. |
 | `POST /api/reminders/dismiss` | `id` and `raisedAt`, and optionally `start` and `end` | Status 204. |
+| `POST /api/reminders/mark` | `id`, `raisedAt`, the states, the labels and their changes. See [Setting the state of a task](#setting-the-state-of-a-task). | `{ "undo" }` |
+| `POST /api/reminders/mark/undo` | The `undo` of that answer | Status 204. |
 
 The ETAPI requests are described in [Answering reminders](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications#answering-reminders), in the User Guide. An answer needs both notification permissions of the token, `notifications:read` and `notifications:write`. Without `notifications:read`, an answer gets 404 `REMINDER_NOT_FOUND`, even for a card that waits. Without `notifications:write`, it gets 403 `PERMISSION_DENIED`.
 
@@ -292,30 +304,99 @@ The two kinds of requests answer differently:
 
 | Case | ETAPI | `/api/` |
 | --- | --- | --- |
-| The list shows no generation of a reminder under this `id`. | 404 `REMINDER_NOT_FOUND` | Status 204, or 409 `stale` for a _Dismiss_ with a new date. Nothing is answered. |
-| The list shows another generation, or an entry. | 409 `REMINDER_NOT_WAITING` | Status 204, or 409 `stale` for a _Dismiss_ with a new date. Nothing is answered. |
-| A sync brought an answer to this card, and the instance hasn't replaced the card yet. | 409 `REMINDER_NOT_WAITING` | The card is answered. Of the two answers, the later one counts. |
-| The task of the card was closed or moved to its next date, and the instance hasn't erased the card yet. | 409 `REMINDER_NOT_WAITING` | 409 `stale` for a snooze, and for a _Dismiss_ with a new date. Nothing is answered. A _Dismiss_ without a new date answers the card. |
+| The list shows no generation of a reminder under this `id`. | 404 `REMINDER_NOT_FOUND` | Status 204, or 409 `stale` for `mark` and for a _Dismiss_ with a new date. Nothing is answered. |
+| The list shows another generation, or an entry. | 409 `REMINDER_NOT_WAITING` | Status 204, or 409 `stale` for `mark` and for a _Dismiss_ with a new date. Nothing is answered. |
+| A sync brought an answer to this card, and the instance hasn't replaced the card yet. | 409 `REMINDER_NOT_WAITING` | 409 `stale` for `mark`. A snooze or a _Dismiss_ answers the card. Of the two answers, the later one counts. |
+| The task of the card was closed or moved to its next date, or the reminder lost the date of the card, and the instance hasn't removed the card yet. | 409 `REMINDER_NOT_WAITING` | 409 `stale` for a snooze, for `mark` and for a _Dismiss_ with a new date. Nothing is answered. A _Dismiss_ without a new date answers the card. |
 | Limit | 10 answers per minute, for all the programs together. No answer while the reminders have written 30 notifications in the last minute. Over a limit, 429 `REMINDER_BUDGET`, and nothing is answered. | None. |
-| `duration` of a snooze | Optional. Without it, the duration that the _Snooze_ button suggests. | Required. |
+| `duration` of a snooze | Optional. Without it, the `snooze` duration of the reminder, or 10 minutes. | Required. |
 | A new date | `start` in the request of _Dismiss_. | `start` in the request of _Dismiss_, and optionally a new `end`. |
 
-Except for `stale`, the `/api/` requests don't tell whether they answered. For example, a server answered `204` to this request, because the card that it names was raised at 19:35:00.000, not at 19:34:00.000. The card stayed as it was:
+Status 200 of `POST /api/reminders/mark` means that Trilium set the state and answered the card. A snooze or a _Dismiss_ through `/api/` doesn't tell whether it answered, except for `stale`. For example, a server answered `204` to this request, because the card that it names was raised at 19:35:00.000, not at 19:34:00.000. The card stayed as it was:
 
 ```
 POST /api/reminders/snooze
 {"id":"trilium:reminders:te2m5S0sMV2N10UrNXn5","raisedAt":"2026-12-09 19:34:00.000Z","duration":"1m"}
 ```
 
-A read of the list after an `/api/` request shows the current state, which all the devices share, not the outcome of the request. Another device might have answered the card in the meantime, and the entry in the list is then its answer. An answer can also remove the card without an entry, when the _Reminders_ category is off or the reminders already wrote 30 notifications in the last minute. So after an `/api/` request, a program can't always tell whether its own answer counted. Through ETAPI, the status of the request gives the outcome.
+A read of the list after such a request shows the current state, which all the devices share, not the outcome of the request. Another device might have answered the card in the meantime, and the entry in the list is then its answer. An answer can also remove the card without an entry, when the _Reminders_ category is off or the reminders already wrote 30 notifications in the last minute. So a program can't always tell whether its own answer counted. Through ETAPI, the status of the request gives the outcome.
 
 It is recommended that a program answers a card in these steps:
 
 1.  Find the card. For an answer that the user gave on a card that the program shows, it is that card: keep its `id` and its `raisedAt`, also when the program sends the answer again later. For an alarm that isn't bound to a card yet, find the current card as described in [Finding the card of a search result](#finding-the-card-of-a-search-result).
 2.  Through ETAPI, read `GET /etapi/notifications/{id}/reminder` first. Answer only if `isWaiting` is `true` and `raisedAt` is the generation that the program found. A sync can bring an answer that covers a card before the instance replaces the card, and the tag of the card doesn't show it. For an automatic answer, such as the answer to a local alarm, also check that `isHeld` is `false` and that the response has `start` and `notifyBefore`. It has them only while the instance has the reminder of this `id`. Otherwise, check again later. The `/api/` view has no such fields, so through the `/api/` requests, answer automatically only an `id` that the program computed with the current options of the instance.
 3.  Answer the card with its `id` and its `raisedAt`.
-4.  Check the outcome. Through ETAPI, status 200 means that the answer counted, and 409 `REMINDER_NOT_WAITING` that the card was answered elsewhere or changed. 429 `REMINDER_BUDGET` means that nothing was answered. Wait, check the card again as in step 2, and send the same answer again, with the same `raisedAt`. Through the `/api/` requests, the outcome can stay unknown.
+4.  Check the outcome. Through ETAPI, status 200 means that the answer counted, and 409 `REMINDER_NOT_WAITING` that the card was answered elsewhere or changed. 429 `REMINDER_BUDGET` means that nothing was answered. Wait, check the card again as in step 2, and send the same answer again, with the same `raisedAt`. Through the `/api/` requests, the outcome of a snooze or a _Dismiss_ can stay unknown.
 5.  If the card was answered elsewhere, drop the program's own answer. The other answer counts on every device. If the list shows a newer card of the same `id`, such as a card back from a snooze, show it instead, and let the user answer it.
+
+### Setting the state of a task
+
+The action `mark` is the _Mark as…_ button of Trilium, on the card of the due date of a task. It sets the state of the task and dismisses the card in one transaction. A state that closes the task moves a repeating task to its next date instead, as long as it has one.
+
+ETAPI doesn't run this action. A program that uses ETAPI dismisses the card, and then sets the `#taskState` label of the note. The order matters, because a card doesn't wait for an answer after its task was closed: ETAPI then refuses the dismissal with 409 `REMINDER_NOT_WAITING`. For a repeating task, the program writes the next date to the `#dueDate` label, as described in [Tasks that move to their next date](#tasks-that-move-to-their-next-date).
+
+Through the `/api/` requests, the client plans the new labels, and Trilium writes them only if the task is still as the client read it:
+
+1.  `GET /api/reminders/notification/{id}?raisedAt={raisedAt}` returns `mark` if the card takes a state.
+2.  The client reads the labels of the task, plans the changes for the chosen state, and sends both with `POST /api/reminders/mark`.
+3.  Trilium compares what the client sent with the task, the states and the cards. If something is different, it writes nothing and answers with 409 `stale`. The client then starts again from step 1, and the user chooses again.
+4.  Otherwise, Trilium writes the answers and the labels, and returns `undo`. `POST /api/reminders/mark/undo` with this value restores the labels, unless they changed in the meantime. The card stays dismissed.
+
+`mark` has these fields:
+
+| Field | Content |
+| --- | --- |
+| `day` | The current day in the reminder time zone. The next date of a repeating task is after this day, and after the date of the card. |
+| `otherCards` | The other cards of the due date of the task that wait for an answer, with their `id`, `raisedAt` and `occurrence`. |
+| `nextAt` | The time when the date of the card notifies again if the task stays open: a later notification time, or the end of a snooze. It is missing if there is none. |
+
+This request marks a task as done that is due every day and has three repetitions left. The `labels` are shortened here to one of four:
+
+```json
+{
+    "id": "trilium:reminders:7UhEbKJN70VaHLIn8MYr",
+    "raisedAt": "2026-12-24 21:00:00.000Z",
+    "from": { "id": "_taskStateNone", "name": "none", "isCompleted": false },
+    "to": { "id": "_taskStateDone", "name": "done", "isCompleted": true },
+    "otherCards": [],
+    "labels": [
+        {
+            "attributeId": "PTJuWCniZ7Oy",
+            "name": "dueDate",
+            "value": "2026-12-25",
+            "position": 10,
+            "isInheritable": false,
+            "isOwned": true
+        }
+    ],
+    "changes": [
+        { "name": "dueDate", "value": "2026-12-26" },
+        { "name": "taskRecurrence", "value": "RRULE:FREQ=DAILY;COUNT=2" },
+        {
+            "name": "taskSeries",
+            "value": "2026-12-25T11:00 RRULE:FREQ=DAILY;COUNT=3 2026-12-26T11:00 RRULE:FREQ=DAILY;COUNT=2"
+        },
+        { "name": "taskCompletedDate", "value": null },
+        { "name": "taskState", "value": null }
+    ],
+    "day": "2026-12-25"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `from`, `to` | The state that the task has, and the chosen one. `id` is the note that defines the state, or `null` if no note defines it. |
+| `otherCards` | The `id` and the `raisedAt` of the `otherCards` of `mark`. |
+| `nextAt` | The `nextAt` of `mark`, or `null` without one. Only for a state that leaves the task open. |
+| `labels` | All the labels `dueDate`, `dueTime`, `taskRecurrence`, `taskSeries`, `reminder`, `due`, `taskCompletedDate` and `taskState` that the note owns or inherits, in the order in which Trilium reads the labels of a reminder. |
+| `changes` | The labels to write, each name once, in this order: `dueDate`, `taskRecurrence`, `taskSeries`, `reminder`, `taskCompletedDate`, `taskState`. The value `null` removes the labels of this name that the note owns. A change of `reminder` can name one of several labels with its `attributeId`. If the task keeps its state, the list leaves out `taskState` and `taskCompletedDate`, and is usually empty. |
+| `day` | The `day` of `mark`. Only with a change of `dueDate`. |
+
+The request also dismisses the `otherCards` that the state answers:
+
+*   A state that leaves the task open dismisses the cards about the same date.
+*   A move to a next date, which leaves the task open, dismisses the cards about every earlier date.
+*   A state that closes the task dismisses all of them. If the recurrence rule ends at a later date than `#dueDate`, the client also writes this last date to `#dueDate`. Otherwise, the closed task could still notify about the dates that are left.
 
 ### Other requests
 
@@ -518,7 +599,7 @@ The entries are ordered by their time, then by `id`. A cursor or an anchor with 
 
 To read the list around a time, send two requests with the same `anchor`, one `forward` and one `backward`, and join them if their `revision` is the same. After `validUntil`, read the pages again. A request can wait while Trilium builds the list after its start, so it is recommended to allow it a few minutes.
 
-A refused request answers 400 `invalid-input`, 404 `note-not-found` for an `ancestorNoteId` that doesn't exist, or 409 `not-initialized`. Whenever the list can change, the instance sends the message `{ "type": "reminder-list-changed" }` to the WebSocket of every client. A program that shows the list then reads it again.
+A refused request answers 400 `invalid-input`, 404 `note-not-found` for an `ancestorNoteId` that doesn't exist, or 409 `not-initialized`. Whenever the list can change, the instance sends a message such as `{ "type": "reminder-list-changed", "revision": "Zr8KpQ2x.41" }` to the WebSocket of every client. A program that shows the list then reads it again, unless the pages that it shows have this `revision` already.
 
 ## Times
 
@@ -529,7 +610,7 @@ A reminder without a time notifies at the time of the all-day reminders, the `re
 Two times describe when a notification comes:
 
 *   The _notification time_ is `notifyDate` and `notifyTime` of a search result. It is the start, or the end for the notification about the end, minus the lead time, on the clock of the reminder time zone. For a reminder without a time, the start is the all-day time of its first day, and the end the all-day time of its last day.
-*   The _due time_ is the moment at which Trilium raises the card, the `raisedAt` of its `due` generation. Trilium subtracts the days of the lead time on the clock of the reminder time zone. It then converts this time to UTC, and subtracts the hours and minutes of the lead time as real time.
+*   The _due time_ is the moment at which the reminder is due. It is the `raisedAt` of the `due` generation, except [after a later generation of an earlier date](#generations-of-a-card). Trilium subtracts the days of the lead time on the clock of the reminder time zone. It then converts this time to UTC, and subtracts the hours and minutes of the lead time as real time.
 
 The two times are equal, except when the clock of the reminder time zone changes between them. For example, in Bucharest the clock moves from 03:00 to 04:00 on 28 March 2027. A meeting from 04:30 to 05:30 that notifies 3 hours before its end has the notification time 02:30. The due time is 3 real hours before 05:30, which is 01:30 on the clock of Bucharest, `2027-03-27 23:30:00.000Z`.
 
@@ -607,7 +688,7 @@ Trilium reads these values from the labels, after it applies the rules of remind
 
 ### Tasks that move to their next date
 
-When the user completes a repeating task in the Task List, Trilium writes the next date to the `#dueDate` label. The start is a part of the key, so with the new date alone, the due date would have a new key, and the answers to its earlier cards would no longer count. For this reason, if the due date notifies, Trilium also writes a `#taskSeries` label, which keeps the dates that the key was computed from:
+When the user completes or cancels a repeating task in the Task List or from the card of its due date, Trilium writes the next date to the `#dueDate` label. The start is a part of the key, so with the new date alone, the due date would have a new key, and the answers to its earlier cards would no longer count. For this reason, if the due date notifies, Trilium also writes a `#taskSeries` label, which keeps the dates that the key was computed from:
 
 ```
 taskSeries = first " " current
@@ -660,7 +741,7 @@ A refused `/api/` request of reminders answers with a `code` alone, such as `{"c
 | 404 | `note-not-found` | The `ancestorNoteId` of a list doesn't exist. |
 | 409 | `not-initialized` | The database isn't ready yet. |
 | 409 | `read-only` | The database is read-only, so an answer would be lost. |
-| 409 | `stale` | The card of a _Dismiss_ with a new date no longer waits: another answer replaced it, or the reminder changed. For a snooze, the task of the card was closed or moved to its next date. |
+| 409 | `stale` | The card of a _Dismiss_ with a new date no longer waits: another answer replaced it, or the reminder changed. For a snooze, the task of the card was closed or moved to its next date, or the reminder lost the date of the card. For `mark`, the card takes no state, or the task, the states or the cards changed after the client read them. For `mark/undo`, the labels of the task changed. |
 | 409 | `no-reschedule` | The reminder doesn't take a new date. |
 | 500 |  | Another error, which Trilium writes to its log. |
 

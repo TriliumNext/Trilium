@@ -7,6 +7,9 @@ import { summarizeFeed } from "@triliumnext/commons";
 import {
     NOTIFICATION_RENDER_FIXTURES
 } from "@triliumnext/commons/src/lib/notification_render_fixtures.js";
+import {
+    DUE_REMINDER_HANDLER, REMINDER_HANDLERS
+} from "@triliumnext/commons/src/lib/notifications.js";
 import type {
     BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
@@ -1430,8 +1433,9 @@ describe("DesktopNotificationChannel", () => {
     describe("buttons", () => {
         const target = (shown: TriliumNotification) => ({ id: shown.id, raisedAt: RAISED_AT });
 
-        it("shows the buttons of a reminder, and passes a press of one once", async () => {
-            const shown = card();
+        it.each(REMINDER_HANDLERS)("shows the buttons of a card of %s before a window reports, and "
+            + "passes a press of one once", async (handler) => {
+            const shown = card({ handler });
             const { channel, relay } = connect([ shown ]);
             offer(channel, alertOf(shown));
             await flush();
@@ -1442,8 +1446,26 @@ describe("DesktopNotificationChannel", () => {
             native().emit("action", { actionIndex: 1 }, 1);
             native().emit("action", { actionIndex: 1 }, 1);
             expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
-                target: target(shown), handler: "trilium:reminders",
+                target: target(shown), handler,
                 action: { index: 1, id: "dismiss", revision: "r1" }
+            });
+        });
+
+        it("shows the third button of a task's due date, and passes a press of it", async () => {
+            const shown = card({ handler: DUE_REMINDER_HANDLER, actions: [
+                { id: "snooze", caption: "Snooze" }, { id: "dismiss", caption: "Dismiss" },
+                { id: "mark", caption: "Mark as..." }
+            ] });
+            const { channel, relay } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(native().options.actions).toEqual([ "Snooze", "Dismiss", "Mark as..." ]
+                .map((text) => ({ type: "button", text })));
+            showNative();
+            native().emit("action", { actionIndex: 2 }, 2);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                target: target(shown), handler: DUE_REMINDER_HANDLER,
+                action: { index: 2, id: "mark", revision: "r1" }
             });
         });
 

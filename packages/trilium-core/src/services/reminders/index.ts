@@ -6,7 +6,8 @@
  * service runs or not.
  */
 
-import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { REMINDER_HANDLERS, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -31,7 +32,6 @@ import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
 import { recordStateChange } from "./state_change.js";
 import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
 
 let service: ReminderService | null = null;
 let isSubscribed = false;
@@ -63,7 +63,9 @@ export function initReminders() {
         onAlertPending: (notification) => service?.onAlertPending(notification),
         onAlertDropped: (notification) => service?.onAlertDropped(notification)
     });
-    registerActionHandler(REMINDER_HANDLER, answerPress);
+    for (const name of REMINDER_HANDLERS) {
+        registerActionHandler(name, answerPress);
+    }
 }
 
 /** Starts the reminder service of this database, unless it runs or the database is read-only. */
@@ -133,9 +135,9 @@ function subscribeService() {
     }
     isSubscribed = true;
     const forwardLocal = (event: "created" | "changed" | "deleted") =>
-        ({ entityName, entity }: { entityName: string; entity: MarkedRow }) => {
+        ({ entityName, entity, isExpansion }: LocalChange) => {
             // An attribute reaches the service with its stored row, through the rules above.
-            if (entityName !== "attributes") {
+            if (entityName !== "attributes" && !isExpansion) {
                 const row = entityName === "note_reordering" ? toReorderedParent(entity) : entity;
                 service?.onLocalEntityChange(entityName, row);
                 findReminderIndex()?.onEntityEvent(event, entityName, row);
@@ -164,6 +166,14 @@ function subscribeService() {
     events.subscribe(events.LEAVE_PROTECTED_SESSION,
         () => findReminderIndex()?.onProtectedSession(false));
     events.subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
+}
+
+/** What the event of a local change carries. */
+interface LocalChange {
+    entityName: string;
+    entity: MarkedRow;
+    /** Whether a branch was only expanded or collapsed in the tree. */
+    isExpansion?: boolean;
 }
 
 /** The parent of the children whose order changed. Its event has their positions by branch ID. */

@@ -97,6 +97,7 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     createNotSyncedOption("reminderPullHolds", "");
     createNotSyncedOption("reminderServerHolds", "");
     createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderPushers", "[]");
     createNotSyncedOption("reminderAnnounced", "[]");
 }
 
@@ -214,7 +215,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeNoteIndentWithTabs", value: "false", isSynced: true },
     {
         name: "codeNotesMimeTypes",
-        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
+        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-ini","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-regex","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
         isSynced: true
     },
     { name: "codeNotesMimeTypesSortAlphabetically", value: "true", isSynced: true },
@@ -325,7 +326,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeBlockThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeBlockThemeDark", value: "default:vs-code-dark", isSynced: false },
     { name: "codeBlockWordWrap", value: "false", isSynced: true },
-    { name: "codeBlockLineNumbers", value: "true", isSynced: true },
+    { name: "codeBlockLineNumbers", value: "false", isSynced: true },
     { name: "codeBlockTabWidth", value: "4", isSynced: true },
 
     // Text note configuration
@@ -423,6 +424,7 @@ const defaultOptions: DefaultOption[] = [
     },
     { name: "reminderServerHolds", value: "", isSynced: false },
     { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderPushers", value: "[]", isSynced: false },
     { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
@@ -473,7 +475,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
+    "reminderPushers", "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
     "mobileTimePickerMinuteStep"
 ] as const satisfies readonly OptionNames[];
 

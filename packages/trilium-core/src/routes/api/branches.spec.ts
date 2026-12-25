@@ -293,7 +293,8 @@ describe("Branches API (core)", () => {
 
                 expect((await api.put(`/api/branches/${branchId}/expanded/1`)).status).toBe(204);
                 expect(emit).toHaveBeenCalledWith(eventService.ENTITY_CHANGED, {
-                    entityName: "branches", entity: becca.getBranchOrThrow(branchId)
+                    entityName: "branches", entity: becca.getBranchOrThrow(branchId),
+                    isExpansion: true
                 });
                 expect(error).not.toHaveBeenCalled();
             } finally {

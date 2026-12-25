@@ -30,6 +30,7 @@ A case that a spec can hold is reproduced in `scenarios.spec.ts` with `ReminderI
 | An opt-out | A `#reminder=off`, or an `off` of an edge, reaches the note from a parent, a template or its calendar; `off` wins whatever the order | [definitions-and-schedule.md](definitions-and-schedule.md), "The longhand" |
 | The occurrence ended before `effectiveSince` | A row of the reminder is newer than the end of the occurrence: the label was added late, the note got a new parent or template, a calendar drag saved the date labels again, or an opt-out went (an activation record) | [definitions-and-schedule.md](definitions-and-schedule.md), "The schedule" |
 | The task is closed | A `#taskState` that reaches the note is `cancelled` or a completed state: `isSuppressed` in the results, _Task closed_ in the reminders dialog. A due date that repeats notifies again at the first date that the closing does not cover | [classes.md](classes.md), "Which occurrences a closing covers" |
+| The task moved on | `#taskSeries` names the current date, and `#dueDate` is after the date in question: a state of the Task List or of the notification moved the task, and the card of an earlier date goes | [classes.md](classes.md), "A series that moves" |
 | The task was closed when the date passed | A `closing-ended` record among the service labels names the time | [classes.md](classes.md), "The records of a closing" |
 | An answer covers it | `isDismissed` in a search with `includeDismissed`, or the state label of the key | [contracts.md](contracts.md), "The state label" |
 | A block of the commit | The note waits for a sync; the first sync after a start or a wake holds a raise due over a minute ago, for 60 seconds at most; no slot is free (the notice `trilium:reminders:more`); the store holds 1,000 rows; the pace of 20 raises a minute is used | [service.md](service.md), "The commit", "Limits" |
@@ -71,6 +72,6 @@ A case that a spec can hold is reproduced in `scenarios.spec.ts` with `ReminderI
 
 | What the list shows | Means |
 | --- | --- |
-| A `withdrawn` entry, _This reminder changed_ | A change made here, or of an option, took the card's reminder away, or the card was held without its reminder for an hour |
+| A `withdrawn` entry, _This reminder changed_ | A change made here, or of an option, took away the card's reminder, or its date alone, as `#recurrenceException` and an _Undo_ do, or the card was held without them for an hour |
 | A `dismissed` or `snoozed` entry | An answer, given here or brought by sync |
 | Nothing | The card was erased. An answer erases it while the category is off or the producer's budget is used up, a withdrawal while the category is off or the store is at its limit, the closing of its task or its move to the next date, and a program with `POST /api/notifications/dismiss` and the reason `handler` or `force` |

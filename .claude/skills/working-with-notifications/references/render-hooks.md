@@ -12,6 +12,8 @@ notification message_ still show or send the stored notification.
 
 Only built-in code of the client registers a hook. Scripts and plugins have no API for it, and
 neither does the backend. The rules are in `packages/commons/src/lib/notification_render_hooks.ts`.
+The hook to read as an example is `DUE_CARD_HOOK` of `apps/client/src/services/reminder_cards.ts`,
+which writes how far a due date is on a line above the stored text.
 
 ## Registering
 
@@ -41,6 +43,9 @@ export function registerBackupHook() {
 - Register it once per window, next to the handlers in `app_startup.ts`, before
   `notificationStore.start()`. A new eager module shows in `pnpm dev:check-startup`
   (measure-startup-requests skill).
+- A hook that is live only shows on the cards of the panel alone, so the panel can register it
+  when it loads and nothing is added to the start, as `NotificationPanel.tsx` does with
+  `registerReminderCardHooks()` of `services/reminder_cards.ts`.
 - `render()` is synchronous, so a hook that needs a heavy module registers after an `import()` of
   that module. The cards draw again at the registration; a toast or a system notification that
   shows already keeps what it shows.
@@ -67,10 +72,13 @@ script that borrowed the name. A transient notification has no tag, so only `han
 
 `render()` gets `notification`, `rendition` (what the surface shows so far), `scope` (`session` on a
 card and a toast, `public` for a system notification) and `nowMs`. Both objects are frozen. In
-the scope `public`, the notification has no private text.
+the scope `public`, the notification has no private text. On a card, `nowMs` moves on at each
+whole minute of the clock. It is never before the `raisedAt` of the card's notification, which a
+backend whose clock runs ahead can date later.
 
-**It is pure, synchronous and fast.** It runs for each card that it selects at each draw of the
-panel, so it reads only its context and what never changes, and it takes the time from `nowMs`.
+**It is pure, synchronous and fast.** It runs at each draw of a card that it selects, of which the
+panel can have hundreds, so it reads only its context and what never changes, and it takes the
+time from `nowMs`. What it reads elsewhere draws no card again.
 
 It returns the fields to change, or `null` for none:
 
@@ -85,6 +93,11 @@ It returns the fields to change, or `null` for none:
 
 - **A patch applies whole or not at all.** An unknown field refuses it, `actions` and `state`
   included, and so does a promise.
+- **A line above the text**: put it first in `description`, before a line break. A card draws the
+  first line of a description as `.notification-card-description-lead`, which also describes the
+  card to assistive technology, so `descriptionClass` can style that line alone.
+- **The hint of a private text that is hidden** is in the `description` that a hook gets on a card.
+  The card adds it again after a hook that removed the description.
 - A rendition takes at most 8 KiB as JSON, or the size of its base if that is larger.
 - A label shows only with a progress, so a hook that adds a progress gives its label too.
 - Several hooks run in the order of their registration, each on the `rendition` of the one before.
@@ -95,7 +108,7 @@ It returns the fields to change, or `null` for none:
 
 | Surface | Hooks | Draws again |
 | --- | --- | --- |
-| a card, stored or transient (`CardMain` of `NotificationCard.tsx`) | all | each minute, at each change of the feed, and when a hook is registered or removed |
+| a card, stored or transient (`CardMain` of `NotificationCard.tsx`) | all | at each whole minute of the clock, at a change of its notification or of the title or the icon of its note, when a protected session opens, when a handler is registered, and when a hook is registered or removed |
 | a toast, and any surface that uses `port.describe()` | those that are not live only | when its notification changes |
 | a system notification of the desktop application | those that are not live only, applied by one window | when its base changes |
 
@@ -133,7 +146,8 @@ shows.
 ## Testing
 
 - **A hook of a feature**: export the hook, or the function that makes its text, and call
-  `render()` with a context of the spec. For the filter and the checks too, pass the hook to
+  `render()` with a context of the spec, as `reminder_cards.spec.ts` does. For the filter and the
+  checks too, pass the hook to
   `applyRenderHooks([ hook ], notification, base, { scope, isLive, nowMs }, onFailure)`.
 - **On a card**: `NotificationCard.spec.tsx` registers hooks on `notificationStore` and draws with
   `apps/client/src/test/fake_notification_host.ts`. The store is one object for the whole spec

@@ -105,7 +105,7 @@ The portal lists only the applications registered for the file's type. Text edit
 
 To make an editor appear without changing the default application, add it under `[Added Associations]` in `~/.config/mimeapps.list`, using the name of the editor's `.desktop` file:
 
-```toml
+```ini
 [Added Associations]
 text/html=org.gnome.TextEditor.desktop;
 ```

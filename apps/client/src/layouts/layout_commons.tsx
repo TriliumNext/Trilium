@@ -147,6 +147,7 @@ export function LazyDialog({ loader, triggerEvents }: LazyDialogProps) {
     const [ Dialog, setDialog ] = useState<ComponentType>();
     const [ pendingEvent, setPendingEvent ] = useState<{ name: EventNames, data: unknown }>();
     const loadStarted = useRef(false);
+    const isLoaded = useRef(false);
 
     useLayoutEffect(() => {
         if (!parentComponent) return;
@@ -157,13 +158,15 @@ export function LazyDialog({ loader, triggerEvents }: LazyDialogProps) {
     // Stable identity so it does not churn useTriliumEvents' handler registration on each of the
     // load's state updates.
     const handleSummons = useCallback(async (data: EventData<EventNames>, name: EventNames) => {
+        if (isLoaded.current) return;
+        setPendingEvent({ name, data });
         // Guards against a second summons that arrives before the import resolves (the component
         // state is still undefined then, so it cannot be used to short-circuit the load).
         if (loadStarted.current) return;
         loadStarted.current = true;
         const module = await loader();
+        isLoaded.current = true;
         setDialog(() => module.default);
-        setPendingEvent({ name, data });
     }, [ loader ]);
     useTriliumEvents(triggerEvents, handleSummons);
 

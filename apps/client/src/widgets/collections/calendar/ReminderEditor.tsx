@@ -11,13 +11,14 @@ import type { ComponentChildren } from "preact";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
+import ContextualHelp from "../../react/ContextualHelp";
 import Dropdown from "../../react/Dropdown";
 import { FormListHeader, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import {
-    canTrackProgress, type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
-    PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
+    /* canTrackProgress, */ type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
+    PRIORITY_DESCRIPTIONS, PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -185,6 +186,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
     return (
         <Dropdown
             className="calendar-event-reminder-menu"
+            dropdownContainerClassName="reminder-priority-menu"
             buttonClassName="bx bx-dots-vertical-rounded"
             title={t("calendar.reminders.more_options")}
             iconAction
@@ -192,6 +194,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
             placement="bottom-end"
             disabled={isDisabled || (!draft.start.isOn && !draft.end.isOn)}
         >
+            {/* TODO: Show the switch once the progress of an event is implemented.
             {canTrackProgress(reminderClass) && (
                 <FormListToggleableItem
                     icon="bx bx-timer"
@@ -201,9 +204,13 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
                         onChange({ ...draft, tracksOngoingProgress })}
                 />
             )}
+            */}
             <FormListToggleableItem
                 icon="bx bx-calendar"
                 title={t("reminders.request_reschedule")}
+                afterName={(
+                    <ContextualHelp helpMessage={t("reminders.request_reschedule_help")} />
+                )}
                 currentValue={draft.asksForReschedule}
                 onChange={(asksForReschedule) => onChange({ ...draft, asksForReschedule })}
             />
@@ -213,6 +220,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
                     key={priority}
                     checkable
                     checked={draft.priority === priority}
+                    description={PRIORITY_DESCRIPTIONS[priority]()}
                     onClick={() => void onChange({ ...draft, priority })}
                 >
                     {PRIORITY_TITLES[priority]()}

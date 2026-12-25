@@ -76,7 +76,8 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const grouping = TIMELINE_GROUPINGS.find((value) => value === storedGrouping) ?? "month";
     const query = useMemo(() => (isSearchRefused ? null : toQuery(status, search, subtree)),
         [ isSearchRefused, status, search, subtree ]);
-    const { pages, state } = useReminderPages(query, viewScope?.period);
+    const pageRef = useRef<HTMLDivElement>(null);
+    const { pages, state } = useReminderPages(query, viewScope?.period, pageRef);
     const { entries, zone } = state;
     const nowMs = usePageClock(pages, entries);
     const [ range, setRange ] = useState<TimelineRange | null>(null);
@@ -154,7 +155,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     }
 
     return (
-        <div className="reminder-list-page">
+        <div className="reminder-list-page" ref={pageRef}>
             <div className="reminder-list-header">
                 <SettingsSearch
                     query={searchText}

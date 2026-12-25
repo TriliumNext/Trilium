@@ -1,4 +1,4 @@
-import type { MimeType } from "@triliumnext/commons";
+import { type MimeType, resolveEnabledMimeTypes } from "@triliumnext/commons";
 import hljs from "highlight.js/lib/core";
 import { describe, expect, it } from "vitest";
 
@@ -47,6 +47,24 @@ describe("detectLanguage", () => {
         expect(detectLanguage(code, toMimeTypes(...variants))).toBe("text-javascript");
         expect(detectLanguage(code, toMimeTypes(...variants.toReversed())))
             .toBe("application-javascript-env-backend");
+    });
+
+    it("detects INI, and reads other code as it does without INI", async () => {
+        const mimeTypes = resolveEnabledMimeTypes(null).filter(({ enabled }) => enabled);
+        await loadGrammars(mimeTypes);
+        const ini = "[server]\nhost = example.com\nport = 8080\n";
+        expect(detectLanguage(ini, toMimeTypes("text/x-python", "text/x-ini"))).toBe("text-x-ini");
+        expect(detectLanguage(ini, mimeTypes)).toBe("text-x-ini");
+
+        const others = mimeTypes.filter(({ mime }) => mime !== "text/x-ini");
+        for (const code of [
+            PYTHON,
+            "const port = 8080;\nfunction start() {\n    return server.listen(port);\n}\n",
+            "SELECT noteId, title FROM notes WHERE isDeleted = 0 ORDER BY title;\n",
+            "server:\n  host: 0.0.0.0\n  port: 8080\nlogging:\n  level: info\n"
+        ]) {
+            expect(detectLanguage(code, mimeTypes), code).toBe(detectLanguage(code, others));
+        }
     });
 
     it("reads only the first 2,000 characters of long code", async () => {

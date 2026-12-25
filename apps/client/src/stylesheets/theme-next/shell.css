@@ -554,13 +554,15 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
 }
 
 :is(#left-pane, .tree-popup-sidebar) .fancytree-expander,
-.nested-note-list-item .note-expander {
+.nested-note-list-item .note-expander,
+:is(.type-extendedCodeBlock, .code-block-sample) .cm-fold-marker {
     opacity: 0.65;
     transition: opacity 150ms ease-in;
 }
 
 :is(#left-pane, .tree-popup-sidebar) .fancytree-expander:hover,
-.nested-note-list-item .note-expander:hover {
+.nested-note-list-item .note-expander:hover,
+:is(.type-extendedCodeBlock, .code-block-sample) .cm-fold-marker:hover {
     opacity: 1;
     transition: opacity 300ms ease-out;
 }

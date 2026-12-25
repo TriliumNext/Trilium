@@ -53,12 +53,18 @@ import { AlertClaims, type ClaimChannel, playSound, type TabState } from "./noti
 import notificationStore from "./notifications.js";
 import options from "./options.js";
 
+/** Starts and stops as an audio element does: `load()` stops the sound that plays. */
 class FakeAudio {
 
     static instances: FakeAudio[] = [];
     currentTime = 5;
-    readonly play = vi.fn(async () => {});
-    readonly load = vi.fn();
+    paused = true;
+    readonly play = vi.fn(async () => {
+        this.paused = false;
+    });
+    readonly load = vi.fn(() => {
+        this.paused = true;
+    });
 
     constructor(readonly src: string) {
         FakeAudio.instances.push(this);
@@ -180,6 +186,19 @@ function namedError(name: string) {
 
 function lastToast() {
     return toasts.showPersistent.mock.lastCall?.[0] as ToastOptionsWithRequiredId | undefined;
+}
+
+/** Loads the modules again, as a new page does. */
+async function loadPage() {
+    vi.resetModules();
+    // The mocked host is the fake host that the panel channel registers with.
+    const host = await import("./notification_core_channels.js") as unknown as
+        typeof import("../test/fake_notification_host.js");
+    await import("./notification_alerts.js");
+    const panel = await import("../widgets/notifications/panel_channel.js");
+    vi.spyOn((await import("./options.js")).default, "is")
+        .mockImplementation((name) => name === "notificationSoundEnabled");
+    return { host: host.fakeHost, panel };
 }
 
 beforeEach(() => {
@@ -689,20 +708,50 @@ describe("playSound", () => {
     });
 });
 
-describe("the channel of the database", () => {
-    /** Loads the modules again, so that the channel of the claims opens anew. */
-    async function loadPage() {
-        vi.resetModules();
-        // The mocked host is the fake host that the panel channel registers with.
-        const host = await import("./notification_core_channels.js") as unknown as
-            typeof import("../test/fake_notification_host.js");
-        await import("./notification_alerts.js");
-        const panel = await import("../widgets/notifications/panel_channel.js");
-        vi.spyOn((await import("./options.js")).default, "is")
-            .mockImplementation((name) => name === "notificationSoundEnabled");
-        return { host: host.fakeHost, panel };
+describe("the first alert of a page", () => {
+    /** Offers an alert to a new page, and resolves to the audio element that played its sound. */
+    async function playFirstAlert() {
+        const { host } = await loadPage();
+        // Without a resources note, the sound is the default one.
+        vi.spyOn((await import("./froca.js")).default, "getNote").mockResolvedValue(null);
+        const notification = makeNotification();
+        host.setFeed({ notifications: [ notification ] });
+
+        const earlierCount = FakeAudio.instances.length;
+        await host.offer({
+            kind: "notification", notification, key: notification.notificationId,
+            isSilent: false, isSoundOn: true
+        });
+        const [ audio ] = FakeAudio.instances.slice(earlierCount);
+        expect(audio.play).toHaveBeenCalledOnce();
+        return audio;
     }
 
+    it("plays on while the user types", async () => {
+        const audio = await playFirstAlert();
+        document.dispatchEvent(new Event("keydown"));
+        document.dispatchEvent(new Event("pointerdown"));
+        expect(audio.load).not.toHaveBeenCalled();
+        expect(audio.paused).toBe(false);
+    });
+
+    it("unlocks at the first key press a sound that the browser refused", async () => {
+        vi.stubGlobal("Audio", class extends FakeAudio {
+
+            constructor(src: string) {
+                super(src);
+                this.play.mockRejectedValueOnce(namedError("NotAllowedError"));
+            }
+
+        });
+        const audio = await playFirstAlert();
+        document.dispatchEvent(new Event("keydown"));
+        document.dispatchEvent(new Event("pointerdown"));
+        expect(audio.load).toHaveBeenCalledOnce();
+    });
+});
+
+describe("the channel of the database", () => {
     it("opens at the first alert with sound, and rings no bell where another tab claimed",
         async () => {
             const [ tab, otherTab ] = connectTabs(2);

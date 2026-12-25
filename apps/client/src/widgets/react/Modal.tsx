@@ -128,6 +128,8 @@ export interface ModalProps {
      * announced as nothing but "dialog".
      */
     ariaLabel?: string;
+    /** The IDs of the elements in the dialog that describe it to assistive technology. */
+    ariaDescribedBy?: string;
     /**
      * Renders the dialog on `document.body` rather than where it is used, for a dialog opened from
      * inside a note: the note's container (`#center-pane`, or `#detail-container` on a tablet) keeps
@@ -141,7 +143,7 @@ export default function Modal({
     footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex,
     scrollable, onHidden, modalRef: externalModalRef, formRef, bodyRef, bodyStyle, show, stackable,
     keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, hasMobileHeader, onBack,
-    ariaLabel, portal
+    ariaLabel, ariaDescribedBy, portal
 }: ModalProps) {
     const modalRef = useSyncedRef<HTMLDivElement>(externalModalRef);
     const modalInstanceRef = useRef<BootstrapModal | undefined>(undefined);
@@ -403,7 +405,15 @@ export default function Modal({
     );
 
     const dialog = (
-        <div className={renderedClassName.current} tabIndex={-1} style={dialogStyle} role="dialog" aria-label={ariaLabel} ref={modalRef}>
+        <div
+            className={renderedClassName.current}
+            tabIndex={-1}
+            style={dialogStyle}
+            role="dialog"
+            aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
+            ref={modalRef}
+        >
             {(show || keepInDom) && <ContainerVisibilityContext.Provider value={show}><div
                 className={clsx("modal-dialog", `modal-${size}`, {
                     "modal-dialog-scrollable": scrollable,

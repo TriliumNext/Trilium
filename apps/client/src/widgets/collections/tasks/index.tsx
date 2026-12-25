@@ -43,7 +43,7 @@ import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 import { buildPriorityMenuItem, getOverdueColorClass, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
 import { TaskRecurrenceIcon } from "./TaskRecurrence";
-import TaskReminder from "./TaskReminder";
+import TaskReminder, { useReminderNow } from "./TaskReminder";
 import { buildStateMenuItem, setTaskState, TaskStateCheckbox, useTaskStates } from "./TaskState";
 
 /** Labels a task row shows in its own controls rather than as badges. */
@@ -57,17 +57,20 @@ export interface TasksViewConfig {
     completedCollapsed?: boolean;
 }
 
-export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig, saveConfig }: ViewModeProps<TasksViewConfig>) {
+export default function TasksView({
+    note, noteIds: unfilteredNoteIds, viewConfig, saveConfig, isReadOnly: forcedReadOnly
+}: ViewModeProps<TasksViewConfig>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
     const taskStates = useTaskStates();
     const now = useNow();
+    const reminderNow = useReminderNow();
     const [ sortBy ] = useNoteLabel(note, "tasks:sortBy");
     const [ groupBy ] = useNoteLabel(note, "tasks:groupBy");
     const [ hasTreeSort ] = useNoteLabelBoolean(note, "sorted");
     const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskGrouping(groupBy), parseTaskSortOrder(sortBy));
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     // `#sorted=off` is how the tree turns a sort off, which `useNoteLabelBoolean()` reads as on.
     const canMoveTasks = !isReadOnly && note.type !== "search" && parseTaskSortOrder(sortBy) === "manual"
         && !(hasTreeSort && note.getLabelValue("sorted") !== "off");
@@ -134,6 +137,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                             parentNote={note}
                                             taskStates={taskStates}
                                             now={now}
+                                            reminderNow={reminderNow}
                                             isReadOnly={isReadOnly}
                                             neighbours={canMoveTasks && group.id !== "completed"
                                                 ? { previous: group.tasks[index - 1], next: group.tasks[index + 1] }
@@ -160,12 +164,16 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     );
 }
 
-function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, isSelected, onSelect }: {
+function TaskItem({
+    task, parentNote, taskStates, now, reminderNow, isReadOnly, neighbours, isSelected, onSelect
+}: {
     task: FNote;
     parentNote: FNote;
     taskStates: TaskStateDef[];
     /** The current time, `YYYY-MM-DDTHH:mm`, from `useNow()`. */
     now: string;
+    /** The current time in the time zone of reminders, from `useReminderNow()`. */
+    reminderNow: string;
     isReadOnly: boolean;
     /** The tasks before and after this one in its group, given only where tasks can be moved by hand. */
     neighbours?: TaskNeighbours;
@@ -213,7 +221,12 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, i
                     <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                     <TaskRecurrenceIcon task={task} isDone={isDone} />
                     <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
-                    <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
+                    <TaskReminder
+                        task={task}
+                        isDone={isDone}
+                        isReadOnly={isReadOnly}
+                        now={reminderNow}
+                    />
                 </span>
                 <TaskPriorityIcon task={task} isDone={isDone} />
                 <TaskMenuButton onOpen={openMenu} />

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     show: vi.fn(),
     handleLink: vi.fn(),
-    answer: vi.fn(async () => undefined)
+    answer: vi.fn(async () => undefined),
+    mark: vi.fn(async () => undefined)
 }));
 
 vi.mock("../../../services/i18n", () => ({
@@ -22,7 +23,9 @@ vi.mock("../../../menus/link_context_menu", () => ({
     }
 }));
 
-vi.mock("../../../services/reminder_actions", () => ({ answerReminderCard: mocks.answer }));
+vi.mock("../../../services/reminder_actions", () => ({
+    answerReminderCard: mocks.answer, markReminderCard: mocks.mark
+}));
 
 import appContext from "../../../components/app_context";
 import FAttribute from "../../../entities/fattribute";
@@ -51,6 +54,7 @@ beforeEach(() => {
     mocks.show.mockReset();
     mocks.handleLink.mockReset();
     mocks.answer.mockClear();
+    mocks.mark.mockClear();
     vi.spyOn(server, "postWithSilentErrors").mockImplementation((async (
         url: string, data?: unknown
     ) => {
@@ -113,6 +117,34 @@ describe("openEntryMenu", () => {
             // From a right click, the picker is the dialog.
             await run(await open({ entry: { ...entry, card: CARD } }), "reminder_list.snooze");
             expect(mocks.answer).toHaveBeenLastCalledWith(CARD, "snooze", undefined);
+        });
+
+    it("sets the state of a task from the card of its own due date, and of no other one",
+        async () => {
+            const { event, task } = bothLonghands();
+            const { entry, label } = shorthand("2027-03-17 | Invoice");
+            const invoice = { ...entry, reminder: { ...entry.reminder, class: "due" as const } };
+            const card = { ...task.entry, card: CARD, occurrence: "2027-03-17" };
+            const hasItem = async (offered: ReminderListItem) => (await open({ entry: offered }))
+                .items.map(describeItem).includes("reminder_list.mark_as");
+            expect(label.attributeId).toBe(invoice.attributeId);
+            expect([
+                await hasItem(card), await hasItem(task.entry),
+                await hasItem({ ...invoice, card: CARD }),
+                await hasItem({ ...event.entry, card: CARD })
+            ]).toEqual([ true, false, false, false ]);
+
+            const reload = vi.fn();
+            const menuButton = document.createElement("button");
+            const options = await open({ entry: card, menuButton, reload });
+            expect(options.items.map(describeItem).slice(2, 6)).toEqual([ "reminder_list.dismiss",
+                "reminder_list.snooze", "reminder_list.mark_as", "---" ]);
+            await run(options, "reminder_list.mark_as");
+            // The list is read again after the answer, and after an Undo.
+            expect(mocks.mark).toHaveBeenCalledExactlyOnceWith(
+                { ...CARD, noteId: card.noteId, occurrence: "2027-03-17" },
+                { anchor: menuButton, onUndone: reload });
+            expect(reload).toHaveBeenCalledOnce();
         });
 
     it("edits the reminder in the dialog, on the form of that reminder", async () => {

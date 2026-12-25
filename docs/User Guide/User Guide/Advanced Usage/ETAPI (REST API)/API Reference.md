@@ -4662,7 +4662,7 @@ Returns what an answer to the notification of a reminder needs: whether it waits
     | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
     | `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
     | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date |
+    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
     | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
     | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
@@ -4777,7 +4777,7 @@ Snoozes the notification of a reminder, as its Snooze button does, on every devi
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 </div>
 <div class="trilium-multicolumn-column">
@@ -6382,7 +6382,7 @@ A stored notification. The text of a notification about a protected note is priv
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
 | `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
 | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date |
+| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
 | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
 | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
@@ -6418,9 +6418,9 @@ one notification of a reminder of a note, about its start or its end; a reminder
 | `notifyBeforeStartMinutes` | `integer \| boolean`  <br>how many minutes before the start the notification about the start comes, each 1,440 minutes counted as one calendar day; false for no notification about the start, left out for the start itself |
 | `notifyBeforeEndMinutes` | `integer \| boolean`  <br>how many minutes before the end the notification about the end comes, 0 for the end itself; left out for no notification about the end |
 | `priority` | `string`  <br>the attention level of the notifications, left out for medium. One of `low`, `high`. |
-| `snoozeMinutes` | `integer`  <br>how many minutes the Snooze button suggests |
+| `snoozeMinutes` | `integer`  <br>how many minutes Custom starts from, in the list that the Snooze button opens |
 | `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
-| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
+| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet |
 | `isSuppressed` | `boolean`  <br>true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise |
 | `occurrence` | [`ReminderOccurrence`](#schema-ReminderOccurrence)  <br>the occurrence of a reminder that the search found, on the wall clock of the reminder zone |
 
@@ -6441,7 +6441,7 @@ the occurrence of a reminder that the search found, on the wall clock of the rem
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 ### <a id="schema-DismissReminder"></a>`DismissReminder`
 

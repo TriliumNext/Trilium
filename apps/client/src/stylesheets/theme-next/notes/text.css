@@ -1110,6 +1110,11 @@ button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .c
     box-shadow: var(--code-block-box-shadow);
 }
 
+:root :is(.type-extendedCodeBlock, .code-block-sample) .cm-content ::selection {
+    color: currentcolor;
+    background-color: var(--selection-background-color);
+}
+
 .attachment-content-wrapper pre {
     border-radius: var(--dropdown-border-radius);
 }
@@ -1126,10 +1131,13 @@ button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel, .c
     /* The margin of the copy button is computed so the button will appear vertically centered
      * for single-line code blocks */
 
-    --copy-button-margin-size: calc((1em    * 1.5   + var(--padding-size) * 2 - var(--icon-button-size)) / 2);
+    --copy-button-margin-size: calc(
+        (1em * 1.5 + var(--vertical-padding-size, var(--padding-size)) * 2
+            - var(--icon-button-size)) / 2);
 
-    /* Where:                        │        └ Line height
-     *                               └───────── Font size
+    /* Where:
+     *   1em is the font size
+     *   1.5 is the line height
      */
 
     overflow: unset;
@@ -1161,13 +1169,13 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
     border-radius: 0;
 }
 
-.ck.ck-editor__editable pre[data-language]::after {
-    --ck-color-code-block-label-background: rgba(128, 128, 128, 0.5);
-    border-radius: 0 0 5px 5px;
-    padding: 0px 10px;
+.ck.ck-editor__editable pre[data-language]::after,
+.ck.ck-editor__editable .code-language-badge {
+    --ck-color-code-block-label-background: var(--main-border-color);
+    --ck-widget-label-border-radius: 0 0 4px 4px;
+
     letter-spacing: 0.5px;
-    font-weight: bold;
-    top: 0;
+    font-weight: 500;
 }
 
 .attachment-content-wrapper pre code,

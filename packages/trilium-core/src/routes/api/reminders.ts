@@ -14,6 +14,7 @@ import type {
     ReminderErrorCode,
     ReminderInfo,
     ReminderListPage,
+    ReminderMarkResponse,
     ReminderNoteAnswer,
     ReminderPromptInfo,
     ReminderRemoveResponse,
@@ -35,12 +36,14 @@ import {
     type CardRef,
     dismissCard,
     isReminderCardId,
+    markCard,
     readCardPrompt,
     readNoteAnswers,
     readReminderStatuses,
     ReminderAnswerError,
     snoozeCard,
-    toCardRef
+    toCardRef,
+    undoMark
 } from "../../services/reminders/answers.js";
 import { getReminderService } from "../../services/reminders/index.js";
 import { queryReminderList } from "../../services/reminders/list.js";
@@ -65,19 +68,25 @@ const STATUS_OF_API_CODE: Partial<Record<ReminderApiErrorCode, number>> = {
     "calendar-labels": 409
 };
 
-/** What the prompts of a card need, from the view of the card that the bell shows. */
-function getPrompt(req: Request<{ id: string }>) {
+/**
+ * What the prompts of a card need, from the view of the card that the bell shows. `mark` only
+ * with the `raisedAt` of the pressed generation in the query.
+ */
+function getPrompt(req: Request<{ id: string }, { raisedAt?: string }>) {
     return answer((): ReminderPromptInfo => {
-        if (!isReminderCardId(req.params.id)) {
+        const { id } = req.params;
+        if (!isReminderCardId(id)) {
             throw new ReminderAnswerError("invalid-input");
         }
-        return readCardPrompt(req.params.id);
+        const { raisedAt } = req.query;
+        const raisedAtMs = raisedAt === undefined ? undefined : toCardRef(id, raisedAt).raisedAtMs;
+        return readCardPrompt(id, { raisedAtMs });
     });
 }
 
 /**
- * `{ id, raisedAt, duration }`. A card whose occurrence was completed with its task takes no
- * snooze, since it would not return, and is `stale`.
+ * `{ id, raisedAt, duration }`. A card whose occurrence counts no more takes no snooze, since it
+ * would not return, and is `stale`.
  */
 function snooze(req: Request) {
     return answer(() => {
@@ -112,6 +121,16 @@ function dismiss(req: Request) {
         }
         return undefined;
     });
+}
+
+/** `ReminderMarkRequest`: a state of the task from the card of its own due date. */
+function mark(req: Request) {
+    return answer((): ReminderMarkResponse => markCard(req.body));
+}
+
+/** `ReminderMarkUndoRequest`: the `undo` of the answer of `mark()`. */
+function undo(req: Request) {
+    return answer(() => undoMark(req.body));
 }
 
 /**
@@ -273,6 +292,8 @@ export default {
     getPrompt,
     snooze,
     dismiss,
+    mark,
+    undoMark: undo,
     summary,
     create,
     search,

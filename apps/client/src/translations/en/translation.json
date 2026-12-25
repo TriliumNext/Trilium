@@ -6460,16 +6460,61 @@
     "several": "Several times",
     "remind_before": "Remind before",
     "priority_high": "High",
+    "priority_high_description": "Plays a sound and shows a toast that stays until you close it",
     "priority_medium": "Normal",
+    "priority_medium_description": "Plays a sound and shows a toast for a few seconds",
     "priority_low": "Low",
+    "priority_low_description": "Only adds to the unread count, without a sound or a toast",
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
+    "request_reschedule_help": "If enabled, you will be prompted to choose a new date for this reminder. This is useful for events that don't follow a fixed schedule, such as document renewals, domain name expirations, or follow-up appointments.",
     "priority": "Priority",
     "off": "Off",
     "snooze": "Snooze",
     "delete_changed": "The reminder changed, so it was not deleted.",
     "delete_failed": "The reminder could not be deleted.",
-    "snooze_refused": "This reminder no longer applies, so it was not snoozed."
+    "snooze_refused": "This reminder no longer applies, so it was not snoozed.",
+    "due_now": "Due now",
+    "due_tomorrow": "Due tomorrow",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "Due in {{count}} minutes",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "{{count}} minutes overdue",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "Due in {{count}} hours",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "{{count}} hours overdue",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "Due in {{count}} days",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "{{count}} days overdue",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "Due in {{count}} weeks",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "{{count}} weeks overdue",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "Due in {{count}} months",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "{{count}} months overdue",
+    "mark_as_title": "Mark as",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "Completes {{date}}",
+    "mark_skips": "Skips {{date}}",
+    "mark_ends": "Ends the series",
+    "mark_reminds_again": "Reminds again {{date}}",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "Dismisses {{count}} notifications",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "Also dismisses {{count}} notifications of {{date}}",
+    "mark_choose_again": "The choices changed. Choose again.",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "Each choice dismisses {{count}} notifications.",
+    "mark_zone": "Times are in {{zone}}.",
+    "mark_moved": "Next: {{date}}. Undo restores the task, not the notification.",
+    "mark_not_restored": "The task changed again, so it was not restored.",
+    "mark_gone": "This notification is no longer current. Check the task.",
+    "mark_unsure": "Trilium could not confirm the answer. Check the task before you try again.",
+    "open_task": "Open task"
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6588,7 +6633,8 @@
     "empty": "No reminders",
     "empty_search": "No reminders match the search.",
     "search_too_long": "Search with at most 10 words and 1,000 characters.",
-    "category_off": "Reminder notifications are off. The list still shows the reminders."
+    "category_off": "Reminder notifications are off. The list still shows the reminders.",
+    "mark_as": "Mark as..."
   },
   "reminder_classes": {
     "task_closed": "Task closed",
@@ -6617,5 +6663,10 @@
       "chat_follows": "Moves with the due date of the task",
       "defaults_off_elsewhere_hint": "This notification is turned off by a label that the task list inherits."
     }
+  },
+  "code_editor": {
+    "fold_line": "Fold line",
+    "unfold_line": "Unfold line",
+    "folded_code": "Folded code"
   }
 }

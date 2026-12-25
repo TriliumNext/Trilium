@@ -54,6 +54,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | --- | --- | --- |
 | `BAttribute.save()` | | Refuses without `REMINDER_WRITE` (the backstop) |
 | `updateNoteAttribute()`, `setNoteAttribute()`, `addNoteAttribute()`, `deleteNoteAttribute()`, `createRelation()`, `deleteRelation()` of `routes/api/attributes.ts` | | Refuse (`checkWritable()`), also a rename from or to such a name |
+| `markCard()` and `undoMark()` of `reminders/answers.ts`, over `label_writes.ts` | Written for the user: a plan can change a `#reminder` that repeats a due date with its task | Refuse a plan or an _Undo_ that names a label outside `TASK_STATE_LABELS` |
 | `updateNoteAttributes()`, the bulk save of the attribute editor | | Drops a submitted one, and keeps the stored ones out of its matching and its deletion pass |
 | `getAttributeNames()` (`services/attributes.ts`), `getValuesForAttribute()` | | Left out of the names; no values listed |
 | `createNewNote()` with `attributes`, `copyChildAttributes()` (`child:`), the duplicate of a note (`notes.ts`) | | Dropped |

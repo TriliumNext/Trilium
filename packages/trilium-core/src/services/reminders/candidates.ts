@@ -10,13 +10,14 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { isTemplateRelation } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { NOTIFY_CALLBACKS } from "./class_behavior.js";
+import { isLiveCard } from "./decide.js";
 import { collectWalkInputs } from "./label_walk.js";
-import { parseReminderTag } from "./tags.js";
 
 /** A reminder with a due time ahead, by its notification ID. */
 export interface Candidate {
@@ -41,6 +42,8 @@ export interface CardEntry {
     notificationId: string;
     noteId: string;
     key: string;
+    /** Whether the card waits for an answer, unlike the entry that takes its place. */
+    isLive: boolean;
 }
 
 /** The note of a row, whether its labels pass on to the children, and whether it is a branch. */
@@ -574,7 +577,10 @@ export function readCardEntry(row: BNotification): CardEntry | null {
     if (!tag || !row.noteId) {
         return null;
     }
-    return { id: row.id, notificationId: row.notificationId, noteId: row.noteId, key: tag.key };
+    return {
+        id: row.id, notificationId: row.notificationId, noteId: row.noteId, key: tag.key,
+        isLive: isLiveCard({ tag })
+    };
 }
 
 /** The owners of the `template` and `inherit` relations on Becca's list of a note. */

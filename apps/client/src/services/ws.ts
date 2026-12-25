@@ -153,7 +153,7 @@ export async function dispatchMessage(message: WebSocketMessage) {
     } else if (messageType === "reminder-status-changed") {
         appContext.triggerEvent("reminderStatusChanged", { noteIds: msg.noteIds });
     } else if (messageType === "reminder-list-changed") {
-        appContext.triggerEvent("reminderListChanged", {});
+        appContext.triggerEvent("reminderListChanged", { revision: msg.revision });
     } else if (messageType === "toast") {
         toastService.showMessage(msg.message, msg.timeout);
     } else if (messageType === "unhandled-error") {

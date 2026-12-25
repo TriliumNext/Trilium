@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * What the classes of reminders do in core, one row per class: the texts of a card, and the
- * callback that the reminder code asks before it prepares a notification. The names of a class
- * are in the table of commons (`classes.ts`).
+ * What the classes of reminders do in core, one row per class: the handler and the texts of a
+ * card, and the callback that the reminder code asks before it prepares a notification. The names
+ * of a class are in the table of commons (`classes.ts`).
  *
  * A callback answers from synced data alone: the labels that it declares, with their dates, and
  * what its `shared` reads. It reads no clock, no option of one device, no card and no answer, so
@@ -11,8 +11,10 @@
  */
 
 import {
+    DUE_REMINDER_HANDLER,
     getClosedTaskStates,
     readTaskStates,
+    REMINDER_HANDLER,
     TASK_STATES_CONTAINER_ID,
     type TaskStateSource
 } from "@triliumnext/commons";
@@ -61,6 +63,10 @@ export interface NotifyCallback {
 }
 
 export interface ReminderClassBehavior {
+    /** The handler of the actions of a card. */
+    handler: string;
+    /** Whether the card of the longhand sets the state of its task (`markCard()`). */
+    hasMarkAction: boolean;
     texts: ClassTexts;
     /** Without one, the reminders of the class always notify. */
     callback?: NotifyCallback;
@@ -88,6 +94,8 @@ const CLOSED_TASK_STATES: NotifyCallback["shared"] = {
 
 export const REMINDER_CLASS_BEHAVIOR: Record<ReminderClassName, ReminderClassBehavior> = {
     reminder: {
+        handler: REMINDER_HANDLER,
+        hasMarkAction: false,
         texts: {
             atStart: "reminders.default-text",
             withEnd: {
@@ -99,6 +107,8 @@ export const REMINDER_CLASS_BEHAVIOR: Record<ReminderClassName, ReminderClassBeh
         callback: pauseClosedTask("all")
     },
     due: {
+        handler: DUE_REMINDER_HANDLER,
+        hasMarkAction: true,
         texts: { atStart: "reminders.due-text", leadsWithDate: true },
         callback: pauseClosedTask("next")
     }

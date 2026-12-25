@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
 vi.mock("../../../services/i18n", () => ({
@@ -78,6 +78,20 @@ describe("TaskReminder", () => {
         expect(remove.mock.calls).toEqual([ [ `notes/keptTask/attributes/${attributeId}` ] ]);
     });
 
+    it("takes the first of several by its position, as every device does", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const task = buildNote({
+            id: "several", title: "Several", "#reminder": [ "2026-12-27 08:00", "2026-12-20 08:00" ]
+        });
+        const [ , first ] = task.getOwnedLabels("reminder");
+        first.position = -10;
+
+        expect(readTaskReminder(task)).toEqual({ date: "2026-12-20", time: "08:00" });
+        await setTaskReminder(task, { date: "2026-12-21", time: "08:00" });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/several/attribute",
+            expect.objectContaining({ attributeId: first.attributeId, value: "2026-12-21 08:00" }));
+    });
+
     it("shows a bell chip for a reminder, faded once it is past or the task is done", () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
@@ -92,6 +106,23 @@ describe("TaskReminder", () => {
         expect(renderChip(upcoming, true).querySelector(".task-reminder")?.classList.contains("past")).toBe(true);
         expect(renderChip(past, false).querySelector(".task-reminder")?.classList.contains("past")).toBe(true);
         expect(renderChip(dueOnly, false).querySelector(".task-reminder")).toBeNull();
+    });
+
+    it("fades a reminder without a time only after the time of whole-day reminders", () => {
+        options.load({ reminderAllDayTime: "09:00" } as Parameters<typeof options.load>[0]);
+        expect(readChip("2026-12-21", "2026-12-21T08:59")?.isPast).toBe(false);
+        expect(readChip("2026-12-21", "2026-12-21T09:01")?.isPast).toBe(true);
+    });
+
+    it("shows the next date of a repeating reminder, and the last one once it is over", () => {
+        const weekly = "2026-12-07 09:00 RRULE:FREQ=WEEKLY";
+        const chip = (day: string, isPast: boolean) =>
+            ({ text: expect.stringContaining(`tasks_view.due-${day}`), isPast });
+
+        expect(readChip(weekly, "2026-12-21T09:00")).toEqual(chip("today", false));
+        expect(readChip(weekly, "2026-12-27T10:00")).toEqual(chip("tomorrow", false));
+        expect(readChip(`${weekly};COUNT=3`, "2026-12-22T10:00")).toEqual(chip("yesterday", true));
+        expect(readChip(`${weekly};UNTIL=20261221T235959`, "2026-12-22T10:00")).toEqual(chip("yesterday", true));
     });
 
     it("offers the reminder of a new task as a chip with an arrow, which shows the picked time", () => {
@@ -110,6 +141,13 @@ describe("TaskReminder", () => {
         expect(chip({})).toEqual({ hasLabel: false, name: "tasks_view.set-reminder", isPast: false });
         expect(chip({ date: "2026-12-21", time: "14:00" })).toEqual({ hasLabel: true, name: null, isPast: false });
         expect(chip({ date: "2026-12-21", time: "09:00" })).toEqual({ hasLabel: true, name: null, isPast: true });
+
+        // The time passes on the clock of the reminder time zone.
+        vi.setSystemTime(new Date("2026-12-26T00:01:00Z"));
+        options.set("reminderTimeZone", "Asia/Tokyo");
+        onTestFinished(() => options.set("reminderTimeZone", ""));
+        expect(chip({ date: "2026-12-26", time: "09:00" }).isPast).toBe(true);
+        expect(chip({ date: "2026-12-26", time: "09:02" }).isPast).toBe(false);
     });
 
     it("keeps a day picked without a time out of the reminder when a click outside closes the picker", async () => {
@@ -171,10 +209,17 @@ function childOrThrow(note: FNote | undefined) {
     return note;
 }
 
-function renderChip(task: FNote, isDone: boolean) {
+/** The text of the chip of an open task with the reminder `value` at `now`, and whether it is faded. */
+function readChip(value: string, now: string) {
+    const chip = renderChip(buildNote({ title: "Task", "#reminder": value }), false, now)
+        .querySelector(".task-reminder");
+    return chip && { text: chip.textContent, isPast: chip.classList.contains("past") };
+}
+
+function renderChip(task: FNote, isDone: boolean, now = readNow()) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskReminder task={task} isDone={isDone} isReadOnly={false} now={readNow()} />
+            <TaskReminder task={task} isDone={isDone} isReadOnly={false} now={now} />
         </ParentComponent.Provider>
     );
 }

@@ -15,6 +15,7 @@ import options from "./options.js";
 import { getPlatform, initPlatform, type PlatformProvider } from "./platform.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import reminderHooks, { type ReminderHolds } from "./reminders/hooks.js";
+import { addPusher, clearPushers, readPushers } from "./reminders/local_records.js";
 import { type ExecOpts, initRequest, type RequestProvider, RequestStallError, RequestStatusError } from "./request.js";
 import { getSql } from "./sql/index.js";
 import setupService from "./setup.js";
@@ -54,6 +55,10 @@ interface FakeConfig {
     blobSizes?: Record<string, number> | null | Error | string;
     /** What `/api/sync/converged` fails with; without it, the call is answered at once. */
     converged?: Error;
+    /** Runs before `/api/sync/finished` is answered. */
+    onFinished?: () => void;
+    /** Runs before a push is answered. */
+    onUpdate?: () => void;
 }
 
 let config: FakeConfig = {};
@@ -102,6 +107,10 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
         if (url.includes("/api/sync/converged")) {
             return config.converged ? Promise.reject(config.converged) : reply({});
         }
+        if (url.includes("/api/sync/finished")) {
+            config.onFinished?.();
+            return reply({});
+        }
         if (url.includes("/api/sync/check-entity-changes")) return reply({});
         if (url.includes("/api/sync/queue-sector")) return reply({});
         if (url.includes("/api/sync/check")) {
@@ -114,7 +123,10 @@ const fakeRequest: RequestProvider = fakeRequestProvider({
             opts.onSent?.();
             return reply(answer);
         }
-        // /api/sync/update, /api/sync/finished, /api/setup/*
+        if (url.includes("/api/sync/update")) {
+            config.onUpdate?.();
+        }
+        // /api/sync/update, /api/setup/*
         return reply({});
     }) as RequestProvider["exec"],
     getImage: async () => new ArrayBuffer(0)
@@ -1184,25 +1196,40 @@ describe("sync service", () => {
         });
     });
 
-    it("skips the content check while local pushes are still outstanding", async () => {
-        // Inject an outstanding synced change while answering the check request.
-        config.onCheck = (callIndex) => {
-            if (callIndex === 0) {
-                cls.init(() =>
-                    getSql().execute(
-                        `INSERT INTO entity_changes (entityName, entityId, hash, isErased, changeId, componentId, instanceId, isSynced, utcDateChanged)
-                         VALUES ('notes', 'sync_phantom', 'h', 0, 'phantomChg', 'NA', 'REMOTE_INSTANCE', 1, ?)`,
-                        [dateUtils.utcNowDateTime()]
-                    )
-                );
-            }
-        };
-        config.check = [
-            { maxEntityChangeId: 0, entityHashes: {} },
-            { maxEntityChangeId: 0, entityHashes: {} }
-        ];
+    describe("a local change that comes after the last push of a round", () => {
+        const countCalls = (path: string) =>
+            requestLog.filter(({ url }) => url.endsWith(path)).length;
 
-        await expect(runSync()).resolves.toEqual({ success: true });
+        function addLocalChange(entityId: string) {
+            cls.init(() => getSql().execute(/*sql*/`
+                INSERT INTO entity_changes (entityName, entityId, hash, isErased, changeId,
+                    componentId, instanceId, isSynced, utcDateChanged)
+                VALUES ('notes', ?, 'h', 0, 'phantomChg', 'NA', 'REMOTE_INSTANCE', 1, ?)`,
+            [ entityId, dateUtils.utcNowDateTime() ]));
+        }
+
+        it("starts another round without a content check, which costs the server its hashes",
+            async () => {
+                config.onFinished = () => {
+                    config.onFinished = undefined;
+                    addLocalChange("sync_phantom_early");
+                };
+                await expect(runSync()).resolves.toEqual({ success: true });
+                expect(countCalls("/api/sync/finished")).toBe(2);
+                expect(countCalls("/api/sync/check")).toBe(1);
+            });
+
+        it("starts another round after the check, when it came while the server answered",
+            async () => {
+                config.onCheck = (callIndex) => {
+                    if (callIndex === 0) {
+                        addLocalChange("sync_phantom");
+                    }
+                };
+                await expect(runSync()).resolves.toEqual({ success: true });
+                expect(countCalls("/api/sync/finished")).toBe(2);
+                expect(countCalls("/api/sync/check")).toBe(2);
+            });
     });
 
     it("tolerates an unserialisable pull response while logging progress", async () => {
@@ -1344,14 +1371,38 @@ describe("sync service", () => {
                 });
         });
 
+        it("names each process of this device that pushed since the last completion", async () => {
+            // A process that stopped after its push, before its run converged.
+            cls.init(() => addPusher("stoppedProc1"));
+            cls.init(() => notes.createNewNote({
+                parentNoteId: "root", title: "Pushed", content: "", type: "text"
+            }));
+            const recorded: string[][] = [];
+            config.onUpdate = () => recorded.push(readPushers());
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+
+            const instanceIds = [ "stoppedProc1", getInstanceId() ];
+            expect(recorded[0]).toEqual(instanceIds);
+            const lastSyncedPush = Number(options.getOption("lastSyncedPush"));
+            expect(requestLog.filter(({ url }) => url.endsWith("/api/sync/converged"))
+                .map(({ body }) => JSON.parse(String(body))))
+                .toEqual(instanceIds.map((instanceId) => ({ instanceId, lastSyncedPush })));
+            expect(readPushers()).toEqual([]);
+        });
+
         it("logs once and still succeeds when the server refuses the completion", async () => {
             config.converged = new Error("Request to POST /api/sync/converged failed, error: 404");
+            cls.init(() => addPusher("stoppedProc2"));
             const info = vi.spyOn(getLog(), "info");
 
             await expect(runSync()).resolves.toEqual({ success: true });
 
             expect(info.mock.calls.filter(([ message ]) =>
                 String(message).includes("completion"))).toHaveLength(1);
+            // The next run names it again.
+            expect(readPushers()).toContain("stoppedProc2");
+            cls.init(() => clearPushers());
         });
 
         it("neither ends a run that does not converge nor sends its completion", async () => {

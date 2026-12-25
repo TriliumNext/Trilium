@@ -48,6 +48,13 @@ describe("CodeBlock", () => {
         expect([ ...getPre().classList ].sort()).toEqual(className.split(" ").sort());
     });
 
+    it("colors the sections, keys and values of an INI file", async () => {
+        const code = "[Security]\nenabled=true";
+        render(<CodeBlock code={code} mimeType="text/x-ini" />, container);
+        await waitForPreview();
+        expect(getTokens()).toEqual([ "[Security]", "enabled", "true" ]);
+    });
+
     it("wraps the lines and offers to copy the code as its props ask", async () => {
         const update = async (props: Partial<ComponentProps<typeof CodeBlock>>) => {
             render(<CodeBlock code="x" {...props} />, container);

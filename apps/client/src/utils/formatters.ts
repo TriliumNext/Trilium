@@ -179,6 +179,28 @@ export function formatShortDate(date: string, withYear = false) {
     }).format(Date.UTC(year, month - 1, day));
 }
 
+/**
+ * A date with its short weekday, such as `Thu, Dec 3`, for `YYYY-MM-DD`, and with its time, such as
+ * `Thu, Dec 3, 9:00 AM`, for `YYYY-MM-DDTHH:mm`. The year shows when it is not the one of `today`,
+ * `YYYY-MM-DD`. It formats in UTC, as `formatDateText()` does.
+ */
+export function formatDateWithWeekday(date: string, today: string) {
+    const [ day, time ] = date.split("T");
+    const [ year, month, dayOfMonth ] = day.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    const hasYear = !today.startsWith(day.slice(0, 5));
+    const locale = getFormattingLocale();
+    const variant = `utc-weekday-date${hasYear ? "-year" : ""}${time ? "-time" : ""}`;
+    return getDateTimeFormatter(locale, variant, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: hasYear ? "numeric" : undefined,
+        ...(time ? getTimeOptions(locale) : {}),
+        timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, dayOfMonth, hour, minute));
+}
+
 /** The name of a month, `YYYY-MM`, with its year, such as "December 2026". */
 export function formatMonthName(date: string) {
     const [ year, month ] = date.split("-").map(Number);

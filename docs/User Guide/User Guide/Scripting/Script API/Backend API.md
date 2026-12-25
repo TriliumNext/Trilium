@@ -1487,7 +1487,7 @@ The fields of a reminder, as `api.createReminder()` takes them.
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
 | `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 
 ### <a id="type-Reminder"></a>`Reminder`
 
@@ -1507,7 +1507,7 @@ One notification of a reminder of a note: a reminder that notifies about the sta
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
 | `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 | `noteId` | `string`  <br>The ID of the note that reminds. |
 | `notifyBefore` | `"start" \| "end"`  <br>Whether the notification is about the start or the end. `api.createReminder()` ignores it. |
 | `definition` | `string`  <br>The labels that define the reminder, as `api.removeReminder()` takes them: `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and for a `#due` label. It changes when the label changes, so do not store it. |

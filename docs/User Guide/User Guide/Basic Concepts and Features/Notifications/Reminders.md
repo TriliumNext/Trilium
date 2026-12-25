@@ -45,7 +45,7 @@ At the top of the form of a new reminder, choose _Reminder_ or _Due date_. The f
 *   _End date_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
 *   _Notify at end_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
 *   The description, which becomes the text of the notification. The description is optional.
-*   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+*   _More options_, a row in a card of its own. Pressing it shows _Priority_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder). _Track ongoing progress_ is an upcoming feature, so the form doesn't have it yet.
 
 On desktop, the _Start date_ and _End date_ fields are side by side. The calendar under them changes the date and the time of the selected field. While _Start date_ is selected, _Repeats_ and _Notify at start_ are shown under the calendar. While _End date_ is selected, _Notify at end_ is shown instead.
 
@@ -239,17 +239,17 @@ A reminder that repeats every month on the 29th, 30th or 31st skips the months t
 
 On an event of a <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, the `#reminder` flag uses the dates of the event, from its `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence` labels. When you move the event in the calendar, the reminder moves with it. The flag also works outside a calendar, on any note where `#startDate` is defined.
 
-The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Track ongoing progress_, _Request reschedule_ and _Priority_, where _Normal_ is `medium`.
+The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Request reschedule_ and _Priority_, where _Normal_ is `medium`. _Track ongoing progress_ is an upcoming feature, so the popup doesn't have it yet.
 
 | Label | Description |
 | --- | --- |
 | `#reminder:notifyBeforeStart` | When the notification about the start comes: `on` for the start itself, a duration such as `1d` for one day before, or `off` for no notification. To be notified more than once, add this label several times, such as `7d` and `on` for a week before and at the start. |
 | `#reminder:notifyBeforeEnd` | Adds a notification about the end of the event: `on` for the end itself, or a duration before it. This label can also be added several times. |
 | `#reminder:priority` | The priority of the notifications: `low`, `medium` or `high`. |
-| `#reminder:snooze` | The duration that the _Snooze_ button suggests. |
+| `#reminder:snooze` | The duration that _Custom_ starts from, in the list that _Snooze_ opens. |
 | `#reminder:askForReschedule` | Asks for a new date after you press _Dismiss_. The new date moves the event. |
 | `#reminder:description` | The text of the notification. |
-| `#reminder:trackOngoingProgress` | Meant for showing how far an event has run. It has no effect yet. |
+| `#reminder:trackOngoingProgress` | An upcoming feature, which will show how far an event has run. It has no effect yet. |
 
 ### Reminders for every event of a calendar
 
@@ -273,7 +273,9 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 ## Due dates
 
-Trilium can notify you when a task is due. The notification says when, for example _Due on Dec 25, 2026._, and has the same buttons as the other reminders.
+Trilium can notify you when a task is due. The notification says when, for example _Due on Dec 25, 2026._ In the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, it also shows how much time is left, for example _Due in 3 days_. At the due date, this changes to _Due now_, in orange. After that, the time that has passed is shown in red, for example _2 hours overdue_. Snoozing the notification doesn't move the due date, so the notification can already be overdue when it comes back.
+
+Besides _Snooze_ and _Dismiss_, the notification has a button that sets the state of the task. See [Setting the state of a task](#setting-the-state-of-a-task) below.
 
 A new <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a> notifies you about the due dates of all its tasks. You can turn off the notifications of the whole list in its options, or the notification of a single task in the details of the task. For more information, see <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a>.
 
@@ -293,7 +295,7 @@ The options of the `#due` flag are labels of their own:
 | --- | --- |
 | `#due:notifyBeforeStart` | When the notification comes: `on` for the due date itself, a duration such as `1d` for one day before, or `off` for no notification. To be notified more than once, add this label several times. |
 | `#due:priority` | The priority of the notification: `low`, `medium` or `high`. |
-| `#due:snooze` | The duration that the _Snooze_ button suggests. |
+| `#due:snooze` | The duration that _Custom_ starts from, in the list that _Snooze_ opens. |
 | `#due:askForReschedule` | Asks for a new due date after you press _Dismiss_. |
 | `#due:description` | The text that the notification shows below the due date. |
 
@@ -307,7 +309,7 @@ A task that is done or canceled shows no notifications, neither for its due date
 
 *   When you complete or cancel a task whose notification waits for an answer, the notification disappears. A snoozed notification doesn't come back.
 *   When you open the task again, its next notification comes as usual. The dates that passed in the meantime are not shown.
-*   For a due date that repeats, only the current date is completed. The task notifies again at the next date, even if it is still marked as done.
+*   For a due date that repeats, only the current date is completed or skipped. The task notifies again at the next date, even if it is still marked as done or canceled.
 *   Any other reminder that repeats shows no notification until the task is open again.
 
 ## When a reminder is due
@@ -316,8 +318,9 @@ When a reminder is due, its notification shows the title of the note and the des
 
 *   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or from 10 minutes if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day. A duration picker opens under the number field. In the field, press <kbd>F4</kbd> to close the picker or open it again, and <kbd>Page Down</kbd> or <kbd>Page Up</kbd> to switch to the next or previous unit.
 *   When you are done, press _Dismiss_.
+*   When a task is due, you can also press _Mark as…_ and choose the new state of the task. See [Setting the state of a task](#setting-the-state-of-a-task) below.
 
-Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
+In each case, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
 
 If a reminder notifies about the start and about the end, it shows two notifications. Each of them has its own buttons, and answering one of them doesn't answer the other.
 
@@ -328,6 +331,20 @@ To open the note, click the notification. This doesn't answer the reminder, so t
 You can answer a reminder on any of your devices, and the answer applies to all of them.
 
 For a protected note, the notification hides the title of the note and the description of the reminder until you enter the protected session. Until then, it shows only the date of the reminder and its `#notificationGroup`.
+
+### Setting the state of a task
+
+The notification about the due date of a task has a third button, <span class="tn-icon bx bx-checkbox-checked"></span> _Mark as…_. Press it and choose a state, for example _Done_ or _Doing_. Trilium sets the state of the task and dismisses the notification.
+
+Under each state, the list shows what else happens when you choose it:
+
+*   If the task repeats, _Done_ completes the date of the notification and _Cancelled_ skips it. In both cases, the task moves to its next date and is open again. For more information, see <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a>.
+*   If other notifications about the due date of the task are waiting, they can be dismissed too.
+*   If the task stays open, for example with _Doing_, the list shows when the same due date will notify again. This happens when the task has a later notification, or one that you snoozed.
+
+After the task moves to its next date, a message shows that date, with an _Undo_ button. _Undo_ restores the task, but the notification stays dismissed.
+
+A notification about a date in a `#due` label, such as `#due="2026-12-25"`, doesn't have this button, because that date is separate from the due date of the task.
 
 ### Moving a reminder to a new date
 
@@ -419,9 +436,9 @@ The fields of a reminder are:
 | `notifyBeforeStartMinutes` | How many minutes before the start the notification comes. The default is `0`, the start itself. `false` skips this notification. 1,440 minutes are one day, so `1440` means the same time on the day before. |
 | `notifyBeforeEndMinutes` | How many minutes before the end the notification about the end comes, with `0` for the end itself. The default is `false`, which means no notification about the end. The reminder needs an end. |
 | `priority` | `"low"`, `"medium"` or `"high"`. The default is `"medium"`. |
-| `snoozeMinutes` | How many minutes the _Snooze_ button suggests. |
+| `snoozeMinutes` | How many minutes _Custom_ starts from, in the list that _Snooze_ opens. |
 | `askForReschedule` | `true` to ask for a new date after _Dismiss_. |
-| `trackOngoingProgress` | It has no effect yet. A later version of Trilium will use it. |
+| `trackOngoingProgress` | An upcoming feature, which will show how far an event has run. It has no effect yet. |
 
 To list the reminders of the next seven days from a frontend script:
 

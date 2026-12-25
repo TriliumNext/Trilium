@@ -2,8 +2,9 @@
  * @module
  *
  * The menu of an entry of the list of reminders: the ways to open its note, _Dismiss_ and
- * _Snooze..._ for a card that waits, and _Edit reminder..._ and _Delete reminder..._ while froca
- * still holds the source that the entry was read from.
+ * _Snooze..._ for a card that waits, _Mark as..._ too for the one of a task's own due date, and
+ * _Edit reminder..._ and _Delete reminder..._ while froca still holds the source that the entry was
+ * read from.
  */
 
 import { parseReminderDefinition } from "@triliumnext/commons/src/lib/reminders/api.js";
@@ -18,7 +19,7 @@ import link_context_menu, { type LinkMenuOrigin } from "../../../menus/link_cont
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
-import { answerReminderCard } from "../../../services/reminder_actions";
+import { answerReminderCard, markReminderCard } from "../../../services/reminder_actions";
 import type { ReminderListItem } from "../../../services/reminder_list";
 import toast from "../../../services/toast";
 import { readReminderLabels, type ReminderLabel } from "../../collections/reminder_model";
@@ -98,14 +99,14 @@ export function findEntryItem(
     return snapshot && isSameLonghand(current, snapshot) ? current.item : undefined;
 }
 
-/** _Dismiss_ and _Snooze..._, for an entry whose card waits. */
+/** _Dismiss_, _Snooze..._ and _Mark as..._, for an entry whose card waits. */
 function getAnswerItems({ entry, menuButton, reload }: EntryMenuOptions): MenuItem<CommandNames>[] {
     const { card, reminder } = entry;
     if (!card) {
         return [];
     }
     const asksForDate = !!reminder.askForReschedule && !reminder.recurrence;
-    return [
+    const items: MenuItem<CommandNames>[] = [
         { kind: "separator" },
         {
             title: asksForDate ? t("reminder_list.dismiss_with_date") : t("reminder_list.dismiss"),
@@ -118,6 +119,17 @@ function getAnswerItems({ entry, menuButton, reload }: EntryMenuOptions): MenuIt
             handler: () => void answerReminderCard(card, "snooze", menuButton).then(reload)
         }
     ];
+    // The state of a task is about its own due date, and not about a date in a label.
+    if (getEntryClass(entry) === "due" && entry.attributeId === undefined) {
+        const { noteId, occurrence } = entry;
+        items.push({
+            title: t("reminder_list.mark_as"),
+            uiIcon: "bx bx-checkbox-checked",
+            handler: () => void markReminderCard({ ...card, noteId, occurrence },
+                { anchor: menuButton, onUndone: reload }).then(reload)
+        });
+    }
+    return items;
 }
 
 /** _Edit reminder..._ and _Delete reminder..._, while froca holds the entry's source. */

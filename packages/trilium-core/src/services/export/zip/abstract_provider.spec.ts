@@ -145,6 +145,17 @@ describe("ZipExportProvider", () => {
             }
         });
 
+        it("names an INI note without an extension, and keeps the extension of a title", () => {
+            expect(provider.mapExtension("code", "text/x-ini", "", "html")).toBe("ini");
+            expect(provider.mapExtension("code", "text/x-ini", ".ini", "html")).toBeNull();
+            expect(provider.mapExtension("code", "text/x-ini", ".cfg", "html")).toBeNull();
+        });
+
+        it("names a RegEx note without an extension as a text file", () => {
+            expect(provider.mapExtension("code", "text/x-regex", "", "html")).toBe("txt");
+            expect(provider.mapExtension("code", "text/x-regex", ".regex", "html")).toBeNull();
+        });
+
         it("falls back to the mime-types lookup for recognised mimes", () => {
             expect(provider.mapExtension("image", "image/png", "", "html")).toBe("png");
             expect(provider.mapExtension("code", "text/css", "", "html")).toBe("css");

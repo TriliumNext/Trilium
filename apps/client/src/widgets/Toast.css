@@ -37,6 +37,12 @@
     --bs-toast-max-width: min(500px, 90vw);
 }
 
+.toast.has-buttons {
+    width: min-content;
+    min-width: min(var(--bs-toast-max-width), 100%);
+    max-width: min(600px, 90vw);
+}
+
 .toast.clickable {
     cursor: pointer;
 }
@@ -93,18 +99,43 @@
         padding: 0.5em var(--bs-toast-padding-x) var(--bs-toast-padding-y) var(--bs-toast-padding-x);
         display: flex;
         flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: flex-end;
+        justify-content: safe flex-end;
         gap: 0.5em;
 
+        body.mobile & {
+            overflow: auto hidden;
+            overscroll-behavior-inline: contain;
+            scrollbar-width: none;
+
+            &::-webkit-scrollbar {
+                display: none;
+            }
+
+            .btn {
+                flex-shrink: 0;
+            }
+        }
+
         .btn {
+            display: block;
             flex: 0 1 auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
             white-space: nowrap;
             color: var(--bs-toast-color);
             background: var(--modal-control-button-background);
 
             &:only-child {
-                flex: 1;
+                flex: 1 1 auto;
+            }
+
+            &:first-child:nth-last-child(n + 3),
+            &:first-child:nth-last-child(n + 3) ~ .btn {
+                min-width: 0;
+            }
+
+            @media (max-width: 743px) {
+                padding-inline: 8px;
             }
 
             &:hover {

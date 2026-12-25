@@ -25,6 +25,7 @@ import {
     MINUTES_PER_DAY
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { SHORTHAND_MAX_LENGTH } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { z } from "zod";
 
 import config from "../../config.js";
@@ -56,7 +57,6 @@ import {
 } from "../../reminders/api.js";
 import { isSameSource, readAllDayTime, readStoredOption } from "../../reminders/definitions.js";
 import { isReminderCategoryOff } from "../../reminders/index.js";
-import { getReminderZone, ReminderZone } from "../../reminders/zone.js";
 import { getStackFrames } from "../../utils/index.js";
 import { getLlmNote } from "./helpers.js";
 import { defineTools } from "./tool_registry.js";

@@ -945,6 +945,17 @@ describe("processNoteContent", () => {
         expect(note?.mime).toBe("text/csv");
     });
 
+    it("imports an INI entry as a code note, or as a file with the code option off", async () => {
+        const content = "[server]\nport = 143 ; note";
+        const zipBuffer = await createZipBuffer({ "config.ini": content });
+        for (const type of [ "code", "file" ]) {
+            const { importedNote } = await testImportBuffer(
+                zipBuffer, `import-ini-${type}`, { codeImportedAsCode: type === "code" });
+            expect(importedNote).toMatchObject({ type, mime: "text/x-ini", title: "config.ini" });
+            expect(importedNote.getContent()).toBe(content);
+        }
+    });
+
     it("drops the extension of a font or a recording in a plain archive, as a single-file import does", async () => {
         const zipBuffer = await createZipBuffer({
             "Iosevka-Regular.ttf": Buffer.from("\0\u0001\0\0"),

@@ -1,3 +1,5 @@
+import "./ReminderFields.css";
+
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     getReminderClass, type ReminderClassName
@@ -27,7 +29,9 @@ import {
     UNIT_MINUTES
 } from "../collections/reminder_model";
 import { OptionCardSection } from "./Card";
+import ContextualHelp from "./ContextualHelp";
 import DurationInput from "./DurationInput";
+import FormDropdownList from "./FormDropdownList";
 import FormSelect from "./FormSelect";
 import FormToggle from "./FormToggle";
 import { useSpacedUpdate } from "./hooks/dom";
@@ -46,6 +50,13 @@ export const PRIORITY_TITLES: Record<ReminderPriority, () => string> = {
     high: () => t("reminders.priority_high"),
     medium: () => t("reminders.priority_medium"),
     low: () => t("reminders.priority_low")
+};
+
+/** What the notifications of each priority do, shown under its title in a list. */
+export const PRIORITY_DESCRIPTIONS: Record<ReminderPriority, () => string> = {
+    high: () => t("reminders.priority_high_description"),
+    medium: () => t("reminders.priority_medium_description"),
+    low: () => t("reminders.priority_low_description")
 };
 
 /**
@@ -246,6 +257,41 @@ export function LeadTimeSelect({
     );
 }
 
+interface PrioritySelectProps {
+    priority: ReminderPriority;
+    /** The ID of the toggle, for a `<label for>`. */
+    id?: string;
+    onChange(priority: ReminderPriority): void;
+}
+
+/** The list of the priorities, each with its description. */
+export function PrioritySelect({ priority: current, id, onChange }: PrioritySelectProps) {
+    return (
+        <FormDropdownList
+            id={id}
+            className="reminder-priority-select"
+            dropdownContainerClassName="reminder-priority-menu"
+            placement="bottom-end"
+            mobileBottomSheet
+            values={PRIORITIES.map((priority) => ({
+                priority,
+                title: PRIORITY_TITLES[priority](),
+                description: PRIORITY_DESCRIPTIONS[priority]()
+            }))}
+            keyProperty="priority"
+            titleProperty="title"
+            descriptionProperty="description"
+            currentValue={current}
+            onChange={(picked) => {
+                const priority = PRIORITIES.find((candidate) => candidate === picked);
+                if (priority) {
+                    onChange(priority);
+                }
+            }}
+        />
+    );
+}
+
 interface ReminderDurationInputProps {
     duration: ReminderDuration;
     /** The longest duration, in minutes. Longer amounts are disabled. */
@@ -298,6 +344,8 @@ interface ReminderFlagSectionsProps {
     /** `reminder` by default. */
     reminderClass?: ReminderClassName;
     draft: ReminderParameters;
+    /** Adds a help icon, whose text is about a single reminder and not the defaults of many. */
+    hasHelp?: boolean;
     onChange(changes: Partial<ReminderParameters>): void;
 }
 
@@ -311,10 +359,11 @@ export function canTrackProgress(reminderClass: ReminderClassName) {
  * date after Dismiss.
  */
 export function ReminderFlagSections({
-    reminderClass = "reminder", draft, onChange
+    reminderClass = "reminder", draft, hasHelp, onChange
 }: ReminderFlagSectionsProps) {
     return (
         <>
+            {/* TODO: Show the switch once the progress of an event is implemented.
             {canTrackProgress(reminderClass) && (
                 <OptionCardSection
                     name="reminder-track-progress"
@@ -326,9 +375,17 @@ export function ReminderFlagSections({
                     />
                 </OptionCardSection>
             )}
+            */}
             <OptionCardSection
                 name="reminder-reschedule"
-                label={t("reminders.request_reschedule")}
+                label={(
+                    <>
+                        {t("reminders.request_reschedule")}
+                        {hasHelp && (
+                            <ContextualHelp helpMessage={t("reminders.request_reschedule_help")} />
+                        )}
+                    </>
+                )}
             >
                 <FormToggle
                     currentValue={draft.asksForReschedule}

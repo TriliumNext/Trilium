@@ -38,10 +38,22 @@ async function buildXQuery(): Promise<StreamParser<unknown>> {
     };
 }
 
+async function buildIni() {
+    const { foldSections, ini } = await import("./languages/ini.js");
+    return new LanguageSupport(StreamLanguage.define(ini), foldSections);
+}
+
+async function buildRegex() {
+    const { regex } = await import("./languages/regex.js");
+    return new LanguageSupport(StreamLanguage.define(regex));
+}
+
 /**
  * Markdown with highlighted fenced code blocks. `@codemirror/language-data` has no Mermaid entry,
- * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block. Its XQuery
- * entry has the plain mode, so {@link buildXQuery} comes before it.
+ * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block. It has no
+ * entry for regular expressions either. Its XQuery entry has the plain mode, so {@link buildXQuery}
+ * comes before it. Its "Properties files" entry has the alias `ini`, so the INI description comes
+ * before it.
  */
 async function buildMarkdown() {
     const { markdown, markdownLanguage } = await import("@codemirror/lang-markdown");
@@ -56,9 +68,17 @@ async function buildMarkdown() {
         name: "XQuery",
         load: async () => new LanguageSupport(StreamLanguage.define(await buildXQuery()))
     });
+    const iniDescription = LanguageDescription.of({ name: "INI", load: buildIni });
+    const regexDescription = LanguageDescription.of({
+        name: "RegEx",
+        alias: [ "regexp" ],
+        load: buildRegex
+    });
     return markdown({
         base: markdownLanguage,
-        codeLanguages: [ mermaidDescription, xQueryDescription, ...languages ]
+        codeLanguages: [
+            mermaidDescription, xQueryDescription, iniDescription, regexDescription, ...languages
+        ]
     });
 }
 
@@ -167,6 +187,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "text/x-hcl": async () => (await import('codemirror-lang-hcl')).hcl(),
     "text/x-hxml": async () => (await import('@codemirror/legacy-modes/mode/haxe')).hxml,
     "text/x-idl": async () => (await import('@codemirror/legacy-modes/mode/idl')).idl,
+    "text/x-ini": buildIni,
     "text/x-java": async () => (await import('@codemirror/legacy-modes/mode/clike')).java,
     "text/x-julia": async () => (await import('@codemirror/legacy-modes/mode/julia')).julia,
     "text/x-pegjs": async () => (await import('@codemirror/legacy-modes/mode/pegjs')).pegjs,
@@ -205,6 +226,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "text/x-puppet": async () => (await import('@codemirror/legacy-modes/mode/puppet')).puppet,
     "text/x-python": async () => (await import('@codemirror/legacy-modes/mode/python')).python,
     "text/x-q": async () => (await import('@codemirror/legacy-modes/mode/q')).q,
+    "text/x-regex": buildRegex,
     "text/x-rpm-changes": async () => (await import('@codemirror/legacy-modes/mode/rpm')).rpmChanges,
     "text/x-rpm-spec": async () => (await import('@codemirror/legacy-modes/mode/rpm')).rpmSpec,
     "text/x-rsrc": async () => (await import('@codemirror/legacy-modes/mode/r')).r,

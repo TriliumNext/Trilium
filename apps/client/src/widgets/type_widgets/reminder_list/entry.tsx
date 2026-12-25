@@ -126,8 +126,14 @@ export default function ReminderEntry({ entry }: { entry: ReminderListItem }) {
                 text={t("common.more_actions")}
                 buttonRef={menuButtonRef}
                 aria-expanded={picker.isOpen || undefined}
-                onClick={(e) => context.openMenu(entry,
-                    link_context_menu.getOriginBelow(e.currentTarget), e.currentTarget)}
+                onClick={(e) => {
+                    if (picker.isOpen) {
+                        picker.close();
+                    } else {
+                        context.openMenu(entry, link_context_menu.getOriginBelow(e.currentTarget),
+                            e.currentTarget);
+                    }
+                }}
             />
             {picker.popup}
         </div>

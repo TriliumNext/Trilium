@@ -1,0 +1,51 @@
+/* As the `pre[data-language]::after` label of CKEditor, whose variables the themes set. */
+button.btn.code-language-badge {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    top: 0;
+    right: 10px;
+    z-index: 1;
+    border: 0;
+    border-radius: var(--ck-widget-label-border-radius);
+    padding: 0 8px 1px;
+    height: var(--code-language-badge-height);
+    font: inherit;
+    font-family: var(--ck-font-face);
+    font-size: 10px;
+    line-height: 16px;
+    white-space: nowrap;
+    user-select: none;
+    transition-property: background-color, color;
+
+    &, :root &:is(:hover, :active) {
+        color: var(--ck-code-block-label-text-color, var(--ck-color-text-inverse));
+        background:
+            var(--ck-code-block-label-background, var(--ck-color-code-block-label-background));
+    }
+
+    &, .tn-icon {
+        transition-duration: var(--ck-widget-handler-animation-duration);
+        transition-timing-function: var(--ck-widget-handler-animation-curve);
+    }
+
+    .tn-icon {
+        width: 0;
+        font-size: 14px;
+        overflow: hidden;
+        opacity: 0;
+        transition-property: width, opacity;
+    }
+
+    /* The code block shows its focus outline. */
+    .ck-focused .extended-code-block.ck-widget_selected:not([class*="show-fake-caret"]) &,
+    .extended-code-block .include-note-body.active & {
+        --ck-code-block-label-background: var(--ck-color-focus-border);
+        --ck-code-block-label-text-color: var(--main-background-color);
+
+        .tn-icon {
+            width: 11px;
+            opacity: 1;
+        }
+    }
+}

@@ -109,7 +109,7 @@ note only for a notification that is not sensitive and a note that is known to b
 | `dismiss(refs, reason)` | `user` drops only standard ones from the view; requests of 200; `refused` summed; a failed request stops, reloads the view and rejects | batches of 500, one transaction, `refused` summed |
 | `markMatching(filter, state, reach?)` | waits for the whole view, sends at once, resolves after the posts | the service's `markMatching()` |
 | `dismissMatching(filter, reach?)` | waits for the whole view, reloads after a dismissal (for the full warning) | the service's `dismissMatching()` |
-| `getActions(n)` | the notification's own actions while a window handler runs them | the same for a backend handler |
+| `getActions(n)` | the notification's own actions while a window handler runs them | the same for a backend handler, which can still refuse one, as that of reminders refuses `mark` |
 | `invoke(target, action, options?)` | promise of an `ActionOutcome` | the outcome at once; `nowMs` in the options |
 | more | `whenComplete()`, `describe()`, `render()`, `getRenderHookFilters()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()`, `getHandlerNames()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })`, `confirmAlert(key)`, `releaseAlert(key)` |
 
@@ -286,7 +286,7 @@ const later = await port.invoke({ id, raisedAt }, { index: 1, id: "apply", revis
   its store; a backend runs backend handlers:
 
 ```ts
-registerActionHandler("trilium:reminders", (request) => {
+registerActionHandler("trilium:backup", (request) => {
     // request: { notification, action, index, input, actor, channelId, nowMs }
     return { outcome: "handled", result };       // or "stale" / "not-found"; throws its refusals
 });
@@ -294,8 +294,10 @@ registerActionHandler("trilium:reminders", (request) => {
 
 - The `trilium:` rule (`canRunHandler()`) holds on both: a built-in handler runs only for a
   notification with a `trilium:` ID from a built-in producer.
-- The reminders' backend handler is `answerPress()` of `services/reminders/answers.ts`: `snooze`
-  with `input.duration`, `dismiss` with `input.start`, the actor as the source. ETAPI's answer
+- The reminders' backend handler, under both names of `REMINDER_HANDLERS`, is `answerPress()` of
+  `services/reminders/answers.ts`: `snooze` with `input.duration`, `dismiss` with `input.start`,
+  the actor as the source. It refuses `mark` as `invalid-input`, since only a window plans the
+  state of a task. ETAPI's answer
   routes and the AI tools keep calling `snoozeCard()` and `dismissCard()` directly; an answer names
   a card, not a button.
 

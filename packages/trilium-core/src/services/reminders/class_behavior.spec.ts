@@ -1,3 +1,4 @@
+import { REMINDER_HANDLERS } from "@triliumnext/commons";
 import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -30,6 +31,12 @@ describe("the table of the behavior", () => {
             expect(texts.atStart, name).toBeTruthy();
             expect(!!texts.withEnd, name).toBe(noticeLabels.end.length > 0);
         }
+    });
+
+    it("gives the cards of each class a handler of their own, which every reader knows", () => {
+        const handlers = Object.values(REMINDER_CLASS_BEHAVIOR).map(({ handler }) => handler);
+        expect(handlers.sort()).toEqual([ ...REMINDER_HANDLERS ].sort());
+        expect(new Set(handlers).size).toBe(REMINDER_CLASSES.length);
     });
 });
 

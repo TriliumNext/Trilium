@@ -1,5 +1,6 @@
-import { REMINDER_HANDLER } from "@triliumnext/commons";
+import { DUE_REMINDER_HANDLER, REMINDER_HANDLER } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { describe, expect, it } from "vitest";
 
 import { formatUtcDateTime } from "../notifications/model.js";
@@ -16,7 +17,6 @@ import {
     getFaultNoticeId,
     type LiveCard
 } from "./payload.js";
-import { parseReminderTag } from "./tags.js";
 
 const KEY = "k3Jd82LmQp0x";
 const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
@@ -29,6 +29,7 @@ const CARD: LiveCard = {
     tag: { form: "due", key: KEY, occurrence: "2026-12-16T09:00" },
     noteId: "note1",
     reminderClass: "reminder",
+    isLonghand: true,
     note: { isProtected: false, title: "John Smith" },
     description: null,
     group: null,
@@ -140,7 +141,7 @@ describe("the live card of a due date", () => {
         const text = `Due on ${format("en-GB", DAY, false)}.`;
         expect(buildLiveCard(due, SETTINGS)).toMatchObject({ description: text,
             attentionLevel: "high", category: "reminder", type: "persistent",
-            handler: REMINDER_HANDLER });
+            handler: DUE_REMINDER_HANDLER });
         expect(buildLiveCard({ ...due, description: " Second stage\n" }, SETTINGS).description)
             .toBe(`${text}\nSecond stage`);
         expect(buildLiveCard({ ...due, occurrence: START, isAllDay: false,
@@ -149,6 +150,16 @@ describe("the live card of a due date", () => {
         const group = buildLiveCard({ ...due, group: "Bills" }, SETTINGS);
         expect(group.title).toContain("Bills");
         expect(group.description).toBe(text);
+    });
+
+    it("has a third button for the state of its task, unless it is about a date in a label", () => {
+        const { actions } = buildLiveCard(due, SETTINGS);
+        expect(actions).toEqual([
+            ...buildLiveCard(CARD, SETTINGS).actions ?? [],
+            { id: "mark", caption: "Mark as...", icon: "bx bx-checkbox-checked" }
+        ]);
+        expect(buildLiveCard({ ...due, isLonghand: false }, SETTINGS).actions)
+            .toEqual(actions?.slice(0, 2));
     });
 
     it("of a protected note shows the date in public, and its description in a session", () => {

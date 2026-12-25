@@ -1,6 +1,6 @@
 import type { TriliumNotification } from "@triliumnext/commons";
 import {
-    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
+    REMINDER_HANDLERS, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
 } from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -206,16 +206,20 @@ describe("startAppAroundLayout", () => {
 
         await startAppAroundLayout(document.createElement("div"));
         await vi.dynamicImportSettled();
-        expect(register).toHaveBeenCalledWith(REMINDER_HANDLER, expect.any(Function));
-        expect(register.mock.invocationCallOrder[0])
+        const names = register.mock.calls.map(([ name ]) => name);
+        expect(names.slice(0, REMINDER_HANDLERS.length)).toEqual(REMINDER_HANDLERS);
+        expect(register.mock.invocationCallOrder[REMINDER_HANDLERS.length - 1])
             .toBeLessThan(vi.mocked(notificationStore.start).mock.invocationCallOrder[0]);
         expect(mocks.loadReminderActions).not.toHaveBeenCalled();
 
-        const handler = notificationStore.getActionHandler(REMINDER_HANDLER);
-        const context = { action: null, notification: {} as TriliumNotification };
-        await handler?.(context);
+        for (const name of REMINDER_HANDLERS) {
+            mocks.handleReminderAction.mockClear();
+            const handler = notificationStore.getActionHandler(name);
+            const context = { action: null, notification: {} as TriliumNotification };
+            await handler?.(context);
+            expect(mocks.handleReminderAction, name).toHaveBeenCalledExactlyOnceWith(context);
+        }
         expect(mocks.loadReminderActions).toHaveBeenCalledOnce();
-        expect(mocks.handleReminderAction).toHaveBeenCalledExactlyOnceWith(context);
     });
 
     it("skips a release from its notice, or opens the page of the releases", async () => {

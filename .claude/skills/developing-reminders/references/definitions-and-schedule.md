@@ -6,8 +6,8 @@ reminders under its own names, except for what a class lacks or declares
 
 How labels become reminders (`definitions.ts`, `label_walk.ts`, commons `label_order.ts`,
 `shorthand.ts`, `durations.ts`, `recurrence_rules.ts`, `event_dates.ts`) and which occurrence is
-due (`schedule.ts`, `zone.ts`). Everything here is computed by every instance alike, so a change
-of a rule after a release is a change of the sync protocol ([contracts.md](contracts.md)).
+due (`schedule.ts`, commons `zone.ts`). Everything here is computed by every instance alike, so a
+change of a rule after a release is a change of the sync protocol ([contracts.md](contracts.md)).
 
 Local times are minutes since 1970 on the wall clock of the reminder zone, and dates are day
 numbers (`local_time.ts`). Instants are milliseconds. Only `zone.ts` turns one into the other.
@@ -90,6 +90,7 @@ the walk:
 
 - `#reminder:trackOngoingProgress` (and the shorthand flag `trackOngoingProgress`) is read into
   the definition; nothing uses it yet: it is the place of a later milestone's progress bar.
+  Until then its switches are commented out, in `ReminderEditor.tsx` and `ReminderFields.tsx`.
 - The dates go through `checkEventDates()` (below); a fault is `unreadable`. A `#recurrence` that
   `parseSimpleRule()` refuses is `unsupported`. A notice that does not read is a fault of that
   notification alone.
@@ -260,9 +261,9 @@ of the search read it.
 
 ## The zone and the all-day time
 
-`zone.ts`. `getReminderZone(name)` keeps one `ReminderZone` per name, or answers `null` for an
-empty name or one that the runtime does not know: then the schedule is `null` and nothing is
-raised. `reminderTimeZone` is empty until a client writes the browser's zone
+Commons `reminders/zone.ts`. `getReminderZone(name)` keeps one `ReminderZone` per name, or answers
+`null` for an empty name or one that the runtime does not know: then the schedule is `null` and
+nothing is raised. `reminderTimeZone` is empty until a client writes the browser's zone
 ([answers-and-client.md](answers-and-client.md)).
 
 - One `Intl.DateTimeFormat` per zone. The offset of a UTC day is kept when its first and its last
@@ -290,15 +291,16 @@ all-day time, the answer, `effectiveSince` and now:
    all-day time for a whole day; for the edge `end`, `end - start` for a timed start, and for a
    whole day the all-day time of the last day, `lastDay * MINUTES_PER_DAY - start + allDayTime`.
    `getDueTime(definition, occurrence, { zone, allDayTime })` gives the due time of one
-   occurrence, which `isScheduledLast()` of `answers.ts` compares.
+   occurrence, which `isScheduledLast()` of `answers.ts` compares. The commit raises it later only
+   after a newer generation of an earlier occurrence ([service.md](service.md)).
 5. The next wake is the earliest due time ahead that can change the current occurrence: the next
    occurrence, or the `until` of a snooze that has not ended.
 6. A reminder with nothing current and nothing ahead is finished.
 7. A finished reminder whose last occurrence has ended is over. The service keeps such a reminder
    only for its card: its state decides no raise.
 8. A pause of the callback of a class silences occurrences: a silent one is never current, and the
-   next wake is that of a later one. A snooze that a pause ended counts as a Dismiss
-   ([classes.md](classes.md)).
+   next wake is that of a later one. A snooze that counts no more, as a pause ended it or the
+   series lacks its occurrence, counts as a Dismiss ([classes.md](classes.md)).
 
 - **The end of an occurrence**: its end when the event has one (a whole day always has one, at the
   midnight after its last day), else its start. It is about the event, not the notification, so

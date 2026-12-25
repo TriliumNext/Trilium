@@ -15,8 +15,10 @@ import {
     getLastOccurrence,
     getOccurrenceAfter,
     parseSimpleRule,
-    SERIES_END_BOUND
+    SERIES_END_BOUND,
+    withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -33,7 +35,6 @@ import {
     type ScheduleAnswer,
     type ScheduleDefinition
 } from "./schedule.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 const ALL_DAY_TIME = 9 * 60;
 const BUCHAREST = zoneOf("Europe/Bucharest");
@@ -106,6 +107,28 @@ describe("getReminderSchedule", () => {
             const result = schedule(daily, zone, { now: at("2026-12-15T09:00"), answer });
             expect(describeSchedule(result)).toEqual([
                 `2026-12-15T09:00 @ ${at("2026-12-15T09:00")}`, at("2026-12-16T09:00")
+            ]);
+        });
+
+        it("does not bring back the snooze of an occurrence that the series lacks", () => {
+            const answer: ScheduleAnswer = {
+                kind: "snoozed",
+                occurrence: local("2026-12-16T09:00"),
+                untilMs: Date.parse(at("2026-12-16T12:00"))
+            };
+            const describeAt = (rule: string, exceptions?: string[]) =>
+                [ "2026-12-16T10:00", "2026-12-16T12:00" ].map((now) =>
+                    describeSchedule(schedule(definition("2026-12-14T09:00", { rule, exceptions }),
+                        zone, { now: at(now), answer })));
+            const daily = "RRULE:FREQ=DAILY";
+            const none = [ "none", "none" ];
+            const next = [ "none", at("2026-12-17T09:00") ];
+            expect(describeAt(`${daily};COUNT=2`)).toEqual([ none, none ]);
+            expect(describeAt(`${daily};COUNT=3`, [ "2026-12-16" ])).toEqual([ none, none ]);
+            expect(describeAt(daily, [ "2026-12-16" ])).toEqual([ next, next ]);
+            expect(describeAt(`${daily};COUNT=3`, [ "2026-12-15" ])).toEqual([
+                [ "none", at("2026-12-16T12:00") ],
+                [ `2026-12-16T09:00 @ ${at("2026-12-16T12:00")} returns`, "none" ]
             ]);
         });
 
@@ -878,6 +901,7 @@ function periodOf(text: string) {
 
 interface DefinitionOptions {
     rule?: string;
+    exceptions?: string[];
     end?: string;
     lead?: string;
     edge?: ReminderEdge;
@@ -891,11 +915,13 @@ interface ScheduleOptions {
 
 /** A definition as the service builds it: a whole day ends at the next midnight. */
 function definition(
-    start: string, { rule, end, lead = "0m", edge = "start" }: DefinitionOptions = {}
+    start: string,
+    { rule, exceptions = [], end, lead = "0m", edge = "start" }: DefinitionOptions = {}
 ): ScheduleDefinition {
     const startTime = local(start);
     const isAllDay = !start.includes("T");
-    const simpleRule = rule ? parseSimpleRule(rule) : null;
+    const parsedRule = rule ? parseSimpleRule(rule) : null;
+    const simpleRule = parsedRule && withExceptions(parsedRule, exceptions);
     const leadTime = parseReminderDuration(lead, "lead");
     if ((rule && !simpleRule) || !leadTime) {
         throw new Error(`Not a definition: ${rule} ${lead}`);

@@ -62,6 +62,20 @@ describe("SidebarNavigation", () => {
         expect(swipeFromLeftEdge(day)).not.toHaveBeenCalled();
     });
 
+    it("leaves a swipe that starts on the buttons of a toast to their scrolling", () => {
+        const toast = document.createElement("div");
+        const buttons = document.createElement("div");
+        buttons.className = "toast-buttons";
+        const button = document.createElement("button");
+        buttons.append(button);
+        toast.append(buttons);
+        document.body.append(toast);
+
+        expect(swipeFromLeftEdge(toast)).toHaveBeenCalledExactlyOnceWith("tree");
+        navigation?.dispose();
+        expect(swipeFromLeftEdge(button)).not.toHaveBeenCalled();
+    });
+
     describe("a drag in steps", () => {
         let sidebar: HTMLElement;
         let detail: HTMLElement;

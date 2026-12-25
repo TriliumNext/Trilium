@@ -1,13 +1,15 @@
 import "./NotificationCard.css";
 
 import type {
-    NotificationAction, ShownNotification, TransientNotification, TriliumNotification
+    NotificationAction, NotificationRendition, ShownNotification, TransientNotification,
+    TriliumNotification
 } from "@triliumnext/commons";
 import {
     isBuiltInNotificationProducer, isEtapiNotificationProducer
 } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
 import type { ComponentChild, ComponentChildren, TargetedKeyboardEvent } from "preact";
+import { memo } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
@@ -56,10 +58,13 @@ interface NotificationCardProps {
  * card asks to confirm. A persistent one without a handler on this client offers that at once.
  * Space marks it read, and Delete removes a standard one or settles the buttons of a persistent
  * one, which has to be answered. For the other keys, see `useCardRoot()`.
+ *
+ * A card is drawn again only for a new value of its props, of the data of its note or of a signal
+ * that it reads.
  */
-export default function NotificationCard({
-    notification, nowMs, shakes, onOpened
-}: NotificationCardProps) {
+export default memo(NotificationCard);
+
+function NotificationCard({ notification, nowMs, shakes, onOpened }: NotificationCardProps) {
     const port = useNotificationPort();
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
     // The card shakes until it has shown every shake since it mounted.
@@ -74,7 +79,10 @@ export default function NotificationCard({
     const markRead = () => void port.setState([ notification ], "read");
     // The store reports a failure, so the card ignores the rejection.
     const remove = () => void port.dismiss([ notification ], "user").catch(() => {});
-    const { titleId, rootProps } = useCardRoot(notification, {
+    // The clock of the backend that raised it can run ahead of the one of this device.
+    const timeMs = Math.max(nowMs, parseUtcDateTime(notification.raisedAt).getTime());
+    const rendition = useCardRendition(notification, timeMs);
+    const { titleId, leadId, rootProps } = useCardRoot(notification, rendition, {
         onOpened,
         onMarkRead: notification.state === "read" ? undefined : markRead,
         onDelete: isPersistent ? () => setRefusals((count) => count + 1) : remove
@@ -102,9 +110,10 @@ export default function NotificationCard({
         >
             <CardMain
                 notification={notification}
+                rendition={rendition}
                 titleId={titleId}
-                nowMs={nowMs}
-                time={<RaisedAt raisedAt={notification.raisedAt} nowMs={nowMs} />}
+                leadId={leadId}
+                time={<RaisedAt raisedAt={notification.raisedAt} nowMs={timeMs} />}
                 settles={(shakes ?? 0) + refusals}
                 onOpened={onOpened}
             >
@@ -134,7 +143,8 @@ export function TransientNotificationCard({ notification, nowMs }: {
     notification: TransientNotification;
     nowMs: number;
 }) {
-    const { titleId, rootProps } = useCardRoot(notification);
+    const rendition = useCardRendition(notification, nowMs);
+    const { titleId, leadId, rootProps } = useCardRoot(notification, rendition);
 
     return (
         <div
@@ -142,7 +152,12 @@ export function TransientNotificationCard({ notification, nowMs }: {
             className="notification-card is-transient"
             data-transient-id={notification.id}
         >
-            <CardMain notification={notification} titleId={titleId} nowMs={nowMs} />
+            <CardMain
+                notification={notification}
+                rendition={rendition}
+                titleId={titleId}
+                leadId={leadId}
+            />
             <span className="notification-read-dot-slot" />
         </div>
     );
@@ -156,6 +171,25 @@ export function focusCard(card: HTMLElement) {
     }
 }
 
+/**
+ * What a card shows of a notification at `nowMs`: its text, icon and progress, after the render
+ * hooks.
+ */
+function useCardRendition(notification: ShownNotification, nowMs: number): NotificationRendition {
+    const note = useNote(getReferencedNoteId(notification), true);
+    const noteTitle = useNoteProperty(note, "title");
+    const noteIcon = useNoteIcon(note);
+    const { base, isPrivateTextHidden } =
+        getBaseRendition(notification, { scope: "session", noteTitle, noteIcon });
+    const withHint = (rendition: NotificationRendition) => ({
+        ...rendition,
+        description: withPrivateTextHint(rendition.description, isPrivateTextHidden)
+    });
+    // The hooks get the hint to add to, and it stays after one that removes the description.
+    return withHint(renderNotification(notification, withHint(base),
+        { scope: "session", isLive: true, nowMs }));
+}
+
 interface CardKeyActions {
     onOpened?: () => void;
     onMarkRead?: () => void;
@@ -163,17 +197,20 @@ interface CardKeyActions {
 }
 
 /**
- * The ID for the title of a card, and the props of its root element, which takes the focus as an
- * item of the panel's list. Enter runs the default action of the notification, Space and Delete
- * call `onMarkRead` and `onDelete`, and Left and Right move between the card and its controls. The
- * card takes the focus when the control that has it goes away.
+ * The IDs for the title of a card and for the first line of its description, which name and
+ * describe the card, and the props of its root element, which takes the focus as an item of the
+ * panel's list. Enter runs the default action of the notification, Space and Delete call
+ * `onMarkRead` and `onDelete`, and Left and Right move between the card and its controls. The card
+ * takes the focus when the control that has it goes away.
  */
 function useCardRoot(
     notification: ShownNotification,
+    { description }: NotificationRendition,
     { onOpened, onMarkRead, onDelete }: CardKeyActions = {}
 ) {
     const port = useNotificationPort();
     const titleId = useUniqueName("notification-title");
+    const leadId = useUniqueName("notification-lead");
     const ref = useRef<HTMLDivElement>(null);
     const card = ref.current;
     useLostFocus(card?.contains(document.activeElement) ? card : undefined, focusCard);
@@ -208,12 +245,14 @@ function useCardRoot(
 
     return {
         titleId,
+        leadId,
         rootProps: {
             ref,
             role: "article",
             tabIndex: 0,
             "data-list-item": "",
             "aria-labelledby": titleId,
+            "aria-describedby": description ? leadId : undefined,
             onKeyDown
         } as const
     };
@@ -235,9 +274,9 @@ async function runDefaultAction(notification: ShownNotification, onOpened?: () =
 
 interface CardMainProps {
     notification: ShownNotification;
+    rendition: NotificationRendition;
     titleId: string;
-    /** The time that the render hooks get. */
-    nowMs: number;
+    leadId: string;
     time?: ComponentChildren;
     /** The buttons settle into place each time this count grows. */
     settles?: number;
@@ -246,23 +285,11 @@ interface CardMainProps {
     children?: ComponentChildren;
 }
 
-/**
- * What a stored and a transient card share. The render hooks change its text, icon and progress. A
- * click on it runs its handler or opens its place.
- */
+/** What a stored and a transient card share. A click on it runs its handler or opens its place. */
 function CardMain({
-    notification, titleId, nowMs, time, settles, onOpened, children
+    notification, rendition, titleId, leadId, time, settles, onOpened, children
 }: CardMainProps) {
-    const port = useNotificationPort();
-    const note = useNote(getReferencedNoteId(notification), true);
-    const noteTitle = useNoteProperty(note, "title");
-    const noteIcon = useNoteIcon(note);
-    const { base, isPrivateTextHidden } =
-        getBaseRendition(notification, { scope: "session", noteTitle, noteIcon });
-    const rendition = renderNotification(notification, base,
-        { scope: "session", isLive: true, nowMs });
-    const description = withPrivateTextHint(rendition.description, isPrivateTextHidden);
-    const canClick = port.hasDefaultAction(notification);
+    const canClick = useNotificationPort().hasDefaultAction(notification);
 
     function click(e: MouseEvent) {
         // Leaves a click on a link, a button or the confirmation inside the card to that element.
@@ -289,14 +316,7 @@ function CardMain({
                     </span>
                     {time}
                 </div>
-                {description && (
-                    <div
-                        className={clsx("notification-card-description",
-                            rendition.descriptionClass)}
-                    >
-                        {markBidiControls(description)}
-                    </div>
-                )}
+                <CardDescription rendition={rendition} leadId={leadId} />
                 <NotificationProgress
                     progress={rendition.progress}
                     label={rendition.progressLabel}
@@ -310,13 +330,30 @@ function CardMain({
     );
 }
 
+/** The description of a card, with its first line in an element that a render hook can style. */
+function CardDescription({ rendition, leadId }: {
+    rendition: NotificationRendition;
+    leadId: string;
+}) {
+    if (!rendition.description) {
+        return null;
+    }
+
+    const text = markBidiControls(rendition.description);
+    const [ lead ] = text.split("\n", 1);
+    return (
+        <div className={clsx("notification-card-description", rendition.descriptionClass)}>
+            <span id={leadId} className="notification-card-description-lead">{lead}</span>
+            {text.slice(lead.length)}
+        </div>
+    );
+}
+
 function RaisedAt({ raisedAt, nowMs }: { raisedAt: string; nowMs: number }) {
     const date = parseUtcDateTime(raisedAt);
-    // A raise dated after `nowMs` by a backend clock that runs ahead shows as just now.
-    const fromMs = Math.max(nowMs, date.getTime());
     return (
         <span className="notification-card-time" title={formatDateTime(date)}>
-            {dayjs(date).from(fromMs)}
+            {dayjs(date).from(nowMs)}
         </span>
     );
 }
@@ -410,8 +447,14 @@ function NotificationActionButton({ notification, action, index }: NotificationA
                 kind="lowProfile"
                 size="small"
                 aria-expanded={picker.isOpen || undefined}
-                onClick={(e) => void pressNotification(notification, { index, id: action.id },
-                    { actionButton: e.currentTarget })}
+                onClick={(e) => {
+                    if (picker.isOpen) {
+                        picker.close();
+                    } else {
+                        void pressNotification(notification, { index, id: action.id },
+                            { actionButton: e.currentTarget });
+                    }
+                }}
             />
             {picker.popup}
         </>
