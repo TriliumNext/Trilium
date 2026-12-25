@@ -171,6 +171,44 @@ describe("useZoomPanWheel", () => {
         unmount();
     });
 
+    it("zooms out at the pointer, within the bounds, and leaves a sideways turn alone", () => {
+        const { element, api, unmount } = mountWheel(false);
+        const { instance } = api;
+        const turn = ({ deltaX, deltaY }: WheelEventInit) => {
+            const event = new WheelEvent("wheel", { cancelable: true, deltaX, deltaY });
+            // happy-dom's wheel events have no position.
+            Object.defineProperties(event, { clientX: { value: 110 }, clientY: { value: 70 } });
+            element.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        Object.assign(instance, {
+            wrapperComponent: { getBoundingClientRect: () => new DOMRect(10, 20, 300, 200) },
+            setup: { limitToBounds: false }, bounds: null
+        });
+        instance.state = { scale: 2, positionX: -100, positionY: -50 };
+        api.zoomOut.mockImplementation((step: number) => { instance.state.scale -= step; });
+
+        expect(turn({ deltaX: 100 })).toBe(false);
+        expect(api.setTransform).not.toHaveBeenCalled();
+
+        expect(turn({ deltaY: 100 })).toBe(true);
+        expect(api.zoomIn).not.toHaveBeenCalled();
+        const scale = 2 / 1.1;
+        // The content point under the pointer, (100, 50) in the wrapper, is (100, 50) at scale 1.
+        expect(api.setTransform).toHaveBeenLastCalledWith(
+            expect.closeTo(100 - 100 * scale), expect.closeTo(50 - 50 * scale),
+            expect.closeTo(scale), 0);
+
+        instance.state = { scale: 2, positionX: -100, positionY: -50 };
+        Object.assign(instance, {
+            setup: { limitToBounds: true },
+            bounds: { minPositionX: -40, maxPositionX: 0, minPositionY: -30, maxPositionY: 0 }
+        });
+        turn({ deltaY: 100 });
+        expect(api.setTransform).toHaveBeenLastCalledWith(-40, -30, expect.closeTo(scale), 0);
+        unmount();
+    });
+
     it("leaves the wheel to the page until the element has focus or is fullscreen", () => {
         const { element, api, unmount } = mountWheel(true);
         expect(wheel(element).defaultPrevented).toBe(false);
@@ -259,6 +297,20 @@ describe("useZoomSteps", () => {
         touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ] ]);
         touch(element, "touchmove", [ [ 0, 0 ], [ 0, 20 ] ]);
         expect(onStep).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores a finger outside, and measures from where two that landed together part", () => {
+        const { element, onStep, unmount } = mountSteps();
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 20 ], [ 300, 300 ] ]);
+        expect(onStep).not.toHaveBeenCalled();
+
+        touch(element, "touchstart", [ [ 0, 50 ], [ 0, 50 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 100 ] ]);
+        expect(onStep).not.toHaveBeenCalled();
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 200 ] ]);
+        expect(onStep.mock.calls).toEqual([ [ -1, 0, 100 ] ]);
+        unmount();
     });
 
     it("steps per distance that two fingers travel if given, one step per event", () => {

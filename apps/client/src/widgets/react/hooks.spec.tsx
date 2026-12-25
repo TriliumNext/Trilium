@@ -15,8 +15,8 @@ import { highlightedTexts } from "../../test/highlights";
 import { setupHoldContextMenu } from "../hold_context_menu";
 import {
     type DelayedVisibilityPhase, useBodyClass, useDelayedVisibility, useDocumentFocus,
-    useFocusWithin, useHoldContextMenu, useKeyboardFocus, useMediaQuery, useParentClass,
-    useUniqueName, useWhenShown
+    useFocusWithin, useHoldContextMenu, useKeyboardFocus, useLongPressContextMenu, useMediaQuery,
+    useParentClass, useUniqueName, useWhenShown
 } from "./hooks/dom";
 import { useNoteLabelBoolean } from "./hooks/note";
 import { useDetachedNoteContext, useNoteContext } from "./hooks/note_context";
@@ -644,6 +644,32 @@ describe("useStaticTooltip", () => {
         removeListener.mockRestore();
     });
 
+    it("tracks a second delegated tooltip after the first one is hidden", async () => {
+        function TwoDelegates({ children }: { children: string[] }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useStaticTooltip(ref, DELEGATED_CONFIG);
+            return <div ref={ref}>{children.map((id) => <span key={id} title={id} />)}</div>;
+        }
+        await act(async () => { render(<TwoDelegates>{[ "one", "two" ]}</TwoDelegates>, container); });
+        const popups = () => [ ...document.querySelectorAll(".tooltip-inner") ]
+            .map((popup) => popup.textContent);
+        const tooltips = [ ...container.querySelectorAll("span") ].map((span) =>
+            Tooltip.getOrCreateInstance(span, { animation: false, title: span.title }));
+        act(() => {
+            for (const tooltip of tooltips) tooltip.show();
+        });
+        expect(popups()).toEqual([ "one", "two" ]);
+
+        act(() => tooltips[0].hide());
+        expect(popups()).toEqual([ "two" ]);
+        // A scroll of the page is not a scroll of an element around the child.
+        act(() => { document.dispatchEvent(new Event("scroll")); });
+        expect(popups()).toEqual([ "two" ]);
+
+        await act(async () => { render(<TwoDelegates>{[ "one" ]}</TwoDelegates>, container); });
+        await vi.waitFor(() => expect(popups()).toEqual([]));
+    });
+
     it("leaves a shown delegated tooltip standing when the mutation removed something else", async () => {
         await act(async () => render(<DelegatedTooltipHarness generation={1} />, container));
 
@@ -1198,6 +1224,49 @@ describe("useFindShortcut", () => {
         }
     });
 
+    it("searches the active tab outside any split, and nothing without a shortcut", async () => {
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand")
+            .mockResolvedValue(undefined as never);
+        let answer: (action: object | undefined) => void = () => {};
+        vi.spyOn(keyboard_actions, "getAction").mockImplementation(() =>
+            new Promise((resolve) => { answer = resolve as typeof answer; }));
+        function Consumer({ element }: { element: string }) {
+            const ref = useRef<HTMLDivElement>(null);
+            useFindShortcut(ref);
+            return <div key={element} ref={ref} />;
+        }
+        const root = document.body.appendChild(document.createElement("div"));
+        const press = (target: Element | null) => target?.dispatchEvent(new KeyboardEvent(
+            "keydown", { key: "f", code: "KeyF", ctrlKey: true, bubbles: true }));
+        const action = { effectiveShortcuts: [ "Ctrl+F" ] };
+
+        try {
+            await act(async () => { render(<Consumer element="kept" />, root); });
+            await act(async () => { answer(action); });
+            press(root.firstElementChild);
+            expect(triggerCommand)
+                .toHaveBeenCalledExactlyOnceWith("findInText", { ntxId: undefined });
+            triggerCommand.mockClear();
+
+            // The action resolves after the container is gone.
+            act(() => { render(null, root); });
+            await act(async () => { render(<Consumer element="removed" />, root); });
+            const removed = root.firstElementChild;
+            act(() => { render(null, root); });
+            await act(async () => { answer(action); });
+            press(removed);
+
+            await act(async () => { render(<Consumer element="unbound" />, root); });
+            await act(async () => { answer(undefined); });
+            press(root.firstElementChild);
+            expect(triggerCommand).not.toHaveBeenCalled();
+        } finally {
+            act(() => { render(null, root); });
+            root.remove();
+            vi.restoreAllMocks();
+        }
+    });
+
     it("searches the context of an enclosing binding outside any note split", async () => {
         vi.spyOn(keyboard_actions, "getAction")
             .mockResolvedValue({ effectiveShortcuts: [ "Ctrl+F" ] } as never);
@@ -1257,5 +1326,50 @@ describe("useUniqueName", () => {
         expect(unprefixed).not.toMatch(/^-/);
         expect(names.slice(3)).toEqual(names.slice(0, 3));
         act(() => render(null, root));
+    });
+});
+
+
+describe("useLongPressContextMenu", () => {
+    it("opens on a finger held in place, whose click it cancels, and leaves a tap alone", () => {
+        vi.useFakeTimers();
+        const handler = vi.fn();
+        const host = document.createElement("div");
+        function Probe() {
+            return <button type="button" {...useLongPressContextMenu(handler, 400)} />;
+        }
+        act(() => render(<Probe />, host));
+        const button = host.querySelector("button");
+        const send = (type: string) => {
+            const touches = type === "touchend" || !button ? [] : [ new Touch({
+                identifier: 1, target: button, clientX: 5, clientY: 6, pageX: 5, pageY: 6
+            }) ];
+            const event = new TouchEvent(type, { touches, bubbles: true, cancelable: true });
+            act(() => { button?.dispatchEvent(event); });
+            return event.defaultPrevented;
+        };
+
+        send("touchstart");
+        vi.advanceTimersByTime(300);
+        expect(send("touchend")).toBe(false);
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+
+        // A finger that moves scrolls.
+        send("touchstart");
+        send("touchmove");
+        vi.advanceTimersByTime(500);
+        expect(handler).not.toHaveBeenCalled();
+        expect(send("touchend")).toBe(false);
+
+        send("touchstart");
+        vi.advanceTimersByTime(400);
+        expect(handler).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ pageX: 5, pageY: 6, target: button }));
+        expect(send("touchend")).toBe(true);
+        expect(send("touchend")).toBe(false);
+
+        act(() => render(null, host));
+        vi.useRealTimers();
     });
 });

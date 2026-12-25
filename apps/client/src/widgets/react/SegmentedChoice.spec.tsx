@@ -170,13 +170,17 @@ describe("SegmentedChoice", () => {
             isMobileMock.mockReturnValue(true);
             renderOpened(
                 <SegmentedChoice
-                    options={[ { value: "square" as const, icon: "bx-square", title: "Square" }, { value: "round" as const, label: "Round" } ]}
+                    options={[
+                        { value: "square" as const, icon: "bx-square", title: "Square" },
+                        { value: "round" as const, label: "Round" },
+                        { value: "star" as const, icon: "bx-star" }
+                    ]}
                     currentValue="square"
                     onChange={() => {}}
                     collapseOnMobile
                 />);
             expect(menuItems().map((item) => item.textContent?.trim()))
-                .toStrictEqual([ "Square", "Round" ]);
+                .toStrictEqual([ "Square", "Round", "star" ]);
 
             renderOpened(<SegmentedChoice options={options()} currentValue="system" onChange={() => {}} collapseOnMobile />);
             const items = menuItems();

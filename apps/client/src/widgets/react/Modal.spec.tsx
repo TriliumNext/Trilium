@@ -258,6 +258,24 @@ describe("Modal", () => {
         expect(dialog?.classList.contains("show")).toBe(true);
     });
 
+    it("limits the width of the dialog, not of its backdrop", async () => {
+        await act(async () => {
+            render(
+                <Modal size="md" show onHidden={() => {}} minWidth="400px" maxWidth={600}>
+                    body
+                </Modal>,
+                container
+            );
+        });
+        const styleOf = (selector: string) => {
+            const element = container.querySelector<HTMLElement>(selector);
+            const { minWidth, maxWidth } = element?.style ?? {};
+            return [ minWidth, maxWidth ];
+        };
+        expect(styleOf(".modal-dialog")).toEqual([ "400px", "600px" ]);
+        expect(styleOf(".modal")).toEqual([ "", "" ]);
+    });
+
     it("renders without a class of the host's own", async () => {
         await act(async () => {
             render(<Modal size="md" show onHidden={() => {}}>body</Modal>, container);

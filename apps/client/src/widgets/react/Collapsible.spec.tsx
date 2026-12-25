@@ -1,6 +1,6 @@
-import type { ComponentChild } from "preact";
+import { type ComponentChild, render as unmountInto } from "preact";
 import { act } from "preact/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderInto } from "../../test/render";
 import Collapsible from "./Collapsible";
@@ -17,6 +17,10 @@ async function render(vnode: ComponentChild) {
 }
 
 describe("Collapsible", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it("shows its body from the title's toggle", async () => {
         const container = await render(<Collapsible title="Options" initiallyExpanded={false}>body</Collapsible>);
         const title = container.querySelector<HTMLButtonElement>(".collapsible-title");
@@ -32,5 +36,31 @@ describe("Collapsible", () => {
 
         expect(plain.querySelector(".collapsible")?.classList.contains("collapsible-card")).toBe(false);
         expect(card.querySelector(".collapsible")?.classList.contains("collapsible-card")).toBe(true);
+    });
+
+    it("lets its body overflow only once it has finished opening", async () => {
+        vi.useFakeTimers();
+        const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        const container = await render(
+            <Collapsible title="Options" initiallyExpanded={false}>body</Collapsible>);
+        const title = container.querySelector<HTMLButtonElement>(".collapsible-title");
+        const isFullyExpanded = () => container.querySelector(".collapsible-body")
+            ?.classList.contains("fully-expanded");
+        await wait(200);
+
+        act(() => title?.click());
+        await wait(200);
+        expect(isFullyExpanded()).toBe(false);
+        await wait(100);
+        expect(isFullyExpanded()).toBe(true);
+
+        // Closed halfway through opening, it does not turn fully open later.
+        act(() => title?.click());
+        act(() => title?.click());
+        await wait(100);
+        act(() => title?.click());
+        await wait(500);
+        expect(isFullyExpanded()).toBe(false);
+        act(() => unmountInto(null, container));
     });
 });

@@ -214,6 +214,8 @@ describe("ReminderDefaultOptions", () => {
         expect(box?.value).toBe("Work");
         expect(box?.placeholder).toBe("reminder_default_options.title_prefix_placeholder");
 
+        await leave(box, "Work");
+        expect(put).not.toHaveBeenCalled();
         await leave(box, " Office ");
         const groupId = work.getOwnedLabel("notificationGroup")?.attributeId;
         expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${work.noteId}/attribute`, {
@@ -250,6 +252,12 @@ describe("ReminderDefaultOptions", () => {
         // A label of a snooze can't name a month.
         expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
         expect(writes()).toEqual([]);
+    });
+
+    it("starts a custom snooze from a length of its own where none is set", async () => {
+        open(buildNote({ title: "Calendar" }));
+        await pick(selectOf(row(SNOOZE)), "custom");
+        expect(Number(durationField(SNOOZE).amount.value)).toBeGreaterThan(0);
     });
 
     describe("a custom duration", () => {

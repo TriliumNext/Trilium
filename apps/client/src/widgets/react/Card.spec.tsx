@@ -279,6 +279,23 @@ describe("ExpandableCardSection", () => {
             expect(press("a")).toBe(false);
             expect(container.querySelector(".child")).not.toBeNull();
         });
+
+    it("is marked a level deeper inside another one, along with what it holds", () => {
+        const container = renderInto(
+            <Card>
+                <ExpandableCardSection label="Outer">
+                    <ExpandableCardSection label="Inner" className="inner">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </ExpandableCardSection>
+            </Card>
+        );
+        const levelOf = (selector: string) => container.querySelector(selector)
+            ?.getAttribute("style")?.match(/nesting-level: (\d)/)?.[1];
+        act(() => container.querySelector<HTMLElement>(".tn-card-expandable")?.click());
+        act(() => container.querySelector<HTMLElement>(".inner")?.click());
+        expect([ levelOf(".inner"), levelOf(".child") ]).toEqual([ "1", "2" ]);
+    });
 });
 
 describe("ChoiceCardSection", () => {
