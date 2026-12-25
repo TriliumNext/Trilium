@@ -252,6 +252,20 @@ describe("Popup", () => {
         expect(onPlaced).not.toHaveBeenCalled();
     });
 
+    it("leaves no placement behind once the stylesheet takes over before it settles", async () => {
+        anchorAt(100, 50);
+        const onPlaced = vi.fn();
+        render(<Popup anchor={anchor} onPlaced={onPlaced}>content</Popup>, host);
+        render(<Popup anchor={anchor} onPlaced={onPlaced} placedByStylesheet>content</Popup>, host);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const popup = document.querySelector<HTMLElement>(".tn-popup");
+        expect([ popup?.style.left, popup?.style.top, popup?.style.maxHeight ])
+            .toEqual([ "", "", "" ]);
+        expect(popup?.dataset.placement).toBeUndefined();
+        expect(onPlaced.mock.calls.map(([ placement ]) => placement)).toEqual([ "stylesheet" ]);
+    });
+
     it("opens at a point, as a menu opened where a right-click landed does", async () => {
         const popup = await open({ anchor: { x: 300, y: 200 }, placement: "right-start" });
 

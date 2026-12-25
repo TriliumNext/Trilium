@@ -181,6 +181,17 @@ describe("htmlForRun", () => {
         expect(htmlForRun(paragraph, "One")).toBe("One");
     });
 
+    it("returns the run's text as markup that shows it", () => {
+        const data = "<img src=x onerror=alert(1)> & more";
+        const paragraph = element("");
+        paragraph.textContent = `${data} after the run`;
+
+        const shown = element(htmlForRun(paragraph, data));
+
+        expect(shown.children).toHaveLength(0);
+        expect(shown.textContent).toBe(data);
+    });
+
     it("ignores whitespace around the run when comparing", () => {
         const el = element(`\n    <b>One</b>\n`);
 

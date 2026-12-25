@@ -7,7 +7,7 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -141,6 +141,57 @@ describe("TaskState", () => {
         const done = buildNote({ id: "cycleDone", title: "Done", "#taskState": "done" });
         await act(async () => renderCheckbox(done)?.click());
         expect(setAttributes.mock.calls).toEqual([ [ "cycleDone", CLEARED ] ]);
+    });
+
+    it("puts the checkbox back when the change is not saved, leaving the error to be logged", async () => {
+        const unhandled = vi.fn();
+        process.on("unhandledRejection", unhandled);
+        onTestFinished(() => { process.off("unhandledRejection", unhandled); });
+        const setAttributes = spyOnAttributes().mockRejectedValue(new Error("offline"));
+        const boxes = [
+            { box: renderCheckbox(buildNote({ title: "Open" })), isChecked: false },
+            { box: renderCheckbox(buildNote({ title: "Done", "#taskState": "done" })), isChecked: true }
+        ];
+        const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+        // A render left over from the mount would reset the checkbox by itself.
+        await settle();
+
+        for (const { box, isChecked } of boxes) {
+            setAttributes.mockClear();
+            await act(async () => box?.click());
+            await settle();
+            expect(setAttributes).toHaveBeenCalledOnce();
+            expect(box?.checked).toBe(isChecked);
+        }
+        expect(unhandled.mock.calls.map(([ error ]) => (error as Error).message)).toEqual([ "offline", "offline" ]);
+    });
+
+    it("steps a repeating task past the states that would move it to its next date", async () => {
+        const setAttributes = spyOnAttributes();
+        const stepFrom = async (labels: Record<`#${string}`, string>, states = STATES) => {
+            setAttributes.mockClear();
+            const box = renderCheckbox(buildNote({ title: "Repeats", "#dueDate": "2026-12-21", ...labels }), false, states);
+            await act(async () => { box?.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 })); });
+            return setAttributes.mock.lastCall?.[1].at(-1)?.value;
+        };
+        const daily = { "#taskRecurrence": "RRULE:FREQ=DAILY" };
+
+        expect(await stepFrom({ ...daily, "#taskState": "doing" })).toBe("maybe");
+        // _Cancelled_ would skip the date.
+        expect(await stepFrom({ ...daily, "#taskState": "maybe" })).toBeNull();
+        // The last repetition is completed, but _Cancelled_ still skips it.
+        const last = { "#taskRecurrence": "RRULE:FREQ=DAILY;COUNT=1" };
+        expect(await stepFrom({ ...last, "#taskState": "doing" })).toBe("done");
+        expect(await stepFrom({ ...last, "#taskState": "maybe" })).toBe("shipped");
+        // A completed task does not move, and one that does not repeat steps through every state.
+        expect(await stepFrom({ ...daily, "#taskState": "done" })).toBe("maybe");
+        expect(await stepFrom({ "#taskState": "maybe" })).toBe("cancelled");
+
+        // With no other state to step to, the task moves to its next date.
+        const anchors = STATES.filter(({ name }) => name === "none" || name === "done");
+        expect(anchors).toHaveLength(2);
+        await stepFrom(daily, anchors);
+        expect(setAttributes.mock.lastCall?.[1].find(({ name }) => name === "dueDate")?.value).toBeTruthy();
     });
 
     it("opens a menu of the offered states on a right-click, with the current one checked", async () => {

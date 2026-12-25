@@ -57,7 +57,9 @@ export interface TasksViewConfig {
     completedCollapsed?: boolean;
 }
 
-export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig, saveConfig }: ViewModeProps<TasksViewConfig>) {
+export default function TasksView({
+    note, noteIds: unfilteredNoteIds, viewConfig, saveConfig, isReadOnly: forcedReadOnly
+}: ViewModeProps<TasksViewConfig>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
     const taskStates = useTaskStates();
@@ -67,7 +69,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     const [ hasTreeSort ] = useNoteLabelBoolean(note, "sorted");
     const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskGrouping(groupBy), parseTaskSortOrder(sortBy));
     const { noteContext } = useNoteContext();
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     // `#sorted=off` is how the tree turns a sort off, which `useNoteLabelBoolean()` reads as on.
     const canMoveTasks = !isReadOnly && note.type !== "search" && parseTaskSortOrder(sortBy) === "manual"
         && !(hasTreeSort && note.getLabelValue("sorted") !== "off");

@@ -1,9 +1,14 @@
 import { type ComponentChildren, render } from "preact";
 import { useEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../../components/component";
 import server from "../../../services/server";
+import toast from "../../../services/toast";
+import utils from "../../../services/utils";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
 import type { SplitEditorProps } from "./SplitEditor";
 import SvgSplitEditor, { themeCurrentColor } from "./SvgSplitEditor";
 
@@ -53,10 +58,18 @@ vi.mock("react-zoom-pan-pinch", async () => {
 // the pan/zoom behavior under test; stub it down to just the preview pane and the controls over it,
 // and fire the same `onContentChanged` callback the real editor would once content arrives.
 // `loadContent` stands for the editor loading content, as it does when the note is saved elsewhere.
-const editor = vi.hoisted(() => ({ loadContent: undefined as ((content: string) => void) | undefined }));
+const editor = vi.hoisted(() => ({
+    loadContent: undefined as ((content: string) => void) | undefined,
+    save: undefined as (() => void) | undefined,
+    shown: undefined as { error?: string | null, previewStale?: boolean } | undefined
+}));
 vi.mock("./SplitEditor", () => ({
-    default: ({ previewContent, previewButtons, onContentChanged }: SplitEditorProps) => {
+    default: ({
+        previewContent, previewButtons, onContentChanged, dataSaved, error, previewStale
+    }: SplitEditorProps) => {
         editor.loadContent = onContentChanged;
+        editor.save = dataSaved as (() => void) | undefined;
+        editor.shown = { error, previewStale };
         useEffect(() => {
             onContentChanged?.("gantt\nsection Test\nTask: 2024-01-01, 1d");
         }, []);
@@ -296,6 +309,196 @@ describe("SvgSplitEditor", () => {
         post.mockRestore();
     });
 });
+
+describe("SvgSplitEditor saves and exports", () => {
+    beforeEach(() => {
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("exports the picture of its own split, and reports a failed export", async () => {
+        const { parent } = await mountWithParent(svgSplitEditorProps(SVG_MARKUP));
+        const svg = vi.spyOn(utils, "downloadSvg").mockImplementation(() => {});
+        const png = vi.spyOn(utils, "downloadSvgAsPng").mockResolvedValue(undefined);
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        const exportFrom = async (ntxId: string) => {
+            await parent.handleEvent("exportSvg", { ntxId });
+            await parent.handleEvent("exportPng", { ntxId });
+        };
+
+        await exportFrom("other");
+        expect(svg).not.toHaveBeenCalled();
+        expect(png).not.toHaveBeenCalled();
+        await exportFrom("ntx1");
+        expect(svg).toHaveBeenCalledExactlyOnceWith("Gantt", SVG_MARKUP);
+        expect(png).toHaveBeenCalledExactlyOnceWith("Gantt", SVG_MARKUP);
+        expect(showError).not.toHaveBeenCalled();
+
+        svg.mockImplementation(() => { throw new Error("no svg"); });
+        png.mockRejectedValue(new Error("no png"));
+        await exportFrom("ntx1");
+        await vi.waitFor(() => expect(showError).toHaveBeenCalledTimes(2));
+    });
+
+    it("keeps the last picture under the error of content that does not render", async () => {
+        const { container } = await mountWithParent({
+            ...svgSplitEditorProps(SVG_MARKUP),
+            renderSvg: async (content: string) => {
+                if (content === "broken") throw new Error("Parse error");
+                return SVG_MARKUP;
+            }
+        });
+        expect(editor.shown).toEqual({ error: null, previewStale: true });
+
+        await act(async () => editor.loadContent?.("broken"));
+        expect(editor.shown).toEqual({ error: "Parse error", previewStale: true });
+        expect(container.querySelector(".render-container svg")).not.toBeNull();
+
+        await act(async () => editor.loadContent?.("fixed"));
+        expect(editor.shown?.error).toBeNull();
+    });
+
+    it("keeps the picture of the latest content when an earlier one renders late", async () => {
+        const answers = new Map<string, { svg(): void; fail(): void }>();
+        const { container } = await mountWithParent({
+            ...svgSplitEditorProps(SVG_MARKUP),
+            renderSvg: (content: string) => new Promise<string>((resolve, reject) => {
+                if (content.startsWith("gantt")) resolve(SVG_MARKUP);
+                answers.set(content, {
+                    svg: () => resolve(`<svg data-source="${content}"/>`),
+                    fail: () => reject(new Error(`${content} failed`))
+                });
+            })
+        });
+        for (const content of [ "first", "second", "third" ]) {
+            await act(async () => { editor.loadContent?.(content); });
+        }
+        await act(async () => answers.get("third")?.svg());
+        await act(async () => answers.get("first")?.svg());
+        await act(async () => {
+            answers.get("second")?.fail();
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(container.querySelector(".render-container svg")?.getAttribute("data-source"))
+            .toBe("third");
+        expect(editor.shown?.error).toBeNull();
+    });
+
+    it("saves no picture of content that the note goes back to, nor of a read-only note", async () => {
+        const buildProps = (labels?: Record<string, string>) => {
+            const props = {
+                ...svgSplitEditorProps(SVG_MARKUP, labels),
+                renderSvg: async (content: string) => `<svg data-source="${content}"/>`
+            };
+            props.note.getAttachments = async () => [ { title: "gantt-export.svg" } ] as never;
+            return props;
+        };
+        const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 600)));
+        await mountWithParent(buildProps());
+        const opened = "gantt\nsection Test\nTask: 2024-01-01, 1d";
+        await act(async () => editor.loadContent?.("other"));
+        await act(async () => editor.loadContent?.(opened));
+        await settle();
+        expect(server.post).not.toHaveBeenCalled();
+
+        await act(async () => editor.loadContent?.("other"));
+        await settle();
+        expect(server.post).toHaveBeenCalledOnce();
+
+        await mountWithParent(buildProps({ readOnly: "" }));
+        await act(async () => editor.loadContent?.("other"));
+        await settle();
+        expect(server.post).toHaveBeenCalledOnce();
+    });
+
+    it("calls no picture stale when none rendered yet", async () => {
+        await act(async () => {
+            renderInto(
+                <SvgSplitEditor
+                    {...svgSplitEditorProps(SVG_MARKUP)}
+                    renderSvg={async () => { throw new Error("Parse error"); }}
+                />
+            );
+        });
+        await vi.waitFor(() => (
+            expect(editor.shown).toEqual({ error: "Parse error", previewStale: false })
+        ));
+    });
+
+    it("saves the picture with the note at once, and only when it changed", async () => {
+        const props = {
+            ...svgSplitEditorProps(SVG_MARKUP),
+            renderSvg: async (content: string) => `<svg data-source="${content}"/>`
+        };
+        props.note.getAttachments = async () => [ { title: "gantt-export.svg" } ] as never;
+        await mountWithParent(props);
+
+        editor.save?.();
+        expect(server.post).not.toHaveBeenCalled();
+        await act(async () => editor.loadContent?.("next"));
+        editor.save?.();
+        editor.save?.();
+        expect(server.post).toHaveBeenCalledExactlyOnceWith(
+            "notes/note1/attachments?matchBy=title",
+            expect.objectContaining({ content: `<svg data-source="next"/>` })
+        );
+    });
+
+    it("drops the picture of the note before it, and leaves the saved one of the next", async () => {
+        const { container, parent } = await mountWithParent(svgSplitEditorProps(SVG_MARKUP));
+        await vi.waitFor(() => expect(server.post).toHaveBeenCalledOnce());
+        const props = svgSplitEditorProps(`<svg data-source="next"/>`);
+        Object.assign(props.note, {
+            noteId: "note2", getAttachments: async () => [ { title: "gantt-export.svg" } ]
+        });
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={parent}>
+                    <SvgSplitEditor {...props} />
+                </ParentComponent.Provider>,
+                container
+            );
+        });
+        expect(container.querySelector(".render-container svg")).toBeNull();
+
+        await act(async () => editor.loadContent?.("next"));
+        expect(container.querySelector(".render-container svg[data-source='next']")).not.toBeNull();
+        await act(() => new Promise<void>((done) => setTimeout(done, 600)));
+        expect(server.post).toHaveBeenCalledOnce();
+    });
+
+    it("saves no picture when the attachments of the note cannot be read", async () => {
+        const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const props = svgSplitEditorProps(SVG_MARKUP);
+        const failure = new Error("offline");
+        props.note.getAttachments = async () => { throw failure; };
+        const { container } = await mountWithParent(props);
+
+        expect(container.querySelector(".render-container svg")).not.toBeNull();
+        expect(logError).toHaveBeenCalledWith(expect.any(String), failure);
+        expect(server.post).not.toHaveBeenCalled();
+    });
+});
+
+async function mountWithParent(props: Parameters<typeof SvgSplitEditor>[0]) {
+    const parent = new Component();
+    let container = document.createElement("div");
+    await act(async () => {
+        container = renderInto(
+            <ParentComponent.Provider value={parent}>
+                <SvgSplitEditor {...props} />
+            </ParentComponent.Provider>
+        );
+    });
+    await vi.waitFor(() => (
+        expect(container.querySelector(".render-container svg")).not.toBeNull()
+    ));
+    return { container, parent };
+}
 
 /**
  * Mounts `SvgSplitEditor` and waits for the rendered diagram and its controls. `controls()` re-reads

@@ -360,6 +360,35 @@ describe("useColumnWindow", () => {
         expect(last().bounds.below).toBeGreaterThan(tall);
     });
 
+    it("keeps the reader on the same cards as what stands above them is measured", async () => {
+        const noteIds = ids(2000);
+        const { last } = await probe(noteIds);
+        const scrollTo = (top: number) => act(async () => {
+            if (area) area.scrollTop = top;
+            area?.dispatchEvent(new Event("scroll"));
+        });
+        await scrollTo(20_000);
+        const before = last().bounds;
+
+        // A pixel taller than assumed, which settles the height of every card not drawn yet.
+        await act(async () => {
+            for (const noteId of noteIds.slice(before.from, before.from + 20)) {
+                const card = document.createElement("div");
+                card.className = "board-note";
+                card.dataset.noteId = noteId;
+                Object.defineProperty(card, "offsetHeight",
+                    { value: NOMINAL_CARD_HEIGHT + 1, configurable: true });
+                area?.appendChild(card);
+            }
+        });
+        await scrollTo(20_001);
+
+        const after = last().bounds;
+        expect(after.from).toBe(before.from);
+        expect(after.above - before.above).toBe(before.from);
+        expect(area?.scrollTop).toBe(20_001 + before.from);
+    });
+
     it("follows the scroll of an area drawn after the column, as a collapsed one opens", async () => {
         const ref: { current: HTMLElement | null } = { current: null };
         const seen: ReturnType<typeof useColumnWindow>[] = [];

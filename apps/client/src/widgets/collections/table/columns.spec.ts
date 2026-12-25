@@ -22,6 +22,7 @@ vi.mock("../../../services/link", async (importOriginal) => ({
 }));
 
 import appContext from "../../../components/app_context";
+import froca from "../../../services/froca";
 import options from "../../../services/options";
 import { escapeHtml } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
@@ -318,6 +319,97 @@ describe("buildColumnDefinitions — typed columns", () => {
         act(() => readOnly.checkbox.click());
         expect(readOnly.checkbox.checked).toBe(true);
         expect(readOnly.setValue).not.toHaveBeenCalled();
+    });
+});
+
+describe("buildColumnDefinitions — plain cells", () => {
+    function columnOf(field: string | undefined, movableRows = false) {
+        const info: AttributeDefinitionInformation[] = [
+            { name: "mail", type: "email" }, { name: "call", type: "phone" },
+            { name: "mail", type: "text" }, { name: "owner", type: "relation" }
+        ];
+        return buildColumnDefinitions({
+            info, movableRows, existingColumnData: undefined, rowNumberHint: 100
+        }).filter((column) => column.field === field);
+    }
+
+    function format(column: ColumnDefinition, cell: object) {
+        const { formatter } = column;
+        if (typeof formatter !== "function") throw new Error("expected a formatter of its own");
+        return formatter(cell as CellComponent, {}, () => {}) as HTMLElement;
+    }
+
+    it("links an e-mail address and a phone number, and shows a repeated definition once", () => {
+        const linkOf = (field: string, value: string) => {
+            const columns = columnOf(field);
+            expect(columns).toHaveLength(1);
+            const { url } = columns[0].formatterParams as {
+                url: (cell: CellComponent) => string;
+            };
+            return url({ getValue: () => value } as CellComponent);
+        };
+        expect(linkOf("labels.mail", "a@b.c")).toBe("mailto:a@b.c");
+        expect(linkOf("labels.mail", "mailto:a@b.c")).toBe("mailto:a@b.c");
+        expect(linkOf("labels.call", "123")).toBe("tel:123");
+    });
+
+    it("keeps the number of a row up to date, with a handle only on rows that can be moved", () => {
+        let move: (position: number) => void = () => {};
+        const cell = {
+            getRow: () => ({
+                getPosition: () => 3,
+                watchPosition: (callback: typeof move) => { move = callback; }
+            })
+        };
+        const [ fixed ] = columnOf(undefined);
+        const [ movable ] = columnOf(undefined, true);
+        const element = format(fixed, cell);
+        expect(element.textContent).toBe("3");
+        expect(element.querySelector(".bx")).toBeNull();
+        move(12);
+        expect(element.textContent).toBe("12");
+
+        expect(format(movable, cell).querySelector(".bx-dots-vertical-rounded")).not.toBeNull();
+        expect(movable.width).toBe(Number(fixed.width) + 32);
+
+        // A row that is not placed yet has no number until the table places it.
+        const unplaced = format(fixed, { getRow: () => ({
+            getPosition: () => false, watchPosition: (callback: typeof move) => { move = callback; }
+        }) });
+        expect(unplaced.textContent).toBe("");
+        move(1);
+        expect(unplaced.textContent).toBe("1");
+    });
+
+    it("shows a note ID as code, and a relation as its target once that is loaded", async () => {
+        const cellOf = (value: string) => ({ getValue: () => value });
+        const [ idColumn ] = columnOf("noteId");
+        const [ ownerColumn ] = columnOf("relations.owner");
+        let idCell: HTMLElement | undefined;
+        let ownerCell: HTMLElement | undefined;
+        const owner = buildNote({ title: "Jane", "#iconClass": "bx bx-user" });
+        const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockReturnValueOnce(undefined);
+        await act(async () => {
+            idCell = format(idColumn, cellOf("abc123"));
+            ownerCell = format(ownerColumn, cellOf(owner.noteId));
+        });
+        getNoteFromCache.mockRestore();
+
+        expect(idCell?.outerHTML).toContain("<code");
+        expect(idCell?.textContent).toBe("abc123");
+        await vi.waitFor(() => expect(ownerCell?.textContent).toContain("Jane"));
+        const link = ownerCell;
+        expect(link?.dataset.href).toBe(`#root/${owner.noteId}`);
+        expect(link?.querySelector(".bx-user")).not.toBeNull();
+
+        // A row without the relation asks for no note.
+        const getNote = vi.spyOn(froca, "getNote");
+        await act(async () => {
+            ownerCell = format(ownerColumn, { getValue: () => null });
+        });
+        expect(ownerCell?.textContent).toBe("");
+        expect(getNote).not.toHaveBeenCalled();
+        getNote.mockRestore();
     });
 });
 
@@ -822,6 +914,40 @@ describe("buildColumnDefinitions — select columns", () => {
         expect(editorParamsOf(selectColumn(undefined, () => undefined)).options).toEqual([ "Todo", "Done" ]);
     });
 
+    it("edits the value in a focused field, and reports the option that is picked", async () => {
+        const column = selectColumn(vi.fn());
+        const { editor, editorParams } = column ?? {};
+        if (typeof editor !== "function") throw new Error("expected an editor of its own");
+        if (typeof editorParams !== "function") throw new Error("expected params as a function");
+
+        const success = vi.fn();
+        let built: HTMLElement | undefined;
+        await act(async () => {
+            const element = editor({ getValue: () => "Todo" } as CellComponent, () => {}, success,
+                () => {}, editorParams({} as CellComponent));
+            if (!element) throw new Error("expected the editor to build a field");
+            built = element;
+            document.body.append(built);
+        });
+        const input = document.querySelector<HTMLInputElement>(".table-values-editor input");
+        expect(input).not.toBeNull();
+        expect(input?.value).toBe("Todo");
+        await vi.waitFor(() => expect(document.activeElement).toBe(input));
+
+        const option = await vi.waitFor(() => {
+            const items = [ ...document.querySelectorAll<HTMLElement>("[role=option]") ];
+            const done = items.find((item) => item.textContent?.includes("Done"));
+            if (!done) throw new Error("expected the options to be listed");
+            return done;
+        });
+        await act(async () => {
+            option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+            option.click();
+        });
+        expect(success).toHaveBeenCalledWith("Done");
+        built?.remove();
+    });
+
     it("leaves the editor no way to create where the caller offers none", () => {
         // Without it the field stays a plain picker rather than calling something undefined.
         expect(editorParamsOf(selectColumn()).onCreateOption).toBeUndefined();
@@ -892,6 +1018,23 @@ describe("buildColumnDefinitions — multi-valued columns", () => {
         picker.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
         expect(success).toHaveBeenCalledWith([ "#ff0000" ]);
 
+        element.remove();
+    });
+
+    it("goes on while the focus moves within the field, and ends when another cell takes it",
+        async () => {
+        const { element, success } = await editMultiCell("color", [ "#ff0000" ]);
+        const picker = element.querySelector("input[type=color]");
+        const button = element.querySelector("button");
+        const otherCell = document.createElement("input");
+        if (!picker || !button) throw new Error("expected a picker and a button");
+        const leaveFor = (relatedTarget: Element) => picker.dispatchEvent(
+            new FocusEvent("focusout", { bubbles: true, relatedTarget }));
+
+        leaveFor(button);
+        expect(success).not.toHaveBeenCalled();
+        leaveFor(otherCell);
+        expect(success).toHaveBeenCalledExactlyOnceWith([ "#ff0000" ]);
         element.remove();
     });
 
@@ -1091,6 +1234,8 @@ describe("title column", () => {
             title.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
             title.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
             title.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+            // The right button opens the menu of the row instead.
+            title.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 2 }));
         });
 
         expect(goToLinkExt).toHaveBeenCalledTimes(3);

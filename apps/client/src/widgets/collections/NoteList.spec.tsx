@@ -391,6 +391,77 @@ describe("useNoteIds nesting depth", () => {
     });
 });
 
+describe("useNoteIds refresh triggers", () => {
+    it("reads the notes again only for a change that concerns the collection", async () => {
+        const note = buildNote({ title: "Search", type: "search" });
+        let shown = [ "child-a" ];
+        const getNoteIds = vi.fn(async () => shown);
+        note.getChildNoteIdsWithArchiveFiltering = getNoteIds;
+        const parent = new Component();
+        const otherHandlers = new Set(wsHandlers);
+        const mountPoint = document.createElement("div");
+        await act(async () => render(
+            <ParentComponent.Provider value={parent}>
+                <Harness note={note} />
+            </ParentComponent.Provider>,
+            mountPoint
+        ));
+        await act(flushMicrotasks);
+        expect(currentNoteIds).toEqual([ "child-a" ]);
+
+        /** Makes the change, and says whether the notes were read again for it. */
+        const readsAgainFor = async (change: () => unknown) => {
+            getNoteIds.mockClear();
+            await act(async () => {
+                await change();
+                await flushMicrotasks();
+            });
+            return getNoteIds.mock.calls.length > 0;
+        };
+        const reordered = (noteId: string) => {
+            const loadResults = new LoadResults([]);
+            loadResults.addNoteReordering(noteId, "comp-1");
+            return parent.handleEvent("entitiesReloaded", { loadResults });
+        };
+        const imported = (message: object) => {
+            for (const handler of wsHandlers) {
+                if (!otherHandlers.has(handler)) {
+                    handler({ taskType: "importNotes", type: "taskSucceeded", ...message });
+                }
+            }
+        };
+        const branchAdded = (parentNoteId: string) => parent.handleEvent(
+            "entitiesReloaded", { loadResults: branchEntitiesReloaded(parentNoteId, "child-new") });
+
+        shown = [ "child-a", "child-b" ];
+        expect(await readsAgainFor(() => parent.handleEvent("searchRefreshed", { ntxId: "other" })))
+            .toBe(false);
+        expect(currentNoteIds).toEqual([ "child-a" ]);
+        expect(await readsAgainFor(() => parent.handleEvent("searchRefreshed", { ntxId: "ntx-1" })))
+            .toBe(true);
+        expect(currentNoteIds).toEqual([ "child-a", "child-b" ]);
+
+        expect(await readsAgainFor(() => reordered("elsewhere"))).toBe(false);
+        expect(await readsAgainFor(() => reordered(note.noteId))).toBe(true);
+        expect(await readsAgainFor(() => branchAdded("elsewhere"))).toBe(false);
+        expect(await readsAgainFor(() => branchAdded("child-b"))).toBe(true);
+
+        const result = { parentNoteId: "child-b", importedNoteId: "child-new" };
+        expect(await readsAgainFor(() => imported({ result }))).toBe(true);
+        for (const message of [
+            { result: { ...result, parentNoteId: "elsewhere" } },
+            { result: { parentNoteId: "child-b" } },
+            { result, type: "taskProgressCount" },
+            { result, taskType: "deleteNotes" }
+        ]) {
+            expect(await readsAgainFor(() => imported(message))).toBe(false);
+        }
+
+        await act(async () => render(null, mountPoint));
+        expect([ ...wsHandlers ].every((handler) => otherHandlers.has(handler))).toBe(true);
+    });
+});
+
 describe("useNoteIds unarchiving", () => {
     it("shows a direct child of a dashboard again once it is unarchived", async () => {
         const note = buildNote({
@@ -409,6 +480,12 @@ describe("useNoteIds unarchiving", () => {
             shownNoteIds = [ "unarchive-kept", "unarchive-back" ];
         });
         expect(noteIds).toEqual([ "unarchive-kept", "unarchive-back" ]);
+
+        // Only the archived label decides whether a note is listed.
+        const unchanged = await unarchiveWhileShown(note, "dashboard", "unarchive-back", () => {
+            shownNoteIds = [];
+        }, "color");
+        expect(unchanged).toEqual([ "unarchive-kept", "unarchive-back" ]);
     });
 
     it("shows a nested note of a calendar again once it is unarchived", async () => {
@@ -433,10 +510,11 @@ describe("useNoteIds unarchiving", () => {
 
     /**
      * Shows the collection, unarchives `noteId` as the server reports it (the `#archived` label
-     * deleted) and returns the note ids the collection shows afterwards.
+     * deleted) and returns the note ids the collection shows afterwards. The label can be another.
      */
     async function unarchiveWhileShown(
-        note: FNote, viewType: ViewTypeOptions, noteId: string, unarchive: () => void
+        note: FNote, viewType: ViewTypeOptions, noteId: string, unarchive: () => void,
+        name = "archived"
     ) {
         const parent = new Component();
         const mountPoint = document.createElement("div");
@@ -458,7 +536,7 @@ describe("useNoteIds unarchiving", () => {
             entityName: "attributes",
             entityId: attributeId,
             entity: {
-                attributeId, noteId, type: "label", name: "archived", value: "", isDeleted: true
+                attributeId, noteId, type: "label", name, value: "", isDeleted: true
             },
             componentId: "comp-1"
         } as unknown as EntityChange ]);
@@ -524,6 +602,62 @@ describe("useViewModeConfig view type switch", () => {
         await act(async () => {
             render(null, mountPoint);
         });
+    });
+
+    it("takes a config changed elsewhere, but not the echo of its own", async () => {
+        const note = buildNote({ title: "Collection", type: "book" });
+        let content = JSON.stringify({ zoom: 1 });
+        const getAttachments = vi.fn(async () => [ {
+            attachmentId: "map", title: "geoMap.json", getBlob: async () => ({ content })
+        } ]);
+        note.getAttachmentsByRole = getAttachments as unknown as FNote["getAttachmentsByRole"];
+        const saveAttachment = vi.spyOn(froca, "saveAttachment").mockResolvedValue(undefined);
+
+        let current: ReturnType<typeof useViewModeConfig<object>>;
+        function ConfigProbe() {
+            current = useViewModeConfig<object>(note, "geoMap");
+            return null;
+        }
+        const parent = new Component();
+        const mountPoint = document.createElement("div");
+        await act(async () => render(
+            <ParentComponent.Provider value={parent}><ConfigProbe /></ParentComponent.Provider>,
+            mountPoint
+        ));
+        await act(flushMicrotasks);
+        expect(current?.config).toEqual({ zoom: 1 });
+
+        const attachmentReloaded = async (title: string, ownerId = note.noteId) => {
+            const loadResults = new LoadResults([]);
+            loadResults.addAttachmentRow({ attachmentId: "map", ownerId, title } as never);
+            await act(async () => {
+                await parent.handleEvent("entitiesReloaded", { loadResults });
+                await flushMicrotasks();
+            });
+        };
+
+        content = JSON.stringify({ zoom: 2 });
+        await attachmentReloaded("table.json");
+        await attachmentReloaded("geoMap.json", "elsewhere");
+        expect(current?.config).toEqual({ zoom: 1 });
+        await attachmentReloaded("geoMap.json");
+        expect(current?.config).toEqual({ zoom: 2 });
+
+        // A view keeps the very object it saved when its own write comes back.
+        const own = { zoom: 3 };
+        await act(async () => {
+            current?.storeFn(own);
+            await flushMicrotasks();
+        });
+        expect(saveAttachment).toHaveBeenCalledWith(note.noteId, expect.objectContaining({
+            title: "geoMap.json", content: JSON.stringify(own)
+        }));
+        content = JSON.stringify(own);
+        await attachmentReloaded("geoMap.json");
+        expect(current?.config).toBe(own);
+
+        saveAttachment.mockRestore();
+        await act(async () => render(null, mountPoint));
     });
 
     it("ignores a restore that resolves after the view type it was for was replaced", async () => {
@@ -853,6 +987,38 @@ describe("CustomNoteList printing", () => {
                 render(null, mountPoint);
             });
             mountPoint.remove();
+        }
+    });
+
+    it("prints a view without a layout for paper as it shows on screen", async () => {
+        const note = buildNote({ title: "Deck", type: "book", "#viewType": "presentation" });
+        note.getAttachmentsByRole = vi.fn(async () => []);
+        await import("./presentation");
+        const mountPoint = document.createElement("div");
+        document.body.appendChild(mountPoint);
+        const onReady = vi.fn();
+        const url = window.location.href;
+
+        try {
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={new Component()}>
+                        <CustomNoteList
+                            note={note} viewType="presentation" isEnabled={true}
+                            notePath={`root/${note.noteId}`} ntxId="print"
+                            highlightedTokens={null} media="print" onReady={onReady}
+                        />
+                    </ParentComponent.Provider>,
+                    mountPoint
+                );
+            });
+            await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+        } finally {
+            await act(async () => {
+                render(null, mountPoint);
+            });
+            mountPoint.remove();
+            window.history.replaceState({}, "", url);
         }
     });
 

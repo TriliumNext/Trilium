@@ -78,6 +78,11 @@ vi.mock("./slide_editor", () => ({
     }
 }));
 
+vi.mock("./slide_canvas_editor", () => ({
+    default: ({ note, onFinish }: { note: FNote; onFinish(): void }) =>
+        <div data-canvas-editor={note.noteId} onClick={onFinish} />
+}));
+
 vi.mock("./themes", async (importOriginal) => ({
     ...await importOriginal<typeof import("./themes")>(),
     loadPresentationTheme: async () => ""
@@ -174,6 +179,24 @@ describe("reloading the presentation", () => {
             await parent.handleEvent("entitiesReloaded", { loadResults: attachmentChanged("drawing") });
         });
         expect(buildPresentationModel).toHaveBeenCalledTimes(builds + 1);
+
+        const labelChanged = (name: string) => {
+            const loadResults = new LoadResults([]);
+            vi.spyOn(loadResults, "getAttributeRows").mockReturnValue(
+                [ {
+                    type: "label", name, value: "", noteId: "drawing",
+                    attributeId: name, componentId: "other"
+                } ]);
+            return loadResults;
+        };
+        for (const [ name, expected ] of [
+            [ "color", 1 ], [ "slide:background", 2 ], [ "readOnly", 3 ]
+        ] as const) {
+            await act(async () => {
+                await parent.handleEvent("entitiesReloaded", { loadResults: labelChanged(name) });
+            });
+            expect(buildPresentationModel).toHaveBeenCalledTimes(builds + expected);
+        }
     });
 });
 
@@ -189,10 +212,13 @@ describe("changing slides from the view", () => {
     });
 
     /** Renders a deck of a slide with a vertical slide below it and a second slide, on a stubbed Reveal.js. */
-    async function renderDeck() {
+    async function renderDeck({ isReadOnly, type = "book" }: {
+        isReadOnly?: boolean; type?: "book" | "search"
+    } = {}) {
         options.set("presentationSidebarVisible", "true");
         for (const id of [ "first", "below", "second", "added" ]) buildNote({ id, title: id, type: "text" });
-        const note = buildNote({ title: "Deck", type: "book", "#viewType": "presentation" });
+        buildNote({ id: "drawing", title: "drawing", type: "canvas" });
+        const note = buildNote({ title: "Deck", type, "#viewType": "presentation" });
         const model: PresentationModel = { slides: [
             { noteId: "first", type: "text", content: { __html: "" }, verticalSlides: [
                 { noteId: "below", type: "text", content: { __html: "" } }
@@ -201,7 +227,7 @@ describe("changing slides from the view", () => {
         ] };
         vi.mocked(buildPresentationModel).mockImplementation(async () => model);
         const onReady = vi.fn();
-        renderPresentation(note, onReady);
+        const container = renderPresentation(note, onReady, { isReadOnly });
         const slides = await vi.waitFor(() => {
             expect(rendered.slides?.presentation).toBe(model);
             return rendered.slides as PresentationProps;
@@ -210,7 +236,11 @@ describe("changing slides from the view", () => {
         const reveal = createReveal([ "first", "below", "second", "added" ]);
         act(() => slides.setApi(reveal.api));
         await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
-        return { note, model, reveal, props: () => rendered.slides as PresentationProps, sidebar: () => rendered.sidebar as SlideSidebarProps };
+        return {
+            note, model, reveal, container,
+            props: () => rendered.slides as PresentationProps,
+            sidebar: () => rendered.sidebar as SlideSidebarProps
+        };
     }
 
     it("edits a slide from its menu, and finishes when another slide, the overview or full-screen shows", async () => {
@@ -343,6 +373,89 @@ describe("changing slides from the view", () => {
         act(() => sidebar().slideMenuActions?.onEdit?.("below"));
         await act(async () => sidebar().onMoveSlide?.({ noteId: "below", targetNoteId: "second", position: "after" }));
         expect(props().editedNoteId).toBeUndefined();
+    });
+
+    it("edits a canvas slide with an editor over the presentation", async () => {
+        const { container, props, sidebar } = await renderDeck();
+        const editor = () => container.querySelector("[data-canvas-editor]");
+
+        act(() => sidebar().slideMenuActions?.onEdit?.("second"));
+        await act(async () => {});
+        expect(editor()).toBeNull();
+
+        act(() => sidebar().slideMenuActions?.onEdit?.("drawing"));
+        await vi.waitFor(() => expect(editor()?.getAttribute("data-canvas-editor")).toBe("drawing"));
+        act(() => { editor()?.dispatchEvent(new MouseEvent("click")); });
+        expect(props().editedNoteId).toBeUndefined();
+        expect(editor()).toBeNull();
+    });
+
+    it("adds a slide after the one shown, from the controls over the slides", async () => {
+        const { container, note, reveal } = await renderDeck();
+        act(() => reveal.emit("slidechanged", "below"));
+
+        vi.mocked(createSlide).mockResolvedValueOnce(undefined);
+        const button = container.querySelector<HTMLElement>("button.presentation-new-slide");
+        expect(button).not.toBeNull();
+        await act(async () => button?.click());
+        expect(createSlide).toHaveBeenLastCalledWith(
+            { parentNoteId: "first", afterNoteId: "below" }, "text", undefined);
+        expect(note.noteId).not.toBe("first");
+    });
+
+    it("offers only what a read-only deck, or one of search results, can take", async () => {
+        const offered = ({ container, props, sidebar }: Awaited<ReturnType<typeof renderDeck>>) => ({
+            editsInPlace: !!props().onEditSlide,
+            hasEditItem: !!sidebar().slideMenuActions?.onEdit,
+            changesSlides: !!sidebar().slideMenuActions?.changes,
+            plansMoves: !!sidebar().planSlideMove,
+            movesSlides: !!sidebar().onMoveSlide,
+            addsSlides: !!container.querySelector(".presentation-new-slide"),
+            hasEditControls: !!container.querySelector(".presentation-edit-controls")
+        });
+
+        const changesNothing = {
+            changesSlides: false, plansMoves: false, movesSlides: false, addsSlides: false
+        };
+        expect(offered(await renderDeck())).toEqual({
+            editsInPlace: true, hasEditItem: true, hasEditControls: true,
+            changesSlides: true, plansMoves: true, movesSlides: true, addsSlides: true
+        });
+        expect(offered(await renderDeck({ isReadOnly: true }))).toEqual(
+            { editsInPlace: false, hasEditItem: false, hasEditControls: false, ...changesNothing });
+        // The results of a search take no new note, but each is still a note to edit.
+        expect(offered(await renderDeck({ type: "search" }))).toEqual(
+            { editsInPlace: true, hasEditItem: true, hasEditControls: true, ...changesNothing });
+    });
+
+    it("opens the shown slide in a popup where the database is read-only", async () => {
+        options.set("databaseReadonly", "true");
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+        try {
+            const { container, props, reveal } = await renderDeck();
+            act(() => reveal.emit("slidechanged", "second"));
+            const edit = container.querySelector<HTMLElement>("button.bx-edit");
+            expect(edit).not.toBeNull();
+            act(() => edit?.click());
+            expect(triggerCommand).toHaveBeenCalledExactlyOnceWith(
+                "openInPopup", { noteIdOrPath: "second" });
+            expect(props().editedNoteId).toBeUndefined();
+        } finally {
+            options.set("databaseReadonly", "false");
+        }
+    });
+
+    it("prints nothing for a deck without slides", async () => {
+        const location = window.location.href;
+        vi.mocked(buildPresentationModel).mockImplementation(async () => ({ slides: [] }));
+        const onReady = vi.fn();
+        const container = renderPresentation(
+            buildNote({ title: "Deck", type: "book" }), onReady, { media: "print" });
+
+        // Printing goes on, with nothing to wait for.
+        await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+        expect(container.innerHTML).toBe("");
+        expect(window.location.href).toBe(location);
     });
 
     it("prints the slides without the stage, asking Reveal.js for its print layout", async () => {

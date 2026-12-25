@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import attributes from "../../../services/attributes";
+import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 
@@ -93,5 +97,139 @@ describe("SplitEditorActions", () => {
         const actions = renderActions({}, { hasOrientation: false });
         expect(actions.orientation).toHaveLength(0);
         expect(actions.modes).toHaveLength(3);
+    });
+});
+
+describe("SplitEditorActions clicks", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        window.glob.device = "desktop";
+    });
+
+    it("saves the display mode and the orientation that are picked", () => {
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const saveOption = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        const note = buildNote({ title: "Diagram", type: "mermaid" });
+        const container = renderInto(
+            <SplitEditorActions
+                note={note} noteContext={undefined} forceReadOnly={false} hasOrientation
+            />
+        );
+
+        const modes = [ ...container.querySelectorAll<HTMLElement>(".btn-group button") ];
+        for (const mode of modes) mode.click();
+        expect(setLabel.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+            [ note.noteId, "displayMode", "source" ],
+            [ note.noteId, "displayMode", "split" ],
+            [ note.noteId, "displayMode", "preview" ]
+        ]);
+
+        container.querySelector<HTMLElement>("[class*=bxs-dock]")?.click();
+        expect(saveOption.mock.calls).toEqual([ [ "splitEditorOrientation", "horizontal" ] ]);
+    });
+
+    it("offers only the display modes on mobile", () => {
+        window.glob.device = "mobile";
+        const note = buildNote({ title: "Diagram", type: "mermaid" });
+        const container = renderInto(
+            <SplitEditorActions
+                note={note} noteContext={undefined} forceReadOnly={false} hasOrientation
+            />
+        );
+        expect(container.querySelector(".note-actions-custom-display-mode")?.childElementCount)
+            .toBe(3);
+        expect(container.querySelectorAll("button")).toHaveLength(3);
+        expect(container.querySelector(".btn-group")).toBeNull();
+    });
+});
+
+describe("SplitEditor preview", () => {
+    const mount = async (
+        attributeDefs: Record<string, string>,
+        props: Partial<ComponentProps<typeof SplitEditor>> = {}
+    ) => {
+        const note = buildNote({
+            title: "Diagram", type: "mermaid", content: "graph TD", ...attributeDefs
+        });
+        let container = document.createElement("div");
+        await act(async () => {
+            container = renderInto(
+                <SplitEditor
+                    note={note} ntxId="pane" noteContext={undefined} viewScope={undefined}
+                    parentComponent={undefined}
+                    previewContent={<i className="picture" />} {...props}
+                />
+            );
+        });
+        // The blob of the note loads after its effects ran.
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+        return container;
+    };
+
+    it("gets the saved content where no editor supplies it", async () => {
+        const contentFor = async (attributeDefs: Record<string, string>) => {
+            const onContentChanged = vi.fn();
+            await mount(attributeDefs, { onContentChanged });
+            return onContentChanged.mock.calls.map(([ content ]) => content);
+        };
+
+        expect(await contentFor({ "#readOnly": "" })).toEqual([ "graph TD" ]);
+        expect(await contentFor({ "#displayMode": "preview" })).toEqual([ "graph TD" ]);
+        expect(await contentFor({})).toEqual([]);
+    });
+
+    it("heads the error with its first line and folds the rest away", async () => {
+        const error = "Parse error on line 2\n  A -->\n  ----^";
+        const container = await mount({}, { error, previewStale: true });
+        expect(container.querySelector(".note-detail-error-message")?.textContent)
+            .toBe("Parse error on line 2");
+        expect(container.querySelector(".note-detail-error-card pre")?.textContent)
+            .toBe("A -->\n  ----^");
+        expect(container.querySelector(".note-detail-error-stale-badge")).not.toBeNull();
+        expect(container.querySelector(".on-error .picture")).not.toBeNull();
+
+        const short = await mount({}, { error: "Parse error" });
+        expect(short.querySelector(".note-detail-error-message")?.textContent).toBe("Parse error");
+        expect(short.querySelector(".note-detail-error-card pre")).toBeNull();
+        expect(short.querySelector(".note-detail-error-stale-badge")).toBeNull();
+    });
+});
+
+describe("SplitEditor orientation", () => {
+    /** The class of the layout, and whether the editor comes before the preview. */
+    function layoutOf(props: Partial<ComponentProps<typeof SplitEditor>> = {}) {
+        const container = renderInto(
+            <SplitEditor
+                note={buildNote({ title: "Diagram", type: "mermaid" })} ntxId="pane"
+                noteContext={undefined} viewScope={undefined} parentComponent={undefined}
+                previewContent={null} {...props}
+            />
+        );
+        const split = container.querySelector(".note-detail-split");
+        return {
+            isVertical: split?.classList.contains("split-vertical"),
+            isEditorFirst: split?.firstElementChild
+                ?.classList.contains("note-detail-split-editor-col")
+        };
+    }
+
+    it("follows the option, unless the editor or a mobile screen fixes it", () => {
+        const { device } = window.glob;
+        const horizontal = { isVertical: false, isEditorFirst: true };
+        const vertical = { isVertical: true, isEditorFirst: false };
+        options.set("splitEditorOrientation", "");
+        expect(layoutOf()).toEqual(horizontal);
+        options.set("splitEditorOrientation", "vertical");
+        expect(layoutOf()).toEqual(vertical);
+        expect(layoutOf({ forceOrientation: "horizontal" })).toEqual(horizontal);
+
+        options.set("splitEditorOrientation", "horizontal");
+        expect(layoutOf()).toEqual(horizontal);
+        window.glob.device = "mobile";
+        try {
+            expect(layoutOf()).toEqual(vertical);
+        } finally {
+            window.glob.device = device;
+        }
     });
 });

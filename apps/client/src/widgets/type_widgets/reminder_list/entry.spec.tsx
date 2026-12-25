@@ -128,6 +128,8 @@ describe("ReminderEntry", () => {
                 expect(await when("2027-03-16T09:00")).toBe("Mar 16, 2027, 9:00 AM → 10:00 AM");
                 expect(await when("2027-03-28T03:30", { startTime: "03:30", endTime: "04:00" }))
                     .toBe("Mar 28, 2027, 3:30 AM → 4:00 AM");
+                // Dates that cannot be read are shown as they were written.
+                expect(await when("2027-03-16T09:00", { startDate: "soon" })).toBe("soon 09:00");
             });
     });
 
@@ -147,8 +149,25 @@ describe("ReminderEntry", () => {
         expect(jump).toHaveBeenCalledExactlyOnceWith(entry);
         expect((await link(at("2027-03-16T09:30")))?.textContent)
             .toContain("reminder_list.notified_end");
+        entry.reminder = { ...entry.reminder, notifyBefore: "end" };
+        expect((await link(at(NOW)))?.textContent).toContain("reminder_list.notifies_start");
+        expect((await link(at("2027-03-16T09:30")))?.textContent)
+            .toContain("reminder_list.notified_start");
         expect((await draw(listItem("c", "2027-03-16T08:00")))
             .querySelector(".reminder-list-entry-other-edge")).toBeNull();
+    });
+
+    it("ends the dates with the description of the reminder, when it has one", async () => {
+        const describedAs = async (description?: string) => (await draw(listItem("a",
+            "2027-03-16T09:00", { reminder: {
+                noteId: "note1", notifyBefore: "start", definition: "reminder:note1",
+                startDate: "2027-03-16", ...(description === undefined ? {} : { description })
+            } }))).querySelector(".reminder-list-entry-when");
+        const row = await describedAs(" Bring the papers ");
+        expect(row?.lastElementChild?.className).toBe("reminder-list-entry-description");
+        expect(row?.lastElementChild?.textContent).toBe("Bring the papers");
+        expect((await describedAs(" "))?.children).toHaveLength(1);
+        expect((await describedAs())?.children).toHaveLength(1);
     });
 
     it("shows the badges of the state and of the reminder", async () => {

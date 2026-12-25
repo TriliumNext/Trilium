@@ -18,7 +18,27 @@ vi.mock("../services/server", () => ({
 }));
 
 import type { NoteSuggestionOptions, Suggestion } from "../services/note_autocomplete";
-import { createSearchFieldEditor } from "./search_field_editor";
+import froca from "../services/froca";
+import { buildNote } from "../test/easy-froca";
+import { createSearchFieldEditor, resolveNoteChip } from "./search_field_editor";
+
+describe("resolveNoteChip", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("answers at once for a cached note, and loads another one", async () => {
+        const note = buildNote({ title: "Alpha", "#iconClass": "bx bx-star" });
+        const chip = { title: "Alpha", icon: note.getIcon() };
+        const getNote = vi.spyOn(froca, "getNote");
+
+        expect(resolveNoteChip(note.noteId)).toEqual(chip);
+        expect(getNote).not.toHaveBeenCalled();
+
+        vi.spyOn(froca, "getNoteFromCache").mockReturnValue(undefined);
+        getNote.mockResolvedValueOnce(note).mockResolvedValueOnce(null);
+        await expect(resolveNoteChip("elsewhere")).resolves.toEqual(chip);
+        await expect(resolveNoteChip("deleted")).resolves.toBeNull();
+    });
+});
 
 describe("createSearchFieldEditor", () => {
     let editor: ReturnType<typeof createSearchFieldEditor> | undefined;

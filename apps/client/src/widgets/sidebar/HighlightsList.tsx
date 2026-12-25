@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "p
 
 import { revealElement } from "../../services/bookmark_jump";
 import { t } from "../../services/i18n";
-import { randomString } from "../../services/utils";
+import { escapeHtml, randomString } from "../../services/utils";
 import Dropdown from "../react/Dropdown";
 import { useFilterState } from "../react/filter";
 import { FormListToggleableItem } from "../react/FormList";
@@ -303,7 +303,7 @@ function extractHighlightsFromTextEditor(editor: CKTextEditor) {
 
         if (Object.values(attrs).some(Boolean)) {
             // Take the run's markup from the DOM, so nested content survives into the list.
-            let html = item.data;
+            let html = escapeHtml(item.data);
             try {
                 const modelPos = editor.model.createPositionAt(item.textNode, "before");
                 const viewPos = editor.editing.mapper.toViewPosition(modelPos);

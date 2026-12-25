@@ -26,11 +26,16 @@ afterEach(() => {
  * `note-map/…/backlinks` request and the froca prefetch that follows it.
  */
 async function renderBacklinks(excerpts: string[], parent = new Component()) {
+    return await renderAnswer([ { noteId: "source", excerpts } ], parent);
+}
+
+/** Renders the list for a note whose request for backlinks is answered with `backlinks`. */
+async function renderAnswer(backlinks: object[], parent = new Component()) {
     // Under a root, so that the header's NoteLink has a note path to resolve.
     buildNote({ id: "root", title: "root", children: [ { id: "source", title: "Source" }, { id: "target", title: "Target" } ] });
     const target = froca.getNoteFromCache("target");
     if (!target) throw new Error("the target note was not built");
-    vi.spyOn(server, "get").mockResolvedValue([ { noteId: "source", excerpts } ]);
+    vi.spyOn(server, "get").mockResolvedValue(backlinks);
 
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -106,5 +111,16 @@ describe("BacklinksList", () => {
         const rendered = await renderBacklinks([ excerpt ]);
         expect(rendered.querySelector("script")).toBeNull();
         expect(rendered.querySelector("a")?.textContent).toBe("link");
+    });
+
+    it("names the relation of a backlink that comes from an attribute", async () => {
+        const rendered = await renderAnswer([
+            { noteId: "source", relationName: "author" },
+            { noteId: "source", excerpts: [ "<p>Quoted</p>" ] }
+        ]);
+        const items = [ ...rendered.querySelectorAll("li") ];
+        expect(items.map((item) => item.querySelector(".backlink-relation")?.textContent))
+            .toEqual([ "author", undefined ]);
+        expect(items[1].textContent).toContain("Quoted");
     });
 });

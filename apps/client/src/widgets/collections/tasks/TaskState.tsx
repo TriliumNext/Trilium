@@ -33,7 +33,6 @@ import { formatDueDate, readNow } from "./TaskDueDate";
 import {
     type AnsweredRound, planLastDate, planTaskMove, showTaskMove, type TaskMove
 } from "./TaskRecurrence";
-import { writeReminder } from "./TaskReminder";
 
 /** What a state does to a task. */
 export interface TaskStatePlan {
@@ -49,8 +48,8 @@ const PLAN_LABEL_NAMES: ReadonlySet<string> = new Set(TASK_PLAN_LABELS);
 
 /**
  * The checkbox of a task in its state, drawn as the checkboxes of text notes are. A click checks the
- * task off or reopens it, a middle click steps to the next state, and a right-click opens a menu of
- * the states.
+ * task off or reopens it, a middle click steps to the next state (`getStateAfter()`), and a
+ * right-click opens a menu of the states.
  */
 export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; states: TaskStateDef[]; disabled: boolean }) {
     const [ taskState ] = useNoteLabel(task, "taskState");
@@ -72,7 +71,7 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
             onAuxClick={(e) => {
                 if (e.button !== 1) return;
                 e.preventDefault();
-                void setTaskState(task, getNextTaskState(states, state), states);
+                void setTaskState(task, getStateAfter(task, state, states), states);
             }}
             onContextMenu={(e) => {
                 e.preventDefault();
@@ -86,9 +85,28 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
 
 /** Checks `task` off or reopens it, as its checkbox `input` was just set. */
 async function toggleTask(input: HTMLInputElement, task: FNote, states: TaskStateDef[]) {
-    const hasMoved = await setTaskState(task, input.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states);
-    // The state of an open task stays the same, so no render resets the checkbox.
-    if (hasMoved) input.checked = false;
+    try {
+        const hasMoved = await setTaskState(task, input.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states);
+        // The state of an open task stays the same, so no render resets the checkbox.
+        if (hasMoved) input.checked = false;
+    } catch (error) {
+        input.checked = isCompletedTaskState(states, task.getLabelValue("taskState"));
+        throw error;
+    }
+}
+
+/**
+ * The state that a middle click takes `task` to from `current`. The states that would move a
+ * repeating task to its next date are skipped, as the move resets the state and the states after
+ * them could not be reached. They are not skipped when no other state is left to step to.
+ */
+function getStateAfter(task: FNote, current: string, states: TaskStateDef[]) {
+    const labels = toPlanLabels(task, task.getAttributes());
+    const from = describeTaskState(states, current);
+    const staying = states.filter(({ name }) => name === current
+        || !planTaskState(labels, from, describeTaskState(states, name)).next);
+    const next = getNextTaskState(staying, current);
+    return next === current ? getNextTaskState(states, current) : next;
 }
 
 /** The state of `task` as a list of the states with their icons, for the task pane. */
@@ -156,7 +174,7 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
     const { changes, next } = planTaskState(labels,
         describeTaskState(states, readStateName(labels)), describeTaskState(states, name),
         undefined, readTaskLabels(task));
-    await writeTaskChanges(task, labels, changes);
+    await writeTaskChanges(task, changes);
     if (!next) return false;
 
     const date = formatDueDate(next.date, next.time, readNow().slice(0, 10));
@@ -164,7 +182,10 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
         const previous = changes.map((change) => ({
             ...change, value: findOwnLabel(labels, change)?.value ?? null
         }));
-        void writeTaskChanges(task, labels, previous);
+        // The server refuses the whole request over a reminder that was removed meanwhile.
+        const ownIds = new Set(task.getOwnedLabels("reminder").map((label) => label.attributeId));
+        void writeTaskChanges(task, previous.filter(({ attributeId }) =>
+            !attributeId || ownIds.has(attributeId)));
     });
     return true;
 }
@@ -232,19 +253,10 @@ export function planTaskState(
     return { changes, endsSeries };
 }
 
-/**
- * Writes `changes` to `task` in one request. The reminder of a task with several `#reminder` labels
- * follows in a request of its own, by its ID, since a change by name writes the first of them.
- */
-async function writeTaskChanges(task: FNote, labels: TaskPlanLabel[], changes: TaskPlanChange[]) {
-    const hasSeveralReminders =
-        labels.filter(({ name, isOwned }) => isOwned && name === "reminder").length > 1;
-    const isAlone = ({ attributeId }: TaskPlanChange) => !!attributeId && hasSeveralReminders;
-    await attributes.setAttributes(task.noteId, changes.filter((change) => !isAlone(change))
-        .map(({ name, value }) => ({ type: "label", name, value })));
-    for (const { attributeId, value } of changes.filter(isAlone)) {
-        await writeReminder(task, attributeId, value ?? "");
-    }
+/** Writes `changes` to `task` in one request, so that either all of them are saved or none. */
+async function writeTaskChanges(task: FNote, changes: TaskPlanChange[]) {
+    await attributes.setAttributes(task.noteId,
+        changes.map((change) => ({ type: "label", ...change })));
 }
 
 /** The labels in `list` that a plan of the state of `task` is made from. */

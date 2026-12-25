@@ -84,6 +84,34 @@ describe("SearchProviderCheck", () => {
         expect(onFailedChange).toHaveBeenLastCalledWith(false);
     });
 
+    it("ignores the answer for credentials that have changed since", async () => {
+        const answers: {
+            resolve: (results: LlmWebSearchResult[]) => void; reject: (error: unknown) => void
+        }[] = [];
+        testSearchProviderMock.mockImplementation(() => new Promise<LlmWebSearchResult[]>(
+            (resolve, reject) => answers.push({ resolve, reject })));
+        const { el, onFailedChange } = await renderCheck();
+        const show = (apiKey: string) => act(async () => render(
+            <SearchProviderCheck query={{ ...QUERY, apiKey }} onFailedChange={onFailedChange} />,
+            el));
+        await show("2");
+        await show("3");
+        expect(answers).toHaveLength(3);
+
+        const settle = async (answer: () => void) => {
+            await act(async () => answer());
+            await act(async () => {});
+        };
+        await settle(() => answers[0].resolve(RESULTS));
+        await settle(() => answers[1].reject(new Error("refused")));
+        expect(el.textContent).toBe("llm.search_check_running");
+        expect(onFailedChange).not.toHaveBeenCalledWith(true);
+
+        await settle(() => answers[2].reject("no route"));
+        expect(el.textContent).toContain("The test search failed: no route");
+        expect(onFailedChange).toHaveBeenLastCalledWith(true);
+    });
+
     it("says so when the provider answers with no results, and offers Retry", async () => {
         testSearchProviderMock.mockResolvedValue([]);
         const { el, onFailedChange } = await renderCheck();

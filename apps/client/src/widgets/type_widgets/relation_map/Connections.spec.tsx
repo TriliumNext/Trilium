@@ -34,7 +34,10 @@ describe("relation map Connections", () => {
     ];
 
     /** Renders boxes `a`, `b` and `c` with the relations above, highlighting those of the hovered box. */
-    function mount(pending: PendingRelation | null = null) {
+    function mount(
+        pending: PendingRelation | null = null,
+        inverseRelations: Record<string, string> = { parentOf: "childOf", sibling: "sibling" }
+    ) {
         buildNote({ id: "a", title: "A", "#color": "red" });
         buildNote({ id: "b", title: "B" });
         container = document.createElement("div");
@@ -47,7 +50,7 @@ describe("relation map Connections", () => {
                 <div ref={canvasRef} className="canvas">
                     <Connections
                         relations={relations}
-                        inverseRelations={{ parentOf: "childOf", sibling: "sibling" }}
+                        inverseRelations={inverseRelations}
                         boxes={boxes}
                         hoveredNoteId={hoveredNoteId}
                         hoveredRelationId={null}
@@ -100,6 +103,12 @@ describe("relation map Connections", () => {
 
         act(() => { canvas.dispatchEvent(new MouseEvent("mouseleave")); });
         expect([ classesOf("ab"), classesOf("bc") ]).toEqual([ [], [] ]);
+    });
+
+    it("labels only the known end of a relation whose inverse has no name", () => {
+        mount(null, {});
+        expect(connection("bc")?.querySelectorAll(".relation-map-arrow")).toHaveLength(2);
+        expect(labels().map((label) => label.textContent)).toEqual([ "author", "parentOf", "sibling" ]);
     });
 
     it("draws a relation being created toward the pointer", () => {

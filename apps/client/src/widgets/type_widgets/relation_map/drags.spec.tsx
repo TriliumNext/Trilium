@@ -103,6 +103,19 @@ describe("relation map pointer drags", () => {
         expect(state.pending).toBeNull();
     });
 
+    it("draws a relation only from the main button of the first pointer", () => {
+        const press = (init: PointerEventInit) => act(() => startDrawing?.(new PointerEvent(
+            "pointerdown", { clientX: 100, clientY: 100, button: 0, isPrimary: true, ...init }
+        ), "source"));
+
+        press({ button: 2 });
+        expect(state.pending).toBeNull();
+        press({ isPrimary: false });
+        expect(state.pending).toBeNull();
+        press({});
+        expect(state.pending).toMatchObject({ sourceNoteId: "source" });
+    });
+
     it("puts a box back when the drag is canceled", () => {
         act(() => startDrag?.(pointer("pointerdown", 100, 100), { noteId: "box", x: 10, y: 20 }));
         dispatch("pointermove", 140, 160);

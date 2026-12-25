@@ -276,6 +276,9 @@ describe("buildAttributeMenuItems", () => {
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", [ "2026-12-24" ]);
 
             expect(pickerOf(entries(note, buildNote({ title: "Three" }))).value).toBeUndefined();
+            // An empty label holds no date to mark.
+            expect(pickerOf(entries(buildNote({ title: "Four", "#due": "" }))).value)
+                .toBeUndefined();
 
             pick(entries(note)[0]);
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", []);

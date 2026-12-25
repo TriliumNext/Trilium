@@ -85,6 +85,40 @@ describe("ProtectSubtreeDialog", () => {
             .toBe("tree-context-menu.unprotect-subtree");
     });
 
+    it("starts on the password, or else on the button that keeps the notes encrypted", async () => {
+        const focusOf = async (noteId: string, protect: boolean) => {
+            await open(noteId, protect);
+            await act(async () => {
+                container.querySelector(".modal")?.dispatchEvent(new Event("shown.bs.modal"));
+            });
+            return document.activeElement;
+        };
+        const cancel = () => container.querySelector(".modal-footer button:not([type=submit])");
+        expect(await focusOf("drafts", true)).toBe(passwordField());
+        expect(passwordField()).not.toBeNull();
+
+        sessionAvailable = true;
+        const protectFocus = await focusOf("drafts", true);
+        expect(protectFocus?.matches(".modal-footer button[type=submit]")).toBe(true);
+        expect(await focusOf("journal", false)).toBe(cancel());
+        expect(cancel()).not.toBeNull();
+    });
+
+    it("tries the password once while its answer is awaited", async () => {
+        await open("journal", false);
+        let answer: (isRight: boolean) => void = () => {};
+        setup.mockReturnValue(new Promise<boolean>((resolve) => {
+            answer = resolve;
+        }));
+        await type("secret");
+        await submit();
+        await submit();
+        expect(setup).toHaveBeenCalledOnce();
+        expect(protectNote).not.toHaveBeenCalled();
+        await act(async () => answer(true));
+        expect(protectNote).toHaveBeenCalledExactlyOnceWith("journal", false, true);
+    });
+
     it("only confirms unprotecting when a protected session is already running", async () => {
         sessionAvailable = true;
         await open("journal", false);

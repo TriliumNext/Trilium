@@ -685,6 +685,20 @@ describe("TasksView", () => {
         expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
     });
 
+    it("is read-only where its host shows it so, though the collection can be edited", async () => {
+        const collection = buildNote({
+            title: "Boxed",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { title: "Boxed task" } ]
+        });
+        const container = renderView(collection, undefined, { isReadOnly: true });
+
+        await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
+        expect(container.querySelector(".task-input-bar")).toBeNull();
+        expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
+    });
+
     it("adds the due date and the color to a task's menu, from ⋮ or a right-click, except when read-only", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
         const editable = renderView(buildNote({

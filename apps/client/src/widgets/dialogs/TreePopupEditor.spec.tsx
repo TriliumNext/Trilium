@@ -6,7 +6,9 @@ import type { ViewScope } from "../../services/link";
 
 const mocks = vi.hoisted(() => ({
     openContextWithNote: vi.fn(),
-    isMobile: vi.fn(() => false)
+    isMobile: vi.fn(() => false),
+    /** Follows a link pressed in the popup. */
+    navigate: (_notePath: string, _viewScope: object) => {}
 }));
 
 vi.mock("../../components/app_context", () => ({
@@ -67,12 +69,17 @@ vi.mock("../react/Modal", () => ({
 }));
 
 vi.mock("../react/hooks/legacy", () => ({ useLegacyWidget: () => [ <div />, {} ] }));
-vi.mock("../react/hooks/content", () => ({ useContainedLinkNavigation: () => {} }));
+vi.mock("../react/hooks/content", () => ({
+    useContainedLinkNavigation: (_ref: unknown, navigate: typeof mocks.navigate) => {
+        mocks.navigate = navigate;
+    }
+}));
 vi.mock("../layout/TitleRow", () => ({ default: () => null }));
 vi.mock("../NoteDetail", () => ({ default: () => null }));
 vi.mock("../PromotedAttributes", () => ({ default: () => null }));
 vi.mock("../note_tree", () => ({ default: class {} }));
 
+import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import { ParentComponent } from "../react/react_utils";
 import TreePopupEditor from "./TreePopupEditor";
@@ -137,4 +144,49 @@ describe("TreePopupEditor", () => {
         expect(container.querySelector<HTMLElement>(".modal-stub")?.dataset.shown).toBe("true");
         expect(container.querySelector(".maximize-stub")).toBeNull();
     });
+
+    it("follows the links into its subtree itself, and hands on the others", async () => {
+        mount();
+        await openLaunchBarConfig();
+        const viewScope = { viewMode: "default" };
+        await act(async () => mocks.navigate("root/_hidden/_lbRoot/_lbAvailable", viewScope));
+        expect(appContext.triggerCommand).not.toHaveBeenCalled();
+        await act(async () => mocks.navigate("root/journal", viewScope));
+        expect(appContext.triggerCommand).toHaveBeenCalledExactlyOnceWith(
+            "openInPopup", { noteIdOrPath: "root/journal", viewScope });
+
+        // The link that was followed is what the popup shows now.
+        await act(async () => container.querySelector<HTMLElement>(".maximize-stub")?.click());
+        expect(mocks.openContextWithNote).toHaveBeenCalledExactlyOnceWith(
+            "root/_hidden/_lbRoot/_lbAvailable", expect.anything());
+    });
+
+    it("rises above another open dialog, and only then", async () => {
+        const other = document.body.appendChild(document.createElement("div"));
+        const backdrop = document.body.appendChild(document.createElement("div"));
+        backdrop.className = "modal-backdrop";
+        try {
+            mount();
+            await openLaunchBarConfig();
+            expect(bodyClasses()).toEqual([ "tree-popup-open" ]);
+            expect(backdrop.classList.contains("tree-popup-backdrop")).toBe(false);
+
+            other.className = "modal show";
+            await openLaunchBarConfig();
+            expect(bodyClasses()).toEqual([ "tree-popup-open", "tree-popup-stacked" ]);
+            expect(backdrop.classList.contains("tree-popup-backdrop")).toBe(true);
+
+            await act(async () => container.querySelector<HTMLElement>(".maximize-stub")?.click());
+            expect(bodyClasses()).toEqual([]);
+            expect(backdrop.classList.contains("tree-popup-backdrop")).toBe(false);
+        } finally {
+            other.remove();
+            backdrop.remove();
+        }
+    });
+
+    function bodyClasses() {
+        return [ ...document.body.classList ]
+            .filter((name) => name.startsWith("tree-popup")).sort();
+    }
 });

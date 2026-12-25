@@ -52,6 +52,8 @@ function fakeMap() {
     return {
         sources,
         layers,
+        /** Has the style refuse every source, though it has loaded. */
+        failing: false,
 
         on(type: string, listener: () => void) {
             listeners.set(type, [ ...(listeners.get(type) ?? []), listener ]);
@@ -66,7 +68,7 @@ function fakeMap() {
             return layers.get(id);
         },
         addSource(id: string, source: unknown) {
-            if (!loaded) throw new Error("Style is not done loading");
+            if (!loaded || this.failing) throw new Error("Style is not done loading");
             sources.set(id, source);
         },
         addLayer(layer: { id: string }) {
@@ -131,6 +133,24 @@ describe("ShapeLayer", () => {
             );
         });
     }
+
+    it("reports a shape the style would not take, but not one drawn before the style is", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        // The map's style has not loaded, so it takes nothing yet.
+        renderShape(LINE, { styleLoaded: false });
+        map.failing = true;
+        map.loadStyle();
+        expect(map.sources.size).toBe(0);
+        expect(warn).not.toHaveBeenCalled();
+
+        renderShape(LINE, { styleLoaded: true });
+        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.any(Error));
+
+        map.failing = false;
+        map.loadStyle();
+        expect(map.layers.has(`shape-stroke-${NOTE_ID}`)).toBe(true);
+        warn.mockRestore();
+    });
 
     it("draws a line as its stroke alone, and takes it down when unmounted", () => {
         map.loadStyle();

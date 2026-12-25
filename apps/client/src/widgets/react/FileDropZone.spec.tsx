@@ -2,12 +2,13 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import FileDropZone from "./FileDropZone";
+// i18next is never initialised under test, so `t` echoes the key it is given.
+vi.mock("../../services/i18n", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../services/i18n")>()),
+    t: (key: string) => key
+}));
 
-// Note: the drag-and-drop branch (onDrop → onNativeDrop fallback) isn't exercised here — happy-dom doesn't
-// dispatch drag/drop events to preact listeners. That decision logic (native-handled vs. upload fallback)
-// is covered at the hook level in dialogs/import/useProviderImport.spec.tsx, which drives onNativeDrop
-// directly. This spec covers FileDropZone's own additions: the external-selection display and browse override.
+import FileDropZone from "./FileDropZone";
 
 describe("FileDropZone", () => {
     let container: HTMLElement;
@@ -30,6 +31,24 @@ describe("FileDropZone", () => {
         await act(async () => render(<FileDropZone onChange={onChange} />, container));
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(onChange).toHaveBeenCalledWith(null);
+    });
+
+    it("invites to browse only where files cannot be dropped, for one or several", async () => {
+        const initialDevice = window.glob.device;
+        const prompts = new Set<string | null | undefined>();
+        try {
+            for (const device of [ "mobile", "desktop" ] as const) {
+                window.glob.device = device;
+                for (const multiple of [ false, true ]) {
+                    await act(async () => render(
+                        <FileDropZone onChange={vi.fn()} multiple={multiple} />, container));
+                    prompts.add(container.querySelector(".file-drop-zone-prompt")?.textContent);
+                }
+            }
+        } finally {
+            window.glob.device = initialDevice;
+        }
+        expect(prompts.size).toBe(4);
     });
 
     it("forwards multiple and accept to the underlying file input", async () => {
@@ -78,13 +97,29 @@ describe("FileDropZone", () => {
     };
 
     describe("per-file remove buttons", () => {
+        it("reports null for a file dialog closed without a file", async () => {
+            const onChange = vi.fn();
+            await act(async () => render(<FileDropZone onChange={onChange} />, container));
+            await pickInternal([ new File([ "a" ], "a.zip"), new File([ "b" ], "b.zip") ]);
+            expect(filenames()).toEqual([ "a.zip" ]);
+            await pickInternal([]);
+            expect(onChange).toHaveBeenLastCalledWith(null);
+            expect(filenames()).toEqual([]);
+        });
+
         it("removes one internal file and reports the remaining selection, null once empty", async () => {
             const onChange = vi.fn();
             await act(async () => render(<FileDropZone onChange={onChange} multiple />, container));
             const [fileA, fileB] = [new File(["a"], "a.zip"), new File(["b"], "b.zip")];
             await pickInternal([fileA, fileB]);
 
+            // Picking the removed file again must fire a change event.
+            const clear = vi.fn();
+            Object.defineProperty(container.querySelector("input[type=file]"), "value", {
+                set: clear, configurable: true
+            });
             await click(mustFind(removeButtons()[0], "first remove button"));
+            expect(clear).toHaveBeenCalledExactlyOnceWith("");
             expect(filenames()).toEqual(["b.zip"]);
             expect(onChange).toHaveBeenLastCalledWith([fileB]);
 
@@ -110,6 +145,76 @@ describe("FileDropZone", () => {
             expect(onChange).not.toHaveBeenCalled();
             // The click must not bubble to the label and reopen the browse dialog.
             expect(onBrowse).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("drag and drop", () => {
+        const [ fileA, fileB ] = [ new File([ "a" ], "a.zip"), new File([ "b" ], "b.zip") ];
+
+        /** Dispatches a drag event, which happy-dom has no class for, with the files it carries. */
+        async function drag(type: string, files: File[] = [], target: Element = zone()) {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "dataTransfer", { value: { files } });
+            await act(async () => { target.dispatchEvent(event); });
+            return event;
+        }
+
+        it("is highlighted until the drag leaves the zone, not only one of its children",
+            async () => {
+            await act(async () => render(<FileDropZone onChange={vi.fn()} />, container));
+            const child = mustFind(container.querySelector(".file-drop-zone-prompt"), "prompt");
+            const isDragging = () => zone().classList.contains("dragging");
+
+            expect((await drag("dragenter")).defaultPrevented).toBe(true);
+            expect((await drag("dragover")).defaultPrevented).toBe(true);
+            await drag("dragenter", [], child);
+            await drag("dragleave");
+            expect(isDragging()).toBe(true);
+            await drag("dragleave", [], child);
+            expect(isDragging()).toBe(false);
+        });
+
+        it("selects the dropped files, only the first one unless it takes several", async () => {
+            for (const multiple of [ true, false ]) {
+                const onChange = vi.fn();
+                await act(async () => render(
+                    <FileDropZone key={String(multiple)} onChange={onChange} multiple={multiple} />,
+                    container
+                ));
+                onChange.mockClear();
+
+                await drag("dragenter");
+                await drag("drop");
+                expect(onChange).not.toHaveBeenCalled();
+                expect(zone().classList.contains("dragging")).toBe(false);
+                // The next drag counts from the start again.
+                await drag("dragenter");
+                expect(zone().classList.contains("dragging")).toBe(true);
+                await drag("dragleave");
+                expect(zone().classList.contains("dragging")).toBe(false);
+
+                await drag("drop", [ fileA, fileB ]);
+                expect(onChange.mock.calls)
+                    .toEqual([ [ multiple ? [ fileA, fileB ] : [ fileA ] ] ]);
+                expect(filenames()).toEqual(multiple ? [ "a.zip", "b.zip" ] : [ "a.zip" ]);
+            }
+        });
+
+        it("selects nothing that the native import takes, and the files that it declines",
+            async () => {
+            const onChange = vi.fn();
+            const onNativeDrop = vi.fn(async (files: File[]) => files.includes(fileA));
+            await act(async () => render(
+                <FileDropZone onChange={onChange} onNativeDrop={onNativeDrop} />, container));
+            onChange.mockClear();
+
+            await drag("drop", [ fileA ]);
+            expect(onNativeDrop).toHaveBeenCalledWith([ fileA ]);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(filenames()).toEqual([]);
+
+            await drag("drop", [ fileB ]);
+            expect(onChange).toHaveBeenCalledExactlyOnceWith([ fileB ]);
         });
     });
 

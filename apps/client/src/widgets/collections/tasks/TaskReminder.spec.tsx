@@ -108,6 +108,23 @@ describe("TaskReminder", () => {
         expect(renderChip(dueOnly, false).querySelector(".task-reminder")).toBeNull();
     });
 
+    it("fades a reminder without a time only after the time of whole-day reminders", () => {
+        options.load({ reminderAllDayTime: "09:00" } as Parameters<typeof options.load>[0]);
+        expect(readChip("2026-12-21", "2026-12-21T08:59")?.isPast).toBe(false);
+        expect(readChip("2026-12-21", "2026-12-21T09:01")?.isPast).toBe(true);
+    });
+
+    it("shows the next date of a repeating reminder, and the last one once it is over", () => {
+        const weekly = "2026-12-07 09:00 RRULE:FREQ=WEEKLY";
+        const chip = (day: string, isPast: boolean) =>
+            ({ text: expect.stringContaining(`tasks_view.due-${day}`), isPast });
+
+        expect(readChip(weekly, "2026-12-21T09:00")).toEqual(chip("today", false));
+        expect(readChip(weekly, "2026-12-27T10:00")).toEqual(chip("tomorrow", false));
+        expect(readChip(`${weekly};COUNT=3`, "2026-12-22T10:00")).toEqual(chip("yesterday", true));
+        expect(readChip(`${weekly};UNTIL=20261221T235959`, "2026-12-22T10:00")).toEqual(chip("yesterday", true));
+    });
+
     it("offers the reminder of a new task as a chip with an arrow, which shows the picked time", () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
@@ -185,10 +202,17 @@ function childOrThrow(note: FNote | undefined) {
     return note;
 }
 
-function renderChip(task: FNote, isDone: boolean) {
+/** The text of the chip of an open task with the reminder `value` at `now`, and whether it is faded. */
+function readChip(value: string, now: string) {
+    const chip = renderChip(buildNote({ title: "Task", "#reminder": value }), false, now)
+        .querySelector(".task-reminder");
+    return chip && { text: chip.textContent, isPast: chip.classList.contains("past") };
+}
+
+function renderChip(task: FNote, isDone: boolean, now = readNow()) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskReminder task={task} isDone={isDone} isReadOnly={false} now={readNow()} />
+            <TaskReminder task={task} isDone={isDone} isReadOnly={false} now={now} />
         </ParentComponent.Provider>
     );
 }

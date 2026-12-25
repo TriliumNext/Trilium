@@ -104,6 +104,22 @@ describe("MarkdownEmbed", () => {
         expect(editor.scheduleSave).not.toHaveBeenCalled();
     });
 
+    it("stacks the source over the preview on a phone", async () => {
+        const isVertical = async () => {
+            const { figure } = await mount(buildMarkdownNote("# Title"), undefined);
+            await showDisplayMode(figure, "split");
+            return figure.querySelector(".note-detail-split")?.classList.contains("split-vertical");
+        };
+        expect(await isVertical()).toBe(false);
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        try {
+            expect(await isVertical()).toBe(true);
+        } finally {
+            window.glob.device = device;
+        }
+    });
+
     it("saves the source with the ids that another writer gave its blocks meanwhile", async () => {
         const editor = buildEditor();
         const { figure } = await mount(buildMarkdownNote("Alpha"), editor, { isEditable: true });
