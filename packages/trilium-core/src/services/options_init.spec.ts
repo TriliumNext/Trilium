@@ -218,8 +218,8 @@ describe("initStartupOptions", () => {
 
         expect(runWith({ syncServerTimeout: "60", experimentalFeatures: "[]" }).created.get("aiEnabled")).toBe("false");
         expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds",
-            "reminderAnnounced" ].map((name) => fresh.created.get(name)))
-            .toEqual([ "{}", "", "", "[]" ]);
+            "reminderPushers", "reminderAnnounced" ].map((name) => fresh.created.get(name)))
+            .toEqual([ "{}", "", "", "[]", "[]" ]);
         for (const [ theme, expected ] of [
             [ "next-light", "default:vs-code-light" ],
             [ "dark", "default:vs-code-dark" ],
@@ -379,6 +379,7 @@ describe("the start step", () => {
             [ "reminderHeldSince", "{\"trilium:reminders:a\":1}" ],
             [ "reminderPullHolds", "peerNote" ], [ "reminderServerHolds", "{\"server\":\"a\"}" ],
             [ "reminderPushHolds", "{\"instanceId\":\"a\"}" ],
+            [ "reminderPushers", "[\"a\"]" ],
             [ "reminderAnnounced", "[\"trilium:reminders:a\"]" ]
         ];
         for (const [ name, value ] of planted) {
@@ -387,7 +388,7 @@ describe("the start step", () => {
 
         runStartStep();
 
-        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]" ]
+        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]", "[]" ]
             .map((value) => ({ value, isSynced: 0, isChangeSynced: 0 })));
     });
 

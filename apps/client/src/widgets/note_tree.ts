@@ -2086,7 +2086,7 @@ async function addReminderIndicator(
 async function readReminderStatus(
     noteId: string, indicator: HTMLElement, statuses: Map<string, NoteReminderStatus>
 ) {
-    const { getReminderStatus } = await import("../services/reminders.js");
+    const { getReminderStatus } = await loadReminders();
     let status: NoteReminderStatus | null;
     try {
         status = await getReminderStatus(noteId);
@@ -2100,6 +2100,20 @@ async function readReminderStatus(
     }
     statuses.set(noteId, status);
     showReminderStatus(indicator, status);
+}
+
+let remindersLoad: Promise<typeof import("../services/reminders.js")> | undefined;
+
+/**
+ * Loads the reminder service once for all rows, as each `import()` of a built app searches the
+ * document for its preloads. A failed load is tried again on the next call.
+ */
+function loadReminders() {
+    remindersLoad ??= import("../services/reminders.js").catch((err: unknown) => {
+        remindersLoad = undefined;
+        throw err;
+    });
+    return remindersLoad;
 }
 
 /** Gives the icon the class and the tooltip of `status`; without a status, the icon is hidden. */

@@ -495,6 +495,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     /** Device option: the holds of pushed batches, one JSON object per line. */
     reminderPushHolds: string;
     /**
+     * Device option, JSON: the instance IDs under which this device pushed since the last sync
+     * that it completed.
+     */
+    reminderPushers: string;
+    /**
      * Device option, JSON: the notification IDs of the generations that this instance announced
      * by an alert or by a summary.
      */

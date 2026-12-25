@@ -21,7 +21,7 @@ import eventService from "../events.js";
 import hiddenSubtreeService from "../hidden_subtree.js";
 import { getNotificationService } from "../notifications/index.js";
 import type { NotificationProducer } from "../notifications/service.js";
-import { eraseNotifications } from "../notifications/store.js";
+import { eraseNotifications, writeMark } from "../notifications/store.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
@@ -142,6 +142,102 @@ describe("ReminderIndex", () => {
             expect(messages).toEqual([]);
         });
 
+    it("sends no message for a save that changes nothing that an answer took from the note",
+        async () => {
+            const note = createNote("Dentist", { reminder: "2027-03-16 09:00 | Visit" });
+            const search = createNote("Saved search", { type: "search" });
+            expect(await entriesOf({})).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            messages.length = 0;
+            // No search has read the title yet.
+            saveNote(note, { title: "Plumber" });
+            saveNote(search, { title: "Renamed search" });
+            await expectNoMessage();
+
+            expect(await entriesOf({ search: "plumber" })).toHaveLength(1);
+            saveNote(note, { mime: "text/plain" });
+            await expectNoMessage();
+            saveNote(note, { title: "Baker" });
+            await expectMessage();
+            // The list has not read the title again since the message.
+            saveNote(note, { title: "Butcher" });
+            await expectNoMessage();
+
+            // A synced row that protects the note, then one that ends its protection.
+            expect(await entriesOf({ search: "butcher" })).toHaveLength(1);
+            note.isProtected = true;
+            index.onSyncedChange("notes", { noteId: note.noteId });
+            await expectMessage();
+            expect(await entriesOf({ search: "butcher" })).toEqual([]);
+            note.isProtected = false;
+            index.onSyncedChange("notes", { noteId: note.noteId });
+            await expectMessage();
+            expect(await entriesOf({ search: "butcher" })).toHaveLength(1);
+        });
+
+    it("sends no message for a mark, nor for a notification that is no card of a reminder",
+        async () => {
+            const service = getNotificationService();
+            const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            const [ card ] = raiseReminderCards(note,
+                { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-16T09:01")).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            messages.length = 0;
+            const change = (write: () => void) => {
+                getContext().init(write);
+                service.notifyChanged();
+            };
+            const raiseOther = () => change(() => void service.create(
+                { id: "trilium:spec:other", title: "Other", noteId: note.noteId },
+                OTHER_PRODUCER));
+
+            change(() => void writeMark(card.notificationId, "read"));
+            raiseOther();
+            await expectNoMessage();
+
+            // More changes than one look reads can name a card.
+            const filler = createNote("Filler");
+            await expectMessage();
+            getContext().init(() => getSql().transactional(() => {
+                for (let count = 0; count < 1000; count++) {
+                    filler.addLabel(`filler${count}`, "");
+                }
+            }));
+            await expectNoMessage();
+            raiseOther();
+            await expectMessage();
+            raiseOther();
+            await expectNoMessage();
+
+            change(() => eraseNotifications([ card.notificationId ]));
+            await expectMessage();
+
+            // The entity changes went back, as after a restore.
+            getContext().init(() => getSql().execute("DELETE FROM entity_changes WHERE id >= ?",
+                [ entityChangesService.getMaxEntityChangeId() - 2 ]));
+            entityChangesService.recalculateMaxEntityChangeId();
+            service.notifyChanged();
+            await expectMessage();
+        });
+
+    it("names the revision of an answer that has read the change", async () => {
+        const note = createNote("First", { reminder: "2027-03-16 09:00 | First" });
+        const first = await list({});
+        await vi.advanceTimersByTimeAsync(5000);
+        messages.length = 0;
+        getContext().init(() => note.addLabel("reminder", "2027-03-17 09:00 | Second"));
+        const { revision } = await list({});
+        expect(revision).not.toBe(first.revision);
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toEqual([ { type: "reminder-list-changed", revision } ]);
+
+        getContext().init(() => note.addLabel("reminder", "2027-03-18 09:00 | Third"));
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toHaveLength(2);
+        expect(messages[1]).not.toEqual(messages[0]);
+    });
+
     it("takes a child's entry away while its parent is a saved search, and brings it back",
         async () => {
             const parent = createNote("Calendar", { labels: [ [ "reminder", "", true ] ] });
@@ -152,6 +248,12 @@ describe("ReminderIndex", () => {
             setType(parent, "search");
             await expectMessage();
             expect(await entriesOf({})).toEqual([]);
+            setType(parent, "text");
+            await expectMessage();
+            expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 " ]);
+
+            // A type that comes back before the next reading leaves the entry.
+            setType(parent, "search");
             setType(parent, "text");
             await expectMessage();
             expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 " ]);
@@ -373,7 +475,8 @@ describe("ReminderIndex", () => {
         await vi.advanceTimersByTimeAsync(5000);
         expect(messages).toEqual([]);
 
-        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+        expect(await entriesOf({ search: "dentist" }))
+            .toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
         index.onSyncedChange("notes", {});
         index.onSyncedChange("branches", { noteId: note.noteId });
         index.onSyncedChange("options", { name: "locale" });
@@ -383,7 +486,10 @@ describe("ReminderIndex", () => {
         expect(messages).toEqual([]);
 
         for (const send of [
-            () => index.onSyncedChange("notes", { noteId: note.noteId }),
+            () => {
+                note.title = "Plumber";
+                index.onSyncedChange("notes", { noteId: note.noteId });
+            },
             () => index.onSyncedChange("options", { name: "notificationDisabledCategories" }),
             () => index.onSyncedChange("options", { name: "reminderAllDayTime" }),
             () => index.onProtectedSession(true),
@@ -1107,8 +1213,14 @@ function createIndex(
 /** Asserts that the message comes within the five seconds of the quiet timer, then forgets it. */
 async function expectMessage() {
     await vi.advanceTimersByTimeAsync(5000);
-    expect(messages).toContainEqual({ type: "reminder-list-changed" });
+    expect(messages).toContainEqual({ type: "reminder-list-changed",
+        revision: expect.any(String) });
     messages.length = 0;
+}
+
+async function expectNoMessage() {
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(messages).toEqual([]);
 }
 
 /** Drives the keys of counted rules out of the memo with 10,000 others. */
@@ -1131,8 +1243,12 @@ function createRing(size: number) {
 }
 
 function setType(note: BNote, type: "search" | "text") {
+    saveNote(note, { type });
+}
+
+function saveNote(note: BNote, changes: { title?: string; mime?: string; type?: BNote["type"] }) {
     getContext().init(() => {
-        note.type = type;
+        Object.assign(note, changes);
         note.save();
     });
 }

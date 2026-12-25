@@ -21,6 +21,7 @@ vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSou
 
 import notificationStore from "../../services/notifications";
 import options from "../../services/options";
+import protectedSessionHolder from "../../services/protected_session_holder";
 import { DUE_CARD_HOOK } from "../../services/reminder_cards";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost, fakePort } from "../../test/fake_notification_host";
@@ -109,6 +110,16 @@ async function renderPanel(dropdownRef: RefObject<DropdownHandle | null> = { cur
         throw new Error("The panel was not rendered");
     }
     return container;
+}
+
+/** Presses "Clear all", and waits for the frame that shows what it left. */
+async function clearAll(panel: HTMLElement) {
+    const [ , clear ] = panel.querySelectorAll<HTMLButtonElement>(
+        ".notification-panel-header button.icon-action");
+    // `act()` would draw the list without the cleared cards after the frame.
+    clear.click();
+    await new Promise(requestAnimationFrame);
+    await act(async () => {});
 }
 
 beforeEach(() => {
@@ -251,6 +262,83 @@ describe("NotificationPanel", () => {
         expect(emptyClear.disabled).toBe(true);
     });
 
+    it("draws a card again only for a change of that card", async () => {
+        const drawn = new Set<string>();
+        const remove = notificationStore.registerRenderHook({
+            name: "spec:count", filter: { handler: "spec:panel" }, isLiveOnly: true,
+            render: ({ notification }) => {
+                drawn.add(notification.id);
+                return null;
+            }
+        });
+        /** The IDs of the cards that a change draws. */
+        const draws = async (change: () => void) => {
+            drawn.clear();
+            await act(async () => change());
+            return [ ...drawn ];
+        };
+        try {
+            const [ raised, first, second ] = makeNotifications(3, { handler: "spec:panel" });
+            setFeed([ first, second ]);
+            const panel = await renderPanel();
+            expect([ ...drawn ]).toEqual([ first.id, second.id ]);
+            // The backend confirms what the panel shows already.
+            expect(await draws(() => setFeed([ first, second ]))).toEqual([]);
+            expect(await draws(() => setFeed([ raised, first, second ]))).toEqual([ raised.id ]);
+            expect(await draws(() => setFeed([ raised, first, { ...second, state: "pending" } ])))
+                .toEqual([ second.id ]);
+
+            const list = panel.querySelector<HTMLElement>(".notification-panel-list");
+            if (!list) {
+                throw new Error("The list was not drawn");
+            }
+            Object.defineProperties(list,
+                { scrollHeight: { value: 500 }, clientHeight: { value: 100 } });
+            list.scrollTop = 50;
+            expect(await draws(() => list.dispatchEvent(new Event("scroll")))).toEqual([]);
+            expect(list.classList).toContain("scroll-fade-start");
+        } finally {
+            remove();
+        }
+    });
+
+    it("drops the hint to open a protected session once one opens", async () => {
+        const [ notification ] = makeNotifications(1, { sensitive: true });
+        setFeed([ notification ]);
+        const panel = await renderPanel();
+        const description = () =>
+            panel.querySelector(".notification-card-description")?.textContent;
+        expect(description()).toBe("notifications.enter-protected-session");
+
+        // A notification without private text is the same object after the load of the session.
+        vi.spyOn(protectedSessionHolder, "isProtectedSessionAvailable").mockReturnValue(true);
+        await act(async () => setFeed([ notification ]));
+        expect(description()).toBeUndefined();
+    });
+
+    it("shakes only the cards that Clear all leaves in view", async () => {
+        const standard = makeNotifications(3);
+        const persistent = makeNotifications(8, { type: "persistent" }).slice(3);
+        setFeed([ ...standard, ...persistent ]);
+        const panel = await renderPanel();
+        // A view of 100 px over cards of 40 px.
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+            function (this: HTMLElement) {
+                const isList = this.classList.contains("notification-panel-list");
+                const index = [ ...this.parentElement?.children ?? [] ].indexOf(this);
+                return isList ? new DOMRect(0, 0, 300, 100) : new DOMRect(0, index * 40, 300, 40);
+            });
+        // The store drops the standard ones before the backend answers.
+        fakePort.dismissMatching.mockImplementationOnce(async () => {
+            setFeed(persistent);
+            return { dismissed: 3, kept: 5 };
+        });
+        await clearAll(panel);
+        expect([ ...panel.querySelectorAll(".notification-card") ]
+            .map((card) => card.classList.contains("is-shaking")))
+            .toEqual([ true, true, true, false, false ]);
+    });
+
     it("shakes the persistent cards and settles their buttons at each Clear all", async () => {
         const random = vi.spyOn(Math, "random").mockReturnValue(0.2);
         const [ standard, first, second, late ] = makeNotifications(4);
@@ -262,8 +350,6 @@ describe("NotificationPanel", () => {
         setFeed([ standard, persistent, otherPersistent ]);
         fakeHost.registerHandler("spec:answer");
         const panel = await renderPanel();
-        const [ , clear ] = panel.querySelectorAll<HTMLButtonElement>(
-            ".notification-panel-header button.icon-action");
         const cardOf = ({ notificationId }: TriliumNotification) => {
             const card = panel.querySelector<HTMLElement>(
                 `[data-notification-id="${notificationId}"]`);
@@ -288,7 +374,7 @@ describe("NotificationPanel", () => {
         expect(shaking()).toEqual([ false, false, false ]);
         expect(settling()).toEqual([ false, false ]);
         expect(delays()).toEqual([ "", "" ]);
-        await act(async () => clear.click());
+        await clearAll(panel);
         expect(fakePort.dismissMatching).toHaveBeenCalledExactlyOnceWith({});
         expect(shaking()).toEqual([ false, true, true ]);
         expect(settling()).toEqual([ true, true ]);
@@ -307,7 +393,7 @@ describe("NotificationPanel", () => {
         expect(delays()).toEqual([ "", "30ms" ]);
 
         // The next shake of a card waits for a delay drawn anew.
-        await act(async () => clear.click());
+        await clearAll(panel);
         expect(shaking()).toEqual([ false, true, true ]);
         expect(settling()).toEqual([ true, true ]);
         expect(delays()).toEqual([ "90ms", "30ms" ]);

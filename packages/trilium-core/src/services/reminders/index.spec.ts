@@ -153,6 +153,8 @@ describe("the service of the database", () => {
         expect(service.onLocalAttributeWrite).toHaveBeenCalledWith(before, null);
 
         events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+        events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n0" },
+            isExpansion: true });
         events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n1" } });
         expect(service.onLocalEntityChange).toHaveBeenCalledTimes(1);
         expect(service.onLocalEntityChange).toHaveBeenCalledWith("branches", { noteId: "n1" });
@@ -191,6 +193,8 @@ describe("the service of the database", () => {
                 reminderHooks.takeAttributeWrite(null, row);
                 events.emit(events.ENTITY_CREATED,
                     { entityName: "branches", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "branches", entity: { noteId: "n1" }, isExpansion: true });
                 events.emit(events.ENTITY_CHANGED,
                     { entityName: "notes", entity: { noteId: "n1" } });
                 events.emit(events.ENTITY_DELETED,
@@ -232,7 +236,8 @@ describe("the service of the database", () => {
                 // background after the default yield.
                 vi.setSystemTime(Date.now() - 60 * 60 * 1000);
                 await vi.advanceTimersByTimeAsync(TICK_MAX_MS + MESSAGE_MAX_WAIT_MS);
-                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed" });
+                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed",
+                    revision: expect.any(String) });
                 expect(index.getState()).toBe("ready");
             } finally {
                 vi.useRealTimers();

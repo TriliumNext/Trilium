@@ -84,6 +84,11 @@ export function parseReminderState(value: string): ReminderState | null {
     return isWithinBounds(state) ? state : null;
 }
 
+/** Whether the text of a state label names a snooze. A value that does can still not count. */
+export function isSnoozeText(value: string) {
+    return value.includes(" snoozed ");
+}
+
 export function formatReminderState(state: ReminderState): string {
     const until = state.untilMs === null ? "" : `${formatWholeSecond(state.untilMs)} `;
     const answered = new Date(state.answeredMs).toISOString();

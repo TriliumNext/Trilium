@@ -207,7 +207,7 @@ The definitions of the task states are notes under the note `_taskStates`. A cha
 *   A change of the `#stateId`, `#isCompleted`, `#markdownSymbol`, `#iconClass` or `#archived` label, or of a `template` or `inherit` relation, on a definition or on a note from which a definition takes its labels.
 *   A change of the branches of these notes, or of the order of the definitions.
 
-On the sync server, a push with such a change holds the reminders of its source notes, and of the notes that wait with them, for up to an hour. The hold ends when the client that pushed sends `POST /api/sync/converged`, with its `instanceId` and its `lastSyncedPush`, after the content check of its run passed. The sync server raises no card for a held note, and holds the cards of that note: no toast, and no send to the notification channels.
+On the sync server, a push with such a change holds the reminders of its source notes, and of the notes that wait with them, for up to an hour. The hold ends when the client that pushed sends `POST /api/sync/converged`, with the `instanceId` of the push and its `lastSyncedPush`, after the content check of its run passed. The sync server raises no card for a held note, and holds the cards of that note: no toast, and no send to the notification channels.
 
 An answer of `GET /api/sync/changed` has `reminderHolds`, the notes that the pushes of other clients hold:
 
@@ -224,7 +224,7 @@ An answer of `GET /api/sync/changed` has `reminderHolds`, the notes that the pus
 *   With the query parameter `reminderHoldsVersion`, set to the `version` that it received last, a client gets an answer without `notes` while the list doesn't change. Such an answer leaves out no note: the client keeps its list, and the end of each hold.
 *   A sync server of a version without reminders sends no `reminderHolds`, and holds no note.
 *   A client that alerts the user from the data that it synchronizes applies these rules. Otherwise, it can alert on a change that is only partly applied. Without alerts, a client can ignore `reminderHolds`.
-*   A client that pushes changes sends `POST /api/sync/converged` at the end of each run. Otherwise, the sync server raises no reminder of the notes of its pushes for an hour.
+*   A client that pushes changes sends `POST /api/sync/converged` at the end of each run. Otherwise, the sync server raises no reminder of the notes of its pushes for an hour. A client that chooses a new `instanceId` at each start, as Trilium does, keeps the ID of each start that pushed. At the end of the next run, it sends the request once for each of these IDs.
 
 ## See also
 

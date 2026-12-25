@@ -505,8 +505,13 @@ type EventMappings = {
     reminderStatusChanged: {
         noteIds: string[] | null;
     };
-    /** The list of reminders can have changed: a page that shows it reads it again. */
-    reminderListChanged: {};
+    /**
+     * The list of reminders can have changed: a page that shows it reads it again, unless its
+     * answer has this revision. Without one after a reconnect, which can have lost a message.
+     */
+    reminderListChanged: {
+        revision?: string;
+    };
     entitiesReloaded: {
         loadResults: LoadResults;
     };

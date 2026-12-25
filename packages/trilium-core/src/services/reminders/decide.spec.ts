@@ -140,7 +140,7 @@ describe("a reminder that gives the ID", () => {
             answer: snooze(NOW), holdsSlot: true, capacity: atCap })).blocked).toBeNull();
     });
 
-    it("keeps the slot of a snooze whose return is ahead or blocked, and asks for one without it",
+    it("gives a snooze a slot until its return, above the cap too, and raises the return into it",
         () => {
             const demoted = card("snoozed", DUE + 1, { untilMs: UNTIL, atMs: NOW });
             const ahead = { schedule: { current: null, nextWakeMs: UNTIL, isFinished: false,
@@ -149,11 +149,7 @@ describe("a reminder that gives the ID", () => {
                 nowMs: UNTIL };
             const atCap = { hasFreeSlot: false };
 
-            // Another device's snooze takes a free slot, and waits without one at the cap.
-            expect(decide(facts(ahead)).holdsSlot).toBe(true);
-            expect(decide(facts({ ...ahead, capacity: atCap })).holdsSlot).toBe(false);
-            expect(decide(facts({ ...ahead, capacity: atCap, holdsSlot: true })).holdsSlot)
-                .toBe(true);
+            expect(decide(facts({ ...ahead, capacity: atCap })).holdsSlot).toBe(true);
             expect(decide(facts({ ...ahead, snoozedUntilMs: null, holdsSlot: true })).holdsSlot)
                 .toBe(false);
             // It ended, and nothing comes back, such as for a return that the store erased.
@@ -161,7 +157,7 @@ describe("a reminder that gives the ID", () => {
                 .toBe(false);
 
             expect(decide(facts({ ...back, capacity: atCap }))).toMatchObject({
-                writes: [], blocked: "cap", holdsSlot: false });
+                writes: [ { kind: "raise", raisedAtMs: UNTIL } ], blocked: null, holdsSlot: true });
             for (const [ blocked, change ] of [
                 [ "category", { capacity: { ...atCap, isCategoryOff: true } } ],
                 [ "sync", { capacity: atCap, isNoteWaiting: true } ],
@@ -169,8 +165,8 @@ describe("a reminder that gives the ID", () => {
                     nowMs: UNTIL + OVERDUE_MS + 1 } ],
                 [ "pace", { capacity: { ...atCap, paceLeft: 0 } } ]
             ] satisfies [ string, FactsOverrides ][]) {
-                expect(decide(facts({ ...back, holdsSlot: true, ...change })), blocked)
-                    .toMatchObject({ writes: [], blocked, holdsSlot: true });
+                expect(decide(facts({ ...back, ...change })), blocked)
+                    .toMatchObject({ writes: [], blocked, holdsSlot: true, needsSlot: false });
             }
         });
 

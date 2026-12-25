@@ -12,6 +12,7 @@ import { getLog } from "./log.js";
 import optionService from "./options.js";
 import { whenDatabaseFree } from "./platform.js";
 import reminderHooks, { type ReminderHolds } from "./reminders/hooks.js";
+import { addPusher, clearPushers, readPushers } from "./reminders/local_records.js";
 import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
@@ -764,6 +765,8 @@ async function pushChanges(syncContext: SyncContext) {
 
         const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
 
+        // Written before the push, whose holds stay on the sync server if this process ends now.
+        addPusher(getInstanceId());
         await syncRequest(syncContext, "PUT", `/api/sync/update?logMarkerId=${logMarkerId}`, {
             entities: entityChangesRecords,
             instanceId: getInstanceId()
@@ -822,14 +825,20 @@ async function syncFinished(syncContext: SyncContext) {
 
 /**
  * Tells the sync server, after the content check of a converged run, that the pushes of this
- * instance are complete up to `lastSyncedPush`, which releases the notes that it held for them.
+ * device are complete up to `lastSyncedPush`, which releases the notes that it held for them. The
+ * server knows a push by the instance ID of its process, so an earlier start is named too.
  */
 async function sendCompletion(syncContext: SyncContext) {
+    const pushers = readPushers();
+    const lastSyncedPush = getLastSyncedPush();
     try {
-        await syncRequest(syncContext, "POST", "/api/sync/converged", {
-            instanceId: getInstanceId(),
-            lastSyncedPush: getLastSyncedPush()
-        });
+        for (const instanceId of new Set([ ...pushers, getInstanceId() ])) {
+            await syncRequest(syncContext, "POST", "/api/sync/converged",
+                { instanceId, lastSyncedPush });
+        }
+        if (pushers.length > 0) {
+            clearPushers();
+        }
     } catch (e) {
         // An older sync server has no such route, and its holds end with their hour.
         getLog().info(`Sync: the sync server did not take the completion of this run: ${e}`);
@@ -858,6 +867,11 @@ function getSyncStubIds(entityChanges: EntityChange[]) {
  * are still being repaired). `continueSync` reports whether another round can achieve anything.
  */
 async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<string, number>): Promise<{ continueSync: boolean; unresolvable: FailedCheck[] }> {
+    // Looked up before the request too, as the sync server hashes its whole database to answer it.
+    if (hasOutstandingPushes()) {
+        return { continueSync: true, unresolvable: [] };
+    }
+
     const { response: pendingResp } = await sendAhead((onSent) =>
         syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check", undefined, onSent));
     // The local hashes are computed while the sync server computes its own, and
@@ -878,11 +892,7 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
         return { continueSync: true, unresolvable: [] };
     }
 
-    const notPushedSyncs = getSql().getValue("SELECT EXISTS(SELECT 1 FROM entity_changes WHERE isSynced = 1 AND id > ?)", [getLastSyncedPush()]);
-
-    if (notPushedSyncs) {
-        log.info(`There's ${notPushedSyncs} outstanding pushes, skipping content check.`);
-
+    if (hasOutstandingPushes()) {
         return { continueSync: true, unresolvable: [] };
     }
 
@@ -923,6 +933,17 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
     // Sectors that are out of attempts are reported, not retried, so they must not keep the loop
     // running — only sectors that were actually re-queued can be fixed by another round.
     return { continueSync: retryable.length > 0, unresolvable };
+}
+
+/** Whether changes came since the last push of this round, for which the content check waits. */
+function hasOutstandingPushes() {
+    const isOutstanding = !!getSql().getValue(/*sql*/`
+        SELECT EXISTS(SELECT 1 FROM entity_changes WHERE isSynced = 1 AND id > ?)`,
+    [ getLastSyncedPush() ]);
+    if (isOutstanding) {
+        getLog().info("There are outstanding pushes, skipping content check.");
+    }
+    return isOutstanding;
 }
 
 /** Identifies the sync server, how far it has come, and how far this instance has pushed and pulled. */

@@ -228,7 +228,9 @@ export default function ReceiverSettings({ settings, onChange }) {
 
 - A channel makes at most **30 first attempts an hour**. Trilium's own notices go first and can
   use all 30. Scripts, clients, ETAPI tokens and reminders (`trilium:reminders`) share 20, in
-  turns, and each script, client or token has at most 10 of them. Retries do not count.
+  turns, and each script, client or token has at most 10 of them. Retries do not count, and
+  neither does a delivery that its checks end before it is sent, such as one whose notification
+  was read meanwhile.
 - A delivery over a limit waits for that limit alone (the card counts it as waiting), so the
   deliveries of other producers go out meanwhile. It expires after its 23 hours.
 - The routes allow 10 enablings an hour per channel, 10 changes of the settings an hour per

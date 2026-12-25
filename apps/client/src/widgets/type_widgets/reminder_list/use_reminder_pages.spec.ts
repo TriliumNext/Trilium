@@ -140,6 +140,44 @@ describe("ReminderPages", () => {
             .toEqual([ [ "backward", undefined ], [ "forward", undefined ] ]);
     });
 
+    it("reads nothing at a message of the revision that it shows", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], [], { revision: "5" });
+        pages.onMessage("5");
+        expect(calls).toHaveLength(2);
+        pages.onMessage("6");
+        expect(calls).toHaveLength(4);
+        // The shown answer is still the one of the first reading.
+        pages.onMessage("5");
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], [], { revision: "6" });
+        expect(calls).toHaveLength(4);
+        pages.onMessage("6");
+        expect(calls).toHaveLength(4);
+    });
+
+    it("waits for the page to show before it reads again, at a message and by the timer",
+        async () => {
+            let isShown = true;
+            const waiting: (() => void)[] = [];
+            const pages = create(() => 5000, (callback) => {
+                if (isShown) {
+                    callback();
+                } else {
+                    waiting.push(callback);
+                }
+            });
+            pages.setQuery(QUERY);
+            await answerReading([], []);
+            isShown = false;
+            pages.onMessage();
+            expect([ calls.length, waiting.length ]).toEqual([ 2, 1 ]);
+            vi.advanceTimersByTime(5000);
+            expect([ calls.length, waiting.length ]).toEqual([ 2, 2 ]);
+            waiting[1]();
+            expect(calls).toHaveLength(4);
+        });
+
     it("reads again when the clock alone changes the answer, at least 1 s after a reading",
         async () => {
             const pages = create(getRefreshDelay);
@@ -315,12 +353,16 @@ describe("ReminderPages", () => {
         });
 });
 
-function create(refreshDelay: ReminderPagesDependencies["getRefreshDelay"] = () => null) {
+function create(
+    refreshDelay: ReminderPagesDependencies["getRefreshDelay"] = () => null,
+    whenShown: ReminderPagesDependencies["whenShown"] = (callback) => callback()
+) {
     return new ReminderPages({
         load: (request, signal) => new Promise((resolve, reject) => {
             calls.push({ request, signal, resolve, reject });
         }),
-        getRefreshDelay: refreshDelay
+        getRefreshDelay: refreshDelay,
+        whenShown
     });
 }
 

@@ -16,7 +16,6 @@ import {
     isReminderGrantLabel,
     isReminderServiceLabel,
     NOTIFICATION_LIVE_LIMIT,
-    REMINDER_PRODUCER_NAME,
     type TaskStateMeaning
 } from "@triliumnext/commons";
 import {
@@ -66,7 +65,7 @@ import {
     parseReminderStart,
     replaceShorthandDates
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
-import { parseReminderTag, type ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import type { ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
@@ -126,12 +125,12 @@ import {
     readState,
     type ReminderAnswer,
     type ReminderState,
-    STATE_LABEL,
     writeState
 } from "./state.js";
 import {
     findShownCard,
     type NoteReminderStatus,
+    readSnoozedReminders,
     readStatus,
     type ShownCard,
     toTarget
@@ -610,10 +609,8 @@ export function readRaiseOutlook(
 }
 
 /**
- * The snoozes that the service counts as pending at `nowMs`: the answer that counts is a snooze
- * that has not ended, and no later date of its reminder has come. A snooze that counts no more
- * (`isRetired()`) is left out. Read from the state labels and the stored entries, since an answer
- * can leave no entry. Empty without a reminder zone.
+ * The snoozes that have not ended at `nowMs`, of the reminders of `readSnoozedReminders()`. Empty
+ * without a reminder zone.
  */
 export function listPendingSnoozes(
     { nowMs = Date.now() }: { nowMs?: number } = {}
@@ -623,32 +620,17 @@ export function listPendingSnoozes(
         return [];
     }
     const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
-    const snoozes: PendingSnooze[] = [];
-    for (const noteId of findSnoozedNotes(nowMs)) {
-        const list = walkReminderNote(noteId);
-        if (typeof list === "string") {
-            continue;
-        }
-        const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
-        for (const definition of reminders) {
-            const { countedAnswer: answer, schedule } = readScheduleFacts(toTarget(definition),
-                { zone, allDayTime, nowMs });
-            const untilMs = answer?.untilMs ?? null;
-            // A snooze that has ended is current, as is a later date that has come.
-            if (!answer || untilMs === null || schedule?.current) {
-                continue;
-            }
-            snoozes.push({
-                id: definition.notificationId,
-                noteId,
-                reminderClass: definition.reminderClass,
-                occurrence: answer.occurrence,
-                untilMs,
-                description: describeReturn(definition, { ...answer, untilMs })
-            });
-        }
-    }
-    return snoozes.sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
+    return readSnoozedReminders({ zone, allDayTime, nowMs })
+        .filter(({ isEnded }) => !isEnded)
+        .map(({ definition, answer }) => ({
+            id: definition.notificationId,
+            noteId: definition.noteId,
+            reminderClass: definition.reminderClass,
+            occurrence: answer.occurrence,
+            untilMs: answer.untilMs,
+            description: describeReturn(definition, answer)
+        }))
+        .sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
 }
 
 /**
@@ -1131,23 +1113,6 @@ function isShownBefore(a: NoteReminderStatus, b: NoteReminderStatus, nowMs: numb
     const distance = ({ timeMs, untilMs }: NoteReminderStatus) =>
         Math.abs((untilMs ?? timeMs) - nowMs);
     return distance(a) < distance(b);
-}
-
-/** The notes with a state, or a stored entry, of a snooze that has not ended at `nowMs`. */
-function findSnoozedNotes(nowMs: number) {
-    const noteIds = new Set<string>();
-    for (const label of becca.findAttributes("label", STATE_LABEL)) {
-        if ((parseReminderState(label.value)?.untilMs ?? 0) > nowMs) {
-            noteIds.add(label.noteId);
-        }
-    }
-    for (const row of store.getStoredNotifications()) {
-        const tag = row.producer === REMINDER_PRODUCER_NAME ? parseReminderTag(row.tag ?? "") : null;
-        if (row.noteId && tag?.form === "snoozed" && tag.untilMs > nowMs) {
-            noteIds.add(row.noteId);
-        }
-    }
-    return noteIds;
 }
 
 /** The public description of the card that a snooze brings back, as a waiting card shows it. */

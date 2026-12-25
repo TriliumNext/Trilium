@@ -92,9 +92,9 @@ process: it swaps the database, loads Becca again and sets each instance's clock
 
 | Method | Does |
 | --- | --- |
-| `run(instance, fn)` | Runs `fn` on the instance with its wait, its reminder service and its timers as those of the process |
+| `run(instance, fn)` | Runs `fn` on the instance with its wait, its reminder service and its timers as those of the process, and calls `notifyChanged()` of its notification service at each commit, as a host's commit hook does |
 | `startServices(instance)` | Builds a `NotificationService` and a `ReminderService` for the instance, registers the gate, starts both and runs what is due. `getServices()` gives them with the messages they `sent` |
-| `tick(instance)` | One second later: reports the committed notification changes (`notifyChanged()`, as a host's commit hook does), runs the service and the instance's timers |
+| `tick(instance)` | One second later: runs the service and the instance's timers |
 | `wakeUp(instance)` | Runs the instance's timers first, which find the clock moved on as after a suspend, then the service |
 | `push()`, `pull()` | Each batch through `applyPushBatch()` or `applyPullBatch()`; a pull hands the client the server's list of each answer, also of an answer without changes |
 | `fetchPage()`, `arrive()`, `commit()` | One answer of a pull in three steps: a spec can stop between the arrival of a list and the commit of its rows |
@@ -130,8 +130,9 @@ process: it swaps the database, loads Becca again and sets each instance's clock
 - **No case depends on the machine's zone.** Every spec names the zone that the option holds;
   CI runs in UTC.
 - **The suites commit without telling `ws`**, so `subscribeToChanges()` reports nothing by itself.
-  Call `notifyChanged()` after a run (the harness's `tick()` does), or the service never sees the
-  cards that a commit wrote.
+  A host reports each commit at once, in the middle of a slice too. The harness does the same in
+  `run()`, and `service.spec.ts` through the `onTransactionCommit` of the database. Another spec
+  calls `notifyChanged()` itself, or its listeners never hear of a commit.
 - **`setDataKey()` emits no event.** A spec that opens a protected session calls
   `onProtectedSessionOpened()` itself (inside a CLS context) or emits `ENTER_PROTECTED_SESSION`,
   and resets the key in `afterEach`.

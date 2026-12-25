@@ -1355,6 +1355,27 @@ describe("budgets, frontend channels and notices", () => {
         expect(sends).toHaveLength(31);
     });
 
+    it("counts what it sends, not a delivery that its checks end, on both kinds of channels",
+        async () => {
+            await forwarder.start();
+            await enable();
+            const frontendId = createFrontendChannel();
+            await enableScript(frontendId, { graceTime: 60, protectedNotes: "none" });
+            for (let index = 0; index < 25; index++) {
+                markRead(raise({ id: `trilium:reminders:read-${index}` }, REMINDERS));
+            }
+            // The newest one, which comes last.
+            await vi.advanceTimersByTimeAsync(SECOND);
+            const unread = raise({ id: "trilium:reminders:unread", title: "unread" }, REMINDERS);
+            await vi.advanceTimersByTimeAsync(5 * MINUTE);
+            expect(sentTitles()).toEqual([ "unread" ]);
+            expect(announcementsOf(getDeliveryKey(unread.id, unread.raisedAt, frontendId)))
+                .toBeGreaterThan(0);
+            for (const channelId of [ CHANNEL, frontendId ]) {
+                expect(getStatus(channelId)?.counts.waitingForBudget, channelId).toBe(0);
+            }
+        });
+
     it("takes turns among the scripts that share a channel", async () => {
         await forwarder.start();
         await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });

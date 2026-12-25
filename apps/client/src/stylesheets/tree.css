@@ -1,10 +1,3 @@
-:where(:root) {
-    --tree-reminder-scheduled-color: var(--admonition-tip-accent-color, #40c025);
-    --tree-reminder-due-color: var(--admonition-caution-accent-color, #ff2e2e);
-    --tree-reminder-snoozed-color: var(--admonition-warning-accent-color, #e2aa03);
-    --tree-reminder-dismissed-color: var(--muted-text-color);
-}
-
 ul.fancytree-container {
     padding-inline-start: 0;
 }

@@ -599,7 +599,7 @@ The entries are ordered by their time, then by `id`. A cursor or an anchor with 
 
 To read the list around a time, send two requests with the same `anchor`, one `forward` and one `backward`, and join them if their `revision` is the same. After `validUntil`, read the pages again. A request can wait while Trilium builds the list after its start, so it is recommended to allow it a few minutes.
 
-A refused request answers 400 `invalid-input`, 404 `note-not-found` for an `ancestorNoteId` that doesn't exist, or 409 `not-initialized`. Whenever the list can change, the instance sends the message `{ "type": "reminder-list-changed" }` to the WebSocket of every client. A program that shows the list then reads it again.
+A refused request answers 400 `invalid-input`, 404 `note-not-found` for an `ancestorNoteId` that doesn't exist, or 409 `not-initialized`. Whenever the list can change, the instance sends a message such as `{ "type": "reminder-list-changed", "revision": "Zr8KpQ2x.41" }` to the WebSocket of every client. A program that shows the list then reads it again, unless the pages that it shows have this `revision` already.
 
 ## Times
 

@@ -35,7 +35,7 @@ a series that moves, what a closed task holds back and the states that close it:
 | Notice of a label that defines no reminder | ID `trilium:reminders:fault:` and `hashedBlobId(noteId)`; `raisedAt` is the date of the newest owned label at fault saved within the last ten minutes, so every instance raises one generation |
 | Notice at the cap | ID `trilium:reminders:more` (`CAP_NOTICE_ID`) |
 | Synced options | `reminderTimeZone` (empty), `reminderAllDayTime` (`09:00`) |
-| Device records | `reminderHeldSince`, `reminderPullHolds`, `reminderServerHolds`, `reminderPushHolds`, `reminderAnnounced` |
+| Device records | `reminderHeldSince`, `reminderPullHolds`, `reminderServerHolds`, `reminderPushHolds`, `reminderPushers`, `reminderAnnounced` |
 | Event of a converged sync run | `SYNC_CONVERGED` in `events.ts` |
 | Completion request, field of a pull | `POST /api/sync/converged` with `{ instanceId, lastSyncedPush }`; `reminderHolds` |
 | Message of the summary | `{ type: "reminder-summary", id, count }`, with `claimed` when a core channel of the backend claimed it, and `isReoffer: true` when it is sent again after a release |
@@ -321,7 +321,7 @@ value = key " " occurrence " " line " " ( "seen" | "read" )
 
 ## Device records
 
-`local_records.ts`. Five device options, written as `lastSyncedPull` is: a statement on the
+`local_records.ts`. Six device options, written as `lastSyncedPull` is: a statement on the
 option's row and on the Becca object, with no entity change.
 
 ```
@@ -329,6 +329,7 @@ reminderHeldSince    {"<id>": <ms>, ...}                  by the ID of a card
 reminderPullHolds    "*" | ,"<noteId>","<noteId>"...      appended per pulled batch
 reminderServerHolds  {"server": "<instanceId>", "version": "...", "notes": {"<noteId>": <endMs>}}
 reminderPushHolds    one JSON hold per line                appended per pushed batch
+reminderPushers      ["<instanceId>", ...]                 the pushes that no completion followed
 reminderAnnounced    ["<notificationId>", ...]            by the key of a generation
 ```
 

@@ -26,6 +26,7 @@ with Trilium: the service labels and their merge, the wait, `reminderHolds` with
 | `updateNormalEntity()` of `sync_update.ts` | reads the local row of `attributes` and `branches` before `sql.replace()` or an erasure; merges service labels (`mergeServiceLabels()`, `keepLocalWinner()`); records removals (`recordSyncedRemoval()`, `isOwnerGoingAway()`); collects applied changes (`noteAppliedChange()`) |
 | `applyPullBatch()`, `applyPushBatch()` of `sync_update.ts` | apply a batch through `updateEntities()` inside `collectChanges()`, then call `takePullBatch()` or `takePushBatch()`, in the caller's transaction |
 | `pullChangeBatches()` of `sync.ts` | sends `reminderHoldsVersion` with each request when it holds a list of that server, hands `reminderHolds` to `takeHeldList()` before anything else of the answer, applies each batch through `applyPullBatch()` |
+| `pushChanges()` of `sync.ts` | adds the instance ID to `reminderPushers` before each request |
 | `sync()` of `sync.ts` | after the content check of a converged run: `SYNC_CONVERGED`, then `sendCompletion()` |
 | `getChanged()` of `routes/api/sync.ts` | adds `reminderHolds` from `getHeldList()` to every answer, an empty one too |
 | `update()` of `routes/api/sync.ts` | applies a pushed batch through `applyPushBatch()` |
@@ -110,6 +111,10 @@ every note wait without a walk.
   instance at or below that position. The client sends it after the content check of a converged
   run. A request that fails ends nothing: the server's holds end with their hour. A server of an
   older version keeps no holds and answers 404.
+- **The instance ID is new at each start of the client**, so the client saves the ID of each push
+  that no completion followed (`reminderPushers`, the last 10) and sends one completion for each
+  of them. With its own ID alone, a client that restarted in the middle of a sync would leave its
+  earlier pushes held for their hour.
 
 ### The list in each answer of a pull
 

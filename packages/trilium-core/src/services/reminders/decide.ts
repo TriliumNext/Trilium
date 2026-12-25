@@ -226,7 +226,8 @@ function decideWithReminder(
     const isCovered = !!live && !isRetired && !!answer && isCardCovered(answer, live);
     const raise = findRaise(facts, reminder);
     let blocked: CommitBlock | null = null;
-    const isNewSlot = !!raise && !live && !facts.holdsSlot;
+    // A snooze holds a slot until its return, which asks for none (`holdsSnoozeSlot()`).
+    const isNewSlot = !!raise && !raise.isSnoozeReturn && !live && !facts.holdsSlot;
     if (raise) {
         if (capacity.isCategoryOff) {
             blocked = "category";
@@ -381,14 +382,14 @@ function lacksPrivateText(facts: CommitFacts, card: CardFacts) {
 }
 
 /**
- * Whether a snooze whose return has not come, or is blocked, holds a slot (design 7.6): the one
- * that the reminder has, or else a free one. Without either, its return asks for one.
+ * Whether the reminder holds a slot for a snooze whose return has not come, or is blocked (design
+ * 7.6). It takes one above the cap too, as a stored card does: in the queue of the raises that
+ * wait for a slot, its return would come after every reminder that is due before it.
  */
 function holdsSnoozeSlot(facts: CommitFacts, raise: { isSnoozeReturn: boolean } | null) {
-    const isWaiting = raise
+    return raise
         ? raise.isSnoozeReturn
         : facts.snoozedUntilMs !== null && facts.snoozedUntilMs > facts.nowMs;
-    return isWaiting && (facts.holdsSlot || facts.capacity.hasFreeSlot);
 }
 
 /** The strongest mark that the labels name for an occurrence and a line. */

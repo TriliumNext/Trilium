@@ -9,6 +9,7 @@ import {
 } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
 import type { ComponentChild, ComponentChildren, TargetedKeyboardEvent } from "preact";
+import { memo } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
@@ -57,10 +58,13 @@ interface NotificationCardProps {
  * card asks to confirm. A persistent one without a handler on this client offers that at once.
  * Space marks it read, and Delete removes a standard one or settles the buttons of a persistent
  * one, which has to be answered. For the other keys, see `useCardRoot()`.
+ *
+ * A card is drawn again only for a new value of its props, of the data of its note or of a signal
+ * that it reads.
  */
-export default function NotificationCard({
-    notification, nowMs, shakes, onOpened
-}: NotificationCardProps) {
+export default memo(NotificationCard);
+
+function NotificationCard({ notification, nowMs, shakes, onOpened }: NotificationCardProps) {
     const port = useNotificationPort();
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
     // The card shakes until it has shown every shake since it mounted.

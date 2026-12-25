@@ -142,8 +142,9 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
     raises as `client`, or as the note of the script that calls it, never as a built-in
     producer, so a built-in feature raises its notifications in core.
 13. **At 800 stored notifications, an instance takes nothing new from scripts, clients and ETAPI
-    tokens** (from built-in producers at 1,000), not even the replacement of an existing `id`.
-    Persistent notifications are never trimmed, so they fill it.
+    tokens** (from built-in producers at 1,020), not even the replacement of an existing `id`.
+    Persistent notifications are never trimmed, so they fill it. The cards of reminders stop at
+    1,000, so that the last 20 rows stay free for the notices of Trilium.
 
 ## Where the code is
 

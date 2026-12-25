@@ -72,11 +72,13 @@ script that borrowed the name. A transient notification has no tag, so only `han
 
 `render()` gets `notification`, `rendition` (what the surface shows so far), `scope` (`session` on a
 card and a toast, `public` for a system notification) and `nowMs`. Both objects are frozen. In
-the scope `public`, the notification has no private text. On a card, `nowMs` is never before the
-`raisedAt` of its notification, which a backend whose clock runs ahead can date later.
+the scope `public`, the notification has no private text. On a card, `nowMs` moves on at each
+whole minute of the clock. It is never before the `raisedAt` of the card's notification, which a
+backend whose clock runs ahead can date later.
 
-**It is pure, synchronous and fast.** It runs for each card that it selects at each draw of the
-panel, so it reads only its context and what never changes, and it takes the time from `nowMs`.
+**It is pure, synchronous and fast.** It runs at each draw of a card that it selects, of which the
+panel can have hundreds, so it reads only its context and what never changes, and it takes the
+time from `nowMs`. What it reads elsewhere draws no card again.
 
 It returns the fields to change, or `null` for none:
 
@@ -106,7 +108,7 @@ It returns the fields to change, or `null` for none:
 
 | Surface | Hooks | Draws again |
 | --- | --- | --- |
-| a card, stored or transient (`CardMain` of `NotificationCard.tsx`) | all | at each whole minute of the clock, at each change of the feed, and when a hook is registered or removed |
+| a card, stored or transient (`CardMain` of `NotificationCard.tsx`) | all | at each whole minute of the clock, at a change of its notification or of the title or the icon of its note, when a protected session opens, when a handler is registered, and when a hook is registered or removed |
 | a toast, and any surface that uses `port.describe()` | those that are not live only | when its notification changes |
 | a system notification of the desktop application | those that are not live only, applied by one window | when its base changes |
 

@@ -17,7 +17,7 @@ input or row text. The list is `NOTIFICATION_ERROR_CODES` in
 | `too-large` | 400 | the content or the plain private text is over 8 KiB; a transient notification over 2 KiB; a template over 16 KiB; an activation over 32 KiB; a custom sound over 1 MiB | shorten the text |
 | `budget` | 409 | the producer raised or updated 30 in a minute, or the producers that are not built in 120 together | raise less often; a transient notification for progress |
 | `daily-budget` | 409 | a producer that is not built in raised or updated 500 in a day | wait; the panel names the producer |
-| `full` | 409 | the instance stores 800 notifications (1,000 for built-in producers) | dismiss notifications, persistent ones first |
+| `full` | 409 | the instance stores 800 notifications (1,020 for built-in producers) | dismiss notifications, persistent ones first |
 | `category-off` | 409 | the category is turned off | none: the API gives `null` instead |
 | `stale-revision` | 409 | the stored revision is not the expected one | read again; the API gives `null` instead |
 | `not-found` | 404 | the ID has no current generation | none: `update()` gives `null` instead |
@@ -143,7 +143,8 @@ whose checks pass gets `{ run }` instead, which the window runs and turns into `
 | raises and updates of a producer | 30 a minute | `PRODUCER_MINUTE_BUDGET` |
 | of all producers that are not built in | 120 a minute | `SHARED_MINUTE_BUDGET` |
 | of a producer that is not built in | 500 a day | `DAILY_BUDGET` |
-| stored notifications, built-in producers | 1,000 | `NOTIFICATION_LIVE_LIMIT` |
+| stored notifications, cards of reminders, and the warning of the panel | 1,000 | `NOTIFICATION_LIVE_LIMIT` |
+| stored notifications, built-in producers | 1,020, so 20 stay for the notices of Trilium | `NOTIFICATION_LIVE_LIMIT`, `NOTIFICATION_NOTICE_ROWS` |
 | stored notifications, scripts, clients and ETAPI tokens | 800 | `NOTIFICATION_LIVE_LIMIT_FOR_OTHERS` |
 | standard notifications kept | 200 | `HISTORY_LIMIT` |
 | `high` notifications never trimmed | for 24 hours | `YOUNG_HIGH_MS` |

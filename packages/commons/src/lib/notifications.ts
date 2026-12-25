@@ -278,8 +278,10 @@ export const NOTIFICATION_SCRIPT_HEADER = "trilium-script-note-id";
 export const NOTIFICATION_PAGE_SIZE = 200;
 /** The most refs that one request of the state or dismiss route takes. */
 export const NOTIFICATION_MAX_REFS = 500;
-/** An instance admits no new notification while it stores this many. */
+/** An instance admits no new notification but its own notices while it stores this many. */
 export const NOTIFICATION_LIVE_LIMIT = 1000;
+/** The rows past `NOTIFICATION_LIVE_LIMIT` that stay free for the notices of Trilium itself. */
+export const NOTIFICATION_NOTICE_ROWS = 20;
 /** A script or a client raises nothing new while the instance stores this many. */
 export const NOTIFICATION_LIVE_LIMIT_FOR_OTHERS = 800;
 /** The transient notifications that a backend holds at most. */

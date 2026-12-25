@@ -97,6 +97,7 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     createNotSyncedOption("reminderPullHolds", "");
     createNotSyncedOption("reminderServerHolds", "");
     createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderPushers", "[]");
     createNotSyncedOption("reminderAnnounced", "[]");
 }
 
@@ -423,6 +424,7 @@ const defaultOptions: DefaultOption[] = [
     },
     { name: "reminderServerHolds", value: "", isSynced: false },
     { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderPushers", value: "[]", isSynced: false },
     { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
@@ -473,7 +475,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
+    "reminderPushers", "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
     "mobileTimePickerMinuteStep"
 ] as const satisfies readonly OptionNames[];
 
