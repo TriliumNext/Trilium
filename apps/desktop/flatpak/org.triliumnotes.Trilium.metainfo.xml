@@ -50,35 +50,39 @@
   <screenshots>
     <screenshot type="default">
       <caption>A text note with a trip itinerary: headings, a highlighted link, a callout and a table</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/text.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/text.png</image>
     </screenshot>
     <screenshot>
       <caption>A geometry problem solved by hand over a typed statement and an annotated figure</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/4660c94cd3cf6384aafdd62389528b06bc8bf9f0/apps/desktop/flatpak/screenshots/handwriting.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/handwriting.png</image>
     </screenshot>
     <screenshot>
       <caption>Tasks for a trip on a board, in to-do, in-progress and done columns</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/board.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/board.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Tasks for a trip, grouped by when they are due</caption>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/tasks.png</image>
     </screenshot>
     <screenshot>
       <caption>The Seven Wonders of the World pinned on a map</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/geo-map.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/geo-map.png</image>
     </screenshot>
     <screenshot>
       <caption>A hand-drawn sketch of shapes, arrows and notes on a canvas</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/canvas.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/canvas.png</image>
     </screenshot>
     <screenshot>
       <caption>A flowchart drawn from the Mermaid text beside it</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/diagram.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/diagram.png</image>
     </screenshot>
     <screenshot>
       <caption>A section of notes shown as a grid of cards next to the note tree</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/collection.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/collection.png</image>
     </screenshot>
     <screenshot>
       <caption>Python code with syntax highlighting, in the dark theme</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/dark.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/dark.png</image>
     </screenshot>
   </screenshots>
   <releases>
