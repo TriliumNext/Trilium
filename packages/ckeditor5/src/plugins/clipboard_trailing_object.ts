@@ -4,11 +4,8 @@ import {
 } from "ckeditor5";
 
 /**
- * Keeps a divider, an image, an embed or a code block that follows a copied, cut or dragged list.
- *
- * `ListEditing` removes the last copied block when it is empty and follows only list items, to drop
- * a trailing empty paragraph. It checks `isEmpty`, which is also true for an object that keeps its
- * content in attributes. The object gets a child until that check has run.
+ * Gives a trailing empty object a temporary child so `ListEditing` keeps it on copy, cut or drag.
+ * Removes the child before `ClipboardPipeline` converts the content.
  */
 export default class ClipboardTrailingObject extends Plugin {
 
