@@ -125,7 +125,6 @@ export const SCENES: Scene[] = [
         id: "tasks",
         query: "note.title = 'Before the trip'",
         now: TASKS_NOW,
-        skipOn: [ "play" ],
         desktopPrepare: selectColosseumTask,
         caption: "See what's due\nand check it off",
         alt: "A task list for a trip, grouped into overdue, today, tomorrow and later tasks"
@@ -154,6 +153,7 @@ export const SCENES: Scene[] = [
     {
         id: "canvas",
         query: "note.title = 'Canvas' AND note.type = 'canvas'",
+        skipOn: [ "play" ],
         prepare: async (page) => {
             await page.locator(".excalidraw canvas").last().click({ position: { x: 20, y: 300 } });
             await page.keyboard.press("Shift+Digit1");
@@ -161,6 +161,8 @@ export const SCENES: Scene[] = [
         desktopPrepare: async (page) => {
             await page.locator(".excalidraw canvas").last().click({ position: { x: 20, y: 300 } });
             await page.keyboard.press("Shift+Digit1");
+            // Keeps the drawing clear of the toolbar above it.
+            await page.keyboard.press("Control+Minus");
         },
         caption: "Sketch out\nyour ideas",
         alt: "A canvas note with hand-drawn shapes and arrows"
@@ -182,8 +184,12 @@ export const SCENES: Scene[] = [
     }
 ];
 
-/** Selects a task of the "Before the trip" list, which shows its details beside the list. */
+/**
+ * Selects a task of the "Before the trip" list, which shows its details beside the list, unless the
+ * window is too narrow for both, such as Flathub's.
+ */
 async function selectColosseumTask(page: Page) {
+    if (await page.evaluate(() => window.innerWidth) < 1200) return;
     await page.locator(".task-item", { hasText: "Book the Colosseum tickets" })
         .click({ position: { x: 400, y: 10 } });
     await page.locator(".task-detail-pane .ck-editor__editable").waitFor();

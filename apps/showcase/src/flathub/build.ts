@@ -70,6 +70,8 @@ async function buildFlathub(browser: Browser, options: BuildOptions) {
                 return (await response.json())[0];
             }, scene.desktopQuery ?? scene.query);
             await page.emulateMedia({ colorScheme: scene.colorScheme ?? "light" });
+            // Before the scene opens, since some prepare for the size of the window.
+            await session.resizeWindow({ width, height });
             if (scene.now) await setClock(page, scene.now);
             await openNote(page, noteId);
             await settle(page);
