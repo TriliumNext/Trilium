@@ -197,8 +197,19 @@ function patchNoteAttributes(req: Request<{ noteId: string }>) {
         throw new ValidationError("The attribute changes must be an array.");
     }
 
-    for (const { type, name, value } of changes.map(parseAttributeChange)) {
-        if (value === null) {
+    const parsed = changes.map((change) => parseAttributeChange(change, note.noteId));
+    checkNamedAttributesRemain(parsed);
+    for (const { type, name, value, attributeId } of parsed) {
+        if (attributeId) {
+            // A `~runOnAttributeChange` script run for an earlier change can remove the attribute.
+            const attribute = becca.getAttribute(attributeId);
+            if (value === null) {
+                attribute?.markAsDeleted();
+            } else if (attribute && attribute.value !== value) {
+                attribute.value = value;
+                attribute.save();
+            }
+        } else if (value === null) {
             note.removeAttribute(type, name);
         } else {
             note.setAttribute(type, name, value);
@@ -286,9 +297,12 @@ export default {
     deleteRelation
 };
 
-/** Reads an entry of `patchNoteAttributes()`, or throws a `ValidationError` for one it cannot write. */
-function parseAttributeChange(change: Partial<AttributeChange> | null): AttributeChange {
-    const { type, name, value } = change ?? {};
+/**
+ * Reads an entry of `patchNoteAttributes()` for the note `noteId`, or throws a `ValidationError` for
+ * one it cannot write.
+ */
+function parseAttributeChange(change: Partial<AttributeChange> | null, noteId: string): AttributeChange {
+    const { type, name, value, attributeId } = change ?? {};
     if (type !== "label" && type !== "relation") {
         throw new ValidationError(`Invalid attribute type '${type}'.`);
     }
@@ -302,7 +316,28 @@ function parseAttributeChange(change: Partial<AttributeChange> | null): Attribut
     if (type === "relation" && value !== null && !becca.getNote(value)) {
         throw new ValidationError(`The relation '${name}' targets the missing note '${value}'.`);
     }
-    return { type, name, value };
+    if (attributeId !== undefined) {
+        if (typeof attributeId !== "string") {
+            throw new ValidationError(`The ID of the attribute '${name}' must be a string.`);
+        }
+        const attribute = becca.getAttribute(attributeId);
+        if (attribute?.noteId !== noteId || attribute.type !== type || attribute.name !== name) {
+            throw new ValidationError(`The note '${noteId}' has no ${type} '${name}' with the ID '${attributeId}'.`);
+        }
+    }
+    return { type, name, value, attributeId };
+}
+
+/** Refuses a change that names, by its ID, an attribute that an earlier one of `changes` removes. */
+function checkNamedAttributesRemain(changes: AttributeChange[]) {
+    for (const [ index, { type, name, attributeId } ] of changes.entries()) {
+        const isRemoved = attributeId && changes.slice(0, index).some((earlier) =>
+            earlier.value === null && earlier.type === type && earlier.name === name
+            && (!earlier.attributeId || earlier.attributeId === attributeId));
+        if (isRemoved) {
+            throw new ValidationError(`The attribute '${attributeId}' is removed by an earlier change.`);
+        }
+    }
 }
 
 /** Refuses a label of the reminder service, which only the reminder code writes. */

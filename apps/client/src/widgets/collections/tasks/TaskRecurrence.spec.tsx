@@ -46,12 +46,14 @@ describe("TaskRecurrence", () => {
             id: "repeats", title: "Repeats", "#taskState": "doing", "#dueDate": "2026-12-21", "#dueTime": "14:00",
             "#taskRecurrence": "RRULE:FREQ=WEEKLY;COUNT=3", "#reminder": "2026-12-20 09:00 | Call"
         });
+        const attributeId = task.getOwnedLabels("reminder")[0]?.attributeId;
+        expect(attributeId).toBeTruthy();
 
         expect(await setTaskState(task, "done", STATES)).toBe(true);
         expect(setAttributes.mock.calls).toEqual([ [ "repeats", [
             { type: "label", name: "dueDate", value: "2026-12-28" },
             { type: "label", name: "taskRecurrence", value: "RRULE:FREQ=WEEKLY;COUNT=2" },
-            { type: "label", name: "reminder", value: "2026-12-27 09:00 | Call" },
+            { type: "label", name: "reminder", attributeId, value: "2026-12-27 09:00 | Call" },
             { type: "label", name: "taskCompletedDate", value: null },
             { type: "label", name: "taskState", value: null }
         ] ] ]);
@@ -64,7 +66,7 @@ describe("TaskRecurrence", () => {
         expect(setAttributes.mock.calls).toEqual([ [ "repeats", [
             { type: "label", name: "dueDate", value: "2026-12-21" },
             { type: "label", name: "taskRecurrence", value: "RRULE:FREQ=WEEKLY;COUNT=3" },
-            { type: "label", name: "reminder", value: "2026-12-20 09:00 | Call" },
+            { type: "label", name: "reminder", attributeId, value: "2026-12-20 09:00 | Call" },
             { type: "label", name: "taskCompletedDate", value: null },
             { type: "label", name: "taskState", value: "doing" }
         ] ] ]);
@@ -232,39 +234,53 @@ describe("TaskRecurrence", () => {
         expect(setAttributes.mock.calls[0]?.[1]).toContainEqual({ type: "label", name: "dueDate", value: "2026-12-23" });
         expect(setAttributes.mock.calls[1]?.[1]).toEqual(expect.arrayContaining([
             { type: "label", name: "dueDate", value: "2026-12-22" },
-            { type: "label", name: "reminder", value: "2026-12-22 08:00" }
+            expect.objectContaining({ name: "reminder", value: "2026-12-22 08:00" })
         ]));
     });
 
-    it("moves only the task's reminder among several, and none that repeats by itself", async () => {
+    it("moves only the task's reminder among several, in the same request, and none that repeats by itself", async () => {
         const setAttributes = spyOnAttributes();
         const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
         const several = buildNote({
-            id: "several", title: "Several", "#dueDate": "2026-12-21",
-            "#taskRecurrence": "RRULE:FREQ=DAILY", "#reminder": [ "off", "2026-12-21 08:00" ]
+            id: "several", title: "Several", "#dueDate": "2026-12-21", "#taskRecurrence": "RRULE:FREQ=DAILY",
+            "#reminder": [ "off", "2026-12-21 08:00" ]
         });
-        const extra = several.getOwnedLabels("reminder")[1];
-        if (!extra) throw new Error("expected the second reminder");
+        const attributeId = several.getOwnedLabels("reminder")[1]?.attributeId;
+        expect(attributeId).toBeTruthy();
         const own = buildNote({
             id: "ownRule", title: "Own rule", "#dueDate": "2026-12-21", "#taskRecurrence": "RRULE:FREQ=DAILY",
             "#reminder": "2026-12-21 08:00 RRULE:FREQ=DAILY"
         });
+        const remindersOf = (call: number) => setAttributes.mock.calls[call]?.[1].filter(({ name }) => name === "reminder");
 
         await setTaskState(several, "done", STATES);
+        await act(async () => toasts.value[0]?.buttons?.[0]?.onClick({ dismissToast: () => {} }));
         await setTaskState(own, "done", STATES);
 
-        for (const [ , changes ] of setAttributes.mock.calls) {
-            expect(changes.map(({ name }) => name)).toEqual([ "dueDate", "taskCompletedDate", "taskState" ]);
-        }
-        expect(put).toHaveBeenCalledExactlyOnceWith("notes/several/attribute", expect.objectContaining({
-            attributeId: extra.attributeId, value: "2026-12-22 08:00"
-        }));
+        expect(remindersOf(0)).toEqual([ { type: "label", name: "reminder", attributeId, value: "2026-12-22 08:00" } ]);
+        expect(remindersOf(1)).toEqual([ { type: "label", name: "reminder", attributeId, value: "2026-12-21 08:00" } ]);
+        expect(remindersOf(2)).toEqual([]);
+        expect(put).not.toHaveBeenCalled();
+    });
 
-        put.mockClear();
-        await act(async () => toasts.value[0]?.buttons?.[0]?.onClick({ dismissToast: () => {} }));
-        expect(put).toHaveBeenCalledExactlyOnceWith("notes/several/attribute", expect.objectContaining({
-            attributeId: extra.attributeId, value: "2026-12-21 08:00"
-        }));
+    it("undoes a move without the reminder once the reminder is gone", async () => {
+        const setAttributes = spyOnAttributes();
+        const task = buildNote({
+            id: "goneReminder", title: "Gone", "#dueDate": "2026-12-21", "#taskRecurrence": "RRULE:FREQ=DAILY",
+            "#reminder": "2026-12-21 08:00"
+        });
+        const attributeId = task.getOwnedLabels("reminder")[0]?.attributeId ?? "";
+        await setTaskState(task, "done", STATES);
+        expect(setAttributes.mock.lastCall?.[1].some((change) => change.attributeId === attributeId)).toBe(true);
+
+        task.attributes = task.attributes.filter((id) => id !== attributeId);
+        expect(task.getOwnedLabels("reminder")).toEqual([]);
+        toasts.value[0]?.buttons?.[0]?.onClick({ dismissToast: () => {} });
+
+        expect(setAttributes).toHaveBeenCalledTimes(2);
+        expect(setAttributes.mock.lastCall?.[1].map(({ name, value }) => [ name, value ])).toEqual([
+            [ "dueDate", "2026-12-21" ], [ "taskCompletedDate", null ], [ "taskState", null ]
+        ]);
     });
 
     it("reads and writes the labels that the row shows, whatever their positions", async () => {
@@ -278,19 +294,19 @@ describe("TaskRecurrence", () => {
         for (const name of [ "dueDate", "taskState", "reminder" ]) {
             task.getOwnedLabels(name)[1].position = -1;
         }
-        const shown = expect.objectContaining({
-            attributeId: task.getOwnedLabels("reminder")[1].attributeId
-        });
+        const { attributeId } = task.getOwnedLabels("reminder")[1];
+        const reminderOf = () =>
+            setAttributes.mock.lastCall?.[1].find(({ name }) => name === "reminder");
 
         expect(await setTaskState(task, "done", STATES)).toBe(true);
         expect(setAttributes.mock.lastCall?.[1][0].value).toBe("2027-01-04");
-        expect(put).toHaveBeenCalledExactlyOnceWith("notes/twice/attribute", shown);
+        expect(reminderOf()?.attributeId).toBe(attributeId);
 
         await act(async () => toasts.value[0]?.buttons?.[0]?.onClick({ dismissToast: () => {} }));
         expect(setAttributes.mock.lastCall?.[1].map(({ value }) => value))
-            .toEqual([ "2026-12-28", null, "doing" ]);
-        expect(put).toHaveBeenLastCalledWith("notes/twice/attribute",
-            expect.objectContaining({ value: "2026-12-20 08:00" }));
+            .toEqual([ "2026-12-28", "2026-12-20 08:00", null, "doing" ]);
+        expect(reminderOf()?.attributeId).toBe(attributeId);
+        expect(put).not.toHaveBeenCalled();
     });
 
     it("unchecks the checkbox of a task that moved to its next date", async () => {

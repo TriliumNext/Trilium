@@ -165,7 +165,7 @@ export async function setTaskReminder(task: FNote, { date, time }: DueDate) {
 }
 
 /** Writes `value` into the `#reminder` label `attributeId` of `task`, or into a new one without it. */
-export async function writeReminder(task: FNote, attributeId: string | undefined, value: string) {
+async function writeReminder(task: FNote, attributeId: string | undefined, value: string) {
     await server.put(`notes/${task.noteId}/attribute`, {
         attributeId,
         type: "label",

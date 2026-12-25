@@ -33,7 +33,6 @@ import { formatDueDate, readNow } from "./TaskDueDate";
 import {
     type AnsweredRound, planLastDate, planTaskMove, showTaskMove, type TaskMove
 } from "./TaskRecurrence";
-import { writeReminder } from "./TaskReminder";
 
 /** What a state does to a task. */
 export interface TaskStatePlan {
@@ -175,7 +174,7 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
     const { changes, next } = planTaskState(labels,
         describeTaskState(states, readStateName(labels)), describeTaskState(states, name),
         undefined, readTaskLabels(task));
-    await writeTaskChanges(task, labels, changes);
+    await writeTaskChanges(task, changes);
     if (!next) return false;
 
     const date = formatDueDate(next.date, next.time, readNow().slice(0, 10));
@@ -183,7 +182,10 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
         const previous = changes.map((change) => ({
             ...change, value: findOwnLabel(labels, change)?.value ?? null
         }));
-        void writeTaskChanges(task, labels, previous);
+        // The server refuses the whole request over a reminder that was removed meanwhile.
+        const ownIds = new Set(task.getOwnedLabels("reminder").map((label) => label.attributeId));
+        void writeTaskChanges(task, previous.filter(({ attributeId }) =>
+            !attributeId || ownIds.has(attributeId)));
     });
     return true;
 }
@@ -251,19 +253,10 @@ export function planTaskState(
     return { changes, endsSeries };
 }
 
-/**
- * Writes `changes` to `task` in one request. The reminder of a task with several `#reminder` labels
- * follows in a request of its own, by its ID, since a change by name writes the first of them.
- */
-async function writeTaskChanges(task: FNote, labels: TaskPlanLabel[], changes: TaskPlanChange[]) {
-    const hasSeveralReminders =
-        labels.filter(({ name, isOwned }) => isOwned && name === "reminder").length > 1;
-    const isAlone = ({ attributeId }: TaskPlanChange) => !!attributeId && hasSeveralReminders;
-    await attributes.setAttributes(task.noteId, changes.filter((change) => !isAlone(change))
-        .map(({ name, value }) => ({ type: "label", name, value })));
-    for (const { attributeId, value } of changes.filter(isAlone)) {
-        await writeReminder(task, attributeId, value ?? "");
-    }
+/** Writes `changes` to `task` in one request, so that either all of them are saved or none. */
+async function writeTaskChanges(task: FNote, changes: TaskPlanChange[]) {
+    await attributes.setAttributes(task.noteId,
+        changes.map((change) => ({ type: "label", ...change })));
 }
 
 /** The labels in `list` that a plan of the state of `task` is made from. */
