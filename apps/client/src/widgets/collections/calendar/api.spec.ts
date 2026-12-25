@@ -521,6 +521,21 @@ describe("moving an occurrence", () => {
                 .toBeGreaterThan(vi.mocked(note_create.createNote).mock.invocationCallOrder[0]);
         });
 
+    it("keeps the days of an occurrence moved to several, and writes no end for a single day",
+        async () => {
+        vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        for (const [ endDate, expected ] of [
+            [ "2026-12-18", [ [ "endDate", "2026-12-18" ] ] ], [ "2026-12-16", [] ]
+        ] as const) {
+            const part = buildNote({ title: "Standup" });
+            vi.mocked(note_create.createNote).mockResolvedValue({ note: part, branch: undefined });
+            await moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16", endDate });
+            expect(vi.mocked(setAttribute).mock.calls
+                .filter(([ target, , name ]) => target === part && name === "endDate")
+                .map((call) => [ call[2], call[3] ])).toEqual(expected);
+        }
+    });
+
     it("stops the child from repeating by a rule it inherits", async () => {
         vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
         const note = buildNote({
@@ -547,6 +562,10 @@ describe("moving an occurrence", () => {
 
         await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
             .rejects.toThrow("offline");
+        // Created, but not found afterwards.
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: null, branch: undefined });
+        await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
+            .rejects.toThrow(/could not be created/);
         expect(addLabel).not.toHaveBeenCalled();
     });
 });
@@ -579,5 +598,11 @@ describe("splitting a series", () => {
         expect(await splitSeries(note, "2026-12-08", calendar)).toBe("part");
         expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/calendar/split-series`,
             { occurrence: "2026-12-08", parentNoteId: group.noteId });
+
+        // A note that the calendar shows without holding it, as its search results do.
+        const search = buildNote({ title: "Search" });
+        await splitSeries(note, "2026-12-08", search);
+        expect(post).toHaveBeenLastCalledWith(expect.any(String),
+            { occurrence: "2026-12-08", parentNoteId: search.noteId });
     });
 });

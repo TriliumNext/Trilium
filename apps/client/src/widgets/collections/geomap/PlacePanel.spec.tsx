@@ -70,11 +70,14 @@ describe("geo map PlacePanel", () => {
     it("sends itself away on Escape, the focus it took having to have a way out", () => {
         const { container, onClose } = renderPanel();
 
-        act(() => {
+        const press = (key: string) => act(() => {
             container.querySelector(".tn-overlay-panel")
-                ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+                ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
         });
+        press("Tab");
+        expect(onClose).not.toHaveBeenCalled();
 
+        press("Escape");
         expect(onClose).toHaveBeenCalledOnce();
     });
 

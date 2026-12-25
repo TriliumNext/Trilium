@@ -357,6 +357,53 @@ describe("Tooltips", () => {
         expect(popup?.options.offset).toEqual([ (1200 - 8 - 400) - PREVIEW_WIDTH / 2 - 1000, -(MARKER_HEIGHT + 8) ]);
     });
 
+    it("slides the other way in a right-to-left app, where the pane is on the left", async () => {
+        const wasRtl = glob.isRtl;
+        glob.isRtl = true;
+        try {
+            const selected = buildNote({ title: "Open in the pane", "#geolocation": "5,6" });
+            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const map = fakeMap({ width: 1200, point: { x: 200, y: 300 } });
+            await mount(map, selected.noteId);
+
+            map.hover(note);
+            await advance(500);
+
+            expect(FakePopup.open[0]?.options.offset)
+                .toEqual([ 8 + 400 + PREVIEW_WIDTH / 2 - 200, -(MARKER_HEIGHT + 8) ]);
+        } finally {
+            glob.isRtl = wasRtl;
+        }
+    });
+
+    it("counts the wait from entering the marker, however the pointer moves on it", async () => {
+        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const map = fakeMap();
+        await mount(map);
+
+        map.hover(note);
+        await advance(100);
+        map.hover(note);
+        await advance(400);
+        expect(shownPreview()).toContain("Body of Somewhere");
+    });
+
+    it("keeps the preview of a marker the pointer leaves and comes back to at once", async () => {
+        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const map = fakeMap();
+        await mount(map);
+        map.hover(note);
+        await advance(500);
+        const shown = FakePopup.open[0]?.element;
+
+        map.leave();
+        map.hover(note);
+        // Past the dismissal the leaving scheduled, short of the time a new preview takes.
+        await advance(180);
+        expect(FakePopup.open[0]?.element).toBe(shown);
+        expect(shownPreview()).toContain("Body of Somewhere");
+    });
+
     /**
      * A pane grown over the map leaves nowhere for a preview to be slid to, and the markers it would
      * preview are behind it. Nothing is shown at all rather than shown somewhere out of sight — and

@@ -8,16 +8,20 @@
  * names the note whose marker was clicked rather than the map or the last note read.
  */
 import { act } from "preact/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
 import type { MenuCommandItem, MenuItem } from "../../../menus/context_menu";
+import * as clipboard from "../../../services/clipboard_ext";
+import link from "../../../services/link";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import * as api from "./api";
 import ContextMenus from "./ContextMenus";
 import { GPX_MIME } from "./GpxTrack";
 import { ParentMap } from "./map";
 import { MARKER_LAYER } from "./Markers";
+import { geoSpace, imageSpace, type MapSpace, MapSpaceContext } from "./space";
 
 // t() returns the key, so the assertions below are on which item is offered rather than on its
 // English wording.
@@ -74,7 +78,9 @@ function fakeMap(markerUnderPointer?: FNote, trackUnderPointer?: FNote, shapeUnd
 }
 
 /** Opens the menu over the given map and hands back the items it was shown with. */
-async function openMenu(map: ReturnType<typeof fakeMap>, { isReadOnly = false, onRelocate = vi.fn(), onCreateNote = vi.fn() } = {}) {
+async function openMenu(map: ReturnType<typeof fakeMap>, {
+    isReadOnly = false, onRelocate = vi.fn(), onCreateNote = vi.fn(), space = geoSpace
+}: { isReadOnly?: boolean; onRelocate?: Mock; onCreateNote?: Mock; space?: MapSpace } = {}) {
     const parentNote = buildNote({ title: "The map" });
 
     // Settled before the map is clicked: the listener the menu opens from is bound in an effect, and
@@ -82,7 +88,12 @@ async function openMenu(map: ReturnType<typeof fakeMap>, { isReadOnly = false, o
     await act(async () => {
         renderInto(
             <ParentMap.Provider value={map as never}>
-                <ContextMenus parentNote={parentNote} isReadOnly={isReadOnly} onRelocate={onRelocate} onCreateNote={onCreateNote} />
+                <MapSpaceContext.Provider value={space}>
+                    <ContextMenus
+                        parentNote={parentNote} isReadOnly={isReadOnly}
+                        onRelocate={onRelocate} onCreateNote={onCreateNote}
+                    />
+                </MapSpaceContext.Provider>
             </ParentMap.Provider>
         );
     });
@@ -104,6 +115,8 @@ function moveItem(items: MenuItem<string>[]) {
 }
 
 describe("ContextMenus", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
     it("offers to move the marker that was clicked, and says which note it belongs to", async () => {
         const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
         const { items, onRelocate } = await openMenu(fakeMap(marker));
@@ -140,6 +153,52 @@ describe("ContextMenus", () => {
         const { items: readOnlyItems } = await openMenu(fakeMap(marker), { isReadOnly: true });
         expect(readOnlyItems.length).toBeGreaterThan(0);
         expect(readOnlyItems).not.toContainEqual(archiveItem);
+    });
+
+    it("offers to add a note on empty ground, unless the map may not be edited", async () => {
+        const titles = (items: MenuItem<string>[]) =>
+            items.flatMap((item) => "title" in item ? [ item.title ] : []);
+
+        const { items, onCreateNote } = await openMenu(fakeMap());
+        expect(titles(items)).toContain("geo-map-context.add-note");
+        const { items: readOnly } = await openMenu(fakeMap(), { isReadOnly: true });
+        expect(titles(readOnly)).toHaveLength(2);
+        expect(titles(readOnly)).toEqual(titles(items).slice(0, 2));
+        expect(onCreateNote).not.toHaveBeenCalled();
+    });
+
+    it("offers no way to open a spot on an image outside, only to copy it", async () => {
+        const space = imageSpace({ width: 100, height: 50 }, null);
+        const { items } = await openMenu(fakeMap(), { isReadOnly: true, space });
+        const spot = { title: space.formatLocation([ 2, 1 ]) };
+        expect(items).toEqual([ expect.objectContaining(spot) ]);
+
+        const { items: onEarth } = await openMenu(fakeMap(), { isReadOnly: true });
+        expect(onEarth).toContainEqual(
+            expect.objectContaining({ title: "geo-map-context.open-location" }));
+    });
+
+    it("copies and opens the place that was clicked, and takes the note off the map", async () => {
+        const copy = vi.spyOn(clipboard, "copyTextWithToast").mockResolvedValue(undefined);
+        const goToLink = vi.spyOn(link, "goToLinkExt").mockReturnValue(true);
+        const remove = vi.spyOn(api, "removeFromMap").mockResolvedValue(undefined);
+        const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const { items } = await openMenu(fakeMap(marker));
+        const pick = (icon: string) => {
+            const item = items.find((item): item is MenuCommandItem<string> =>
+                "uiIcon" in item && item.uiIcon === icon);
+            if (!item) throw new Error(`expected the ${icon} entry`);
+            item.handler?.(item, undefined as never);
+        };
+
+        pick("bx bx-crosshair");
+        expect(copy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^1\.0+, 2\.0+$/));
+        pick("bx bx-map-alt");
+        expect(goToLink).toHaveBeenCalledExactlyOnceWith(null, "geo:1,2");
+        pick("bx bx-trash");
+        expect(remove).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ kind: "geo" }), marker,
+            expect.objectContaining({ title: "The map" }));
     });
 
     it("offers nothing to move where the click landed on no marker at all", async () => {

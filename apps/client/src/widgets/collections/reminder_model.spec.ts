@@ -365,6 +365,7 @@ describe("custom lead times", () => {
         expect(toLeadTimeAmount(minutes(120), "hours")).toBe(2);
         expect(toLeadTimeAmount(minutes(90), "hours")).toBeNull();
         expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "days")).toBe(1);
+        expect(toLeadTimeAmount({ days: 1, minutes: 30 }, "days")).toBeNull();
         expect(toLeadTimeAmount({ days: 1, minutes: 0 }, "minutes")).toBeNull();
         expect(toLeadTimeAmount({ days: 1, minutes: 30 }, "minutes")).toBe(1470);
         expect(toLeadTimeAmount(minutes(45), "minutes")).toBe(45);
@@ -415,6 +416,7 @@ describe("the labels of a note", () => {
         expect(getEndLeadLimit({ startDate: "2027-03-16", endDate: null, endTime: null }))
             .toBeNull();
         expect(getEndLeadLimit({ startDate: "2027-02-30", endDate: "2027-03-02" })).toBeNull();
+        expect(getEndLeadLimit({ startDate: "", startTime: "09:00", endTime: "10:30" })).toBeNull();
     });
 });
 
@@ -441,6 +443,8 @@ describe("the reminder of a new event", () => {
             [ "reminder:trackOngoingProgress", "", false ]
         ]);
         expect(read()).toEqual([ [ "reminder", "", false ], [ START, "1d", false ] ]);
+        // A template that froca does not hold gives nothing.
+        expect(read("deletedTemplate")).toEqual(read());
     });
 
     it("reads the copies of the calendar's `child:` labels as owned, as core makes them", () => {
