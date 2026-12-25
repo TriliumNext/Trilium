@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** How many times each legacy custom widget class was constructed. */
 const constructedWidgets = vi.hoisted(() => new Map<string, number>());
@@ -97,6 +97,10 @@ import { ParentComponent } from "../widgets/react/react_utils.js";
 import DesktopLayout from "./DesktopLayout.js";
 
 describe("DesktopLayout", () => {
+    // The parts of the layout load on demand, such as `SearchDefinition` for a search note, and a
+    // module graph that still loads when the environment is torn down fails the run.
+    afterAll(() => vi.dynamicImportSettled(), 60_000);
+
     beforeEach(() => {
         buildNote({ id: "_lbVisibleLaunchers", title: "Visible Launchers" });
         // The tab bar's history buttons follow these launchers.
