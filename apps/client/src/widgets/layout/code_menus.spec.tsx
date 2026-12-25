@@ -197,6 +197,23 @@ describe("useCodeLanguageMenu", () => {
             expect(document.querySelector(".code-mime-types-modal .modal-dialog")).not.toBeNull());
     });
 
+    it("names no language for a MIME type that is not one of them", () => {
+        const textOf = (mime: string) => {
+            const note = buildCodeNote();
+            note.mime = mime;
+            let text: string | undefined;
+            function Harness() {
+                text = useCodeLanguageMenu(useNoteCodeSettings(note)).menu.text;
+                return null;
+            }
+            act(() => render(<Harness />, container));
+            act(() => render(null, container));
+            return text;
+        };
+        expect(textOf("text/x-python")).toBe("Python");
+        expect(textOf("application/x-unheard-of")).toBe("");
+    });
+
     it("lists the languages in the stored order, or by name", () => {
         options.set("codeNotesMimeTypes",
             JSON.stringify([ "text/x-python", "text/plain", "text/css" ]));

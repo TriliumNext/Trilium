@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { trackVirtualKeyboard } from "./virtual_keyboard";
 
@@ -109,5 +109,21 @@ describe("trackVirtualKeyboard", () => {
 
         resizeTo({ width: 400, height: 800, viewportHeight: 450 });
         expect(isKeyboardOpened()).toBe(false);
+    });
+
+    it("leaves the layout alone in Safari on iOS, whose app shrinks it as Android does", () => {
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+        const shrink = () => document.body.style.getPropertyValue("--tn-layout-shrink");
+        trackInPortrait();
+        expect(shrink()).toBe("");
+        resizeTo({ width: 400, height: 800, viewportHeight: 450 });
+        expect(isKeyboardOpened()).toBe(true);
+        expect(shrink()).toBe("");
+        stopTracking?.();
+
+        vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+        onTestFinished(() => { vi.unstubAllGlobals(); });
+        trackInPortrait();
+        expect(shrink()).toBe("800px");
     });
 });
