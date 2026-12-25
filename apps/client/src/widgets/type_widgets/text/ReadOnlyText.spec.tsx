@@ -51,7 +51,7 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 
 const {
     watchContentEmbeds, stopWatchingEmbeds, loadEmbeddedNote, loadInlineEmbed, loadUnknownEmbed,
-    loadMediaEmbed
+    loadMediaEmbed, refreshEmbeddedNote
 } = vi.hoisted(() => {
     const stop = vi.fn();
     return {
@@ -60,7 +60,8 @@ const {
         loadEmbeddedNote: vi.fn(async () => {}),
         loadInlineEmbed: vi.fn(async () => {}),
         loadUnknownEmbed: vi.fn(async () => {}),
-        loadMediaEmbed: vi.fn(async () => {})
+        loadMediaEmbed: vi.fn(async () => {}),
+        refreshEmbeddedNote: vi.fn()
     };
 });
 vi.mock("./utils", async (importOriginal) => ({
@@ -69,7 +70,8 @@ vi.mock("./utils", async (importOriginal) => ({
     loadEmbeddedNote,
     loadInlineEmbed,
     loadUnknownEmbed,
-    loadMediaEmbed
+    loadMediaEmbed,
+    refreshEmbeddedNote
 }));
 
 const detectLanguage = vi.hoisted(() => vi.fn((_code: string) => null as string | null));
@@ -572,6 +574,25 @@ describe("ReadOnlyText embedded notes", () => {
     });
 });
 
+describe("ReadOnlyText embedded note refresh", () => {
+    it("renders the changed note again, never the note around it", async () => {
+        const harness = setupHarness({ isVisible: true });
+        harness.note.getBlob = async () => ({
+            content: "<figure class=\"include-note\" data-note-id=\"src1\"></figure>"
+        }) as never;
+        await harness.mount();
+        await vi.waitFor(() => expect(harness.container.querySelector("figure")).not.toBeNull());
+
+        harness.parent.handleEvent("refreshEmbeddedNote", { noteId: "src1" });
+        const content = harness.container.querySelector(".note-detail-readonly-text-content");
+        expect(refreshEmbeddedNote.mock.calls).toEqual([
+            [ content, "src1", { seenNoteIds: new Set([ harness.note.noteId ]) } ]
+        ]);
+        await act(async () => render(null, harness.container));
+        harness.container.remove();
+    });
+});
+
 describe("ReadOnlyText embeds of an unknown kind", () => {
     it("shows an error box instead of the content, which no other pass renders", async () => {
         for (const mock of [ loadUnknownEmbed, loadEmbeddedNote, loadInlineEmbed ]) {
@@ -929,6 +950,23 @@ describe("ReadOnlyText headings", () => {
         await act(async () => render(<ReadOnlyTextContent html={html} />, container));
 
         expect(isHidden(container, "a1")).toBe(false);
+        await act(async () => render(null, container));
+        container.remove();
+    });
+});
+
+describe("ReadOnlyText search", () => {
+    it("hands its content to the search of its own split", async () => {
+        const { container, mount, noteContext, parent } = setupHarness({ isVisible: true });
+        await mount();
+        const resolve = vi.fn();
+
+        void parent.handleEvent("executeWithContentElement", { resolve, ntxId: "other" });
+        expect(resolve).not.toHaveBeenCalled();
+        void parent.handleEvent("executeWithContentElement", { resolve, ntxId: noteContext.ntxId });
+        expect(resolve).toHaveBeenCalledOnce();
+        expect(resolve.mock.calls[0][0][0].innerHTML).toBe("<p>hello</p>");
+
         await act(async () => render(null, container));
         container.remove();
     });

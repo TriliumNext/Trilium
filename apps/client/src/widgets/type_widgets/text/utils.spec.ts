@@ -3,6 +3,7 @@ import { attachmentIcon } from "@triliumnext/commons/src/lib/attachment_roles.js
 import type { VNode } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type TabManager from "../../../components/tab_manager";
 import type FAttachment from "../../../entities/fattachment";
 import type FNote from "../../../entities/fnote";
 import { fakeFrames } from "../../../test/dom_events";
@@ -59,6 +60,7 @@ vi.mock("../../../menus/link_context_menu", () => ({
     }
 }));
 
+import appContext from "../../../components/app_context";
 import linkContextMenu from "../../../menus/link_context_menu";
 import { getDownloadAction, getOpenExternallyAction } from "../../../services/attachment_actions";
 import content_renderer from "../../../services/content_renderer";
@@ -1102,9 +1104,101 @@ describe("setupTodoCheckboxTaps", () => {
         touch(first, "touchend", 23, 108);
         expect(first.checked).toBe(false);
     });
+
+    it("takes a finger that shakes as a tap, but not two fingers", () => {
+        const [ first ] = checkboxes();
+        touch(first, "touchstart", 23, 108);
+        touch(first, "touchmove", 29, 112);
+        touch(first, "touchend", 29, 112);
+        expect(first.checked).toBe(true);
+
+        const pinch = new Event("touchstart", { bubbles: true, cancelable: true });
+        Object.defineProperty(pinch, "touches", {
+            value: [ { clientX: 23, clientY: 108 }, { clientX: 90, clientY: 300 } ]
+        });
+        first.dispatchEvent(pinch);
+        const end = touch(first, "touchend", 23, 108);
+        expect(first.checked).toBe(true);
+        expect(pinch.defaultPrevented).toBe(false);
+        expect(end.defaultPrevented).toBe(false);
+    });
 });
 
 describe("setupImageOpening", () => {
+    describe("with an image of the knowledge base", () => {
+        const setNote = vi.fn();
+        const openTabWithNoteWithHoisting = vi.fn();
+        const { tabManager } = appContext;
+
+        beforeEach(() => {
+            setNote.mockClear();
+            openTabWithNoteWithHoisting.mockClear();
+            appContext.tabManager = {
+                getActiveContext: () => ({ setNote }), openTabWithNoteWithHoisting
+            } as unknown as TabManager;
+        });
+
+        afterEach(() => {
+            appContext.tabManager = tabManager;
+        });
+
+        function showImage(src: string, singleClickOpens = true) {
+            const container = inPage(document.createElement("div"));
+            setupImageOpening(container, singleClickOpens);
+            const image = document.createElement("img");
+            image.src = src;
+            container.append(image);
+            const click = (init: object) => $(image).trigger($.Event("click", init));
+            return { image, click };
+        }
+
+        it("opens its note in place, and in a tab for a middle or Ctrl click", async () => {
+            const { click } = showImage("/api/images/img1/photo.png");
+            click({ which: 3 });
+            click({ which: 1 });
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalled());
+            expect(setNote.mock.calls).toEqual([ [ "img1", { viewScope: {} } ] ]);
+            expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
+
+            // Shift brings the new tab to the front.
+            click({ which: 2 });
+            click({ which: 2, shiftKey: true });
+            click({ which: 1, ctrlKey: true });
+            click({ which: 1, ctrlKey: true, shiftKey: true });
+            await vi.waitFor(() => expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(4));
+            expect(openTabWithNoteWithHoisting.mock.calls).toEqual(
+                [ false, true, false, true ].map((activate) =>
+                    [ "img1", { activate, viewScope: {} } ]));
+            expect(setNote).toHaveBeenCalledOnce();
+        });
+
+        it("waits for a double click where a single one selects the image", async () => {
+            const { image, click } = showImage("/api/images/img1/photo.png", false);
+            click({ which: 1 });
+            await Promise.resolve();
+            expect(setNote).not.toHaveBeenCalled();
+            $(image).trigger("dblclick");
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalledOnce());
+        });
+
+        it("opens an attachment at its owner, or as a file once deleted", async () => {
+            const open = vi.spyOn(window, "open").mockReturnValue(null);
+            const { image, click } = showImage("/api/attachments/att1/image/photo.png");
+            vi.mocked(froca.getAttachment).mockResolvedValue(attachment);
+            click({ which: 1 });
+            await vi.waitFor(() => expect(setNote).toHaveBeenCalledExactlyOnceWith(
+                "owner", { viewScope: ATTACHMENT_SCOPE }));
+            expect(open).not.toHaveBeenCalled();
+
+            vi.mocked(froca.getAttachment).mockResolvedValue(null);
+            click({ which: 1 });
+            await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+            expect(open.mock.calls[0][0]).toBe(image.src);
+            expect(setNote).toHaveBeenCalledOnce();
+            open.mockRestore();
+        });
+    });
+
     it("opens the file of an image, unless its address would run script", async () => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
         const container = inPage(document.createElement("div"));

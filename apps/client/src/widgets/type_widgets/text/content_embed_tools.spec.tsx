@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, MountedEmbedContext, registerContentEmbedTools,
-    registerEmbedFindTarget, useContentEmbedDisplayMode, watchContentEmbedTools,
-    watchEmbedFindTargets
+    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, MountedEmbedContext,
+    registerContentEmbedTools, registerEmbedCaretTarget, registerEmbedFindTarget,
+    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -38,6 +38,45 @@ describe("watchContentEmbedTools", () => {
         unregister();
         expect(callback).toHaveBeenCalledTimes(2);
         stopWatching();
+    });
+});
+
+describe("the targets of an embed", () => {
+    it("are found among those of other embeds, the innermost one for a search", () => {
+        const [ first, second, empty ] = [ 1, 2, 3 ].map(() => {
+            const figure = document.createElement("figure");
+            figure.className = "include-note";
+            return figure;
+        });
+        const inner = document.createElement("div");
+        second.appendChild(document.createElement("div")).append(inner);
+        const other = first.appendChild(document.createElement("div"));
+        const target = () => ({}) as unknown as FindTarget;
+        const [ innerTarget, outerTarget, otherTarget ] = [ target(), target(), target() ];
+        const enter = vi.fn(() => true);
+        const enterOther = vi.fn(() => true);
+        const outer = second.children[0] as HTMLElement;
+        const cleanups = [
+            registerEmbedFindTarget(other, otherTarget),
+            registerEmbedFindTarget(outer, outerTarget),
+            registerEmbedFindTarget(inner, innerTarget),
+            registerEmbedCaretTarget(other, { enter: enterOther }),
+            registerEmbedCaretTarget(inner, { enter })
+        ];
+
+        expect(getEmbedFindTarget(second)).toBe(innerTarget);
+        cleanups[1]();
+        cleanups[1] = registerEmbedFindTarget(outer, outerTarget);
+        expect(getEmbedFindTarget(second)).toBe(innerTarget);
+        expect(getEmbedFindTarget(first)).toBe(otherTarget);
+        expect(getEmbedFindTarget(empty)).toBeNull();
+        expect(enterContentEmbed(second, "end")).toBe(true);
+        expect(enter).toHaveBeenCalledExactlyOnceWith("end");
+        expect(enterOther).not.toHaveBeenCalled();
+        expect(enterContentEmbed(empty, "end")).toBe(false);
+
+        for (const cleanup of cleanups) cleanup();
+        expect(getEmbedFindTarget(second)).toBeNull();
     });
 });
 

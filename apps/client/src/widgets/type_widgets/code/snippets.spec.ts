@@ -1,6 +1,9 @@
 import type { NoteType } from "@triliumnext/commons";
+import { h } from "preact";
+import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import type LoadResults from "../../../services/load_results";
 
@@ -11,8 +14,11 @@ vi.mock("../../../services/search.js", () => ({
 import search from "../../../services/search.js";
 import * as ws from "../../../services/ws.js";
 import { buildNote } from "../../../test/easy-froca";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
 import {
-    type CodeSnippet, getCodeSnippets, isCodeSnippetChange, isSnippetFor, snippetCommand
+    type CodeSnippet, getCodeSnippets, isCodeSnippetChange, isSnippetFor, snippetCommand,
+    useCodeSnippets
 } from "./snippets.js";
 
 interface NoteStub {
@@ -207,5 +213,58 @@ describe("getCodeSnippets", () => {
         expect(await getCodeSnippets(() => true)).toEqual([]);
         expect(logError).toHaveBeenCalled();
         logError.mockRestore();
+    });
+});
+
+describe("useCodeSnippets", () => {
+    let parent = new Component();
+    let snippets: { current: CodeSnippet[] } = { current: [] };
+    const show = (mime: string, isEnabled?: boolean) => {
+        parent = new Component();
+        function Harness() {
+            snippets = useCodeSnippets(mime, isEnabled);
+            return null;
+        }
+        act(() => void renderInto(h(ParentComponent.Provider, { value: parent }, h(Harness, {}))));
+    };
+    const reload = (loadResults: LoadResults) =>
+        act(() => void parent.handleEvent("entitiesReloaded", { loadResults }));
+    const titles = () => snippets.current.map(({ title }) => title);
+
+    beforeEach(() => {
+        vi.mocked(search.searchForNotes).mockReset();
+    });
+
+    it("follows the snippets of its language, and no other change", async () => {
+        vi.mocked(search.searchForNotes).mockResolvedValue([ makeNote({ title: "One" }) ]);
+        show("text/css");
+        await vi.waitFor(() => expect(titles()).toEqual([ "One" ]));
+
+        vi.mocked(search.searchForNotes).mockResolvedValue([ makeNote({ title: "Two" }) ]);
+        reload(makeLoadResults({ noteIds: [ "elsewhere" ] }));
+        reload(makeLoadResults({ attrs: [ { type: "label", name: "color" } ] }));
+        expect(search.searchForNotes).toHaveBeenCalledOnce();
+        reload(makeLoadResults({ noteIds: [ "note" ] }));
+        await vi.waitFor(() => expect(titles()).toEqual([ "Two" ]));
+    });
+
+    it("drops a load that a later one overtakes", async () => {
+        let finishFirst = (_notes: FNote[]) => {};
+        vi.mocked(search.searchForNotes)
+            .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
+            .mockResolvedValueOnce([ makeNote({ title: "Newer" }) ]);
+        show("text/css");
+        reload(makeLoadResults({ attrs: [ { type: "label", name: "snippet" } ] }));
+        await vi.waitFor(() => expect(titles()).toEqual([ "Newer" ]));
+        finishFirst([ makeNote({ title: "Older" }) ]);
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(titles()).toEqual([ "Newer" ]);
+    });
+
+    it("searches for nothing while it is disabled", async () => {
+        show("text/css", false);
+        reload(makeLoadResults({ attrs: [ { type: "label", name: "snippet" } ] }));
+        expect(search.searchForNotes).not.toHaveBeenCalled();
+        expect(titles()).toEqual([]);
     });
 });

@@ -691,6 +691,13 @@ describe("CodeEmbed", () => {
         });
         const attachmentView = await findView(attachmentFigure);
         attachment.getBlob = async () => buildBlob("b");
+        const otherSaved = new LoadResults([]);
+        otherSaved.addAttachmentRow({ attachmentId: "another" } as never, "any");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults: otherSaved });
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(attachmentView.state.doc.toString()).toBe("a");
         const attachmentSaved = new LoadResults([]);
         attachmentSaved.addAttachmentRow({ attachmentId: attachment.attachmentId } as never, "any");
         await act(async () => {
