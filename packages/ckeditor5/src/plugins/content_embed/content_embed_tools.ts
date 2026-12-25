@@ -31,14 +31,15 @@ export default class ContentEmbedTools extends Plugin {
 
         editor.ui.componentFactory.add(CONTENT_EMBED_TOOLS, locale => {
             const view = new ContentEmbedToolsView(locale);
+            const updateProvider = () => view.setProvider(
+                contentEmbed.selectedEmbedTools, contentEmbed.isSelectedEmbedEditable);
 
             // The tools can follow the embed, which the editor updates. Runs before
             // `WidgetToolbarRepository` positions the toolbar from its width.
-            this.listenTo(editor.ui, "update", () => {
-                view.setProvider(
-                    contentEmbed.selectedEmbedTools, contentEmbed.isSelectedEmbedEditable);
-            }, { priority: "high" });
+            this.listenTo(editor.ui, "update", updateProvider, { priority: "high" });
             this.listenTo<ContentEmbedToolsResizeEvent>(view, "resize", () => editor.ui.update());
+            // Toolbars create the view during an `update` event, which the new listener misses.
+            updateProvider();
 
             return view;
         });
@@ -214,7 +215,7 @@ export class ContentEmbedToolsView extends View {
         });
         keepFocus(button);
         this.listenTo(button, "open", () => {
-            /* v8 ignore next -- `ViewCollection` renders the button as `createViews()` adds it. */
+            /* v8 ignore next -- Only a rendered button fires `open`. */
             if (!button.element) return;
             this.provider?.openMenu?.(id, button.element);
         });
