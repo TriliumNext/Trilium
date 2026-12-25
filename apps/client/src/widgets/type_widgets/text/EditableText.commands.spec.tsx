@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Component from "../../../components/component";
 import type NoteContext from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
+import { getNoteImageSourceToLoad, invalidateNoteImages } from "../../../services/image_urls";
 import LoadResults from "../../../services/load_results";
 import note_create from "../../../services/note_create";
 import toast from "../../../services/toast";
@@ -235,6 +236,27 @@ describe("EditableText events", () => {
         component.handleEvent("addTextToActiveEditor", { text: "added" });
         await vi.waitFor(() => expect(writer.insertText).toHaveBeenCalled());
         expect(writer.insertText).toHaveBeenCalledExactlyOnceWith("added", "caret");
+    });
+
+    it("refreshes a mind map preview inside an included note when its image changes", async () => {
+        const { component, container } = await mount();
+        initEditor();
+        const editor = container.querySelector(".fake-editor");
+        if (!editor) throw new Error("no editor");
+        const src = "api/images/map1/Plan?123";
+        editor.innerHTML = `<figure class="include-note" data-note-id="map1"><img src="${src}"></figure>`
+            + `<img src="${src}">`;
+        const [ preview, editorImage ] = editor.querySelectorAll("img");
+
+        invalidateNoteImages([ "map1" ]);
+        const loadResults = new LoadResults([]);
+        loadResults.addNote("map1");
+        await act(async () => {
+            await component.handleEvent("entitiesReloaded", { loadResults });
+        });
+
+        expect(preview.getAttribute("src")).toBe(getNoteImageSourceToLoad(src));
+        expect(editorImage.getAttribute("src")).toBe(src);
     });
 
     it("draws again the links of changed notes, and the images", async () => {
