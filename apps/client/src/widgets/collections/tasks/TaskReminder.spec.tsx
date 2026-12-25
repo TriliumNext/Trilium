@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
 vi.mock("../../../services/i18n", () => ({
@@ -14,11 +14,14 @@ import options from "../../../services/options";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import { readNow } from "./TaskDueDate";
 import TaskReminder, {
     readTaskReminder, ReminderButton, reminderAttributes, setTaskReminder, TaskReminderField
 } from "./TaskReminder";
+
+beforeAll(() => preloadDropdownPopups());
 
 describe("TaskReminder", () => {
     afterEach(() => {
@@ -171,6 +174,21 @@ describe("TaskReminder", () => {
         await vi.waitFor(() => expect(document.querySelector(".tn-popup")).toBeNull());
 
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("removes a picked reminder at No date and Done, though its time is required", async () => {
+        const onChange = vi.fn();
+        const container = renderInto(
+            <ReminderButton value={{ date: "2026-12-28", time: "14:00" }} onChange={onChange} />);
+        container.querySelector<HTMLElement>(".task-reminder-button button")?.click();
+        const button = (key: string) =>
+            document.querySelector<HTMLElement>(`.tn-popup [data-picker-button="${key}"]`);
+        await vi.waitFor(() => expect(button("clear")).not.toBeNull());
+
+        await act(async () => button("clear")?.click());
+        expect(onChange).not.toHaveBeenCalled();
+        await act(async () => button("done")?.click());
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({});
     });
 
     it("edits the reminder in the pane's field, and empties it to remove the reminder", async () => {

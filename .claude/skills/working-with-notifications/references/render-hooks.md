@@ -13,7 +13,7 @@ notification message_ still show or send the stored notification.
 Only built-in code of the client registers a hook. Scripts and plugins have no API for it, and
 neither does the backend. The rules are in `packages/commons/src/lib/notification_render_hooks.ts`.
 The hook to read as an example is `DUE_CARD_HOOK` of `apps/client/src/services/reminder_cards.ts`,
-which writes how far a due date is on a line above the stored text.
+which writes how far a due date is in place of the stored date, and repeats the date in that line.
 
 ## Registering
 
@@ -97,7 +97,12 @@ It returns the fields to change, or `null` for none:
   first line of a description as `.notification-card-description-lead`, which also describes the
   card to assistive technology, so `descriptionClass` can style that line alone.
 - **The hint of a private text that is hidden** is in the `description` that a hook gets on a card.
-  The card adds it again after a hook that removed the description.
+  The card adds it again after a hook that removed the description. A hook that replaces a line of
+  the stored text checks first that `rendition.description` is the `description` or the
+  `protectedDescription` of the notification, or it drops the hint.
+- **A date in the text** has no bidi control character, which a card shows as `[U+200F]`. In Arabic,
+  `formatDateTime()` with the style `medium` and the numeric formats have some, and
+  `formatShortDate()` has none.
 - A rendition takes at most 8 KiB as JSON, or the size of its base if that is larger.
 - A label shows only with a progress, so a hook that adds a progress gives its label too.
 - Several hooks run in the order of their registration, each on the `rendition` of the one before.

@@ -30,7 +30,10 @@ export interface ClassTexts {
     atStart: string;
     /** The dates of a reminder that also notifies about the end, for a class with an end. */
     withEnd?: Record<"startsAt" | "startsOn" | "endsAt" | "endsOn", string>;
-    /** Whether the date comes above the description, rather than in place of a missing one. */
+    /**
+     * Whether the date comes above the description, rather than in place of a missing one. The
+     * client's `DUE_CARD_HOOK` shows its status in place of this first line.
+     */
     leadsWithDate: boolean;
 }
 

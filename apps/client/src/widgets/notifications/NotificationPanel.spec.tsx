@@ -9,7 +9,10 @@ const alerts = vi.hoisted(() => ({ playSound: vi.fn() }));
 
 vi.mock("../../services/notification_core_channels", () =>
     import("../../test/fake_notification_host"));
-vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
+// The line of a due card shows its status alone.
+vi.mock("../../services/i18n", () => ({
+    t: (key: string, options?: { status?: string }) => options?.status ?? key
+}));
 vi.mock("react-i18next", () => ({
     Trans: ({ i18nKey, components }: {
         i18nKey: string; components: Record<string, preact.VNode>

@@ -1,18 +1,19 @@
 /**
  * @module
  *
- * The status line of the card of a due date: how far its deadline is, above the stored text. The
- * notification panel registers it as a render hook that is live only, so only a card shows it, and
- * draws it again every minute.
+ * The status line of the card of a due date: how far its deadline is and its date, in place of the
+ * date that the stored text starts with. The notification panel registers it as a render hook that
+ * is live only, so only a card shows it, and draws it again every minute.
  */
 import type { NotificationRenderHook, ShownNotification } from "@triliumnext/commons";
 import { DUE_REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
 import {
-    addMonths, getDateParts, MINUTES_PER_DAY, parseLocalDateTime
+    addMonths, formatLocalDateTime, getDateParts, MINUTES_PER_DAY, parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
+import { formatShortDate } from "../utils/formatters.js";
 import { t } from "./i18n.js";
 import notificationStore from "./notifications.js";
 import options from "./options.js";
@@ -56,9 +57,12 @@ export const DUE_CARD_HOOK: NotificationRenderHook = {
             return null;
         }
         const status = describeDeadline(deadline, nowMs);
-        const text = formatDeadline(status);
+        const lines = [
+            formatStatusLine(status, deadline),
+            readTextBelowDate(notification, rendition.description)
+        ];
         return {
-            description: rendition.description ? `${text}\n${rendition.description}` : text,
+            description: lines.filter(Boolean).join("\n"),
             descriptionClass: PHASE_CLASSES[status.phase]
         };
     }
@@ -124,6 +128,28 @@ export function formatDeadline(status: DeadlineStatus) {
     return phase === "ahead"
         ? t(`reminders.due_in_${unit}`, { count })
         : t(`reminders.overdue_${unit}`, { count });
+}
+
+/** A status with its date, such as "2 hours overdue (since Dec 25, 2026, 02:30 PM)". */
+function formatStatusLine(status: DeadlineStatus, { localTime, hasTime }: Deadline) {
+    const key = status.phase === "overdue"
+        ? "reminders.overdue_since_date"
+        : "reminders.due_with_date";
+    return t(key, {
+        status: formatDeadline(status),
+        date: formatShortDate(formatLocalDateTime(localTime, hasTime), true)
+    });
+}
+
+/**
+ * What a card shows below its date. The first line of a stored text is the date, and the hint of a
+ * hidden private text has none.
+ */
+function readTextBelowDate(
+    { description, protectedDescription }: ShownNotification, shown = ""
+) {
+    const isStored = shown === description || shown === protectedDescription;
+    return isStored ? shown.split("\n").slice(1).join("\n") : shown;
 }
 
 /** The deadline of the card of a due date, or `null` without a tag or a zone that can be read. */

@@ -13,7 +13,9 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
-import { getDateValueTimestamp, joinDateValue, splitDateValue } from "../../../utils/date_text";
+import {
+    getDateValueTimestamp, joinDateValue, splitDateValue, withTime
+} from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { Badge, BadgeWithDropdown } from "../../react/Badge";
 import { getComposerToggleProps } from "../../react/Composer";
@@ -228,7 +230,7 @@ export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
         submenuClassName: PICKER_SUBMENU,
         items: [ {
             kind: "custom",
-            // A click on the picker's buttons closes the menu by itself.
+            // A click on _Done_ or _Cancel_ closes the menu by itself.
             componentFn: () => (
                 <DueDatePicker
                     value={readDueDate(task.getLabelValue("dueDate"), task.getLabelValue("dueTime"))}
@@ -328,8 +330,9 @@ function DueDateChip({ value, rawDate, isDone, disabled, now, onPick }: {
 }
 
 /**
- * A {@link DatePicker} with an optional time, or a required one with `isTimeRequired`. _Done_ passes
- * the picked date to `onPick`, and _Clear_ passes none. `draftRef` receives the date picked so far.
+ * A {@link DatePicker} with an optional time, or a required one with `isTimeRequired`. _Done_
+ * passes the picked date to `onPick`, or an empty one after _No date_. A time picked without a date
+ * gets today. `draftRef` receives what is picked so far.
  */
 export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick, onClose }: {
     value: DueDate;
@@ -349,16 +352,13 @@ export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick,
             hasTime
             isTimeRequired={isTimeRequired}
             time={draft.time}
-            onTimeChange={(time) => setDraft((current) => ({ ...current, time }))}
+            onTimeChange={(time) => setDraft((current) => withTime(current, time))}
             isTimeSeparate={isMobile() && isNarrow}
             onDone={() => {
                 if (isComplete(draft, isTimeRequired)) onPick(draft);
                 onClose();
             }}
-            onClear={() => {
-                onPick({});
-                onClose();
-            }}
+            onClear={() => setDraft({})}
             onCancel={onClose}
             enableScrollWheel
         />
@@ -366,8 +366,8 @@ export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick,
 }
 
 /**
- * Keeps the date picked in a dropdown's {@link DueDatePicker} when a click outside or on the toggle
- * closes it, as _Done_ would. Escape still drops it.
+ * Keeps the pick of a dropdown's {@link DueDatePicker}, a date or none, when a click outside or on
+ * the toggle closes it, as _Done_ would. Escape still drops it.
  */
 export function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => void, isTimeRequired = false) {
     const draftRef = useRef<DueDate | undefined>(undefined);
@@ -383,9 +383,9 @@ export function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => vo
     return { draftRef, onHidden };
 }
 
-/** Whether `value` has a date, and a time where `isTimeRequired`. */
-function isComplete(value: DueDate, isTimeRequired: boolean) {
-    return !!value.date && (!isTimeRequired || !!value.time);
+/** Whether `value` has no date, or a date with a time where `isTimeRequired`. */
+function isComplete({ date, time }: DueDate, isTimeRequired: boolean) {
+    return !date || !isTimeRequired || !!time;
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */

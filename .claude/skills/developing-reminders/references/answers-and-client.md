@@ -441,9 +441,13 @@ too, so that they count as the commit counts:
     is the first shorthand by position, as in the row (`findShorthand()` of `TaskReminder.tsx`).
 - **The status line** (`DUE_CARD_HOOK`): a render hook on the handler of the class `due`, live only,
   that `NotificationPanel.tsx` registers when it loads. It reads the occurrence from the tag and the
-  zone from the option, so it needs no request, and puts "Due in 3 days", "Due now" or "2 hours
-  overdue" on a line above the stored text; its class colors that line alone.
-  `describeDeadline()` is pure: a deadline with a time counts from the instant of `toInstant()`, one
+  zone from the option, so it needs no request, and writes "Due in 3 days (<date>)", "Due now
+  (<date>)" or "2 hours overdue (since <date>)" in place of the stored date; its class colors that
+  line alone. The date is the occurrence on the wall clock of the zone, written by
+  `formatShortDate()` with the `Intl` options of `getFormatter()` of `payload.ts`. The hook drops
+  the first line of a stored text alone (`readTextBelowDate()`), which is the date by
+  `leadsWithDate`: the card of a note that was protected after the raise has the hint of a hidden
+  private text there, and keeps it. `describeDeadline()` is pure: a deadline with a time counts from the instant of `toInstant()`, one
   without a time counts days of the calendar, both round down, and months are those of the
   calendar. The panel draws at each whole minute of the clock (`useMinuteTick()`), and a card gives
   its hooks a time that is not before its `raisedAt`.

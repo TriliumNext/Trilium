@@ -16,17 +16,26 @@ button.btn.code-language-badge {
     line-height: 16px;
     white-space: nowrap;
     user-select: none;
-    transition-property: background-color, color;
+    transition: none;
 
     &, :root &:is(:hover, :active) {
-        color: var(--ck-code-block-label-text-color, var(--ck-color-text-inverse));
-        background:
+        --_badge-background:
             var(--ck-code-block-label-background, var(--ck-color-code-block-label-background));
+
+        color: var(--ck-code-block-label-text-color, var(--ck-color-text-inverse));
+        background: var(--_badge-background);
     }
 
-    &, .tn-icon {
-        transition-duration: var(--ck-widget-handler-animation-duration);
-        transition-timing-function: var(--ck-widget-handler-animation-curve);
+    @media (hover: hover) {
+        body.light-theme &:hover {
+            background: color-mix(in srgb, var(--_badge-background), black 20%);
+        }
+
+        body.dark-theme &:hover {
+            --ck-code-block-label-text-color: white;
+
+            background: color-mix(in srgb, var(--_badge-background), white 20%);
+        }
     }
 
     .tn-icon {
@@ -34,6 +43,8 @@ button.btn.code-language-badge {
         font-size: 14px;
         overflow: hidden;
         opacity: 0;
+        transition-duration: var(--ck-widget-handler-animation-duration);
+        transition-timing-function: var(--ck-widget-handler-animation-curve);
         transition-property: width, opacity;
     }
 

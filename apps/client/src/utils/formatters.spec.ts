@@ -272,10 +272,15 @@ describe("formatters", () => {
                 expect(formatWeekdayName("2011-12-30")).toBe("Fri");
                 expect(formatShortDate("2011-12-30")).toBe("Dec 30");
                 expect(formatShortDate("2011-12-30", true)).toBe("Dec 30, 2011");
+                expect(formatShortDate("2011-12-30T14:05").replaceAll(/\s/gu, " "))
+                    .toBe("Dec 30, 02:05 PM");
+                expect(formatShortDate("2011-12-30T14:05", true).replaceAll(/\s/gu, " "))
+                    .toBe("Dec 30, 2011, 02:05 PM");
 
                 options.set("formattingLocale", "de");
                 expect(formatWeekdayName("2011-12-30")).toBe("Fr");
                 expect(formatShortDate("2011-12-30")).toBe("30. Dez.");
+                expect(formatShortDate("2011-12-30T09:05", true)).toBe("30. Dez. 2011, 09:05");
             });
         });
 

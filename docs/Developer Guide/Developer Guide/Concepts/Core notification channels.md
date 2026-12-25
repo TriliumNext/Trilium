@@ -145,7 +145,7 @@ const remove = notificationStore.registerRenderHook({
 });
 ```
 
-The cards of due dates are the example in the application. The hook in `apps/client/src/services/reminder_cards.ts` writes the time that is left, such as _Due in 3 days_, on a line above the stored text. Its class sets the color of this line alone, because the card draws the first line of a description in an element of its own, `notification-card-description-lead`.
+The cards of due dates are the example in the application. The hook in `apps/client/src/services/reminder_cards.ts` writes the time that is left and the date, such as _Due in 3 days (Dec 25, 2026)_, in place of the first line of the stored text, which has the date alone. The lines below stay. Its class sets the color of this line alone, because the card draws the first line of a description in an element of its own, `notification-card-description-lead`.
 
 The function that `registerRenderHook()` returns removes the hook. The cards in the panel draw again at each registration and at each removal.
 

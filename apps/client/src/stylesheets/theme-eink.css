@@ -68,6 +68,7 @@
     --select-focus-background: white;
     --button-group-background-color: white;
     --button-group-active-button-background-color: white;
+    --picker-buttons-pressed-background: white;
     --text-note-table-header-background: white;
     --inline-code-background-color: white;
 
@@ -262,7 +263,8 @@ body.eink {
 
     .settings-navigation .settings-navigation-item.active,
     .note-type-switcher > .ext-badge,
-    .note-type-switcher > .dropdown-badge {
+    .note-type-switcher > .dropdown-badge,
+    .picker-round-button {
         outline: 1px solid black;
         outline-offset: -1px;
     }
@@ -290,6 +292,7 @@ body.eink {
     .btn-group button.active,
     :is(.ck-ai-assistant-form__viewmodes, .ck-toolbar[role="radiogroup"] > .ck-toolbar__items,
         .ck-emoji__categories-list) button.ck-button.ck-on,
+    .picker-buttons .btn.active,
     .selectable-card.selected {
         outline: 2px solid black;
         outline-offset: -2px;

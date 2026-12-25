@@ -197,32 +197,57 @@ describe("the status line of a due card", () => {
     const DUE: ReminderTag = { form: "due", ...CARD };
     const RAISED_MS = Date.UTC(2026, 11, 25, 12, 30);
     const NOW_MS = BUCHAREST.toInstant(minutes("2026-12-27T14:45"));
+    /** The date of `CARD` as core writes it, and the line that shows at `NOW_MS`. */
+    const STORED_DATE = "Due on Dec 25, 2026, 02:30 PM.";
+    const OVERDUE = "2 days overdue (since Dec 25, 2026, 02:30 PM)";
 
     beforeEach(() => {
-        options.load({ reminderTimeZone: "Europe/Bucharest" });
+        options.load({ reminderTimeZone: "Europe/Bucharest", formattingLocale: "en" });
     });
 
     afterEach(() => {
         options.load({});
     });
 
-    it("comes above the stored text, with the class of its phase", () => {
+    it("takes the place of the stored date, with the class of its phase", () => {
         const rows: [ string, string, string | undefined ][] = [
-            [ "2026-12-24T14:30", "Due tomorrow", undefined ],
-            [ "2026-12-25T14:30", "Due now", "reminder-due-now" ],
-            [ "2026-12-27T14:45", "2 days overdue", "reminder-overdue" ]
+            [ "2026-12-22T09:00", "Due in 3 days (Dec 25, 2026, 02:30 PM)", undefined ],
+            [ "2026-12-24T14:30", "Due tomorrow (Dec 25, 2026, 02:30 PM)", undefined ],
+            [ "2026-12-25T14:30", "Due now (Dec 25, 2026, 02:30 PM)", "reminder-due-now" ],
+            [ "2026-12-27T14:45", OVERDUE, "reminder-overdue" ]
         ];
-        const notification = dueCard(DUE, "Due on Dec 25, 2026.\nCall first");
+        const notification = dueCard(DUE, STORED_DATE);
         for (const [ now, text, descriptionClass ] of rows) {
             const shown = show(notification, { nowMs: BUCHAREST.toInstant(minutes(now)) });
-            expect(shown.description, now).toBe(`${text}\nDue on Dec 25, 2026.\nCall first`);
+            expect(shown.description, now).toBe(text);
             expect(shown.descriptionClass, now).toBe(descriptionClass);
             expect(shown.title).toBe("Pay the invoice");
         }
-        expect(show(dueCard(DUE)).description).toBe("2 days overdue");
+        expect(show(dueCard(DUE)).description).toBe(OVERDUE);
+
         // A date without a time counts its days, and is due for the whole of the first.
-        const day = dueCard({ form: "due", key: CARD.key, occurrence: "2026-12-27" });
-        expect(show(day).description).toBe("Due now");
+        const days: [ string, string ][] = [
+            [ "2026-12-27", "Due now (Dec 27, 2026)" ],
+            [ "2026-12-25", "2 days overdue (since Dec 25, 2026)" ]
+        ];
+        for (const [ occurrence, text ] of days) {
+            const day = dueCard({ form: "due", key: CARD.key, occurrence }, STORED_DATE);
+            expect(show(day).description, occurrence).toBe(text);
+        }
+    });
+
+    it("keeps what the card shows below the stored date, or in place of a stored text", () => {
+        const own = `${STORED_DATE}\nCall first\nThen pay`;
+        expect(show(dueCard(DUE, own)).description).toBe(`${OVERDUE}\nCall first\nThen pay`);
+
+        const isProtected = {
+            ...dueCard(DUE, STORED_DATE), sensitive: true, protectedDescription: own
+        };
+        expect(show(isProtected, {}, own).description)
+            .toBe(`${OVERDUE}\nCall first\nThen pay`);
+        const isHidden = { ...dueCard(DUE), sensitive: true };
+        expect(show(isHidden, {}, "Enter the protected session").description)
+            .toBe(`${OVERDUE}\nEnter the protected session`);
     });
 
     it("counts from the deadline on a card that came back from a snooze or a withdrawal", () => {
@@ -232,7 +257,7 @@ describe("the status line of a due card", () => {
             { form: "back", ...CARD, atMs: RAISED_MS, lineMs: RAISED_MS }
         ];
         for (const tag of tags) {
-            expect(show(dueCard(tag)).description, formatReminderTag(tag)).toBe("2 days overdue");
+            expect(show(dueCard(tag)).description, formatReminderTag(tag)).toBe(OVERDUE);
         }
     });
 
@@ -255,18 +280,20 @@ describe("the status line of a due card", () => {
             expect(show(notification).description, name).toBe("Stored");
         }
         expect(show(card, { isLive: false }).description).toBe("Stored");
-        expect(show(card).description).toBe("2 days overdue\nStored");
+        expect(show(card).description).toBe(OVERDUE);
     });
 
     it("waits for a zone that the browser knows", () => {
         for (const reminderTimeZone of [ "", "Mars/Olympus_Mons" ]) {
-            options.load({ reminderTimeZone });
+            options.load({ reminderTimeZone, formattingLocale: "en" });
             expect(show(dueCard(DUE, "Stored")).description, reminderTimeZone).toBe("Stored");
         }
         // The date is that of the zone, where it is 02:45 on 28 December.
-        options.load({ reminderTimeZone: "Pacific/Kiritimati" });
+        options.load({ reminderTimeZone: "Pacific/Kiritimati", formattingLocale: "en" });
         const day = dueCard({ form: "due", key: CARD.key, occurrence: "2026-12-28" });
-        expect(show(day).description).toBe("Due now");
+        expect(show(day).description).toBe("Due now (Dec 28, 2026)");
+        const time = dueCard({ form: "due", key: CARD.key, occurrence: "2026-12-28T02:45" });
+        expect(show(time).description).toBe("Due now (Dec 28, 2026, 02:45 AM)");
     });
 
     it("is registered once, however often its module registers it", () => {
@@ -277,19 +304,22 @@ describe("the status line of a due card", () => {
             .toEqual([ [ DUE_CARD_HOOK.name, true ] ]);
     });
 
-    /** What a surface shows of a notification, with the hook as the store runs it. */
+    /**
+     * What a surface shows of a notification, with the hook as the store runs it and ordinary
+     * spaces before AM and PM.
+     */
     function show(
-        notification: ShownNotification, surface: Partial<NotificationRenderSurface> = {}
+        notification: ShownNotification, surface: Partial<NotificationRenderSurface> = {},
+        description = notification.type === "transient" ? "Stored" : notification.description
     ) {
         const onFailure = vi.fn();
-        const base = {
-            title: "Pay the invoice", icon: "bx bx-bell",
-            description: notification.type === "transient" ? "Stored" : notification.description
-        };
+        const base = { title: "Pay the invoice", icon: "bx bx-bell", description };
         const rendition = applyRenderHooks([ DUE_CARD_HOOK ], notification, base,
             { scope: "session", isLive: true, nowMs: NOW_MS, ...surface }, onFailure);
         expect(onFailure).not.toHaveBeenCalled();
-        return rendition;
+        return {
+            ...rendition, description: rendition.description?.replaceAll(/\u{202F}/gu, " ")
+        };
     }
 
     function dueCard(tag: ReminderTag, description?: string): TriliumNotification {
