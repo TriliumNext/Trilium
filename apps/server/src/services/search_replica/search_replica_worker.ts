@@ -39,6 +39,7 @@ import BetterSqlite3Provider from "../../sql_provider.js";
 import NodejsZipProvider from "../../zip_provider.js";
 import { serverZipExportProviderFactory } from "../export/zip/factory.js";
 import { initializeTranslationsWithParams } from "../i18n.js";
+import { getNativeBinding } from "../sqlite_binding.js";
 import { onParentMessage, postToParent } from "../workers/worker_channel.js";
 import {
     REPLICA_OPTIONS_ENV, type ReplicaBootOptions, type ReplicaReply, type ReplicaRequest
@@ -189,7 +190,7 @@ function readBootOptions(): ReplicaBootOptions {
 function readDatabaseHeader(documentPath: string) {
     const db = new Database(documentPath, {
         readonly: true,
-        nativeBinding: process.env.BETTERSQLITE3_NATIVE_PATH || undefined
+        nativeBinding: getNativeBinding()
     });
 
     try {
