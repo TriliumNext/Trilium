@@ -42,6 +42,7 @@ import protectedNotesIcon from "../../assets/boxicons/bx-shield.svg?raw";
 import presentationIcon from "../../assets/boxicons/bx-slideshow.svg?raw";
 import tableIcon from "../../assets/boxicons/bx-table.svg?raw";
 import attributesIcon from "../../assets/boxicons/bx-tag.svg?raw";
+import tasksIcon from "../../assets/boxicons/bx-task.svg?raw";
 import mermaidIcon from "../../assets/boxicons/bx-vector-square.svg?raw";
 import renderIcon from "../../assets/boxicons/bx-window.svg?raw";
 import markdownIcon from "../../assets/boxicons/bxs-markdown.svg?raw";
@@ -402,6 +403,14 @@ function CollectionsSection() {
                     darkImageUrl: "/collection_board-dark.webp",
                     moreInfo: "https://docs.triliumnotes.org/user-guide/collections/kanban-board",
                     description: t("collections.board_description")
+                },
+                {
+                    title: t("collections.tasks_title"),
+                    iconSvg: tasksIcon,
+                    imageUrl: "/collection_tasks.webp",
+                    darkImageUrl: "/collection_tasks-dark.webp",
+                    moreInfo: "https://docs.triliumnotes.org/user-guide/collections/task-list",
+                    description: t("collections.tasks_description")
                 },
                 {
                     title: t("collections.geomap_title"),
