@@ -140,16 +140,17 @@ describe("ItemPickerDialog", () => {
         expect(picked).toEqual([ null ]);
     });
 
-    it("picks with the keyboard as well as with a press", async () => {
-        await open({ items: GROUPS });
-
-        await act(async () => {
-            item("Plane")?.dispatchEvent(
-                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-        });
-        await close();
-
-        expect(picked).toEqual([ GROUPS[1].items[1] ]);
+    it("picks with Enter or Space as well as with a press, and with no other key", async () => {
+        const press = async (key: string) => {
+            await open({ items: GROUPS });
+            const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            await act(async () => void item("Plane")?.dispatchEvent(e));
+            await close();
+            return [ e.defaultPrevented, picked.pop() ];
+        };
+        expect(await press("Enter")).toEqual([ true, GROUPS[1].items[1] ]);
+        expect(await press(" ")).toEqual([ true, GROUPS[1].items[1] ]);
+        expect(await press("ArrowDown")).toEqual([ false, null ]);
     });
 
     it("shows the tooltip of an item that has one", async () => {

@@ -280,16 +280,22 @@ describe("searchCompletionAt", () => {
                 { mime: "application/pdf", count: 12 },
                 { mime: "text/x-python", count: 3 },
                 { mime: "text/mermaid", count: 2 },
-                { mime: "image/png", count: 1 }
+                { mime: "image/png", count: 1 },
+                { mime: "text/x-haskell", count: 1 }
             ]);
 
             const mimes = complete("note.mime = ");
 
-            expect(await titlesOf(mimes)).toEqual([ "application/pdf", "text/x-python", "text/mermaid", "image/png" ]);
+            expect(await titlesOf(mimes)).toEqual([
+                "application/pdf", "text/x-python", "text/mermaid", "image/png", "text/x-haskell"
+            ]);
             expect(server.get).toHaveBeenCalledWith("search/note-mimes");
             // A code language is named and drawn as the language dropdown draws it, the rest as the
             // note tree draws a note of that type.
             expect(await entryFor(mimes, "text/x-python")).toMatchObject({ description: "Python", icon: "bx bxl-python" });
+            // A language without a logo is drawn as any code note.
+            expect(await entryFor(mimes, "text/x-haskell"))
+                .toMatchObject({ description: "Haskell", icon: "bx bx-code" });
             expect((await entryFor(mimes, "application/pdf"))?.icon).toBe("bx bxs-file-pdf");
             expect((await entryFor(mimes, "image/png"))?.icon).toBe("bx bx-image");
             expect((await entryFor(mimes, "text/mermaid"))?.icon).toBe("bx bx-selection");
