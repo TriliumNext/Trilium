@@ -86,9 +86,14 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
 
 /** Checks `task` off or reopens it, as its checkbox `input` was just set. */
 async function toggleTask(input: HTMLInputElement, task: FNote, states: TaskStateDef[]) {
-    const hasMoved = await setTaskState(task, input.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states);
-    // The state of an open task stays the same, so no render resets the checkbox.
-    if (hasMoved) input.checked = false;
+    try {
+        const hasMoved = await setTaskState(task, input.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states);
+        // The state of an open task stays the same, so no render resets the checkbox.
+        if (hasMoved) input.checked = false;
+    } catch (error) {
+        input.checked = isCompletedTaskState(states, task.getLabelValue("taskState"));
+        throw error;
+    }
 }
 
 /** The state of `task` as a list of the states with their icons, for the task pane. */
