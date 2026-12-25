@@ -775,6 +775,7 @@
     "starts-on": "{{- start}}에 시작합니다.",
     "ends-at": "{{- end}}에 종료합니다.",
     "ends-on": "{{- end}}에 종료합니다.",
-    "due-text": "마감일: {{- start}}."
+    "due-text": "마감일: {{- start}}.",
+    "mark-as": "다음으로 표시…"
   }
 }
