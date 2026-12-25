@@ -1741,7 +1741,7 @@ describe("contextMenu", () => {
             expect([ menu.style.left, menu.style.top ]).toEqual([ "5px", "20px" ]);
         });
 
-        it("opens below or above the element it is anchored to, centered on request", async () => {
+        it("opens below or above its element, centered and with an arrow on request", async () => {
             buildPage();
             const contextMenu = await buildContextMenu();
             vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
@@ -1754,24 +1754,30 @@ describe("contextMenu", () => {
             vi.spyOn(button, "getBoundingClientRect").mockImplementation(() => buttonRect);
 
             /** Where the menu is placed against `button`, which it is hidden again after. */
-            async function placedAt(centered?: boolean) {
+            async function placedAt(place: { centered?: boolean; hasArrow?: boolean } = {}) {
                 await contextMenu.show({
-                    anchor: button, centered, items, selectMenuItemHandler: () => {}
+                    ...place, anchor: button, items, selectMenuItemHandler: () => {}
                 });
                 const menu = menuElement();
                 if (!menu) throw new Error("expected the menu to render");
                 await vi.waitFor(() => expect(menu.style.visibility).toBe("visible"));
+                expect(!!menu.querySelector(":scope > .tn-floating-arrow")).toBe(!!place.hasArrow);
                 const position = [ menu.style.left, menu.style.top ];
                 await contextMenu.hide();
                 return position;
             }
 
             expect(await placedAt()).toEqual([ "100px", "230px" ]);
-            expect(await placedAt(true)).toEqual([ "200px", "230px" ]);
+            expect(await placedAt({ centered: true })).toEqual([ "200px", "230px" ]);
+            // The arrow is 12px deep, and its tip is 3px away from the element.
+            expect(await placedAt({ centered: true, hasArrow: true }))
+                .toEqual([ "200px", "245px" ]);
 
             buttonRect = DOMRect.fromRect({ x: 100, y: 600, width: 400, height: 30 });
             expect(await placedAt()).toEqual([ "100px", "300px" ]);
-            expect(await placedAt(true)).toEqual([ "200px", "300px" ]);
+            expect(await placedAt({ centered: true })).toEqual([ "200px", "300px" ]);
+            expect(await placedAt({ centered: true, hasArrow: true }))
+                .toEqual([ "200px", "285px" ]);
         });
 
         it("caps its height to the viewport so that it scrolls", async () => {

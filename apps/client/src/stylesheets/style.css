@@ -1943,6 +1943,9 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     --code-block-background-vs-code-light: #f6f6f6;
     --code-block-background-vs-code-dark: #1c1b1b;
 
+    /* The height of the badge, and the padding above and below the code. */
+    --code-language-badge-height: 19px;
+
     /* As `--left-pane-text-color` of the light and the dark theme. */
     --code-block-expander-color-light: #383838;
     --code-block-expander-color-dark: #aaaaaa;
@@ -1952,6 +1955,11 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
 :root .code-block-sample,
 :root pre.code-preview.code-block-preview {
     font-size: .875em;
+}
+
+.type-extendedCodeBlock .code-embed-content {
+    --vertical-padding-size: var(--code-language-badge-height);
+    --copy-button-margin-size: calc(.35em + 4px);
 }
 
 :root :is(.type-extendedCodeBlock, .code-block-sample) {
@@ -2007,7 +2015,7 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     /* CodeMirror aligns the gutter with the code by the whole pixels of `padding-top`, and
        `.cm-line` adds 6px before each line. */
     .cm-content {
-        padding-block: round(var(--padding-size, 1em), 1px);
+        padding-block: var(--code-language-badge-height);
         padding-inline-start: calc(var(--padding-size, 1em) - 6px);
     }
 
@@ -2093,21 +2101,6 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
 
     outline: var(--ck-widget-outline-thickness, 3px) solid
              var(--_include-note-active-outline-color, var(--input-focus-outline-color));
-}
-
-/* The language label of a code block that shows its focus outline. */
-.ck-focused .extended-code-block.ck-widget_selected:not([class*="show-fake-caret"])
-    pre[data-language],
-.extended-code-block .include-note-body.active pre[data-language] {
-    --ck-code-block-label-background: var(--ck-color-focus-border);
-    --ck-code-block-label-text-color: var(--main-background-color);
-}
-
-.extended-code-block pre[data-language]::after {
-    transition: background-color var(--ck-widget-handler-animation-duration)
-                    var(--ck-widget-handler-animation-curve),
-                color var(--ck-widget-handler-animation-duration)
-                    var(--ck-widget-handler-animation-curve);
 }
 
 /* A code block of a read-only text note. */

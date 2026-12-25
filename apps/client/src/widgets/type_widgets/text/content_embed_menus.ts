@@ -2,7 +2,9 @@ import type { RefObject } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
-import contextMenu, { type ContextMenuOptions, type MenuItem } from "../../../menus/context_menu";
+import contextMenu, {
+    type ContextMenuOptions, type ContextMenuPlace, type MenuItem
+} from "../../../menus/context_menu";
 import linkContextMenu from "../../../menus/link_context_menu";
 import { keepEditorFocused } from "../../../menus/text_editor_context_menu";
 import {
@@ -151,23 +153,10 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
         // A press on the button of the open menu only closes the menu.
         if (!menu || (contextMenu.dismissedByLastPress && this.closedMenuId === id)) return;
 
-        const editor = findTextEditorAround(this.rootRef.current);
-        const editorFocus: Pick<ContextMenuOptions<unknown>, "onShow" | "onHide"> = editor
-            ? keepEditorFocused(editor)
-            : {};
         const { pageX, pageY } = linkContextMenu.getOriginBelow(anchor);
-        void contextMenu.show({
-            x: pageX,
-            y: pageY,
-            items: menu.items,
-            filterable: menu.filterable,
-            selectMenuItemHandler: () => {},
-            onShow: (container) => {
-                editorFocus.onShow?.(container);
-                this.setOpenMenu(id);
-            },
+        showMenuFromEmbed(this.rootRef.current, menu, { x: pageX, y: pageY }, {
+            onShow: () => this.setOpenMenu(id),
             onHide: () => {
-                editorFocus.onHide?.();
                 this.closedMenuId = id;
                 this.setOpenMenu(null);
             }
@@ -195,4 +184,35 @@ export class ContentEmbedMenus implements ContentEmbedToolProvider {
             }
         }
     }
+}
+
+/**
+ * Opens `menu` at `place`. The text editor around `element`, which is in an embed, stays focused
+ * while the menu is up.
+ */
+export function showMenuFromEmbed(
+    element: HTMLElement | null,
+    { items, filterable, focusFilter }: Pick<
+        ContextMenuOptions<CommandNames>, "items" | "filterable" | "focusFilter"
+    >,
+    place: ContextMenuPlace,
+    { onShow, onHide }: { onShow: () => void; onHide: () => void }
+) {
+    const editor = findTextEditorAround(element);
+    const editorFocus = editor && keepEditorFocused(editor);
+    void contextMenu.show({
+        ...place,
+        items,
+        filterable,
+        focusFilter,
+        selectMenuItemHandler: () => {},
+        onShow: (container) => {
+            editorFocus?.onShow?.(container);
+            onShow();
+        },
+        onHide: () => {
+            editorFocus?.onHide?.();
+            onHide();
+        }
+    });
 }

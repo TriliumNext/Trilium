@@ -117,6 +117,14 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     `contentEmbed.detectLanguage()` (highlight.js, `detectCodeLanguage()`) outside the undo stack,
     and the note saves it, so each block is detected once. A read-only view cannot save it, and
     detects it each time (`getShownCodeLanguage()`).
+  - _Language badge._ While a block is edited, `CodeLanguageBadge` shows the name of its language in
+    the corner, and opens the language list of the toolbar (`showMenuFromEmbed()`). It is in the
+    `<pre>` of the editor and reads the `--ck-*` variables of the label that CKEditor draws there on
+    its own code blocks (`pre[data-language]::after`), so that both look the same in every theme. Its
+    height, `--code-language-badge-height`, is also the padding above and below the code, so that it
+    covers no code; set it in whole pixels. It
+    never takes the focus, because the block handles Enter, Backspace and the arrow keys pressed
+    anywhere in it as keys of the code (`useEmbedCaretNavigation()`).
   - _Rich code._ Code that holds more than text, such as a link to a note or an icon, keeps its
     HTML in the `richCode` attribute and is saved with it until its source changes.
   - _Options._ Code blocks follow `CODE_BLOCK_OPTIONS`, and code notes `CODE_NOTE_OPTIONS`
@@ -152,7 +160,8 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     the page again as an option changes. Shared pages have `renderCodeBlock()` in core.
     highlight.js only detects languages. `code_preview.css` lays the static blocks out as
     `style.css` does the live ones, with the same background
-    (`--code-block-background-<theme>`): change them together.
+    (`--code-block-background-<theme>`): change them together. Only the padding above and below the
+    code differs, as a static block has no badge.
 - **Media** (`media_embed.ts`, `ContentEmbedMedia`) is the _Embed_ display mode of a link
   preview that plays something (`getLinkPreviewPlayer()` in commons): a YouTube video
   (`embedType` `youtube`), or the video or audio file at its URL (`video`, `audio`). It keeps the

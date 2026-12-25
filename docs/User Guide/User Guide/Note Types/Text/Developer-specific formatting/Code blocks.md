@@ -45,7 +45,7 @@ In <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/N
 
 ## Syntax highlighting
 
-The colors of the code depend on the language of the code block. To change the language, use the first button in the toolbar of the code block. With _Plain text_, there is no syntax highlighting.
+The colors of the code depend on the language of the code block. To change the language, press its name in the top-right corner of the code block, or use the first button in the toolbar of the code block. With _Plain text_, there is no syntax highlighting.
 
 Some code blocks have no language, for example the ones that were created as _Auto-detected_ in an earlier version of Trilium, or the ones in an imported note. When the note is opened for editing, Trilium detects the language of such a code block and saves it. The language is detected only once, so it remains the same until you change it. If no language matches the code, the code block becomes _Plain text_.
 

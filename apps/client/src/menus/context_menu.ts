@@ -10,18 +10,23 @@ import { loadBootstrap } from "../widgets/react/hooks/tooltip";
 import { suspendModalFocusTraps } from "../widgets/react/modal_focustrap";
 import { onFramePress, registerOpenPopup } from "../widgets/react/open_popups";
 
+export type ContextMenuOptions<T> = ContextMenuBaseOptions<T> & ContextMenuPlace;
+
 /**
  * Where the menu opens: beside a point, towards the right unless `orientation` says otherwise, or
  * below an element, and above it where there is no room below. Along the element, it lines up with
- * the element's start unless `centered` is set.
+ * the element's start unless `centered` is set. `hasArrow` draws an arrow that points at the
+ * element.
  */
-export type ContextMenuOptions<T> = ContextMenuBaseOptions<T> & (
-    | { x: number; y: number; orientation?: "left"; anchor?: undefined; centered?: undefined }
+export type ContextMenuPlace =
     | {
-        anchor: HTMLElement; centered?: boolean;
-        x?: undefined; y?: undefined; orientation?: undefined;
+        x: number; y: number; orientation?: "left";
+        anchor?: undefined; centered?: undefined; hasArrow?: undefined;
     }
-);
+    | {
+        anchor: HTMLElement; centered?: boolean; hasArrow?: boolean;
+        x?: undefined; y?: undefined; orientation?: undefined;
+    };
 
 interface ContextMenuBaseOptions<T> {
     selectMenuItemHandler: MenuHandler<T>;
@@ -171,6 +176,9 @@ export type MenuItem<T> = MenuCommandItem<T> | CustomMenuItem | MenuSeparatorIte
 export type MenuHandler<T> = (item: MenuCommandItem<T>, e: MouseEvent | KeyboardEvent) => void;
 export type ContextMenuEvent = PointerEvent | MouseEvent | JQuery.ContextMenuEvent;
 
+/** The gap, in pixels, between an element and the tip of the arrow of its menu. */
+const ARROW_GAP = 3;
+
 class ContextMenu {
     private readonly cover: HTMLElement | null;
     /** What `Menu` renders into while a menu is up. */
@@ -275,7 +283,12 @@ class ContextMenu {
             id: "context-menu-container",
             className: clsx("dropdown-menu-sm dropend", options.className),
             ...(options.anchor
-                ? { anchor: options.anchor, placement: options.centered ? "bottom" : undefined }
+                ? {
+                    anchor: options.anchor,
+                    placement: options.centered ? "bottom" : undefined,
+                    hasArrow: options.hasArrow,
+                    offset: options.hasArrow ? ARROW_GAP : undefined
+                }
                 : {
                     anchor: { x: options.x, y: options.y },
                     placement: options.orientation === "left" ? "left-start" : "right-start"
