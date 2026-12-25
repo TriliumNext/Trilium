@@ -2199,8 +2199,8 @@ export interface ScriptReminderInput {
     /** Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. */
     askForReschedule?: boolean;
     /**
-     * Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later
-     * version of Trilium uses it.
+     * Whether the reminder shows the progress of an ongoing event. This is an upcoming feature,
+     * which has no effect yet.
      */
     trackOngoingProgress?: boolean;
 }

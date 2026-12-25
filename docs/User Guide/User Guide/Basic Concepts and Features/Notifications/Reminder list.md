@@ -35,7 +35,7 @@ The row of a reminder shows:
 *   The dates of the event. For a repeating reminder, these are the dates of the occurrence that the notification is about.
 *   A _Due date_ badge after the title, if the notification is about the due date of a task.
 *   The description of the reminder, if it has one.
-*   Badges: _Expired_ when the last date of the reminder is over, _Snoozed_ with the time when the notification comes back in its tooltip, _Dismissed_, how the reminder repeats, its priority, _Track ongoing progress_ and _Request reschedule_.
+*   Badges: _Expired_ when the last date of the reminder is over, _Snoozed_ with the time when the notification comes back in its tooltip, _Dismissed_, how the reminder repeats, its priority, _Track ongoing progress_ (an upcoming feature) and _Request reschedule_.
 
 For a reminder that notifies about both ends, _Start_ or _End_ after the title says which notification the row is about. A link after the dates leads to the row of the other notification.
 

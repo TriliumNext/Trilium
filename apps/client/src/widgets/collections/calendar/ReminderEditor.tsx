@@ -16,7 +16,7 @@ import { FormListHeader, FormListItem, FormListToggleableItem } from "../../reac
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import {
-    canTrackProgress, type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
+    /* canTrackProgress, */ type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
     PRIORITY_TITLES, ReminderDurationInput, useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
@@ -192,6 +192,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
             placement="bottom-end"
             disabled={isDisabled || (!draft.start.isOn && !draft.end.isOn)}
         >
+            {/* TODO: Show the switch once the progress of an event is implemented.
             {canTrackProgress(reminderClass) && (
                 <FormListToggleableItem
                     icon="bx bx-timer"
@@ -201,6 +202,7 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
                         onChange({ ...draft, tracksOngoingProgress })}
                 />
             )}
+            */}
             <FormListToggleableItem
                 icon="bx bx-calendar"
                 title={t("reminders.request_reschedule")}

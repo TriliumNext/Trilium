@@ -45,7 +45,7 @@ At the top of the form of a new reminder, choose _Reminder_ or _Due date_. The f
 *   _End date_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
 *   _Notify at end_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
 *   The description, which becomes the text of the notification. The description is optional.
-*   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+*   _More options_, a row in a card of its own. Pressing it shows _Priority_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder). _Track ongoing progress_ is an upcoming feature, so the form doesn't have it yet.
 
 On desktop, the _Start date_ and _End date_ fields are side by side. The calendar under them changes the date and the time of the selected field. While _Start date_ is selected, _Repeats_ and _Notify at start_ are shown under the calendar. While _End date_ is selected, _Notify at end_ is shown instead.
 
@@ -239,7 +239,7 @@ A reminder that repeats every month on the 29th, 30th or 31st skips the months t
 
 On an event of a <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, the `#reminder` flag uses the dates of the event, from its `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence` labels. When you move the event in the calendar, the reminder moves with it. The flag also works outside a calendar, on any note where `#startDate` is defined.
 
-The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Track ongoing progress_, _Request reschedule_ and _Priority_, where _Normal_ is `medium`.
+The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Request reschedule_ and _Priority_, where _Normal_ is `medium`. _Track ongoing progress_ is an upcoming feature, so the popup doesn't have it yet.
 
 | Label | Description |
 | --- | --- |
@@ -249,7 +249,7 @@ The options of such a reminder are labels of their own. The popup of the event i
 | `#reminder:snooze` | The duration that _Custom_ starts from, in the list that _Snooze_ opens. |
 | `#reminder:askForReschedule` | Asks for a new date after you press _Dismiss_. The new date moves the event. |
 | `#reminder:description` | The text of the notification. |
-| `#reminder:trackOngoingProgress` | Meant for showing how far an event has run. It has no effect yet. |
+| `#reminder:trackOngoingProgress` | An upcoming feature, which will show how far an event has run. It has no effect yet. |
 
 ### Reminders for every event of a calendar
 
@@ -438,7 +438,7 @@ The fields of a reminder are:
 | `priority` | `"low"`, `"medium"` or `"high"`. The default is `"medium"`. |
 | `snoozeMinutes` | How many minutes _Custom_ starts from, in the list that _Snooze_ opens. |
 | `askForReschedule` | `true` to ask for a new date after _Dismiss_. |
-| `trackOngoingProgress` | It has no effect yet. A later version of Trilium will use it. |
+| `trackOngoingProgress` | An upcoming feature, which will show how far an event has run. It has no effect yet. |
 
 To list the reminders of the next seven days from a frontend script:
 

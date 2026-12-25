@@ -90,6 +90,7 @@ the walk:
 
 - `#reminder:trackOngoingProgress` (and the shorthand flag `trackOngoingProgress`) is read into
   the definition; nothing uses it yet: it is the place of a later milestone's progress bar.
+  Until then its switches are commented out, in `ReminderEditor.tsx` and `ReminderFields.tsx`.
 - The dates go through `checkEventDates()` (below); a fault is `unreadable`. A `#recurrence` that
   `parseSimpleRule()` refuses is `unsupported`. A notice that does not read is a fault of that
   notification alone.

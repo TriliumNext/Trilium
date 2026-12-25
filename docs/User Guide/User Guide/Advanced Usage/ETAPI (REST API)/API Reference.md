@@ -6420,7 +6420,7 @@ one notification of a reminder of a note, about its start or its end; a reminder
 | `priority` | `string`  <br>the attention level of the notifications, left out for medium. One of `low`, `high`. |
 | `snoozeMinutes` | `integer`  <br>how many minutes Custom starts from, in the list that the Snooze button opens |
 | `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
-| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
+| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet |
 | `isSuppressed` | `boolean`  <br>true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise |
 | `occurrence` | [`ReminderOccurrence`](#schema-ReminderOccurrence)  <br>the occurrence of a reminder that the search found, on the wall clock of the reminder zone |
 

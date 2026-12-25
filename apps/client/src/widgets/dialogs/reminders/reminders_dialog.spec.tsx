@@ -292,19 +292,19 @@ describe("RemindersDialog", () => {
             .toEqual([ "01/03/2099, 9:00 AM", "01/03/2099, 11:00 AM" ]);
     });
 
-    it("keeps the priority, the tracking and the reschedule under More options, collapsed at first",
+    it("keeps the priority and the reschedule under More options, collapsed at first",
         async () => {
             const container = await open(buildNote({ title: "Plain" }));
             const [ edge, more ] = [ ...container.querySelectorAll(".reminder-form > .tn-card") ];
             const row = more?.querySelector<HTMLElement>(".tn-card-expandable");
             expect(row?.textContent).toBe("reminder_dialog.more_options");
             expect(row?.getAttribute("aria-expanded")).toBe("false");
-            expect(container.textContent).not.toContain("reminders.track_progress");
+            expect(container.textContent).not.toContain("reminders.request_reschedule");
 
             await click(row);
             const nested = more?.querySelectorAll(".tn-card-section-nested .tn-card-option-title");
             expect([ ...(nested ?? []) ].map((title) => title.textContent)).toEqual([
-                "reminders.priority", "reminders.track_progress", "reminders.request_reschedule"
+                "reminders.priority", "reminders.request_reschedule"
             ]);
             expect(edge?.textContent).not.toContain("reminders.priority");
         });

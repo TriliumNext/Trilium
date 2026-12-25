@@ -315,6 +315,7 @@ export function ReminderFlagSections({
 }: ReminderFlagSectionsProps) {
     return (
         <>
+            {/* TODO: Show the switch once the progress of an event is implemented.
             {canTrackProgress(reminderClass) && (
                 <OptionCardSection
                     name="reminder-track-progress"
@@ -326,6 +327,7 @@ export function ReminderFlagSections({
                     />
                 </OptionCardSection>
             )}
+            */}
             <OptionCardSection
                 name="reminder-reschedule"
                 label={t("reminders.request_reschedule")}

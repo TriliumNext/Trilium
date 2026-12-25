@@ -2891,7 +2891,7 @@ components:
                     description: whether Dismiss asks for a new date
                 trackOngoingProgress:
                     type: boolean
-                    description: whether the reminder shows the progress of an ongoing event, which has no effect yet
+                    description: whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet
                 isSuppressed:
                     type: boolean
                     description: true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise

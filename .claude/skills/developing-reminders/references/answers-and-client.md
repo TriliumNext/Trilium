@@ -451,10 +451,9 @@ too, so that they count as the commit counts:
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
 - **The reminder row of the event popup** edits the longhand of a calendar entry: _Remind_ and
   _Remind at end_ with a lead time each (a preset, or a custom one in the duration field on a
-  line of its own, _Remind before_), and a ⋮ menu with _Track ongoing progress_,
-  _Request reschedule_ (`askForReschedule`) and _Priority_, which is disabled while both switches
-  are off. It stands with the dates, above
-  the note's content. `reminder_model.ts` reads the labels through
+  line of its own, _Remind before_), and a ⋮ menu with _Request reschedule_
+  (`askForReschedule`) and _Priority_, which is disabled while both switches are off. It stands
+  with the dates, above the note's content. `reminder_model.ts` reads the labels through
   the walk, as core reads the longhand, and plans the writes of a draft on the note's own labels:
   the flag comes last when the longhand turns on, and both switches off remove the longhand as
   `removeLonghand()` does, the flag first. A lead time from another note, or one of several, is
