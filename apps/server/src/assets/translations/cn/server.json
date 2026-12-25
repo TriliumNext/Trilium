@@ -480,7 +480,8 @@
       "function-parentheses": "「{{- name}}」的取值不能包含括号。",
       "function-one-date": "「{{- name}}」只接受一个值。要搜索日期范围，请在这两个日期之间写一个箭头。例如：{{- example}}",
       "function-date-missing": "请在「{{- name}}」的括号内填写一个日期或日期范围。例如：{{- example}}",
-      "function-dates": "「{{- value}}」不是日期，也不是日期范围。例如：{{- example}}"
+      "function-dates": "「{{- value}}」不是日期，也不是日期范围。例如：{{- example}}",
+      "due-date-not-available": "此处无法搜索截止日期。"
     }
   },
   "password": {
@@ -773,6 +774,7 @@
     "starts-at": "开始于 {{- start}}。",
     "starts-on": "自 {{- start}} 起。",
     "ends-at": "结束于 {{- end}}。",
-    "ends-on": "至 {{- end}} 止。"
+    "ends-on": "至 {{- end}} 止。",
+    "due-text": "到期日为 {{- start}}。"
   }
 }
