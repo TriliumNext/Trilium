@@ -726,12 +726,16 @@
     "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。",
     "task_state": "任務清單中任務狀態的識別碼，例如 <code>已完成</code> 或自訂狀態。未完成的任務沒有狀態。",
     "task_completed_date": "當任務清單中的某項任務進入「已完成」狀態時，會顯示相對於 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。當任務恢復為「待辦」狀態時，此標記將被移除。",
-    "due_date": "任務清單中的任務截止日期，例如 <code>2026-12-28</code>。任務清單會將其顯示在任務上。",
-    "due_time": "任務清單中的任務截止時間，例如 <code>14:00</code>，需搭配 <code>#dueDate</code> 使用。",
+    "due_date": "任務清單中的任務截止日期，例如 <code>2026-12-28</code>。任務清單會將其顯示在任務上，搭配 <code>#due</code> 時還會通知您。",
+    "due_time": "任務清單中的任務截止時間，例如 <code>14:00</code>，需搭配 <code>#dueDate</code> 使用。搭配 <code>#due</code> 時，將在此時間發出通知。",
     "task_recurrence": "任務清單中的任務重複規則（iCalendar 格式），例如 <code>RRULE:FREQ=WEEKLY</code>。將任務標記為完成時，<code>#dueDate</code> 會自動移至下一個日期。",
     "task_priority": "任務清單中的任務優先級：<code>low</code>、<code>medium</code> 或 <code>high</code>。任何其他值皆視為無優先級。",
     "tasks_group_by": "任務清單如何將未完成的任務分組：<code>priority</code> 或 <code>none</code>。若未設定，則依截止日期分組。",
-    "tasks_sort_by": "任務清單如何排序各組中未完成的任務：<code>priority</code>、<code>title</code>、<code>dateCreated</code> 或 <code>manual</code>。若未設定，則依截止日期排序。"
+    "tasks_sort_by": "任務清單如何排序各組中未完成的任務：<code>priority</code>、<code>title</code>、<code>dateCreated</code> 或 <code>manual</code>。若未設定，則依截止日期排序。",
+    "due": "在任務到期時通知您。若留空，則使用該任務的 <code>#dueDate</code> 和 <code>#dueTime</code>；若在任務清單上設為可繼承，則對清單中的每個任務都生效。<code>off</code> 會關閉任務所繼承的通知。其他任何值則視為其本身的截止日期，例如 <code>2026-12-28 09:00 | Pay the invoice</code>。",
+    "due_notify_before_start": "截止日期通知的發出時間：<code>on</code> 表示在截止時間當下，也可設為截止前的一段時間，例如 <code>1d</code> 或 <code>1h30m</code>，<code>off</code> 則表示不通知。每個同名標籤都會新增一則通知。",
+    "due_description": "通知的文字內容。若未設定，通知將顯示截止日期。",
+    "task_series": "記錄重複任務的第一個日期，讓任務的截止日期在移至下一個日期時仍維持為同一個提醒。由 Trilium 自動維護。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -2732,7 +2736,8 @@
     "tasks-group-by": "分組方式",
     "tasks-group-none": "沒有",
     "tasks-sort-by": "排序方式",
-    "tasks-sort-manual": "手動"
+    "tasks-sort-manual": "手動",
+    "tasks-notify-when-due": "任務到期時通知"
   },
   "table_context_menu": {
     "delete_row": "刪除列...",
@@ -3499,7 +3504,8 @@
     "reminder_hours_one": "{{count}} 小時",
     "reminder_minutes_one": "{{count}} 分鐘",
     "web_sources_count_one": "（{{count}} 個來源）",
-    "allowed_tools_count_one": "{{count}} 個工具"
+    "allowed_tools_count_one": "{{count}} 個工具",
+    "reminder_outlook_suppressed": "任務完成或取消期間不會顯示。"
   },
   "ocr": {
     "processing_complete": "OCR 處理已完成。",
@@ -5429,7 +5435,8 @@
     "label_marker_negated": "排除標籤。按 Enter 可查看標籤清單",
     "relation_marker": "指向關係。按 Enter 可查看關係清單",
     "relation_marker_negated": "排除關係。按 Enter 可查看關係清單",
-    "function_is_edited_on": "在特定日期或日期範圍內編輯"
+    "function_is_edited_on": "在特定日期或日期範圍內編輯",
+    "function_is_due_on": "截止於某個日期或日期範圍內"
   },
   "split_button": {
     "more_actions": "更多動作"
@@ -6289,7 +6296,8 @@
     "snooze_tomorrow": "明天",
     "snooze_next_week": "下週",
     "delete_changed": "提醒內容已變更，因此未刪除。",
-    "delete_failed": "無法刪除此提醒。"
+    "delete_failed": "無法刪除此提醒。",
+    "snooze_refused": "此提醒已不再適用，因此未延後提醒。"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6333,7 +6341,7 @@
     "snoozed": "已延後",
     "snoozed_until": "已延後至 {{time}}",
     "invalid": "無效",
-    "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 #reminder 標籤，或將其刪除。",
+    "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 {{label}} 標籤，或將其刪除。",
     "notifications_off": "兩個通知皆已關閉。",
     "longhand_notice": "變更日期和時間也會將行事曆事件移至新的日期。",
     "no_end_hint": "請先設定結束時間。",
@@ -6492,6 +6500,34 @@
       "toggle": "將任務標記為完成或重新開啟",
       "move": "上移 / 下移任務",
       "delete": "刪除任務"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "任務已關閉",
+    "reminder": {
+      "name": "提醒",
+      "task_closed_hint": "此任務已完成或取消，因此提醒不會通知。"
+    },
+    "due": {
+      "name": "截止日期",
+      "new_title": "新增截止日期",
+      "edit_title": "編輯截止日期",
+      "start_date": "截止日期",
+      "notify": "通知",
+      "at_start": "到期時",
+      "longhand_notice": "變更日期和時間也會同時變更任務的截止日期。",
+      "notifications_off": "通知已關閉。",
+      "remind": "到期時通知",
+      "off_elsewhere_hint": "此通知已被任務所繼承的標籤關閉，例如來自其任務清單的標籤。",
+      "inherited_hint": "此時間由任務所繼承的標籤設定，例如來自其任務清單的標籤。",
+      "several_hint": "此任務有多個通知時間。若要變更，請編輯筆記的屬性。",
+      "task_closed_hint": "此任務已完成或取消，因此截止日期不會通知。",
+      "tree_tooltip": "截止日期提醒已設定於 {{time}}。",
+      "tree_tooltip_snoozed": "截止日期提醒已設定於 {{time}}。已延後至 {{until}}。",
+      "tree_tooltip_dismissed": "截止日期提醒已設定於 {{time}}。已忽略。",
+      "chat_before": "截止日期前 {{duration}}",
+      "chat_follows": "隨任務的截止日期移動",
+      "defaults_off_elsewhere_hint": "此通知已被任務清單所繼承的標籤關閉。"
     }
   }
 }
