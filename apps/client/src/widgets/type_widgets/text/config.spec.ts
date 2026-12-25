@@ -54,13 +54,8 @@ vi.mock("i18next", () => ({
     }
 }));
 
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
 vi.mock("../../../services/catalogue_requests.js", () => ({
     takeCatalogue: async (lng: string, ns: string) => (lng === "en" && ns === "translation" ? catalogState.bundle : {})
-}));
-
-vi.mock("../../../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
 }));
 
 vi.mock("../../../services/options.js", () => ({
@@ -198,7 +193,6 @@ async function buildDynamicConfig(overrides: Partial<BuildEditorOptions> = {}) {
 beforeEach(() => {
     optionsState.map = {};
     optionsState.json = {};
-    experimentalState.enabled.clear();
     imageState.copySupported = false;
     catalogState.bundle = undefined;
     catalogState.language = "en";

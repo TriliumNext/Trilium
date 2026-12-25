@@ -13,12 +13,6 @@ export const experimentalFeatures = [
         name: "AI / LLM Chat",
         description: "Enable the AI chat sidebar and LLM chat notes powered by large language "
             + "models."
-    },
-    {
-        id: "sortSelection",
-        name: "Sort selection in text editor",
-        description: "Sort the selected paragraphs, list items or table rows of a text note from "
-            + "the formatting toolbar, the block handle and the context menu."
     }
 ] as const satisfies ExperimentalFeature[];
 
