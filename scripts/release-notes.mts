@@ -1060,6 +1060,7 @@ function inlineToHtml(text: string) {
         .replace(/`([^`]+)`/g, (_match, code: string) => keep(`<code>${escapeHtml(code)}</code>`))
         .replace(/\\([\\`*_[\]()#+\-.!<>])/g, (_match, character: string) =>
             keep(escapeHtml(character)))
+        .replace(/<\/?kbd>/g, (tag) => keep(tag))
         .replace(/&(?:[a-z]+|#\d+);/gi, (entity) => keep(entity));
     html = escapeHtml(html)
         .replace(/ {2,}/g, " ")

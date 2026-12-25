@@ -550,6 +550,9 @@ describe("markdownToHtml", () => {
         expect(markdownToHtml("&lt;style> stays")).toBe("&lt;style&gt; stays");
         expect(markdownToHtml("A \"quoted\"  title — `a  b`"))
             .toBe("A \"quoted\" title — <code>a  b</code>");
+        expect(markdownToHtml("[<kbd>Ctrl</kbd>+<kbd>=</kbd>](https://x/1), `<kbd>` and <b>"))
+            .toBe("<a href=\"https://x/1\"><kbd>Ctrl</kbd>+<kbd>=</kbd></a>, "
+                + "<code>&lt;kbd&gt;</code> and &lt;b&gt;");
     });
 
     it("continues the text with its details and nests their list items", () => {
