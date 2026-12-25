@@ -37,11 +37,13 @@ import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
 import server from "../../../services/server";
 import { collectShortcutHints } from "../../../services/shortcut_hints";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { formatWeekdayName } from "../../../utils/formatters";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import type { ViewModeProps } from "../interface";
@@ -306,6 +308,45 @@ describe("TasksView", () => {
         expect(weekly?.querySelector(".attribute-badge")).toBeNull();
         expect(oddly?.querySelector(".task-recurrence-icon")).toBeNull();
         expect(oddly?.querySelector(".attribute-badge-name")?.textContent).toBe("taskRecurrence");
+    });
+
+    it("reads the clock of the reminder time zone for reminders, not for due dates", async () => {
+        // 09:01 on December 26 in Tokyo, and 19:01 on December 25 in New York.
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date("2026-12-26T00:01:00Z"));
+        const deviceZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        process.env.TZ = "America/New_York";
+        options.set("reminderAllDayTime", "09:00");
+        options.set("reminderTimeZone", "Asia/Tokyo");
+        onTestFinished(() => {
+            process.env.TZ = deviceZone;
+            options.set("reminderTimeZone", "");
+        });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                {
+                    id: "zoneRepeats", title: "Every second day",
+                    "#reminder": "2026-12-24 RRULE:FREQ=DAILY;INTERVAL=2"
+                },
+                { id: "zoneOnce", title: "Once", "#reminder": "2026-12-26" },
+                { id: "zoneDue", title: "Due", "#dueDate": "2026-12-25" }
+            ]
+        }));
+        const chip = (noteId: string, name: string) => {
+            const found = container.querySelector(`.task-item:has([href$="/${noteId}"]) .${name}`);
+            return found && [ found.textContent, found.classList.contains("past") ];
+        };
+        await vi.waitFor(() =>
+            expect(container.querySelectorAll(".task-item [href]")).toHaveLength(3));
+
+        expect(chip("zoneRepeats", "task-reminder"))
+            .toEqual([ formatWeekdayName("2026-12-28"), false ]);
+        expect(chip("zoneOnce", "task-reminder")).toEqual([ "tasks_view.due-today", true ]);
+        expect(chip("zoneDue", "task-due-date")).toEqual([ "tasks_view.due-today", false ]);
     });
 
     it("regroups the tasks and marks them overdue as the clock passes their time, and on waking", async () => {

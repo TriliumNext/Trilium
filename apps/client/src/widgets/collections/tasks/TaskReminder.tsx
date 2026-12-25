@@ -4,7 +4,8 @@ import type { TaskPlanLabel } from "@triliumnext/commons/src/lib/reminders/api.j
 import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { byPositionAndId } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
-    formatLocalDate, MINUTES_PER_DAY, parseExistingDate, parseLocalDateTime, parseLocalTime
+    formatLocalDate, formatLocalDateTime, getWallClockNow, MINUTES_PER_DAY, parseExistingDate,
+    parseLocalDateTime, parseLocalTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { getLastOccurrence, getOccurrenceAfter } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
@@ -24,13 +25,15 @@ import { getComposerToggleProps } from "../../react/Composer";
 import DateInput from "../../react/DateInput";
 import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useNoteLabel } from "../../react/hooks/note";
+import { useTriliumOption } from "../../react/hooks/options";
 import { EventRow } from "../calendar/EventField";
-import { type DueDate, DueDatePicker, formatDueDate, readNow, useDraftOnDismiss } from "./TaskDueDate";
+import { type DueDate, DueDatePicker, formatDueDate, useDraftOnDismiss } from "./TaskDueDate";
 
 /**
  * The reminder of `task` as a bell chip that opens a date picker, or nothing while it has none. A
- * task's reminder is a `#reminder` shorthand that it owns, apart from its due date. `now`,
- * `YYYY-MM-DDTHH:mm`, decides whether the reminder has passed, and which date a repeating one shows.
+ * task's reminder is a `#reminder` shorthand that it owns, apart from its due date. `now`, from
+ * `useReminderNow()`, decides whether the reminder has passed, and which date a repeating one
+ * shows.
  */
 export default function TaskReminder({ task, isDone, isReadOnly, now }: {
     task: FNote;
@@ -64,7 +67,7 @@ export function ReminderButton({ value, onChange }: { value: DueDate; onChange(v
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onChange, true);
 
-    const now = readNow();
+    const now = useReminderNow();
 
     return (
         <DropdownPanel
@@ -108,6 +111,15 @@ export function TaskReminderField({ task, isReadOnly }: { task: FNote; isReadOnl
             />
         </EventRow>
     );
+}
+
+/**
+ * The current time in the time zone of reminders, `YYYY-MM-DDTHH:mm`, read on each render. The
+ * dates of reminders are in that zone, which can differ from the device's.
+ */
+export function useReminderNow() {
+    const [ zone ] = useTriliumOption("reminderTimeZone");
+    return formatLocalDateTime(getWallClockNow(zone), true);
 }
 
 /** A `#reminder` label that a task owns. */

@@ -1,12 +1,12 @@
 import "./ContextualHelp.css";
 
 import { createPortal, type RefObject } from "preact";
-import { useContext, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import dialog from "../../services/dialog";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
-import { getTooltipInstance, useStaticTooltip } from "./hooks/tooltip";
+import { getTooltipInstance, loadTooltips, useStaticTooltip } from "./hooks/tooltip";
 import { MenuContext } from "./menu_context";
 import Modal from "./Modal";
 
@@ -24,13 +24,13 @@ interface ContextualHelpProps {
  * already carries the app's. Where a subject warrants a paragraph, markup or a help page of its own,
  * reach for `HelpTooltipButton` instead — this one is the passing remark.
  *
- * In a row of a menu, pass it as the `afterName` of a `FormListToggleableItem`.
+ * In a row of a menu, pass it as the `afterName` of a `FormListToggleableItem`. The explanation
+ * also shows while the keys have that row active.
  */
 export default function ContextualHelp({ helpMessage }: ContextualHelpProps) {
     const menu = useContext(MenuContext);
     if (!IS_MOBILE) {
-        // In a menu, the next rows are below the icon.
-        return <HoveredHelp helpMessage={helpMessage} placement={menu ? "top" : "bottom"} />;
+        return <HoveredHelp helpMessage={helpMessage} isInMenu={!!menu} />;
     }
     return menu
         ? <TappedMenuHelp helpMessage={helpMessage} closeMenu={() => menu.close()} />
@@ -40,20 +40,29 @@ export default function ContextualHelp({ helpMessage }: ContextualHelpProps) {
 /** Which affordance the icon carries, read once: the layout it answers to holds for the session. */
 const IS_MOBILE = isMobile();
 
+/**
+ * How long the keys keep a row of a menu active before its explanation shows, in milliseconds.
+ * Must be longer than the opening animation of the menu, `tn-popup-reveal` in `Popup.css`, as the
+ * tooltip is placed once.
+ */
+const ACTIVE_ROW_DELAY = 200;
+
 /** The pointer's: the explanation is a hover — or a focus, or a key press — away. */
-function HoveredHelp({ helpMessage, placement }: ContextualHelpProps & {
-    placement: "top" | "bottom";
-}) {
+function HoveredHelp({ helpMessage, isInMenu }: ContextualHelpProps & { isInMenu: boolean }) {
     const ref = useRef<HTMLSpanElement>(null);
 
     useStaticTooltip(ref, useMemo(() => ({
         title: helpMessage,
-        placement,
+        // In a menu, the next rows are below the icon.
+        placement: isInMenu ? "top" : "bottom",
+        // Bootstrap hides a tooltip shown again by `show()` if `hide()` interrupted its last fade.
+        ...(isInMenu && { animation: false }),
         // These icons are often shown inside the settings dialog, and the dialog's own overlays
         // (the content manager's, say) lift themselves above the base tooltip layer. `tooltip-top`
         // is the app's "above everything" layer, so the hint clears those too.
         customClass: "tooltip-top"
-    }), [ helpMessage, placement ]));
+    }), [ helpMessage, isInMenu ]));
+    useTooltipOfActiveRow(ref);
 
     return (
         <HelpIcon
@@ -66,6 +75,27 @@ function HoveredHelp({ helpMessage, placement }: ContextualHelpProps & {
             onDismiss={() => dismissTooltip(ref)}
         />
     );
+}
+
+/**
+ * Shows the tooltip of the icon while the keys have its row of a menu active. A menu keeps the
+ * focus itself, so the keys can't reach the icon in the row.
+ */
+function useTooltipOfActiveRow(iconRef: RefObject<HTMLSpanElement | null>) {
+    const menu = useContext(MenuContext);
+    const activeRowId = menu?.keyboardDriven ? menu.active?.id : undefined;
+
+    useEffect(() => {
+        const icon = iconRef.current;
+        if (!icon || !activeRowId || icon.closest(".dropdown-item")?.id !== activeRowId) return;
+
+        void loadTooltips();
+        const timer = setTimeout(() => getTooltipInstance(icon)?.show(), ACTIVE_ROW_DELAY);
+        return () => {
+            clearTimeout(timer);
+            getTooltipInstance(icon)?.hide();
+        };
+    }, [ iconRef, activeRowId ]);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // The tooltip itself is Bootstrap's; what this component decides is the configuration it hands over,
 // so the hook is stubbed and the configuration asserted on.
@@ -40,6 +40,8 @@ vi.mock("../../services/i18n", () => ({
 import { Tooltip } from "bootstrap";
 
 import ContextualHelp from "./ContextualHelp";
+import { FormListItem, FormListToggleableItem } from "./FormList";
+import Menu from "./Menu";
 import { MenuContext, type MenuContextValue } from "./menu_context";
 
 /** Presses a key on the icon the way a keyboard user would, and answers whether it was handled. */
@@ -155,6 +157,52 @@ describe("ContextualHelp", () => {
 
         expect(mocks.useStaticTooltip).toHaveBeenLastCalledWith(expect.anything(),
             expect.objectContaining({ title: "What it does.", placement: "top" }));
+    });
+
+    it("shows the tooltip in a menu while the keys have its row active", () => {
+        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+        onTestFinished(() => void vi.useRealTimers());
+        const tooltip = { show: vi.fn(), hide: vi.fn() };
+        const getInstance = vi.spyOn(Tooltip, "getInstance")
+            .mockReturnValue(tooltip as unknown as Tooltip);
+        act(() => render(
+            <Menu anchor={{ x: 10, y: 10 }} onClose={() => {}}>
+                <FormListToggleableItem
+                    title="Sound"
+                    currentValue={false}
+                    onChange={() => {}}
+                    afterName={<ContextualHelp helpMessage="What it does." />}
+                />
+                <FormListItem>Copy</FormListItem>
+            </Menu>, container));
+        const menu = document.querySelector<HTMLElement>(".tn-popup.tn-menu");
+        const icon = menu?.querySelector(".contextual-help-icon");
+        const row = icon?.closest(".dropdown-item");
+        const isRowActive = () => row?.classList.contains("tn-menu-active");
+        const wait = () => act(() => { vi.advanceTimersByTime(1000); });
+
+        // The pointer makes the row active too, but shows the tooltip only over the icon.
+        act(() => { row?.dispatchEvent(new PointerEvent("pointerenter")); });
+        wait();
+        expect(isRowActive()).toBe(true);
+        expect(tooltip.show).not.toHaveBeenCalled();
+
+        press(menu, "Home");
+        expect(isRowActive()).toBe(true);
+        wait();
+        expect(tooltip.show).toHaveBeenCalledOnce();
+        expect(getInstance).toHaveBeenLastCalledWith(icon);
+        expect(tooltip.hide).not.toHaveBeenCalled();
+
+        press(menu, "ArrowDown");
+        expect(isRowActive()).toBe(false);
+        expect(tooltip.hide).toHaveBeenCalledOnce();
+
+        // A row that the keys only pass shows nothing.
+        press(menu, "ArrowUp");
+        press(menu, "ArrowDown");
+        wait();
+        expect(tooltip.show).toHaveBeenCalledOnce();
     });
 
     it("closes the menu on mobile and opens the message in a dialog that outlives it", async () => {

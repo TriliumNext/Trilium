@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
 vi.mock("../../../services/i18n", () => ({
@@ -141,6 +141,13 @@ describe("TaskReminder", () => {
         expect(chip({})).toEqual({ hasLabel: false, name: "tasks_view.set-reminder", isPast: false });
         expect(chip({ date: "2026-12-21", time: "14:00" })).toEqual({ hasLabel: true, name: null, isPast: false });
         expect(chip({ date: "2026-12-21", time: "09:00" })).toEqual({ hasLabel: true, name: null, isPast: true });
+
+        // The time passes on the clock of the reminder time zone.
+        vi.setSystemTime(new Date("2026-12-26T00:01:00Z"));
+        options.set("reminderTimeZone", "Asia/Tokyo");
+        onTestFinished(() => options.set("reminderTimeZone", ""));
+        expect(chip({ date: "2026-12-26", time: "09:00" }).isPast).toBe(true);
+        expect(chip({ date: "2026-12-26", time: "09:02" }).isPast).toBe(false);
     });
 
     it("keeps a day picked without a time out of the reminder when a click outside closes the picker", async () => {
