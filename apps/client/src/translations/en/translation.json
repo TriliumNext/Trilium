@@ -6467,6 +6467,7 @@
     "priority_low_description": "Only adds to the unread count, without a sound or a toast",
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
+    "request_reschedule_help": "If enabled, you will be prompted to choose a new date for this reminder. This is useful for events that don't follow a fixed schedule, such as document renewals, domain name expirations, or follow-up appointments.",
     "priority": "Priority",
     "off": "Off",
     "snooze": "Snooze",

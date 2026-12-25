@@ -239,6 +239,7 @@ function DescriptionAndOptions({
                     <ReminderFlagSections
                         reminderClass={reminderClass}
                         draft={draft}
+                        hasHelp
                         onChange={change}
                     />
                 </ExpandableCardSection>

@@ -17,7 +17,8 @@ import type { EventDateValues, ReminderDraft } from "../reminder_model";
 import ReminderEditor, { NewEventReminderEditor } from "./ReminderEditor";
 
 vi.mock("../../../services/i18n", () => ({
-    t: (key: string) => key
+    // The name of a help icon is its message.
+    t: (key: string, values?: { message?: string }) => values?.message ?? key
 }));
 
 beforeAll(() => preloadDropdownPopups());
@@ -380,6 +381,11 @@ describe("ReminderEditor", () => {
             expect(reschedule.querySelector<HTMLInputElement>("input.switch-toggle")?.checked)
                 .toBe(true);
             expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            // Its help icon explains it, and a press on the icon doesn't flip the switch.
+            const help = reschedule.querySelector<HTMLElement>(".contextual-help-icon");
+            expect(help?.getAttribute("aria-label")).toBe("reminders.request_reschedule_help");
+            await click(help ?? undefined);
+            expect(writes()).toEqual([]);
             // Each priority says what its notifications do.
             expect(priorities.map((row) => [
                 row.querySelector(".description")?.textContent, row.getAttribute("aria-checked")
@@ -441,6 +447,7 @@ describe("ReminderEditor", () => {
             await pick(selectOf(groups(1)[0]), "1d");
             const [ reschedule, high ] = openMenu();
             expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            expect(reschedule.querySelector(".contextual-help-icon")).not.toBeNull();
             await click(reschedule);
             await click(high);
             expect(writes()).toEqual([ [ "due:notifyBeforeStart", "1d" ],

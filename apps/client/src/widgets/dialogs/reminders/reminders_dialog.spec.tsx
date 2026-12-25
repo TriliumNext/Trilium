@@ -309,6 +309,8 @@ describe("RemindersDialog", () => {
             expect([ ...(nested ?? []) ].map((title) => title.textContent)).toEqual([
                 "reminders.priority", "reminders.request_reschedule"
             ]);
+            expect([ ...(nested ?? []) ].map((title) =>
+                title.querySelector(".contextual-help-icon") !== null)).toEqual([ false, true ]);
             expect(edge?.textContent).not.toContain("reminders.priority");
         });
 

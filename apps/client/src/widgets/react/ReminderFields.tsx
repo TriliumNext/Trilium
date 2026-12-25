@@ -29,6 +29,7 @@ import {
     UNIT_MINUTES
 } from "../collections/reminder_model";
 import { OptionCardSection } from "./Card";
+import ContextualHelp from "./ContextualHelp";
 import DurationInput from "./DurationInput";
 import FormDropdownList from "./FormDropdownList";
 import FormSelect from "./FormSelect";
@@ -343,6 +344,8 @@ interface ReminderFlagSectionsProps {
     /** `reminder` by default. */
     reminderClass?: ReminderClassName;
     draft: ReminderParameters;
+    /** Adds a help icon, whose text is about a single reminder and not the defaults of many. */
+    hasHelp?: boolean;
     onChange(changes: Partial<ReminderParameters>): void;
 }
 
@@ -356,7 +359,7 @@ export function canTrackProgress(reminderClass: ReminderClassName) {
  * date after Dismiss.
  */
 export function ReminderFlagSections({
-    reminderClass = "reminder", draft, onChange
+    reminderClass = "reminder", draft, hasHelp, onChange
 }: ReminderFlagSectionsProps) {
     return (
         <>
@@ -375,7 +378,14 @@ export function ReminderFlagSections({
             */}
             <OptionCardSection
                 name="reminder-reschedule"
-                label={t("reminders.request_reschedule")}
+                label={(
+                    <>
+                        {t("reminders.request_reschedule")}
+                        {hasHelp && (
+                            <ContextualHelp helpMessage={t("reminders.request_reschedule_help")} />
+                        )}
+                    </>
+                )}
             >
                 <FormToggle
                     currentValue={draft.asksForReschedule}

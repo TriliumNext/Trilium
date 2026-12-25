@@ -11,6 +11,7 @@ import type { ComponentChildren } from "preact";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
+import ContextualHelp from "../../react/ContextualHelp";
 import Dropdown from "../../react/Dropdown";
 import { FormListHeader, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormToggle from "../../react/FormToggle";
@@ -207,6 +208,9 @@ function ReminderMenu({ reminderClass, draft, isDisabled, onChange }: ReminderMe
             <FormListToggleableItem
                 icon="bx bx-calendar"
                 title={t("reminders.request_reschedule")}
+                afterName={(
+                    <ContextualHelp helpMessage={t("reminders.request_reschedule_help")} />
+                )}
                 currentValue={draft.asksForReschedule}
                 onChange={(asksForReschedule) => onChange({ ...draft, asksForReschedule })}
             />

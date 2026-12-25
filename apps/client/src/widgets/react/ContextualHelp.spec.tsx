@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     useStaticTooltip: vi.fn(),
     /** Which affordance the component is built for; read once, when its module is first evaluated. */
-    isMobile: vi.fn(() => false)
+    isMobile: vi.fn(() => false),
+    info: vi.fn()
 }));
 
 vi.mock("./hooks/tooltip", async (importOriginal) => ({
@@ -19,6 +20,8 @@ vi.mock("../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/utils")>()),
     isMobile: mocks.isMobile
 }));
+
+vi.mock("../../services/dialog", () => ({ default: { info: mocks.info } }));
 
 // The sheet is the app's own modal, which on a phone every dialog already is; what matters here is
 // that the message is handed to one, and only once the icon has been tapped.
@@ -37,6 +40,7 @@ vi.mock("../../services/i18n", () => ({
 import { Tooltip } from "bootstrap";
 
 import ContextualHelp from "./ContextualHelp";
+import { MenuContext, type MenuContextValue } from "./menu_context";
 
 /** Presses a key on the icon the way a keyboard user would, and answers whether it was handled. */
 function press(element: Element | null | undefined, key: string) {
@@ -125,6 +129,56 @@ describe("ContextualHelp", () => {
         act(() => render(<ContextualHelp helpMessage="Second." />, container));
         expect(mocks.useStaticTooltip.mock.calls.at(-1)?.[1]).not.toBe(first);
         expect(mocks.useStaticTooltip.mock.calls.at(-1)?.[1]).toMatchObject({ title: "Second." });
+    });
+
+    it("leaves alone the control of a label around it", () => {
+        act(() => render(
+            <label>
+                <span className="name">Sound</span>
+                <ContextualHelp helpMessage="What it does." />
+                <input type="checkbox" />
+            </label>, container));
+        const checkbox = container.querySelector("input");
+
+        act(() => container.querySelector<HTMLElement>(".contextual-help-icon")?.click());
+        expect(checkbox?.checked).toBe(false);
+        act(() => container.querySelector<HTMLElement>(".name")?.click());
+        expect(checkbox?.checked).toBe(true);
+    });
+
+    it("shows the tooltip above the icon in a menu, whose next rows are below it", () => {
+        const menu = { close: vi.fn() } as unknown as MenuContextValue;
+        act(() => render(
+            <MenuContext.Provider value={menu}>
+                <ContextualHelp helpMessage="What it does." />
+            </MenuContext.Provider>, container));
+
+        expect(mocks.useStaticTooltip).toHaveBeenLastCalledWith(expect.anything(),
+            expect.objectContaining({ title: "What it does.", placement: "top" }));
+    });
+
+    it("closes the menu on mobile and opens the message in a dialog that outlives it", async () => {
+        const OnMobile = await loadOnMobile();
+        // The context that the reloaded component reads.
+        const { MenuContext: ReloadedContext } = await import("./menu_context");
+        const menu = { close: vi.fn() } as unknown as MenuContextValue;
+        act(() => render(
+            <ReloadedContext.Provider value={menu}>
+                <OnMobile helpMessage="Before <b> and after." />
+            </ReloadedContext.Provider>, container));
+
+        const icon = container.querySelector<HTMLElement>(".contextual-help-icon");
+        expect(icon?.getAttribute("aria-haspopup")).toBe("dialog");
+        act(() => icon?.click());
+
+        expect(menu.close).toHaveBeenCalledOnce();
+        expect(document.body.querySelector(".sheet-stub")).toBeNull();
+        expect(mocks.info).toHaveBeenCalledExactlyOnceWith(expect.anything(),
+            { title: "contextual_help.sheet_label()" });
+        // An element, so that the dialog shows the message as text and not as HTML.
+        const shown = document.createElement("div");
+        render(mocks.info.mock.calls[0][0], shown);
+        expect(shown.textContent).toBe("Before <b> and after.");
     });
 
     it("opens the message in a sheet on tap instead, where nothing hovers", async () => {
