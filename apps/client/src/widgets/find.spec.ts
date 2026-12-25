@@ -1,10 +1,14 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type NoteContext from "../components/note_context";
+import attributeService from "../services/attributes";
 import toast from "../services/toast";
 import FindWidget, {
     type CloseGuard, type FindChecks, type NavigationOptions, type WriteOutcome
 } from "./find";
+import FindInCode from "./find_in_code";
+import FindInHtml from "./find_in_html";
+import FindInText from "./find_in_text";
 import type { FindCheck } from "./merged_find";
 import { ScrollRailLayer } from "./scroll_rail_markers";
 
@@ -409,6 +413,280 @@ describe("FindWidget requests", () => {
         expect(bar.noteContext.setContextData).not.toHaveBeenCalled();
         await bar.widget.closeSearch();
         expect(bar.handler.closeGuards).toEqual([ false ]);
+    });
+});
+
+describe("FindWidget on the notes of its split", () => {
+    beforeAll(() => {
+        i18n.isLoaded = true;
+    });
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+        vi.mocked(toast.showMessage).mockClear();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    type Bar = Awaited<ReturnType<typeof openBar>>;
+    const isShown = (bar: Bar, selector = "") => {
+        const element = selector
+            ? bar.widget.$widget[0].querySelector<HTMLElement>(selector)
+            : bar.widget.$widget[0];
+        return !!element && element.style.display !== "none";
+    };
+    const field = (bar: Bar) =>
+        bar.widget.$widget[0].querySelector<HTMLInputElement>(".find-widget-search-term-input");
+    /** Answers `:visible` as a browser does; happy-dom's own `matches()` never matches it. */
+    const layOut = (bar: Bar) => vi.spyOn(bar.widget.$widget, "is")
+        .mockImplementation(() => isShown(bar));
+    const showNote = (bar: Bar, note: { noteId?: string, type: string, mime?: string }) =>
+        Object.defineProperty(bar.noteContext, "note", {
+            get: () => ({ noteId: "noteOne", ...note })
+        });
+
+    it("opens only for its own split, and for a note with text to find", async () => {
+        const bar = await openBar({}, "text", false);
+        await bar.widget.findInTextEvent({ ntxId: "other" });
+        expect(isShown(bar)).toBe(false);
+
+        const opensFor = async (note: { noteId?: string, type: string, mime?: string }) => {
+            showNote(bar, note);
+            await bar.reopen();
+            const hasOpened = isShown(bar);
+            await bar.widget.closeSearch();
+            return hasOpened;
+        };
+        expect(await opensFor({ type: "text" })).toBe(true);
+        expect(await opensFor({ type: "canvas" })).toBe(false);
+        expect(await opensFor({ type: "contentWidget", noteId: "_backendLog" })).toBe(true);
+        const mime = "application/vnd.triliumnotes.handwriting+json";
+        expect(await opensFor({ type: "code", mime })).toBe(false);
+        // The source of any note is text.
+        bar.noteContext.viewScope.viewMode = "source";
+        expect(await opensFor({ type: "canvas" })).toBe(true);
+    });
+
+    it("offers to replace only in text that can be edited", async () => {
+        const bar = await openBar({}, "code");
+        const box = ".replace-widget-box";
+        expect(isShown(bar, box)).toBe(true);
+        bar.noteContext.isReadOnly = async () => true;
+        await bar.reopen();
+        expect(isShown(bar, box)).toBe(false);
+        bar.noteContext.isReadOnly = async () => false;
+        showNote(bar, { type: "mindMap" });
+        await bar.reopen();
+        expect(isShown(bar, box)).toBe(false);
+    });
+
+    it("searches for nothing while its field is empty", async () => {
+        const bar = await openBar({ needle: 1 });
+        layOut(bar);
+        await bar.reopen();
+        await bar.settle();
+        expect(bar.handler.performFind).not.toHaveBeenCalled();
+        await bar.search("needle");
+        await bar.reopen();
+        await bar.settle();
+        expect(bar.handler.performFind).toHaveBeenCalledTimes(2);
+    });
+
+    it("ends an open search for the terms of an opened note, which take focus on desktop only",
+        async () => {
+            const { device } = window.glob;
+            try {
+                for (const [ name, takesFocus ] of [ [ "mobile", false ], [ "desktop", true ] ]) {
+                    window.glob.device = name as typeof device;
+                    const bar = await openBar({ needle: 2, seed: 3 });
+                    await bar.search("needle");
+                    field(bar)?.blur();
+                    await bar.widget.findInTextEvent({ ntxId: "main", searchTerms: [ "seed" ] });
+                    await bar.settle();
+                    expect(bar.handler.findBoxClosed).toHaveBeenCalledOnce();
+                    expect(field(bar)?.value).toBe("seed");
+                    expect(bar.counters()).toEqual([ "1", "3" ]);
+                    expect(document.activeElement === field(bar)).toBe(takesFocus);
+                    // One term leaves no other to highlight.
+                    expect(bar.handler.highlightExtraTokens).not.toHaveBeenCalled();
+                }
+            } finally {
+                window.glob.device = device;
+            }
+        });
+
+    it("searches for the selected text, of the page or of the code editor", async () => {
+        const text = await openBar({ chosen: 2 }, "text", false);
+        layOut(text);
+        const getSelection = vi.spyOn(window, "getSelection")
+            .mockReturnValue({ toString: () => "chosen" } as Selection);
+        await text.reopen();
+        expect(field(text)?.value).toBe("chosen");
+        expect(text.counters()).toEqual([ "1", "2" ]);
+
+        // Without a selection, the bar keeps its query.
+        getSelection.mockReturnValue(null);
+        await text.reopen();
+        expect(field(text)?.value).toBe("chosen");
+        expect(text.handler.performFind).toHaveBeenCalledTimes(2);
+
+        getSelection.mockReturnValue({ toString: () => "elsewhere" } as Selection);
+        const code = await openBar({ variable: 1 }, "code", false);
+        layOut(code);
+        code.noteContext.getCodeEditor = async () => ({ getSelectedText: () => "variable" });
+        await code.reopen();
+        expect(field(code)?.value).toBe("variable");
+        expect(code.counters()).toEqual([ "1", "1" ]);
+    });
+
+    it("searches again with its options, at once", async () => {
+        const bar = await openBar({ needle: 1 });
+        await bar.search("needle");
+        await bar.click(".find-widget-case-sensitive-checkbox");
+        await bar.settle();
+        expect(bar.handler.performFind)
+            .toHaveBeenLastCalledWith("needle", true, false, expect.any(Function));
+        await bar.click(".find-widget-match-words-checkbox");
+        await bar.settle();
+        expect(bar.handler.performFind)
+            .toHaveBeenLastCalledWith("needle", true, true, expect.any(Function));
+        expect(bar.handler.performFind).toHaveBeenCalledTimes(3);
+    });
+
+    it("goes round at both ends, and nowhere once closed", async () => {
+        const bar = await openBar({ needle: 3 });
+        await bar.search("needle");
+        const current: string[] = [];
+        for (const button of [ "previous", "next", "next" ]) {
+            await bar.click(`.find-widget-${button}-button`);
+            await bar.settle();
+            current.push(bar.counters()[0]);
+        }
+        expect(current).toEqual([ "3", "1", "2" ]);
+
+        await bar.widget.closeSearch();
+        await bar.widget.findNext(1);
+        await bar.settle();
+        expect(bar.handler.findNext).toHaveBeenCalledTimes(3);
+    });
+
+    it("leaves Enter to an input method, and selects the query on Ctrl+F", async () => {
+        const bar = await openBar({ needle: 3 });
+        await bar.search("needle");
+        const input = field(bar);
+        const press = async (init: KeyboardEventInit) => {
+            input?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+            await bar.settle();
+        };
+        await press({ key: "Enter", isComposing: true });
+        expect(bar.counters()[0]).toBe("1");
+        await press({ key: "Enter" });
+        expect(bar.counters()[0]).toBe("2");
+        await press({ key: "F3", shiftKey: true });
+        expect(bar.counters()[0]).toBe("1");
+
+        input?.setSelectionRange(0, 0);
+        await press({ key: "f", ctrlKey: true });
+        expect([ input?.selectionStart, input?.selectionEnd ]).toEqual([ 0, "needle".length ]);
+    });
+
+    it("ends the search of a backend that the note no longer uses", async () => {
+        const bar = await openBar({ needle: 2 });
+        layOut(bar);
+        await bar.search("needle");
+        const other = createHandler({ needle: 5 });
+        vi.spyOn(bar.widget, "getHandler").mockResolvedValue(
+            other as unknown as Awaited<ReturnType<FindWidget["getHandler"]>>);
+        await bar.reopen();
+        await bar.settle();
+        expect(bar.handler.findBoxClosed).toHaveBeenCalledOnce();
+        expect(bar.counters()).toEqual([ "1", "5" ]);
+        await bar.widget.closeSearch();
+        expect(other.findBoxClosed).toHaveBeenCalledOnce();
+    });
+
+    it("closes when its note becomes editable, and goes stale when it is reloaded", async () => {
+        const bar = await openBar({ needle: 2 });
+        const lift = (ntxId: string) => bar.widget.handleEvent(
+            "readOnlyTemporarilyDisabled", { noteContext: fakeContext(ntxId) });
+        const reload = (attributes: { type: string, name: string }[], isReloaded = false) =>
+            bar.widget.handleEvent("entitiesReloaded", { loadResults: {
+                isNoteContentReloaded: (noteId: string) => isReloaded && noteId === "noteOne",
+                getAttributeRows: () => attributes
+            } } as never);
+        vi.spyOn(attributeService, "isAffecting").mockReturnValue(true);
+
+        await bar.search("needle");
+        await reload([ { type: "label", name: "color" } ]);
+        expect(bar.counters()).toEqual([ "1", "2" ]);
+        await reload([], true);
+        expect(bar.counters()).toEqual([ "1", "?" ]);
+        await lift("other");
+        expect(isShown(bar)).toBe(true);
+        await lift("main");
+        expect(isShown(bar)).toBe(false);
+
+        await bar.reopen();
+        expect(isShown(bar)).toBe(true);
+        await reload([ { type: "label", name: "autoReadOnlyDisabled" } ]);
+        expect(isShown(bar)).toBe(false);
+    });
+
+    it("searches each kind of note with its own backend", async () => {
+        const bar = await openBar({}, "text", false);
+        vi.mocked(bar.widget.getHandler).mockRestore();
+        const backendOf = async (type: string, noteId = "noteOne") => {
+            showNote(bar, { type, noteId });
+            return (await bar.widget.getHandler())?.constructor;
+        };
+        expect(await backendOf("text")).toBe(FindInText);
+        expect(await backendOf("code")).toBe(FindInCode);
+        for (const type of [ "render", "mindMap", "doc" ]) {
+            expect(await backendOf(type)).toBe(FindInHtml);
+        }
+        expect(await backendOf("contentWidget", "_backendLog")).toBe(FindInCode);
+        bar.noteContext.isReadOnly = async () => true;
+        expect(await backendOf("text")).toBe(FindInHtml);
+        // The backend of a type is kept, as it holds the search.
+        expect(await bar.widget.getHandler()).toBe(await bar.widget.getHandler());
+
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(await backendOf("canvas")).toBeUndefined();
+        expect(warn).toHaveBeenCalledOnce();
+        bar.noteContext.viewScope.viewMode = "source";
+        expect(await backendOf("canvas")).toBe(FindInCode);
+    });
+
+    it("keeps its counters when the backend declines a step or a write", async () => {
+        const bar = await openBar({ needle: 2 });
+        await bar.search("needle");
+        bar.handler.findNext.mockResolvedValueOnce(false);
+        await bar.press("Enter");
+        await bar.settle();
+        expect(bar.counters()).toEqual([ "1", "2" ]);
+
+        bar.handler.replaceAll.mockResolvedValueOnce({ isDropped: true, result: null });
+        await bar.widget.replaceAll();
+        await bar.settle();
+        expect(bar.counters()).toEqual([ "1", "2" ]);
+        expect(toast.showMessage).toHaveBeenCalledExactlyOnceWith("find.nothing_replaced");
+    });
+
+    it("replaces nothing in a backend that only finds", async () => {
+        const bar = await openBar({ needle: 2 });
+        const { performFind, findNext, findBoxClosed } = createHandler({ needle: 2 });
+        vi.spyOn(bar.widget, "getHandler").mockResolvedValue(
+            { performFind, findNext, findBoxClosed } as unknown as
+                Awaited<ReturnType<FindWidget["getHandler"]>>);
+        await bar.reopen();
+        await bar.search("needle");
+        await bar.widget.replaceAll();
+        await bar.settle();
+        expect(bar.counters()).toEqual([ "1", "2" ]);
+        expect(performFind).toHaveBeenCalledOnce();
+        expect(bar.handler.replaceAll).not.toHaveBeenCalled();
     });
 });
 

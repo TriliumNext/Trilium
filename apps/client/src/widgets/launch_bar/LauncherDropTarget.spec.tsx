@@ -122,6 +122,13 @@ describe("dropNotesOnLaunchBar", () => {
             [ [ "_lbAvailableLaunchers_hidden" ], `${VISIBLE}_c` ]
         ]);
 
+        const afterC = { side: "after", noteId: "c" } as const;
+        await dropNotesOnLaunchBar([ "a", "hidden" ], VISIBLE, afterC);
+        expect(vi.mocked(branches.moveAfterBranch).mock.calls).toEqual([
+            [ [ "_lbAvailableLaunchers_hidden" ], `${VISIBLE}_c` ],
+            [ [ `${VISIBLE}_a` ], `${VISIBLE}_c` ]
+        ]);
+
         await dropNotesOnLaunchBar([ "hidden" ], VISIBLE, { side: "end" });
         expect(branches.moveToParentNote)
             .toHaveBeenCalledWith([ "_lbAvailableLaunchers_hidden" ], `_lbRoot_${VISIBLE}`);
@@ -254,6 +261,8 @@ describe("LauncherDropTarget", () => {
         const event = drag(bar, "dragover", { y: 70, types: [ "Files" ] });
         expect(event.defaultPrevented).toBe(false);
         expect(indicator()).toBeNull();
+        const drop = drag(bar, "drop", { y: 70, types: [ "Files" ] });
+        expect(drop.defaultPrevented).toBe(false);
     });
 
     it("removes the line once the drag leaves the bar or stops arriving", () => {
@@ -294,10 +303,27 @@ describe("LauncherDropTarget", () => {
         expect(branches.cloneNoteBefore).toHaveBeenCalledWith("n1", `${VISIBLE}_b`);
 
         drag(bar, "drop", { y: 70, text: "not json" });
+        drag(bar, "drop", { y: 70, text: JSON.stringify({ noteId: "n1" }) });
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve));
         });
         expect(branches.cloneNoteBefore).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws the line across a horizontal bar, past a launcher of several buttons", () => {
+        const bar = mountBar({
+            a: new DOMRect(10, 6, 40, 41), b: new DOMRect(60, 6, 40, 41)
+        }, new DOMRect(0, 0, 400, 53), true);
+        const second = document.createElement("button");
+        second.getBoundingClientRect = () => new DOMRect(110, 6, 100, 41);
+        bar.querySelector("[data-launcher-id=b]")?.append(second);
+
+        // Left of the middle of B, which goes from 60 to 210.
+        drag(bar, "dragover", { x: 130 });
+        expect(indicator()?.style.left).toBe("55px");
+        drag(bar, "dragover", { x: 140 });
+        expect(indicator()?.style.left).toBe("215px");
+        expect(indicator()?.style.height).toBe("53px");
     });
 
     it("follows a right-to-left horizontal bar in its reading order", () => {
