@@ -207,22 +207,56 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
      */
     override save(opts: SavingOpts = {}): this {
         const before = this.attributeId ? readStoredRow(this.attributeId) : null;
-        const isServiceLabel = isReminderServiceLabel(this.name ?? "")
-            || (!!before && isReminderServiceLabel(before.name));
-        if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
-            throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
-                + "only the reminder code writes it.");
+        const isNew = !before;
+
+        try {
+            const isServiceLabel = isReminderServiceLabel(this.name ?? "")
+                || (!!before && isReminderServiceLabel(before.name));
+            if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
+                throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
+                    + "only the reminder code writes it.");
+            }
+
+            getSql().transactional(() => {
+                super.save({ ...opts, storedRow: before });
+                const after = this.getPojo();
+                reminderHooks.recordRemoval({
+                    before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+                });
+                reminderHooks.takeAttributeWrite(before, after);
+            });
+            return this;
+        } catch (e) {
+            if (isNew) {
+                this.detachFromBecca();
+            }
+            throw e;
+        }
+    }
+
+    private detachFromBecca() {
+        if (this.attributeId && this.becca.attributes[this.attributeId] === this) {
+            delete this.becca.attributes[this.attributeId];
         }
 
-        getSql().transactional(() => {
-            super.save({ ...opts, storedRow: before });
-            const after = this.getPojo();
-            reminderHooks.recordRemoval({
-                before, after, removedAt: this.getUtcDateChanged(), deleteId: null
-            });
-            reminderHooks.takeAttributeWrite(before, after);
-        });
-        return this;
+        const ownerNote = this.becca.notes[this.noteId];
+        if (ownerNote) {
+            const idx = ownerNote.ownedAttributes.indexOf(this);
+            if (idx !== -1) {
+                ownerNote.ownedAttributes.splice(idx, 1);
+            }
+        }
+
+        const key = `${this.type}-${(this.name ?? "").toLowerCase()}`;
+        this.becca.attributeIndex[key]?.delete(this);
+
+        const targetNote = this.targetNote;
+        if (targetNote) {
+            const idx = targetNote.targetRelations.indexOf(this);
+            if (idx !== -1) {
+                targetNote.targetRelations.splice(idx, 1);
+            }
+        }
     }
 
     /**
