@@ -768,6 +768,11 @@ function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabe
 
     useEffect(() => {
         if (!blob) return;
+        // A shared page has no API to open the file, so its blob carries the XML instead.
+        if (blob.content) {
+            setXmlString(blob.content);
+            return;
+        }
         server.get<string | Uint8Array>(`notes/${note.noteId}/open`, undefined, true).then(xmlResponse => {
             if (xmlResponse instanceof Uint8Array) {
                 setXmlString(new TextDecoder().decode(xmlResponse));

@@ -72,6 +72,7 @@ import { buildNote } from "../../test/easy-froca";
 import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import AttributeList, { getAttributeKind, getDisplayName, listInherited, listInternal, listOwned, splitIntoSections } from "./AttributeList";
+import { TabHeaderSlot } from "./RightPanelWidget";
 
 beforeAll(() => preloadDropdownPopups());
 
@@ -133,11 +134,11 @@ describe("splitIntoSections", () => {
 
     it("sorts the names Trilium reads for itself last, each group keeping its order", () => {
         const { owned } = splitIntoSections(
-            [ plain("cssClass"), plain("priority"), plain("archived"), plain("author") ],
+            [ plain("cssClass"), plain("rating"), plain("archived"), plain("author") ],
             []
         );
 
-        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "priority", "author", "cssClass", "archived" ]);
+        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "rating", "author", "cssClass", "archived" ]);
         expect(owned.map((entry) => entry.isSystem)).toEqual([ false, false, true, true ]);
     });
 });
@@ -422,6 +423,38 @@ describe("AttributeList", () => {
         const [ , savedAgain ] = put.mock.calls[1] as [ string, { name: string; value: string }[] ];
         expect(savedAgain.at(-1)).toEqual(
             { type: "label", name: "label:myLabel", value: "promoted,single,text", isInheritable: false });
+    });
+
+    it("adds a relation definition from the panel's menu, with its settings", async () => {
+        renderPanel(noteWithAttributes());
+        act(() => container.querySelector<HTMLElement>(".attribute-toolbar .bx-plus")?.click());
+        act(() => showContextMenu.mock.calls[0][0].items[4].handler?.());
+        await act(async () => {
+            document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        });
+        const [ , saved ] = put.mock.calls[0] as [ string, Attribute[] ];
+        expect(saved.at(-1)).toEqual({
+            type: "label",
+            name: "relation:myRelation",
+            value: "promoted,single",
+            isInheritable: false
+        });
+    });
+
+    it("takes the focus for the copy and paste keys, unless the press is in an open field", () => {
+        renderPanel(noteWithAttributes());
+        const press = (target: Element | null) => {
+            expect(target).not.toBeNull();
+            act(() => void target?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+        };
+        press(rows()[0].querySelector(".attribute-name"));
+        expect(document.activeElement).toBe(firstPanel());
+
+        act(() => rows()[0].querySelector<HTMLElement>(".attribute-value")?.click());
+        const field = container.querySelector<HTMLElement>(".attribute-value-editor input");
+        act(() => field?.focus());
+        press(field);
+        expect(document.activeElement).toBe(field);
     });
 
     it("creates a label straight in its row, and a draft left nameless not at all", async () => {
@@ -729,6 +762,13 @@ describe("AttributeList", () => {
         const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
         expect(saved.find((attribute) => attribute.name === "done")?.value).toBe("true");
         expect(firstRow().querySelector(".attribute-value .label-flag-set")).not.toBeNull();
+
+        // Another press turns it back.
+        await act(async () => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        expect(put.mock.lastCall?.[1]).toMatchObject([
+            { name: "done", value: "false" }, { name: "label:done" }
+        ]);
+        expect(firstRow().querySelector(".attribute-value .label-flag-unset")).not.toBeNull();
     });
 
     it("shows a colour label as the colour itself, and edits it through the picker", () => {
@@ -849,6 +889,175 @@ describe("AttributeList", () => {
         expect(container.querySelector(".attribute-creation-editor")).toBeNull();
         expect(put).not.toHaveBeenCalled();
         expect(namesIn(container)).not.toContain("discarded");
+    });
+
+    describe("date and time labels", () => {
+        beforeEach(() => {
+            options.set("formattingLocale", "en");
+            options.set("locale", "en");
+            options.set("firstDayOfWeek", "1");
+        });
+
+        it("edits a date, a date and time and a time in their own fields", async () => {
+            renderPanel(buildNote({
+                id: "dated", title: "Dated",
+                "#deadline": "2026-12-17", "#label:deadline": "promoted,single,date",
+                "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime",
+                "#alarm": "09:00", "#label:alarm": "promoted,single,time"
+            }));
+
+            const cases = [
+                [
+                    "deadline", ".date-input:not(.has-time)", "12/17/2026", "12/20/2026",
+                    "2026-12-20"
+                ],
+                [
+                    "meeting", ".date-input.has-time", "12/17/2026, 2:30 PM", "12/20/2026, 7:30 AM",
+                    "2026-12-20T07:30"
+                ],
+                [ "alarm", ".time-input", "9:00 AM", "7:30", "07:30" ]
+            ];
+            for (const [ index, [ name, kind, shown, typed, saved ] ] of cases.entries()) {
+                const field = openValueEditor(name);
+                expect(field.closest(kind), name).not.toBeNull();
+                expect(textOf(field), name).toBe(shown);
+
+                await typeInto(field, typed);
+                expect(put, name).toHaveBeenCalledTimes(index);
+                await pressKey(field, "Enter");
+                expect(container.querySelector(".attribute-value-editor"), name).toBeNull();
+                expect(put, name).toHaveBeenCalledTimes(index + 1);
+                expect(savedValue(index, name)).toBe(saved);
+            }
+
+            // One Escape closes the editor and keeps the stored value.
+            let field = openValueEditor("deadline");
+            await openedCalendar();
+            await typeInto(field, "12/24/2026");
+            await pressKey(field, "Escape");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(valueOf("deadline")?.textContent).toBe("2026-12-20");
+
+            // Enter keeps text that is not a date in the editor, with its message.
+            field = openValueEditor("deadline");
+            await typeInto(field, "someday");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor .picker-input-message"))
+                .not.toBeNull();
+            expect(put).toHaveBeenCalledTimes(3);
+
+            // An emptied field leaves the label without a value.
+            await typeInto(field, "");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(put).toHaveBeenCalledTimes(4);
+            expect(savedValue(3, "deadline")).toBe("");
+        });
+
+        it("keeps the editor open while its calendar is used, until a press outside", async () => {
+            renderPanel(buildNote({
+                id: "planned", title: "Planned",
+                "#deadline": "2026-12-17", "#label:deadline": "promoted,single,date",
+                "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime"
+            }));
+
+            // One Enter commits the field, and closes the calendar and the editor.
+            let field = openValueEditor("deadline");
+            await openedCalendar();
+            await typeInto(field, "12/24/2026");
+            await pressKey(field, "Enter");
+            expect(document.querySelector(".picker-input-dialog[id]")).toBeNull();
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(savedValue(0, "deadline")).toBe("2026-12-24");
+
+            field = openValueEditor("meeting");
+            const dialog = await openedCalendar();
+            const day = dialog.querySelector<HTMLElement>("[data-calendar-date='2026-12-24']");
+            expect(day).not.toBeNull();
+
+            // The focus moves to a day, and back to the field.
+            act(() => day?.focus());
+            act(() => field.focus());
+            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+
+            // A press on a part of the calendar that takes no focus moves the focus to the body.
+            act(() => {
+                dialog.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+                field.blur();
+                dialog.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+            });
+            act(() => day?.click());
+            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+            expect(textOf(field)).toBe("12/24/2026, 2:30 PM");
+            expect(put).toHaveBeenCalledOnce();
+
+            // A press outside closes the calendar, which commits the field, and ends the edit.
+            await act(async () => {
+                document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            });
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(put).toHaveBeenCalledTimes(2);
+            expect(savedValue(1, "meeting")).toBe("2026-12-24T14:30");
+        });
+
+        it("creates a label with a date in the date field of its name's definition", async () => {
+            renderPanel(buildNote({
+                id: "undated", title: "Undated", "#label:deadline": "promoted,single,date"
+            }));
+            act(() => container.querySelector<HTMLElement>(".attribute-add-row")?.click());
+
+            const editor = container.querySelector<HTMLElement>(".attribute-creation-editor");
+            const name = editor?.querySelector<HTMLInputElement>(".attribute-creation-name input");
+            expect(name).not.toBeNull();
+            await typeInto(name as HTMLInputElement, "deadline");
+
+            const field = editor?.querySelector<HTMLInputElement>(
+                ".attribute-creation-value .date-input input");
+            expect(field).not.toBeNull();
+            await typeInto(field as HTMLInputElement, "12/20/2026");
+            await pressKey(field as HTMLInputElement, "Enter");
+
+            expect(container.querySelector(".attribute-creation-editor")).toBeNull();
+            expect(put).toHaveBeenCalledOnce();
+            const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
+            expect(saved.at(-1))
+                .toMatchObject({ type: "label", name: "deadline", value: "2026-12-20" });
+        });
+
+        /** Opens the value editor of the owned label `name`, and returns its text field. */
+        function openValueEditor(name: string) {
+            act(() => valueOf(name)?.click());
+            const field = container.querySelector<HTMLInputElement>(
+                ".attribute-value-editor .picker-input input");
+            expect(field, name).not.toBeNull();
+            return field as HTMLInputElement;
+        }
+
+        /** The value of the owned label `name`, which a press edits. */
+        function valueOf(name: string) {
+            const slots = container.querySelectorAll<HTMLElement>(".attribute-value.editable");
+            const value = [ ...slots ].find((slot) => {
+                const row = slot.closest(".attribute-row");
+                return row?.querySelector(".attribute-name")?.textContent === name;
+            });
+            expect(value, name).toBeDefined();
+            return value;
+        }
+
+        /** Waits for the calendar that the focus of the field opens, and returns it. */
+        async function openedCalendar() {
+            return await vi.waitFor(() => {
+                const found = document.querySelector<HTMLElement>(".picker-input-dialog[id]");
+                expect(found).not.toBeNull();
+                return found as HTMLElement;
+            });
+        }
+
+        /** The value of `name` in the save at `index`. */
+        function savedValue(index: number, name: string) {
+            const [ , saved ] = put.mock.calls[index] as [ string, Attribute[] ];
+            return saved.find((attribute) => attribute.name === name)?.value;
+        }
     });
 
     it("skips the reloads it caused itself while an editor is open, and follows a foreign one", () => {
@@ -1248,6 +1457,24 @@ describe("AttributeList", () => {
         expect(firstPanel().className).not.toContain("selecting");
     });
 
+    it("lets the selection go on Escape, and leaves the key to others without one", () => {
+        renderPanel(noteWithAttributes());
+        const outside = vi.fn();
+        container.addEventListener("keydown", outside);
+        const escape = () => act(() => {
+            rows()[0].dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        pick(0, { ctrlKey: true });
+        expect(selectedNames()).toEqual([ "author" ]);
+        escape();
+        expect(selectedNames()).toEqual([]);
+        expect(outside).not.toHaveBeenCalled();
+        escape();
+        expect(outside).toHaveBeenCalledOnce();
+        container.removeEventListener("keydown", outside);
+    });
+
     it("selects every row from the toolbar's checkbox with none selected, and clears any selection from it", () => {
         renderPanel(noteWithAttributes());
         const box = selectAllBox();
@@ -1370,6 +1597,125 @@ describe("AttributeList", () => {
         act(() => clipboardItem("bx bx-x")?.click());
         expect(getHeldAttributes()).toEqual([]);
         expect(clipboardToggle()).toBeNull();
+    });
+
+    it("shows a held relation by the ID of its target when the target is not loaded", () => {
+        holdAttributes([
+            { type: "relation", name: "author", value: "unloadedNote", isInheritable: false }
+        ]);
+        renderPanel(buildNote({ id: "receiver", title: "Receiver" }));
+
+        act(() => clipboardToggle()?.click());
+        const held = document.querySelector(
+            ".tn-dropdown-portal [role=menuitem][aria-disabled=true] .description");
+        expect(held?.textContent).toBe("unloadedNote");
+    });
+
+    it("lists nothing and offers nothing once no note is shown, and starts over with the next",
+        () => {
+        renderPanel(noteWithAttributes());
+        expect(toolbarIcons()).toContain("bx bx-plus");
+        expect(rows().length).toBeGreaterThan(0);
+
+        showNote(null);
+        expect(rows()).toHaveLength(0);
+        expect(cardIds()).toEqual([ "attributes" ]);
+        expect(container.querySelector(".attribute-toolbar")).toBeNull();
+        expect(container.querySelector(".attribute-add-row")).toBeNull();
+
+        showNote(buildNote({ id: "next", title: "Next", "#other": "x" }));
+        expect(namesIn(container)).toEqual([ "other" ]);
+    });
+
+    it("puts its toolbar in the header of the tab when the host gives it a place there", () => {
+        const slot = document.createElement("div");
+        shownNote.current = noteWithAttributes();
+        act(() => render(
+            <TabHeaderSlot.Provider value={slot}><AttributeList /></TabHeaderSlot.Provider>,
+            container));
+        expect(slot.querySelector(".attribute-toolbar .bx-plus")).not.toBeNull();
+        expect(container.querySelector(".attribute-toolbar")).toBeNull();
+        expect(rows().length).toBeGreaterThan(0);
+    });
+
+    it("sums up a definition by its inverse relation and its display name", () => {
+        renderPanel(buildNote({
+            id: "defining", title: "Defining",
+            "#relation:parentOf": "promoted,alias=Child of,single,inverse=childOf",
+            "#relation:plain": "promoted,single"
+        }));
+        const summaries = [
+            ...card("attributes-definitions").querySelectorAll(".attribute-value.definition")
+        ];
+        expect(summaries.map((summary) => summary.querySelector(".definition-display-name")
+            ?.textContent)).toEqual([ "Child of", undefined ]);
+        expect(summaries.map((summary) => !!summary.querySelector(".bx-reply")))
+            .toEqual([ true, false ]);
+    });
+
+    it("deletes nothing when the deletion of several is refused, or confirmed for another note",
+        async () => {
+        renderPanel(noteWithAttributes());
+        pick(0, { ctrlKey: true });
+        pick(1, { ctrlKey: true });
+        confirm.mockResolvedValueOnce(false);
+        rightPress(1);
+        await act(async () => menuItem("bx bx-trash")?.handler?.());
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(put).not.toHaveBeenCalled();
+        expect(selectedNames()).toEqual([ "author", "cssClass" ]);
+
+        let answer: (confirmed: boolean) => void = () => {};
+        confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+            answer = resolve;
+        }));
+        rightPress(1);
+        menuItem("bx bx-trash")?.handler?.();
+        showNote(buildNote({ id: "elsewhere", title: "Elsewhere", "#other": "x", "#more": "y" }));
+        await act(async () => answer(true));
+        expect(put).not.toHaveBeenCalled();
+        expect(namesIn(container)).toEqual([ "other", "more" ]);
+
+        // On the note they were picked on, the answer does delete them.
+        pick(0, { ctrlKey: true });
+        pick(1, { ctrlKey: true });
+        rightPress(1);
+        await act(async () => menuItem("bx bx-trash")?.handler?.());
+        expect(put).toHaveBeenCalledOnce();
+        expect(put.mock.calls[0].slice(0, 2)).toEqual([ "notes/elsewhere/attributes", [] ]);
+    });
+
+    it("keeps the value editor open while the window has lost the focus to a dialog", async () => {
+        renderPanel(noteWithAttributes());
+        act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        const input = container.querySelector<HTMLInputElement>(".attribute-value-editor input");
+        expect(input).not.toBeNull();
+        const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        const leave = () => act(async () => {
+            input?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        input?.blur();
+        await leave();
+        expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+
+        hasFocus.mockReturnValue(true);
+        await leave();
+        expect(container.querySelector(".attribute-value-editor")).toBeNull();
+        hasFocus.mockRestore();
+    });
+
+    it("keeps the focus in the field for a press on a button beside it", () => {
+        renderPanel(buildNote({ id: "tinted", title: "Tinted", "#color": "#8000ff" }));
+        act(() => firstRow().querySelector<HTMLElement>(".attribute-value")?.click());
+        const press = (selector: string) => {
+            const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+            const target = container.querySelector(`.attribute-value-editor ${selector}`);
+            expect(target, selector).not.toBeNull();
+            act(() => void target?.dispatchEvent(event));
+            return event.defaultPrevented;
+        };
+        expect(press("input")).toBe(false);
+        expect(press(":not(input, :has(input))")).toBe(true);
     });
 
     function clipboardToggle() {
@@ -1510,7 +1856,7 @@ describe("AttributeList", () => {
     }
 
     /** Reads another note in the panel already rendered, as navigating to one does. */
-    function showNote(note: FNote) {
+    function showNote(note: FNote | null) {
         act(() => {
             shownNote.current = note;
             for (const listener of shownNote.listeners) {
@@ -1549,6 +1895,25 @@ function setDevBuild(isDev: boolean) {
 
 function namesIn(root: Element) {
     return [ ...root.querySelectorAll(".attribute-name") ].map((name) => name.textContent);
+}
+
+async function typeInto(input: HTMLInputElement, text: string) {
+    await act(async () => {
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+async function pressKey(target: HTMLElement, key: string) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    await act(async () => {
+        target.dispatchEvent(event);
+    });
+}
+
+/** The text of a date or time field, with the narrow no-break space before AM and PM as a space. */
+function textOf(input: HTMLInputElement) {
+    return input.value.replace(/\s/g, " ");
 }
 
 function iconsIn(root: Element) {

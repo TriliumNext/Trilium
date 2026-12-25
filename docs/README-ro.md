@@ -367,8 +367,6 @@ legăturile descrise în secțiunea „Discutați cu noi” de mai sus.
 * [nriver](https://github.com/nriver) pentru sistemul de internaționalizare.
 * [Thomas Frei](https://github.com/thfrei) pentru munca sa originală pentru
   notițele de tip schiță.
-* [antoniotejada](https://github.com/nriver) pentru implementarea originală a
-  widget-ului de evidențiere al sintaxei.
 * [Tabler Icons](https://tabler.io/icons) pentru iconițele din bara de sistem.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

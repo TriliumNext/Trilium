@@ -1,5 +1,6 @@
 "use strict";
 
+import { getLog } from "@triliumnext/core";
 import Database from "better-sqlite3";
 import { existsSync } from "fs";
 import dataDir from "../services/data_dir.js";
@@ -34,10 +35,15 @@ void sql_init.dbReady.then(() => {
         return;
     }
 
-    dbConnection = new Database(dbPath, {
-        readonly: true,
-        nativeBinding: getNativeBinding()
-    });
+    try {
+        dbConnection = new Database(dbPath, {
+            readonly: true,
+            nativeBinding: getNativeBinding()
+        });
+    } catch (e) {
+        getLog().error(`Could not open the database for shared notes: ${e}`);
+        return;
+    }
     dbConnectionReady = true;
 
     for (const eventType of [`exit`, `SIGINT`, `SIGUSR1`, `SIGUSR2`, `SIGTERM`]) {

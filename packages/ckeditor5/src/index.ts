@@ -149,12 +149,6 @@ declare module "ckeditor5" {
     }
 
     interface EditorConfig {
-        syntaxHighlighting?: {
-            loadHighlightJs: (mimeType: string) => Promise<any>;
-            mapLanguageName(mimeType: string): string;
-            defaultMimeType: string;
-            enabled: boolean;
-        },
         moveBlockUp?: {
             keystroke: string[];
         },
@@ -164,12 +158,12 @@ declare module "ckeditor5" {
         clipboard?: {
             copy(text: string): void;
             /**
-             * Copies rich HTML, with `plainText` as the plain-text alternative. Provided by the host
-             * because `navigator.clipboard.write()` only exists in secure contexts, and Trilium is
-             * routinely served over plain HTTP on a LAN — the host falls back to a copy-event
-             * handler there.
+             * Copies a reference link to `href`, a link inside Trilium (`#root/…`), whose text is
+             * `title`. The host gives the link an address that other applications can open, and
+             * provides the write because `navigator.clipboard.write()` only exists in secure
+             * contexts, while Trilium is routinely served over plain HTTP on a LAN.
              */
-            copyHtml?(html: string, plainText: string): void;
+            copyReference?(href: string, title: string): void;
         },
         clipboardImageEmbed?: ClipboardImageEmbedConfig,
         imageEditingSource?: ImageEditingSourceConfig,

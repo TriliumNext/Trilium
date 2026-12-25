@@ -18,6 +18,7 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | `packages/trilium-core/src/services/notifications/service.spec.ts` | a private service with a recording transport, raises, budgets, alerts, sensitivity |
 | `packages/trilium-core/src/services/notifications/transients.spec.ts` | transient notifications, tokens, limits, expiry |
 | `packages/commons/src/lib/notification_rules.spec.ts` | the checks of fields, and the check, the scope and the view of a transient notification |
+| `packages/commons/src/lib/notification_render_hooks.spec.ts` | the rules of render hooks, and the shared cases of `notification_render_fixtures.ts` |
 | `packages/trilium-core/src/routes/api/notifications.spec.ts` | the routes through `CoreApiTester` |
 | `packages/trilium-core/src/services/notifications/channels/forwarder.spec.ts` | a forwarder with a spec channel type, script channels, deliveries |
 | `packages/trilium-core/src/services/notifications/scenarios.spec.ts` | two databases that sync, through `SyncInstances` (`src/test/sync_instances.ts`) |
@@ -32,7 +33,10 @@ The trailing argument is a substring of the spec paths: pass the name of your ow
 | `apps/server/spec/etapi/notification_utils.ts` | `raiseAs()`, `clearNotifications()`, `peerRow()` and `syncInRow()`, `storePeerToken()`, `loginPage()`, `setReadOnly()`, `spyOnOutput()` |
 | `apps/server/src/etapi/notification_waits.spec.ts` | `NotificationWaits` with a fake service, a `FakeResponse` and fake timers |
 | `apps/client/src/services/notifications.spec.ts` | the store, with `ws.js` mocked; both scopes of transient notifications, with `froca.getNote()` spied for the `window` scope |
-| `apps/client/src/services/notification_display.spec.ts` | handlers, results, the default action |
+| `apps/client/src/services/notification_display.spec.ts` | the base in both text scopes, render hooks, `describeNotification()` |
+| `apps/client/src/services/notification_core_channels.spec.ts` | the host of a window: the feeds, the ports, the turns of an alert |
+| `apps/client/src/services/notification_presses.spec.ts` | handlers, results, the default action |
+| `apps/desktop/src/services/system_notifications/channel.spec.ts` | `trilium:desktop` with a fake `electron`, and a window that answers for its render hooks |
 | `apps/client/src/test/notification_channels.ts` | `makeChannel()`, `makeWebhook()`, `makeForwarding()`, `makeList()` for the channels card |
 | `apps/client/src/test/fake_backend.tsx` | `backend`, `mockServer()`, `mockI18n()` and `mockModal()` for the specs of the channels card and its dialogs, loaded in the factories of `vi.mock()` |
 | `packages/trilium-core/src/test/notification_fixtures.ts` | `clearTables()`, `deleteReminderNotes()`, `codeOf()`, `fillNotificationStore()`, `failOnCall()` |
@@ -168,6 +172,7 @@ event. `createNote()` stands for a helper that calls `noteService.createNewNote(
   `fakeHost.registerHandler()` a handler name, `fakeHost.offer()` offers an alert to the panel, and
   `fakePort` is the port, a spy per call. A spec that loads the modules again takes the fake host
   through the mocked path, as `notification_alerts.spec.ts` does.
+- A render hook: [render-hooks.md](render-hooks.md) has the ways to test one.
 - The channels card and its dialogs: the fixtures of `apps/client/src/test/notification_channels.ts`.
 
 ## ETAPI

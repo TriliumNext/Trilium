@@ -1,3 +1,4 @@
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import attributes, { setAttribute } from "../../../services/attributes";
@@ -11,7 +12,7 @@ import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
     canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
-    skipOccurrence, splitSeries, writeEventRecurrence, writeEventReminder
+    skipOccurrence, splitSeries, writeEventDates, writeEventRecurrence, writeEventReminder
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -120,6 +121,58 @@ describe("writeEventRecurrence", () => {
             [ "repeats", "" ],
             [ "recurrence", null ]
         ]);
+    });
+});
+
+describe("the writers on the due date of a task that is an event as well", () => {
+    const DUE = getReminderClass("due");
+
+    beforeEach(() => vi.mocked(setAttribute).mockClear());
+
+    /** A task in a list that repeats, whose rule and start date have other names as an event. */
+    function buildTask() {
+        const list = buildNote({ title: "List", "#taskRecurrence": "RRULE:FREQ=DAILY",
+            "#dueTime": "18:00" });
+        return buildNote({
+            title: "Water the plants", "~template": list.noteId,
+            "#dueDate": "2027-03-16", "#taskRecurrence": "RRULE:FREQ=WEEKLY",
+            "#startDate": "2027-03-17", "#recurrence": "RRULE:FREQ=MONTHLY",
+            "#calendar:recurrence": "repeats", "#calendar:startDate": "begins",
+            "#begins": "2027-03-18", "#repeats": "RRULE:FREQ=YEARLY"
+        });
+    }
+
+    it("write and clear the rule of the class alone, whatever the calendar renames", async () => {
+        const task = buildTask();
+        await writeEventRecurrence(task, "RRULE:FREQ=DAILY;INTERVAL=2", undefined, DUE);
+        await writeEventRecurrence(task, null, undefined, DUE);
+        expect(writtenLabels()).toEqual([
+            [ "taskRecurrence", "RRULE:FREQ=DAILY;INTERVAL=2" ],
+            // The list gives the task a rule, which an empty label hides.
+            [ "taskRecurrence", "" ]
+        ]);
+
+        vi.mocked(setAttribute).mockClear();
+        await writeEventRecurrence(task, null);
+        expect(writtenLabels()).toEqual([ [ "repeats", null ], [ "recurrence", null ] ]);
+
+        vi.mocked(setAttribute).mockClear();
+        await writeEventRecurrence(buildNote({ title: "Task", "#taskRecurrence": "x" }), null,
+            undefined, DUE);
+        expect(writtenLabels()).toEqual([ [ "taskRecurrence", null ] ]);
+    });
+
+    it("write the dates of the class alone, and no end for one without it", async () => {
+        const task = buildTask();
+        await writeEventDates(task,
+            { startDate: "2027-03-20", startTime: null, endDate: null, endTime: null },
+            undefined, { reminderClass: DUE });
+        expect(writtenLabels()).toEqual([ [ "dueDate", "2027-03-20" ], [ "dueTime", "" ] ]);
+
+        vi.mocked(setAttribute).mockClear();
+        await writeEventDates(task, { startDate: "2027-03-16", startTime: "18:00" },
+            undefined, { skipsUnchanged: true, reminderClass: DUE });
+        expect(writtenLabels()).toEqual([]);
     });
 });
 
@@ -468,6 +521,21 @@ describe("moving an occurrence", () => {
                 .toBeGreaterThan(vi.mocked(note_create.createNote).mock.invocationCallOrder[0]);
         });
 
+    it("keeps the days of an occurrence moved to several, and writes no end for a single day",
+        async () => {
+        vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        for (const [ endDate, expected ] of [
+            [ "2026-12-18", [ [ "endDate", "2026-12-18" ] ] ], [ "2026-12-16", [] ]
+        ] as const) {
+            const part = buildNote({ title: "Standup" });
+            vi.mocked(note_create.createNote).mockResolvedValue({ note: part, branch: undefined });
+            await moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16", endDate });
+            expect(vi.mocked(setAttribute).mock.calls
+                .filter(([ target, , name ]) => target === part && name === "endDate")
+                .map((call) => [ call[2], call[3] ])).toEqual(expected);
+        }
+    });
+
     it("stops the child from repeating by a rule it inherits", async () => {
         vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
         const note = buildNote({
@@ -494,6 +562,10 @@ describe("moving an occurrence", () => {
 
         await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
             .rejects.toThrow("offline");
+        // Created, but not found afterwards.
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: null, branch: undefined });
+        await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
+            .rejects.toThrow(/could not be created/);
         expect(addLabel).not.toHaveBeenCalled();
     });
 });
@@ -526,5 +598,11 @@ describe("splitting a series", () => {
         expect(await splitSeries(note, "2026-12-08", calendar)).toBe("part");
         expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/calendar/split-series`,
             { occurrence: "2026-12-08", parentNoteId: group.noteId });
+
+        // A note that the calendar shows without holding it, as its search results do.
+        const search = buildNote({ title: "Search" });
+        await splitSeries(note, "2026-12-08", search);
+        expect(post).toHaveBeenLastCalledWith(expect.any(String),
+            { occurrence: "2026-12-08", parentNoteId: search.noteId });
     });
 });

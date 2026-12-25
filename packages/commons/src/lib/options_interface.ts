@@ -86,6 +86,10 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     codeNotesMimeTypes: string;
     contentManagerSortOrder: string;
     contentManagerViewMode: string;
+    /** The period of the groups of the Recent changes dialog. */
+    recentChangesGrouping: "day" | "month" | "year";
+    /** The period of the groups of the list of reminders. */
+    reminderListGrouping: "day" | "month" | "year";
     headingStyle: string;
     highlightsList: string;
     customSearchEngineName: string;
@@ -100,6 +104,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * An empty value means "follow the application's language" rather than "no language".
      */
     defaultContentLanguage: string;
+    /** The CodeMirror theme of code blocks, unless {@link codeBlockThemeMatchesApp}. */
     codeBlockTheme: string;
     codeBlockThemeMatchesApp: boolean;
     codeBlockThemeLight: string;
@@ -191,6 +196,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     firstDayOfWeek: number;
     firstWeekOfYear: number;
     minDaysInFirstWeek: number;
+    /**
+     * Per device. The step of the minutes that a time picker shows in the desktop layout: 1, 5 or
+     * 10. The mobile layout has {@link mobileTimePickerMinuteStep}.
+     */
+    timePickerMinuteStep: number;
+    /** Per device. The {@link timePickerMinuteStep} of the mobile layout. */
+    mobileTimePickerMinuteStep: number;
     languages: string;
 
     // Appearance
@@ -309,6 +321,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     hideOnAutoStart: boolean;
     editedNotesOpenInRibbon: boolean;
     codeBlockWordWrap: boolean;
+    /** Whether code blocks show line numbers where a block does not set them. Synced. */
+    codeBlockLineNumbers: boolean;
     codeBlockTabWidth: number;
     codeNoteTabWidth: number;
     codeNoteIndentWithTabs: boolean;
@@ -466,8 +480,6 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     reminderTimeZone: string;
     /** When a reminder whose start has no time is due, as `HH:mm`. */
     reminderAllDayTime: string;
-    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
-    reminderDefaultSnooze: string;
     /**
      * Device option, JSON: since when each card of a reminder has been held without its reminder,
      * by notification ID, in milliseconds.
@@ -482,6 +494,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     reminderServerHolds: string;
     /** Device option: the holds of pushed batches, one JSON object per line. */
     reminderPushHolds: string;
+    /**
+     * Device option, JSON: the instance IDs under which this device pushed since the last sync
+     * that it completed.
+     */
+    reminderPushers: string;
     /**
      * Device option, JSON: the notification IDs of the generations that this instance announced
      * by an alert or by a summary.

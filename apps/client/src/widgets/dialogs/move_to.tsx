@@ -20,6 +20,7 @@ export default function MoveToDialog() {
 
     useTriliumEvent("moveBranchIdsTo", ({ branchIds }) => {
         setMovedBranchIds(branchIds);
+        setSuggestion(null);
         setShown(true);
     });
 

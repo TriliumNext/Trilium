@@ -6,8 +6,10 @@ release, a change of anything in this file changes what two versions compute: on
 generation that the other does not know, or keeps the other value of a merge. That is a change of
 the sync protocol, which bumps `SYNC_VERSION` (`packages/trilium-core/src/services/app_info.ts`).
 Each value has a spec with fixed inputs and fixed expected outputs (`identity.spec.ts`,
-`tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `marks.spec.ts`, `schedule.spec.ts`,
-`label_order.spec.ts`); a change that fails one is a protocol change, not a spec to update.
+`tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `closings.spec.ts`, `marks.spec.ts`,
+`schedule.spec.ts`, `schedule_pauses.spec.ts`, `label_order.spec.ts` and the
+`series_identity.spec.ts` of commons); a change that fails one is a protocol change, not a spec to
+update.
 
 The Developer Guide publishes these values to other programs: _Interacting with reminders_ (the
 key, the IDs and the tags, with test values that `identity.spec.ts` fixes too) and _Reminders in
@@ -15,21 +17,25 @@ the sync protocol_ (the three service labels, their computed IDs and their merge
 value updates those pages in the same change.
 
 The schedule and the walk are contracts too: see
-[definitions-and-schedule.md](definitions-and-schedule.md).
+[definitions-and-schedule.md](definitions-and-schedule.md). So are the class table, the identity of
+a series that moves, what a closed task holds back and the states that close it: see
+[classes.md](classes.md).
 
 ## Names
 
 | What | Name |
 | --- | --- |
-| Grant labels | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`) |
+| Classes | `reminder`, `due` (`REMINDER_CLASSES`); the name is also the flag label and the prefix of the parameters |
+| Grant labels | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `due`, `due:notifyBeforeStart`, `due:priority`, `due:snooze`, `due:askForReschedule`, `due:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`, built from the classes) |
+| Label of a series that moves | `taskSeries`, neither a grant nor a service label |
 | Service labels | `reminder:state`, `reminder:activated`, `reminder:mark` (`REMINDER_SERVICE_LABELS`; `STATE_LABEL`, `RECORD_LABEL`, `MARK_LABEL`) |
 | Producer | `{ kind: "built-in", name: "trilium:reminders" }` (`REMINDER_PRODUCER` in `payload.ts`) |
-| Handler and actions | `trilium:reminders` (`REMINDER_HANDLER`); `snooze`, `dismiss` (`REMINDER_ACTIONS`) |
+| Handlers and actions | `trilium:reminders` (`REMINDER_HANDLER`) for the class `reminder`, `trilium:reminders:due` (`DUE_REMINDER_HANDLER`) for `due`; `snooze`, `dismiss`, and `mark` on the card of the longhand of `due` alone (`REMINDER_ACTIONS`) |
 | Category | `reminder` |
 | Notice of a label that defines no reminder | ID `trilium:reminders:fault:` and `hashedBlobId(noteId)`; `raisedAt` is the date of the newest owned label at fault saved within the last ten minutes, so every instance raises one generation |
 | Notice at the cap | ID `trilium:reminders:more` (`CAP_NOTICE_ID`) |
-| Synced options | `reminderTimeZone` (empty), `reminderAllDayTime` (`09:00`), `reminderDefaultSnooze` (`10m`) |
-| Device records | `reminderHeldSince`, `reminderPullHolds`, `reminderServerHolds`, `reminderPushHolds`, `reminderAnnounced` |
+| Synced options | `reminderTimeZone` (empty), `reminderAllDayTime` (`09:00`) |
+| Device records | `reminderHeldSince`, `reminderPullHolds`, `reminderServerHolds`, `reminderPushHolds`, `reminderPushers`, `reminderAnnounced` |
 | Event of a converged sync run | `SYNC_CONVERGED` in `events.ts` |
 | Completion request, field of a pull | `POST /api/sync/converged` with `{ instanceId, lastSyncedPush }`; `reminderHolds` |
 | Message of the summary | `{ type: "reminder-summary", id, count }`, with `claimed` when a core channel of the backend claimed it, and `isReoffer: true` when it is sent again after a release |
@@ -53,9 +59,11 @@ neighbor:
 key             = first 12 characters of
                   hash([ "v1", anchorId ?? "", start, rule, leadTime ])               edge start
                   hash([ "v1", anchorId ?? "", start, rule, leadTime, "end", end ])   edge end
+                  a class other than the default appends  "class", name             either edge
 notification ID = "trilium:reminders:" + hash([ "v1", noteId, key, zone, allDayTime ?? "" ])
 state ID        = hash([ "v1", "reminder:state", noteId, key ])
 record ID       = hash([ "v1", "reminder:activated", noteId, kind, isInheritable ])
+closing ID      = hash([ "v1", "reminder:activated", noteId, value, false ])
 mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, mark ])
 ```
 
@@ -68,7 +76,8 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
 | `end` | the anchor of the end of the first occurrence, without the all-day time: `2027-03-16T11:30` for a start with a time, the last day `2027-03-18` for one without (`getEndAnchor()` of `definitions.ts`) |
 | `zone` | `reminderTimeZone` as stored |
 | `allDayTime` | `reminderAllDayTime` as stored, for a start without a time; `null` (hashed as `""`) for a start with one |
-| `kind`, `isInheritable` | `longhand`, `all`, `self`, `start` or `end`; a JSON boolean |
+| `kind`, `isInheritable` | `all`, `self`, or `longhand`, `start` or `end`, with the prefix `due:` for that class; a JSON boolean |
+| `value` | the whole value of a `closing-ended` or `closing-began` record |
 | `line` | the nine base-36 digits of `formatTimeKey()` |
 | `mark` | `seen` or `read` |
 
@@ -77,6 +86,11 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
   reminder. The old key's state then stops counting, and its card is found without its reminder.
   The priority is not in the key either: a change of it gives no new reminder and withdraws no
   card.
+- **The class is in the key**, so a reminder and a due date of one date are two reminders with their
+  own answers. The class `reminder` adds nothing, which keeps its keys. `identity.spec.ts` fixes
+  `gevispsAxOGp` for a due date on `2026-12-25` and `8Sf9WaJ4vZO5` with `1d`.
+- **A series that moves keeps its key**: `start` and `rule` are those of `#taskSeries` where it
+  matches the dates ([classes.md](classes.md)).
 - **`1d` and `24h` are two reminders.** A day of a lead time is a calendar day in the reminder
   zone and an hour is real time, so the two keys differ, and across a change of the clock the due
   times differ by an hour. The fields of the methods of scripts count both as 1,440 minutes
@@ -113,7 +127,7 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
 
 ## The tags
 
-`tags.ts`:
+Commons `reminders/tags.ts`, as the client reads the occurrence of a card too:
 
 ```
 card          = "trilium:reminders:" key ":" occurrence
@@ -132,11 +146,11 @@ line          = nine base-36 digits: the milliseconds of an instant (formatTimeK
 
 | Form | Written by | `raisedAt` |
 | --- | --- | --- |
-| `due` | the commit, for the current occurrence | its due time |
-| `return` | the commit, when a snooze ends; `at` is the time of the snooze | the snooze's `until` |
+| `due` | the commit, for the current occurrence | its due time; but where the newest generation of the ID is of an earlier occurrence and not older than that, 2 ms after it for a live card (the entry of an answer takes the first), or 1 ms after it for an entry. An erased card counts as a live one there: the one that the state answers, by its `answered`, and one back from the snooze of the state, by its `until`, where that is the newest generation of the ID and later than the due time: one of the same instant can be the card of the occurrence itself |
+| `return` | the commit, when a snooze ends; `at` is the time of the snooze | the snooze's `until`, or the next whole second after a newer generation of an earlier occurrence, as for `due` |
 | `back` | the commit, when a withdrawn card's reminder gives its occurrence again; keeps the line and, for a return, `at` | the entry's time plus 1 ms |
 | `dismissed`, `snoozed` | an answer (`writeAnswer()`), or the commit when sync brings a state that covers the card | the card's time plus 1 ms |
-| `withdrawn` | the commit, for a card whose reminder a change made here or a change of an option took away, or that was held without its reminder for an hour where the hold can end; keeps the card's mark | the card's time plus 1 ms |
+| `withdrawn` | the commit, for a card whose reminder, or whose occurrence alone (`isSkipped()`), a change made here or a change of an option took away, or that was held without it for an hour where the hold can end; keeps the card's mark | the card's time plus 1 ms |
 
 - `parseReminderTag()` reads a tag by the first form that it fits, or answers `null`. A
   generation of the producer whose tag does not parse is no card: the gate never holds it and the
@@ -146,8 +160,8 @@ line          = nine base-36 digits: the milliseconds of an instant (formatTimeK
   still knows what was answered.
 - **The answer that a tag stands for** (`getAnswerOfTag()`): `dismissed` and `snoozed` give their
   answer with `answered` one millisecond before the entry; a `return` gives the snooze whose
-  `until` is its own time; a `back` or `withdrawn` tag with `at` gives the snooze whose `until`
-  is its line. The last two cannot tell `answered`.
+  `until` is its own time, which is a whole second for this; a `back` or `withdrawn` tag with
+  `at` gives the snooze whose `until` is its line. The last two cannot tell `answered`.
 - The longest tag, a withdrawn snooze return with a mark, has 79 characters; `tags.spec.ts`
   builds it.
 
@@ -191,7 +205,7 @@ until       = when the snooze ends, a whole second, YYYY-MM-DDTHH:mm:ssZ
   answering device. A backend script removes such a row with `markAsDeleted()`, and a state stops
   counting once its reminder has a new key.
 - **Only an answer writes a state, and only a change made here removes one** (`remove-state` of
-  the commit, the reschedule). No instance deletes a state that sync brought.
+  the commit, the new date of a Dismiss). No instance deletes a state that sync brought.
 
 ### The merge in sync
 
@@ -232,15 +246,15 @@ position 0:
 
 ```
 value = kind " " time
-kind  = "longhand" | "all" | "self" | "start" | "end"
+kind  = "all" | "self" | [ class ":" ] ( "longhand" | "start" | "end" )
 time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the row)
 ```
 
 | Removed row | Kind | Inheritable |
 | --- | --- | --- |
-| `#reminder=off` (any case, trimmed) | `longhand` | as the label |
-| `#reminder:notifyBeforeStart` or `#reminder:notifyInAdvance` whose value reads as `off` (class `start-off`) | `start` | as the label |
-| `#reminder:notifyBeforeEnd` whose value reads as `off` (class `end-off`) | `end` | as the label |
+| `#reminder=off` (any case, trimmed), and the flag of another class | `longhand`, `due:longhand` | as the label |
+| `#reminder:notifyBeforeStart` or `#reminder:notifyInAdvance` whose value reads as `off`, and the label of that parameter in another class | `start`, `due:start` | as the label |
+| `#reminder:notifyBeforeEnd` whose value reads as `off` | `end` | as the label |
 | `#archived` | `all` | as the label |
 | `#template` | `self` | no |
 | `~template` or `~inherit` | what the old target gave its takers: `longhand` for an opt-out, `start` or `end` for an `off` of an edge, `all` for `#archived`, the kind of an activation record that it brought (`self` left out); none when it gave none | when the relation was, or when an attribute of that kind that the target gave is |
@@ -273,10 +287,14 @@ time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the r
   rule 1 when an `off` of the end goes. `identity.spec.ts` fixes the record IDs of the two new
   kinds (`g0GQB3mCVxmMG4buTUK6` for `start`, inheritable, and `RRTSXXpYXKp8c1FRXOJX` for `end`,
   not inheritable, on `johnSmith001`); those of the three older kinds do not move.
-- **The classes are apart** (`off`, `start-off`, `end-off`), so `isKept()` counts a rename from
-  one to another as a removal. A label edited from `off` to another value is the notice label of
-  the definition, so its new date is in `datedRows`; the record written all the same changes
-  nothing. A shorthand needs no record: its items are in its own label.
+- **A row keeps off what its kind says** (`getBlockingRow()`), so `isKept()` counts a rename from a
+  row of one kind to one of another as a removal. A label edited from `off` to another value is the
+  notice label of the definition, so its new date is in `datedRows`; the record written all the same
+  changes nothing. A shorthand needs no record: its items are in its own label.
+- **The same label keeps the records of the closings of a task** (`closing-ended`,
+  `closing-began`), which are no records of a removal: `parseActivationRecord()` returns `null` for
+  them, their ID hashes the whole value, and nothing changes or removes one
+  ([classes.md](classes.md), "The records of a closing").
 - A build from before milestone 1.1 reads a record of the kind `start` or `end` as a value that
   does not count (`parseActivationRecord()` returns `null`). Only a
   record under its computed ID on its own owner counts (`readActivationRecord()`).
@@ -303,7 +321,7 @@ value = key " " occurrence " " line " " ( "seen" | "read" )
 
 ## Device records
 
-`local_records.ts`. Five device options, written as `lastSyncedPull` is: a statement on the
+`local_records.ts`. Six device options, written as `lastSyncedPull` is: a statement on the
 option's row and on the Becca object, with no entity change.
 
 ```
@@ -311,6 +329,7 @@ reminderHeldSince    {"<id>": <ms>, ...}                  by the ID of a card
 reminderPullHolds    "*" | ,"<noteId>","<noteId>"...      appended per pulled batch
 reminderServerHolds  {"server": "<instanceId>", "version": "...", "notes": {"<noteId>": <endMs>}}
 reminderPushHolds    one JSON hold per line                appended per pushed batch
+reminderPushers      ["<instanceId>", ...]                 the pushes that no completion followed
 reminderAnnounced    ["<notificationId>", ...]            by the key of a generation
 ```
 

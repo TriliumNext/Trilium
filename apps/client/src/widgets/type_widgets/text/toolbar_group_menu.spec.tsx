@@ -69,6 +69,10 @@ describe("createToolbarGroupMenuHost", () => {
                 expect(document.body.style.getPropertyValue("--tn-keyboard-place-height")).toBe("320px");
             });
             expect(document.body.classList).toContain("keyboard-panel-open");
+            expect(menu.classList).not.toContain("replaces-panel");
+            // A menu opened as another closes takes its place over.
+            host.hide();
+            expect(show().menu.classList).toContain("replaces-panel");
         } finally {
             host.hide();
             window.glob.device = "desktop";

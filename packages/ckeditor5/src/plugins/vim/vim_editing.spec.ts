@@ -135,10 +135,6 @@ describe("Vim mode line editing", () => {
             const widget = await createVimEditor("[<horizontalLine></horizontalLine>]");
             press(widget, "dd");
             expect(getContent(widget)).toBe(paragraphs(""));
-
-            const code = await createVimEditor("<codeBlock language=\"plaintext\">[]a</codeBlock>");
-            press(code, "dd");
-            expect(getContent(code)).toBe(paragraphs(""));
         });
 
         it("removes the last line and moves to the line before", async () => {
@@ -197,11 +193,10 @@ describe("Vim mode line editing", () => {
                 item("P1", "a") + item("N1", "b", 1) + item("N2", "c", 2));
         });
 
-        it("removes code lines", async () => {
-            const editor = await createVimEditor(
-                `<codeBlock language="plaintext">a${SB}b${SB}[]c</codeBlock>`);
+        it("removes the last line of a block with soft breaks", async () => {
+            const editor = await createVimEditor(`<paragraph>a${SB}b${SB}[]c</paragraph>`);
             press(editor, "dd");
-            expect(getContent(editor)).toBe(`<codeBlock language="plaintext">a${SB}b</codeBlock>`);
+            expect(getContent(editor)).toBe(`<paragraph>a${SB}b</paragraph>`);
             expect(getCursor(editor)).toBe("1:0");
         });
 
@@ -422,7 +417,7 @@ describe("Vim mode line editing", () => {
                 paragraphs("cd", "[]Ab"),
                 `<heading2>[]Ab</heading2>${paragraphs("cd")}`,
                 item("[]Ab", "a") + item("cd", "b", 1) + paragraphs("ef"),
-                `<codeBlock language="plaintext">[]Ab${SB}cd</codeBlock>`,
+                `<paragraph>[]Ab${SB}cd</paragraph>`,
                 paragraphs("x") + table([ [ "one" ], [ "two" ] ], [ [ "[]Ab" ], [ "four" ] ])
                     + paragraphs("y"),
                 paragraphs("[]Ab") + table([ [ "one" ] ]) + paragraphs("y"),
@@ -508,20 +503,16 @@ describe("Vim mode line editing", () => {
     describe("o and O", () => {
         it("open a line as Enter does", async () => {
             const editor = await createVimEditor(item("[]one", "a")
-                + `<blockQuote>${paragraphs("q")}</blockQuote>`
-                + `<codeBlock language="plaintext">c</codeBlock>`);
+                + `<blockQuote>${paragraphs("q")}</blockQuote>`);
             press(editor, "o");
             typeText(editor, "two");
             press(editor, "<Esc>jo");
-            typeText(editor, "q2");
-            press(editor, "<Esc>jo");
-            typeText(editor, "c2");
+            typeText(editor, "q3");
             press(editor, "<Esc>O");
-            typeText(editor, "c1");
+            typeText(editor, "q2");
             press(editor, "<Esc>");
             expect(getContent(editor)).toBe(item("one", "a") + item("two", "b")
-                + `<blockQuote>${paragraphs("q", "q2")}</blockQuote>`
-                + `<codeBlock language="plaintext">c${SB}c1${SB}c2</codeBlock>`);
+                + `<blockQuote>${paragraphs("q", "q2", "q3")}</blockQuote>`);
         });
 
         it("open a paragraph of the item in a multi-paragraph list item", async () => {
@@ -734,15 +725,6 @@ describe("Vim mode line editing", () => {
             expect(getContent(editor)).toBe(paragraphs("a") + item("b", "a") + item("c", "b"));
         });
 
-        it("indent code", async () => {
-            const editor = await createVimEditor(
-                "<codeBlock language=\"plaintext\">[]a</codeBlock>");
-            press(editor, ">>");
-            expect(getLines(editor)).toBe("\ta");
-            press(editor, "<<");
-            expect(getLines(editor)).toBe("a");
-        });
-
         it("do nothing on a widget", async () => {
             const editor = await createVimEditor("[<horizontalLine></horizontalLine>]");
             press(editor, ">>");
@@ -778,18 +760,14 @@ describe("Vim mode line editing", () => {
             return editor.model.document.getRoot() as ModelElement;
         }
 
-        it("splits blocks, and adds soft breaks in code blocks and titles", async () => {
-            const editor = await createVimEditor(
-                `${paragraphs("ab")}<codeBlock language="plaintext">cd</codeBlock>`
-                + details("ef", paragraphs("")));
+        it("splits blocks, and adds soft breaks in titles", async () => {
+            const editor = await createVimEditor(paragraphs("ab") + details("ef", paragraphs("")));
             const model = editor.model;
             const at = (path: number[]) => model.createPositionFromPath(root(editor), path);
-            replaceText(editor, model.createRange(at([ 2, 0, 1 ])), "1\n2", "");
-            replaceText(editor, model.createRange(at([ 1, 1 ])), "3\n4", "");
+            replaceText(editor, model.createRange(at([ 1, 0, 1 ])), "1\n2", "");
             replaceText(editor, model.createRange(at([ 0, 1 ])), "5\n6", "");
             expect(getContent(editor)).toBe(paragraphs("a5", "6b")
-                + `<codeBlock language="plaintext">c3${SB}4d</codeBlock>`
-                    + details(`e1${SB}2f`, paragraphs("")));
+                + details(`e1${SB}2f`, paragraphs("")));
         });
 
         it("never writes text over an object, nor where text cannot go", async () => {

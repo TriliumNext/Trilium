@@ -147,12 +147,14 @@ describe("the views of the reminder tools", () => {
         expect(cardOf(getReminderToolView(call("create_reminder",
             JSON.stringify({ ...result, outlook: "scheduled" }), input))))
             .toEqual([ "2026-12-07 · 24 hours before the start" ]);
-        const reasons = [ "waiting", "dismissed", "past", "reminders-off", "no-time-zone" ]
+        const reasons = [ "waiting", "dismissed", "past", "suppressed", "reminders-off",
+            "no-time-zone" ]
             .map((outlook) => cardOf(getReminderToolView(call("create_reminder",
                 JSON.stringify({ ...result, outlook }), input))).at(-1));
         expect(reasons).toEqual([ "Its notification is already waiting.",
             "It won't show: you dismissed this date already.",
             "It won't show: its time has passed.",
+            "It won't show while the task is done or canceled.",
             "It won't show while reminder notifications are turned off.",
             "It won't show until a time zone is set for reminders." ]);
     });
@@ -198,6 +200,48 @@ describe("the views of the reminder tools", () => {
             JSON.stringify({ success: true, noteId: "ion", notifyBefore: "end",
                 leadTime: HOURS_24, outlook: "waiting" }), { noteId: "ion" }))))
             .toEqual([ "24 hours before the end", "Its notification is already waiting." ]);
+    });
+
+    it("name a due date with a badge, in its own words, and tell that its task is closed", () => {
+        const due = { noteId: "invoice", class: "due", startDate: "2026-12-25",
+            notifyBefore: "start" };
+        const badgeOf = (element: Element | null | undefined) =>
+            element?.querySelector(".reminder-badge-class")?.textContent;
+        const list = getReminderToolView(call("get_note_reminders", JSON.stringify({
+            noteId: "invoice", reminders: [
+                { ...due, followsEvent: true, isSuppressed: true, leadTime: DAY },
+                { ...due, followsEvent: false },
+                { ...due, class: undefined, followsEvent: false },
+                { ...due, class: "deadline", followsEvent: false }
+            ]
+        })));
+        expect(rowsOf(list).map(({ facts }) => facts)).toEqual([
+            "2026-12-25 · 1 day before the due date · Moves with the due date of the task · "
+                + "Task closed",
+            "2026-12-25", "2026-12-25", "2026-12-25" ]);
+        expect([ ...host?.querySelectorAll(".llm-chat-note-result") ?? [] ].map(badgeOf))
+            .toEqual([ "Due date", "Due date", undefined, undefined ]);
+
+        // A waiting card can have lost its class with its reminder.
+        const pending = getReminderToolView(call("get_pending_reminders", JSON.stringify({
+            waiting: [ { noteId: "invoice", date: "2026-12-25", class: null },
+                { noteId: "invoice", date: "2026-12-25", class: "due" } ], snoozed: []
+        })));
+        expect([ ...renderView(pending).querySelectorAll(".llm-chat-note-result") ].map(badgeOf))
+            .toEqual([ undefined, "Due date" ]);
+
+        const input = { noteId: "invoice", class: "due", startDate: "2026-12-25",
+            notifyBeforeStartMinutes: 1440 };
+        expect(cardOf(getReminderToolView(call("create_reminder", undefined, input))))
+            .toEqual([ "2026-12-25 · 1 day before the due dateDue date" ]);
+        const task = { noteId: "invoice", class: "due", alsoTurnOn: [ { notifyBefore: "start",
+            ...DAY } ] };
+        expect(cardOf(getReminderToolView(call("create_event_reminder", undefined, task))))
+            .toEqual([ "When dueDue date", "Also turns on: 1 day before the due date" ]);
+        // The class of a result counts, which leaves out that of a reminder.
+        expect(cardOf(getReminderToolView(call("create_event_reminder",
+            JSON.stringify({ success: true, noteId: "invoice", outlook: "suppressed" }), task)))[0])
+            .toBe("At the start");
     });
 
     it("show the new date of a Dismiss, with its time when it has one", () => {

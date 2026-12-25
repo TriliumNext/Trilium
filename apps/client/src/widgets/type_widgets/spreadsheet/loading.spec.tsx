@@ -9,7 +9,7 @@ import type FAttachment from "../../../entities/fattachment";
 import type FNote from "../../../entities/fnote";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
-import { useWorkbookDisplay, useWorkbookFile } from "./loading";
+import { useWorkbookDisplay, useWorkbookFile, type WorkbookDisplayHooks } from "./loading";
 
 describe("useWorkbookFile", () => {
     let container: HTMLDivElement;
@@ -176,6 +176,107 @@ describe("useWorkbookDisplay", () => {
         container.remove();
     });
 
+    it("shows the last content that arrived while it was hidden, once it has a size", async () => {
+        const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(0);
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+        const resize = stubResizeObserver();
+        const { univerAPI, show, unmount } = await mountDisplay();
+
+        show(content({ name: "first" }));
+        show(content({ name: "second" }));
+        resize.notify();
+        expect(univerAPI.createWorkbook).not.toHaveBeenCalled();
+
+        width.mockReturnValue(800);
+        resize.notify();
+        resize.notify();
+        expect(univerAPI.createWorkbook)
+            .toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: "second" }));
+
+        // Content shown before the resize is announced replaces what was waiting for it.
+        width.mockReturnValue(0);
+        show(content({ name: "waiting" }));
+        width.mockReturnValue(800);
+        show(content({ name: "latest" }));
+        resize.notify();
+        expect(univerAPI.createWorkbook).toHaveBeenCalledTimes(2);
+        expect(univerAPI.createWorkbook.mock.lastCall?.[0].name).toBe("latest");
+        unmount();
+        expect(resize.disconnect).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the sheet, the cursor and the scroll position across a reload", async () => {
+        stubSize();
+        const { univerAPI, show, unmount } = await mountDisplay();
+        const before = viewWorkbook([ "s1", "s2" ], {
+            sheetId: "s2", cursor: { actualRow: 4, actualColumn: 2 },
+            scroll: { sheetViewStartRow: 30, sheetViewStartColumn: 1 }
+        });
+        univerAPI.getActiveWorkbook.mockReturnValue(before);
+
+        const after = viewWorkbook([ "s1", "s2" ]);
+        univerAPI.createWorkbook.mockReturnValueOnce(after);
+        show("{}");
+        expect(after.calls).toEqual([ "sheet s2", "cursor 4,2", "scroll 30,1" ]);
+
+        // The other instance deleted the sheet that was open here.
+        const withoutSheet = viewWorkbook([ "s1" ]);
+        univerAPI.createWorkbook.mockReturnValueOnce(withoutSheet);
+        show("{}");
+        expect(withoutSheet.calls).not.toContain("sheet s2");
+
+        // A sheet with neither a cursor nor a scroll position leaves both at their start.
+        univerAPI.getActiveWorkbook.mockReturnValue(viewWorkbook([ "s1" ], { sheetId: "s1" }));
+        const fresh = viewWorkbook([ "s1" ]);
+        univerAPI.createWorkbook.mockReturnValueOnce(fresh);
+        show("{}");
+        expect(fresh.calls).toEqual([ "sheet s1" ]);
+        unmount();
+    });
+
+    it("still loads the workbook when the view state cannot be read or restored", async () => {
+        stubSize();
+        const loaded = vi.fn();
+        const { univerAPI, show, unmount } = await mountDisplay({ loaded });
+        univerAPI.getActiveWorkbook.mockReturnValue({
+            ...viewWorkbook([ "s1" ]), getActiveSheet: () => { throw new Error("disposed"); }
+        });
+        show(content({ name: "unread" }));
+        expect(loaded).toHaveBeenCalledOnce();
+
+        univerAPI.getActiveWorkbook.mockReturnValue(viewWorkbook([ "s1" ], { sheetId: "s1" }));
+        univerAPI.createWorkbook.mockReturnValueOnce({
+            ...viewWorkbook([ "s1" ]), getSheetBySheetId: () => { throw new Error("gone"); }
+        });
+        show(content({ name: "unrestored" }));
+        expect(loaded).toHaveBeenCalledTimes(2);
+        unmount();
+    });
+
+    it("gives each workbook its own id, and an empty one for unreadable content", async () => {
+        stubSize();
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        const prepare = vi.fn();
+        const { univerAPI, show, unmount } = await mountDisplay({ prepare });
+
+        show(content({ id: "stored", locale: "zhCN", name: "Budget" }));
+        show("");
+        show("[]");
+        expect(logged).not.toHaveBeenCalled();
+        show("{broken");
+        expect(logged).toHaveBeenCalledOnce();
+
+        const shown = univerAPI.createWorkbook.mock.calls.map(([ data ]) => data);
+        expect(shown.map(({ name }) => name))
+            .toEqual([ "Budget", undefined, undefined, undefined ]);
+        expect(new Set(shown.map(({ locale }) => locale))).toEqual(new Set([ "enUS" ]));
+        const ids = shown.map(({ id }) => id);
+        expect(new Set(ids).size).toBe(4);
+        expect(ids).not.toContain("stored");
+        expect(prepare).toHaveBeenCalledTimes(4);
+        unmount();
+    });
+
     it("leaves the focus where it was when a workbook it shows takes it, unless it was in the sheet", async () => {
         vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
         vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
@@ -214,6 +315,85 @@ describe("useWorkbookDisplay", () => {
     });
 });
 
+function stubSize() {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+}
+
+/** Replaces the observer of the container for one mount, so a test can announce a resize. */
+function stubResizeObserver() {
+    const callbacks: ResizeObserverCallback[] = [];
+    const disconnect = vi.fn();
+    vi.spyOn(window, "ResizeObserver").mockImplementation(class {
+        constructor(callback: ResizeObserverCallback) {
+            callbacks.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect = disconnect;
+    });
+    return {
+        disconnect,
+        notify() {
+            for (const callback of callbacks) callback([], {} as ResizeObserver);
+        }
+    };
+}
+
+function content(workbook: object) {
+    return JSON.stringify({ version: 1, workbook });
+}
+
+type ViewWorkbook = ReturnType<typeof viewWorkbook>;
+
+/** A workbook of the sheets `sheetIds` that shows `view` and records how the view is restored. */
+function viewWorkbook(sheetIds: string[], view: {
+    sheetId?: string;
+    cursor?: { actualRow: number; actualColumn: number };
+    scroll?: { sheetViewStartRow: number; sheetViewStartColumn: number };
+} = {}) {
+    const calls: string[] = [];
+    return {
+        calls,
+        getId: () => "book",
+        getActiveSheet: () => ({
+            getSheetId: () => view.sheetId,
+            getSelection: () => ({ getCurrentCell: () => view.cursor ?? null }),
+            getScrollState: () => view.scroll,
+            getRange: (row: number, column: number) => ({
+                activate: () => calls.push(`cursor ${row},${column}`)
+            }),
+            scrollToCell: (row: number, column: number) => calls.push(`scroll ${row},${column}`)
+        }),
+        getSheetBySheetId: (id: string) => sheetIds.includes(id) ? id : null,
+        setActiveSheet: (sheet: string) => calls.push(`sheet ${sheet}`)
+    };
+}
+
+async function mountDisplay(hooks?: WorkbookDisplayHooks) {
+    const univerAPI = {
+        getActiveWorkbook: vi.fn<() => ViewWorkbook | null>(() => null),
+        createWorkbook: vi.fn((_data: { id?: string; name?: string; locale?: string }) =>
+            viewWorkbook([ "s1" ])),
+        disposeUnit: vi.fn()
+    };
+    let show: ((content: string) => void) | undefined;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await act(async () => {
+        render(<DisplayHarness univerAPI={univerAPI as unknown as FUniver} hooks={hooks}
+            onReady={(ready) => { show = ready; }} />, container);
+    });
+    return {
+        univerAPI,
+        show: (newContent: string) => act(() => show?.(newContent)),
+        unmount() {
+            act(() => render(null, container));
+            container.remove();
+        }
+    };
+}
+
 const LIFECYCLE_STAGES = { Starting: 0, Ready: 1, Rendered: 2, Steady: 3 };
 
 type MockWorkbook = ReturnType<typeof mockWorkbook>;
@@ -236,10 +416,14 @@ function Harness({ entity, noteContext, isVisible, univerAPI, onError }: {
     return <div ref={containerRef} />;
 }
 
-function DisplayHarness({ univerAPI, onReady }: { univerAPI: FUniver; onReady(show: (content: string) => void): void }) {
+function DisplayHarness({ univerAPI, hooks, onReady }: {
+    univerAPI: FUniver;
+    hooks?: WorkbookDisplayHooks;
+    onReady(show: (content: string) => void): void;
+}) {
     const containerRef = useRef<HTMLDivElement>(null);
     const apiRef = useRef<FUniver | undefined>(univerAPI);
-    const { show } = useWorkbookDisplay(apiRef, containerRef);
+    const { show } = useWorkbookDisplay(apiRef, containerRef, hooks);
     onReady(show);
     return <div ref={containerRef} />;
 }

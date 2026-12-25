@@ -33,6 +33,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "codeBlockThemeLight",
     "codeBlockThemeDark",
     "codeBlockWordWrap",
+    "codeBlockLineNumbers",
     "codeBlockTabWidth",
     "codeNoteTheme",
     "codeNoteThemeMatchesApp",
@@ -68,6 +69,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "codeNotesMimeTypesSortAlphabetically",
     "contentManagerSortOrder",
     "contentManagerViewMode",
+    "recentChangesGrouping",
+    "reminderListGrouping",
     "spellCheckEnabled",
     "spellCheckLanguageCode",
     "imageMaxWidthHeight",
@@ -125,6 +128,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "firstDayOfWeek",
     "firstWeekOfYear",
     "minDaysInFirstWeek",
+    "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep",
     "languages",
     "textNoteEditorType",
     "textNoteEditorMultilineToolbar",
@@ -181,7 +186,6 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "systemNotifications",
     "reminderTimeZone",
     "reminderAllDayTime",
-    "reminderDefaultSnooze",
     // LLM options
     "aiEnabled",
     "llmProviders",
@@ -307,11 +311,9 @@ function update(name: string, value: string) {
         return false;
     }
 
+    // Values are never logged: `llmProviders`, `syncServerHost` and `syncProxy` can carry secrets.
     if (name !== "openNoteContexts") {
-        const logValue = (WRITE_ONLY_OPTIONS as Set<string>).has(name)
-            ? "[redacted]"
-            : value;
-        getLog().info(`Updating option '${name}' to '${logValue}'`);
+        getLog().info(`Updating option '${name}'`);
     }
 
     optionService.setOption(name as OptionNames, value);

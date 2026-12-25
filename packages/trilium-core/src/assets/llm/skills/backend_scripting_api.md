@@ -49,11 +49,11 @@ interface BackendApi {
     searchForNotes(query: string, searchParams?: SearchParams): BNote[];
     /** This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". */
     searchForNote(query: string, searchParams?: SearchParams): BNote | null;
-    /** Gives a note a reminder, as a `#reminder` label, and returns it. */
+    /** Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and returns it. */
     createReminder(noteId: string, reminder: ReminderInput): Reminder;
     /** Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. */
     searchForReminders(range: string, params?: ReminderSearchParams): Reminder[];
-    /** Returns the reminders of a note, one object for each notification, or an empty array if it has none. */
+    /** Returns the reminders and the due dates of a note, one object for each notification, or an empty array if it has none. */
     getReminders(noteId: string): Reminder[];
     /** Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it, or by its definition. */
     removeReminder(target: string | Reminder): boolean;
@@ -715,6 +715,8 @@ interface SearchParams {
 
 /** The fields of a reminder, as `api.createReminder()` takes them. */
 interface ReminderInput {
+    /** `reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. */
+    class?: "reminder" | "due";
     /** The date of the reminder, as `YYYY-MM-DD`. */
     startDate: string;
     /** The time of the reminder, as `HH:mm`. */
@@ -733,7 +735,7 @@ interface ReminderInput {
     notifyBeforeEndMinutes?: number | false;
     /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. */
     priority?: "low" | "medium" | "high";
-    /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
+    /** How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. */
     askForReschedule?: boolean;
@@ -747,14 +749,18 @@ interface Reminder extends ReminderInput {
     noteId: string;
     /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
     notifyBefore: "start" | "end";
-    /** The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. */
+    /** The labels that define the reminder, as `api.removeReminder()` takes them: `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and for a `#due` label. */
     definition: string;
+    /** Set while the note is a task that is done or canceled, and no date of the reminder is left that notifies until the task is open again. `api.createReminder()` ignores it. */
+    isSuppressed?: true;
     /** The occurrence that `api.searchForReminders()` found. */
     occurrence?: ReminderOccurrence;
 }
 
 /** Options of `api.searchForReminders()`. */
 interface ReminderSearchParams {
+    /** Only the reminders of this class; without it, reminders and due dates are found. */
+    class?: "reminder" | "due";
     /** Whether to return dismissed occurrences. */
     includeDismissed?: boolean;
     /** Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. */

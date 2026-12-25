@@ -550,9 +550,7 @@
     "about": "Sobre o Trilium Notes",
     "logout": "Sair",
     "show-cheatsheet": "Exibir Cheatsheet",
-    "toggle-zen-mode": "Modo Zen",
-    "new-version-available": "Nova actualização disponível",
-    "download-update": "Obter versão {{latestVersion}}"
+    "toggle-zen-mode": "Modo Zen"
   },
   "zen_mode": {
     "button_exit": "Sair do Modo Zen"
@@ -599,9 +597,6 @@
   "protected_session_status": {
     "active": "Sessão protegida está ativada. Clique para deixar a sessão protegida.",
     "inactive": "Clique para entrar na sessão protegida"
-  },
-  "update_available": {
-    "update_available": "Atualização disponível"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este lançador não define uma nota destino."
@@ -1019,10 +1014,6 @@
     "erase_unused_attachments_now": "Apagar anexos não utilizados agora",
     "unused_attachments_erased": "Os anexos não utilizados foram apagados."
   },
-  "network_connections": {
-    "network_connections_title": "Conexões de Rede",
-    "check_for_updates": "Verificar atualizações automaticamente"
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Tempo Limite para Apagar uma Nota",
     "erase_notes_after": "Apagar notas após:",
@@ -1207,7 +1198,6 @@
     "close": "Fechar"
   },
   "attachment_detail_2": {
-    "link_copied": "Ligação do anexo copiada para a área de transferência.",
     "unrecognized_role": "Regra desconhecida de anexo '{{role}}'."
   },
   "bookmark_switch": {

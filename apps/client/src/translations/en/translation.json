@@ -23,6 +23,11 @@
     "donate": "Donate",
     "donate_tooltip": "Donate to support this project"
   },
+  "app_links": {
+    "note_not_found": "The link points to a note that is not in this database.",
+    "day_note_missing": "The journal has no note for {{date}}.",
+    "create_day_note": "Create"
+  },
   "toast": {
     "critical-error": {
       "title": "Critical error",
@@ -852,6 +857,14 @@
     "board_group_by": "Which label a board groups its columns by, instead of <code>#status</code>.",
     "state_id": "The value a task state is stored as, which is what a note carries to be in that state.",
     "markdown_symbol": "The character a task state is written as in a Markdown task list, e.g. <code>x</code> for a completed one.",
+    "task_state": "The identifier of the state of a task in a task list, such as <code>done</code> or a custom state. An open task has none.",
+    "task_completed_date": "When a task in a task list entered a completed state, with the offset from UTC, e.g. <code>2026-12-21T09:30:00+02:00</code>. Removed when the task goes back to an open state.",
+    "due_date": "When a task in a task list is due, e.g. <code>2026-12-28</code>. A task list shows it on the task, and with <code>#due</code> it notifies you.",
+    "due_time": "The time of day a task in a task list is due, e.g. <code>14:00</code>, alongside <code>#dueDate</code>. With <code>#due</code>, the notification comes at this time.",
+    "task_recurrence": "How a task in a task list repeats, as an iCalendar rule, e.g. <code>RRULE:FREQ=WEEKLY</code>. Marking the task as done moves <code>#dueDate</code> to the next date.",
+    "task_priority": "The priority of a task in a task list: <code>low</code>, <code>medium</code> or <code>high</code>. Any other value counts as no priority.",
+    "tasks_group_by": "How a task list groups its open tasks: <code>priority</code> or <code>none</code>. Without it, they are grouped by due date.",
+    "tasks_sort_by": "How a task list orders the open tasks of each group: <code>priority</code>, <code>title</code>, <code>dateCreated</code> or <code>manual</code>. Without it, they are sorted by due date.",
     "is_completed": "Marks a task state as meaning the task is finished.",
     "is_hidden": "Keeps a task state out of the pickers, without deleting it or the notes already in it.",
     "max_nesting_depth": "How many levels of children a table shows. Notes cannot be reordered while it is set.",
@@ -927,7 +940,7 @@
     "reminder_notify_before_start": "When the notification about the start comes: <code>on</code> for the start itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
     "reminder_notify_before_end": "Adds a notification about the end of the event: <code>on</code> for the end itself, or a time before it such as <code>10m</code>. <code>off</code> disables one that the note inherits.",
     "reminder_priority": "How much attention the reminder asks for: <code>low</code>, <code>medium</code> or <code>high</code>. Without it, the priority is <code>medium</code>.",
-    "reminder_snooze": "The delay that Snooze offers first, such as <code>10m</code>. Without it, Snooze offers the delay set in the Notifications options.",
+    "reminder_snooze": "The delay that a <i>Custom</i> snooze starts from, such as <code>10m</code>. Without it, the delay is 10 minutes.",
     "reminder_ask_for_reschedule": "Asks for a new date when you dismiss the reminder. It does nothing for a reminder that repeats, and <code>false</code> turns off one that the note inherits.",
     "reminder_track_ongoing_progress": "Meant for showing how far an event has run. It has no effect yet.",
     "reminder_description": "The text of the reminder. Without it, the reminder shows the date of the event.",
@@ -935,7 +948,11 @@
     "reminder_state": "Records whether you snoozed or dismissed a reminder of the note. Kept by Trilium.",
     "reminder_activated": "Records when something that kept the note's reminders off was removed, so that dates already past don't notify you. Kept by Trilium.",
     "reminder_mark": "Remembers that you saw a reminder of the note before it changed, so it doesn't notify you again if it comes back. Kept by Trilium.",
-    "always_light": "Keeps the note's content in light colors in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes."
+    "always_light": "Keeps the note's content in light colors in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes.",
+    "due": "Notifies you when a task is due. Left empty, it uses the task's <code>#dueDate</code> and <code>#dueTime</code>, and made inheritable on a task list, it does so for every task. <code>off</code> turns off a notification that the task inherits. Any other value is a due date of its own, such as <code>2026-12-28 09:00 | Pay the invoice</code>.",
+    "due_notify_before_start": "When the notification about the due date comes: <code>on</code> for the due date itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
+    "due_description": "The text of the notification. Without it, the notification shows the due date.",
+    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium."
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -1238,7 +1255,39 @@
       "off_elsewhere_hint": "This reminder is turned off by a label that the event inherits, for example from its calendar.",
       "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
       "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
-    }
+    },
+    "select_month": "Select a month",
+    "select_year": "Select a year",
+    "years_previous": "Earlier years",
+    "years_next": "Later years",
+    "months_short": {
+      "january": "Jan",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Apr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Aug",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dec"
+    },
+    "time_picker": {
+      "hour": "Hour",
+      "minute": "Minute",
+      "period": "AM or PM",
+      "clear": "Clear time",
+      "not_set": "Not set"
+    },
+    "edited_notes_month": "Notes edited in this month",
+    "edited_notes_year": "Notes edited in this year",
+    "reminders_day": "Reminders for this day",
+    "reminders_month": "Reminders for this month",
+    "reminders_year": "Reminders for this year",
+    "select_today": "Select today",
+    "jump_to_selected_date": "Jump to the selected date"
   },
   "close_pane_button": {
     "close_this_pane": "Close this pane"
@@ -1286,7 +1335,8 @@
     "show-cheatsheet": "Keyboard shortcuts",
     "toggle-zen-mode": "Zen mode",
     "search_notes": "Search notes",
-    "theme": "Theme"
+    "theme": "Theme",
+    "reminders": "Reminders"
   },
   "zen_mode": {
     "button_exit": "Exit Zen Mode"
@@ -1355,9 +1405,6 @@
     "note_attachments_short": "Attachments",
     "note_settings": "Note settings",
     "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was."
-  },
-  "onclick_button": {
-    "no_click_handler": "Button widget '{{componentId}}' has no defined click handler"
   },
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
@@ -1457,6 +1504,7 @@
     "board": "Board",
     "presentation": "Presentation",
     "dashboard": "Dashboard",
+    "tasks": "Task List",
     "include_archived_notes": "Show archived notes",
     "hide_child_notes": "Hide child notes in tree",
     "open_all_in_tabs": "Open all",
@@ -1728,7 +1776,6 @@
     "editor_crashed_details_button": "View more details...",
     "editor_crashed_details_intro": "If you experience this error several times, consider reporting it on GitHub by pasting the information below.",
     "editor_crashed_details_title": "Technical information",
-    "auto-detect-language": "Auto-detected",
     "nothing_selected_to_cut": "Select some text first to cut it into a sub-note.",
     "uploading_attachment": "Uploading attachment",
     "editor_error_title": "The text editor ran into an error",
@@ -1853,7 +1900,6 @@
     "enter_password_instruction": "Showing protected note requires entering your password:",
     "start_session_button": "Start protected session",
     "started": "Protected session has been started.",
-    "wrong_password": "Wrong password.",
     "data_key_unreadable": "The password is right, but the key of the protected notes cannot be read. Do not reset the password, which would lose them on every device: the User Guide says how to bring the key back.",
     "protecting-finished-successfully": "Protecting finished successfully.",
     "unprotecting-finished-successfully": "Unprotecting finished successfully.",
@@ -2163,16 +2209,10 @@
   "code_mime_types": {
     "title": "Available MIME types in the dropdown",
     "tooltip_syntax_highlighting": "Syntax highlighting",
-    "tooltip_code_block_syntax": "Code blocks in Text notes",
-    "tooltip_code_note_syntax": "Code notes",
     "trilium_log": "Trilium Log",
     "description": "The languages offered when you choose the language of a code note or a code block.",
     "sort_alphabetically": "Sort alphabetically",
-    "badge_code_blocks": "Code blocks",
-    "badge_code_notes": "Code notes",
     "remove": "Remove from the list",
-    "badge_code_blocks_tooltip": "Syntax highlighting available for code blocks in text notes",
-    "badge_code_notes_tooltip": "Syntax highlighting available for code notes",
     "add_title": "Add a language",
     "add_another_one": "Add another language ({{count}} available)",
     "add_another_other": "Add another language ({{count}} available)",
@@ -2675,7 +2715,6 @@
     "deletion_badge_soon": "Deleted soon",
     "deletion_badge_tooltip": "This attachment will be deleted automatically, because it is not linked in the note's content. To keep it, add the attachment link back into the content or convert the attachment into a note.",
     "kind_and_size": "{{role}} · {{size}}",
-    "link_copied": "Attachment reference copied to clipboard.",
     "unrecognized_role": "Unrecognized attachment role '{{role}}'."
   },
   "attachment_roles": {
@@ -2725,7 +2764,8 @@
     "sort-by": "Sort by...",
     "recent-changes-in-subtree": "Recent changes in subtree",
     "convert-to-attachment": "Convert to attachment...",
-    "copy-note-path-to-clipboard": "Copy note path to clipboard",
+    "copy-link-to-note": "Copy link to note",
+    "copy-note-path-to-clipboard": "Copy note path",
     "protect-subtree": "Protect subtree",
     "unprotect-subtree": "Unprotect subtree",
     "clone-to": "Clone to...",
@@ -2747,7 +2787,9 @@
     "convert-to-attachment-confirm": "Are you sure you want to convert the selected notes into attachments of their parent notes? This operation only applies to Image notes, other notes will be skipped.",
     "open-in-popup": "Quick edit",
     "clone": "Copy",
-    "clone-tooltip": "Copy for pasting as a clone somewhere else in the tree, or as a link into a note"
+    "clone-tooltip": "Copy for pasting as a clone somewhere else in the tree, or as a link into a note",
+    "reminders": "Reminders",
+    "reminders-in-subtree": "Reminders in subtree"
   },
   "read-only-info": {
     "edit-note": "Edit note"
@@ -2968,7 +3010,8 @@
     "permission_mode_ask_before_changes": "Ask before changes",
     "permission_mode_ask_before_changes_description": "Ask only before changing your notes",
     "permission_mode_dont_ask": "Don't ask",
-    "permission_mode_dont_ask_description": "Run everything on its own, changes included"
+    "permission_mode_dont_ask_description": "Run everything on its own, changes included",
+    "reminder_outlook_suppressed": "It won't show while the task is done or canceled."
   },
   "sidebar_chat": {
     "title": "AI Chat",
@@ -3253,19 +3296,16 @@
     "launch_bar_orientation": "Launch bar orientation"
   },
   "highlighting": {
-    "title": "Code Blocks",
-    "description": "Controls the syntax highlighting for code blocks inside text notes, code notes will not be affected.",
-    "color-scheme": "Color Scheme"
+    "title": "Code Blocks"
   },
   "code_block": {
     "word_wrapping": "Word wrapping",
-    "theme_none": "No syntax highlighting",
-    "theme_group_light": "Light themes",
-    "theme_group_dark": "Dark themes",
     "copy_title": "Copy to clipboard",
     "click_to_copy": "Click to copy",
     "tab_width": "Tab width",
-    "tab_width_unit": "spaces"
+    "tab_width_unit": "spaces",
+    "decrease_indent": "Decrease indent",
+    "increase_indent": "Increase indent"
   },
   "editor": {
     "title": "Editor"
@@ -3381,6 +3421,7 @@
     "align_right": "Align right",
     "open_externally": "Open externally",
     "copy_url": "Copy address (URL)",
+    "copy_link": "Copy link",
     "display_as": "Display as",
     "delete": "Delete block",
     "edit": "Edit..."
@@ -3890,6 +3931,10 @@
   "book_properties_config": {
     "board-inbox-column": "Show inbox column",
     "board-inbox-column-help": "Shows the inbox column, which lists the child notes that are not assigned to a column.",
+    "tasks-group-by": "Group by",
+    "tasks-group-none": "None",
+    "tasks-sort-by": "Sort by",
+    "tasks-sort-manual": "Manual",
     "hide-weekends": "Hide weekends",
     "display-week-numbers": "Display week numbers",
     "map-style": "Map style",
@@ -3906,9 +3951,10 @@
     "hide-routine-events": "Hide routine events",
     "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
     "remind-for": "Remind for",
-    "remind-for-start": "Start of an event",
-    "remind-for-end": "End of an event",
-    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
+    "remind-for-start": "Start of every event",
+    "remind-for-end": "End of every event",
+    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits.",
+    "tasks-notify-when-due": "Notify when tasks are due"
   },
   "table_context_menu": {
     "delete_row": "Delete row...",
@@ -4088,6 +4134,67 @@
     "remove-widget": "Remove from dashboard...",
     "empty-hint": "Any child note becomes a widget. Drag a note here from tree or create a new one."
   },
+  "tasks_view": {
+    "no-tasks": "This collection has no tasks.",
+    "new-task-placeholder": "Add a task",
+    "add-task": "Add task",
+    "due-today": "Today",
+    "due-tomorrow": "Tomorrow",
+    "due-yesterday": "Yesterday",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "Due {{date}}",
+    "completed-date": "Completed",
+    "completed-tooltip": "Completed {{date}}",
+    "due-date": "Due date",
+    "set-due-date": "Set due date",
+    "group-overdue": "Overdue",
+    "group-today": "Today",
+    "group-tomorrow": "Tomorrow",
+    "group-upcoming": "Upcoming",
+    "group-undated": "No due date",
+    "group-high": "High priority",
+    "group-medium": "Medium priority",
+    "group-low": "Low priority",
+    "group-no-priority": "No priority",
+    "group-completed": "Completed",
+    "completed-tasks-menu": "Completed tasks",
+    "archive-completed": "Archive completed tasks",
+    "delete-completed": "Delete completed tasks...",
+    "close-details": "Close task details",
+    "expand-details": "Expand the task to fill the view",
+    "restore-details": "Put the task back beside the list",
+    "reminder": "Reminder",
+    "set-reminder": "Remind me",
+    "reminder-tooltip": "Reminder on {{date}}",
+    "next-occurrence": "Next: {{date}}",
+    "undo": "Undo",
+    "recurrence-custom-hint": "Tasks can't repeat by this rule, so the task is simply completed when marked as done. Clear the rule to pick another one.",
+    "task-color": "Task color",
+    "status": "Status",
+    "edit-task-states": "Edit task states",
+    "duplicate": "Duplicate",
+    "delete": "Delete...",
+    "move-up": "Move up",
+    "move-down": "Move down",
+    "priority": "Priority",
+    "set-priority": "Set priority",
+    "priority-none": "None",
+    "priority-low": "Low",
+    "priority-medium": "Medium",
+    "priority-high": "High",
+    "priority-tooltip-low": "Low priority",
+    "priority-tooltip-medium": "Medium priority",
+    "priority-tooltip-high": "High priority",
+    "hints": {
+      "title": "Task list",
+      "navigate": "Previous / next task",
+      "first_last": "First / last task",
+      "open": "Show the task details",
+      "toggle": "Mark the task as done or open again",
+      "move": "Move the task up / down",
+      "delete": "Delete the task"
+    }
+  },
   "presentation_view": {
     "edit-slide": "Edit this slide",
     "finish-editing": "Finish editing",
@@ -4190,7 +4297,8 @@
   "modal": {
     "close": "Close",
     "cancel": "Cancel",
-    "help_title": "Display more information about this screen"
+    "help_title": "Display more information about this screen",
+    "back": "Back"
   },
   "wizard": {
     "back": "Back",
@@ -4896,8 +5004,6 @@
       "insert-date-time": "Insert date/time",
       "insert-date-time-0": "Insert date/time: %0",
       "insert-footnote-0": "Insert footnote %0",
-      "insert-paragraph-after-code-block": "Insert paragraph after code block",
-      "insert-paragraph-before-code-block": "Insert paragraph before code block",
       "insert-text-snippet": "Insert text snippet",
       "insert-time-0": "Insert time: %0",
       "internal-link": "Internal link",
@@ -5081,7 +5187,6 @@
       "collapse-or-expand-the-section-of-a-heading": "Collapse or expand the section of a heading",
       "section-collapsed": "Section collapsed",
       "section-expanded": "Section expanded",
-      "a-widget-cannot-be-put-into-a-code-block": "A widget cannot be put into a code block",
       "0-lines-yanked": "%0 lines yanked",
       "0-lines-yanked-into-1": "%0 lines yanked into \"%1",
       "the-count-stopped-at-a-heading": "The count stopped at a heading",
@@ -5142,8 +5247,6 @@
       "its-paragraphs": "its paragraphs",
       "the-whole-quote": "the whole quote",
       "the-whole-admonition": "the whole admonition",
-      "its-lines": "its lines",
-      "the-code-block": "the code block",
       "its-content": "its content",
       "the-title": "the title",
       "the-whole-block": "the whole block",
@@ -5377,7 +5480,6 @@
       "undefined-name": "undefined identifier",
       "invalid-name": "invalid identifier",
       "duplicate-name": "duplicate identifier",
-      "missing-title": "missing title",
       "missing-icon": "missing icon",
       "invalid-symbol": "the markdown symbol should be one character, excepting \"[\", \" \", \"X\", and \"]\"",
       "duplicate-symbol": "duplicate markdown symbol"
@@ -5425,9 +5527,9 @@
     "relation_needs_property": "Relations point to a note, so they cannot be checked for equality. Use . instead to access its properties.",
     "text_needs_contains": "note.text searches the title and content together, so it can only be matched with *=*.",
     "content_not_ordered": "Note content is text, so it cannot be ordered. Use *=* to match it instead.",
-    "reminder_needs_equals": "note.reminder takes a date or a range of dates, so it can only be compared with =.",
     "compare_the_title": "Compare the title",
-    "use_operator": "Use {{operator}}"
+    "use_operator": "Use {{operator}}",
+    "function_needs_parentheses": "A search function takes its value in parentheses, for example note.isEditedOn(TODAY)."
   },
   "search_completion": {
     "note": "Note title, properties and related notes",
@@ -5479,7 +5581,9 @@
     "label_marker": "Refers to a label. Press Enter to see the list of labels",
     "label_marker_negated": "Excludes a label. Press Enter to see the list of labels",
     "relation_marker": "Refers to a relation. Press Enter to see the list of relations",
-    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations"
+    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations",
+    "function_is_edited_on": "Edited on a date or in a range of dates",
+    "function_is_due_on": "Due on a date or in a range of dates"
   },
   "split_button": {
     "more_actions": "More actions"
@@ -5691,7 +5795,28 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "next-week": "Next week",
-    "clear": "Clear"
+    "clear": "Clear",
+    "done": "Done",
+    "no_date_available": "No date is available.",
+    "no_date": "No date",
+    "no_time": "No time"
+  },
+  "date_input": {
+    "open_calendar": "Open calendar",
+    "choose_date": "Choose a date",
+    "invalid": "Not a valid date. Example: {{example}}",
+    "time_required": "Add a time. Example: {{example}}",
+    "four_digit_year": "Use four digits for the year. Example: {{example}}",
+    "date_required": "Enter a date.",
+    "before_min": "Use a date on or after {{date}}.",
+    "after_max": "Use a date on or before {{date}}.",
+    "format_description": "Format: {{format}}. Example: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
   },
   "canvas": {
     "thin_stroke": "Thin pen stroke",
@@ -5830,7 +5955,8 @@
     "handler-failed": "The action of the notification failed. The browser console has the details.",
     "category-tooltip": "Notification category",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} reminders are waiting"
+    "reminder-summary_other": "{{count}} reminders are waiting",
+    "settings": "Notification settings"
   },
   "notification_settings": {
     "alerts_title": "Alerts",
@@ -5862,10 +5988,6 @@
     "reminder_time_zone_unknown": "This time zone is unknown, so no reminder is shown. Choose another one.",
     "reminder_all_day_time": "All-day reminders",
     "reminder_all_day_time_description": "The time at which a reminder without a time is shown.",
-    "reminder_all_day_time_invalid": "Enter a time.",
-    "reminder_default_snooze": "Default snooze",
-    "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
-    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",
     "system_notifications": "System notifications",
     "system_notifications_description": "Shows alerts as system notifications, also while Trilium is in the tray. Notifications about protected notes show only their public text.",
     "test_system_notification": "Show a test notification",
@@ -6320,11 +6442,9 @@
   },
   "reminders": {
     "snooze_title": "Snooze reminder",
-    "snooze_message": "Snooze for how long? For example 10m, 1h 30m or 1d.",
+    "snooze_tomorrow": "Tomorrow",
+    "snooze_next_week": "Next week",
     "reschedule_title": "Reschedule reminder",
-    "reschedule_entry_message": "Move this calendar entry and the reminders that use its date to:",
-    "reschedule_message": "Move this reminder to:",
-    "start_invalid": "Enter a date such as 2030-01-31 or 2030-01-31 09:00.",
     "date_passed": "This date has passed. Enter a later one.",
     "changed_elsewhere": "This reminder was changed on another device, so its date was not changed.",
     "read_only": "The database is read-only, so the reminder cannot be answered.",
@@ -6344,17 +6464,64 @@
     "custom": "Custom",
     "several": "Several times",
     "remind_before": "Remind before",
-    "custom_unit": "Unit",
-    "unit_minutes": "min",
-    "unit_hours": "hours",
-    "unit_days": "days",
     "priority_high": "High",
+    "priority_high_description": "Plays a sound and shows a toast that stays until you close it",
     "priority_medium": "Normal",
+    "priority_medium_description": "Plays a sound and shows a toast for a few seconds",
     "priority_low": "Low",
+    "priority_low_description": "Only adds to the unread count, without a sound or a toast",
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
+    "request_reschedule_help": "If enabled, you will be prompted to choose a new date for this reminder. This is useful for events that don't follow a fixed schedule, such as document renewals, domain name expirations, or follow-up appointments.",
     "priority": "Priority",
-    "off": "Off"
+    "off": "Off",
+    "snooze": "Snooze",
+    "delete_changed": "The reminder changed, so it was not deleted.",
+    "delete_failed": "The reminder could not be deleted.",
+    "snooze_refused": "This reminder no longer applies, so it was not snoozed.",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}} (since {{date}})",
+    "due_now": "Due now",
+    "due_tomorrow": "Due tomorrow",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "Due in {{count}} minutes",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "{{count}} minutes overdue",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "Due in {{count}} hours",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "{{count}} hours overdue",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "Due in {{count}} days",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "{{count}} days overdue",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "Due in {{count}} weeks",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "{{count}} weeks overdue",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "Due in {{count}} months",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "{{count}} months overdue",
+    "mark_as_title": "Mark as",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "Completes {{date}}",
+    "mark_skips": "Skips {{date}}",
+    "mark_ends": "Ends the series",
+    "mark_reminds_again": "Reminds again {{date}}",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "Dismisses {{count}} notifications",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "Also dismisses {{count}} notifications of {{date}}",
+    "mark_choose_again": "The choices changed. Choose again.",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "Each choice dismisses {{count}} notifications.",
+    "mark_zone": "Times are in {{zone}}.",
+    "mark_moved": "Next: {{date}}. Undo restores the task, not the notification.",
+    "mark_not_restored": "The task changed again, so it was not restored.",
+    "mark_gone": "This notification is no longer current. Check the task.",
+    "mark_unsure": "Trilium could not confirm the answer. Check the task before you try again.",
+    "open_task": "Open task"
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6362,15 +6529,16 @@
   "reminder_default_options": {
     "title": "Reminder defaults",
     "title_prefix": "Notification title prefix",
-    "remind_at_start": "Remind at the start of an event",
-    "remind_at_end": "Remind at the end of an event",
+    "remind_at_start": "Remind at the start of every event",
+    "remind_at_end": "Remind at the end of every event",
     "notify": "Notify",
     "snooze": "Snooze duration",
     "snooze_default": "Default",
     "snooze_for": "Snooze for",
     "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
     "inherited_hint": "This time is set by a label that the collection inherits.",
-    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
+    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note.",
+    "title_prefix_placeholder": "E.g.: Birthday, Appointment"
   },
   "reminder_dialog": {
     "set_reminder": "Set reminder...",
@@ -6382,10 +6550,10 @@
     "add_another": "Add another reminder",
     "edit": "Edit",
     "delete": "Delete",
-    "ok": "OK",
+    "create": "Create",
+    "save": "Save",
     "description": "Reminder description (optional)",
-    "notify": "Notify",
-    "notify_at_end": "Notify at the end",
+    "notify": "Notify at start",
     "more_options": "More options",
     "next": "Next: {{time}}",
     "expired": "Expired",
@@ -6393,16 +6561,119 @@
     "snoozed": "Snoozed",
     "snoozed_until": "Snoozed until {{time}}",
     "invalid": "Not valid",
-    "invalid_hint": "This reminder can't be read. Change its #reminder label in the attributes of the note, or delete it.",
+    "invalid_hint": "This reminder can't be read. Change its {{label}} label in the attributes of the note, or delete it.",
     "notifications_off": "Both notifications are off.",
     "longhand_notice": "Changing the date and time will also move the calendar event to the new date.",
-    "no_end_hint": "Set an end date or an end time first.",
-    "no_start_time_hint": "Set a start time first.",
-    "invalid_date": "Enter a valid date.",
-    "invalid_time": "Enter a valid time.",
-    "end_before_start": "The end comes before the start.",
+    "no_end_hint": "Set an end first.",
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
     "too_long": "This reminder is too long. Shorten its description.",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "notify_at_end": "Notify at end",
+    "renew_schedule": "Renew the schedule for this reminder",
+    "end_date_optional": "End date (optional)"
+  },
+  "time_input": {
+    "open_picker": "Open time picker",
+    "choose_time": "Choose a time",
+    "invalid": "Not a valid time. Example: {{example}}",
+    "time_required": "Enter a time.",
+    "before_min": "Use a time at or after {{time}}.",
+    "after_max": "Use a time at or before {{time}}."
+  },
+  "duration_picker": {
+    "duration": "Duration",
+    "amount": "Amount",
+    "unit": "Unit",
+    "minutes_one": "minute",
+    "minutes_other": "minutes",
+    "hours_one": "hour",
+    "hours_other": "hours",
+    "days_one": "day",
+    "days_other": "days",
+    "months_one": "month",
+    "months_other": "months",
+    "open_picker": "Open duration picker",
+    "choose_duration": "Choose a duration"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "{{count}} more items are too far down the list to be shown.",
+    "group_by": "Group by",
+    "group_by_day": "Day",
+    "group_by_month": "Month",
+    "group_by_year": "Year",
+    "collapse_groups": "Collapse all groups",
+    "expand_groups": "Expand all groups"
+  },
+  "reminder_list": {
+    "search_placeholder": "Search reminders",
+    "status_all": "All",
+    "status_upcoming": "Upcoming",
+    "status_overdue": "Overdue",
+    "status_dismissed": "Dismissed",
+    "now": "Now",
+    "start": "Start",
+    "end": "End",
+    "notifies_start": "Notifies the start on {{date}}",
+    "notifies_end": "Notifies the end on {{date}}",
+    "notified_start": "Notified the start on {{date}}",
+    "notified_end": "Notified the end on {{date}}",
+    "priority_low": "Low priority",
+    "priority_high": "High priority",
+    "dismiss": "Dismiss",
+    "dismiss_with_date": "Dismiss...",
+    "snooze": "Snooze...",
+    "edit": "Edit reminder...",
+    "delete": "Delete reminder...",
+    "delete_confirm": "Delete this reminder of \"{{title}}\"?",
+    "delete_repeating_confirm": "Delete this repeating reminder of \"{{title}}\", with all its occurrences?",
+    "delete_position": "Reminder {{position}} of {{count}} on this note",
+    "target_changed": "The other end of this reminder changed.",
+    "show_all": "Show all reminders",
+    "subtree_notice": "Showing reminders for the subtree of <note />.",
+    "go_to_now": "Go to now",
+    "no_zone": "Set a time zone for reminders to see the list.",
+    "open_settings": "Open settings",
+    "loading": "Reading the reminders...",
+    "failed": "The reminders could not be read.",
+    "retry": "Try again",
+    "empty": "No reminders",
+    "empty_search": "No reminders match the search.",
+    "search_too_long": "Search with at most 10 words and 1,000 characters.",
+    "category_off": "Reminder notifications are off. The list still shows the reminders.",
+    "mark_as": "Mark as..."
+  },
+  "reminder_classes": {
+    "task_closed": "Task closed",
+    "reminder": {
+      "name": "Reminder",
+      "task_closed_hint": "This task is done or canceled, so the reminder does not notify."
+    },
+    "due": {
+      "name": "Due date",
+      "new_title": "New due date",
+      "edit_title": "Edit due date",
+      "start_date": "Due date",
+      "notify": "Notify",
+      "at_start": "When due",
+      "longhand_notice": "Changing the date and time will also change the due date of the task.",
+      "notifications_off": "The notification is off.",
+      "remind": "Notify when due",
+      "off_elsewhere_hint": "This notification is turned off by a label that the task inherits, for example from its task list.",
+      "inherited_hint": "This time is set by a label that the task inherits, for example from its task list.",
+      "several_hint": "This task has several notification times. To change them, edit the attributes of the note.",
+      "task_closed_hint": "This task is done or canceled, so the due date does not notify.",
+      "tree_tooltip": "Due date reminder set for {{time}}.",
+      "tree_tooltip_snoozed": "Due date reminder set for {{time}}. Snoozed until {{until}}.",
+      "tree_tooltip_dismissed": "Due date reminder set for {{time}}. Dismissed.",
+      "chat_before": "{{duration}} before the due date",
+      "chat_follows": "Moves with the due date of the task",
+      "defaults_off_elsewhere_hint": "This notification is turned off by a label that the task list inherits."
+    }
+  },
+  "code_editor": {
+    "fold_line": "Fold line",
+    "unfold_line": "Unfold line",
+    "folded_code": "Folded code"
   }
 }

@@ -91,13 +91,7 @@
 
     --more-accented-background-color: var(--card-background-hover-color);
 
-    --timeline-left-gap: 20px;
-    --timeline-right-gap: 20px;
-    --timeline-item-top-padding: 4px;
-    --timeline-item-bottom-padding: 8px;
-    --timeline-bullet-size: 10px;
-    --timeline-bullet-vertical-pos: 0.75em;
-    --timeline-connector-size: 4px;
+    --timeline-item-text-color: var(--active-item-text-color);
 
     --help-backdrop-blur: 10px;
 

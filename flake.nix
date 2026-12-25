@@ -45,12 +45,12 @@
         # Don't refresh these by hand — `pnpm chore:update-flake-electron` rewrites both
         # bindings from the release's SHASUMS256.txt, and the update-nix-flake workflow
         # opens a PR whenever apps/desktop/package.json moves ahead of the pin.
-        pinnedElectronVersion = "45.6.2";
+        pinnedElectronVersion = "45.8.2";
         pinnedElectronHashes = {
-          x86_64-linux = "4beccc1630912fadb849df005f950a19c521d2f4bac5be0627e3c70d665d0203";
-          aarch64-linux = "d2435015db705c1a464ed696937704d2c4b70b0c489e170b739f79012fbc9f40";
-          aarch64-darwin = "6b09fcc666a880fa5431730b71c7cf4c8149b02603c025c2e827bc6f8a54f50d";
-          headers = "0ik6ymp9i59gxkmk6wnyabaj30xdvx07m7f8c9dpqpzvih50x79j";
+          x86_64-linux = "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3";
+          aarch64-linux = "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc";
+          aarch64-darwin = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e";
+          headers = "1yvwnbizi1qp7chmqcy9kgbz8b31mxm64wikdq0lwjf01s2d0smq";
         };
         mkElectronBin = pkgs.callPackage (
           pkgs.path + "/pkgs/development/tools/electron/binary/generic.nix"

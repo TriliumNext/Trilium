@@ -18,7 +18,6 @@ import {
     classifyRaise,
     CONTENT_MAX_BYTES,
     describeRow,
-    formatTimeKey,
     formatUtcDateTime,
     getActivationRecordId,
     getDefaultRaisedAtMs,
@@ -99,7 +98,6 @@ describe("keys", () => {
         const later = getNotificationId("spec:id", NOW + 1);
         expect(later.substring(0, 12)).toBe(KEY.substring(0, 12));
         expect(later > KEY).toBe(true);
-        expect(formatTimeKey(35)).toBe("00000000z");
 
         const [ first, last ] = getKeyRange("spec:id");
         expect(first < KEY && KEY < last).toBe(true);

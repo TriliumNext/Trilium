@@ -58,7 +58,7 @@ secrets:
 
 Load the password as a credential of the service:
 
-```toml
+```ini
 [Service]
 LoadCredential=keyring_password:/etc/trilium/keyring_password
 Environment=TRILIUM_KEYRING_PASSWORD_FILE=%d/keyring_password

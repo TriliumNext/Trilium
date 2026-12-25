@@ -156,6 +156,22 @@ describe("useDragPan", () => {
         expect(scroller.scrollLeft).toBe(settled);
     });
 
+    it("glides on from two moves that carry the same time", () => {
+        const scroller = setup();
+
+        press(scroller, 400);
+        move(scroller, 300, 16);
+        move(scroller, 290, 0);
+        release(scroller, 290);
+        expect(scroller.scrollLeft).toBe(110);
+
+        act(() => { vi.advanceTimersByTime(50); });
+        expect(scroller.scrollLeft).toBeGreaterThan(110);
+        // The speed is that of the first move, not an endless one.
+        expect(scroller.scrollLeft).toBeLessThan(1000);
+        act(() => { vi.advanceTimersByTime(3000); });
+    });
+
     it("does not glide when the pointer was still before it was let go", () => {
         const scroller = setup();
 

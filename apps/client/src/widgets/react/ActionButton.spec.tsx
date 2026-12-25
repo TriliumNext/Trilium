@@ -92,6 +92,26 @@ describe("ActionButton", () => {
         expect(document.querySelector(".tooltip-inner")?.textContent).toBe("Start presentation (F)");
     });
 
+    it("changes the label of the tooltip on show, and drops it with the label", async () => {
+        const show = (text: string) => act(async () => render(
+            <ActionButton icon="bx bx-star" text={text} />, container));
+        await show("Bookmark");
+        const button = container.querySelector("button");
+        act(() => {
+            if (button) Tooltip.getInstance(button)?.show();
+        });
+        const popup = document.querySelector(".tooltip-inner");
+        expect(popup?.textContent).toBe("Bookmark");
+
+        await show("Remove bookmark");
+        expect(document.querySelector(".tooltip-inner")?.textContent).toBe("Remove bookmark");
+        expect(document.querySelectorAll(".tooltip")).toHaveLength(1);
+
+        await show("");
+        expect(document.querySelector(".tooltip")).toBeNull();
+        expect(button && Tooltip.getInstance(button)).toBeNull();
+    });
+
     it("holds an icon element in place of the classes of an icon", async () => {
         await act(async () => render(
             <ActionButton icon={<svg className="tn-icon" />} text="Test the sound" />, container));

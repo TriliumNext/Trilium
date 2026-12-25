@@ -443,6 +443,28 @@ describe("DetailPane", () => {
         expect(map.fitted).toHaveLength(1);
     });
 
+    it("waits for the source of its own track, whichever others arrive before", async () => {
+        buildNote({ id: "root", title: "root", children: [
+            { id: "hikeown", title: "A hike", mime: GPX_MIME }
+        ] });
+        const note = froca.notes["hikeown"];
+        const map = fakeMap();
+        await mount([ note ], map, false, false, { noteId: note.noteId });
+        await settle();
+
+        const own = trackSourceId(note.noteId);
+        map.addSource(own, {
+            type: "FeatureCollection",
+            features: [ {
+                type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [ 1, 2 ] }
+            } ]
+        });
+        await act(async () => { map.fireSourceData(trackSourceId("another")); });
+        expect(map.fitted).toHaveLength(0);
+        await act(async () => { map.fireSourceData(own); });
+        expect(map.fitted).toHaveLength(1);
+    });
+
     /**
      * A file may hold several journeys, and the clicked line says which it is (the `track` index,
      * see GpxTrack): only that one is framed. The other journey's ground — and a waypoint hung off
@@ -622,6 +644,35 @@ describe("DetailPane", () => {
 
         // Half of what the pane reaches into the map: its width plus the gap it stands off by.
         expect(map.eased).toEqual([ { center: [ 2, 1 ], offset: [ -200, 0 ] } ]);
+    });
+
+    it("holds the marker and the track clear on the other side in a right-to-left app",
+        async () => {
+        const wasRtl = glob.isRtl;
+        glob.isRtl = true;
+        try {
+            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const map = fakeMap();
+            await mount([ note ], map, false, false, { noteId: note.noteId });
+            await settle();
+            expect(map.eased).toEqual([ expect.objectContaining({ offset: [ 200, 0 ] }) ]);
+
+            const shape = buildNote({ title: "Lot", "#geoShape": "line:1,2 3,4" });
+            // Too narrow for the pane and its air, so only the air is left clear.
+            for (const [ width, left ] of [ [ 1200, 460 ], [ 500, 60 ] ]) {
+                const map = fakeMap({ width });
+                act(() => render(null, container as HTMLElement));
+                await mount([ shape ], map, false, false, { noteId: shape.noteId });
+                await settle();
+                expect(map.fitted).toEqual([ expect.objectContaining({
+                    options: expect.objectContaining({
+                        padding: { top: 60, bottom: 60, left, right: 60 }
+                    })
+                }) ]);
+            }
+        } finally {
+            glob.isRtl = wasRtl;
+        }
     });
 
     it("stands the marker at the zoom the selection names", async () => {

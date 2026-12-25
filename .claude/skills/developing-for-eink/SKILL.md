@@ -120,7 +120,7 @@ Two blocks, and the split matters:
 - **The chosen button of a group is framed, not filled.** The Next theme lifts it on
   `--button-group-active-button-background-color` with a shadow; with that white and the shadow
   stripped, a 2px inset black outline marks it, in every `SegmentedChoice` and button group, the
-  CKEditor radio toolbars and a selected `.selectable-card`. Filling it black was tried and read
+  CKEditor radio toolbars, the picked preset below a date picker and a selected `.selectable-card`. Filling it black was tried and read
   as too heavy for a choice in a form.
 - **Corners stay round.** A 6px radius is a short stair at this density, not a problem, and the
   chips' pill shape carries meaning. Only the rows of a framed menu group are square, because a
@@ -147,7 +147,8 @@ Two blocks, and the split matters:
 - **Code blocks and admonitions are framed in black on white.** A code block's edge is
   `--code-block-box-shadow`, which `shadows-disabled` strips, over the code block theme's light
   gray; an admonition is a 15% tint of a pale accent with a border in that accent. `body.eink`
-  gives `pre` a black border and white background (its `code.hljs` too). An admonition keeps
+  gives `pre` a black border, also inside the box of a live code block, and
+  `--code-block-background-vs-code-light` makes the default theme white. An admonition keeps
   its type's color, darkened (`--admonition-*-accent-color` on `body.eink`), with a 2px border
   on white; black for every type was tried and lost the color a Kaleido panel can show.
 - **A text note's table lines are black**, like the app's separators.

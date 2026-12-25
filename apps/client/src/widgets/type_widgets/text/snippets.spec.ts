@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
 
@@ -6,8 +6,10 @@ vi.mock("../../../services/search.js", () => ({
     default: { searchForNotes: vi.fn() }
 }));
 
+import froca from "../../../services/froca.js";
+import LoadResults from "../../../services/load_results.js";
 import search from "../../../services/search.js";
-import getTemplates, { buildContentPreview } from "./snippets.js";
+import getTemplates, { buildContentPreview, updateTemplateCache } from "./snippets.js";
 
 const logErrorMock = vi.fn();
 
@@ -114,6 +116,140 @@ describe("getTemplates (text snippets)", () => {
         expect(await getTemplates()).toEqual([]);
         expect(logErrorMock).toHaveBeenCalled();
     });
+});
+
+describe("updateTemplateCache", () => {
+    const setTemplates = vi.fn();
+    let current: Record<string, FNote | null> = {};
+
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal("logError", logErrorMock);
+        setTemplates.mockReset();
+        current = {};
+        vi.spyOn(froca, "getNotes").mockResolvedValue([]);
+        vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => current[noteId] ?? null);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it("rebuilds the list at once for an attribute that makes a note a snippet", async () => {
+        vi.mocked(search.searchForNotes).mockResolvedValue([ makeTextNote({ title: "Rebuilt" }) ]);
+        const rebuilds = async (type: "label" | "relation", name: string, value = "") => {
+            setTemplates.mockClear();
+            await updateTemplateCache(attributeChange(type, name, value), setTemplates);
+            return setTemplates.mock.calls.map(([ templates ]) => templates[0].title);
+        };
+
+        for (const name of [
+            "snippet", "snippetDescription", "textSnippet", "textSnippetDescription"
+        ]) {
+            expect(await rebuilds("label", name), name).toEqual([ "Rebuilt" ]);
+        }
+        expect(await rebuilds("relation", "template", "_template_text_snippet"))
+            .toEqual([ "Rebuilt" ]);
+        expect(await rebuilds("relation", "template", "_template_board")).toEqual([]);
+        expect(await rebuilds("label", "color", "red")).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(froca.getNotes).not.toHaveBeenCalled();
+    });
+
+    it("rebuilds the list once a snippet that is saved gets another title or preview", async () => {
+        const original = makeTextNote({ noteId: "saved", title: "Before" });
+        await load(original);
+
+        current.saved = makeTextNote({ noteId: "saved", title: "After" });
+        vi.mocked(search.searchForNotes).mockResolvedValue([ current.saved ]);
+        await updateTemplateCache(noteChange("saved"), setTemplates);
+        expect(setTemplates).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(titles()).toEqual([ [ "After" ] ]);
+
+        current.saved = makeTextNote({
+            noteId: "saved", title: "After", getContent: async () => "<p>new text</p>"
+        });
+        vi.mocked(search.searchForNotes).mockResolvedValue([ current.saved ]);
+        await updateTemplateCache(noteChange("saved"), setTemplates);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(setTemplates.mock.lastCall?.[0][0].description).toBe("new text");
+        expect(setTemplates).toHaveBeenCalledTimes(2);
+    });
+
+    it("inserts the saved content of a described snippet without rebuilding the list", async () => {
+        const described = (content: string) => makeTextNote({
+            noteId: "described",
+            getLabelValue: (name) => (name === "snippetDescription" ? "own" : null),
+            getContent: async () => content
+        });
+        const [ definition ] = await load(described("<p>old</p>"));
+        const data = definition.data as () => string;
+        expect(data()).toBe("<p>old</p>");
+
+        current.described = described("<p>new</p>");
+        await updateTemplateCache(noteChange("described"), setTemplates);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(data()).toBe("<p>new</p>");
+        expect(setTemplates).not.toHaveBeenCalled();
+    });
+
+    it("skips a snippet that is gone, and rebuilds the list when one cannot be read", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        await load(makeTextNote({ noteId: "gone" }));
+        vi.mocked(search.searchForNotes).mockResolvedValue([ makeTextNote({ title: "Left" }) ]);
+
+        await updateTemplateCache(noteChange("gone"), setTemplates);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(warn).toHaveBeenCalledWith(expect.any(String), "gone");
+        expect(setTemplates).not.toHaveBeenCalled();
+
+        // The snippets saved along with it are still looked at.
+        current.renamed = makeTextNote({ noteId: "renamed", title: "After" });
+        await load(makeTextNote({ noteId: "gone" }), makeTextNote({ noteId: "renamed" }));
+        vi.mocked(search.searchForNotes).mockResolvedValue([ current.renamed ]);
+        await updateTemplateCache(noteChange("gone", "renamed"), setTemplates);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(titles()).toEqual([ [ "After" ] ]);
+        setTemplates.mockClear();
+        vi.mocked(search.searchForNotes).mockResolvedValue([ makeTextNote({ title: "Left" }) ]);
+
+        vi.mocked(froca.getNote).mockRejectedValue(new Error("not found"));
+        await updateTemplateCache(noteChange("gone"), setTemplates);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(titles()).toEqual([ [ "Left" ] ]);
+    });
+
+    function load(...notes: FNote[]) {
+        vi.mocked(search.searchForNotes).mockResolvedValue(notes);
+        return getTemplates();
+    }
+
+    function titles() {
+        return setTemplates.mock.calls.map(([ templates ]) => (
+            (templates as { title: string }[]).map(({ title }) => title)
+        ));
+    }
+
+    function noteChange(...noteIds: string[]) {
+        const loadResults = new LoadResults([]);
+        for (const noteId of noteIds) {
+            loadResults.addNote(noteId);
+        }
+        return loadResults;
+    }
+
+    function attributeChange(type: "label" | "relation", name: string, value: string) {
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: "attr",
+            entity: { attributeId: "attr", noteId: "snippet", type, name, value }
+        } as unknown as ConstructorParameters<typeof LoadResults>[0][number] ]);
+        loadResults.addAttribute("attr", "other");
+        return loadResults;
+    }
 });
 
 describe("buildContentPreview", () => {

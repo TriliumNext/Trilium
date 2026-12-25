@@ -1,5 +1,6 @@
 import type { OptionNames } from "@triliumnext/commons";
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -14,7 +15,6 @@ import { readNoteReminders } from "./definitions.js";
 import { getStateAttributeId } from "./identity.js";
 import * as schedule from "./schedule.js";
 import { formatReminderState } from "./state.js";
-import { getReminderZone } from "./zone.js";
 
 const T0 = Date.UTC(2026, 0, 1);
 const ZONE = "Europe/Bucharest";
@@ -498,13 +498,13 @@ function writeState(
 }
 
 /**
- * The notes that `note.reminder = <range>` finds with the parameters of a backend script, in the
- * direction that the query takes by default.
+ * The notes that `note.hasReminderFor(<range>)` finds with the parameters of a backend script, in
+ * the direction that the query takes by default.
  */
 function searchNoteIds(range: string, params: Record<string, unknown> = {}) {
     const context = new SearchContext({ includeArchivedNotes: true, ignoreHoistedNote: true,
         orderDirection: "asc", ...params });
-    const query = `note.reminder = ${range.replace(/(\d)T(\d)/g, "$1 $2")}`;
+    const query = `note.hasReminderFor(${range.replace(/(\d)T(\d)/g, "$1 $2")})`;
     const noteIds = searchService.findResultsWithQuery(query, context).map(({ noteId }) => noteId);
     expect(context.getError(), query).toBeNull();
     return params.orderBy ? noteIds : noteIds.sort();

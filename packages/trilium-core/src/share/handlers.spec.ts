@@ -20,6 +20,7 @@ import {
 import { SHARE_ROUTE_PATHS, type ShareRoutePath } from "./route_paths.js";
 import { getShareProvider } from "./share_provider.js";
 import shareRoot from "./share_root.js";
+import SAttribute from "./shaca/entities/sattribute.js";
 import shaca from "./shaca/shaca.js";
 
 vi.mock("../becca/becca_loader.js", () => ({
@@ -178,6 +179,44 @@ describe("share handlers", () => {
         });
         expect(right.status).toBe(200);
         expect(JSON.parse(String(right.body)).noteId).toBe("lockedNote");
+    });
+
+    it("reports a guess once per request, for credentials no shared note accepts", () => {
+        becca.reset();
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [
+                { "id": "lockedNote", "title": "Locked", "#shareCredentials": "root:hunter2" },
+                { "id": "otherShare", "title": "Other", "#shareCredentials": "guest:welcome" }
+            ]
+        });
+        const embed = (noteId: string) => `<section class="include-note" data-note-id="${noteId}">&nbsp;</section>`;
+        buildShareTree([
+            { id: "openNote", content: "<p>open</p>" },
+            { id: "embeddingNote", content: embed("lockedNote") + embed("lockedSibling") },
+            { "id": "lockedNote", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" },
+            { "id": "lockedSibling", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" }
+        ]);
+        const guesses = (shareId: string, authorization?: string) => {
+            const onCredentialGuess = vi.fn();
+            const { status } = request("/share/:shareId", {
+                params: { shareId },
+                headers: authorization === undefined ? {} : { authorization },
+                onCredentialGuess
+            });
+            return [ status, onCredentialGuess.mock.calls.length ];
+        };
+        const basic = (credentials: string) => `Basic ${encodeBase64(credentials)}`;
+
+        expect(guesses("lockedNote")).toEqual([ 401, 0 ]);
+        expect(guesses("lockedNote", basic("root:nope"))).toEqual([ 401, 1 ]);
+        expect(guesses("lockedNote", "Basic %%%")).toEqual([ 401, 1 ]);
+        // The page answers 200 and leaves out both embedded notes the credentials cannot read.
+        expect(guesses("embeddingNote", basic("root:nope"))).toEqual([ 200, 1 ]);
+        expect(guesses("lockedNote", basic("guest:welcome"))).toEqual([ 401, 0 ]);
+        expect(guesses("lockedNote", basic("root:hunter2"))).toEqual([ 200, 0 ]);
+        expect(guesses("openNote", basic("root:nope"))).toEqual([ 200, 0 ]);
     });
 
     it("asks for credentials a note inherits from notes outside the share (GHSA-xh3r-3xw2-w23p)", () => {
@@ -825,6 +864,23 @@ describe("share handlers", () => {
         expect(names({ type: "label" })).toBe(400);
     });
 
+    it("lists the children of the share root only while the index is enabled", () => {
+        const probe = { id: "probe", title: "Probe", content: "" };
+        buildShareTree([ probe, { id: "unlisted", title: "Unlisted", content: "" } ]);
+        new SAttribute([ "probeRelation", "probe", "relation", "probe", shareRoot.SHARE_ROOT_NOTE_ID, false, 0 ]);
+        const listTree = (noteIds: string) =>
+            String(request("/share/api/tree", { query: { noteIds } }).body);
+
+        // A page can name the share root through a relation as well.
+        for (const noteIds of [ shareRoot.SHARE_ROOT_NOTE_ID, "probe" ]) {
+            expect(listTree(noteIds)).not.toContain("unlisted");
+        }
+        expect(listTree("probe")).toContain("Probe");
+
+        shaca.shareIndexEnabled = true;
+        expect(listTree(shareRoot.SHARE_ROOT_NOTE_ID)).toContain("unlisted");
+    });
+
     it("reads the notes, attachments and blobs of only the readable notes for an app view", () => {
         buildShareTree([
             {
@@ -992,10 +1048,16 @@ describe("share handlers", () => {
             `note.parents.children.title = "Guarded"`,
             `note.links.title = "Bank login"`,
             `~ref.content *=* "Tr0ub4dor"`,
-            `#codename`
+            `#codename`,
+            `#codename = "zanzibar"`,
+            `#codename *=* "zan"`
         ];
 
-        for (const readable of [ `note.parents.title = "Shared Notes"`, `note.children.title = "Shared child"` ]) {
+        // The share root lists every share, so a query reads it only while the index is enabled.
+        const throughRoot = `note.parents.title = "Shared Notes"`;
+        expect([ notes(throughRoot), filter(throughRoot) ]).toEqual([ [], [] ]);
+        shaca.shareIndexEnabled = true;
+        for (const readable of [ throughRoot, `note.children.title = "Shared child"` ]) {
             expect([ notes(readable), filter(readable) ]).toEqual([ [ "publicPage" ], [ "publicPage" ] ]);
         }
         expect(Object.fromEntries(queries.map((query) => [ query, [ notes(query), filter(query) ] ])))

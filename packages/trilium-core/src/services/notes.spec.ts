@@ -539,7 +539,7 @@ describe("notes service (real DB)", () => {
                 title: "spec-md-source", type: "code", mime: "text/markdown", content: ""
             });
 
-            const content = `See [[${heading.note.noteId}?block=a1%3Ab]] and [[${whole.note.noteId}]].`;
+            const content = `See [[${heading.note.noteId}?block=a1%3Ab]] and [[root/parent1/${whole.note.noteId}]].`;
             getContext().init(() => saveLinks(source.note, content));
 
             const relations = source.note.getRelations().filter((r) => r.name === "internalLink");
@@ -588,6 +588,23 @@ describe("notes service (real DB)", () => {
             // Then save content without the link; the relation should be marked deleted.
             getContext().init(() => saveLinks(source.note, "<p>no links anymore</p>"));
             expect(source.note.getRelations().some((r) => r.name === "internalLink" && !r.isDeleted)).toBe(false);
+        });
+
+        it("keeps the links of the template when a note made from it is saved", () => {
+            const [ shared, dropped ] = [ createNote("root").note, createNote("root").note ];
+            const linkTo = (noteId: string) => `<a class="reference-link" href="#root/${noteId}">x</a>`;
+            const template = createNote("root").note;
+            const { note } = createNote("root");
+            const getLinks = (from: BNote) => from.getOwnedRelations("internalLink").map(({ value }) => value);
+            getContext().init(() => {
+                saveLinks(template, linkTo(shared.noteId) + linkTo(dropped.noteId));
+                note.setRelation("template", template.noteId);
+                saveLinks(note, linkTo(shared.noteId));
+            });
+
+            expect(getLinks(template)).toEqual([ shared.noteId, dropped.noteId ]);
+            // The note has a link of its own, though it inherits the same one.
+            expect(getLinks(note)).toEqual([ shared.noteId ]);
         });
 
         it("is a no-op for note types it does not scan", () => {
@@ -1336,7 +1353,7 @@ describe("notes service edge cases (real DB)", () => {
         it("logs a link scan that fails after a content change", async () => {
             const { note } = createNote("root");
             const error = vi.spyOn(getLog(), "error");
-            vi.spyOn(note, "getRelations").mockImplementation(() => {
+            vi.spyOn(note, "getOwnedRelations").mockImplementation(() => {
                 throw new Error("relations unavailable");
             });
 

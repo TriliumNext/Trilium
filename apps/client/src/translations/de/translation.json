@@ -115,7 +115,7 @@
     "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden",
     "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
-    "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
+    "none_yet": "Noch keine Aktion vorhanden. Nutze \"Aktion hinzufügen\" um deine erste zu erstellen.",
     "labels": "Labels",
     "relations": "Relationen",
     "notes": "Notizen",
@@ -174,19 +174,35 @@
   },
   "export": {
     "close": "Schließen",
-    "export_type_subtree": "Diese Notiz und alle Unternotizen",
+    "export_type_subtree": "Diese Notiz & Unternotizen",
     "export_type_single": "Nur diese Notiz",
     "export": "Export",
     "choose_export_type": "Bitte wählen Sie zuerst den Exporttyp aus",
     "export_finished_successfully": "Der Export wurde erfolgreich abgeschlossen.",
     "format_pdf": "PDF – für Ausdrucke oder Teilen.",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
+    "format_html_name": "Text als HTML",
+    "format_markdown_name": "Text als Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML für das Web",
+    "format_share_name": "Statische Webseite",
     "preparing_export": "Export wird vorbereitet …",
     "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
-    "format_docx_name": "Word Dokument"
+    "format_docx_name": "Word Dokument",
+    "subtree_html_tooltip": "Textnotizen werden als HTML mit ihrer gesamten Formatierung gespeichert. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format.",
+    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver.",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "Als PDF exportieren…",
+    "format_original_name": "Originalformat",
+    "format_xlsx_name": "Excel",
+    "docx_tooltip": "Wird in Word, Google Docs und LibreOffice geöffnet und behält dabei seine Farben, Tabellen, Listen und Bilder. Diagramme und eingebettete Notizen werden ausgelassen.",
+    "opml_tooltip": "Eine Datei mit den Überschriften und Inhalten deiner Notizen. Sie enthält keine Bilder, Codes oder Anhänge.",
+    "single_html_tooltip": "Eine HTML-Datei, in welcher die Bilder und Anhänge einer Notiz eingebettet sind.",
+    "pdf_tooltip": "Öffnet die Druckvorschau und aktiviert automatisch \"Als PDF speichern\".",
+    "svg_tooltip": "Eine Vektor-Grafik - grandiose Bildschärfe bei jeder Größe",
+    "png_tooltip": "Ein Bild, welches auf dem Bildschirm doppelt so groß dargestellt wird.",
+    "format_image_options_name": "Bild…",
+    "image_options_tooltip": "Öffnet den Exportdialog, in welchem du unter anderem den Hintergrund oder die Größe verändern kannst.",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "Jedes Blatt dieser Arbeitsmappe wird in eine CSV-Datei verwandelt und dann gemeinsam als ein ZIP-Archiv heruntergeladen."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
@@ -847,8 +863,6 @@
     "logout": "Abmelden",
     "show-cheatsheet": "Cheatsheet anzeigen",
     "toggle-zen-mode": "Zen-Modus",
-    "new-version-available": "Neues Update verfügbar",
-    "download-update": "Version {{latestVersion}} herunterladen",
     "search_notes": "Notizen durchsuchen",
     "show_deleted_notes": "Gelöschte Notizen anzeigen",
     "show_space_usage": "Speicherplatzbelegung anzeigen"
@@ -910,9 +924,6 @@
   "protected_session_status": {
     "active": "Die geschützte Sitzung ist aktiv. Klicken Sie hier, um die geschützte Sitzung zu verlassen.",
     "inactive": "Klicken Sie hier, um die geschützte Sitzung aufzurufen"
-  },
-  "update_available": {
-    "update_available": "Update verfügbar"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Für diesen Starter ist keine Zielnotiz konfiguriert, daher gibt es nichts zu öffnen. Legen Sie die Relation \"target\" so fest, dass sie auf eine Notiz verweist."
@@ -1336,7 +1347,8 @@
     "color_scheme_switcher_light": "Heller Modus",
     "color_scheme_switcher_dark": "Dunkler Modus",
     "color_scheme_switcher_hint": "Klicken Sie, um das Farbschema zu wechseln.",
-    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas."
+    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas.",
+    "note_title_style_compact": "Kompakt"
   },
   "zoom_factor": {
     "title": "Zoomfaktor (nur Desktop-Build)",
@@ -1397,11 +1409,6 @@
     "description": "Anhänge, auf die keine Notiz mehr verweist, gelten als ungenutzt und können nach einer gewissen Zeit automatisch gelöscht werden.",
     "erase_attachments_after_description": "Zeitraum, nach dem ungenutzte Anhänge dauerhaft gelöscht werden.",
     "erase_now_button": "Jetzt löschen"
-  },
-  "network_connections": {
-    "network_connections_title": "Netzwerk",
-    "check_for_updates": "Automatisch nach Updates suchen",
-    "check_for_updates_description": "Prüft auf GitHub auf neue Versionen und zeigt bei Verfügbarkeit eine Benachrichtigung im globalen Menü an."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Gelöschte Notizen",
@@ -1623,7 +1630,6 @@
     "close": "Schließen"
   },
   "attachment_detail_2": {
-    "link_copied": "Anhangsverweis in die Zwischenablage kopiert.",
     "unrecognized_role": "Unbekannte Anhangsrolle „{{role}}“."
   },
   "bookmark_switch": {
@@ -3233,6 +3239,14 @@
   "block_handle_menu": {
     "types": {
       "aside": "Randnotiz"
+    }
+  },
+  "password_with_confirmation": {
+    "password": "Passwort"
+  },
+  "zoom_controls": {
+    "hints": {
+      "zoom": "Zoom"
     }
   }
 }

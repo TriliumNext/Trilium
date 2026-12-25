@@ -6,8 +6,10 @@
  * service runs or not.
  */
 
-import { REMINDER_HANDLER, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { REMINDER_HANDLERS, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
+import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import events from "../events.js";
@@ -20,14 +22,16 @@ import {
     compareRecords, parseActivationRecord, RECORD_LABEL, recordRemoval
 } from "./activation.js";
 import { answerPress } from "./answers.js";
+import type { MarkedRow } from "./candidates.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
 } from "./local_records.js";
+import { findReminderIndex, ReminderIndex, setReminderIndexFactory } from "./reminder_index.js";
 import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
+import { recordStateChange } from "./state_change.js";
 import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
 
 let service: ReminderService | null = null;
 let isSubscribed = false;
@@ -38,12 +42,20 @@ let isSubscribed = false;
  */
 export function initReminders() {
     reminderHooks.recordRemoval = recordRemoval;
+    reminderHooks.recordStateChange = recordStateChange;
     reminderHooks.mergeServiceLabel = mergeServiceLabel;
-    reminderHooks.takeAttributeWrite = (before, after) =>
+    reminderHooks.takeAttributeWrite = (before, after) => {
         service?.onLocalAttributeWrite(before, after);
+        findReminderIndex()?.onAttributeWrite(before, after);
+    };
     Object.assign(reminderHooks, SYNC_WAIT_RULES);
     subscribeSyncWait();
     subscribeService();
+    setReminderIndexFactory(() => new ReminderIndex({
+        notifications: getNotificationService(),
+        getSyncWait,
+        sendToClients: (message) => ws.sendMessageToAllClients(message)
+    }));
     getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
         isHeld: (notification) => isCardHeld(notification),
         isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
@@ -51,7 +63,9 @@ export function initReminders() {
         onAlertPending: (notification) => service?.onAlertPending(notification),
         onAlertDropped: (notification) => service?.onAlertDropped(notification)
     });
-    registerActionHandler(REMINDER_HANDLER, answerPress);
+    for (const name of REMINDER_HANDLERS) {
+        registerActionHandler(name, answerPress);
+    }
 }
 
 /** Starts the reminder service of this database, unless it runs or the database is read-only. */
@@ -111,31 +125,61 @@ export function mergeServiceLabel(
     return order > 0 ? "local" : order < 0 ? "incoming" : null;
 }
 
-/** Forwards the entity events and a converged sync to the service that runs. Subscribes once. */
+/**
+ * Forwards the entity events and a converged sync to the service that runs, and the events that
+ * change the list of reminders to its index. Subscribes once.
+ */
 function subscribeService() {
     if (isSubscribed) {
         return;
     }
     isSubscribed = true;
-    events.subscribe([ events.ENTITY_CREATED, events.ENTITY_CHANGED, events.ENTITY_DELETED ],
-        ({ entityName, entity }) => {
+    const forwardLocal = (event: "created" | "changed" | "deleted") =>
+        ({ entityName, entity, isExpansion }: LocalChange) => {
             // An attribute reaches the service with its stored row, through the rules above.
-            if (entityName !== "attributes") {
-                service?.onLocalEntityChange(entityName, entity);
+            if (entityName !== "attributes" && !isExpansion) {
+                const row = entityName === "note_reordering" ? toReorderedParent(entity) : entity;
+                service?.onLocalEntityChange(entityName, row);
+                findReminderIndex()?.onEntityEvent(event, entityName, row);
             }
-        });
+        };
+    events.subscribe(events.ENTITY_CREATED, forwardLocal("created"));
+    events.subscribe(events.ENTITY_CHANGED, forwardLocal("changed"));
+    events.subscribe(events.ENTITY_DELETED, forwardLocal("deleted"));
     events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
         if (entityName === "options") {
             service?.onSyncedEntityChange(entityName, entityRow);
         }
+        findReminderIndex()?.onSyncedChange(entityName, entityRow);
     });
     events.subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName, entityId }) => {
         if (entityName === "notes") {
             service?.onSyncedEntityChange(entityName, { noteId: entityId });
         }
+        findReminderIndex()?.onSyncedDeletion(entityName, entityId);
     });
     events.subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
-    events.subscribe(events.ENTER_PROTECTED_SESSION, () => service?.onProtectedSessionOpened());
+    events.subscribe(events.ENTER_PROTECTED_SESSION, () => {
+        service?.onProtectedSessionOpened();
+        findReminderIndex()?.onProtectedSession(true);
+    });
+    events.subscribe(events.LEAVE_PROTECTED_SESSION,
+        () => findReminderIndex()?.onProtectedSession(false));
+    events.subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
+}
+
+/** What the event of a local change carries. */
+interface LocalChange {
+    entityName: string;
+    entity: MarkedRow;
+    /** Whether a branch was only expanded or collapsed in the tree. */
+    isExpansion?: boolean;
+}
+
+/** The parent of the children whose order changed. Its event has their positions by branch ID. */
+function toReorderedParent(positions: object): MarkedRow {
+    const [ branchId ] = Object.keys(positions);
+    return { parentNoteId: becca.branches[branchId]?.parentNoteId };
 }
 
 /** Whether the user turned the category of reminders off. A value that does not parse: no. */

@@ -1,10 +1,13 @@
 import type { ContentEmbedCodeView } from "@triliumnext/ckeditor5";
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
+import leftIndentIcon from "boxicons/svg/regular/bx-left-indent.svg?raw";
 import moveVerticalIcon from "boxicons/svg/regular/bx-move-vertical.svg?raw";
+import rightIndentIcon from "boxicons/svg/regular/bx-right-indent.svg?raw";
+import clsx from "clsx";
 import { createPortal, type RefObject } from "preact";
 import { lazy, Suspense, useSyncExternalStore } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
 import type FAttachment from "../../../entities/fattachment";
@@ -16,25 +19,31 @@ import type { ContentEditor } from "../../../services/content_renderer";
 import { t } from "../../../services/i18n";
 import { PLAIN_TEXT_MIME } from "../../../services/mime_types";
 import type { SourceEmbedProps } from "../../../services/source_embeds";
+import { isMobile, loadOnce } from "../../../services/utils";
 import {
     type CodeSettings, type CodeText, getLineNumbersMenu, getWordWrapMenu, useCodeLanguageMenu,
     useNoteCodeSettings, useTabWidthMenu
 } from "../../layout/code_menus";
 import { SaveStateBadge } from "../../layout/NoteBadges";
-import { useMimeTypes } from "../../layout/NoteTypeSwitcher";
+import { isIndentedWithTabs } from "../../layout/reindentation";
 import ActionButton from "../../react/ActionButton";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useWhenShown } from "../../react/hooks/dom";
 import { useNoteBlob, useNoteLabelOptionalBool } from "../../react/hooks/note";
-import { useContentEmbedMenus } from "../text/content_embed_menus";
+import { useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
+import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
+import { type ContentEmbedCommand, useContentEmbedMenus } from "../text/content_embed_menus";
 import {
     type ContentEmbedToolbarItem, useContentEmbedAttribute, useContentEmbedFlag
 } from "../text/content_embed_tools";
 import {
     CaretNavigationContext, findTextEditorAround, useEditableEmbed, useEmbedBadgeSlot
 } from "../text/editable_embed";
+import CodeLanguageBadge from "./CodeLanguageBadge";
 
-const CodeEmbedEditor = lazy(() => import("./CodeEmbedEditor"));
+/** Loads the editor of the code, which brings in CodeMirror. */
+export const loadCodeEmbedEditor = loadOnce(() => import("./CodeEmbedEditor"));
+const CodeEmbedEditor = lazy(loadCodeEmbedEditor);
 
 /** The items that the toolbar of an extended code block leaves to the menu of its embed. */
 const EXTENDED_CODE_BLOCK_HIDDEN_ITEMS: readonly ContentEmbedToolbarItem[] = [
@@ -99,7 +108,7 @@ export default function CodeEmbed({
  */
 export function InlineCodeEmbed({ content: savedContent, editor, language }: SourceEmbedProps) {
     const rootRef = useRef<HTMLDivElement>(null);
-    const settings = useInlineCodeSettings(rootRef, language);
+    const settings = useInlineCodeSettings(rootRef, language, savedContent);
     const [ content, setContent ] = useState(savedContent);
 
     // Code written elsewhere, or undone, replaces the shown code unless it has unsaved edits.
@@ -118,13 +127,17 @@ export function InlineCodeEmbed({ content: savedContent, editor, language }: Sou
             content={content}
             onContentChange={setContent}
             settings={settings}
-            mime={settings.mime ?? PLAIN_TEXT_MIME}
-            hasLanguageLabel
+            mime={settings.mime}
+            codeOptions={CODE_BLOCK_OPTIONS}
+            toolbarTitle={t("block_handle_menu.types.code_block")}
+            hasLanguageBadge
             hasCopyButton
             hiddenToolbarItems={EXTENDED_CODE_BLOCK_HIDDEN_ITEMS}
             hasPositions
             hasTabWidthInMenu
+            hasIndentButtons={isMobile()}
             hasCodeBlockKeys
+            hasLanguageService={false}
         />
     );
 }
@@ -142,12 +155,19 @@ interface CodeEmbedContentProps {
     settings: CodeSettings;
     /** The MIME type that highlights the content. */
     mime: string;
+    /** The options that set what the embed leaves out. Defaults to those of code notes. */
+    codeOptions?: CodeOptions;
+    /** The name that the mobile formatting toolbar gives the buttons of the embed. */
+    toolbarTitle?: string;
     /** How the lines show until the content is in the embed. */
     initialLines?: CodePreviewLines;
     /** Whether the title row shows the save state while the content is edited. */
     hasSaveStatus?: boolean;
-    /** Whether the editor shows the name of its language in its corner while it is edited. */
-    hasLanguageLabel?: boolean;
+    /**
+     * Whether a badge in the corner shows the name of the language while the content is edited.
+     * The badge opens the menu that changes the language.
+     */
+    hasLanguageBadge?: boolean;
     /**
      * Whether a button in the corner copies the content while it is not edited, as on a code
      * block of a read-only text note.
@@ -159,18 +179,23 @@ interface CodeEmbedContentProps {
     hasPositions?: boolean;
     /** Whether the menu of the embed offers the tab width, in place of a toolbar button. */
     hasTabWidthInMenu?: boolean;
+    /** Whether buttons change the indentation while the content is edited, without a Tab key. */
+    hasIndentButtons?: boolean;
     /**
      * Whether Enter and Backspace act as in a code block: Enter past blank lines at an edge of
      * the code starts a paragraph beside it, and Backspace in an empty block turns it into one.
+     * While the content is not edited, the arrow keys scroll it.
      */
     hasCodeBlockKeys?: boolean;
+    /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
+    hasLanguageService?: boolean;
 }
 
 /** CodeMirror over the code of an embed, and the tools of the embed toolbar for it. */
 function CodeEmbedContent({
-    rootRef, note, ownerNote, editor, content, onContentChange, settings, mime, initialLines,
-    hasSaveStatus, hasLanguageLabel, hasCopyButton, hiddenToolbarItems, hasPositions,
-    hasTabWidthInMenu, hasCodeBlockKeys
+    rootRef, note, ownerNote, editor, content, onContentChange, settings, mime, codeOptions,
+    toolbarTitle, initialLines, hasSaveStatus, hasLanguageBadge, hasCopyButton, hiddenToolbarItems,
+    hasPositions, hasTabWidthInMenu, hasIndentButtons, hasCodeBlockKeys, hasLanguageService
 }: CodeEmbedContentProps) {
     const viewRef = useRef<VanillaCodeMirror>(null);
     // The toolbar buttons come from `CodeTools`, with the Editable toggle.
@@ -178,7 +203,8 @@ function CodeEmbedContent({
         editor, note, tools: null, focusTarget: ".cm-content"
     });
     const lines = useEmbedLines(rootRef, note, initialLines);
-    const languageLabel = useMimeTypeTitle(mime);
+    const language = useCodeLanguageMenu<CommandNames>(settings);
+    const isCopyButtonShown = hasCopyButton && !isEditing;
     // The editor while the content is edited, otherwise the content with the unsaved changes of any
     // embed of it, which a change saves.
     const getCodeText = (): CodeText => (isEditing ? viewRef.current : null) ?? {
@@ -198,7 +224,10 @@ function CodeEmbedContent({
 
     return (
         <>
-            <div ref={rootRef} className="code-embed-content">
+            <div
+                ref={rootRef}
+                className={clsx("code-embed-content", isCopyButtonShown && "has-copy-button")}
+            >
                 <CaretNavigationContext.Provider value={isEditing ? rootRef : null}>
                     <Suspense fallback={null}>
                         <CodeEmbedEditor
@@ -208,18 +237,26 @@ function CodeEmbedContent({
                             history={editor?.history}
                             content={content}
                             mime={mime}
+                            codeOptions={codeOptions}
                             tabWidth={settings.tabWidth}
-                            useTabs={settings.useTabs}
+                            useTabs={settings.useTabs ?? settings.defaultIndentation?.useTabs}
                             wrapLines={lines.wrapLines}
                             hasLineNumbers={lines.hasLineNumbers}
-                            languageLabel={hasLanguageLabel && isEditing ? languageLabel : undefined}
                             viewRef={viewRef}
                             onClose={onContentChange}
                             hasCodeBlockKeys={hasCodeBlockKeys}
-                        />
+                            hasLanguageService={hasLanguageService}
+                        >
+                            {hasLanguageBadge && isEditing && (
+                                <CodeLanguageBadge
+                                    menu={language.menu}
+                                    focusCode={() => viewRef.current?.focus()}
+                                />
+                            )}
+                        </CodeEmbedEditor>
                     </Suspense>
                 </CaretNavigationContext.Provider>
-                {hasCopyButton && !isEditing && (
+                {isCopyButtonShown && (
                     <ActionButton
                         className="tn-tool-button copy-button"
                         icon="bx bx-copy"
@@ -237,9 +274,14 @@ function CodeEmbedContent({
             <CodeTools
                 rootRef={rootRef}
                 settings={settings}
+                language={language}
                 canEdit={canEdit}
                 menuItems={lines.menuItems}
                 getCodeText={getCodeText}
+                changeIndent={hasIndentButtons && isEditing
+                    ? (change) => viewRef.current?.changeIndent(change)
+                    : undefined}
+                toolbarTitle={toolbarTitle}
                 hiddenToolbarItems={hiddenToolbarItems}
                 hasPositions={hasPositions}
                 hasTabWidthInMenu={hasTabWidthInMenu}
@@ -318,18 +360,27 @@ function useFileCodeSettings(
 
 /**
  * The code settings of an extended code block: the language, from the `data-language` attribute
- * of its embed, and the indentation. `initialLanguage` is the language until the content is in the
- * embed. Both languages are CKEditor code block languages.
+ * of its embed, and the indentation, which `code` sets by default. `initialLanguage` is the
+ * language until the content is in the embed. Both languages are CKEditor code block languages. A
+ * language that this version does not know shows as plain text.
  */
 function useInlineCodeSettings(
     rootRef: RefObject<HTMLElement | null>,
-    initialLanguage: string | undefined
-): CodeSettings {
+    initialLanguage: string | undefined,
+    code: string
+): CodeSettings & { mime: string } {
     const language = useContentEmbedAttribute(rootRef, "data-language", initialLanguage ?? null);
+    const [ tabWidth ] = useTriliumOptionInt(CODE_BLOCK_OPTIONS.tabWidth);
+    const [ codeNoteIndentWithTabs ] = useTriliumOptionBool("codeNoteIndentWithTabs");
+    const hasTabs = useMemo(() => isIndentedWithTabs(code), [ code ]);
 
     return {
         ...useEmbedIndentation(rootRef),
-        mime: language ? getMimeTypeFromCKEditorLanguage(language) : undefined,
+        defaultIndentation: {
+            tabWidth: tabWidth || 4,
+            useTabs: hasTabs ?? codeNoteIndentWithTabs
+        },
+        mime: (language && getMimeTypeFromCKEditorLanguage(language)) || PLAIN_TEXT_MIME,
         setMime: (mime) => setCodeView(rootRef.current, { language: mime })
     };
 }
@@ -351,12 +402,6 @@ function useEmbedIndentation(
     };
 }
 
-/** The name of the language of `mime`, such as "Python". */
-function useMimeTypeTitle(mime: string) {
-    const { allMimeTypes } = useMimeTypes();
-    return allMimeTypes.find((mimeType) => mimeType.mime === mime)?.title;
-}
-
 /** Sets how the embed around `root` shows its code, through the text editor that holds it. */
 function setCodeView(root: HTMLElement | null, codeView: ContentEmbedCodeView) {
     const editor = findTextEditorAround(root);
@@ -368,12 +413,18 @@ function setCodeView(root: HTMLElement | null, codeView: ContentEmbedCodeView) {
 interface CodeToolsProps {
     rootRef: RefObject<HTMLElement | null>;
     settings: CodeSettings;
+    /** The menu that changes the language, and the dialog that it opens. */
+    language: ReturnType<typeof useCodeLanguageMenu<CommandNames>>;
     /** Whether the content can be edited, which offers the menus and the Editable toggle. */
     canEdit: boolean;
     /** The items of the menu of the embed. */
     menuItems: MenuItem<CommandNames>[];
     /** The text that the re-indent items of the tab width menu convert. */
     getCodeText: () => CodeText;
+    /** Changes the indentation of the selected lines, which two buttons of the toolbar do. */
+    changeIndent?: (change: "more" | "less") => void;
+    /** The name that the mobile formatting toolbar gives the buttons of the embed. */
+    toolbarTitle?: string;
     /** The items of the embed toolbar to hide. The menu of the embed still offers them. */
     hiddenToolbarItems?: readonly ContentEmbedToolbarItem[];
     /** Whether the embed can be placed in the text. */
@@ -389,10 +440,23 @@ interface CodeToolsProps {
  * submenu of the menu of the embed instead.
  */
 function CodeTools({
-    rootRef, settings, canEdit, menuItems, getCodeText, hiddenToolbarItems, hasPositions,
-    hasTabWidthInMenu
+    rootRef, settings, language, canEdit, menuItems, getCodeText, changeIndent, toolbarTitle,
+    hiddenToolbarItems, hasPositions, hasTabWidthInMenu
 }: CodeToolsProps) {
-    const language = useCodeLanguageMenu<CommandNames>(settings);
+    const commands: ContentEmbedCommand[] = changeIndent ? [
+        {
+            id: "outdent",
+            title: t("code_block.decrease_indent"),
+            icon: leftIndentIcon,
+            run: () => changeIndent("less")
+        },
+        {
+            id: "indent",
+            title: t("code_block.increase_indent"),
+            icon: rightIndentIcon,
+            run: () => changeIndent("more")
+        }
+    ] : [];
     const tabWidth = useTabWidthMenu<CommandNames>(settings, async () => getCodeText());
     const tabWidthItem: MenuItem<CommandNames> = {
         title: t("link_context_menu.tab_width"),
@@ -403,6 +467,8 @@ function CodeTools({
         { id: "codeLanguage", ...language.menu },
         ...(hasTabWidthInMenu ? [] : [ { id: "tabWidth", ...tabWidth } ])
     ] : [], canEdit ? [ ...menuItems, ...(hasTabWidthInMenu ? [ tabWidthItem ] : []) ] : [], {
+        commands,
+        toolbarTitle,
         hasEditableFlag: canEdit,
         boxSizeIcon: moveVerticalIcon,
         hiddenToolbarItems,

@@ -11,7 +11,7 @@ import {
     parseProtocolVersions, parsePullRequestNumber, type PullRequest, rankContributors,
     renderReleaseNote, renderSection, selectNightlyFixes, splitExplanations,
     stripAreaPrefix, unreleasedNotice,
-    renderHighlights, lintOverview,
+    renderHighlights, lintOverview, withoutReleased,
 } from "./release-notes.mjs";
 
 describe("parseClosingReferences", () => {
@@ -74,6 +74,18 @@ describe("collectClosings", () => {
             { issue: 40, date: 4, subjects: [ "feat(tree): menu (closes #40)" ],
                 contributors: [ "other" ] }
         ]);
+    });
+});
+
+describe("withoutReleased", () => {
+    it("drops the originals of cherry-picked commits, but keeps a later fix of the issue", () => {
+        const commit = (hash: string, subject: string): Commit =>
+            ({ hash, date: 1, subject, body: "" });
+        const original = commit("a1", "fix(server): ignore stale binaries (closes #10)");
+        const cherryPick = commit("b1", "fix(server): ignore stale binaries (closes #10)");
+        const again = commit("a2", "fix(server): ignore binaries on Windows too (closes #10)");
+        expect(withoutReleased([ original, again ], [ cherryPick ])).toEqual([ again ]);
+        expect(withoutReleased([ original, again ], [])).toEqual([ original, again ]);
     });
 });
 
@@ -279,6 +291,20 @@ describe("lintChangelogEntry", () => {
                 "`title` is required for a highlight: the heading its paragraphs go under" ]);
         expect(lintChangelogEntry({ ...entry, title: "Tables" }))
             .toEqual([ "`title` has no effect in Bugfixes, which lists every entry" ]);
+    });
+
+    it("limits the words of a highlight, leaving out addresses, images and list markers", () => {
+        const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
+        const highlight = { ...entry, section: "Key highlights" as const, area: undefined,
+            title: "Tables" };
+        const atLimit = { ...highlight, text: `[${words(50)}](https://example.com/a)`,
+            details: [ "", "![A code block](https://example.com/b.png)", "",
+                `*   ${words(50)}` ] };
+        expect(lintChangelogEntry(atLimit)).toEqual([]);
+        expect(lintChangelogEntry({ ...atLimit, details: [ ...atLimit.details, "", "more" ] }))
+            .toEqual([ "a highlight has at most 100 words, this one has 101; "
+                + "leave the details to the User Guide page it links to" ]);
+        expect(lintChangelogEntry({ ...entry, text: words(101) })).toEqual([]);
     });
 
     it("allows notable only where areas fold", () => {
@@ -536,6 +562,9 @@ describe("markdownToHtml", () => {
         expect(markdownToHtml("&lt;style> stays")).toBe("&lt;style&gt; stays");
         expect(markdownToHtml("A \"quoted\"  title — `a  b`"))
             .toBe("A \"quoted\" title — <code>a  b</code>");
+        expect(markdownToHtml("[<kbd>Ctrl</kbd>+<kbd>=</kbd>](https://x/1), `<kbd>` and <b>"))
+            .toBe("<a href=\"https://x/1\"><kbd>Ctrl</kbd>+<kbd>=</kbd></a>, "
+                + "<code>&lt;kbd&gt;</code> and &lt;b&gt;");
     });
 
     it("continues the text with its details and nests their list items", () => {

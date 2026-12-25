@@ -20,7 +20,7 @@ If Trilium renders fine after this, Trilium offers a built-in option to disable 
 
 Trilium runs its windows in Chromium's sandbox. Chromium builds that sandbox from unprivileged user namespaces, and falls back to a helper program, `chrome-sandbox`, when the system does not allow them. Ubuntu 23.10 and later restrict unprivileged user namespaces through AppArmor, so on these systems the fallback is what runs. The helper only works when it is owned by `root` and has the setuid bit (mode `4755`).
 
-The `.deb` package installs `chrome-sandbox` that way, and the Flathub version uses the Flatpak sandbox instead, so both start normally. The `.zip` archive cannot: unpacking it makes the helper owned by your user, and Trilium stops right after launch with:
+The `.deb` package installs `chrome-sandbox` that way, and the Flathub version uses the Flatpak sandbox instead, so both start normally. The AppImage runs from a mount that cannot hold a setuid helper, so on these systems it starts with Chromium's sandbox turned off (as `--no-sandbox` below does); install the `.deb` package or the Flathub version to keep the sandbox. The `.zip` archive cannot set up the helper either: unpacking it makes the helper owned by your user, and Trilium stops right after launch with:
 
 ```
 FATAL:setuid_sandbox_host.cc The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now. You need to make sure that …/chrome-sandbox is owned by root and has mode 4755.

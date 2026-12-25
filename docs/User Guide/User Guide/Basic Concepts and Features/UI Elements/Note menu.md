@@ -41,6 +41,7 @@ The two submenus in this section:
 *   <span class="tn-icon bx bx-import"></span> _Import files_ opens the import dialog, which imports files as children of the current note. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>. It is unavailable on <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
 *   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note without children, _Download_ takes the place of _Export_ and saves the note as a file. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
 *   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
+*   <span class="tn-icon bx bx-link"></span> _Copy link to note_ copies a link to the note, which also works when pasted into another application. See <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>.
 
 <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes, and notes of a plugin note type that draws them as a picture, list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`). An open Canvas also lists _Image…_, which opens its export dialog with more options, such as a dark or transparent background.
 
@@ -57,7 +58,7 @@ These entries manage the <a class="reference-link" href="../Notes/Note%20Revisi
 The following entries only appear on some notes:
 
 *   <span class="tn-icon bx bx-pencil"></span>_Edit note_ appears at the top of the menu when the note is currently read-only. It enables editing until the note is closed.
-*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, and sets whether long lines wrap in this note:
+*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and the note types of plugins that show their source beside a preview, and sets whether long lines wrap in this note:
     *   _Auto_ (the default) follows <a class="reference-link" href="Options.md">Options</a> → _Code Notes_ → _Wrap lines in code notes_.
     *   _On_ and _Off_ override it for this note only, by setting the `#wrapLines` label.
 *   <span class="tn-icon bx bx-paperclip"></span>_Convert into attachment_ appears on an image note that has no children and a single parent which is a <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> note. After a confirmation, it turns the image into an attachment of its parent note and opens it there. See <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>.
@@ -104,7 +105,7 @@ The portal lists only the applications registered for the file's type. Text edit
 
 To make an editor appear without changing the default application, add it under `[Added Associations]` in `~/.config/mimeapps.list`, using the name of the editor's `.desktop` file:
 
-```toml
+```ini
 [Added Associations]
 text/html=org.gnome.TextEditor.desktop;
 ```

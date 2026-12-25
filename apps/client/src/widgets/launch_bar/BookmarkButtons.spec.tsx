@@ -1,23 +1,32 @@
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../../components/app_context";
+import Component from "../../components/component";
+import type TabManager from "../../components/tab_manager";
 import type FNote from "../../entities/fnote";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
-import { BookmarkFolder } from "./BookmarkButtons";
+import { ParentComponent } from "../react/react_utils";
+import BookmarkButtons, { BookmarkFolder, MAX_UNFILTERED_CHILDREN } from "./BookmarkButtons";
 import { launchCustomNoteLauncher } from "./GenericButtons";
+import { LaunchBarContext } from "./launch_bar_widgets";
 
 const h = vi.hoisted(() => ({
     isMobile: false,
     opened: [] as string[],
     openModes: [] as (string | null)[],
-    openContextMenu: vi.fn()
+    openContextMenu: vi.fn(),
+    showLauncherContextMenu: vi.fn()
 }));
 
 vi.mock("../../services/utils", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/utils")>(),
     isMobile: () => h.isMobile
+}));
+vi.mock("../../menus/launcher_button_context_menu", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../menus/launcher_button_context_menu")>(),
+    showLauncherContextMenu: h.showLauncherContextMenu
 }));
 vi.mock("../../menus/link_context_menu", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../menus/link_context_menu")>();
@@ -42,6 +51,101 @@ afterEach(() => {
     h.openModes.length = 0;
     vi.clearAllMocks();
     document.body.classList.remove("motion-disabled");
+});
+
+describe("BookmarkButtons", () => {
+    const originalTabManager = appContext.tabManager;
+    const openInNewTab = vi.fn();
+
+    beforeEach(() => {
+        appContext.tabManager = {
+            openInNewTab,
+            getActiveContext: () => ({
+                hoistedNoteId: "hoist", getSubContexts: () => [ { ntxId: "tab" } ]
+            })
+        } as unknown as TabManager;
+    });
+
+    afterEach(() => {
+        appContext.tabManager = originalTabManager;
+    });
+
+    async function renderBookmarks(isHorizontalLayout = false) {
+        buildNote({ id: "_lbBookmarks", title: "Bookmarks", children: [
+            { id: "plainBookmark", title: "Plain", "#bookmarkOpenMode": "newTab" },
+            {
+                id: "folderBookmark", title: "Folder", "#bookmarkFolder": "",
+                children: [ { id: "inFolder", title: "In folder" } ]
+            }
+        ] });
+        const launcherNote = buildNote({ title: "Bookmarks", type: "launcher" });
+        let container: HTMLElement | undefined;
+        await act(async () => {
+            container = renderInto(
+                <ParentComponent.Provider value={new Component()}>
+                    <LaunchBarContext.Provider value={{ isHorizontalLayout }}>
+                        <BookmarkButtons launcherNote={launcherNote} />
+                    </LaunchBarContext.Provider>
+                </ParentComponent.Provider>);
+        });
+        // The hook loads the bookmarks after the first render.
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve)); });
+        if (!container) throw new Error("Nothing was rendered.");
+        return { container, launcherNote };
+    }
+
+    it("shows a button per bookmark, along the launch bar", async () => {
+        const { container } = await renderBookmarks();
+        const bar = container.firstElementChild as HTMLElement;
+        expect(bar.style.flexDirection).toBe("column");
+        expect(bar.children).toHaveLength(2);
+        expect(bar.children[1].querySelector(".right-dropdown-button")).not.toBeNull();
+        await act(async () => (bar.children[0] as HTMLElement).click());
+        expect(openInNewTab).toHaveBeenCalledExactlyOnceWith(
+            "plainBookmark", "hoist", true, "afterCurrent");
+
+        const horizontal = (await renderBookmarks(true)).container.firstElementChild;
+        expect((horizontal as HTMLElement).style.flexDirection).toBe("row");
+    });
+
+    it("opens the menu of the launcher on its empty area only", async () => {
+        const { container, launcherNote } = await renderBookmarks();
+        const bar = container.firstElementChild;
+        const rightClick = (target: Element | null | undefined) => {
+            const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+            act(() => { target?.dispatchEvent(event); });
+            return event;
+        };
+        rightClick(bar?.children[0]);
+        await vi.waitFor(() => expect(h.showLauncherContextMenu).toHaveBeenCalledOnce());
+        expect(h.showLauncherContextMenu.mock.lastCall?.[0].noteId).toBe("plainBookmark");
+
+        const event = rightClick(bar);
+        await vi.waitFor(() => expect(h.showLauncherContextMenu).toHaveBeenCalledTimes(2));
+        expect(h.showLauncherContextMenu.mock.lastCall?.slice(0, 2))
+            .toEqual([ launcherNote, event ]);
+    });
+
+    it("lists the bookmarks in one menu on a phone, with the folders as submenus", async () => {
+        h.isMobile = true;
+        const { container } = await renderBookmarks(true);
+        const toggles = container.querySelectorAll<HTMLElement>(".right-dropdown-button");
+        expect(toggles).toHaveLength(1);
+        await act(async () => {
+            toggles[0].dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            toggles[0].click();
+        });
+        const rows = await vi.waitFor(() => {
+            const found = [ ...document.querySelectorAll<HTMLElement>(
+                ".tn-menu > .tn-menu-scroll > li") ];
+            expect(found).toHaveLength(2);
+            return found;
+        });
+        expect(rows.map((row) => row.classList.contains("dropdown-submenu")))
+            .toEqual([ false, true ]);
+        expect(rows[0].textContent).toBe("Plain");
+        expect(rows[1].textContent).toContain("Folder");
+    });
 });
 
 describe("BookmarkFolder", () => {
@@ -184,6 +288,18 @@ describe("BookmarkFolder", () => {
         }
         expect(h.opened).toEqual([ "folder", "first", "own" ]);
         expect(h.openModes).toEqual([ "newSplit", "newSplit", "currentTab" ]);
+    });
+
+    it("adds a filter only above more children than a menu fits", async () => {
+        const folderOf = (count: number) => buildNote({
+            title: "Many", children: Array.from({ length: count }, (_, i) => ({ title: `N${i}` }))
+        });
+        const fitting = await openMenu(folderOf(MAX_UNFILTERED_CHILDREN), 16);
+        expect(filterInputOf(fitting)).toBeNull();
+        press(rowsOf(fitting)[0]);
+        await vi.waitFor(() => expect(popup()).toBeNull());
+        expect(filterInputOf(await openMenu(folderOf(MAX_UNFILTERED_CHILDREN + 1), 17)))
+            .not.toBeNull();
     });
 
     it("nests submenus four levels deep, listing the notes below as plain rows", async () => {

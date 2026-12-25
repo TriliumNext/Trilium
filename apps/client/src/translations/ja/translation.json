@@ -135,13 +135,12 @@
     "switch_to_desktop_version": "デスクトップ版に切り替え",
     "configure_launchbar": "ランチャーバーの設定...",
     "show_shared_notes_subtree": "共有ノート",
-    "new-version-available": "新しいアップデートが利用可能",
-    "download-update": "{{latestVersion}} をバージョンを入手",
     "search_notes": "検索ノート",
     "show_deleted_notes": "削除されたノート",
     "show_space_usage": "スペース使用状況",
     "theme": "テーマ",
-    "fullscreen": "全画面表示"
+    "fullscreen": "全画面表示",
+    "reminders": "リマインダー"
   },
   "left_pane_toggle": {
     "hide_panel": "パネルを非表示",
@@ -256,10 +255,60 @@
       "custom_rule": "ルール",
       "custom_hint": "上記のフィールドでは指定できない追加条件を含む iCalendar の繰り返しルール（RRULE）です。これをクリアすると、繰り返し設定が解除されます。",
       "count_years": "タイトルに経過年数を表示",
-      "count_years_locked": "このイベントには、すでにタイトルテンプレートが設定されています。ノートで設定されているか、ノートから継承されています。変更する場合は、ノートの属性で行ってください。"
+      "count_years_locked": "このイベントには、すでにタイトルテンプレートが設定されています。ノートで設定されているか、ノートから継承されています。変更する場合は、ノートの属性で行ってください。",
+      "skipped_dates": "スキップした日付",
+      "restore_occurrence": "この回の予定を復元",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "{{count}} 日ごと",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "{{count}} 週間ごと",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "{{count}} か月ごと",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "{{count}} 年ごと"
     },
     "expand_details": "イベントを最大化してウィンドウ全体に表示",
-    "restore_details": "イベントをカレンダー上の元の位置の横に戻す"
+    "restore_details": "イベントをカレンダー上の元の位置の横に戻す",
+    "occurrence": {
+      "title": "各回の予定",
+      "date": "{{date}} の予定",
+      "series_hint": "日付、時刻、および繰り返しの変更は、各回の予定すべてに適用されます。"
+    },
+    "reminders": {
+      "title": "リマインダー",
+      "remind": "通知",
+      "remind_at_end": "終了時に通知",
+      "more_options": "その他のオプション",
+      "no_end_hint": "この予定には終了日時がありません。先に終了日または終了時刻を設定してください。",
+      "off_elsewhere_hint": "このリマインダーは、カレンダーなどから予定が継承したラベルによってオフになっています。",
+      "inherited_hint": "この時刻は、カレンダーなどから予定が継承したラベルによって設定されています。",
+      "several_hint": "この予定には複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+    },
+    "select_month": "月を選択",
+    "select_year": "年を選択",
+    "years_previous": "前の年",
+    "years_next": "次の年",
+    "months_short": {
+      "january": "1月",
+      "february": "2月",
+      "march": "3月",
+      "april": "4月",
+      "may": "5月",
+      "june": "6月",
+      "july": "7月",
+      "august": "8月",
+      "september": "9月",
+      "october": "10月",
+      "november": "11月",
+      "december": "12月"
+    },
+    "time_picker": {
+      "hour": "時",
+      "minute": "分",
+      "period": "午前 / 午後",
+      "clear": "時刻をクリア",
+      "not_set": "未設定"
+    }
   },
   "note_icon": {
     "change_note_icon": "ノートアイコンの変更",
@@ -581,7 +630,7 @@
     "collapse-subtree": "サブツリーを折りたたむ",
     "sort-by": "並べ替え...",
     "recent-changes-in-subtree": "サブツリー内の最近の変更",
-    "copy-note-path-to-clipboard": "ノートのパスをクリップボードにコピー",
+    "copy-note-path-to-clipboard": "ノートのパスをコピー",
     "protect-subtree": "サブツリーを保護",
     "unprotect-subtree": "サブツリーの保護を解除",
     "clone-to": "クローン...",
@@ -611,7 +660,10 @@
     "delete-short": "削除",
     "paste-into-tooltip_other": "このノート内に貼り付け\nノートはクローンとして貼り付けられます。これは（複製ではなく）全く同じノートであり、同時に複数の場所に存在することを意味します。",
     "paste-after-tooltip_other": "このノートの後ろに貼り付け\nノートはクローンとして貼り付けられます。これは（複製ではなく）全く同じノートであり、同時に複数の場所に存在することを意味します。",
-    "open": "開く"
+    "open": "開く",
+    "copy-link-to-note": "ノートへのリンクをコピー",
+    "reminders": "リマインダー",
+    "reminders-in-subtree": "サブツリー内のリマインダー"
   },
   "zen_mode": {
     "button_exit": "禅モードを退出"
@@ -1438,7 +1490,8 @@
   "modal": {
     "close": "閉じる",
     "help_title": "この画面に関する詳細情報を表示",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "back": "戻る"
   },
   "bookmark_switch": {
     "bookmark": "ブックマーク"
@@ -1736,18 +1789,19 @@
     "secret": "このバックエンドスクリプトが <code>api.secrets</code> を通じて使用するシークレットの名前を指定します。その値は、<i>詳細</i> オプションの <i>スクリプトのシークレットカード</i> で設定します。",
     "config_widget": "この通知チャネルの設定を表示するコンポーネントを持つフロントエンドノートです。チャネルを有効にするダイアログで、内容を確認したうえで明示的に操作したときにのみ実行されます。",
     "reminder": "指定した日時に通知します。空欄のままにするとノートの <code>#startDate</code> と <code>#startTime</code> が使用され、カレンダー上で継承可能（inheritable）にするとすべてのエントリに適用されます。<code>off</code> を指定すると、ノートが継承したリマインダーをオフにします。それ以外の値は独自のリマインダーとして扱われます（例: <code>2026-12-16 09:00 | 歯医者に電話する</code>）。",
-    "reminder_snooze": "スヌーズで最初に提示される遅延時間です（例: <code>10m</code>）。指定しない場合は、通知オプションで設定された遅延時間が提示されます。",
-    "reminder_ask_for_reschedule": "リマインダーを解除したときに新しい日付の入力を求めます。繰り返しのリマインダーに対しては影響しません。<code>false</code> を指定するとノートが継承した設定を無効にできます。",
+    "reminder_snooze": "<i>カスタム</i> スヌーズの開始までの遅延時間 例: <code>10m</code> 。指定がない場合は 10 分になります。",
+    "reminder_ask_for_reschedule": "リマインダーを解除したときに新しい日付の入力を求めます。繰り返しのリマインダーに対しては影響しません。<code>false</code> を指定するとノートが継承した設定をオフにできます。",
     "reminder_track_ongoing_progress": "イベントが開始されてからの経過時間を表示するための設定です。現時点では機能しません。",
     "reminder_description": "リマインダーに表示するテキストです。指定しない場合は、イベントの日付が表示されます。",
     "notification_group": "リマインダーでノートのタイトルの前にグループ名を表示します。（例: <i>誕生日: John Smith</i>）。",
     "reminder_state": "ノートのリマインダーを スヌーズしたか解除したかを記録します。Trilium によって管理されます。",
-    "reminder_activated": "ノートのリマインダーを無効にしていた要因が解除された日時を記録します。これにより、すでに過ぎている日時の通知が発生しないようにします。Trilium によって管理されます。",
+    "reminder_activated": "ノートのリマインダーをオフにしていた要因が解除された日時を記録します。これにより、すでに過ぎている日時の通知が発生しないようにします。Trilium によって管理されます。",
     "reminder_mark": "ノートのリマインダーを変更前に確認済みとして既に記録しています。そのため、再び条件に当てはまっても再通知されません。これは Trilium よって管理されています。",
     "always_light": "ダークテーマでもノートの内容を明るい色で表示し、ウィンドウのその他の部分はダークのまま維持します。キャンバスノート、スプレッドシートノート、手書きノートに適用されます。",
     "reminder_notify_before_start": "開始通知のタイミング: 開始時刻ちょうどなら <code>on</code>、事前通知なら <code>1d</code> や <code>1h30m</code> のように時間を指定、通知しない場合は <code>off</code>。この名前のラベルを追加するごとに通知が1 件追加されます。",
     "reminder_notify_before_end": "予定の終了通知の追加: 終了時刻ちょうどなら <code>on</code>、事前通知なら <code>10m</code> のように指定します。<code>off</code> にすると、ノートが継承している通知を無効にします。",
-    "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。"
+    "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。",
+    "recurrence_exception": "繰り返し予定をスキップする日付（例: <code>2026-12-25</code>）。スキップする日付ごとに 1 つのラベルを追加します。リマインダーもその日はスキップされます。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -1781,7 +1835,8 @@
     "display_as": "表示形式",
     "edit": "編集...",
     "include_size_default": "デフォルト",
-    "tab_width": "タブ幅"
+    "tab_width": "タブ幅",
+    "copy_link": "リンクをコピー"
   },
   "note_tooltip": {
     "quick-edit": "クイック編集",
@@ -1847,7 +1902,10 @@
     "back-to-tree": "ノートツリー",
     "display-density": "表示密度",
     "display-density-relaxed": "ゆったり",
-    "display-density-dense": "コンパクト"
+    "display-density-dense": "コンパクト",
+    "reminder-indicator-tooltip": "リマインダーは {{time}} に設定されています。",
+    "reminder-indicator-tooltip-snoozed": "リマインダーは {{time}} に設定されています。{{until}} までスヌーズ中。",
+    "reminder-indicator-tooltip-dismissed": "リマインダーは {{time}} に設定されています。解除済み。"
   },
   "bulk_actions": {
     "bulk_actions": "一括操作",
@@ -2479,11 +2537,6 @@
     "erase_attachments_after_description": "未使用の添付ファイルが完全に削除されるまでの時間。",
     "erase_now_button": "今すぐ削除"
   },
-  "network_connections": {
-    "network_connections_title": "ネットワーク",
-    "check_for_updates": "アップデートを自動的に確認する",
-    "check_for_updates_description": "GitHub で新しいバージョンをチェックし、利用可能な場合はグローバルメニューに通知を表示します。"
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "削除されたノート",
     "erase_notes_after": "ノートを削除するまでの期間",
@@ -2749,7 +2802,11 @@
     "vector_auto": "Vector (自動)",
     "max-nesting-depth-description": "コレクションの子要素から何階層下まで表示するかを指定: 0 は子要素のみを表示し、1 はその子要素のさらに下の階層まで表示され、空欄にすると、すべての階層が表示されます。",
     "hide-routine-events": "定期的な予定を非表示",
-    "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。"
+    "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。",
+    "remind-for": "通知のタイミング",
+    "remind-for-start": "予定の開始時",
+    "remind-for-end": "予定の終了時",
+    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによってオフになっています。"
   },
   "call_to_action": {
     "next_theme_title": "新しいTriliumテーマをお試しください",
@@ -2786,9 +2843,6 @@
   },
   "abstract_bulk_action": {
     "remove_this_search_action": "この検索アクションを削除"
-  },
-  "update_available": {
-    "update_available": "アップデートが利用可能"
   },
   "attachment_detail": {
     "open_help_page": "添付ファイルのヘルプページを開く",
@@ -2906,7 +2960,6 @@
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
   },
   "attachment_detail_2": {
-    "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
     "unrecognized_role": "添付ファイルのロール「{{role}}」は認識されません。",
     "deletion_badge": "{{time}} 後に削除",
     "deletion_badge_soon": "まもなく削除されます",
@@ -2960,9 +3013,12 @@
     "template": "テンプレート",
     "general": "一般",
     "event_attributes": "イベントの属性",
-    "event_attributes_hint": "イベントに表示する属性と、その表示順序を選択します。新しい属性は、有効にするまで非表示になっています。",
+    "event_attributes_hint": "イベントに表示する属性と、その表示順序を選択します。新しい属性は、オンにするまで非表示になっています。",
     "event_attributes_overridden": "このカレンダーには calendar:displayedAttributes ラベルが設定されているため、ここで選択した属性ではなく、そのラベルにリストされている属性がイベントに表示されます。",
-    "properties-title": "カレンダーのプロパティ"
+    "properties-title": "カレンダーのプロパティ",
+    "skip_occurrence": "この回をスキップ",
+    "split_series": "ここから繰り返し予定を分割",
+    "remove_series_from_calendar": "カレンダーから繰り返し予定を削除..."
   },
   "read-only-info": {
     "edit-note": "ノートを編集"
@@ -3411,7 +3467,7 @@
     "reminder_before": "開始の {{duration}} 前",
     "reminder_at_start": "開始時",
     "reminder_follows_event": "イベントに合わせて移動",
-    "reminder_also_turns_on": "同時に有効になるリマインダー: {{reminders}}",
+    "reminder_also_turns_on": "同時にオンになるリマインダー: {{reminders}}",
     "reminder_notifies": "通知時刻: {{time}}",
     "reminder_notifies_calculated": "予定の日時と事前通知の指定時間から計算されます。その間にサマータイム等で時刻が変更された場合、通知が 1 時間早まったり遅れたりすることがあります。",
     "reminder_snoozed_until": "{{time}} までスヌーズ中",
@@ -3423,8 +3479,8 @@
     "reminder_outlook_no_time_zone": "リマインダーのタイムゾーンが設定されるまで表示されません。",
     "reminder_at_end": "終了時",
     "reminder_before_end": "終了の {{duration}} 前",
-    "reminder_priority_low": "低 優先度",
-    "reminder_priority_high": "高 優先度"
+    "reminder_priority_low": "優先度: 低",
+    "reminder_priority_high": "優先度: 高"
   },
   "sidebar_chat": {
     "title": "AI チャット",
@@ -3560,7 +3616,9 @@
       "create_event_reminder": "イベントのリマインダーを作成",
       "delete_reminder": "リマインダーを削除",
       "snooze_reminder": "リマインダーをスヌーズ",
-      "dismiss_reminder": "リマインダーを解除"
+      "dismiss_reminder": "リマインダーを解除",
+      "read_note_data": "構造化ノートデータの読み取り",
+      "edit_note_data": "構造化ノートデータの編集"
     },
     "base_url": "ベース URL",
     "base_url_description": "（任意）。プロキシやゲートウェイ経由で同じ API に接続します。モデルを自前で実行したい場合は、代わりに Ollama または LM Studio のプロバイダーを追加してください。",
@@ -5397,7 +5455,9 @@
     "today": "今日",
     "tomorrow": "明日",
     "next-week": "来週",
-    "clear": "クリア"
+    "clear": "クリア",
+    "done": "完了",
+    "no_date_available": "選択可能な日付がありません。"
   },
   "canvas": {
     "thin_stroke": "細いペン先",
@@ -5714,8 +5774,7 @@
     "category-title": {
       "general": "通知",
       "reminder": "リマインダー",
-      "security": "セキュリティ通知",
-      "softwareUpdate": "ソフトウェアアップデート"
+      "security": "セキュリティ通知"
     },
     "copy-message": "通知メッセージをコピー",
     "remove": "削除",
@@ -5731,7 +5790,7 @@
   "notification_settings": {
     "alerts_title": "アラート",
     "sound": "通知音",
-    "sound_description": "すべてのデバイスで、通知トーストが表示される際に音を鳴らします。特定のデバイスのみ消音にするには、通知パネルで サイレント を有効にしてください。",
+    "sound_description": "すべてのデバイスで、通知のアラート時に音を鳴らします。特定のデバイスのみ消音にするには、通知パネルで サイレント を有効にしてください。",
     "custom_sound": "カスタム通知音",
     "custom_sound_description": "デフォルトの通知音の代わりに再生される、{{size}} 以下の MP3、OGG、または WAV ファイル。",
     "browse": "参照...",
@@ -5758,10 +5817,18 @@
     "reminder_time_zone_unknown": "このタイムゾーンは不明なため、リマインダーは表示されません。別のタイムゾーンを選択してください。",
     "reminder_all_day_time": "終日のリマインダー",
     "reminder_all_day_time_description": "時刻が指定されていないリマインダーが表示される時刻です。",
-    "reminder_all_day_time_invalid": "時刻を入力してください。",
-    "reminder_default_snooze": "デフォルトのスヌーズ時間",
-    "reminder_default_snooze_description": "リマインダーにスヌーズ時間が設定されていない場合に適用される遅延時間です（例: 10m、1h 30m）。",
-    "reminder_default_snooze_invalid": "10m、1h 30m、1d などの形式で遅延時間を入力してください。"
+    "system_notifications": "システム通知",
+    "system_notifications_description": "アラートをシステム通知として表示します。Trilium がトレイに格納されている間も同様です。保護されたノートの通知には、公開テキストのみが表示されます。",
+    "test_system_notification": "テスト通知を表示",
+    "system_notifications_unavailable_platform": "macOS ではシステム通知を利用できません。",
+    "system_notifications_unavailable_portable": "ポータブル版ではシステム通知を表示できません。",
+    "system_notifications_unavailable_not-installed": "システム通知を表示できるのは、インストール版の Trilium のみです。",
+    "system_notifications_unavailable_flatpak": "Flatpak 版ではシステム通知を表示できません。",
+    "system_notifications_unavailable_unsupported": "このシステムでは通知を表示できません。",
+    "system_notifications_failure_refused": "前回の通知がシステムに拒否されたため、しばらくの間アラートは Trilium 内に表示されます。システム設定で Trilium の通知がオンになっているか確認してください。",
+    "system_notifications_failure_no-answer": "前回の通知にシステムが応答しなかったため、しばらくの間アラートは Trilium 内に表示されます。",
+    "system_notifications_failure_error": "前回の通知を表示できなかったため、しばらくの間アラートは Trilium 内に表示されます。",
+    "software_updates_description": "数時間ごとに GitHub で Trilium の新しいバージョンがないか確認します。"
   },
   "notification_channels": {
     "title": "チャネル",
@@ -5771,9 +5838,9 @@
     "add_webhook": "Webhook を追加...",
     "webhooks_need_sync_server": "Webhook の利用には同期サーバーが必要です。",
     "off": {
-      "sync-disabled": "チャネルは無効です: 本番データのコピーなどにより、同期サーバーのホストが disabled (無効)に設定されています。",
-      "safe-mode": "チャネルは無効です: Trilium がセーフモードで実行されています。",
-      "configuration": "チャネルは無効です: 設定で channelsDisabled が有効になっています。"
+      "sync-disabled": "チャネルはオフです: 本番データのコピーなどにより、同期サーバーのホストが disabled (無効)に設定されています。",
+      "safe-mode": "チャネルはオフです: Trilium がセーフモードで実行されています。",
+      "configuration": "チャネルはオフです: 設定で channelsDisabled が有効になっています。"
     },
     "record_unreadable": "配信記録 {{name}} を読み取れないため、通知は送信されません。Trilium は 1 分ごとに再試行します。",
     "pause": "{{time}} から転送が一時停止しています。送信予定の通知をどう処理するか選択するまで、何も送信されません:",
@@ -5827,7 +5894,7 @@
       "http": "受信側がエラーステータスを返しました。",
       "network": "受信側に接続できませんでした。",
       "script-error": "スクリプトでエラーが発生しました。",
-      "policy": "ここではチャネルを実行できません: バックエンドスクリプトが無効になっているか、インスタンスがセーフモードで実行されています。",
+      "policy": "ここではチャネルを実行できません: バックエンドスクリプトがオフになっているか、インスタンスがセーフモードで実行されています。",
       "record": "配信記録を書き込めませんでした。",
       "secret": "アドレス、またはテンプレートで使用するシークレット値が設定されていません。",
       "marked": "スキップ: 猶予時間内に通知が確認または既読になりました。",
@@ -6044,7 +6111,7 @@
       "declined": "プロバイダー側でサインインが拒否されました。",
       "expired": "時間内にサインインが完了しませんでした。",
       "no-refresh-token": "プロバイダーがチャネルのサインイン状態の維持を許可しませんでした。",
-      "account": "メールサーバーがサインインを拒否しました。別のアカウントか、SMTP サインインが無効になっている可能性があります。",
+      "account": "メールサーバーがサインインを拒否しました。別のアカウントか、SMTP サインインがオフになっている可能性があります。",
       "unverified": "メールサーバーからの応答がないため、アカウントを確認できませんでした。変更は保存されていません。",
       "limit": "このデバイスにサインインを確認するためのリソースがありません。後でもう一度お試しください。",
       "exchange": "プロバイダーがサインインを拒否しました。クライアント ID とクライアントシークレットを確認してください。",
@@ -6190,19 +6257,178 @@
   },
   "reminders": {
     "snooze_title": "リマインダーをスヌーズ",
-    "snooze_message": "どのくらいスヌーズしますか？（例: 10m、1h 30m、1d）。",
     "reschedule_title": "リマインダーの日時を変更",
-    "reschedule_entry_message": "このカレンダーの予定と、その日付を使用するリマインダーの移動先:",
-    "reschedule_message": "このリマインダーの移動先:",
-    "start_invalid": "2030-01-31 や 2030-01-31 09:00 のように日時を入力してください。",
     "date_passed": "この日時はすでに過ぎています。未来の日時を入力してください。",
     "changed_elsewhere": "このリマインダーは別のデバイスで変更されたため、日時は更新されませんでした。",
     "read_only": "データベースが読み取り専用のため、リマインダーを操作できません。",
     "not_ready": "Trilium の準備がまだ完了していません。しばらくしてからもう一度お試しください。",
     "answer_failed": "リマインダーに応答できませんでした。",
-    "date_unwritable": "このリマインダーはこの日時に移動できません。別の日時を入力してください。"
+    "date_unwritable": "このリマインダーはこの日時に移動できません。別の日時を入力してください。",
+    "start_lead_time": "通知時刻",
+    "end_lead_time": "終了時の通知時刻",
+    "at_start": "開始時刻",
+    "at_end": "終了時刻",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} 分前",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} 時間前",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} 日前",
+    "custom": "カスタム",
+    "several": "複数回",
+    "remind_before": "事前に通知",
+    "custom_unit": "単位",
+    "unit_minutes": "分",
+    "unit_hours": "時間",
+    "unit_days": "日",
+    "priority_high": "高",
+    "priority_medium": "中",
+    "priority_low": "低",
+    "track_progress": "進行状況を追跡",
+    "request_reschedule": "予定変更をリクエスト",
+    "priority": "優先度",
+    "off": "オフ",
+    "snooze_tomorrow": "明日",
+    "snooze_next_week": "来週",
+    "snooze": "スヌーズ",
+    "delete_changed": "リマインダーが変更されたため、削除されませんでした。",
+    "delete_failed": "リマインダーを削除できませんでした。"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
+  },
+  "reminder_default_options": {
+    "title": "リマインダーのデフォルト設定",
+    "title_prefix": "通知タイトルの接頭辞",
+    "remind_at_start": "予定の開始時に通知",
+    "remind_at_end": "予定の終了時に通知",
+    "notify": "通知",
+    "snooze": "スヌーズ間隔",
+    "snooze_default": "デフォルト",
+    "snooze_for": "スヌーズ間隔",
+    "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによってオフになっています。",
+    "inherited_hint": "この時刻は、コレクションが継承したラベルによって設定されています。",
+    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+  },
+  "reminder_dialog": {
+    "set_reminder": "リマインダーを設定...",
+    "title": "リマインダー",
+    "new_title": "新しいリマインダー",
+    "edit_title": "リマインダーを編集",
+    "back": "戻る",
+    "add": "リマインダーを追加",
+    "add_another": "別のリマインダーを追加",
+    "edit": "編集",
+    "delete": "削除",
+    "description": "リマインダーの説明（任意）",
+    "notify": "開始時に通知",
+    "more_options": "その他のオプション",
+    "next": "次回: {{time}}",
+    "expired": "期限切れ",
+    "dismissed": "解除済み",
+    "snoozed": "スヌーズ中",
+    "snoozed_until": "{{time}} までスヌーズ中",
+    "invalid": "無効",
+    "invalid_hint": "このリマインダーを読み取れません。ノートの属性にある #reminder ラベルを変更するか、削除してください。",
+    "notifications_off": "両方の通知がオフになっています。",
+    "longhand_notice": "日時を変更すると、カレンダーの予定も新しい日時に移動します。",
+    "no_end_hint": "先に終了時刻を設定してください。",
+    "unsupported_rule": "リマインダーは繰り返しの項目で設定できるルールのみに対応しています。",
+    "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
+    "date_range": "{{start}} → {{end}}",
+    "create": "作成",
+    "save": "保存",
+    "notify_at_end": "終了時に通知",
+    "renew_schedule": "このリマインダーのスケジュールを更新"
+  },
+  "date_input": {
+    "open_calendar": "カレンダーを開く",
+    "choose_date": "日付を選択",
+    "invalid": "無効な日付です。例: {{example}}",
+    "time_required": "時刻を追加してください。例: {{example}}",
+    "four_digit_year": "年は 4 桁で入力してください。例: {{example}}",
+    "date_required": "日付を入力してください。",
+    "before_min": "{{date}} 以降の日付を指定してください。",
+    "after_max": "{{date}} 以前の日付を指定してください。",
+    "format_description": "形式: {{format}}。例: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
+  },
+  "time_input": {
+    "open_picker": "時刻選択を開く",
+    "choose_time": "時刻を選択",
+    "invalid": "無効な時刻です。例: {{example}}",
+    "time_required": "時刻を入力してください。",
+    "before_min": "{{time}} 以降の時刻を指定してください。",
+    "after_max": "{{time}} 以前の時刻を指定してください。"
+  },
+  "duration_picker": {
+    "duration": "期間",
+    "amount": "数値",
+    "unit": "単位",
+    "minutes_one": "minute",
+    "minutes_other": "分",
+    "hours_one": "hour",
+    "hours_other": "時間",
+    "days_one": "day",
+    "days_other": "日",
+    "months_one": "month",
+    "months_other": "月",
+    "open_picker": "期間選択を開く",
+    "choose_duration": "期間を選択"
+  },
+  "app_links": {
+    "note_not_found": "リンク先のノートはこのデータベースに存在しません。",
+    "day_note_missing": "{{date}} のジャーナルノートはありません。",
+    "create_day_note": "作成"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "他にも {{count}} 件の項目がありますが、リストの下の方にあるため表示されていません。",
+    "group_by": "グループ化",
+    "group_by_day": "日",
+    "group_by_month": "月",
+    "group_by_year": "年"
+  },
+  "reminder_list": {
+    "search_placeholder": "リマインダーを検索",
+    "status_all": "すべて",
+    "status_upcoming": "今後の予定",
+    "status_overdue": "期限切れ",
+    "status_dismissed": "解除済み",
+    "now": "現在",
+    "start": "開始",
+    "end": "終了",
+    "notifies_start": "{{date}} に開始を通知",
+    "notifies_end": "{{date}} に終了を通知",
+    "notified_start": "{{date}} に開始を通知済み",
+    "notified_end": "{{date}} に終了を通知済み",
+    "priority_low": "優先度: 低",
+    "priority_high": "優先度: 高",
+    "dismiss": "解除",
+    "dismiss_with_date": "解除...",
+    "snooze": "スヌーズ...",
+    "edit": "リマインダーを編集...",
+    "delete": "リマインダーを削除...",
+    "delete_confirm": "\"{{title}}\" のリマインダーを削除しますか？",
+    "delete_repeating_confirm": "\"{{title}}\" の繰り返しリマインダーと、すべての繰り返し回を削除しますか？",
+    "delete_position": "このノートのリマインダー（{{position}} / {{count}} 件目）",
+    "target_changed": "このリマインダーのもう一方の日時が変更されました。",
+    "show_all": "すべてのリマインダーを表示",
+    "subtree_notice": "<note /> のサブツリー内のリマインダーを表示しています。",
+    "go_to_now": "現在時刻に移動",
+    "no_zone": "リマインダーのリストを表示するには、タイムゾーンを設定してください。",
+    "open_settings": "設定を開く",
+    "loading": "リマインダーを読み込み中…",
+    "failed": "リマインダーを読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "リマインダーはありません",
+    "empty_search": "検索条件に一致するリマインダーはありません。",
+    "search_too_long": "検索は 10 単語以内、1,000 文字以内で入力してください。",
+    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。"
   }
 }

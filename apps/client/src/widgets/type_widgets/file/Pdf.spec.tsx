@@ -567,16 +567,17 @@ describe("PdfPreview", () => {
     it("copies a reference to a page, or to an annotation the document already holds", () => {
         fromThisLoad({ type: "pdfjs-viewer-page-info", totalPages: 12, currentPage: 1 });
         (contextData.pdfPages as any).copyReference(7);
-        expect(copyReferenceWithToast).toHaveBeenLastCalledWith("#root/parent/note-1?page=7");
+        expect(copyReferenceWithToast).toHaveBeenLastCalledWith("#root/parent/note-1?page=7", { isPortable: true });
 
         fromThisLoad({ type: "pdfjs-viewer-annotations", annotations: [] });
         (contextData.pdfAnnotations as any).copyReference("12R", 5);
-        expect(copyReferenceWithToast).toHaveBeenLastCalledWith("#root/parent/note-1?page=5&annotation=12R");
+        expect(copyReferenceWithToast)
+            .toHaveBeenLastCalledWith("#root/parent/note-1?page=5&annotation=12R", { isPortable: true });
 
         // An annotation drawn in this session has only its editor's id, which the next load of
         // the document does not reuse, so its reference names the page alone.
         (contextData.pdfAnnotations as any).copyReference("pdfjs_internal_editor_0", 5);
-        expect(copyReferenceWithToast).toHaveBeenLastCalledWith("#root/parent/note-1?page=5");
+        expect(copyReferenceWithToast).toHaveBeenLastCalledWith("#root/parent/note-1?page=5", { isPortable: true });
     });
 
     it("leaves a page-tracking update alone until the page info has arrived", () => {
@@ -1146,6 +1147,25 @@ describe("the document that the outline shows", () => {
         // A valid file replacing it loads, and shows.
         act(() => saveOptions.current?.onContentChange({ blobId: "blobB" }));
         fromThisLoad({ type: "pdfjs-viewer-document-loaded" });
+        expect(shown().renderedBlobId).toBe("blobB");
+    });
+
+    it("keeps the document loaded meanwhile when the blob of a failed load is read late",
+        async () => {
+        let answer: (blobId: string) => void = () => {};
+        refreshBlobId.mockReturnValueOnce(new Promise((resolve) => {
+            answer = resolve;
+        }));
+        fromThisLoad({ type: "pdfjs-viewer-document-error" });
+        act(() => saveOptions.current?.onContentChange({ blobId: "blobB" }));
+        fromThisLoad({ type: "pdfjs-viewer-document-loaded" });
+        const { loadToken } = frame().dataset;
+
+        await act(async () => {
+            answer("blobA");
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(frame().dataset.loadToken).toBe(loadToken);
         expect(shown().renderedBlobId).toBe("blobB");
     });
 

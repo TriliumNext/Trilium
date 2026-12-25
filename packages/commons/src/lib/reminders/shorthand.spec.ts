@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { getReminderClass, type ReminderClass } from "./classes.js";
 import type { ReminderNotice } from "./durations.js";
 import type { EventDates } from "./event_dates.js";
 import {
+    formatReminderEnd,
     formatReminderShorthand,
     getReminderMode,
+    parseReminderDates,
     parseReminderPriority,
     parseReminderShorthand,
     parseReminderStart,
@@ -203,6 +206,64 @@ describe("parseReminderShorthand", () => {
     });
 });
 
+describe("a value of the class due", () => {
+    const due = getReminderClass("due");
+
+    it("reads the parts that the class has, and a start that counts for its rule", () => {
+        expect(read("2026-12-25 | Pay the invoice", due)).toMatchObject({
+            dates: dates("2026-12-25"), rule: null, notifyBeforeStart: { days: 0, minutes: 0 },
+            notifyBeforeEnd: "off", description: "Pay the invoice"
+        });
+        expect(read("2026-12-25 17:00 notifyBeforeStart=2h priority=high snooze=1d anchorId=a-1"
+            + " askForReschedule", due)).toMatchObject({
+            dates: dates("2026-12-25", "17:00"), notifyBeforeStart: { days: 0, minutes: 120 },
+            priority: "high", snooze: { days: 1, minutes: 0 }, anchorId: "a-1",
+            asksForReschedule: true
+        });
+        expect(read("2026-12-25 notifyBeforeStart=off", due).notifyBeforeStart).toBe("off");
+        const text = "2026-12-25 RRULE:FREQ=YEARLY | Renew the certificate";
+        expect(read(text, due)).toMatchObject({
+            recurrence: "RRULE:FREQ=YEARLY", rule: { frequency: "YEARLY", countsStart: true }
+        });
+        expect(read(text).rule).not.toHaveProperty("countsStart");
+    });
+
+    it("reads the parts that the class lacks as unknown words, and an end as a fault", () => {
+        for (const item of [ "notifyBeforeEnd=10m", "notifyBeforeEnd=often", "notifyBeforeEnd",
+            "trackOngoingProgress", "notifyInAdvance=1d" ]) {
+            expect(read(`2026-12-25 17:00 ${item} ${item}`, due), item).toMatchObject({
+                notifyBeforeStart: { days: 0, minutes: 0 }, notifyBeforeEnd: "off",
+                tracksOngoingProgress: false
+            });
+        }
+        for (const end of [ "-> 18:00", "→ 2026-12-26", "->" ]) {
+            expect(parseReminderShorthand(`2026-12-25 17:00 ${end}`, due), end)
+                .toEqual({ fault: "misplaced", position: 17 });
+        }
+        expect(parseReminderShorthand("2026-12-25 RRULE:FREQ=HOURLY", due))
+            .toEqual({ fault: "unsupported-rule", position: 11 });
+    });
+
+    it("writes no part that the class lacks, and reads back each part that it has", () => {
+        const fields: ShorthandFields = {
+            dates: dates("2026-12-25", "17:00", "2026-12-26", "18:00"),
+            recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO", notifyBeforeStart: { days: 1, minutes: 0 },
+            notifyBeforeEnd: { days: 0, minutes: 10 }, priority: "low",
+            snooze: { days: 0, minutes: 30 }, anchorId: "a-1", asksForReschedule: true,
+            tracksOngoingProgress: true, description: "Pay the invoice"
+        };
+        const text = formatReminderShorthand(fields, due);
+        expect(text).toBe("2026-12-25 17:00 RRULE:FREQ=WEEKLY;BYDAY=MO notifyBeforeStart=1d"
+            + " priority=low snooze=30m anchorId=a-1 askForReschedule | Pay the invoice");
+        expect(read(text, due)).toMatchObject({
+            ...fields, dates: dates("2026-12-25", "17:00"), notifyBeforeEnd: "off",
+            tracksOngoingProgress: false
+        });
+        expect(replaceShorthandDates(text, read(text, due), dates("2026-12-31")))
+            .toBe(text.replace("2026-12-25 17:00", "2026-12-31"));
+    });
+});
+
 describe("replaceShorthandDates", () => {
     it("changes the tokens of the dates alone", () => {
         const value = "2026-12-16 09:00 -> 10:30  mystery=1  notifyBeforeStart=1d | Call  me";
@@ -228,6 +289,15 @@ describe("replaceShorthandDates", () => {
             .toBe("2026-12-20  snooze=5m | Call");
         expect(rewrite("2026-12-16T09:00 → 2026-12-18 17:00", dates("2026-12-20")))
             .toBe("2026-12-20");
+    });
+
+    it("adds an end after the start of a value without one, with an arrow", () => {
+        expect(rewrite("2026-12-16 09:00  snooze=5m | Call", dates("2026-12-20", "09:00", null,
+            "10:30"))).toBe("2026-12-20 09:00 -> 10:30  snooze=5m | Call");
+        expect(rewrite("2026-12-16T09:00", dates("2026-12-20", "10:00", "2026-12-21", "11:00")))
+            .toBe("2026-12-20T10:00 -> 2026-12-21 11:00");
+        expect(rewrite("2026-12-16 | Trip", dates("2026-12-20", null, "2026-12-22")))
+            .toBe("2026-12-20 -> 2026-12-22 | Trip");
     });
 });
 
@@ -352,8 +422,43 @@ describe("parseReminderStart", () => {
     });
 });
 
-function read(value: string): ShorthandReminder {
-    const result = parseReminderShorthand(value);
+describe("parseReminderDates and formatReminderEnd", () => {
+    it("reads a start with an end as a shorthand writes it, or with none, and pads hours", () => {
+        expect(parseReminderDates("2026-12-20 9:00", "9:30"))
+            .toEqual(dates("2026-12-20", "09:00", null, "09:30"));
+        expect(parseReminderDates("2026-12-20T22:00", " 2026-12-21 1:15 "))
+            .toEqual(dates("2026-12-20", "22:00", "2026-12-21", "01:15"));
+        expect(parseReminderDates("2026-12-20", "2026-12-22"))
+            .toEqual(dates("2026-12-20", null, "2026-12-22"));
+        expect(parseReminderDates(" 2026-12-20 ", null)).toEqual(dates("2026-12-20"));
+        // A time before the start is on the next day.
+        expect(parseReminderDates("2026-12-20 22:00", "01:00"))
+            .toEqual(dates("2026-12-20", "22:00", null, "01:00"));
+    });
+
+    it("refuses anything beside the dates, and an end before the start", () => {
+        const cases: [ string, string | null ][] = [ [ "tomorrow", "10:00" ], [ "tomorrow", null ],
+            [ "2026-12-20 09:00", "" ], [ "2026-12-20 09:00", "soon" ],
+            [ "2026-12-20 09:00", "10:00 | Call" ], [ "2026-12-20 09:00", "10:00 snooze=5m" ],
+            [ "2026-12-20 09:00", "10:00 -> 11:00" ], [ "2026-12-20 09:00", "2026-12-21T10:00" ],
+            [ "2026-12-20 09:00", "2026-12-19" ], [ "2026-12-20 | x", "2026-12-21" ],
+            [ "2026-12-20 09:00 -> 10:00", "2026-12-21" ] ];
+        for (const [ start, end ] of cases) {
+            expect(parseReminderDates(start, end), `${start} -> ${end}`).toBeNull();
+        }
+    });
+
+    it("writes the end that it reads, and nothing without an end", () => {
+        expect(formatReminderEnd(dates("2026-12-20", "09:00", "2026-12-21", "10:00")))
+            .toBe("2026-12-21 10:00");
+        expect(formatReminderEnd(dates("2026-12-20", "09:00", null, "10:00"))).toBe("10:00");
+        expect(formatReminderEnd(dates("2026-12-20", null, "2026-12-22"))).toBe("2026-12-22");
+        expect(formatReminderEnd(dates("2026-12-20"))).toBe("");
+    });
+});
+
+function read(value: string, reminderClass?: ReminderClass): ShorthandReminder {
+    const result = parseReminderShorthand(value, reminderClass);
     if (!("reminder" in result)) {
         throw new Error(`${result.fault} at ${result.position}: ${value}`);
     }

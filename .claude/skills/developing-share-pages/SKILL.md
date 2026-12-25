@@ -54,11 +54,12 @@ imports the model as `@triliumnext/share-theme/model/page`). The theme has no bu
 
 1. **Route** — `handlers.ts` resolves the note through shaca, checks `shareCredentials`, rejects
    protected notes, and calls `renderNoteContent(note, canAccessEmbed)`. A page route first awaits
-   `ensureShareHighlighting()` (the renderer is synchronous; language registration is not).
+   `ensureShareHighlighting()` (the renderer is synchronous; loading the languages is not).
 2. **Content** — `getContent(note, options)` renders by note type into `{ header, content, isEmpty }`.
    Text goes through `renderText()` (node-html-parser): include-note embeds via the commons
    resolver (`resolveContentEmbed`), link previews via commons markup, reference links, inline
-   links via `getShareLink()`, syntax highlighting bounded by `shouldSyntaxHighlight()`.
+   links via `getShareLink()`, code blocks as static CodeMirror previews (`renderCodeBlock()`).
+   Nothing is cached and the render blocks the server, so keep every pass over the code bounded.
 3. **Template values** — `renderNoteContentInternal()` builds the variables: the legacy ones
    (`note`, `content`, `subRoot`, `cssToLoad`, `jsToLoad`, `t`, `utils`, `ancestors`, …) plus the
    page model's (`head`, `snippets`, `logo`, `prevNext`, `navigation`, `childLinks`, `language`,

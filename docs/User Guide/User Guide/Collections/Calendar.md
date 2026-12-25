@@ -30,7 +30,7 @@ At this point, the event hasn't been created yet to protect against accidental c
 
 The <span class="tn-icon bx bx-detail"></span> template field below the date and time shows the note type or template the event's note is made from. To make the event from another one, press the field and select it from the list; the calendar remembers the choice for the next event. Select _More templates…_ to change which templates are listed (see [Event templates](#event-templates)). The date and time entered for the event replace any dates and times the template carries.
 
-To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts; setting the end time before the start time moves the end date to the next day.
+To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts. The end can't be set before the start: the calendar that opens from the end date doesn't offer the days before the start date, and on the day of the start, an end time earlier than the start time is not accepted. To make an event end on the next day, set the end date first.
 
 To be reminded of the event, use the <span class="tn-icon bx bx-alarm"></span> reminder row below the time, the same way as in the popup of an existing event (see [Reminders](#reminders)). The row shows the reminder that the calendar or the template gives the event, if any.
 
@@ -60,7 +60,7 @@ When an event is clicked, a popup will show near the event which contains the fo
     *   Color picker to change the color of the event.
     *   Button to remove the event from the calendar, which can optionally delete its corresponding note.
 *   Calendar-specific features:
-    *   The start date and, for an event spanning several days, the end date.
+    *   The start date and, for an event spanning several days, the end date. The calendar that opens from either date highlights the days of the event.
     *   The start and end time with the duration to the right of them, and a <span class="tn-icon bx bx-x"></span> button that removes the time, making the event all-day. An all-day event shows an _Add time_ button instead.
     *   A full recurrence editor, opened from the dropdown below the time, to have the same event show up weekly, monthly, etc.
 *   The <a class="reference-link" href="../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Promoted Attributes</a> of the marker, if any.
@@ -126,7 +126,7 @@ Events can show the values of their attributes below their title, in the month v
 
 The dates, times and recurrence of the events are not listed, as the calendar always shows them itself.
 
-To change an attribute's value without opening the event, right-click the event (or long-press it on a phone) and use the _Attributes_ section of its context menu. It lists the shown attributes of the “checkbox”, “select” and “date” types, and works as on a [Kanban Board](Kanban%20Board.md).
+To change an attribute's value without opening the event, right-click the event (or long-press it on a phone) and use the _Attributes_ section of its context menu. It lists the shown attributes of the “checkbox”, “select”, “date”, “date & time” and “time” types, and works as on a [Kanban Board](Kanban%20Board.md).
 
 If an event has a `#calendar:displayedAttributes` label, including one inherited from the calendar, the attributes listed in that label are shown instead.
 
@@ -324,19 +324,19 @@ To be notified about the end of the event as well, turn on _Remind at end_, belo
 
 The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list of _Remind_ opens a menu with the other settings. They can be changed while _Remind_ or _Remind at end_ is on:
 
-*   _Track ongoing progress_: meant for showing how far an event has run. It has no effect yet.
+*   _Track ongoing progress_: an upcoming feature, which will show how far an event has run. The menu doesn't have it yet.
 *   _Request reschedule_: after you press _Dismiss_ on the notification, Trilium asks for a new date and moves the event to it. This doesn't apply to a repeating event.
 *   _Priority_: how much attention the notifications ask for: _High_, _Normal_ or _Low_.
 
 The popup writes these settings as `#reminder` labels of the event's note. Turning off both _Remind_ and _Remind at end_ removes those labels. The popup of a new event has the same row, and writes its settings when the event is created.
 
-To be reminded of every event of a calendar, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of an event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder` and `#reminder:notifyBeforeEnd` labels of the calendar note. A time in `#reminder:notifyBeforeStart` stays, for the events that turn on their own reminder. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
+To be reminded of every event of a calendar, turn on _Start of every event_ or _End of every event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of every event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder` and `#reminder:notifyBeforeEnd` labels of the calendar note. A time in `#reminder:notifyBeforeStart` stays, for the events that turn on their own reminder. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
 
-In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the _Reminder defaults_ section has the same switches, named _Remind at the start of an event_ and _Remind at the end of an event_. _Notify_ below a switch sets the time of its notifications, with the same choices as in the popup. For a custom time, select _Custom_ and enter the number and the unit after the list. The _Notify_ of the start stays while its switch is off, and then sets the time for the events that turn on their own reminder in their popup. The _Notify_ of the end shows only while its switch is on. The section also sets the other settings for all the events:
+In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the _Reminder defaults_ section has the same switches, named _Remind at the start of every event_ and _Remind at the end of every event_. _Notify_ below a switch sets the time of its notifications, with the same choices as in the popup. For a custom time, select _Custom_ and enter the number and the unit after the list. The _Notify_ of the start stays while its switch is off, and then sets the time for the events that turn on their own reminder in their popup. The _Notify_ of the end shows only while its switch is on. The section also sets the other settings for all the events:
 
 *   _Notification title prefix_: the text before the title of each notification, such as _Birthday_ in _Birthday: John Smith_. It is stored in the `#notificationGroup` label.
-*   _Priority_, _Track ongoing progress_ and _Request reschedule_: the same settings as in the popup.
-*   _Snooze duration_: the duration that the _Snooze_ button suggests. _Default_ uses the _Default snooze_ from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Notifications_.
+*   _Priority_ and _Request reschedule_: the same settings as in the popup. The upcoming _Track ongoing progress_ is not available here yet either.
+*   _Snooze duration_: the duration that _Custom_ starts from, in the list that _Snooze_ opens. _Default_ is 10 minutes.
 
 These settings are written as inheritable labels of the calendar note. Turning off both switches keeps the other settings and the time of the start, so they still apply to an event that turns on its own reminder in its popup. An event that also has a time of its own is notified at both times.
 
@@ -372,6 +372,16 @@ Based on the `#calendarRoot` (or `#workspaceCalendarRoot`) attribute, the calend
 *   Direct children of a day note will be displayed on the calendar despite not having a `dateNote` attribute. Children of the child notes will not be displayed.
 
 <img src="4_Calendar_image.png" width="1217" height="724">
+
+### Displaying the tasks of a Task List
+
+The tasks of a <a class="reference-link" href="Task%20List.md">Task List</a> can be displayed on the day they are due, by adding these labels to the Task List:
+
+```
+#calendar:startDate(inheritable)=dueDate #calendar:startTime(inheritable)=dueTime
+```
+
+Then switch the Task List to the _Calendar_ view or place it inside a calendar. For more information, see [Showing the tasks in a calendar](Task%20List.md).
 
 ### Using a different attribute as event title
 

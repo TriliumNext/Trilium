@@ -6,9 +6,18 @@
  * reads the value in one pass, splits it at spaces by index, and never throws: it gives the
  * reminder with the position of each token, or a fault with its position. The builder writes a
  * value from the fields of a reminder.
+ *
+ * Every class of reminders has this shorthand, in the label that is its name. An item of a
+ * parameter that the class lacks is an unknown word, and a class without an end takes no arrow.
  */
 
 import { NOTIFICATION_ATTENTION_LEVELS, type NotificationAttentionLevel } from "../notifications.js";
+import {
+    DEFAULT_REMINDER_CLASS,
+    REMINDER_CLASSES,
+    type ReminderClass,
+    type ReminderParameter
+} from "./classes.js";
 import {
     formatReminderDuration,
     parseReminderDuration,
@@ -18,7 +27,7 @@ import {
 } from "./durations.js";
 import { checkEventDates, type EventDates } from "./event_dates.js";
 import { parseExistingDate, parseLocalTime } from "./local_time.js";
-import { parseSimpleRule, type SimpleRule } from "./recurrence_rules.js";
+import { parseSimpleRule, type SimpleRule, withCountedStart } from "./recurrence_rules.js";
 
 /** The longest value of a shorthand, in characters. */
 export const SHORTHAND_MAX_LENGTH = 1000;
@@ -89,23 +98,42 @@ interface Span {
 }
 
 const ARROWS = new Set([ "->", "→" ]);
+const DATE_TOKENS = new Set<ShorthandTokenKind>([
+    "start-date", "start-time", "arrow", "end-date", "end-time"
+]);
 const RULE_NAMES = new Set([ "RRULE", "EXDATE", "RDATE", "EXRULE" ]);
-const PROPERTIES = new Set([
-    "notifybeforestart", "notifyinadvance", "notifybeforeend", "priority", "snooze", "anchorid"
-]);
-const FLAGS = new Set([
-    "notifybeforestart", "notifybeforeend", "askforreschedule", "trackongoingprogress"
-]);
-/** Names read as another name: the alias of `notifyBeforeStart`, removed before the release. */
-const ALIASES = new Map([ [ "notifyinadvance", "notifybeforestart" ] ]);
+
+/** What an item sets: a parameter of the class, or the anchor, which every class has. */
+type ItemName = ReminderParameter | "anchorId";
+
+/** The parameters that an item writes as `<name>=<value>`, and as a bare word. */
+const PROPERTIES: readonly ReminderParameter[] = [
+    "notifyBeforeStart", "notifyBeforeEnd", "priority", "snooze"
+];
+const FLAGS: readonly ReminderParameter[] = [
+    "notifyBeforeStart", "notifyBeforeEnd", "askForReschedule", "trackOngoingProgress"
+];
+/** The items of each class by their names in lower case, the old names of a property included. */
+const CLASS_ITEMS = new Map(REMINDER_CLASSES.map((reminderClass) => [
+    reminderClass.name, {
+        properties: new Map<string, ItemName>([
+            [ "anchorid", "anchorId" ],
+            ...listItems(reminderClass, PROPERTIES),
+            ...PROPERTIES.flatMap((name) => (reminderClass.aliases[name] ?? [])
+                .map((alias): [ string, ItemName ] => [ alias.toLowerCase(), name ]))
+        ]),
+        flags: new Map<string, ItemName>(listItems(reminderClass, FLAGS))
+    }
+]));
+
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_SHAPE = /^\d{1,2}:\d{2}$/;
 const JOINED_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{1,2}:\d{2}$/;
 const ANCHOR_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 /**
- * What a value of `#reminder` defines (design 5.1): an empty value the longhand, `off` in any case
- * the opt-out of the longhand, and anything else a shorthand.
+ * What a value of `#reminder`, or of the flag of another class, defines (design 5.1): an empty
+ * value the longhand, `off` in any case the opt-out of the longhand, and anything else a shorthand.
  */
 export function getReminderMode(value: string): "longhand" | "off" | "shorthand" {
     const text = value.trim();
@@ -115,8 +143,10 @@ export function getReminderMode(value: string): "longhand" | "off" | "shorthand"
     return text.toLowerCase() === "off" ? "off" : "shorthand";
 }
 
-/** Reads a shorthand value. */
-export function parseReminderShorthand(value: string): ShorthandResult {
+/** Reads a shorthand value of a class. */
+export function parseReminderShorthand(
+    value: string, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): ShorthandResult {
     if (value.length > SHORTHAND_MAX_LENGTH) {
         return fault("too-long", SHORTHAND_MAX_LENGTH);
     }
@@ -161,6 +191,9 @@ export function parseReminderShorthand(value: string): ShorthandResult {
     const arrow = peek(spans, index);
     let endFrom = scheduleEnd;
     if (arrow && ARROWS.has(arrow.text)) {
+        if (reminderClass.dates.endDate === null) {
+            return fault("misplaced", arrow.from);
+        }
         tokens.push({ kind: "arrow", from: arrow.from, to: arrow.to });
         const next = readEnd(spans, index + 1, scheduleEnd, reminder);
         if (typeof next !== "number") {
@@ -176,9 +209,9 @@ export function parseReminderShorthand(value: string): ShorthandResult {
     }
 
     // The items, in any order.
-    const names = new Set<string>();
+    const names = new Set<ItemName>();
     for (const span of spans.slice(index)) {
-        const itemFault = readItem(span, reminder, names);
+        const itemFault = readItem(span, reminder, reminderClass, names);
         if (itemFault) {
             return fault(itemFault, span.from);
         }
@@ -190,15 +223,19 @@ export function parseReminderShorthand(value: string): ShorthandResult {
  * Writes a shorthand value from its fields, in one order and with one space between its parts:
  * the start, the end after an arrow, the rule, `notifyBeforeStart=`, `notifyBeforeEnd=`,
  * `priority=`, `snooze=`, `anchorId=`, the two flags and the description after a bar. A default
- * writes no item. The fields are written as given, so the caller checks them first.
+ * writes no item, and neither does a part that the class lacks. The fields are written as given,
+ * so the caller checks them first.
  */
-export function formatReminderShorthand(fields: ShorthandFields): string {
+export function formatReminderShorthand(
+    fields: ShorthandFields, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): string {
     const { dates, notifyBeforeStart, notifyBeforeEnd, priority, snooze } = fields;
+    const { labels } = reminderClass;
     const parts = [ dates.startDate ];
     if (dates.startTime) {
         parts.push(dates.startTime);
     }
-    const end = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
+    const end = reminderClass.dates.endDate === null ? "" : formatReminderEnd(dates);
     if (end) {
         parts.push("->", end);
     }
@@ -208,7 +245,7 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
     if (notifyBeforeStart === "off" || !isZero(notifyBeforeStart)) {
         parts.push(`notifyBeforeStart=${formatNotice(notifyBeforeStart)}`);
     }
-    if (notifyBeforeEnd !== "off") {
+    if (labels.notifyBeforeEnd && notifyBeforeEnd !== "off") {
         parts.push(`notifyBeforeEnd=${formatNotice(notifyBeforeEnd)}`);
     }
     if (priority !== "medium") {
@@ -223,13 +260,21 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
     if (fields.asksForReschedule) {
         parts.push("askForReschedule");
     }
-    if (fields.tracksOngoingProgress) {
+    if (labels.trackOngoingProgress && fields.tracksOngoingProgress) {
         parts.push("trackOngoingProgress");
     }
     if (fields.description) {
         parts.push("|", fields.description);
     }
     return parts.join(" ");
+}
+
+/** Reads the rule of a class of reminders, whose start can count whatever the rule says. */
+export function parseReminderRule(
+    text: string, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): SimpleRule | null {
+    const rule = parseSimpleRule(text);
+    return rule && reminderClass.countsStart ? withCountedStart(rule) : rule;
 }
 
 /** Reads a priority: `low`, `medium` or `high`, in any case and trimmed. `null` for other text. */
@@ -239,8 +284,8 @@ export function parseReminderPriority(text: string): ReminderPriority | null {
 }
 
 /**
- * Reads a start alone, as the prompt of a reschedule takes it: a date, with a time after a space
- * or a `T`. Returns `null` for any other text. The hour of the time is written with two digits.
+ * Reads a start alone, as a new date of a reminder takes it: a date, with a time after a space or
+ * a `T`. Returns `null` for any other text. The hour of the time is written with two digits.
  */
 export function parseReminderStart(
     text: string
@@ -253,35 +298,63 @@ export function parseReminderStart(
     if (tokens.some(({ kind }) => kind !== "start-date" && kind !== "start-time")) {
         return null;
     }
-    return { startDate: dates.startDate, startTime: dates.startTime?.padStart(5, "0") ?? null };
+    return { startDate: dates.startDate, startTime: padHour(dates.startTime) };
+}
+
+/**
+ * Reads new dates of a reminder: a start as `parseReminderStart()` reads it, and an end as a
+ * shorthand writes it after its arrow, or `null` for no end. Returns `null` for any other text,
+ * and for an end before the start. The hour of each time is written with two digits.
+ */
+export function parseReminderDates(start: string, end: string | null): EventDates | null {
+    const parsedStart = parseReminderStart(start);
+    if (!parsedStart || end === null) {
+        return parsedStart && { ...parsedStart, endDate: null, endTime: null };
+    }
+    const result = end.includes("|")
+        ? null
+        : parseReminderShorthand(`${start.trim()} -> ${end.trim()}`);
+    if (!result || "fault" in result
+        || result.reminder.tokens.some(({ kind }) => !DATE_TOKENS.has(kind))) {
+        return null;
+    }
+    const { endDate, endTime } = result.reminder.dates;
+    return { ...parsedStart, endDate, endTime: padHour(endTime) };
+}
+
+/** The end of `dates` as a shorthand writes it after its arrow; empty without an end. */
+export function formatReminderEnd({ endDate, endTime }: Pick<EventDates, "endDate" | "endTime">) {
+    return [ endDate, endTime ].filter((part) => part).join(" ");
 }
 
 /**
  * Writes new dates into a shorthand value: its start tokens get the start of `dates`, and its end
- * tokens, where the value has an end, get the end. Every other character stays as it was. A start
- * joined by a `T` stays joined. An end that `dates` lacks goes with its arrow.
+ * tokens get the end, after a new arrow where the value has no end. Every other character stays
+ * as it was. A start joined by a `T` stays joined. An end that `dates` lacks goes with its arrow.
  */
 export function replaceShorthandDates(
     value: string, reminder: ShorthandReminder, dates: EventDates
 ): string {
     const [ start, second ] = reminder.tokens;
-    const startTime = second?.kind === "start-time" ? second : null;
+    const startTo = (second?.kind === "start-time" ? second : start).to;
     const separator = value.substring(start.from, start.to).includes("T") ? "T" : " ";
     const startText = dates.startTime
         ? `${dates.startDate}${separator}${dates.startTime}`
         : dates.startDate;
     const end = reminder.tokens.filter((token) =>
         token.kind === "end-date" || token.kind === "end-time");
+    const endText = formatReminderEnd(dates);
 
     let result = value;
     if (end.length > 0) {
-        const endText = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
         const endTo = end[end.length - 1].to;
         result = endText
             ? replaceRange(result, end[0].from, endTo, endText)
-            : replaceRange(result, (startTime ?? start).to, endTo, "");
+            : replaceRange(result, startTo, endTo, "");
+    } else if (endText) {
+        result = replaceRange(result, startTo, startTo, ` -> ${endText}`);
     }
-    return replaceRange(result, start.from, (startTime ?? start).to, startText);
+    return replaceRange(result, start.from, startTo, startText);
 }
 
 /** Reads the end that starts at `index`. Returns the index after it, or the fault. */
@@ -336,7 +409,7 @@ function locateDateFault(
 
 /** Reads one item into the reminder, and gives its fault if it has one. */
 function readItem(
-    span: Span, reminder: ShorthandReminder, names: Set<string>
+    span: Span, reminder: ShorthandReminder, reminderClass: ReminderClass, names: Set<ItemName>
 ): ShorthandFault | null {
     const { text } = span;
     const firstCode = text.charCodeAt(0);
@@ -350,7 +423,9 @@ function readItem(
     const ruleName = text.substring(0, Math.max(text.indexOf(":"), 0)).toUpperCase();
     if (RULE_NAMES.has(ruleName)) {
         reminder.tokens.push({ kind: "rule", from: span.from, to: span.to });
-        const rule = ruleName === "RRULE" && reminder.rule === null ? parseSimpleRule(text) : null;
+        const rule = ruleName === "RRULE" && reminder.rule === null
+            ? parseReminderRule(text, reminderClass)
+            : null;
         if (!rule) {
             return "unsupported-rule";
         }
@@ -362,11 +437,12 @@ function readItem(
     const equals = text.indexOf("=");
     const written = (equals < 0 ? text : text.substring(0, equals)).toLowerCase();
     reminder.tokens.push({ kind: equals < 0 ? "flag" : "property", from: span.from, to: span.to });
-    if (!(equals < 0 ? FLAGS : PROPERTIES).has(written)) {
+    const items = CLASS_ITEMS.get(reminderClass.name);
+    const name = (equals < 0 ? items?.flags : items?.properties)?.get(written);
+    if (!name) {
         // Unknown names are kept for a later version.
         return null;
     }
-    const name = ALIASES.get(written) ?? written;
     if (names.has(name)) {
         return "duplicate";
     }
@@ -376,16 +452,16 @@ function readItem(
 }
 
 function readKnownItem(
-    name: string, value: string, reminder: ShorthandReminder
+    name: ItemName, value: string, reminder: ShorthandReminder
 ): ShorthandFault | null {
     switch (name) {
-        case "notifybeforestart":
-        case "notifybeforeend": {
+        case "notifyBeforeStart":
+        case "notifyBeforeEnd": {
             const notice = parseReminderNotice(value);
             if (!notice) {
                 return "invalid-duration";
             }
-            if (name === "notifybeforestart") {
+            if (name === "notifyBeforeStart") {
                 reminder.notifyBeforeStart = notice;
             } else {
                 reminder.notifyBeforeEnd = notice;
@@ -403,16 +479,24 @@ function readKnownItem(
         case "snooze":
             reminder.snooze = parseReminderDuration(value, "snooze");
             return reminder.snooze ? null : "invalid-duration";
-        case "anchorid":
+        case "anchorId":
             reminder.anchorId = value;
             return ANCHOR_ID.test(value) ? null : "invalid-anchor";
-        case "askforreschedule":
+        case "askForReschedule":
             reminder.asksForReschedule = true;
             return null;
         default:
             reminder.tracksOngoingProgress = true;
             return null;
     }
+}
+
+/** The names of `parameters` that a class has, in lower case, each with its parameter. */
+function listItems(
+    { parameters }: ReminderClass, names: readonly ReminderParameter[]
+): [ string, ItemName ][] {
+    return names.filter((name) => parameters.includes(name))
+        .map((name) => [ name.toLowerCase(), name ]);
 }
 
 /** The tokens of `value` before `end`, apart at spaces, tabs and line breaks. */
@@ -442,6 +526,11 @@ function fault(code: ShorthandFault, position: number): ShorthandFaultResult {
 
 function replaceRange(text: string, from: number, to: number, replacement: string) {
     return text.substring(0, from) + replacement + text.substring(to);
+}
+
+/** A time with the hour in two digits, or `null`. */
+function padHour(time: string | null) {
+    return time?.padStart(5, "0") ?? null;
 }
 
 function isZero({ days, minutes }: ReminderDuration) {

@@ -374,8 +374,6 @@ enthält weitere Details. Bei offenen Fragen kann über die im Abschnitt
   Internationalisierung.
 * [Thomas Frei](https://github.com/thfrei) für seine ursprüngliche Arbeit an
   Canvas.
-* [antoniotejada](https://github.com/nriver) für das ursprüngliche
-  Syntaxhervorhebungs-Widget.
 * [Tabler-Icons](https://tabler.io/icons) für die Symbole in der Taskleiste.
 *   Die Anwendungssymbole im Importdialog stammen von:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) für

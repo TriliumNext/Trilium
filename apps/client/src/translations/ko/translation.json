@@ -920,13 +920,14 @@
     "notification_channel": "이 JavaScript 노트를 중요한 알림을 Trilium 외부로 전달하는 알림 채널로 지정합니다. <i>채널</i> 카드(<i>알림</i> 옵션)에서 활성화해야 스크립트가 실행됩니다.",
     "secret": "이 백엔드 스크립트가 <code>api.secrets</code> 호출에 사용할 비밀 정보의 이름을 지정합니다. <i>스크립트 비밀 정보</i> 카드에서 값을 설정하세요. 이 카드는 <i>고급</i> 옵션에 있습니다.",
     "reminder": "지정된 날짜에 알려 줍니다. 비워 두면 노트의 <code>#startDate</code> 및 <code>#startTime</code> 값을 사용하며, 캘린더에서 상속 가능하게 설정하면 모든 항목에 적용됩니다. <code>off</code> 값은 노트가 상속받은 미리 알림을 끕니다. 다른 값을 지정하면 별도의 미리 알림이 설정됩니다. 예: <code>2026-12-16 09:00 | Call the dentist</code>.",
-    "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
+    "reminder_snooze": "미리 알림을 <i>사용자 지정</i> 시간만큼 미룰 때 처음 표시되는 대기 시간입니다(예: <code>10m</code>). 지정하지 않으면 10분입니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
     "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",
     "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다.",
     "reminder_notify_before_start": "시작 알림을 받을 시점을 설정합니다. 시작 시점은 <code>on</code> 값을 사용합니다. 미리 받으려면 <code>1d</code> 또는 <code>1h30m</code>, 받지 않으려면 <code>off</code> 값으로 설정합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
     "reminder_priority": "미리 알림 우선순위는 <code>low</code>, <code>medium</code> 또는 <code>high</code>. 기본값은 <code>medium</code>.",
-    "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다."
+    "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다.",
+    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1170,10 +1171,60 @@
       "custom_rule": "규칙",
       "custom_hint": "위 필드보다 더 세부적으로 설정할 수 있는 iCalendar 반복 규칙(RRULE)입니다. 비우면 반복이 중지됩니다.",
       "count_years": "제목에 경과 연수 표시",
-      "count_years_locked": "이 일정에는 노트에 설정되었거나 상속받은 제목 템플릿이 이미 있습니다. 노트의 속성에서 변경하세요."
+      "count_years_locked": "이 일정에는 노트에 설정되었거나 상속받은 제목 템플릿이 이미 있습니다. 노트의 속성에서 변경하세요.",
+      "skipped_dates": "건너뛴 날짜",
+      "restore_occurrence": "이 회차 복원",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "{{count}}일마다",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "{{count}}주마다",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "{{count}}개월마다",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "{{count}}년마다"
     },
     "expand_details": "일정 세부 정보 창을 창 전체 크기로 확대",
-    "restore_details": "일정 세부 정보 창을 달력의 해당 일정 옆으로 되돌리기"
+    "restore_details": "일정 세부 정보 창을 달력의 해당 일정 옆으로 되돌리기",
+    "occurrence": {
+      "title": "반복 회차",
+      "date": "{{date}} 반복 회차",
+      "series_hint": "날짜, 시간, 반복 규칙을 변경하면 모든 회차에 적용됩니다."
+    },
+    "reminders": {
+      "title": "미리 알림",
+      "remind": "미리 알림 설정",
+      "remind_at_end": "종료 시 미리 알림",
+      "more_options": "추가 옵션",
+      "no_end_hint": "이 일정에 종료 시점이 없습니다. 먼저 종료 날짜나 시간을 설정하세요.",
+      "off_elsewhere_hint": "일정에 상속된 라벨(예: 캘린더의 라벨)로 인해 이 미리 알림이 꺼져 있습니다.",
+      "inherited_hint": "일정에 상속된 라벨(예: 캘린더의 라벨)이 이 시간을 설정합니다.",
+      "several_hint": "이 일정에는 미리 알림 시간이 여러 개 있습니다. 변경하려면 노트의 속성을 편집하세요."
+    },
+    "select_month": "월 선택",
+    "select_year": "연도 선택",
+    "years_previous": "이전 연도",
+    "years_next": "다음 연도",
+    "months_short": {
+      "january": "1월",
+      "february": "2월",
+      "march": "3월",
+      "april": "4월",
+      "may": "5월",
+      "june": "6월",
+      "july": "7월",
+      "august": "8월",
+      "september": "9월",
+      "october": "10월",
+      "november": "11월",
+      "december": "12월"
+    },
+    "time_picker": {
+      "hour": "시",
+      "minute": "분",
+      "period": "오전 또는 오후",
+      "clear": "시간 지우기",
+      "not_set": "설정 안 함"
+    }
   },
   "close_pane_button": {
     "close_this_pane": "이 창 닫기"
@@ -1218,12 +1269,11 @@
     "logout": "로그아웃",
     "show-cheatsheet": "키보드 단축키",
     "toggle-zen-mode": "젠 모드",
-    "new-version-available": "새 업데이트가 있습니다",
-    "download-update": "버전 {{latestVersion}} 다운로드",
     "search_notes": "노트 검색",
     "show_space_usage": "공간 사용량",
     "theme": "테마",
-    "fullscreen": "전체 화면"
+    "fullscreen": "전체 화면",
+    "reminders": "미리 알림"
   },
   "zen_mode": {
     "button_exit": "젠 모드 종료"
@@ -1299,9 +1349,6 @@
   "protected_session_status": {
     "active": "보호된 세션이 활성화되어 있습니다. 보호된 세션을 떠나려면 클릭하세요.",
     "inactive": "보호된 세션을 시작하려면 클릭"
-  },
-  "update_available": {
-    "update_available": "업데이트 가능"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "이 실행 항목에는 열 대상 노트가 설정되어 있지 않습니다. target 관계가 노트를 가리키도록 설정하세요."
@@ -2058,11 +2105,6 @@
     "erase_now_button": "지금 삭제",
     "unused_attachments_erased": "사용하지 않은 첨부 파일은 삭제되었습니다."
   },
-  "network_connections": {
-    "network_connections_title": "네트워크",
-    "check_for_updates": "업데이트 자동 확인",
-    "check_for_updates_description": "GitHub에서 새 버전을 확인하고, 제공 시 글로벌 메뉴에 알림을 표시합니다."
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "삭제된 노트",
     "description": "삭제된 노트는 우선 삭제된 것으로만 표시되며 최근 변경 사항에서 복원할 수 있습니다. 일정 시간이 지나면 영구적으로 삭제됩니다.",
@@ -2470,7 +2512,6 @@
     "close": "닫기"
   },
   "attachment_detail_2": {
-    "link_copied": "첨부 파일 참조를 클립보드에 복사했습니다.",
     "unrecognized_role": "인식되지 않은 첨부 파일 역할 '{{role}}'.",
     "deletion_badge": "{{time}} 후 삭제됨",
     "deletion_badge_soon": "곧 삭제됨",
@@ -2509,7 +2550,7 @@
     "sort-by": "정렬 순서...",
     "recent-changes-in-subtree": "하위 트리의 최근 변경 사항",
     "convert-to-attachment": "첨부 파일로 변환...",
-    "copy-note-path-to-clipboard": "노트 경로를 클립보드에 복사",
+    "copy-note-path-to-clipboard": "노트 경로 복사",
     "protect-subtree": "하위 트리 보호",
     "unprotect-subtree": "하위 트리 보호 해제",
     "clone-to": "다음 위치로 복제...",
@@ -2530,7 +2571,10 @@
     "delete-short": "삭제",
     "paste-into-tooltip_other": "이 노트에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
     "paste-after-tooltip_other": "이 노트 뒤에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
-    "open": "열기"
+    "open": "열기",
+    "copy-link-to-note": "노트 링크 복사",
+    "reminders": "미리 알림",
+    "reminders-in-subtree": "하위 트리의 미리 알림"
   },
   "read-only-info": {
     "edit-note": "노트 편집"
@@ -2811,7 +2855,10 @@
     "back-to-tree": "노트 트리",
     "display-density": "표시 밀도",
     "display-density-relaxed": "여유롭게",
-    "display-density-dense": "촘촘하게"
+    "display-density-dense": "촘촘하게",
+    "reminder-indicator-tooltip": "미리 알림이 {{time}}에 설정되었습니다.",
+    "reminder-indicator-tooltip-snoozed": "{{time}}에 설정된 미리 알림입니다. {{until}}까지 미뤘습니다.",
+    "reminder-indicator-tooltip-dismissed": "{{time}}에 설정된 미리 알림입니다. 해제했습니다."
   },
   "mobile_note_navigator": {
     "back": "한 단계 위로",
@@ -3078,7 +3125,8 @@
     "display_as": "표시 형식",
     "edit": "편집...",
     "include_size_default": "기본값",
-    "tab_width": "탭 너비"
+    "tab_width": "탭 너비",
+    "copy_link": "링크 복사"
   },
   "electron_integration": {
     "desktop-application": "데스크톱 애플리케이션",
@@ -3550,7 +3598,11 @@
     "vector_auto": "벡터(자동)",
     "max-nesting-depth-description": "컬렉션 하위 노트 아래로 몇 단계까지 표시할지 지정합니다. 0은 하위 노트만, 1은 그 하위 노트까지 표시하며, 이후에도 같은 방식으로 확장됩니다. 모든 단계를 표시하려면 비워 두세요.",
     "hide-routine-events": "반복 일정 숨기기",
-    "hide-routine-events-help": "일주일에 {{days}}일 이상 반복되는 시간 지정 일정을 월간, 연간 및 목록 보기에서 숨깁니다. 일간 및 주간 보기에는 계속 표시됩니다."
+    "hide-routine-events-help": "일주일에 {{days}}일 이상 반복되는 시간 지정 일정을 월간, 연간 및 목록 보기에서 숨깁니다. 일간 및 주간 보기에는 계속 표시됩니다.",
+    "remind-for": "미리 알림 기준",
+    "remind-for-start": "일정 시작",
+    "remind-for-end": "일정 종료",
+    "remind-for-off-elsewhere": "캘린더에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다."
   },
   "table_context_menu": {
     "delete_row": "행 삭제...",
@@ -3775,7 +3827,10 @@
     "event_attributes": "일정 속성",
     "event_attributes_hint": "일정에 표시할 속성과 표시 순서를 선택하세요. 새 속성은 직접 켜기 전까지 숨겨집니다.",
     "event_attributes_overridden": "이 달력에는 calendar:displayedAttributes 라벨이 있으므로 여기서 선택한 속성 대신 해당 라벨에 나열된 속성이 일정에 표시됩니다.",
-    "properties-title": "달력 속성"
+    "properties-title": "달력 속성",
+    "skip_occurrence": "이 회차 건너뛰기",
+    "split_series": "이 회차부터 반복 일정 나누기",
+    "remove_series_from_calendar": "달력에서 반복 일정 제거..."
   },
   "ocr": {
     "extracted_text": "추출된 텍스트 (OCR)",
@@ -3822,7 +3877,8 @@
   "modal": {
     "close": "닫기",
     "cancel": "취소",
-    "help_title": "이 화면에 대한 더 많은 정보를 표시하기"
+    "help_title": "이 화면에 대한 더 많은 정보를 표시하기",
+    "back": "뒤로"
   },
   "wizard": {
     "back": "뒤로",
@@ -4277,7 +4333,9 @@
       "create_event_reminder": "일정 미리 알림 만들기",
       "delete_reminder": "미리 알림 삭제",
       "snooze_reminder": "미리 알림 미루기",
-      "dismiss_reminder": "미리 알림 닫기"
+      "dismiss_reminder": "미리 알림 닫기",
+      "read_note_data": "구조화된 노트 데이터 읽기",
+      "edit_note_data": "구조화된 노트 데이터 편집"
     },
     "provider_unavailable_standalone": "브라우저 버전에서는 사용할 수 없습니다. 이 제공업체는 컴퓨터에서 별도의 프로그램을 실행하는 방식으로 작동하며, 여기에는 해당 프로그램을 실행할 컴퓨터가 없습니다.",
     "mcp_unavailable_standalone": "브라우저 버전에서는 사용할 수 없습니다. 어시스턴트는 네트워크를 통해 Trilium에 연결해야 하지만, 이 빌드는 이 페이지 안에서만 실행되므로 어시스턴트에 제공할 연결 주소가 없습니다.",
@@ -5397,7 +5455,9 @@
     "today": "오늘",
     "tomorrow": "내일",
     "next-week": "다음 주",
-    "clear": "지우기"
+    "clear": "지우기",
+    "done": "완료",
+    "no_date_available": "선택할 수 있는 날짜가 없습니다."
   },
   "sort_selection": {
     "sort_blocks": "블록 정렬",
@@ -5710,8 +5770,7 @@
     "category-title": {
       "general": "알림",
       "reminder": "미리 알림",
-      "security": "보안 알림",
-      "softwareUpdate": "소프트웨어 업데이트"
+      "security": "보안 알림"
     },
     "copy-message": "알림 메시지 복사",
     "remove": "제거",
@@ -5731,7 +5790,7 @@
   "notification_settings": {
     "alerts_title": "알림 설정",
     "sound": "알림 소리",
-    "sound_description": "모든 기기에서 알림 팝업과 함께 소리를 재생합니다. 특정 기기에서 끄려면 해당 기기의 알림 패널에서 무음을 켜세요.",
+    "sound_description": "모든 기기에서 알림이 표시될 때 소리를 재생합니다. 특정 기기에서만 소리를 끄려면 해당 기기의 알림 패널에서 무음을 켜세요.",
     "custom_sound": "사용자 지정 소리",
     "custom_sound_description": "기본 소리 대신 재생할 최대 {{size}} 크기의 MP3, OGG 또는 WAV 파일입니다.",
     "browse": "찾아보기...",
@@ -5758,10 +5817,18 @@
     "reminder_time_zone_unknown": "알 수 없는 시간대이므로 미리 알림이 표시되지 않습니다. 다른 시간대를 선택하세요.",
     "reminder_all_day_time": "종일 미리 알림",
     "reminder_all_day_time_description": "시각을 지정하지 않은 미리 알림을 표시할 시각입니다.",
-    "reminder_all_day_time_invalid": "시각을 입력하세요.",
-    "reminder_default_snooze": "기본 미루기 시간",
-    "reminder_default_snooze_description": "미리 알림에 지정된 시간이 없을 때 나중에 알림에서 제안할 지연 시간입니다. 예: 10m 또는 1h 30m.",
-    "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요."
+    "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 시스템 알림을 표시합니다. 보호된 노트의 알림에는 공개 텍스트만 표시됩니다.",
+    "system_notifications": "시스템 알림",
+    "system_notifications_unavailable_platform": "macOS에서는 시스템 알림을 사용할 수 없습니다.",
+    "test_system_notification": "테스트 알림 표시",
+    "system_notifications_unavailable_not-installed": "설치형 Trilium에서만 시스템 알림을 표시할 수 있습니다.",
+    "system_notifications_unavailable_portable": "휴대용 버전에서는 시스템 알림을 표시할 수 없습니다.",
+    "system_notifications_unavailable_flatpak": "Flatpak 버전에서는 시스템 알림을 표시할 수 없습니다.",
+    "system_notifications_unavailable_unsupported": "이 시스템에서는 알림을 표시할 수 없습니다.",
+    "system_notifications_failure_no-answer": "시스템에서 마지막 알림에 응답하지 않아 당분간 Trilium 안에서 알림을 표시합니다.",
+    "system_notifications_failure_refused": "시스템에서 마지막 알림을 거부해 당분간 Trilium 안에서 알림을 표시합니다. 시스템 설정에서 Trilium 알림이 켜져 있는지 확인하세요.",
+    "system_notifications_failure_error": "마지막 알림을 표시하지 못해 당분간 Trilium 안에서 알림을 표시합니다.",
+    "software_updates_description": "몇 시간마다 GitHub에서 트리리움의 새 버전이 있는지 확인합니다."
   },
   "notification_channels": {
     "title": "채널",
@@ -6190,19 +6257,178 @@
   },
   "reminders": {
     "snooze_title": "미리 알림 미루기",
-    "snooze_message": "얼마나 미룰까요? 예: 10m, 1h 30m 또는 1d.",
     "reschedule_title": "미리 알림 일정 변경",
-    "reschedule_entry_message": "이 캘린더 항목과 해당 날짜를 사용하는 미리 알림을 다음으로 이동:",
-    "reschedule_message": "이 미리 알림을 다음으로 이동:",
-    "start_invalid": "2030-01-31 또는 2030-01-31 09:00과 같이 날짜를 입력하세요.",
     "date_passed": "이미 지난 날짜입니다. 이후 날짜를 입력하세요.",
     "changed_elsewhere": "다른 기기에서 이 미리 알림이 변경되어 날짜를 바꾸지 않았습니다.",
     "read_only": "데이터베이스가 읽기 전용이므로 미리 알림에 응답할 수 없습니다.",
     "not_ready": "Trilium이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
     "answer_failed": "미리 알림에 응답할 수 없습니다.",
-    "date_unwritable": "이 날짜로 미리 알림을 옮길 수 없습니다. 다른 날짜를 입력하세요."
+    "date_unwritable": "이 날짜로 미리 알림을 옮길 수 없습니다. 다른 날짜를 입력하세요.",
+    "start_lead_time": "미리 알림 시간",
+    "end_lead_time": "종료 미리 알림 시간",
+    "at_start": "시작 시간에",
+    "at_end": "종료 시간에",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}}분 전",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}}일 전",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}}시간 전",
+    "custom": "사용자 지정",
+    "several": "여러 번",
+    "remind_before": "미리 알림 시점",
+    "custom_unit": "단위",
+    "unit_minutes": "분",
+    "unit_hours": "시간",
+    "unit_days": "일",
+    "priority_high": "높음",
+    "priority_medium": "보통",
+    "priority_low": "낮음",
+    "track_progress": "진행 상황 추적",
+    "request_reschedule": "일정 재조정 요청",
+    "priority": "우선순위",
+    "off": "끄기",
+    "snooze_tomorrow": "내일",
+    "snooze_next_week": "다음 주",
+    "snooze": "미루기",
+    "delete_changed": "미리 알림이 변경되어 삭제하지 않았습니다.",
+    "delete_failed": "미리 알림을 삭제할 수 없습니다."
   },
   "always_light_switch": {
     "title": "항상 밝게"
+  },
+  "reminder_default_options": {
+    "title": "미리 알림 기본값",
+    "title_prefix": "알림 제목 접두사",
+    "remind_at_start": "일정 시작 시 미리 알림",
+    "remind_at_end": "일정 종료 시 미리 알림",
+    "notify": "알림 보내기",
+    "snooze": "다시 알림 간격",
+    "snooze_default": "기본값",
+    "snooze_for": "다시 알림까지",
+    "off_elsewhere": "컬렉션에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다.",
+    "inherited_hint": "컬렉션에 상속된 라벨이 이 시간을 설정합니다.",
+    "several_hint": "이 컬렉션에는 미리 알림 시간이 여러 개 있습니다. 변경하려면 노트의 속성을 편집하세요."
+  },
+  "reminder_dialog": {
+    "set_reminder": "미리 알림 설정...",
+    "title": "미리 알림",
+    "new_title": "새 미리 알림",
+    "edit_title": "미리 알림 편집",
+    "back": "뒤로",
+    "add": "미리 알림 추가",
+    "add_another": "미리 알림 더 추가",
+    "edit": "편집",
+    "delete": "삭제",
+    "description": "미리 알림 설명(선택 사항)",
+    "notify": "시작 시 알림",
+    "more_options": "옵션 더 보기",
+    "next": "다음: {{time}}",
+    "expired": "만료됨",
+    "dismissed": "해제됨",
+    "snoozed": "미룸",
+    "snoozed_until": "{{time}}까지 미룸",
+    "invalid": "유효하지 않음",
+    "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 #reminder 라벨을 수정하거나 삭제하세요.",
+    "notifications_off": "두 알림 모두 꺼져 있습니다.",
+    "longhand_notice": "날짜와 시간을 변경하면 캘린더 일정도 새 날짜로 이동합니다.",
+    "no_end_hint": "먼저 종료 시점을 설정하세요.",
+    "too_long": "미리 알림이 너무 깁니다. 설명을 줄이세요.",
+    "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
+    "date_range": "{{start}} → {{end}}",
+    "create": "만들기",
+    "save": "저장",
+    "notify_at_end": "종료 시 알림",
+    "renew_schedule": "이 미리 알림의 일정 다시 설정"
+  },
+  "date_input": {
+    "open_calendar": "달력 열기",
+    "choose_date": "날짜 선택",
+    "invalid": "날짜 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 함께 입력하세요. 예: {{example}}",
+    "four_digit_year": "연도를 네 자리로 입력하세요. 예: {{example}}",
+    "date_required": "날짜를 입력하세요.",
+    "before_min": "{{date}} 당일 또는 이후 날짜를 입력하세요.",
+    "after_max": "{{date}} 당일 또는 이전 날짜를 입력하세요.",
+    "format_description": "형식: {{format}}. 예: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "오전/오후"
+  },
+  "time_input": {
+    "open_picker": "시간 선택창 열기",
+    "choose_time": "시간 선택",
+    "invalid": "시간 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 입력하세요.",
+    "before_min": "{{time}} 또는 그 이후 시간을 입력하세요.",
+    "after_max": "{{time}} 또는 그 이전 시간을 입력하세요."
+  },
+  "duration_picker": {
+    "duration": "시간 간격",
+    "amount": "수량",
+    "unit": "단위",
+    "minutes_one": "minute",
+    "minutes_other": "분",
+    "hours_one": "hour",
+    "hours_other": "시간",
+    "days_one": "day",
+    "days_other": "일",
+    "months_one": "month",
+    "months_other": "개월",
+    "open_picker": "시간 간격 선택기 열기",
+    "choose_duration": "시간 간격 선택"
+  },
+  "app_links": {
+    "note_not_found": "이 링크가 가리키는 노트가 이 데이터베이스에 없습니다.",
+    "day_note_missing": "일지에 {{date}} 날짜의 노트가 없습니다.",
+    "create_day_note": "만들기"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "목록 아래쪽에 항목 {{count}}개가 더 있어 표시되지 않습니다.",
+    "group_by": "그룹화 기준",
+    "group_by_day": "일",
+    "group_by_year": "연도",
+    "group_by_month": "월"
+  },
+  "reminder_list": {
+    "search_placeholder": "미리 알림 검색",
+    "status_all": "전체",
+    "status_upcoming": "예정",
+    "status_overdue": "기한 초과",
+    "status_dismissed": "해제됨",
+    "now": "지금",
+    "start": "시작",
+    "end": "종료",
+    "notifies_start": "{{date}}에 시작 알림",
+    "notifies_end": "{{date}}에 종료 알림",
+    "notified_start": "{{date}}에 시작 알림 전송됨",
+    "notified_end": "{{date}}에 종료 알림 전송됨",
+    "priority_low": "낮은 우선순위",
+    "priority_high": "높은 우선순위",
+    "dismiss": "해제",
+    "dismiss_with_date": "해제...",
+    "edit": "미리 알림 편집...",
+    "snooze": "미루기...",
+    "delete": "미리 알림 삭제...",
+    "delete_confirm": "\"{{title}}\"의 미리 알림을 삭제하시겠습니까?",
+    "delete_repeating_confirm": "\"{{title}}\"의 반복 미리 알림과 모든 반복 회차를 삭제하시겠습니까?",
+    "target_changed": "이 미리 알림의 반대쪽 시점이 변경되었습니다.",
+    "delete_position": "이 노트의 미리 알림 {{position}}/{{count}}",
+    "show_all": "모든 미리 알림 표시",
+    "subtree_notice": "다음 노트의 하위 트리에 대한 미리 알림을 표시하고 있습니다: <note />.",
+    "no_zone": "목록을 보려면 미리 알림의 시간대를 설정하세요.",
+    "go_to_now": "현재 시점으로 이동",
+    "open_settings": "설정 열기",
+    "loading": "미리 알림을 읽는 중...",
+    "failed": "미리 알림을 읽을 수 없습니다.",
+    "empty": "미리 알림 없음",
+    "retry": "다시 시도",
+    "search_too_long": "최대 10개 단어와 1,000자 이내로 검색하세요.",
+    "empty_search": "검색 조건에 맞는 미리 알림이 없습니다.",
+    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다."
   }
 }

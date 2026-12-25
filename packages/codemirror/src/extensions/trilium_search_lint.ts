@@ -1,7 +1,7 @@
 import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import {
-    allowedSearchOperators, NO_SEARCH_OPERATORS, REMINDER_SEARCH_OPERATORS, TEXT_SEARCH_OPERATORS
+    allowedSearchOperators, FUNCTION_SEARCH_OPERATORS, NO_SEARCH_OPERATORS, TEXT_SEARCH_OPERATORS
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 
 import { type SearchToken, tokenizeSearchQuery } from "./trilium_search_highlighter.js";
@@ -17,8 +17,8 @@ export interface SearchLintMessages {
     textNeedsContains: string;
     /** `note.content > hello`: content is matched rather than ordered. */
     contentNotOrdered: string;
-    /** `note.reminder > TODAY`: a reminder takes a date or a range of dates after `=` alone. */
-    reminderNeedsEquals: string;
+    /** `note.isEditedOn = TODAY`: a search function takes its value in parentheses. */
+    functionNeedsParentheses: string;
     /** Names the fix that compares the related note's title. */
     compareTheTitle: string;
     /** Names the fix that writes `operator` in place of the one already there. */
@@ -165,12 +165,8 @@ function diagnose(
         };
     }
 
-    if (allowed === REMINDER_SEARCH_OPERATORS) {
-        return {
-            ...at,
-            message: messages.reminderNeedsEquals,
-            actions: [ useOperator(operator, EQUALS, messages) ]
-        };
+    if (allowed === FUNCTION_SEARCH_OPERATORS) {
+        return { ...at, message: messages.functionNeedsParentheses };
     }
 
     const isText = allowed === TEXT_SEARCH_OPERATORS;
@@ -197,8 +193,6 @@ function useOperator(
 
 /** The one operator `note.text` accepts, and the one a rejected content comparison falls back to. */
 const CONTAINS = "*=*";
-/** The one operator `note.reminder` accepts, also in place of an arrow written after the path. */
-const EQUALS = "=";
 
 /**
  * What a related note is compared by where the query does not say. It is the property the parser's

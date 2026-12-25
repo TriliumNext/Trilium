@@ -57,6 +57,7 @@
 /packages/codemirror/src/extensions/trilium_search_highlighter.ts
 /packages/codemirror/src/extensions/trilium_search_lint.ts
 /packages/codemirror/src/field_editor.ts
+/packages/commons/src/lib/app_links.ts
 /packages/commons/src/lib/attribute_names.ts
 /packages/commons/src/lib/block_reference.ts
 /packages/commons/src/lib/builtin_attributes.ts
@@ -68,13 +69,16 @@
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts
+/packages/commons/src/lib/notification_render_hooks.ts
 /packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
 /packages/commons/src/lib/promoted_attribute_definition_parser.ts
+/packages/commons/src/lib/reminders/classes.ts
 /packages/commons/src/lib/rows.ts
 /packages/commons/src/lib/search_syntax.ts
 /packages/commons/src/lib/shared_constants.ts
+/packages/commons/src/lib/step_timer.ts
 /packages/commons/src/lib/utils.ts
 /packages/splitjs/src/split.js
 /src/assets/icon-color.svg?import&url
@@ -413,6 +417,7 @@ ws://*/
 ? /src/services/native_window.ts
 ? /src/services/note_save.ts
 ? /src/services/note_types.ts
+? /src/services/reminder_classes.ts
 ? /src/services/reminders.ts
 ? /src/widgets/PromotedAttributes.css
 ? /src/widgets/PromotedAttributes.tsx

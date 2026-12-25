@@ -923,12 +923,15 @@ export default class NotificationForwarder {
         this.runTimed("notice", () => this.dismissNotice(getInstanceNoticeId("record")));
 
         const state = this.record.getState();
+        const isMissing = this.record.wasMissing();
+        const isBehind = !isMissing && !!state && getEntityChangeMark() < state.mark;
         const causes: NotificationPauseCause[] = [];
-        if (this.record.wasMissing()) {
+        if (isMissing) {
             if (this.runTimed("start", () => holdsDeliveryState())) {
                 causes.push("move");
             }
-        } else if (state && getEntityChangeMark() < state.mark) {
+        } else if (isBehind && (this.runTimed("start", () => holdsDeliveryState()) ?? true)) {
+            // Forwarding also pauses when the check fails and returns `undefined`.
             causes.push("restore");
         }
         for (const cause of causes) {
@@ -936,11 +939,13 @@ export default class NotificationForwarder {
         }
 
         const nowMs = Date.now();
-        const isMissing = this.record.wasMissing();
         await this.record.run((draft) => {
             if (causes.length > 0) {
                 const merged = new Set([ ...draft.pause?.causes ?? [], ...causes ]);
                 draft.pause = { causes: [ ...merged ], sinceMs: draft.pause?.sinceMs ?? nowMs };
+            } else if (isBehind) {
+                // Without a cause, this database is the baseline of the next restore check.
+                draft.mark = getEntityChangeMark();
             }
             if (!isMissing) {
                 cls.init(() => this.takeDatabase(draft, false));
@@ -1229,7 +1234,7 @@ export default class NotificationForwarder {
         if (waiting.length === 0) {
             return;
         }
-        const picked = this.pickNext(channelId, waiting, nowMs);
+        const picked = this.pickNext(waiting);
 
         if (getChannel(channelId)?.runsOn === "frontend") {
             this.announce(picked, nowMs);
@@ -1245,7 +1250,7 @@ export default class NotificationForwarder {
      * which draws nothing from the budget, then a notice of Trilium, then of the producers that
      * draw from the common share the one whose turn comes first, each with its oldest delivery.
      */
-    private pickNext(channelId: string, deliveries: Delivery[], nowMs: number) {
+    private pickNext(deliveries: Delivery[]) {
         const retry = deliveries.find(({ attempts }) => attempts > 0);
         if (retry) {
             return retry;
@@ -1256,11 +1261,22 @@ export default class NotificationForwarder {
         const turnOf = (producer: string) => this.lastShareAt.get(producer) ?? 0;
         const picked = candidates.find(({ producer }) => !drawsFromCommonShare(producer))
             ?? candidates.sort((a, b) => turnOf(a.producer) - turnOf(b.producer))[0];
-        const sends = (this.sends.get(channelId) ?? []).filter(({ atMs }) => nowMs - atMs < HOUR);
-        sends.push({ atMs: nowMs, producer: picked.producer });
-        this.sends.set(channelId, sends);
-        this.lastShareAt.set(picked.producer, nowMs);
         return picked.delivery;
+    }
+
+    /**
+     * Counts a delivery against the limits of its channel, and as the turn of its producer, once
+     * its checks passed: one that they end sends nothing. A retry counts nothing.
+     */
+    private countSend(delivery: Delivery, nowMs: number) {
+        if (delivery.attempts > 0) {
+            return;
+        }
+        const producer = getProducerOf(delivery);
+        const sends = (this.sends.get(delivery.channelId) ?? [])
+            .filter(({ atMs }) => nowMs - atMs < HOUR);
+        this.sends.set(delivery.channelId, [ ...sends, { atMs: nowMs, producer } ]);
+        this.lastShareAt.set(producer, nowMs);
     }
 
     /**
@@ -1282,6 +1298,7 @@ export default class NotificationForwarder {
             ledger.finishDelivery(delivery.deliveryKey, "skipped", "no-client", nowMs);
             return;
         }
+        this.countSend(delivery, nowMs);
         // `attempts` counts the announcements of a frontend delivery.
         const delayMs = RETRY_DELAYS_MS[Math.min(delivery.attempts, RETRY_DELAYS_MS.length - 1)];
         ledger.markAnnounced(delivery.deliveryKey, nowMs + delayMs);
@@ -1498,6 +1515,7 @@ export default class NotificationForwarder {
 
         const { payload } = buildPayload(checked.notification, delivery.deliveryKey,
             store.getViewContext(nowMs), isPublic);
+        this.countSend(delivery, nowMs);
         const reportsHandoff = !!checked.channel.type?.reportsHandoff;
         if (!reportsHandoff) {
             this.countAttempt(state);

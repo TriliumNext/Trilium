@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../entities/fnote";
+import froca from "../../services/froca";
 import server from "../../services/server";
 import ViewModeStorage from "./view_mode_storage";
 
@@ -150,13 +151,18 @@ describe("ViewModeStorage", () => {
 
     /** One write failing is not a reason to drop the next: the config it carries is still wanted. */
     it("keeps writing after one is refused", async () => {
-        const storage = new ViewModeStorage<Config>(noteWithStoredConfig(undefined), "geoMap");
+        const note = noteWithStoredConfig("{}");
+        const storage = new ViewModeStorage<Config>(note, "geoMap");
         vi.mocked(server.post).mockRejectedValueOnce(new Error("offline"));
 
         await expect(storage.store({ view: { zoom: 1 } })).rejects.toThrow("offline");
         await storage.store({ view: { zoom: 2 } });
 
         expect(server.post).toHaveBeenCalledTimes(2);
+
+        // The refused config was never stored, so another tab storing the same one is news.
+        vi.mocked(server.get).mockResolvedValue({ content: JSON.stringify({ view: { zoom: 1 } }) });
+        expect(await storage.restoreIfChanged()).toEqual({ view: { zoom: 1 } });
     });
 
     it("reports an external change once, and not its own writes", async () => {
@@ -176,5 +182,28 @@ describe("ViewModeStorage", () => {
         // And having taken that on, we do not write it straight back.
         await storage.store({ view: { zoom: 12 } });
         expect(server.post).not.toHaveBeenCalled();
+    });
+
+    it("keeps the first of several attachments of the view, and reads nothing once it is gone",
+        async () => {
+        const note = noteWithStoredConfig("{}");
+        const attachment = (attachmentId: string, title: string, zoom: number) => ({
+            attachmentId, title,
+            getBlob: async () => ({ content: JSON.stringify({ view: { zoom } }) })
+        });
+        const getAttachments = vi.mocked(note.getAttachmentsByRole);
+        getAttachments.mockResolvedValue([
+            attachment("table", "table.json", 1), attachment("first", "geoMap.json", 2),
+            attachment("second", "geoMap.json", 3), attachment("third", "geoMap.json", 4)
+        ] as never);
+        const removeAttachment = vi.spyOn(froca, "removeAttachment").mockResolvedValue(undefined);
+        const storage = new ViewModeStorage<Config>(note, "geoMap");
+
+        expect(await storage.restore()).toEqual({ view: { zoom: 2 } });
+        expect(removeAttachment.mock.calls).toEqual([ [ "second" ], [ "third" ] ]);
+
+        getAttachments.mockResolvedValue([]);
+        expect(await storage.restoreIfChanged()).toBeUndefined();
+        removeAttachment.mockRestore();
     });
 });

@@ -5,7 +5,6 @@ import {
     addListToDropdown,
     BlockQuote,
     ButtonView,
-    CodeBlock,
     Collection,
     createDropdown,
     FontSize,
@@ -50,6 +49,7 @@ import type {
 import admonitionIcon from "../icons/admonition.svg?raw";
 import blockTypeIcon from "../icons/block-type.svg?raw";
 import AdmonitionEditing from "./admonition/admonition_editing.js";
+import ExtendedCodeBlock from "./content_embed/extended_code_block.js";
 import FileUploadUI from "./file_upload/file_upload_ui.js";
 import { COMMAND_NAME as INTERNAL_LINK_COMMAND } from "./internallink.js";
 import { openListAsMenu, type ToolbarGroupMenuItem } from "./toolbar_group_menu.js";
@@ -102,7 +102,10 @@ interface BlockType {
 export default class MobileToolbarItems extends Plugin {
 
     static get requires() {
-        return [Heading, List, TodoList, CodeBlock, BlockQuote, AdmonitionEditing, FontSize, Table] as const;
+        return [
+            Heading, List, TodoList, ExtendedCodeBlock, BlockQuote, AdmonitionEditing, FontSize,
+            Table
+        ] as const;
     }
 
     static get pluginName() {
@@ -338,7 +341,6 @@ export default class MobileToolbarItems extends Plugin {
         // A list item is a paragraph too, so the lists are asked first. A wrapper is not a type of
         // the block, which keeps its own.
         const current = () => lists.find((type) => command(type.command).value === true)
-            ?? (command("codeBlock").value ? code : undefined)
             ?? blocks.find((type) => (type.value
                 ? command("heading").value === type.value
                 : command("paragraph").value === true));
@@ -372,7 +374,7 @@ export default class MobileToolbarItems extends Plugin {
 
         dropdown.on("execute", (evt) => {
             const { blockType } = evt.source as ButtonView & { blockType: BlockType };
-            this.setBlockType(blockType, { lists, code, wrappers });
+            this.setBlockType(blockType, { lists, wrappers });
         });
         openListAsMenu(dropdown, { layout: "tiles" });
         return dropdown;
@@ -380,13 +382,11 @@ export default class MobileToolbarItems extends Plugin {
 
     /**
      * Turns the selected blocks into `type` as one undo step, as Notion's "Turn into" does: a list
-     * is made of paragraphs, a paragraph, a heading or a code block picked in a list leaves the
-     * list, and anything but a code block picked in one leaves it. A wrapper toggles around the
-     * blocks instead.
+     * is made of paragraphs, and a paragraph, a heading or a code block picked in a list leaves the
+     * list. A wrapper toggles around the blocks instead.
      */
-    private setBlockType(type: BlockType, { lists, code, wrappers }: {
+    private setBlockType(type: BlockType, { lists, wrappers }: {
         lists: BlockType[];
-        code: BlockType;
         wrappers: BlockType[];
     }) {
         const editor = this.editor;
@@ -399,9 +399,6 @@ export default class MobileToolbarItems extends Plugin {
             }
 
             const currentList = lists.find((list) => isOn(list.command));
-            if (isOn("codeBlock") && type !== code) {
-                editor.execute("codeBlock", { forceValue: false });
-            }
             if (lists.includes(type)) {
                 if (!isOn("paragraph")) {
                     editor.execute("paragraph");
@@ -413,11 +410,7 @@ export default class MobileToolbarItems extends Plugin {
             if (currentList) {
                 editor.execute(currentList.command, { forceValue: false });
             }
-            if (type === code) {
-                editor.execute(type.command, { forceValue: true });
-            } else {
-                editor.execute(type.command, type.value ? { value: type.value } : undefined);
-            }
+            editor.execute(type.command, type.value ? { value: type.value } : undefined);
         });
         editor.editing.view.focus();
     }

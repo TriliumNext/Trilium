@@ -287,7 +287,8 @@ class NoteContentFulltextExp extends Expression {
             return;
         }
 
-        content = preprocessContent(content, type, mime, this.raw, (id) => becca.notes[id]?.title ?? null);
+        const resolveTitle = (id: string) => readableTitle(id, searchContext);
+        content = preprocessContent(content, type, mime, this.raw, resolveTitle);
 
         // Apply content size validation and preprocessing
         const processedContent = validateAndPreprocessContent(content, noteId);
@@ -602,6 +603,12 @@ class NoteContentFulltextExp extends Expression {
     private fuzzyMatchSingle(token: string, word: string): string | null {
         return fuzzyMatchWordWithResult(token, word, getAutoMaxEditDistance(token.length));
     }
+}
+
+/** The title of a note that a reference link in the content names, when the query can read it. */
+function readableTitle(noteId: string, searchContext: SearchContext) {
+    const note = becca.notes[noteId];
+    return note && searchContext.canRead(note) ? note.title : null;
 }
 
 export default NoteContentFulltextExp;

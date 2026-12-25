@@ -11,9 +11,8 @@ const {
     MERMAID_COMMAND, SEARCH_TAB, ZOOMS
 } = await import("./CanvasEmbedTools");
 const { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } = await import("./drawing_view");
-const {
-    FITTED_MENU_STYLES, PICKER_SELECTOR, PROPERTIES_PANEL_CLASS
-} = await import("./CanvasDrawing");
+const { PICKER_SELECTOR } = await import("./Canvas");
+const { FITTED_MENU_STYLES, PROPERTIES_PANEL_CLASS } = await import("./CanvasDrawing");
 const { FOOTER_ACTIONS, SELECTED_BUTTON_CLASS, SHOWN_BUTTON_CLASS } =
     await import("./CanvasDrawingRail");
 const { DRAWING_DARK_FILTER, IMAGE_DARK_FILTER } = await import("./persistence");

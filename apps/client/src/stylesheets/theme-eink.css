@@ -63,10 +63,12 @@
     --quick-search-background: white;
     --quick-search-focus-background: white;
     --input-background-color: white;
+    --code-block-background-vs-code-light: white;
     --input-focus-background: white;
     --select-focus-background: white;
     --button-group-background-color: white;
     --button-group-active-button-background-color: white;
+    --picker-buttons-pressed-background: white;
     --text-note-table-header-background: white;
     --inline-code-background-color: white;
 
@@ -86,6 +88,7 @@
     --cmd-button-background-color: white;
     --input-action-button-color: black;
     --left-pane-text-color: black;
+    --code-block-expander-color-light: black;
     --launcher-pane-vert-text-color: black;
     --inactive-tab-text-color: black;
     --new-tab-button-color: black;
@@ -128,6 +131,7 @@ body.eink {
     --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
     --text-note-table-border-color: var(--main-border-color);
+    --ck-code-block-label-text-color: white;
     --eink-hard-shadow: 3px 3px 0 #bfbfbf;
     /* The accents of `admonitions.css`, darkened to stay solid on a color panel. */
     --admonition-note-accent-color: #0060c0;
@@ -259,18 +263,15 @@ body.eink {
 
     .settings-navigation .settings-navigation-item.active,
     .note-type-switcher > .ext-badge,
-    .note-type-switcher > .dropdown-badge {
+    .note-type-switcher > .dropdown-badge,
+    .picker-round-button {
         outline: 1px solid black;
         outline-offset: -1px;
     }
 
     :is(.ck-content, .attachment-content-wrapper) pre {
         border: 1px solid black;
-
-        &,
-        & > code.hljs {
-            background: white;
-        }
+        background: white;
     }
 
     .admonition {
@@ -291,6 +292,7 @@ body.eink {
     .btn-group button.active,
     :is(.ck-ai-assistant-form__viewmodes, .ck-toolbar[role="radiogroup"] > .ck-toolbar__items,
         .ck-emoji__categories-list) button.ck-button.ck-on,
+    .picker-buttons .btn.active,
     .selectable-card.selected {
         outline: 2px solid black;
         outline-offset: -2px;

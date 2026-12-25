@@ -101,4 +101,13 @@ describe("materializeChatHighlights", () => {
         expect(() => materializeChatHighlights(container, [missing])).not.toThrow();
         expect(container.querySelectorAll("mark.chat-highlight")).toHaveLength(0);
     });
+
+    it("marks only the paragraphs a highlight covers, from the start of the first one", () => {
+        container = buildPreview("<p>first</p><p>second</p><p>third</p><p>last</p>");
+        materializeChatHighlights(container, [buildMessage(anchor("h1", 5, "secondthi"))]);
+        const paragraphs = [...container.querySelectorAll("p")];
+        expect(paragraphs.map(p => p.querySelector("mark")?.textContent))
+            .toEqual([undefined, "second", "thi", undefined]);
+        expect(paragraphs.map(p => p.textContent)).toEqual(["first", "second", "third", "last"]);
+    });
 });

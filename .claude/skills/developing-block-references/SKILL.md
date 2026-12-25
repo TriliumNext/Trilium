@@ -124,8 +124,7 @@ note keeps its id. Within a note, the **first** element with an id is the one ev
 | Content | Saved HTML |
 |---|---|
 | Paragraph, heading, block quote, collapsible, aside | On the element itself |
-| Code block | `<pre><code data-trilium-block-id>` |
-| Source embed (Mermaid, extended code block) | `<pre><code data-trilium-block-id>`; content saved before that has it on `<pre>`, and every reader checks `<pre>` first, then `<code>` |
+| Code block, source embed (Mermaid) | `<pre><code data-trilium-block-id>`; content saved before that has it on `<pre>`, and every reader checks `<pre>` first, then `<code>` |
 | Table | `<figure class="table" data-trilium-block-id>` |
 | List item | `<li><p data-trilium-block-id>`: any non-list attribute turns the item's bogus paragraph into a real `<p>`; unreferenced items keep `<li>text</li>` |
 | Tab | `<section class="trilium-tab" data-trilium-block-id>` |

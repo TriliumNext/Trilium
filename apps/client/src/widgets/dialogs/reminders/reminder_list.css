@@ -1,9 +1,5 @@
 :where(:root) {
     --reminder-list-secondary-text-color: var(--muted-text-color);
-    --reminder-list-expired-color: var(--muted-text-color);
-    --reminder-list-dismissed-color: var(--muted-text-color);
-    --reminder-list-snoozed-color: var(--link-color);
-    --reminder-list-invalid-color: var(--dropdown-item-icon-destructive-color);
 }
 
 .tn-card.reminder-list {
@@ -32,18 +28,19 @@
         font-size: 1.3em;
     }
 
-    .reminder-list-when,
+    .reminder-list-dates,
     .reminder-list-repeats,
-    .reminder-list-description {
+    .reminder-list-description,
+    .reminder-list-badges {
         grid-column: 2;
     }
 
-    .reminder-list-when {
+    .reminder-list-badges {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 6px;
-        min-width: 0;
+        margin-top: 4px;
     }
 
     .reminder-list-repeats,
@@ -56,15 +53,6 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .ext-badge {
-        flex: none;
-
-        &.reminder-badge-expired { --color: var(--reminder-list-expired-color); }
-        &.reminder-badge-dismissed { --color: var(--reminder-list-dismissed-color); }
-        &.reminder-badge-snoozed { --color: var(--reminder-list-snoozed-color); }
-        &.reminder-badge-invalid { --color: var(--reminder-list-invalid-color); }
     }
 
     .reminder-list-actions {

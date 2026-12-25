@@ -1,3 +1,4 @@
+import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -5,10 +6,14 @@ import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
+import dialog from "../../services/dialog";
 import froca from "../../services/froca";
 import server from "../../services/server";
+import toast from "../../services/toast";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { TASK_GROUPINGS, TASK_SORT_ORDERS } from "../collections/tasks/grouping";
+import { isPropertyVisible } from "../react/NotePropertyMenu";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
@@ -19,6 +24,22 @@ describe("CollectionProperties", () => {
             const bindsDepth = properties.some((property) =>
                 "bindToLabel" in property && property.bindToLabel === "maxNestingDepth");
             expect(bindsDepth).toBe(false);
+        }
+    });
+
+    it("offers every grouping and order of a task list that its labels accept, the due date as no label", () => {
+        for (const [ label, accepted ] of [
+            [ "tasks:groupBy", TASK_GROUPINGS ], [ "tasks:sortBy", TASK_SORT_ORDERS ]
+        ] as const) {
+            const combobox = bookPropertiesConfig.tasks.properties.find((property) =>
+                property.type === "combobox" && property.bindToLabel === label);
+            if (combobox?.type !== "combobox") throw new Error(`expected the combobox of ${label}`);
+            const values = combobox.options.map((option) => "value" in option ? option.value : undefined);
+            const declared = BUILTIN_ATTRIBUTES.find((attr) => attr.name === label);
+
+            expect(values).toEqual([ null, ...accepted.slice(1) ]);
+            expect(accepted[0]).toBe("dueDate");
+            expect(declared && "selectOptions" in declared && declared.selectOptions).toEqual(accepted);
         }
     });
 
@@ -46,6 +67,72 @@ describe("CollectionProperties", () => {
         const archived = froca.notes.archivedCalendar;
         if (!archived) throw new Error("expected the calendar to be built");
         expect(start.read(archived).disabledReason).not.toBeNull();
+    });
+
+    it("switches the notification of a list's due tasks, but not for the results of a search",
+        async () => {
+            const toggle = bookPropertiesConfig.tasks.properties
+                .find((property) => property.type === "toggle");
+            if (toggle?.type !== "toggle") throw new Error("expected the switch of the task list");
+            const list = buildNote({ title: "Errands", "#reminder(inheritable)": "" });
+            expect(toggle.read(list)).toEqual({ isOn: false, disabledReason: null });
+            const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+            await toggle.write(list, true);
+            expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${list.noteId}/attribute`, {
+                attributeId: undefined, type: "label", name: "due", value: "", isInheritable: true
+            });
+            put.mockRestore();
+            expect(toggle.read(buildNote({ title: "Bills", "#due(inheritable)": "" })).isOn)
+                .toBe(true);
+
+            buildNote({
+                title: "Archive", "#due(inheritable)": "off",
+                children: [ { id: "archivedList", title: "2019" } ]
+            });
+            const archived = froca.notes.archivedList;
+            if (!archived) throw new Error("expected the list to be built");
+            expect(toggle.read(archived)).toMatchObject({ isOn: false });
+            expect(toggle.read(archived).disabledReason).not.toBeNull();
+
+            // Inheritable labels do not reach what a search finds.
+            const search = buildNote({ title: "Overdue", type: "search" });
+            for (const property of [ toggle, CALENDAR_REMINDER_GROUP ]) {
+                expect(isPropertyVisible(property, list)).toBe(true);
+                expect(isPropertyVisible(property, search)).toBe(false);
+            }
+        });
+
+    it("offers the settings that apply to the kind of map, or to the view of a calendar", () => {
+        const mapStyle = bookPropertiesConfig.geoMap.properties.find((property) =>
+            "bindToLabel" in property && property.bindToLabel === "map:style");
+        if (!mapStyle) throw new Error("expected the style of the map");
+        const isStyleOffered = (note: object) => isPropertyVisible(mapStyle,
+            buildNote({ title: "Map", type: "book", ...note }));
+        expect(isStyleOffered({})).toBe(true);
+        expect(isStyleOffered({ "#map:style": "openstreetmap" })).toBe(true);
+        expect(isStyleOffered({ "~map:image": "plan" })).toBe(false);
+        expect(isStyleOffered({ "#map:style": "https://tiles.test/{z}/{x}/{y}.png" })).toBe(false);
+
+        const countIn = (view: string) => {
+            const calendar = buildNote({
+                title: "Calendar", type: "book", "#calendar:view": view
+            });
+            return bookPropertiesConfig.calendar.properties
+                .filter((property) => isPropertyVisible(property, calendar)).length;
+        };
+        const inMonth = countIn("dayGridMonth");
+        expect(countIn("timeGridWeek")).toBeGreaterThan(inMonth);
+        expect(countIn("timeGridDay")).toBe(countIn("timeGridWeek"));
+    });
+
+    it("has no bar for a note that is no collection", () => {
+        const show = (type: "book" | "text") => renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <CollectionProperties note={buildNote({ title: "Note", type })} />
+            </ParentComponent.Provider>
+        ).querySelector(".collection-properties");
+        expect(show("book")).not.toBeNull();
+        expect(show("text")).toBeNull();
     });
 
     it("puts the view's left controls after the view type switcher and the settings", () => {
@@ -131,7 +218,11 @@ describe("CollectionProperties", () => {
         vi.spyOn(server, "post").mockResolvedValue({
             results: [ { noteId: "result1", matchedTerms: [ "kôň" ] } ]
         });
-        const openTab = vi.fn().mockResolvedValue(undefined);
+        let isBusyWhileOpening: boolean | undefined;
+        const openTab = vi.fn(async (_noteId: string, _options: object) => {
+            await new Promise((resolve) => setTimeout(resolve));
+            isBusyWhileOpening ??= isBusy();
+        });
         appContext.tabManager = { openTabWithNoteWithHoisting: openTab } as unknown as TabManager;
 
         const parent = new Component();
@@ -142,12 +233,14 @@ describe("CollectionProperties", () => {
                 </NoteContextContext.Provider>
             </ParentComponent.Provider>
         );
-        const button = container.querySelector<HTMLElement>(".right-container .icon-action");
+        const button = container.querySelector<HTMLButtonElement>(".right-container .icon-action");
         expect(button).toBeTruthy();
-        await act(async () => {
-            button?.click();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
+        const isBusy = () => !!button?.disabled && button.classList.contains("bx-spin");
+        expect(isBusy()).toBe(false);
+        button?.click();
+        await vi.waitFor(() => expect(openTab).toHaveBeenCalledTimes(2));
+        expect(isBusyWhileOpening).toBe(true);
+        await vi.waitFor(() => expect(isBusy()).toBe(false));
 
         expect(server.post).toHaveBeenCalledWith("search-note/search1/result-details", {
             noteIds: [ "result1", "result2" ]
@@ -158,6 +251,56 @@ describe("CollectionProperties", () => {
             [ "result2", { activate: true, viewScope: { searchTerms: [ "kon" ] } } ]
         ]);
     });
+
+    it("asks before it opens more than ten results, and refuses more than it can open",
+        async () => {
+            vi.spyOn(server, "post").mockRejectedValue(new Error("no details"));
+            vi.stubGlobal("logError", vi.fn());
+            const openTab = vi.fn().mockResolvedValue(undefined);
+            appContext.tabManager = {
+                openTabWithNoteWithHoisting: openTab
+            } as unknown as TabManager;
+            const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(false);
+            const showError = vi.spyOn(toast, "showError").mockReturnValue(undefined);
+            const openAll = async (count: number) => {
+                openTab.mockClear();
+                const note = buildNote({
+                    id: `search${count}`, title: "Search", type: "search",
+                    children: Array.from({ length: count },
+                        (_, index) => ({ id: `of${count}n${index}`, title: "Result" }))
+                });
+                const container = renderInto(
+                    <ParentComponent.Provider value={new Component()}>
+                        <NoteContextContext.Provider value={new NoteContext("ntx1")}>
+                            <CollectionProperties note={note} />
+                        </NoteContextContext.Provider>
+                    </ParentComponent.Provider>
+                );
+                const button = container
+                    .querySelector<HTMLButtonElement>(".right-container .icon-action");
+                if (!button) throw new Error("No button opens the results.");
+                await act(async () => {
+                    button.click();
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                });
+                expect(button.disabled).toBe(count === 0);
+                return openTab.mock.calls.length;
+            };
+
+            expect(await openAll(0)).toBe(0);
+            // Without the details of the results, the notes open all the same.
+            expect(await openAll(10)).toBe(10);
+            expect(confirm).not.toHaveBeenCalled();
+            expect(await openAll(11)).toBe(0);
+            expect(confirm).toHaveBeenCalledOnce();
+            confirm.mockResolvedValue(true);
+            expect(await openAll(11)).toBe(11);
+            expect(showError).not.toHaveBeenCalled();
+            expect(await openAll(51)).toBe(0);
+            expect(showError).toHaveBeenCalledOnce();
+            expect(confirm).toHaveBeenCalledTimes(2);
+            vi.unstubAllGlobals();
+        });
 });
 
 const originalTabManager = appContext.tabManager;

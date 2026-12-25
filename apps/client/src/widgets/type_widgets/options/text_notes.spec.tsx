@@ -1,28 +1,43 @@
+import type { EditorConfig } from "@triliumnext/codemirror";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     stored: {} as Record<string, string | boolean>,
     saved: [] as [ string, string | boolean ][],
     colorScheme: "light" as "light" | "dark",
+    /** What the sample of code blocks was last set to, by setting. */
+    sample: {} as Record<string, unknown>,
+    sampleText: "",
+    samplePhrases: undefined as EditorConfig["phrases"],
+    /** The editors of samples that are not destroyed. */
+    openSamples: new Set<object>(),
     showVimModeNotice: vi.fn()
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
-vi.mock("../../../services/syntax_highlight", () => ({
-    ensureMimeTypesForHighlighting: async () => {},
-    loadHighlightingTheme: vi.fn()
-}));
-
-vi.mock("@triliumnext/highlightjs", () => ({
-    Themes: {
-        "one-light": { name: "One Light" },
-        "one-dark": { name: "One Dark" }
+// Happy-dom has no layout for the real editor, which the sample of code blocks creates.
+vi.mock("@triliumnext/codemirror", () => ({
+    default: class {
+        constructor({ phrases }: EditorConfig) {
+            mocks.openSamples.add(this);
+            mocks.samplePhrases = phrases;
+        }
+        destroy() { mocks.openSamples.delete(this); }
+        setText(text: string) { mocks.sampleText = text; }
+        setMimeType() {}
+        setLineWrapping(isWrapped: boolean) { mocks.sample.isWrapped = isWrapped; }
+        setLineNumbers(isShown: boolean) { mocks.sample.hasLineNumbers = isShown; }
+        setIndentSize(size: number) { mocks.sample.tabWidth = size; }
+        setTheme({ id }: { id: string }) { mocks.sample.theme = id; }
     },
-    getThemeVariant: (theme: { name: string }) => (theme.name.includes("Dark") ? "dark" : "light"),
-    highlight: () => ({ value: "" })
+    ColorThemes: [
+        { id: "one-light", name: "One Light", variant: "light" },
+        { id: "one-dark", name: "One Dark", variant: "dark" }
+    ],
+    getThemeById: (id: string) => ({ id })
 }));
 
 vi.mock("../../react/hooks/options", async (importOriginal) => ({
@@ -42,7 +57,10 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
 vi.mock("./components/OptionsPageHeader", () => ({ default: () => <div className="header-stub" /> }));
 vi.mock("../text/vim_mode", () => ({ showVimModeNotice: mocks.showVimModeNotice }));
 
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import TextNoteSettings from "./text_notes";
+
+beforeAll(() => preloadDropdownPopups());
 
 let host: HTMLElement;
 
@@ -50,6 +68,9 @@ beforeEach(() => {
     mocks.stored = { textNoteEditorType: "ckeditor-classic", codeBlockTabWidth: "4" };
     mocks.saved = [];
     mocks.colorScheme = "light";
+    mocks.sample = {};
+    mocks.sampleText = "";
+    mocks.openSamples = new Set();
     host = document.body.appendChild(document.createElement("div"));
 });
 
@@ -70,6 +91,7 @@ const cardHeadings = () =>
 const optionLabels = () =>
     [ ...host.querySelectorAll(".tn-card-option-label") ].map((label) => label.firstChild?.textContent);
 const toggle = (name: string) => host.querySelector<HTMLInputElement>(`input.switch-toggle[id^='${name}-']`);
+const select = (name: string) => host.querySelector<HTMLSelectElement>(`select[id^='${name}-']`);
 
 describe("the page's shape", () => {
     it("opens on the illustrated toolbar choice, with the multi-line setting under its own heading", () => {
@@ -199,20 +221,93 @@ describe("Vim mode", () => {
     });
 });
 
-describe("the code block appearance", () => {
-    it("asks for one theme when it is not to follow the app, and for a pair when it is", () => {
+describe("the code blocks", () => {
+    it("ask for one theme when they do not follow the app, and for a pair when they do", () => {
+        const describeSelects = () => [ "color-scheme", "light-theme", "dark-theme" ].map((name) =>
+            [ ...select(name)?.options ?? [] ].map(({ text, selected }) =>
+                `${text}${selected ? " (selected)" : ""}`));
+        mocks.stored = {
+            ...mocks.stored, codeBlockTheme: "default:one-dark",
+            codeBlockThemeLight: "default:one-light", codeBlockThemeDark: "default:one-dark"
+        };
         open();
-        expect(optionLabels()).toContain("highlighting.color-scheme");
+        expect(optionLabels()).toContain("code_theme.color-scheme");
+        expect(describeSelects()).toEqual([ [ "One Light", "One Dark (selected)" ], [], [] ]);
+        act(() => {
+            const theme = select("color-scheme");
+            if (theme) theme.value = "default:one-light";
+            theme?.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(mocks.saved).toEqual([ [ "codeBlockTheme", "default:one-light" ] ]);
 
         mocks.stored = { ...mocks.stored, codeBlockThemeMatchesApp: true };
         open();
-        expect(optionLabels()).not.toContain("highlighting.color-scheme");
+        expect(optionLabels()).not.toContain("code_theme.color-scheme");
         expect(optionLabels()).toEqual(expect.arrayContaining([ "code_theme.light_theme", "code_theme.dark_theme" ]));
+        expect(describeSelects())
+            .toEqual([ [], [ "One Light (selected)" ], [ "One Dark (selected)" ] ]);
     });
 
-    it("shows a sample of what the settings amount to, in a segment of its own", () => {
+    it("write their lines to their own options, not to those of code notes", () => {
         open();
-        expect(host.querySelector(".code-block-preview .code-sample")).not.toBeNull();
+        const labels = optionLabels();
+        const start = labels.indexOf("code_block.word_wrapping");
+        expect(labels.slice(start, start + 3)).toEqual([
+            "code_block.word_wrapping", "code-editor-options.line_numbers", "code_block.tab_width"
+        ]);
+
+        act(() => {
+            toggle("code-block-word-wrap")?.click();
+            toggle("code-block-line-numbers")?.click();
+        });
+        expect(mocks.saved).toEqual([
+            [ "codeBlockWordWrap", true ], [ "codeBlockLineNumbers", true ]
+        ]);
+    });
+
+    it("show a live sample of their settings, in the look of a code block", () => {
+        mocks.stored = {
+            ...mocks.stored, codeBlockThemeMatchesApp: true,
+            codeBlockThemeLight: "default:one-light", codeBlockThemeDark: "default:one-dark",
+            codeBlockWordWrap: true, codeBlockLineNumbers: true, codeBlockTabWidth: "2"
+        };
+        open();
+        expect(host.querySelector(".code-theme-sample .code-block-sample")).not.toBeNull();
+        expect(mocks.samplePhrases).toMatchObject({ "Fold line": "code_editor.fold_line" });
+        expect(mocks.sample)
+            .toEqual({ theme: "one-light", isWrapped: true, hasLineNumbers: true, tabWidth: 2 });
+
+        mocks.colorScheme = "dark";
+        mocks.stored = { ...mocks.stored, codeBlockWordWrap: false, codeBlockLineNumbers: false };
+        open();
+        expect(mocks.sample)
+            .toEqual({ theme: "one-dark", isWrapped: false, hasLineNumbers: false, tabWidth: 2 });
+    });
+
+    it("show a sample whose tabs and comment keep their indentation at any tab width", () => {
+        for (const tabWidth of [ "2", "4", "8" ]) {
+            mocks.stored = { ...mocks.stored, codeBlockTabWidth: tabWidth };
+            open();
+            const lines = mocks.sampleText.split(/\r?\n/);
+            expect(lines).toHaveLength(13);
+            expect(lines[0]).toBe("const n = 10;");
+            expect(lines.slice(3, 9).map((line) => line.slice(0, 3)))
+                .toEqual([ "/**", " * ", " *", " * ", " */", "fun" ]);
+            expect(lines.slice(9)).toEqual([
+                "\tfor (let i = 0; i < times; i++) {",
+                "\t\tconsole.log(\"Hello World!\");",
+                "\t}",
+                "}"
+            ]);
+        }
+    });
+
+    it("destroy the editor of their sample when the page closes", () => {
+        open();
+        expect(mocks.openSamples.size).toBe(1);
+
+        act(() => render(null, host));
+        expect(mocks.openSamples.size).toBe(0);
     });
 });
 
@@ -236,5 +331,31 @@ describe("the automatic replacements", () => {
         });
 
         expect(mocks.saved).toContainEqual([ "textNoteDoubleQuoteStyle", "off" ]);
+    });
+});
+
+describe("the heading style", () => {
+    it("previews each choice as headings show with it, and writes the picked one", async () => {
+        mocks.stored = { ...mocks.stored, headingStyle: "plain" };
+        open();
+        const buttons = host.querySelectorAll<HTMLElement>(".text-notes-editor .dropdown button");
+        const button = [ ...buttons ]
+            .find((entry) => entry.textContent?.includes("heading_style"));
+        await act(async () => button?.click());
+
+        const styleOf = (preview: Element | null | undefined) =>
+            preview?.className.match(/heading-preview-(\w+)/)?.[1];
+        const having = (selector: string) =>
+            [ ...document.querySelectorAll(`.heading-preview ${selector}`) ]
+                .map((mark) => styleOf(mark.closest(".heading-preview")));
+        expect([ ...document.querySelectorAll(".heading-preview") ].map(styleOf))
+            .toEqual([ "plain", "underline", "markdown" ]);
+        expect(having(".heading-prefix")).toEqual([ "markdown" ]);
+        expect(having(".heading-underline")).toEqual([ "underline" ]);
+
+        const underline = document.querySelector(".heading-preview-underline")
+            ?.closest<HTMLElement>(".dropdown-item");
+        await act(async () => underline?.click());
+        expect(mocks.saved).toEqual([ [ "headingStyle", "underline" ] ]);
     });
 });

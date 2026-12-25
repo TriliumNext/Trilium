@@ -6,6 +6,9 @@ import {
 } from "@triliumnext/ckeditor5/src/plugins/block_reference/block_reference_read_only.js";
 import type { BlockRange } from "@triliumnext/commons";
 import {
+    APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNoteHashFromAppLink
+} from "@triliumnext/commons/src/lib/app_links.js";
+import {
     formatBlockRange, parseBlockRange, resolveBlockRange, resolveBlockReference
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import { EXCERPT_BOX_SIZE } from "@triliumnext/commons/src/lib/content_embeds.js";
@@ -25,7 +28,7 @@ import {
 } from "../menus/text_editor_context_menu.js";
 import { getBlockExcerpt } from "./block_excerpts.js";
 import {
-    copyHtml, copyHtmlWithToast, copyTextWithToast, toReferenceLinkHtml
+    copyHtml, copyHtmlWithToast, copyTextWithToast, getPortableNoteHref, toReferenceLinkHtml
 } from "./clipboard_ext.js";
 import { revealElement } from "./bookmark_jump.js";
 import froca from "./froca.js";
@@ -306,7 +309,8 @@ export function copyBlockShareLink(editor: CKTextEditor, shareLink: string) {
 
 /**
  * Copies a reference link to the blocks `target` of the note at `notePath`, its text the title
- * of the note and an excerpt of `blocks`, the elements of the first and the last block.
+ * of the note and an excerpt of `blocks`, the elements of the first and the last block. Both the
+ * link and the plain text are an address another application can open.
  */
 export async function copyReferenceLink(
     notePath: string,
@@ -316,7 +320,8 @@ export async function copyReferenceLink(
 ) {
     const href = calculateHash({ notePath, viewScope: { block: formatBlockRange(target) } });
     const text = `${noteTitle} - ${getBlockExcerpt(blocks.start, blocks.end)}`;
-    await copyHtmlWithToast(toReferenceLinkHtml(href, text), href);
+    const address = getPortableNoteHref(href);
+    await copyHtmlWithToast(toReferenceLinkHtml(address, text), address);
 }
 
 /**
@@ -514,7 +519,6 @@ function getEmbedType(embed: ModelElement): BlockType {
 const BLOCK_TYPES: Record<string, BlockType> = {
     paragraph: "paragraph",
     blockQuote: "block_quote",
-    codeBlock: "code_block",
     table: "table",
     imageBlock: "image",
     horizontalLine: "horizontal_line",
@@ -799,7 +803,9 @@ export function getExcerptHtml(
 function parseBlockReferenceHref(href: string): ClipboardBlockReference | null {
     let state: ReturnType<typeof parseNavigationStateFromUrl>;
     try {
-        state = parseNavigationStateFromUrl(href);
+        state = parseNavigationStateFromUrl(
+            getNoteHashFromAppLink(href.trim(), [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ]) ?? href
+        );
     } catch {
         // A malformed percent escape.
         return null;

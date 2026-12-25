@@ -97,19 +97,19 @@ The `api` global available inside **backend** script notes (`application/javascr
         </tr>
         <tr>
             <td><code>createReminder</code></td>
-            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Reminder</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it. A reminder of the note with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p><p>A custom request handler that creates reminders lets whoever can reach its URL put notifications on every device.</p></td>
+            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Reminder</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, or a due date, as a <code>#due</code> label, and returns it. A reminder of the note of the same class with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p><p>A custom request handler that creates reminders lets whoever can reach its URL put notifications on every device.</p></td>
         </tr>
         <tr>
             <td><code>searchForReminders</code></td>
-            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Reminder[]</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Reminder[]</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><p>A reminder of a task that is done or canceled is found too, with <code>isSuppressed</code> while it does not notify.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.hasReminderFor()</code> takes in the search.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getReminders</code></td>
-            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Reminder[]</code></pre><p>Returns the reminders of a note, one object for each notification, or an empty array if it has none. Of two labels that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
+            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Reminder[]</code></pre><p>Returns the reminders and the due dates of a note, one object for each notification, or an empty array if it has none. Of two labels of one class that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
         </tr>
         <tr>
             <td><code>removeReminder</code></td>
-            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): boolean</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>boolean</code>: whether a reminder was removed.</p></td>
+            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): boolean</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. In the same way, a task keeps its <code>#dueDate</code> and gets <code>#due=off</code> where its task list makes it notify. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>boolean</code>: whether a reminder was removed.</p></td>
         </tr>
         <tr>
             <td><code>getNotesWithLabel</code></td>
@@ -1475,6 +1475,7 @@ The fields of a reminder, as `api.createReminder()` takes them.
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>`reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or `trackOngoingProgress`. |
 | `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
 | `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
 | `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
@@ -1484,9 +1485,9 @@ The fields of a reminder, as `api.createReminder()` takes them.
 | `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
 | `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
-| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 
 ### <a id="type-Reminder"></a>`Reminder`
 
@@ -1494,6 +1495,7 @@ One notification of a reminder of a note: a reminder that notifies about the sta
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>`reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or `trackOngoingProgress`. |
 | `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
 | `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
 | `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
@@ -1503,12 +1505,13 @@ One notification of a reminder of a note: a reminder that notifies about the sta
 | `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
 | `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
-| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 | `noteId` | `string`  <br>The ID of the note that reminds. |
 | `notifyBefore` | `"start" \| "end"`  <br>Whether the notification is about the start or the end. `api.createReminder()` ignores it. |
-| `definition` | `string`  <br>The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. It changes when the label changes, so do not store it. |
+| `definition` | `string`  <br>The labels that define the reminder, as `api.removeReminder()` takes them: `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and for a `#due` label. It changes when the label changes, so do not store it. |
+| `isSuppressed`  <br>_optional_ | `true`  <br>Set while the note is a task that is done or canceled, and no date of the reminder is left that notifies until the task is open again. `api.createReminder()` ignores it. |
 | `occurrence`  <br>_optional_ | [`ReminderOccurrence`](#type-ReminderOccurrence)  <br>The occurrence that `api.searchForReminders()` found. Absent in every other result. |
 
 ### <a id="type-ReminderSearchParams"></a>`ReminderSearchParams`
@@ -1517,6 +1520,7 @@ Options of `api.searchForReminders()`.
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>Only the reminders of this class; without it, reminders and due dates are found. |
 | `includeDismissed`  <br>_optional_ | `boolean`  <br>Whether to return dismissed occurrences. Defaults to `false`. |
 | `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. Defaults to `false`. |
 | `ancestorNoteId`  <br>_optional_ | `string`  <br>The ID of a note to search under. |

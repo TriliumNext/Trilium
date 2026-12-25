@@ -19,6 +19,7 @@ Depending on the <a class="reference-link" href="Vertical%20and%20horizontal%20
     *   _Recently changed notes_: up to 15 notes, the most recently changed first, with the path of each note on the right. Notes that are already open in a tab are not listed, and in a [hoisted note](../Navigation/Note%20Hoisting.md) only its descendants are. Selecting a note opens it in a new tab.
     *   _All recent changes_, which opens the <a class="reference-link" href="Recent%20Changes.md">Recent Changes</a> dialog.
 *   To close a tab, press the corresponding <span class="tn-icon bx bx-x"></span> button.
+*   Right-clicking a tab shows its menu, to pin, close or move the tab. It ends with <span class="tn-icon bx bx-link"></span> _Copy link to note_, which copies a link to the note in the tab that also works in other applications (see <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>).
 *   For multitasking, tabs can be used alongside <a class="reference-link" href="Split%20View.md">Split View</a>. Each tab can have one or more notes, displayed horizontally.
 *   Tabs can be reordered by drag-and-dropping it into a new position.
 *   An existing tab can be displayed in a new window by dragging the tab upwards or downwards; the new window opens under the mouse cursor, with the tab under the pointer. It is not possible to combine tabs back into another window.

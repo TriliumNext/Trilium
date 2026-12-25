@@ -25,6 +25,7 @@ vi.mock("../../services/i18n", async (importOriginal) => ({
 
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
+import froca from "../../services/froca";
 import type { NoteSuggestionOptions, Suggestion } from "../../services/note_autocomplete";
 import { collectShortcutHints } from "../../services/shortcut_hints";
 import { buildNote } from "../../test/easy-froca";
@@ -99,6 +100,14 @@ describe("NoteAutocomplete", () => {
         expect(input.dataset.notePath).toBe(note.noteId);
         const goTo = container.querySelector(".go-to-selected-note-button");
         expect(goTo?.getAttribute("href")).toBe(`#${note.noteId}`);
+    });
+
+    it("shows no title for a note that cannot be found", async () => {
+        const getNote = vi.spyOn(froca, "getNote").mockResolvedValue(null);
+        const { input } = await render({ noteId: "missing" });
+        getNote.mockRestore();
+        expect(input.dataset.notePath).toBe("missing");
+        expect(input.value).toBe("");
     });
 
     it("shows the text given, trimmed, with no note selected", async () => {
@@ -236,6 +245,47 @@ describe("NoteAutocomplete's suggestion list", () => {
         getNoteSuggestions.mockResolvedValue(notes);
         await type(input, "al");
         expect(document.querySelector(".note-autocomplete-menu .dropdown-header")).toBeNull();
+    });
+
+    it("names each group of recent notes by how long ago they were visited", async () => {
+        const today = new Date();
+        getNoteSuggestions.mockResolvedValue([ 0, 1, 3, 20, 100 ].map((days) => ({
+            ...notes[0], notePath: `root/${days}`,
+            utcDateVisited: new Date(
+                today.getFullYear(), today.getMonth(), today.getDate() - days, 0, 1
+            ).toISOString().replace("T", " ")
+        })));
+        await mount();
+        await act(async () => { button(".note-autocomplete-expand-button").click(); });
+        await settle();
+
+        const headings = [ ...document.querySelectorAll(
+            ".note-autocomplete-menu .dropdown-header") ].map((heading) => heading.textContent);
+        expect(headings).toEqual([ "today", "yesterday", "past_week", "past_month", "older" ]
+            .map((group) => `note_autocomplete.recent.${group}`));
+    });
+
+    it("says in the host's list too that it searches the content", async () => {
+        const host = document.createElement("div");
+        document.body.append(host);
+        const input = await mount({ container: { current: host } });
+        await type(input, "al");
+        let finish: (rows: Suggestion[]) => void = () => {};
+        getNoteSuggestions.mockImplementationOnce(
+            () => new Promise((resolve) => { finish = resolve; }));
+        const titles = () => [ ...host.querySelectorAll(".dropdown-item .search-result-title") ]
+            .map((title) => title.textContent);
+        const listed = titles();
+
+        await act(async () => host.querySelector<HTMLElement>(".dropdown-item .bx-search")?.click());
+        await settle();
+        expect(titles()).toHaveLength(1);
+        expect(listed).not.toContain(titles()[0]);
+
+        await act(async () => { finish([ notes[1] ]); });
+        await settle();
+        expect(titles()[0]).toBe("X / Beta");
+        host.remove();
     });
 
     it("reports the highlighted suggestion as the keys move, and none once the list closes", async () => {

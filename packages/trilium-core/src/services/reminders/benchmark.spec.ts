@@ -1,7 +1,8 @@
 /**
  * Benchmarks of the reminder service (requirements 22 and 47, design 7.7), skipped by default.
  * Two references of 100,000 notes: entries of one calendar that all come due on 15 December, and
- * reminders over ten years of use, nearly all answered. To run them, take the `skip` away and run
+ * reminders over ten years of use, nearly all answered. Another block has 10,000 tasks with due
+ * dates, which a query of `note.isDueOn()` reads. To run them, take the `skip` away and run
  * the spec under the server and the standalone runner, with `NODE_OPTIONS=--expose-gc` for exact
  * heap figures. Each workload prints one line that starts with "Reminder benchmark".
  */
@@ -12,6 +13,7 @@ import {
 } from "@triliumnext/commons";
 import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import type { SimpleRule } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -27,7 +29,7 @@ import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
 import SearchContext from "../search/search_context.js";
-import { parseReminderRange, readProcessClock } from "../search/services/reminder_range.js";
+import { parseDateRange, readProcessClock } from "../search/services/date_range.js";
 import searchService from "../search/services/search.js";
 import { dismissCard } from "./answers.js";
 import { collectReminderNotes } from "./candidates.js";
@@ -56,7 +58,6 @@ import { getReminderSchedule, matchesRange } from "./schedule.js";
 import ReminderService, { CANDIDATE_LIMIT } from "./service.js";
 import { formatReminderState } from "./state.js";
 import { getSyncWait, setSyncWait, SyncWait, type SyncWaitEvent } from "./sync_wait.js";
-import { getReminderZone } from "./zone.js";
 
 type OptionName = "reminderTimeZone" | "reminderAllDayTime" | "notificationDisabledCategories";
 type YearsKind = "recurring" | "late" | "templated" | "longhand" | "shorthand";
@@ -84,6 +85,10 @@ const BATCH_SIZE = 1000;
 const PREFIX = "rmbench";
 const SEARCH_PREFIX = "rmsearch";
 const BOTH_PREFIX = "rmboth";
+const TASK_PREFIX = "rmtask";
+const TASK_COUNT = 10_000;
+/** The states of the tasks, one after the other: an open task, a started one and closed ones. */
+const TASK_STATES = [ "", "doing", "done", "cancelled" ];
 /** The monthly rules of 10,000 occurrences of the search workloads, and as many with `UNTIL`. */
 const COUNTED_NOTES = 1000;
 /** The monthly rules of 1,000 occurrences that a sweep reads, one more beside them. */
@@ -355,10 +360,53 @@ class FakeWait {
     }
 }
 
+/** Tasks in four states, with a due date that the list turns on and a reminder of their own. */
+describe.skip("Reminder benchmarks of tasks", () => {
+    beforeAll(() => {
+        getContext().init(() => {
+            saveOptions();
+            insertTasks();
+            becca_loader.load();
+        });
+    }, 600_000);
+
+    afterEach(() => {
+        service?.stop();
+        service = null;
+        notificationService?.stop();
+        notificationService = null;
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        getContext().init(() => clearNotifications());
+    });
+
+    afterAll(() => cleanUp(TASK_PREFIX), 600_000);
+
+    it("9 and 10: finds tasks by a reminder and by a due date, then builds at start", () => {
+        const day = "2026-12-15";
+        const reminders = timeQueries(`note.hasReminderFor(${day})`, 10);
+        const due = timeQueries(`note.isDueOn(${day})`, 10);
+        console.log(`Reminder benchmark 9, ${TASK_COUNT} tasks: hasReminderFor() `
+            + `${reminders.text}; isDueOn() ${due.text}`);
+        // The state of a task keeps it out of no search.
+        expect(reminders.count).toBe(TASK_COUNT / 20);
+        expect(due.count).toBeGreaterThanOrEqual(TASK_COUNT / 20);
+
+        fakeClock(BEFORE);
+        const info = vi.spyOn(getLog(), "info");
+        startService(new FakeWait());
+        drive(() => readBuild(info) !== null);
+        const build = readBuild(info);
+        console.log(`Reminder benchmark 10, build at start: ${describeBuild(build)}`);
+        // The list carries the label itself, so the service reads it as well.
+        expect(build?.notes).toBe(TASK_COUNT + 1);
+    }, 600_000);
+});
+
 /**
- * The workloads of the search by reminder date (`note.reminder`): the calendar of the first block,
- * counted rules within and past the reach of their counts, and nested folders that each pass a
- * relation on. Each prints one line that starts with "Reminder search benchmark".
+ * The workloads of the search by reminder date (`note.hasReminderFor()`): the calendar of the
+ * first block, counted rules within and past the reach of their counts, and nested folders that
+ * each pass a relation on. Each prints one line that starts with "Reminder search benchmark".
  */
 describe.skip("Reminder benchmarks of notifications about the start and the end", () => {
     const noteId = `${BOTH_PREFIX}Note`;
@@ -439,11 +487,11 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W1 and W2: the calendar, all of it and ten notes of it", () => {
         const day = "2026-12-15";
-        const all = timeQueries(`note.reminder = ${day}`, 3);
-        const years = timeQueries("note.reminder = 2026 -> 2027", 3);
+        const all = timeQueries(`note.hasReminderFor(${day})`, 3);
+        const years = timeQueries("note.hasReminderFor(2026 -> 2027)", 3);
         // Some rules of the other workloads fall on the same day.
         expect(all.count).toBeGreaterThanOrEqual(NOTE_COUNT);
-        const scoped = timeQueries(`#benchScope and note.reminder = ${day}`, 5);
+        const scoped = timeQueries(`#benchScope and note.hasReminderFor(${day})`, 5);
         expect(scoped.count).toBe(10);
         const parts = takeQueryApart(Object.keys(becca.notes), rangeOf(day));
         const scopedParts = takeQueryApart(scopedNoteIds(), rangeOf(day));
@@ -456,8 +504,9 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W3: counted rules, and the same series with UNTIL, for a range of one month", () => {
         const steps = spyOnSteps();
-        const counted = timeQueries("#benchCounted and note.reminder = 2026-12", 10, steps);
-        const until = timeQueries("#benchUntil and note.reminder = 2026-12", 10, steps);
+        const counted = timeQueries(
+            "#benchCounted and note.hasReminderFor(2026-12)", 10, steps);
+        const until = timeQueries("#benchUntil and note.hasReminderFor(2026-12)", 10, steps);
         console.log(`Reminder search benchmark W3, ${COUNTED_NOTES} monthly rules of 10,000 `
             + `occurrences: ${counted.text}; with UNTIL ${until.text}; within twice the `
             + `reference: ${counted.firstMs <= 2 * until.firstMs
@@ -467,7 +516,7 @@ describe.skip("Reminder search benchmarks", () => {
     }, 900_000);
 
     it("W4: the calendar queried ten times, each with a new context, as typing does", () => {
-        const typed = timeQueries("note.reminder = 2026-12-14 -> 2026-12-20", 10);
+        const typed = timeQueries("note.hasReminderFor(2026-12-14 -> 2026-12-20)", 10);
         console.log(`Reminder search benchmark W4, ${NOTE_COUNT} entries: ${typed.text}`);
         expect(typed.count).toBeGreaterThanOrEqual(NOTE_COUNT);
     }, 900_000);
@@ -475,7 +524,7 @@ describe.skip("Reminder search benchmarks", () => {
     it("W5 and W7: counted rules past the reach of their counts, before and after the service",
         () => {
                 const steps = spyOnSteps();
-            const query = "#benchCounted and note.reminder = 2900";
+            const query = "#benchCounted and note.hasReminderFor(2900)";
             const past = timeQueries(query, 10, steps);
             console.log(`Reminder search benchmark W5, ${COUNTED_NOTES} rules past their counts: `
                 + `${past.text}`);
@@ -492,9 +541,9 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W6: a sweep past the reach of 10,000 and of 10,001 counted rules", () => {
         const steps = spyOnSteps();
-        const fits = timeQueries("#benchSweep and note.reminder = 2900", 3, steps);
+        const fits = timeQueries("#benchSweep and note.hasReminderFor(2900)", 3, steps);
         const overflows = timeQueries(
-            "(#benchSweep or #benchSweepMore) and note.reminder = 2900", 3, steps);
+            "(#benchSweep or #benchSweepMore) and note.hasReminderFor(2900)", 3, steps);
         console.log(`Reminder search benchmark W6, ${SWEEP_NOTES} rules of 1,000 occurrences: `
             + `${fits.text}; ${SWEEP_NOTES + 1} rules: ${overflows.text}`);
     }, 900_000);
@@ -508,7 +557,7 @@ describe.skip("Reminder search benchmarks", () => {
         }
         const expanded = expansions.mock.calls.length;
         expansions.mockRestore();
-        const query = timeQueries("#benchNested and note.reminder = 2026-12-17", 3);
+        const query = timeQueries("#benchNested and note.hasReminderFor(2026-12-17)", 3);
         console.log(`Reminder search benchmark W8, ${NESTED_FOLDERS} nested folders of `
             + `${NESTED_FOLDERS} entries: collectReminderNotes() ${ms(collectMs)} ms over every `
             + `reminder of the database, ${expanded} expansions of ${counts.size} notes, at most `
@@ -644,6 +693,7 @@ function takeQueryApart(noteIds: string[], range: { from: number; to: number }) 
     const hashMs = timed(() => {
         for (const definition of definitions) {
             const key = getReminderKey({
+                reminderClass: definition.reminderClass,
                 anchorId: definition.anchorId, start: definition.start,
                 recurrence: definition.recurrence, leadTime: definition.schedule.leadTime,
                 end: null
@@ -671,7 +721,7 @@ function takeQueryApart(noteIds: string[], range: { from: number; to: number }) 
 }
 
 function rangeOf(operand: string) {
-    const parsed = parseReminderRange(operand, readProcessClock());
+    const parsed = parseDateRange(operand, readProcessClock());
     if (!("range" in parsed)) {
         throw new Error(`${operand} is no range.`);
     }
@@ -813,6 +863,7 @@ function commitTarget(notifications: NotificationService, target: CommitTarget, 
             isCategoryOff: false, hasFreeSlot: true, isStoreFull: false, isParkedAtStore: false,
             paceLeft: 20
         },
+        holdsSlot: false,
         isNoteWaiting: false,
         isFirstSyncPending: false,
         heldSinceMs: null,
@@ -1078,7 +1129,7 @@ function answerYears(planned: { noteId: string; kind: YearsKind }[]) {
             nowMs: dueMs, notifications, settings: commitSettings,
             capacity: { isCategoryOff: false, hasFreeSlot: true, isStoreFull: false,
                 isParkedAtStore: false, paceLeft: 20 },
-            isNoteWaiting: false, isFirstSyncPending: false, heldSinceMs: null,
+            holdsSlot: false, isNoteWaiting: false, isFirstSyncPending: false, heldSinceMs: null,
             canEndUnresolved: false, erasedUpToMs: null
         });
         if (live.has(entry)) {
@@ -1112,6 +1163,33 @@ function saveOptions() {
     for (const [ name, value ] of OPTIONS) {
         optionService.setOption(name, value);
     }
+}
+
+/** Every twentieth task falls on one day, and one of five repeats each week. */
+function insertTasks() {
+    const list = `${TASK_PREFIX}List`;
+    getSql().transactional(() => {
+        insertNote(list, "root", 1);
+        insertAttribute(`${list}due`, list, "due", "", true);
+        for (let index = 0; index < TASK_COUNT; index++) {
+            const noteId = `${TASK_PREFIX}${index}`;
+            const day = `2026-12-${pad(1 + index % 20)}`;
+            const labels: [ string, string ][] = [
+                [ "dueDate", day ], [ "reminder", `${day} 08:00 | Prepare` ]
+            ];
+            const state = TASK_STATES[Math.floor(index / 20) % TASK_STATES.length];
+            if (state) {
+                labels.push([ "taskState", state ]);
+            }
+            if (Math.floor(index / 20) % 5 === 0) {
+                labels.push([ "taskRecurrence", "RRULE:FREQ=WEEKLY" ]);
+            }
+            insertNote(noteId, list, index);
+            for (const [ name, value ] of labels) {
+                insertAttribute(`${noteId}${name}`, noteId, name, value, false);
+            }
+        }
+    });
 }
 
 /** Deletes the notes of a fixture and what the benchmarks wrote, and loads Becca again. */

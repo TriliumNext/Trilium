@@ -382,8 +382,6 @@ arriba.
   aplicación.
 * [nriver](https://github.com/nriver) por su trabajo en la internacionalización.
 * [Thomas Frei](https://github.com/thfrei) por su trabajo original en el Canvas.
-* [antoniotejada](https://github.com/nriver) por el widget original de resaltado
-  de sintaxis.
 * [Tabler Icons](https://tabler.io/icons) por los iconos de la bandeja del
   sistema.
 *   Los iconos de las aplicaciones del cuadro de diálogo de importación proceden

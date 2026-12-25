@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyNotePreset, getNotePresetItems, notePresetOptions } from "./note_presets.js";
+import {
+    applyNotePreset, applyTemplate, getNotePresetItems, getTemplateAttributes, notePresetOptions
+} from "./note_presets.js";
 import server from "./server.js";
 
 vi.mock("./i18n.js", () => ({
@@ -68,5 +70,28 @@ describe("applyNotePreset", () => {
         await applyNotePreset("someNote", "backendScript");
         expect(put).toHaveBeenCalledExactlyOnceWith(
             "notes/someNote/type", { type: "code", mime: BACKEND_MIME });
+    });
+});
+
+describe("the attributes of a note made from a template", () => {
+    const DUE = { type: "label", name: "due", value: "", isInheritable: true };
+
+    it("are none, except for a task list, which notifies when its tasks are due", () => {
+        expect(getTemplateAttributes("_template_tasks")).toEqual([ DUE ]);
+        for (const templateNoteId of [ undefined, "", "_template_calendar", "toString" ]) {
+            expect(getTemplateAttributes(templateNoteId), templateNoteId).toEqual([]);
+        }
+    });
+
+    it("are written to an existing note before its template", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        const template = (value: string) =>
+            ({ type: "relation", name: "template", value, isInheritable: false });
+
+        await applyTemplate("someNote", "_template_tasks");
+        await applyTemplate("someNote", "_template_calendar");
+        expect(put.mock.calls.map(([ url, body ]) => [ url, body ])).toEqual(
+            [ DUE, template("_template_tasks"), template("_template_calendar") ]
+                .map((attribute) => [ "notes/someNote/set-attribute", attribute ]));
     });
 });

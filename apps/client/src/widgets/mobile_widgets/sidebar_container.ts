@@ -120,10 +120,14 @@ export default class SidebarNavigation {
     }
 
     #onDragStart(e: TouchEvent) {
-        // The note comes back by opening it, not by a swipe. On the launch bar, a swipe changes tabs.
+        // The note comes back by opening it, not by a swipe. On the launch bar, a swipe changes
+        // tabs, in `SwipePages` it changes pages, and on the buttons of a toast it scrolls them.
         // An e-paper tablet is written on with a pen, and the palm resting on its edge reads as a swipe.
-        const isOnTabSwipe = e.target instanceof Element && !!e.target.closest("#launcher-pane.tab-swipe");
-        if (!isTreeStacked() || this.currentTranslate !== -100 || isOnTabSwipe || options.is("eInkMode")) {
+        const isOnOtherSwipe = e.target instanceof Element
+            && !!e.target.closest(
+                "#launcher-pane.tab-swipe, .swipe-pages-swipeable, .toast-buttons");
+        if (!isTreeStacked() || this.currentTranslate !== -100 || isOnOtherSwipe
+            || options.is("eInkMode")) {
             return;
         }
 

@@ -1,11 +1,13 @@
 import "./ContextualHelp.css";
 
 import { createPortal, type RefObject } from "preact";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import dialog from "../../services/dialog";
 import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
-import { getTooltipInstance, useStaticTooltip } from "./hooks/tooltip";
+import { getTooltipInstance, loadTooltips, useStaticTooltip } from "./hooks/tooltip";
+import { MenuContext } from "./menu_context";
 import Modal from "./Modal";
 
 interface ContextualHelpProps {
@@ -21,28 +23,46 @@ interface ContextualHelpProps {
  * somewhere else, after its own delay and in its own styling, while whatever this icon sits beside
  * already carries the app's. Where a subject warrants a paragraph, markup or a help page of its own,
  * reach for `HelpTooltipButton` instead — this one is the passing remark.
+ *
+ * In a row of a menu, pass it as the `afterName` of a `FormListToggleableItem`. The explanation
+ * also shows while the keys have that row active.
  */
 export default function ContextualHelp({ helpMessage }: ContextualHelpProps) {
-    return IS_MOBILE
-        ? <TappedHelp helpMessage={helpMessage} />
-        : <HoveredHelp helpMessage={helpMessage} />;
+    const menu = useContext(MenuContext);
+    if (!IS_MOBILE) {
+        return <HoveredHelp helpMessage={helpMessage} isInMenu={!!menu} />;
+    }
+    return menu
+        ? <TappedMenuHelp helpMessage={helpMessage} closeMenu={() => menu.close()} />
+        : <TappedHelp helpMessage={helpMessage} />;
 }
 
 /** Which affordance the icon carries, read once: the layout it answers to holds for the session. */
 const IS_MOBILE = isMobile();
 
+/**
+ * How long the keys keep a row of a menu active before its explanation shows, in milliseconds.
+ * Must be longer than the opening animation of the menu, `tn-popup-reveal` in `Popup.css`, as the
+ * tooltip is placed once.
+ */
+const ACTIVE_ROW_DELAY = 200;
+
 /** The pointer's: the explanation is a hover — or a focus, or a key press — away. */
-function HoveredHelp({ helpMessage }: ContextualHelpProps) {
+function HoveredHelp({ helpMessage, isInMenu }: ContextualHelpProps & { isInMenu: boolean }) {
     const ref = useRef<HTMLSpanElement>(null);
 
     useStaticTooltip(ref, useMemo(() => ({
         title: helpMessage,
-        placement: "bottom" as const,
+        // In a menu, the next rows are below the icon.
+        placement: isInMenu ? "top" : "bottom",
+        // Bootstrap hides a tooltip shown again by `show()` if `hide()` interrupted its last fade.
+        ...(isInMenu && { animation: false }),
         // These icons are often shown inside the settings dialog, and the dialog's own overlays
         // (the content manager's, say) lift themselves above the base tooltip layer. `tooltip-top`
         // is the app's "above everything" layer, so the hint clears those too.
         customClass: "tooltip-top"
-    }), [ helpMessage ]));
+    }), [ helpMessage, isInMenu ]));
+    useTooltipOfActiveRow(ref);
 
     return (
         <HelpIcon
@@ -55,6 +75,27 @@ function HoveredHelp({ helpMessage }: ContextualHelpProps) {
             onDismiss={() => dismissTooltip(ref)}
         />
     );
+}
+
+/**
+ * Shows the tooltip of the icon while the keys have its row of a menu active. A menu keeps the
+ * focus itself, so the keys can't reach the icon in the row.
+ */
+function useTooltipOfActiveRow(iconRef: RefObject<HTMLSpanElement | null>) {
+    const menu = useContext(MenuContext);
+    const activeRowId = menu?.keyboardDriven ? menu.active?.id : undefined;
+
+    useEffect(() => {
+        const icon = iconRef.current;
+        if (!icon || !activeRowId || icon.closest(".dropdown-item")?.id !== activeRowId) return;
+
+        void loadTooltips();
+        const timer = setTimeout(() => getTooltipInstance(icon)?.show(), ACTIVE_ROW_DELAY);
+        return () => {
+            clearTimeout(timer);
+            getTooltipInstance(icon)?.hide();
+        };
+    }, [ iconRef, activeRowId ]);
 }
 
 /**
@@ -97,6 +138,25 @@ function TappedHelp({ helpMessage }: ContextualHelpProps) {
     );
 }
 
+/**
+ * The icon in a menu on mobile. An open menu covers a sheet, so a tap closes the menu, and the
+ * message opens in the info dialog, which stays when the menu goes.
+ */
+function TappedMenuHelp({ helpMessage, closeMenu }: ContextualHelpProps & {
+    closeMenu(): void;
+}) {
+    return (
+        <HelpIcon
+            helpMessage={helpMessage}
+            popup="dialog"
+            onActivate={() => {
+                closeMenu();
+                void dialog.info(<>{helpMessage}</>, { title: t("contextual_help.sheet_label") });
+            }}
+        />
+    );
+}
+
 interface HelpIconProps {
     iconRef?: RefObject<HTMLSpanElement | null>;
     helpMessage: string;
@@ -126,7 +186,11 @@ function HelpIcon({ iconRef, helpMessage, popup, onActivate, onDismiss }: HelpIc
             tabIndex={0}
             aria-label={t("contextual_help.label", { message: helpMessage })}
             aria-haspopup={popup}
-            onClick={onActivate}
+            onClick={(e) => {
+                // Keeps a `<label>` around the icon from clicking its control.
+                e.preventDefault();
+                onActivate();
+            }}
             onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                     // Space scrolls the page under the icon otherwise, which is exactly the thing

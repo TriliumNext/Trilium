@@ -1,5 +1,6 @@
 import type {
     ActionOutcome,
+    AppLinkTarget,
     BackupPassphraseChange,
     BackupPassphraseStatus,
     ElectronApi,
@@ -7,6 +8,9 @@ import type {
     NativeDirectoryPickResult,
     NativeImportOptions,
     NotificationIconRequest,
+    NotificationRenderFilter,
+    NotificationRenderPatch,
+    NotificationRenderRequest,
     OneNoteLoginResult,
     RelayedPress,
     RendererStartupMetric,
@@ -112,6 +116,10 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         onOpenInSameTab(callback: (noteId: string) => void) {
             ipcRenderer.on("openInSameTab", (_event, noteId) => callback(noteId));
+        },
+        onOpenAppLink(callback: (target: AppLinkTarget) => void) {
+            ipcRenderer.on("open-app-link", (_event, target: AppLinkTarget) => callback(target));
+            ipcRenderer.send("app-links-ready");
         },
         onDevToolsDockChanged(callback: (docked: boolean) => void) {
             ipcRenderer.on("dev-tools-dock-changed", (_event, docked: boolean) => callback(docked));
@@ -289,7 +297,7 @@ contextBridge.exposeInMainWorld("electronApi", {
     },
 
     notifications: {
-        reportState(state: { handlers: string[] }) {
+        reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }) {
             ipcRenderer.send("notification-surface-state", state);
         },
         onPress(callback: (press: RelayedPress) => void) {
@@ -311,6 +319,15 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         sendIcon(requestId: string, dataUrl: string | null) {
             ipcRenderer.send("notification-icon-result", requestId, dataUrl);
+        },
+        onRenderRequest(callback: (request: NotificationRenderRequest) => void) {
+            const listener = (_event: unknown, request: NotificationRenderRequest) =>
+                callback(request);
+            ipcRenderer.on("notification-render-request", listener);
+            return () => ipcRenderer.removeListener("notification-render-request", listener);
+        },
+        sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null) {
+            ipcRenderer.send("notification-render-result", requestId, patch);
         },
         getStatus(): Promise<SystemNotificationStatus> {
             return ipcRenderer.invoke("notification-surface-status");

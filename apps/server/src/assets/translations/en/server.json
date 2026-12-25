@@ -59,6 +59,7 @@
     "other": "Other",
     "toggle-right-pane": "Toggle the display of the right pane, which includes Table of Contents and Highlights",
     "peek-right-pane": "Peek the right pane as a temporary panel that floats over the content and closes when it loses focus",
+    "copy-note-link": "Copy a link to the active note that other applications can open",
     "open-note-externally": "Open note as a file with default application",
     "render-active-note": "Render (re-render) active note",
     "run-active-note": "Run active JavaScript (frontend/backend) code note",
@@ -80,7 +81,9 @@
     "split-view": "Split view",
     "move-split-left": "Swap the active split with the one on its left, so the note moves and the focus follows it",
     "move-split-right": "Swap the active split with the one on its right, so the note moves and the focus follows it",
-    "peek-left-pane": "Peek the note tree as a temporary panel that floats over the content"
+    "peek-left-pane": "Peek the note tree as a temporary panel that floats over the content",
+    "show-reminder-list": "Open the \"Reminders\" page",
+    "toggle-notification-panel": "Open or close the notification panel"
   },
   "keyboard_action_names": {
     "back-in-note-history": "Back in Note History",
@@ -171,6 +174,7 @@
     "peek-right-pane": "Peek Right Pane",
     "print-active-note": "Print Active Note",
     "export-active-note-as-pdf": "Export Active Note as PDF",
+    "copy-note-link": "Copy Link to Note",
     "open-note-externally": "Open Note Externally",
     "render-active-note": "Render Active Note",
     "run-active-note": "Run Active Note",
@@ -193,7 +197,9 @@
     "move-split-right": "Move Split Right",
     "focus-split-left": "Focus Split to the Left",
     "focus-split-right": "Focus Split to the Right",
-    "peek-left-pane": "Peek Tree Pane"
+    "peek-left-pane": "Peek Tree Pane",
+    "show-reminder-list": "Show Reminders",
+    "toggle-notification-panel": "Toggle Notification Panel"
   },
   "login": {
     "title": "Login",
@@ -346,7 +352,8 @@
     "resources-title": "Downloaded resources",
     "notifications-title": "Notifications",
     "resources-folder-title": "Resources",
-    "notification-sound-title": "Notification Sound"
+    "notification-sound-title": "Notification Sound",
+    "reminder-list-title": "Reminders"
   },
   "notes": {
     "new-note": "New note",
@@ -546,7 +553,8 @@
     "presentation_slide": "Presentation slide",
     "presentation_slide_first": "First slide",
     "presentation_slide_second": "Second slide",
-    "dashboard": "Dashboard"
+    "dashboard": "Dashboard",
+    "tasks": "Task List"
   },
   "sql_init": {
     "db_not_initialized_desktop": "DB not initialized, please follow on-screen instructions.",
@@ -564,12 +572,17 @@
       "fulltext-after-expression": "\"{{- token}}\" is not a valid expression. To search for text, place it before attribute filters (e.g., \"{{- token}} #label\" instead of \"#label {{- token}}\").",
       "unrecognized-expression": "Unrecognized expression \"{{- token}}\"",
       "regex-not-allowed": "The regular expression operator \"%=\" is not available here.",
-      "reminder-operator": "\"note.reminder\" can only be compared with \"=\". Example: note.reminder = TODAY",
-      "reminder-date-missing": "Add a date or a range of dates after \"note.reminder =\". Example: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" is not a date or a range of dates. Example: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "The range \"{{- value}}\" ends before it starts.",
       "reminder-not-available": "Reminders cannot be searched here.",
-      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)"
+      "due-date-not-available": "Due dates cannot be searched here.",
+      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)",
+      "function-unknown": "\"{{- name}}\" is not a search function. The search functions are: {{- functions}}.",
+      "function-not-called": "\"{{- name}}\" is a search function, so its value goes in parentheses. Example: {{- example}}",
+      "function-compared": "A search function is not compared with a value. Remove \"{{- token}}\" after \"{{- name}}(...)\".",
+      "function-parentheses": "The value of \"{{- name}}\" cannot contain parentheses.",
+      "function-one-date": "\"{{- name}}\" takes one value. To search a range of dates, write an arrow between them. Example: {{- example}}",
+      "function-date-missing": "Add a date or a range of dates between the parentheses of \"{{- name}}\". Example: {{- example}}",
+      "function-dates": "\"{{- value}}\" is not a date or a range of dates. Example: {{- example}}"
     }
   },
   "backup-password-dialog": {
@@ -758,12 +771,14 @@
     "starts-on": "Starts on {{- start}}.",
     "ends-at": "Ends at {{- end}}.",
     "ends-on": "Ends on {{- end}}.",
+    "due-text": "Due on {{- start}}.",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "Snoozed until {{- until}}",
     "dismissed": "Dismissed",
     "withdrawn": "This reminder changed",
     "fault-unreadable": "A reminder of this note could not be read",
     "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
-    "more-due": "More reminders are due"
+    "more-due": "More reminders are due",
+    "mark-as": "Mark as..."
   }
 }

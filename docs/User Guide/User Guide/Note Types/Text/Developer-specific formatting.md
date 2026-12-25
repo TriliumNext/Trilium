@@ -13,9 +13,7 @@ To insert an inline code:
 
 Code blocks display a snippet of code as a dedicated block:
 
-![](1_Developer-specific%20formatting_image.jpg)
-
-A code block with JavaScript syntax highlight enabled.
+<figure class="image image-style-align-center"><img style="aspect-ratio:873/261;" src="Developer-specific formatting_image.png" width="873" height="261"><figcaption>A code block in JavaScript.</figcaption></figure>
 
 Note that these are not meant for very large portions of code. Use the dedicated [Code](../Code.md) note type instead.
 

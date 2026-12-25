@@ -9,10 +9,10 @@
 		"preview": "pnpm build && vite preview"
 	},
 	"dependencies": {
-		"i18next": "27.2.11",
+		"i18next": "27.2.13",
 		"preact": "11.3.0",
 		"preact-iso": "2.12.2",
-		"preact-render-to-string": "6.8.3",
+		"preact-render-to-string": "6.8.4",
 		"react-i18next": "18.0.3"
 	},
 	"devDependencies": {
@@ -21,7 +21,7 @@
 		"eslint-config-preact": "2.0.0",
 		"typescript": "6.0.3",
 		"user-agent-data-types": "0.4.3",
-		"vite": "8.4.2",
+		"vite": "8.4.4",
 		"vitest": "5.1.2"
 	},
 	"eslintConfig": {

@@ -180,7 +180,6 @@ describe("key hints", () => {
             expect(describeP("quote")).toEqual([ "[p] its paragraphs", "[p] the whole quote" ]);
             expect(describeP("admonition"))
                 .toEqual([ "[p] its paragraphs", "[p] the whole admonition" ]);
-            expect(describeP("codeBlock")).toEqual([ "[p] its lines", "[p] the code block" ]);
             expect(describeP("box")).toEqual([ "[p] its content", "[p] its content" ]);
             expect(describeP("collapsibleTitle"))
                 .toEqual([ "[p] the title", "[p] the whole block" ]);

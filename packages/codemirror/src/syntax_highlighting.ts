@@ -1,5 +1,6 @@
 import {
-    type Language, LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser
+    type Language, LanguageDescription, LanguageSupport, StreamLanguage, type StreamParser,
+    type StringStream
 } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { SupportedMimeTypes } from "@triliumnext/commons";
@@ -18,9 +19,41 @@ async function buildMermaid() {
     return [ mermaid(), foldByIndent() ];
 }
 
+/** XQuery, whose mode never returns from a quoted name such as `$"a` that its line does not end. */
+async function buildXQuery(): Promise<StreamParser<unknown>> {
+    const { xQuery } = await import("@codemirror/legacy-modes/mode/xquery");
+    type State = { tokenize: unknown; stack: { type: string }[] };
+    const { tokenize: baseTokenizer } = xQuery.startState?.(0) as State;
+    return {
+        ...xQuery,
+        token(stream: StringStream, state: unknown) {
+            const { tokenize, stack } = state as State;
+            // In the text of an element, `$` starts no name.
+            const isInText = stack[stack.length - 1]?.type === "tag";
+            if (tokenize === baseTokenizer && !isInText && stream.match(/^\$"[^"]*$/)) {
+                return "variable";
+            }
+            return xQuery.token(stream, state);
+        }
+    };
+}
+
+async function buildIni() {
+    const { foldSections, ini } = await import("./languages/ini.js");
+    return new LanguageSupport(StreamLanguage.define(ini), foldSections);
+}
+
+async function buildRegex() {
+    const { regex } = await import("./languages/regex.js");
+    return new LanguageSupport(StreamLanguage.define(regex));
+}
+
 /**
  * Markdown with highlighted fenced code blocks. `@codemirror/language-data` has no Mermaid entry,
- * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block.
+ * so `mermaid` blocks get the grammar Mermaid notes use, loaded on the first such block. It has no
+ * entry for regular expressions either. Its XQuery entry has the plain mode, so {@link buildXQuery}
+ * comes before it. Its "Properties files" entry has the alias `ini`, so the INI description comes
+ * before it.
  */
 async function buildMarkdown() {
     const { markdown, markdownLanguage } = await import("@codemirror/lang-markdown");
@@ -31,9 +64,21 @@ async function buildMarkdown() {
         extensions: [ "mmd", "mermaid" ],
         load: async () => (await import("./languages/mermaid/index.js")).mermaid()
     });
+    const xQueryDescription = LanguageDescription.of({
+        name: "XQuery",
+        load: async () => new LanguageSupport(StreamLanguage.define(await buildXQuery()))
+    });
+    const iniDescription = LanguageDescription.of({ name: "INI", load: buildIni });
+    const regexDescription = LanguageDescription.of({
+        name: "RegEx",
+        alias: [ "regexp" ],
+        load: buildRegex
+    });
     return markdown({
         base: markdownLanguage,
-        codeLanguages: [ mermaidDescription, ...languages ]
+        codeLanguages: [
+            mermaidDescription, xQueryDescription, iniDescription, regexDescription, ...languages
+        ]
     });
 }
 
@@ -79,7 +124,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "application/x-jsp": null,
     "application/x-powershell": async () => (await import('@codemirror/legacy-modes/mode/powershell')).powerShell,
     "application/xml-dtd": async () => (await import('@codemirror/legacy-modes/mode/xml')).xml,
-    "application/xquery": async () => (await import('@codemirror/legacy-modes/mode/xquery')).xQuery,
+    "application/xquery": buildXQuery,
     "message/http": async () => (await import('@codemirror/legacy-modes/mode/http')).http,
     "text/apl": async () => (await import('@codemirror/legacy-modes/mode/apl')).apl,
     "text/coffeescript": async () => (await import('@codemirror/legacy-modes/mode/coffeescript')).coffeeScript,
@@ -142,6 +187,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "text/x-hcl": async () => (await import('codemirror-lang-hcl')).hcl(),
     "text/x-hxml": async () => (await import('@codemirror/legacy-modes/mode/haxe')).hxml,
     "text/x-idl": async () => (await import('@codemirror/legacy-modes/mode/idl')).idl,
+    "text/x-ini": buildIni,
     "text/x-java": async () => (await import('@codemirror/legacy-modes/mode/clike')).java,
     "text/x-julia": async () => (await import('@codemirror/legacy-modes/mode/julia')).julia,
     "text/x-pegjs": async () => (await import('@codemirror/legacy-modes/mode/pegjs')).pegjs,
@@ -180,6 +226,7 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
     "text/x-puppet": async () => (await import('@codemirror/legacy-modes/mode/puppet')).puppet,
     "text/x-python": async () => (await import('@codemirror/legacy-modes/mode/python')).python,
     "text/x-q": async () => (await import('@codemirror/legacy-modes/mode/q')).q,
+    "text/x-regex": buildRegex,
     "text/x-rpm-changes": async () => (await import('@codemirror/legacy-modes/mode/rpm')).rpmChanges,
     "text/x-rpm-spec": async () => (await import('@codemirror/legacy-modes/mode/rpm')).rpmSpec,
     "text/x-rsrc": async () => (await import('@codemirror/legacy-modes/mode/r')).r,
@@ -238,6 +285,34 @@ const byMimeType: Record<SupportedMimeTypes, (() => Promise<StreamParser<unknown
 export const MIME_ALIASES: Record<string, SupportedMimeTypes> = {
     "image/svg+xml": "text/xml"
 };
+
+/** The MIME types whose language adds a gutter to an editor. */
+export const GUTTER_MIME_TYPES: ReadonlySet<string> = new Set([ "application/json" ]);
+
+/** The extensions that `loadLanguageExtension()` has loaded, by MIME type. */
+const languageExtensions = new Map<string, Promise<Extension | null>>();
+
+/**
+ * Loads the extension that adds the language of `mime` to an editor, or `null` if it has none.
+ * All editors share the extension. A load that failed starts again on the next call.
+ */
+export function loadLanguageExtension(mime: string) {
+    const name = MIME_ALIASES[mime] ?? mime;
+    let extension = languageExtensions.get(name);
+    if (!extension) {
+        extension = buildLanguageExtension(name);
+        extension.catch(() => languageExtensions.delete(name));
+        languageExtensions.set(name, extension);
+    }
+    return extension;
+}
+
+async function buildLanguageExtension(mime: string): Promise<Extension | null> {
+    const syntax = await byMimeType[mime as SupportedMimeTypes]?.();
+    if (!syntax) return null;
+
+    return "token" in syntax ? StreamLanguage.define(syntax) : syntax;
+}
 
 /** Loads the language that highlights `mime` in a code note, or `null` if it has none. */
 export async function loadLanguage(mime: string): Promise<Language | null> {

@@ -52,6 +52,51 @@
     margin-bottom: 4px;
 }
 
+.tn-card-heading-count {
+    min-width: 1.75em;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--badge-background-color, var(--hover-item-background-color));
+    color: var(--badge-text-color, var(--muted-text-color));
+    font-size: .9em;
+    letter-spacing: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tn-card.collapsed .tn-card-heading {
+    margin-bottom: 0;
+}
+
+.tn-card-heading-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover-item-background-color);
+    }
+
+    .tn-card-heading-toggle-icon {
+        font-size: 1.5em;
+    }
+}
+
+body[dir=rtl] .tn-card-heading-toggle-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-description {
     margin-bottom: 10px;
     color: var(--muted-text-color);
@@ -213,7 +258,8 @@ body[dir=rtl] .tn-card-option::after {
         width: 7em;
     }
 
-    > .tn-number-unit-pair {
+    > .tn-number-unit-pair,
+    > .duration-input {
         width: auto;
     }
 }
@@ -235,8 +281,7 @@ body[dir=rtl] .tn-card-option::after {
     /* On a narrow card the name reads as a field label, set apart by weight rather than by size.
        Every row gets it, or a card would mix two kinds of label between its rows. */
     .tn-card-option-title,
-    .tn-card-expandable-label,
-    .tn-field-caption {
+    .tn-card-expandable-label {
         font-weight: 500;
     }
 

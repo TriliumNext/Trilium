@@ -47,6 +47,18 @@
   display: none !important;
 }
 
+/* The pickers of the properties, in the top layer (`setTopLayer()`). Resets the user agent style
+   of a popover below the position that Radix sets inline. */
+:where(.canvas-render [data-radix-popper-content-wrapper][popover]) {
+  inset: auto;
+  margin: 0;
+  border: none;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+
 .canvas-render .excalidraw .help-icon {
   display: none;
 }

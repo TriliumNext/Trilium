@@ -29,7 +29,7 @@ The runtime value lives in `apps/desktop/src/preload.ts`; this interface is the 
 | `dialog` | [`DialogApi`](#type-DialogApi)  <br>Native OS pickers that hand the renderer a location the user chose themselves. |
 | `restore` | [`RestoreApi`](#type-RestoreApi)  <br>Choosing a backup to restore during setup, read where it lies rather than uploaded. |
 | `transcription` | [`TranscriptionApi`](#type-TranscriptionApi)  <br>Meeting transcription: starting and stopping a recording, and following its state. |
-| `notifications` | [`NotificationsApi`](#type-NotificationsApi)  <br>System notifications: their state, a test, their presses and their icons. |
+| `notifications` | [`NotificationsApi`](#type-NotificationsApi)  <br>System notifications: their state, a test, their presses, icons and render hooks. |
 
 ## <a id="type-WindowApi"></a>`WindowApi`
 
@@ -150,6 +150,10 @@ Window-level controls: zoom, theme, title bar, full screen, lifecycle, and a han
         <tr>
             <td><code>onOpenInSameTab</code></td>
             <td><pre><code class="language-application-typescript">onOpenInSameTab(callback: (noteId: string) =&gt; void): void</code></pre><p>Subscribes to "open note in active tab" requests originating from outside the renderer (e.g. tray menu, deep links).</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(noteId: string) =&gt; void</code><br>Receives the ID of the note to open.</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>onOpenAppLink</code></td>
+            <td><pre><code class="language-application-typescript">onOpenAppLink(callback: (target: AppLinkTarget) =&gt; void): void</code></pre><p>Subscribes to what app links (<code>trilium://notes/…</code>, <code>trilium://search?q=…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(target:</code> <a href="#type-AppLinkTarget"><code>AppLinkTarget</code></a><code>) =&gt; void</code><br>Receives a note to open (its ID or a path of note IDs that ends with it, and the place in the note to show), which might not exist, or a search to run.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>onDevToolsDockChanged</code></td>
@@ -675,7 +679,7 @@ Meeting transcription, recorded and transcribed on this computer by the main pro
 
 ## <a id="type-NotificationsApi"></a>`NotificationsApi`
 
-The system notifications of the desktop application. The main process shows them, and a window runs their presses and draws their icons.
+The system notifications of the desktop application. The main process shows them, and a window runs their presses, draws their icons and applies its render hooks to them.
 
 <table>
     <thead>
@@ -687,7 +691,7 @@ The system notifications of the desktop application. The main process shows them
     <tbody>
         <tr>
             <td><code>reportState</code></td>
-            <td><pre><code class="language-application-typescript">reportState(state: { handlers: string[] }): void</code></pre><p>Tells the main process which handlers this window has. The first call starts the presses.</p></td>
+            <td><pre><code class="language-application-typescript">reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void</code></pre><p>Tells the main process which handlers this window has, and which notifications its render hooks select. The first call starts the presses.</p></td>
         </tr>
         <tr>
             <td><code>onPress</code></td>
@@ -710,6 +714,14 @@ The system notifications of the desktop application. The main process shows them
             <td><pre><code class="language-application-typescript">sendIcon(requestId: string, dataUrl: string | null): void</code></pre><p>Answers a request of <code>onIconRequest</code> with a <code>data:image/png</code> URL, or <code>null</code>.</p></td>
         </tr>
         <tr>
+            <td><code>onRenderRequest</code></td>
+            <td><pre><code class="language-application-typescript">onRenderRequest(callback: (request: NotificationRenderRequest) =&gt; void): () =&gt; void</code></pre><p>Subscribes to the notifications that the main process asks this window to render.</p><p><strong>Returns</strong> <code>() =&gt; void</code>: A function that removes the listener.</p></td>
+        </tr>
+        <tr>
+            <td><code>sendRenderPatch</code></td>
+            <td><pre><code class="language-application-typescript">sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void</code></pre><p>Answers a request of <code>onRenderRequest</code> with what the render hooks changed of the base, or with <code>null</code> when they changed nothing.</p></td>
+        </tr>
+        <tr>
             <td><code>getStatus</code></td>
             <td><pre><code class="language-application-typescript">getStatus(): Promise&lt;SystemNotificationStatus&gt;</code></pre><p>The state of the system notifications on this device, which the settings show.</p></td>
         </tr>
@@ -721,6 +733,14 @@ The system notifications of the desktop application. The main process shows them
 </table>
 
 ## Types
+
+### <a id="type-AppLinkTarget"></a>`AppLinkTarget`
+
+What an app link opens: a note (`trilium://notes/…`), a search (`trilium://search?q=…`) or a day note of the journal (`trilium://calendar/days/…`).
+
+```typescript
+type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget | DayAppLinkTarget
+```
 
 ### <a id="type-ContextMenuParams"></a>`ContextMenuParams`
 
@@ -857,6 +877,16 @@ Where an utterance was heard: the local speaker's microphone, or everyone else o
 type TranscriptSource = "microphone" | "system"
 ```
 
+### <a id="type-NotificationRenderFilter"></a>`NotificationRenderFilter`
+
+Selects the notifications of a hook. A notification matches every field that is given.
+
+| Property | Description |
+| --- | --- |
+| `tag`  <br>_optional_ | `string`  <br>The whole tag of the notification. |
+| `tagPrefix`  <br>_optional_ | `string`  <br>The start of the tag, for tags that contain data. Not together with `tag`. |
+| `handler`  <br>_optional_ | `string`  <br>The name of the action handler that the notification gives. |
+
 ### <a id="type-RelayedPress"></a>`RelayedPress`
 
 A press on a system notification, which the main process passes to one window to run.
@@ -880,6 +910,32 @@ The picture of an icon that the main process asks a window to draw for a system 
 | `isNoteColor`  <br>_optional_ | `boolean`  <br>Whether `color` is the color of a note. The disc and the glyph then take its hue, with the saturation and the lightness of a note's icon in the light TriliumNext theme. |
 | `size` | `number`  <br>The width and the height of the picture, in pixels. |
 
+### <a id="type-NotificationRenderRequest"></a>`NotificationRenderRequest`
+
+A notification that the main process asks a window to pass through its render hooks.
+
+| Property | Description |
+| --- | --- |
+| `requestId` | `string` |
+| `id` | `string` |
+| `raisedAt` | `string`  <br>Names the generation of the notification, together with `id`. |
+| `revision` | `string`  <br>The revision that the main process read, which the window has to answer for. |
+| `base` | [`NotificationRendition`](#type-NotificationRendition)  <br>What the system notification shows without a render hook. |
+
+### <a id="type-NotificationRenderPatch"></a>`NotificationRenderPatch`
+
+The fields that a hook changes. `null` or an empty text removes one that is optional.
+
+| Property | Description |
+| --- | --- |
+| `title`  <br>_optional_ | `string` |
+| `description`  <br>_optional_ | `string \| null` |
+| `icon`  <br>_optional_ | `string` |
+| `progress`  <br>_optional_ | `number \| null` |
+| `progressLabel`  <br>_optional_ | `string \| null` |
+| `titleClass`  <br>_optional_ | `string` |
+| `descriptionClass`  <br>_optional_ | `string` |
+
 ### <a id="type-SystemNotificationStatus"></a>`SystemNotificationStatus`
 
 The state of the system notifications of the desktop application.
@@ -901,6 +957,34 @@ The result of the test notification of the settings.
 | `"unavailable"` | The device cannot show system notifications. |
 | `"busy"` | The last test has not ended yet. |
 
+### <a id="type-NoteAppLinkTarget"></a>`NoteAppLinkTarget`
+
+What an app link to a note opens: the note, and the place in it to show.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"note"` |
+| `notePath` | `string`  <br>The ID of the note, or a path of note IDs that ends with it. |
+| `viewScope` | [`AppLinkViewScope`](#type-AppLinkViewScope)  <br>The place to show, as the parameters of a link inside Trilium name it. |
+
+### <a id="type-SearchAppLinkTarget"></a>`SearchAppLinkTarget`
+
+What an app link to a search opens: the search, run with `query`, which can be empty.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"search"` |
+| `query` | `string` |
+
+### <a id="type-DayAppLinkTarget"></a>`DayAppLinkTarget`
+
+What an app link to a day note opens: `today`, which is created when missing, or a date (`YYYY-MM-DD`), whose note is opened only if it exists.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"day"` |
+| `date` | `string` |
+
 ### <a id="type-NativeImportPickedFile"></a>`NativeImportPickedFile`
 
 A single user-chosen file: a capability token (redeemed to import it) and its display name — never a path.
@@ -919,6 +1003,20 @@ A button of a generation: its place among the actions, and its ID as a check.
 | `index` | `number` |
 | `id` | `string` |
 | `revision`  <br>_optional_ | `string`  <br>The `revision` of the notification that showed the button. A press by a ref needs it. |
+
+### <a id="type-NotificationRendition"></a>`NotificationRendition`
+
+What one surface shows of a notification, apart from its buttons. Nothing stores it.
+
+| Property | Description |
+| --- | --- |
+| `title` | `string` |
+| `description`  <br>_optional_ | `string` |
+| `icon` | `string`  <br>The classes of the icon, such as `bx bx-alarm`. |
+| `progress`  <br>_optional_ | `number`  <br>From 0 to 1. A negative value shows an indeterminate bar. |
+| `progressLabel`  <br>_optional_ | `string` |
+| `titleClass`  <br>_optional_ | `string`  <br>Classes that the card of the panel adds to the element of its title. |
+| `descriptionClass`  <br>_optional_ | `string`  <br>Classes that the card of the panel adds to the element of its description. |
 
 ### <a id="type-SystemNotificationUnavailableReason"></a>`SystemNotificationUnavailableReason`
 
@@ -941,3 +1039,19 @@ Why the system did not show a notification.
 | `"refused"` | The system refused it, as when the notifications of Trilium are turned off. |
 | `"no-answer"` | The system did not answer within three seconds. |
 | `"error"` | Electron could not create or show it. |
+
+### <a id="type-AppLinkViewScope"></a>`AppLinkViewScope`
+
+The parameters of a link inside Trilium that an app link can carry.
+
+| Property | Description |
+| --- | --- |
+| `block`  <br>_optional_ | `string`  <br>The blocks to scroll to and highlight: `id` or `startId:endId`. |
+| `heading`  <br>_optional_ | `string`  <br>A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). |
+| `bookmark`  <br>_optional_ | `string`  <br>An anchor of a text note, or a bookmark of a Word or OpenDocument Text document. |
+| `page`  <br>_optional_ | `string`  <br>A page of a PDF, which a link to one of its headings carries too. |
+| `annotation`  <br>_optional_ | `string`  <br>An annotation of a PDF, which comes with its `page`. |
+| `column`  <br>_optional_ | `string`  <br>The ID of a column of a board, as the board stores it. |
+| `card`  <br>_optional_ | `string`  <br>The note of a card of a board. |
+| `viewMode`  <br>_optional_ | `"attachments"`  <br>Set with `attachmentId`, for a link into an attachment of the note. |
+| `attachmentId`  <br>_optional_ | `string` |

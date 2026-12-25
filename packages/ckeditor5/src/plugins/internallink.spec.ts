@@ -1,6 +1,6 @@
 import {
     _getModelData as getModelData, _setModelData as setModelData, BlockQuote, Bold, Bookmark,
-    ButtonView, ClassicEditor, CodeBlock, ContextualBalloon, Essentials, Heading, keyCodes,
+    ButtonView, ClassicEditor, ContextualBalloon, Essentials, Heading, keyCodes,
     type KeystrokeHandler, Link, LinkEditing, LinkUI, Paragraph
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ describe("InternalLinkPlugin", () => {
 
     beforeEach(async () => {
         showDialog = vi.fn();
-        editor = await createTestEditor([Essentials, Paragraph, CodeBlock, InternalLinkPlugin], {
+        editor = await createTestEditor([Essentials, Paragraph, InternalLinkPlugin], {
             internalLink: { showDialog }
         });
     });
@@ -164,11 +164,6 @@ describe("InternalLinkPlugin", () => {
     it("is enabled in a regular paragraph", () => {
         setModelData(editor.model, "<paragraph>foo[]bar</paragraph>");
         expect(editor.commands.get(COMMAND_NAME)?.isEnabled).toBe(true);
-    });
-
-    it("is disabled inside a code block", () => {
-        setModelData(editor.model, "<codeBlock language=\"plaintext\">foo[]bar</codeBlock>");
-        expect(editor.commands.get(COMMAND_NAME)?.isEnabled).toBe(false);
     });
 
     it("is disabled when the editor is read-only", () => {

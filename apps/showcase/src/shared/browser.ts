@@ -108,6 +108,15 @@ export async function openNote(page: Page, noteId: string, { hoist = false } = {
     }, { id: noteId, hoisted: hoist });
 }
 
+/**
+ * Sets the page's clock to `now`, or back to the real time without it, and lets it run on. The
+ * `focus` event makes a Task List that is already open read the time again.
+ */
+export async function setClock(page: Page, now?: string) {
+    await page.clock.setSystemTime(now ? new Date(now) : new Date());
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+}
+
 /** Sets an option through the API, from a page of the app that supplies the CSRF headers. */
 export async function setOption(browser: Browser, baseUrl: string, name: string, value: string) {
     const page = await browser.newPage();

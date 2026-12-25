@@ -29,21 +29,21 @@
       "message": "发生了严重错误，导致客户端应用程序无法启动：\n\n{{message}}\n\n这很可能是由于脚本以意外的方式失败引起的。请尝试以安全模式启动应用程序并解决问题。"
     },
     "widget-error": {
-      "title": "小部件初始化失败",
-      "message-custom": "来自 ID 为 \"{{id}}\"、标题为 \"{{title}}\" 的笔记的自定义小部件因以下原因无法初始化：\n\n{{message}}",
-      "message-unknown": "未知小部件因以下原因无法初始化：\n\n{{message}}"
+      "title": "小组件初始化失败",
+      "message-custom": "来自 ID 为 \"{{id}}\"、标题为 \"{{title}}\" 的笔记的自定义小组件因以下原因无法初始化：\n\n{{message}}",
+      "message-unknown": "未知小组件因以下原因无法初始化：\n\n{{message}}"
     },
     "bundle-error": {
       "title": "加载自定义脚本失败",
       "message": "脚本因以下原因无法执行：\n\n{{message}}"
     },
     "widget-list-error": {
-      "title": "无法从服务器取得小部件清单"
+      "title": "无法从服务器取得小组件清单"
     },
     "widget-render-error": {
-      "title": "渲染自定义 React 小部件失败"
+      "title": "渲染自定义 React 小组件失败"
     },
-    "widget-missing-parent": "自定义小部件未定义强制性的 \"{{property}}\" 属性。\n\n如果此脚本需要在没有 UI 元素的情况下运行，请改用“#run=frontendStartup”。",
+    "widget-missing-parent": "自定义小组件未定义强制性的 \"{{property}}\" 属性。\n\n如果此脚本需要在没有 UI 元素的情况下运行，请改用“#run=frontendStartup”。",
     "open-script-note": "打开脚本笔记",
     "scripting-error": "脚本笔记运行失败",
     "unhandled-error": {
@@ -208,7 +208,7 @@
     "launchbar_note_launcher": "<p>您可以定义以下属性：</p><ol><li><code>target</code> - 激活启动器时应打开的笔记</li><li><code>hoistedNote</code> - 可选，将在打开目标笔记之前更改提升的笔记</li><li><code>keyboardShortcut</code> - 可选，按下键盘快捷键将打开笔记</li></ol><p>启动栏显示启动器的标题/图标，这不一定与目标笔记的标题/图标相同。</p>",
     "launchbar_script_launcher": "<p>脚本启动器可以执行通过 <code>~script</code> 关系连接的脚本（代码笔记）。</p><ol><li><code>script</code> - 与激活启动器时应执行的脚本笔记的关系</li><li><code>keyboardShortcut</code> - 可选，按下键盘快捷键将激活启动器</li></ol><h4>示例脚本</h4><pre>{{sample}}</pre>",
     "launchbar_spacer": "<p>间隔器允许您在视觉上将启动器分组。您可以在提升的属性中进行配置：</p><ul><li><code>baseSize</code> - 定义以像素为单位的大小（如果有足够的空间）</li><li><code>growthFactor</code> - 如果您希望间隔器保持恒定的 <code>baseSize</code>，则设置为 0；如果设置为正值，它将增长。</li></ul>",
-    "launchbar_widget_launcher": "<p>请在提升的属性中定义目标小部件笔记。该小部件将用于渲染启动栏图标。</p><h4>示例启动栏小部件</h4><pre>{{sample}}</pre>",
+    "launchbar_widget_launcher": "<p>请在提升的属性中定义目标小组件笔记。该小组件将用于渲染启动栏图标。</p><h4>示例启动栏小组件</h4><pre>{{sample}}</pre>",
     "share": "<p>在这里您可以找到所有分享的笔记。</p>",
     "user_hidden": "<p>此笔记作为保留子树，用于存放用户脚本产生的数据，这些数据不应在隐藏子树中自由创建。</p>",
     "launchbar_quick_search": "<p>此<a href=\"#root/_help_Ms1nauBra7gq\" target=\"_blank\">快速搜索栏</a>仅在水平布局中显示，因为在垂直布局中它本来就默认可见。</p><p>更多信息请参阅 <a href=\"#root/_help_x0JgW8UqGXvq\" target=\"_blank\">垂直与水平布局</a>。</p>",
@@ -475,7 +475,7 @@
     "sort_direction": "<code>#sorted</code> 对子笔记排序的方向：<code>desc</code> 为降序，其他任意值均为升序。若某一级条件自带 <code>asc</code> ， <code>desc</code>， <code>first</code> 或<code>last</code> 则忽略此项。仅在设置了 <code>#sorted</code> 时生效。",
     "sort_folders_first": "文件夹（有子笔记的笔记）应排在顶部。当<code>#sorted</code>自身指定了<code>folders</code>的位置时（例如<code>folders last</code>），此项会被忽略。",
     "top": "将指定笔记置顶于父级内（仅适用于已排序的父级）。",
-    "hide_promoted_attributes": "隐藏此笔记上的升级属性。",
+    "hide_promoted_attributes": "隐藏此笔记上的提升属性。",
     "read_only": "编辑器处于只读模式。仅适用于文本和代码笔记。",
     "auto_read_only_disabled": "文本/代码笔记可以在太大时自动设置为只读模式。你可以通过向笔记添加此标签来对单个笔记单独设置禁用只读。",
     "app_css": "标记加载到 Trilium 应用程序中的 CSS 笔记，因此可以用于修改 Trilium 的外观。",
@@ -486,7 +486,7 @@
     "page_size": "笔记列表中每页的项目数。",
     "custom_request_handler": "通过 HTTP 在 <code>/custom/</code> 后接此值来提供此后端脚本服务，该值作为正则表达式与请求路径进行匹配。脚本从 <code>api.req</code> 读取请求，将响应写入 <code>api.res</code>，表达式捕获的内容则置于 <code>api.pathParams</code> 中。",
     "custom_resource_provider": "通过 HTTP 在 <code>/custom/</code> 后接此值来提供此笔记的内容，该值作为正则表达式与请求路径进行匹配。不运行脚本——笔记按原样发送，字体或图片等文件即以此方式获得稳定 URL。",
-    "widget": "将此笔记标记为自定义小部件，该小部件将被添加到 Trilium 组件树中。",
+    "widget": "将此笔记标记为自定义小组件，该小组件将被添加到 Trilium 组件树中。",
     "workspace": "将此笔记标记为工作区，从而支持便捷聚焦。",
     "workspace_icon_class": "定义框图标 CSS 类，当聚焦至该笔记时，此类将用于标签页。",
     "workspace_tab_background_color": "聚焦至该笔记时，用于笔记标签页的 CSS 颜色。",
@@ -533,7 +533,7 @@
     "relation_template": "即使没有父子关系，笔记的属性也将继承。如果空，则笔记的内容和子树将添加到实例笔记中。有关详细信息，请参见文档。",
     "inherit": "即使没有父子关系，笔记的属性也将继承。有关类似概念的模板关系，请参见模板关系。请参阅文档中的属性继承。",
     "render_note": "“渲染 HTML 笔记”类型的笔记将使用代码笔记（HTML 或脚本）进行渲染，因此需要利用此关系指向应被渲染的笔记。",
-    "widget_relation": "此关系的目标将被执行并作为小部件渲染在侧边栏中。",
+    "widget_relation": "此关系的目标将被执行并作为小组件渲染在侧边栏中。",
     "share_css": "将注入分享页面的 CSS 笔记。CSS 笔记也必须位于分享子树中。可以考虑一并使用 'share_hidden_from_tree' 和 'share_omit_default_css'。",
     "share_js": "将注入分享页面的 JavaScript 笔记。JS 笔记也必须位于分享子树中。可以考虑一并使用 'share_hidden_from_tree'。",
     "share_template": "用作显示分享笔记的模板的嵌入式 JavaScript 笔记。如果没有，将回退到默认模板。可以考虑一并使用 'share_hidden_from_tree'。",
@@ -723,7 +723,7 @@
     "secret": "为这段后端脚本通过 <code>api.secrets</code> 使用的机密命名。你在 <i>高级</i> 选项的 <i>脚本的机密</i> 卡片中设置它的值。",
     "config_widget": "一篇前端笔记，其组件显示该通知渠道的设置。只有在你查看渠道之后主动请求时，启用渠道的对话框才会运行它。",
     "reminder": "在某个日期提醒你。留空时，它使用笔记的 <code>#startDate</code> 和 <code>#startTime</code>；在日历上设为可继承时，则对每个条目生效。<code>off</code> 会关闭笔记继承来的提醒。其他值则是一条它自己的提醒，例如 <code>2026-12-16 09:00 | 去看牙医</code>。",
-    "reminder_snooze": "「稍后提醒」首先提供的延后时长，例如 <code>10m</code>。未设置时，「稍后提醒」会使用「通知」选项中设置的时长。",
+    "reminder_snooze": "选择 <i>自定义</i> 稍后提醒时的起始延后时长，例如 <code>10m</code> 这样的写法。未设置时，延后时长为 10 分钟。",
     "reminder_ask_for_reschedule": "在你忽略提醒时询问新的日期。对重复的提醒无效，<code>false</code> 会关闭笔记继承来的该项设置。",
     "reminder_track_ongoing_progress": "用于显示某个事件已进行到何处。目前尚无效果。",
     "reminder_description": "提醒的文本。没有它时，提醒会显示事件的日期。",
@@ -734,7 +734,8 @@
     "always_light": "即使在深色主题下也保持笔记内容为浅色，而窗口其余部分保持深色。适用于画布、电子表格和手写笔记。",
     "reminder_notify_before_start": "关于开始的通知何时到来，可用 <code>on</code> 表示就在开始时刻，也可写开始前的一段时间，例如 <code>1d</code> 或 <code>1h30m</code>，用 <code>off</code> 表示不发送。该名称的每个标签都会增加一条通知。",
     "reminder_notify_before_end": "增加一条关于事件结束的通知，可用 <code>on</code> 表示就在结束时刻，或写结束前的一段时间，例如 <code>10m</code>。用 <code>off</code> 会关闭笔记继承来的该项通知。",
-    "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。"
+    "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。",
+    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -924,10 +925,60 @@
       "custom_rule": "规则",
       "custom_hint": "一条 iCalendar 重复规则（RRULE），可表达比上述字段更复杂的规则。清除它将停止重复。",
       "count_years": "在标题中显示年数",
-      "count_years_locked": "此事件已有标题模板，已设置在笔记上或由笔记继承。请在笔记的属性中修改它。"
+      "count_years_locked": "此事件已有标题模板，已设置在笔记上或由笔记继承。请在笔记的属性中修改它。",
+      "skipped_dates": "已跳过的日期",
+      "restore_occurrence": "恢复本次出现",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "每 {{count}} 天",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "每 {{count}} 周",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "每 {{count}} 个月",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "每 {{count}} 年"
     },
     "expand_details": "展开事件以填满窗口",
-    "restore_details": "将事件放回日历中的原位置"
+    "restore_details": "将事件放回日历中的原位置",
+    "occurrence": {
+      "title": "本次出现",
+      "date": "本次出现于 {{date}}",
+      "series_hint": "对日期、时间和重复规则的更改会应用到每一次出现。"
+    },
+    "reminders": {
+      "title": "提醒",
+      "remind": "提醒",
+      "remind_at_end": "结束时提醒",
+      "more_options": "更多选项",
+      "no_end_hint": "此事件没有结束时间。请先设置结束日期或结束时间。",
+      "off_elsewhere_hint": "此提醒已被事件继承的某个标签关闭，例如来自其日历。",
+      "inherited_hint": "此时间由事件继承的某个标签设置，例如来自其日历。",
+      "several_hint": "此事件有多个提醒时间。要修改它们，请编辑笔记的属性。"
+    },
+    "select_month": "选择月份",
+    "select_year": "选择年份",
+    "years_previous": "更早的年份",
+    "years_next": "更晚的年份",
+    "months_short": {
+      "january": "1月",
+      "february": "2月",
+      "march": "3月",
+      "april": "4月",
+      "may": "5月",
+      "june": "6月",
+      "july": "7月",
+      "august": "8月",
+      "september": "9月",
+      "october": "10月",
+      "november": "11月",
+      "december": "12月"
+    },
+    "time_picker": {
+      "hour": "时",
+      "minute": "分",
+      "period": "上午或下午",
+      "clear": "清除时间",
+      "not_set": "未设置"
+    }
   },
   "close_pane_button": {
     "close_this_pane": "关闭此面板"
@@ -962,13 +1013,12 @@
     "logout": "登出",
     "show-cheatsheet": "键盘快捷键",
     "toggle-zen-mode": "禅模式",
-    "new-version-available": "新更新可用",
-    "download-update": "取得版本 {{latestVersion}}",
     "search_notes": "搜索笔记",
     "show_deleted_notes": "已删除笔记",
     "show_space_usage": "空间占用",
     "theme": "主题",
-    "fullscreen": "全屏"
+    "fullscreen": "全屏",
+    "reminders": "提醒"
   },
   "zen_mode": {
     "button_exit": "退出禅模式"
@@ -1044,9 +1094,6 @@
   "protected_session_status": {
     "active": "受保护的会话已激活。点击退出受保护的会话。",
     "inactive": "点击进入受保护的会话"
-  },
-  "update_available": {
-    "update_available": "有更新可用"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "此启动器没有配置目标笔记，因此无法打开。请设置它的\"目标\"关系，将其指向某个笔记。"
@@ -1193,7 +1240,7 @@
     "search": "搜索"
   },
   "promoted_attributes": {
-    "promoted_attributes": "升级属性",
+    "promoted_attributes": "提升属性",
     "unset-field-placeholder": "未设置",
     "url_placeholder": "http://www...",
     "open_external_link": "打开外部链接",
@@ -1428,7 +1475,7 @@
     "full_anonymization_description": "创建数据库副本，移除所有笔记内容，仅保留数据库结构和非敏感元数据。在调试问题时，可安全地在线共享。",
     "save_fully_anonymized_database": "创建副本",
     "light_anonymization": "轻度匿名化",
-    "light_anonymization_description": "创建一个副本，其中移除笔记内容，但保留标题、属性和自定义脚本/小部件。这有助于提供更多调试信息。",
+    "light_anonymization_description": "创建一个副本，其中移除笔记内容，但保留标题、属性和自定义脚本/小组件。这有助于提供更多调试信息。",
     "choose_anonymization": "你可以自行决定是提供完全匿名化还是轻度匿名化的数据库。即使是完全匿名化的数据库也非常有用，但在某些情况下，轻度匿名化的数据库可以加快错误识别和修复的过程。",
     "save_lightly_anonymized_database": "创建副本",
     "existing_anonymized_databases": "现有的匿名化数据库",
@@ -1499,12 +1546,12 @@
     "size_relative_to_general": "大小相对于一般字体大小",
     "apply_changes": "重新加载以应用更改",
     "monospace_ligatures": "代码连字（ligatures）",
-    "monospace_ligatures_description": "如果等宽字体支持，将 != 和 -> 等字符对渲染为单个符号（≠、→）。文本本身不会改变。",
+    "monospace_ligatures_description": "如果等宽字体支持，将 != 和 -> 等字符对渲染为单个符号（≠、→）。这些只是显示效果，文本本身不会改变。",
     "custom_fonts_description": "替换主题的字体。上传到 Trilium 的字体可以从其自身的笔记中添加。",
     "user-fonts": "自定义字体",
     "main_font_short": "界面字体",
     "note_tree_font_short": "笔记树字体",
-    "note_detail_font_short": "文档",
+    "note_detail_font_short": "文档字体",
     "monospace_font_short": "等宽字体",
     "search_placeholder": "搜索字体",
     "no_fonts_found": "没有符合你搜索条件的字体。",
@@ -1588,8 +1635,8 @@
     "trilium_search_query": "Trilium 搜索查询"
   },
   "vim_key_bindings": {
-    "use_vim_keybindings_in_code_notes": "Vim 快捷键",
-    "enable_vim_keybindings": "在代码笔记中启用 Vim 快捷键（不包含 ex 模式）"
+    "use_vim_keybindings_in_code_notes": "Vim 键位绑定",
+    "enable_vim_keybindings": "在代码笔记中启用 Vim 键位绑定（不支持 Ex 模式）"
   },
   "wrap_lines": {
     "wrap_lines_in_code_notes": "代码笔记自动换行",
@@ -1630,11 +1677,6 @@
     "description": "不再被任何笔记引用的附件被视为未使用，可以在一段时间后自动清理。",
     "erase_attachments_after_description": "未使用附件被永久清理前的时间。",
     "erase_now_button": "立即清理"
-  },
-  "network_connections": {
-    "network_connections_title": "网络",
-    "check_for_updates": "自动检查更新",
-    "check_for_updates_description": "在 GitHub 上检查新版本，并在可用时在全局菜单中显示通知。"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "已删除的笔记",
@@ -1989,7 +2031,6 @@
     "close": "关闭"
   },
   "attachment_detail_2": {
-    "link_copied": "附件引用已复制到剪贴板。",
     "unrecognized_role": "无法识别的附件角色 '{{role}}'。",
     "deletion_badge": "将在 {{time}} 后删除",
     "deletion_badge_soon": "即将删除",
@@ -2023,7 +2064,7 @@
     "sort-by": "排序方式...",
     "recent-changes-in-subtree": "子树中的最近更改",
     "convert-to-attachment": "转换为附件...",
-    "copy-note-path-to-clipboard": "复制笔记路径到剪贴板",
+    "copy-note-path-to-clipboard": "复制笔记路径",
     "protect-subtree": "保护子树",
     "unprotect-subtree": "取消保护子树",
     "clone-to": "克隆到...",
@@ -2049,7 +2090,10 @@
     "delete-short": "删除",
     "paste-into-tooltip_other": "粘贴到此笔记\n笔记将以克隆的方式粘贴：它是同一条笔记（不是副本），只是同时出现在多个位置。",
     "paste-after-tooltip_other": "粘贴到此后\n笔记将以克隆的方式粘贴：它是同一条笔记（不是副本），只是同时出现在多个位置。",
-    "open": "打开"
+    "open": "打开",
+    "copy-link-to-note": "复制笔记链接",
+    "reminders": "提醒",
+    "reminders-in-subtree": "子树中的提醒"
   },
   "note_types": {
     "text": "文本",
@@ -2066,7 +2110,7 @@
     "image": "图片",
     "launcher": "启动器",
     "doc": "文档",
-    "widget": "小部件",
+    "widget": "小组件",
     "confirm-change": "当笔记内容不为空时，不建议更改笔记类型。你仍然要继续吗？",
     "geo-map": "地理地图",
     "beta-feature": "Beta",
@@ -2150,7 +2194,10 @@
     "back-to-tree": "笔记树",
     "display-density": "显示密度",
     "display-density-relaxed": "宽松",
-    "display-density-dense": "紧凑"
+    "display-density-dense": "紧凑",
+    "reminder-indicator-tooltip": "安排在 {{time}}。",
+    "reminder-indicator-tooltip-snoozed": "安排在 {{time}}。稍后提醒至 {{until}}。",
+    "reminder-indicator-tooltip-dismissed": "安排在 {{time}}。已忽略。"
   },
   "title_bar_buttons": {
     "window-on-top": "始终置顶"
@@ -2177,7 +2224,7 @@
     "note_type_switcher_templates": "模板",
     "note_type_switcher_collection": "集合",
     "edited_notes": "今天编辑过的笔记",
-    "promoted_attributes": "升级属性",
+    "promoted_attributes": "提升属性",
     "note_type_switcher_all": "所有类型"
   },
   "search_result": {
@@ -2298,7 +2345,7 @@
     "reset_launcher_confirm": "你确定要重置 \"{{title}}\" 吗？此笔记（及其子项）中的所有数据/设置将丢失，且启动器将恢复到其原始位置。",
     "add-note-launcher": "添加笔记启动器",
     "add-script-launcher": "添加脚本启动器",
-    "add-custom-widget": "添加自定义小部件",
+    "add-custom-widget": "添加自定义小组件",
     "add-spacer": "添加间隔",
     "delete": "删除... <kbd data-command=\"deleteNotes\"></kbd>",
     "reset": "重置...",
@@ -2384,7 +2431,8 @@
     "delete": "删除块",
     "edit": "编辑…",
     "include_size_default": "默认",
-    "tab_width": "制表符宽度"
+    "tab_width": "Tab 宽度",
+    "copy_link": "复制链接"
   },
   "electron_integration": {
     "desktop-application": "桌面应用程序",
@@ -2558,7 +2606,7 @@
   },
   "code-editor-options": {
     "title": "编辑器",
-    "tab_width": "制表符宽度",
+    "tab_width": "Tab 宽度",
     "tab_width_unit": "空格",
     "line_numbers": "行号"
   },
@@ -2686,7 +2734,11 @@
     "vector_auto": "矢量（自动）",
     "max-nesting-depth-description": "显示集合子笔记之下多少层：0 只显示子笔记，1 还会显示子笔记的子笔记，依此类推。留空则显示所有层级。",
     "hide-routine-events": "隐藏常规事件",
-    "hide-routine-events-help": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。日视图和周视图仍会显示它们。"
+    "hide-routine-events-help": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。日视图和周视图仍会显示它们。",
+    "remind-for": "提醒时机",
+    "remind-for-start": "事件开始",
+    "remind-for-end": "事件结束",
+    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
@@ -2884,7 +2936,8 @@
   "modal": {
     "close": "关闭",
     "help_title": "显示关于此画面的更多信息",
-    "cancel": "取消"
+    "cancel": "取消",
+    "back": "返回"
   },
   "call_to_action": {
     "background_effects_title": "背景效果现已推出稳定版本",
@@ -2978,7 +3031,10 @@
     "event_attributes": "事件属性",
     "event_attributes_hint": "选择要在事件上显示哪些属性以及显示顺序。新属性在开启前处于隐藏状态。",
     "event_attributes_overridden": "此日历带有 calendar:displayedAttributes 标签，因此事件会显示该标签中列出的属性，而不是此处选择的属性。",
-    "properties-title": "日历属性"
+    "properties-title": "日历属性",
+    "skip_occurrence": "跳过此次出现",
+    "split_series": "在此处拆分系列",
+    "remove_series_from_calendar": "从日历中移除系列…"
   },
   "read-only-info": {
     "edit-note": "编辑笔记"
@@ -3064,18 +3120,18 @@
     "backlinks_other": "{{count}} 个反链",
     "attachments_other": "{{count}} 个附件",
     "note_paths_other": "{{count}} 条路径",
-    "tab_width": "制表符宽度：{{width}}",
-    "tab_width_title": "调整制表符宽度",
+    "tab_width": "Tab 宽度：{{width}}",
+    "tab_width_title": "调整 Tab 宽度",
     "tab_width_spaces_other": "{{count}} 个空格",
     "tab_width_spaces_short": "空格数：{{width}}",
-    "tab_width_tabs": "制表符：{{width}}",
+    "tab_width_tabs": "Tabs: {{width}}",
     "tab_width_use_default": "使用默认值（{{width}}）",
     "tab_width_use_default_style": "使用默认值（{{style}}）",
     "tab_width_display_header": "显示宽度",
     "tab_width_reindent_header": "将内容重新缩进为",
     "tab_width_style_header": "缩进方式",
-    "tab_width_style_spaces": "空格",
-    "tab_width_style_tabs": "制表符",
+    "tab_width_style_spaces": "空格缩进",
+    "tab_width_style_tabs": "Tab 缩进",
     "cursor_line": "行: <Value />",
     "cursor_column": "列: <Value />",
     "cursor_selection": "已选: <Value />",
@@ -3166,7 +3222,7 @@
     "type_icon_pack": "图标包",
     "type_backend_script": "后端脚本",
     "type_frontend_script": "前端脚本",
-    "type_widget": "小部件",
+    "type_widget": "小组件",
     "type_app_css": "自定义 CSS",
     "type_render_note": "渲染笔记",
     "type_web_view": "网页视图",
@@ -3182,7 +3238,7 @@
     "menu_run_daily": "每日",
     "menu_run_frontend_startup": "当桌面前端启动时",
     "menu_run_mobile_startup": "当移动前端启动时",
-    "menu_change_to_widget": "更改为小部件",
+    "menu_change_to_widget": "更改为小组件",
     "menu_change_to_frontend_script": "更改为前端脚本",
     "menu_theme_base": "主题基底",
     "type_custom_request_handler": "自定义请求处理器"
@@ -3295,7 +3351,7 @@
     "searching_web": "在网上搜索…",
     "web_search": "联网搜索",
     "sources": "来源",
-    "extended_thinking": "延伸思考",
+    "extended_thinking": "深度思考",
     "thinking": "正在思考...",
     "thought_process": "思考过程",
     "tool_calls": "{{count}} 次工具调用",
@@ -3303,12 +3359,12 @@
     "result": "结果",
     "error": "错误",
     "tool_error": "失败",
-    "total_tokens": "{{total}} 个词元",
+    "total_tokens": "{{total}} tok",
     "tokens_detail": "{{prompt}} 提示词 + {{completion}} 补全",
-    "tokens_used": "{{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元",
-    "tokens_used_with_cost": "{{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元（约 ${{cost}}）",
-    "tokens_used_with_model": "{{model}}: {{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元",
-    "tokens_used_with_model_and_cost": "{{model}}: {{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元（约 ${{cost}}）",
+    "tokens_used": "输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok",
+    "tokens_used_with_cost": "输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok（约 ${{cost}}）",
+    "tokens_used_with_model": "{{model}}：输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok",
+    "tokens_used_with_model_and_cost": "{{model}}：输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok（约 ${{cost}}）",
     "tokens": "词元",
     "note_context_enabled": "点击即可禁用笔记上下文：{{title}}",
     "note_context_disabled": "点击把当前笔记加入上下文：{{title}}",
@@ -3594,7 +3650,9 @@
       "create_event_reminder": "创建事件提醒",
       "delete_reminder": "删除提醒",
       "snooze_reminder": "稍后提醒",
-      "dismiss_reminder": "忽略提醒"
+      "dismiss_reminder": "忽略提醒",
+      "read_note_data": "读取结构化笔记数据",
+      "edit_note_data": "编辑结构化笔记数据"
     },
     "base_url": "基础 URL",
     "base_url_description": "可选。通过代理或网关访问同一 API。要自行运行模型，请改为添加 Ollama 或 LM Studio 提供商。",
@@ -4613,7 +4671,7 @@
   "dashboard_view": {
     "refresh-widget": "刷新",
     "remove-widget": "从仪表板中移除...",
-    "empty-hint": "任何子笔记都会成为一个小部件。从笔记树中拖拽一个笔记到这里，或创建一个新笔记。"
+    "empty-hint": "任何子笔记都会成为一个小组件。从笔记树中拖拽一个笔记到这里，或创建一个新笔记。"
   },
   "split_editor": {
     "render_error": "无法渲染预览",
@@ -5313,7 +5371,7 @@
   },
   "resources_options": {
     "list_title": "资源",
-    "list_description": "功能在首次需要时下载的大文件，例如语音识别模型。它们保存在本设备上，不会同步，因此每个设备都会各自下载一份。",
+    "list_description": "由功能在首次需要时下载的大文件，例如语音识别模型。它们保存在本设备上，不会同步，因此每台设备都会各自下载一份。",
     "installed": "已安装",
     "partially_downloaded": "已下载 {{downloaded}} / {{size}}",
     "space_used": "已用空间",
@@ -5397,7 +5455,9 @@
     "today": "今天",
     "tomorrow": "明天",
     "next-week": "下周",
-    "clear": "清除"
+    "clear": "清除",
+    "done": "确认",
+    "no_date_available": "没有可用的日期。"
   },
   "canvas": {
     "thin_stroke": "细笔触",
@@ -5675,7 +5735,7 @@
     "attempt_wrong_recovery_code_one": "With a wrong recovery code: once, last at {{time}}",
     "attempt_wrong_recovery_code_other": "恢复码错误：{{count}} 次，最近一次在 {{time}}",
     "repairs": "启动时修复的设置",
-    "repairs_description": "本设备上被同步对端改过、并在启动时还原的设置。升级后，也请检查对端此前可能改过的设置：登录方式和二次验证、备份及其文件夹、同步服务器和代理。",
+    "repairs_description": "本设备有些设置曾被另一台同步设备改过，启动时已经恢复。升级后，还请检查那台设备之前可能改过的地方：例如登录方式和两步验证、备份和备份文件夹、同步服务器以及代理设置。",
     "none": "无"
   },
   "credentials": {
@@ -5714,8 +5774,7 @@
     "category-title": {
       "general": "通知",
       "reminder": "提醒",
-      "security": "安全提示",
-      "softwareUpdate": "软件更新"
+      "security": "安全提示"
     },
     "copy-message": "复制通知内容",
     "remove": "移除",
@@ -5731,7 +5790,7 @@
   "notification_settings": {
     "alerts_title": "提示",
     "sound": "提示音",
-    "sound_description": "在每台设备上，随通知浮层播放声音。要让某台设备静音，请在通知面板中打开「静音」。",
+    "sound_description": "在每台设备上，随通知的提示播放声音。要让某台设备静音，请在通知面板中打开「静音」。",
     "custom_sound": "自定义声音",
     "custom_sound_description": "一个不超过 {{size}} 的 MP3、OGG 或 WAV 文件，用来代替默认声音播放。",
     "browse": "浏览…",
@@ -5757,11 +5816,19 @@
     "reminder_time_zone_missing": "在设置时区之前不会显示任何提醒。",
     "reminder_time_zone_unknown": "该时区未知，因此不会显示任何提醒。请选择其他时区。",
     "reminder_all_day_time": "全天提醒",
-    "reminder_all_day_time_description": "没有时间的提醒在几点显示。",
-    "reminder_all_day_time_invalid": "请输入时间。",
-    "reminder_default_snooze": "默认稍后提醒时长",
-    "reminder_default_snooze_description": "提醒未自行设置时，「稍后提醒」提供的延后时长，例如 10m 或 1h 30m。",
-    "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。"
+    "reminder_all_day_time_description": "未设置具体时间的提醒，将在此时间显示。",
+    "system_notifications": "系统通知",
+    "system_notifications_description": "将提醒显示为系统通知，即使 Trilium 处于托盘状态时也是如此。关于受保护笔记的通知仅显示其公开文本。",
+    "test_system_notification": "显示测试通知",
+    "system_notifications_unavailable_platform": "macOS 上不支持系统通知。",
+    "system_notifications_unavailable_portable": "便携版无法显示系统通知。",
+    "system_notifications_unavailable_not-installed": "只有安装版的 Trilium 才能显示系统通知。",
+    "system_notifications_unavailable_flatpak": "Flatpak 版无法显示系统通知。",
+    "system_notifications_unavailable_unsupported": "此系统无法显示通知。",
+    "system_notifications_failure_refused": "系统拒绝了上次的通知，因此提示会暂时在 Trilium 中显示。请检查系统设置中是否为 Trilium 开启了通知。",
+    "system_notifications_failure_no-answer": "系统未响应上次的通知，因此提示会暂时在 Trilium 中显示。",
+    "system_notifications_failure_error": "无法显示上次的通知，因此提示会暂时在 Trilium 中显示。",
+    "software_updates_description": "每隔几小时检查 GitHub 上是否有 Trilium 的新版本。"
   },
   "notification_channels": {
     "title": "渠道",
@@ -5981,7 +6048,7 @@
     "email_password_again": "更换邮件服务器、账户或收件人时需要重新提供密码。",
     "email_password_advice": "为了更安全，建议为该邮箱生成应用专用密码，而不是使用它的主密码；或者创建一个专门用于发送 Trilium 通知的邮箱。",
     "email_key_unprotected": "密钥环由密钥文件解锁，因此任何能读取数据文件夹的人都能拿到该密码。",
-    "email_backend_scripts": "本设备的后端脚本可以读取该密码，包括通过同步传入的脚本。",
+    "email_backend_scripts": "本设备上的后端脚本可以读取密码，随同步传过来的脚本也不例外。",
     "email_message": "邮件内容",
     "email_from_address": "发件人地址",
     "email_from_name": "发件人名称",
@@ -6027,7 +6094,7 @@
     "email_oauth_secret_again": "更换邮件服务器、账户或收件人时需重新提供客户端密钥，并重新登录。",
     "email_oauth_google_advice": "Google 登录与应用专用密码一样，都能访问整个邮箱。为了更安全，建议使用专门发送 Trilium 通知的邮箱。",
     "email_oauth_key_unprotected": "密钥环由密钥文件解锁，因此任何能读取数据文件夹的人都能拿到该登录凭据。",
-    "email_oauth_backend_scripts": "本设备的后端脚本可以读取该登录凭据，包括通过同步传入的脚本。",
+    "email_oauth_backend_scripts": "本设备上的后端脚本可以读取登录凭据，同步过来的脚本也不例外。",
     "email_sign_in_save_first": "请先保存设置再登录。",
     "email_signed_in": "已于 {{time}} 登录。",
     "email_sign_in_refused": "提供商拒绝了登录。请重新登录。",
@@ -6190,19 +6257,178 @@
   },
   "reminders": {
     "snooze_title": "稍后提醒",
-    "snooze_message": "延后多久？例如 10m、1h 30m 或 1d。",
     "reschedule_title": "重新安排提醒",
-    "reschedule_entry_message": "把这个日历条目以及使用其日期的提醒移到：",
-    "reschedule_message": "把这条提醒移到：",
-    "start_invalid": "请输入日期，例如 2030-01-31 或 2030-01-31 09:00。",
     "date_passed": "这个日期已经过去。请输入更晚的日期。",
     "changed_elsewhere": "这条提醒已在另一台设备上被修改，因此其日期未被更改。",
     "read_only": "数据库为只读，因此无法回应提醒。",
     "not_ready": "Trilium 尚未就绪。请稍后再试。",
     "answer_failed": "无法回应提醒。",
-    "date_unwritable": "无法将这条提醒移到该日期。请输入其他日期。"
+    "date_unwritable": "无法将这条提醒移到该日期。请输入其他日期。",
+    "start_lead_time": "提醒时间",
+    "end_lead_time": "结束时的提醒时间",
+    "at_start": "开始时",
+    "at_end": "结束时",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} 分钟前",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} 小时前",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} 天前",
+    "custom": "自定义",
+    "several": "多个时间",
+    "remind_before": "提前提醒",
+    "custom_unit": "单位",
+    "unit_minutes": "分钟",
+    "unit_hours": "小时",
+    "unit_days": "天",
+    "priority_high": "高",
+    "priority_medium": "普通",
+    "priority_low": "低",
+    "track_progress": "跟踪进行中的进度",
+    "request_reschedule": "请求重新安排",
+    "priority": "优先级",
+    "off": "关闭",
+    "snooze_tomorrow": "明天",
+    "snooze_next_week": "下周",
+    "snooze": "稍后提醒",
+    "delete_changed": "提醒已发生变化，因此未删除。",
+    "delete_failed": "无法删除该提醒。"
   },
   "always_light_switch": {
     "title": "始终浅色"
+  },
+  "reminder_default_options": {
+    "title": "提醒默认设置",
+    "title_prefix": "通知标题前缀",
+    "remind_at_start": "在事件开始时提醒",
+    "remind_at_end": "在事件结束时提醒",
+    "notify": "通知",
+    "snooze": "稍后提醒时长",
+    "snooze_default": "默认",
+    "snooze_for": "延后时长",
+    "off_elsewhere": "此提醒已被集合继承的某个标签关闭。",
+    "inherited_hint": "此时间由集合继承的某个标签设置。",
+    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。"
+  },
+  "reminder_dialog": {
+    "set_reminder": "设置提醒…",
+    "title": "提醒",
+    "new_title": "新建提醒",
+    "edit_title": "编辑提醒",
+    "back": "返回",
+    "add": "添加提醒",
+    "add_another": "再添加一条提醒",
+    "edit": "编辑",
+    "delete": "删除",
+    "description": "提醒描述（可选）",
+    "notify": "开始时通知",
+    "more_options": "更多选项",
+    "next": "下一次：{{time}}",
+    "expired": "已过期",
+    "dismissed": "已忽略",
+    "snoozed": "已稍后提醒",
+    "snoozed_until": "稍后提醒至 {{time}}",
+    "invalid": "无效",
+    "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 #reminder 标签，或将其删除。",
+    "notifications_off": "两条通知均已关闭。",
+    "longhand_notice": "更改日期和时间也会把日历事件移到新日期。",
+    "no_end_hint": "请先设置结束。",
+    "unsupported_rule": "提醒仅支持「重复」中字段所能设置的规则。",
+    "too_long": "此提醒过长，请缩短其描述。",
+    "date_range": "{{start}} → {{end}}",
+    "create": "创建",
+    "save": "保存",
+    "notify_at_end": "结束时通知",
+    "renew_schedule": "续订此提醒的周期"
+  },
+  "date_input": {
+    "open_calendar": "打开日历",
+    "choose_date": "选择日期",
+    "invalid": "不是有效的日期。例如：{{example}}",
+    "time_required": "请补充时间。例如：{{example}}",
+    "four_digit_year": "年份请使用四位数字。例如：{{example}}",
+    "date_required": "请输入日期。",
+    "before_min": "请使用 {{date}} 或之后的日期。",
+    "after_max": "请使用 {{date}} 或之前的日期。",
+    "format_description": "格式：{{format}}。例如：{{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
+  },
+  "time_input": {
+    "open_picker": "打开时间选择器",
+    "choose_time": "选择时间",
+    "invalid": "不是有效的时间。例如：{{example}}",
+    "time_required": "请输入时间。",
+    "before_min": "请使用 {{time}} 或之后的时间。",
+    "after_max": "请使用 {{time}} 或之前的时间。"
+  },
+  "duration_picker": {
+    "duration": "时长",
+    "amount": "数量",
+    "unit": "单位",
+    "minutes_one": "minute",
+    "minutes_other": "分钟",
+    "hours_one": "hour",
+    "hours_other": "小时",
+    "days_one": "day",
+    "days_other": "天",
+    "months_one": "month",
+    "months_other": "月",
+    "open_picker": "打开时长选择器",
+    "choose_duration": "选择时长"
+  },
+  "app_links": {
+    "note_not_found": "此链接指向的笔记不在本数据库中。",
+    "day_note_missing": "日记中没有 {{date}} 的笔记。",
+    "create_day_note": "创建"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "另有 {{count}} 项在列表下方太靠后，未显示。",
+    "group_by": "分组依据",
+    "group_by_day": "日",
+    "group_by_month": "月",
+    "group_by_year": "年"
+  },
+  "reminder_list": {
+    "search_placeholder": "搜索提醒",
+    "status_all": "全部",
+    "status_upcoming": "即将到来",
+    "status_overdue": "已逾期",
+    "status_dismissed": "已忽略",
+    "now": "现在",
+    "start": "开始",
+    "end": "结束",
+    "notifies_start": "于 {{date}} 通知开始",
+    "notifies_end": "于 {{date}} 通知结束",
+    "notified_start": "已于 {{date}} 通知开始",
+    "notified_end": "已于 {{date}} 通知结束",
+    "priority_low": "低优先级",
+    "priority_high": "高优先级",
+    "dismiss": "忽略",
+    "dismiss_with_date": "忽略…",
+    "snooze": "稍后提醒…",
+    "edit": "编辑提醒…",
+    "delete": "删除提醒…",
+    "delete_confirm": "要删除「{{title}}」的这条提醒吗？",
+    "delete_repeating_confirm": "要删除「{{title}}」的这条重复提醒及其全部出现吗？",
+    "delete_position": "此笔记上的第 {{position}} 条提醒，共 {{count}} 条",
+    "target_changed": "此提醒的另一端已发生变化。",
+    "show_all": "显示全部提醒",
+    "subtree_notice": "正在显示以 <note /> 为根的子树的提醒。",
+    "go_to_now": "跳到当前时间",
+    "no_zone": "设置提醒的时区后，即可查看列表。",
+    "open_settings": "打开设置",
+    "loading": "正在读取提醒…",
+    "failed": "无法读取提醒。",
+    "retry": "重试",
+    "empty": "没有提醒",
+    "empty_search": "没有符合搜索条件的提醒。",
+    "search_too_long": "搜索最多使用 10 个词和 1,000 个字符。",
+    "category_off": "提醒通知已关闭，但列表仍会显示提醒。"
   }
 }

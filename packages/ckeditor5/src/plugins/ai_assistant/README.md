@@ -23,7 +23,7 @@ provider set up" reaches the editor.
 ## The host owns everything provider-shaped
 
 The plugin knows nothing about providers, endpoints, authentication or Markdown. It is handed
-callbacks the same way `snippets.definitions` and `syntaxHighlighting.loadHighlightJs` are:
+callbacks the same way `snippets.definitions` and `contentEmbed.detectLanguage` are:
 
 ```js
 aiAssistant: {

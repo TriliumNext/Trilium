@@ -5,7 +5,7 @@ import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
 } from "@triliumnext/commons/src/lib/notifications.js";
-import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import { isKnownTimeZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -21,18 +21,16 @@ import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { FormFileUploadButton } from "../../react/FormFileUpload";
 import FormSelect from "../../react/FormSelect";
-import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import { WithLazyModule } from "../../react/LazyComponent";
+import TimeInput from "../../react/TimeInput";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
 /** What the file picker offers: the three formats that a custom sound can have. */
 const SOUND_FILE_TYPES = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.oga,.wav";
-/** The value of a time box, `HH:mm`, as `reminderAllDayTime` holds it. */
-const TIME_PATTERN = /^\d\d:\d\d$/;
 const loadChannelsCard = () => import("./notification_channels/ChannelsCard");
 
 export default function NotificationSettings() {
@@ -241,11 +239,10 @@ function CategorySettings() {
     );
 }
 
-/** The settings of reminders: their time zone, the time of all-day ones and the default snooze. */
+/** The settings of reminders: their time zone and the time of all-day ones. */
 export function ReminderSettings() {
     const [ zone, setZone ] = useTriliumOption("reminderTimeZone");
     const [ allDayTime, setAllDayTime ] = useTriliumOption("reminderAllDayTime");
-    const [ defaultSnooze, setDefaultSnooze ] = useTriliumOption("reminderDefaultSnooze");
 
     return (
         <Card
@@ -263,69 +260,21 @@ export function ReminderSettings() {
                     currentValue={zone} onChange={setZone}
                 />
             </OptionCardSection>
-            <CheckedTextOption
+            <OptionCardSection
                 name="reminder-all-day-time"
-                type="time"
                 label={t("notification_settings.reminder_all_day_time")}
                 description={t("notification_settings.reminder_all_day_time_description")}
-                error={t("notification_settings.reminder_all_day_time_invalid")}
-                value={allDayTime}
-                isValid={(text) => TIME_PATTERN.test(text)}
-                onSave={setAllDayTime}
-            />
-            <CheckedTextOption
-                name="reminder-default-snooze"
-                label={t("notification_settings.reminder_default_snooze")}
-                description={t("notification_settings.reminder_default_snooze_description")}
-                error={t("notification_settings.reminder_default_snooze_invalid")}
-                value={defaultSnooze}
-                isValid={(text) => parseReminderDuration(text, "snooze") !== null}
-                onSave={setDefaultSnooze}
-            />
+            >
+                <TimeInput
+                    value={allDayTime}
+                    isRequired
+                    onChange={(time) => {
+                        /* v8 ignore next -- @preserve: `isRequired` reports no empty time */
+                        if (time) void setAllDayTime(time);
+                    }}
+                />
+            </OptionCardSection>
         </Card>
-    );
-}
-
-interface CheckedTextOptionProps {
-    name: string;
-    type?: "text" | "time";
-    label: string;
-    description: string;
-    /** Shown while the text is refused. */
-    error: string;
-    value: string;
-    isValid(text: string): boolean;
-    onSave(text: string): void;
-}
-
-/**
- * A text box that saves its trimmed text when it loses the focus, if `isValid()` takes it. A
- * refused text stays on screen with `error`.
- */
-function CheckedTextOption(
-    { name, type, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
-) {
-    const [ refused, setRefused ] = useState<string | null>(null);
-
-    function commit(text: string) {
-        const trimmed = text.trim();
-        if (!isValid(trimmed)) {
-            setRefused(text);
-            return;
-        }
-        setRefused(null);
-        if (trimmed !== value) {
-            onSave(trimmed);
-        }
-    }
-
-    return (
-        <OptionCardSection
-            name={name} label={label} description={description}
-            error={refused === null ? undefined : error}
-        >
-            <FormTextBox type={type} currentValue={refused ?? value} onBlur={commit} />
-        </OptionCardSection>
     );
 }
 
@@ -398,17 +347,9 @@ function getZoneError(zone: string) {
     if (!zone) {
         return t("notification_settings.reminder_time_zone_missing");
     }
-    return isKnownZone(zone) ? undefined : t("notification_settings.reminder_time_zone_unknown");
-}
-
-/** Whether the browser knows a zone, tested as the backend tests it. */
-function isKnownZone(name: string) {
-    try {
-        new Intl.DateTimeFormat("en-US", { timeZone: name });
-        return true;
-    } catch {
-        return false;
-    }
+    return isKnownTimeZone(zone)
+        ? undefined
+        : t("notification_settings.reminder_time_zone_unknown");
 }
 
 function getFailureMessage(error: unknown, isUpload: boolean, maxSize: string) {

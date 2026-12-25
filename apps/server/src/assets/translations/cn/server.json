@@ -80,7 +80,9 @@
     "focus-formatting-toolbar": "在固定格式工具栏与编辑器之间移动焦点",
     "peek-left-pane": "以浮在内容上方的临时面板速览笔记树",
     "move-tab-left": "将当前标签页向左移动一位",
-    "move-tab-right": "将当前标签页向右移动一位"
+    "move-tab-right": "将当前标签页向右移动一位",
+    "copy-note-link": "复制当前笔记的链接，可供其他应用打开",
+    "show-reminder-list": "打开「提醒」页面"
   },
   "login": {
     "title": "登录",
@@ -227,7 +229,8 @@
     "handwriting-title": "手写",
     "notifications-title": "通知",
     "resources-folder-title": "资源",
-    "notification-sound-title": "通知声音"
+    "notification-sound-title": "通知声音",
+    "reminder-list-title": "提醒"
   },
   "notes": {
     "new-note": "新建笔记",
@@ -313,7 +316,7 @@
     "force-save-revision": "强制保存修订版本",
     "add-note-above-to-selection": "将上方笔记添加到选择",
     "add-note-below-to-selection": "将下方笔记添加到选择",
-    "duplicate-subtree": "复制子树",
+    "duplicate-subtree": "创建子树副本",
     "open-new-tab": "打开新标签页",
     "close-active-tab": "关闭当前标签页",
     "reopen-last-tab": "重新打开最后关闭的标签页",
@@ -389,7 +392,9 @@
     "toggle-similar-notes": "切换相似笔记",
     "peek-left-pane": "速览笔记树面板",
     "move-tab-left": "左移标签页",
-    "move-tab-right": "右移标签页"
+    "move-tab-right": "右移标签页",
+    "copy-note-link": "复制笔记链接",
+    "show-reminder-list": "显示提醒"
   },
   "share_theme": {
     "site-theme": "网站主题",
@@ -680,7 +685,6 @@
     "payload-title-general": "通知",
     "payload-title-reminder": "提醒",
     "payload-title-security": "安全提示",
-    "payload-title-softwareUpdate": "软件更新",
     "channel-stopped-title": "某个通知渠道已停止",
     "channel-disabled-description": "渠道「{{- title}}」已停用，因此在重新启用之前不会转发任何通知。",
     "channel-changed-description": "渠道「{{- title}}」自启用以来有过改动，因此在重新启用之前不会转发任何通知。",
@@ -694,7 +698,18 @@
     "channel-failing-title": "某个通知渠道出错",
     "channel-failing-description": "通知无法通过该渠道送达：登录被拒绝、安全连接失败，或所有尝试已连续失败一小时。通知设置中显示了上次错误。",
     "channel-replaced-title": "某个通知渠道有了新目标",
-    "channel-replaced-description": "渠道「{{- title}}」现在会把通知转发到一个新目标。如果你没有改动过，请在通知设置中检查该渠道。"
+    "channel-replaced-description": "渠道「{{- title}}」现在会把通知转发到一个新目标。如果你没有改动过，请在通知设置中检查该渠道。",
+    "system-hint": "打开 Trilium 查看详情。",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "{{count}} 条提醒正在等待",
+    "system-progress": "已完成 {{percentage}}%",
+    "system-in-progress": "进行中",
+    "system-close": "关闭",
+    "system-test-title": "测试通知",
+    "system-test-description": "Trilium 的提示就是这样显示的。",
+    "software-update-title": "Trilium {{version}} 已可用",
+    "software-update-release-notes": "查看发布说明",
+    "software-update-skip": "跳过此版本"
   },
   "keyring": {
     "locked-title": "已存储的机密无法使用",

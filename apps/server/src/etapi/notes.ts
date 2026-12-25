@@ -18,7 +18,7 @@ function register(router: Router) {
         }
 
         const searchParams = parseSearchParams(req);
-        const searchContext = new SearchContext(searchParams);
+        const searchContext = new SearchContext({ ...searchParams, excludeProtected: true });
 
         const searchResults = searchService.findResultsWithQuery(search, searchContext);
         const foundNotes = searchResults.map((sr) => becca.notes[sr.noteId]);
@@ -157,10 +157,11 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "NOTE_IS_PROTECTED", `Note '${req.params.noteId}' is protected and cannot be modified through ETAPI.`);
         }
 
+        const content = eu.getContentBody(req);
         noteService.saveRevisionIfNeeded(note);
-        note.setContent(req.body);
+        note.setContent(content);
 
-        void noteService.asyncPostProcessContent(note, req.body);
+        void noteService.asyncPostProcessContent(note, content);
 
         return res.sendStatus(204);
     });

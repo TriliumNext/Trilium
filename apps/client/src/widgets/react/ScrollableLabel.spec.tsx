@@ -129,6 +129,24 @@ describe("ScrollableLabel", () => {
         }
     });
 
+    it("walks a right-to-left label toward the negative offsets", () => {
+        vi.useFakeTimers();
+        const getStyle = window.getComputedStyle.bind(window);
+        const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element) => (
+            element.classList.contains("scrollable-label")
+                ? Object.assign(Object.create(null), { direction: "rtl" })
+                : getStyle(element)));
+
+        try {
+            const label = renderLabel("a name that reads itself out", 300, 100, true);
+            vi.advanceTimersByTime(60_000);
+            expect(label.scrollLeft).toBe(-200);
+        } finally {
+            styles.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
     it("hands an auto-scrolling label over for good once the reader touches it", () => {
         vi.useFakeTimers();
 

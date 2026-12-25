@@ -1352,6 +1352,19 @@ export function toLinkMapDepth(value: unknown, fallback: LinkMapDepth = DEFAULT_
     return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? fallback;
 }
 
+/** One entry of `PATCH /api/notes/:noteId/attributes`. */
+export interface AttributeChange {
+    type: "label" | "relation";
+    name: string;
+    /**
+     * The one of the note's own attributes of this name to change, where it has several. Without
+     * it, a value goes to the first one, and `null` removes them all.
+     */
+    attributeId?: string;
+    /** The value to set on the note's own attribute, or `null` to remove the note's own ones of this name. */
+    value: string | null;
+}
+
 export interface UpdateAttributeResponse {
     attributeId: string;
 }

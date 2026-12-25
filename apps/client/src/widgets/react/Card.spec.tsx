@@ -36,6 +36,54 @@ describe("Card", () => {
         expect(bare.querySelector(".tn-card-heading")).toBeNull();
         expect(bare.querySelector(".tn-card-body")).not.toBeNull();
     });
+
+    it("folds its body under a heading that asks its host to toggle it", () => {
+        const onCollapsedChange = vi.fn();
+        const container = document.createElement("div");
+        const renderCard = (isCollapsed: boolean) => act(() => render(
+            <Card heading="Completed" description="Done tasks." isCollapsed={isCollapsed} onCollapsedChange={onCollapsedChange}>
+                <CardSection className="child">body</CardSection>
+            </Card>, container));
+
+        renderCard(false);
+        const toggle = container.querySelector<HTMLButtonElement>(".tn-card-heading button.tn-card-heading-toggle");
+        const body = container.querySelector(".tn-card-body");
+        expect([ toggle?.type, toggle?.textContent, toggle?.getAttribute("aria-expanded") ])
+            .toStrictEqual([ "button", "Completed", "true" ]);
+        expect(toggle?.getAttribute("aria-controls")).toBe(body?.id);
+        expect(container.querySelector(".child")).not.toBeNull();
+
+        act(() => toggle?.click());
+        expect(onCollapsedChange).toHaveBeenLastCalledWith(true);
+
+        renderCard(true);
+        expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(toggle?.hasAttribute("aria-controls")).toBe(false);
+        expect(container.querySelector(".tn-card")?.classList.contains("collapsed")).toBe(true);
+        expect([ container.querySelector(".tn-card-body"), container.querySelector(".tn-card-description") ])
+            .toStrictEqual([ null, null ]);
+
+        act(() => toggle?.click());
+        expect(onCollapsedChange).toHaveBeenLastCalledWith(false);
+
+        const plain = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
+        expect(plain.querySelector(".tn-card-heading button")).toBeNull();
+    });
+
+    it("counts what it holds after its heading, inside the toggle when it folds", () => {
+        const plain = renderInto(<Card heading="Backups" count={3}><CardSection>body</CardSection></Card>);
+        expect(plain.querySelector(".tn-card-heading .tn-card-heading-count")?.textContent).toBe("3");
+
+        const folding = renderInto(
+            <Card heading="Completed" count={0} isCollapsed onCollapsedChange={() => {}}>
+                <CardSection>body</CardSection>
+            </Card>
+        );
+        expect(folding.querySelector(".tn-card-heading-toggle .tn-card-heading-count")?.textContent).toBe("0");
+
+        const uncounted = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
+        expect(uncounted.querySelector(".tn-card-heading-count")).toBeNull();
+    });
 });
 
 describe("CardFrame", () => {
@@ -231,6 +279,23 @@ describe("ExpandableCardSection", () => {
             expect(press("a")).toBe(false);
             expect(container.querySelector(".child")).not.toBeNull();
         });
+
+    it("is marked a level deeper inside another one, along with what it holds", () => {
+        const container = renderInto(
+            <Card>
+                <ExpandableCardSection label="Outer">
+                    <ExpandableCardSection label="Inner" className="inner">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </ExpandableCardSection>
+            </Card>
+        );
+        const levelOf = (selector: string) => container.querySelector(selector)
+            ?.getAttribute("style")?.match(/nesting-level: (\d)/)?.[1];
+        act(() => container.querySelector<HTMLElement>(".tn-card-expandable")?.click());
+        act(() => container.querySelector<HTMLElement>(".inner")?.click());
+        expect([ levelOf(".inner"), levelOf(".child") ]).toEqual([ "1", "2" ]);
+    });
 });
 
 describe("ChoiceCardSection", () => {

@@ -293,6 +293,17 @@ describe("becca_loader", () => {
 
             expect(spy).toHaveBeenCalledWith("becca reloaded");
         });
+
+        it("emits BECCA_RELOADED after the load, which load() alone does not", () => {
+            vi.spyOn(ws, "reloadFroca").mockImplementation(() => {});
+            const heard: boolean[] = [];
+            eventService.subscribe(eventService.BECCA_RELOADED, () => heard.push(becca.loaded));
+
+            getContext().init(() => load());
+            expect(heard).toEqual([]);
+            getContext().init(() => reload("reason"));
+            expect(heard).toEqual([ true ]);
+        });
     });
 
     describe("note update", () => {

@@ -597,12 +597,12 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         }
 
         if (type === "relationMap" && noteMeta && typeof content === "string") {
-            const relationMapLinks = (noteMeta.attributes || []).filter((attr) => attr.type === "relation" && attr.name === "relationMapLink");
+            const relationMapLinks = (noteMeta.attributes || []).filter((attr) => attr.type === "relation" && attr.name === "relationMapLink" && attr.value?.trim());
 
             // this will replace relation map links
             for (const link of relationMapLinks) {
-                // no need to escape the regexp find string since it's a noteId which doesn't contain any special characters
-                content = content.replace(new RegExp(link.value, "g"), getNewNoteId(link.value));
+                // The archive can hold any text here, so the ID is never used as a pattern.
+                content = content.replaceAll(link.value, getNewNoteId(link.value));
             }
         }
 
@@ -1180,16 +1180,20 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
     // we're saving attributes and links only now so that all relation and link target notes
     // are already in the database (we don't want to have "broken" relations, not even transitionally)
+    // One transaction, as the notes are saved in batches: a commit per attribute waits for the disk
+    // each time.
     timingMark = Date.now();
-    for (const attr of attributes) {
-        if (attr.type !== "relation" || attr.value in becca.notes) {
-            // The metadata can name an attribute ID, which must not replace a row of this database.
-            const { noteId, type, name, value, position, isInheritable } = attr;
-            new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
-        } else {
-            getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);
+    getSql().transactional(() => {
+        for (const attr of attributes) {
+            if (attr.type !== "relation" || attr.value in becca.notes) {
+                // The metadata can name an attribute ID, which must not replace a row of this database.
+                const { noteId, type, name, value, position, isInheritable } = attr;
+                new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
+            } else {
+                getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);
+            }
         }
-    }
+    });
     timing.attributes = Date.now() - timingMark;
 
     getLog().info(
@@ -1280,9 +1284,16 @@ function findIdCandidates(source: string) {
     const add = (from: number, id: string, attributes: string[], isAttachment = false) =>
         candidates.push({ from, to: from + id.length, id, isAttachment, attributes });
 
-    // A Wikilink renders as a link, and its embed form (`![[…]]`) as an image.
-    for (const match of source.matchAll(/\[\[([a-zA-Z0-9_]+)(?=\?|\]\])/g)) {
-        add(match.index + 2, match[1], [ "href", "src" ]);
+    // A Wikilink renders as a link, and its embed form (`![[…]]`) as an image. Each note of the
+    // path of a `[[root/parent/noteId]]` link is a candidate, as in a `#root/…` href.
+    for (const match of source.matchAll(/\[\[((?:\w+\/)*\w+)(?=\?|\]\])/g)) {
+        let from = match.index + 2;
+        for (const id of match[1].split("/")) {
+            if (id !== "root") {
+                add(from, id, [ "href", "src" ]);
+            }
+            from += id.length + 1;
+        }
     }
 
     for (const tag of source.matchAll(/<[a-zA-Z][^<>]*>/g)) {

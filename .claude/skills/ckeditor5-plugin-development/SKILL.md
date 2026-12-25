@@ -115,8 +115,7 @@ Plugin folder layout (e.g. `packages/ckeditor5/src/plugins/admonition/`), all fi
 snake_case: `{feature}.ts` glue, `{feature}_editing.ts`, `{feature}_ui.ts`, optional
 `{feature}_command.ts`. Put the `declare module 'ckeditor5'` augmentation at the **bottom of the
 glue file**: every folded-in plugin dropped its separate `augmentation.ts` and `index.ts` barrel
-that way, so consumers import the specific module they need. (`syntax_highlighting` still uses the
-older separate-file shape — leave it, but don't copy it.) Complex plugins add `constants.ts`
+that way, so consumers import the specific module they need. Complex plugins add `constants.ts`
 (`ELEMENTS`/`ATTRIBUTES`/`COMMANDS`/`CLASSES`), `utils.ts` (model-query helpers), and split
 `schema.ts`/`converters.ts`. Tests sit beside the source as `*.spec.ts`.
 

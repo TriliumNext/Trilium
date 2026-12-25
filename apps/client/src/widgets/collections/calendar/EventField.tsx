@@ -59,8 +59,8 @@ export function EventRow({ icon, title, rowRef, className, children }: {
 }
 
 /**
- * Controls standing in one line, for a field said as a sentence — "every [2] weeks", "after [10]
- * times" — rather than as a single box.
+ * Controls in one line, for a field that reads as a sentence, such as "every [2] weeks", instead
+ * of a single box.
  */
 export function EventFieldControls({ className, children }: {
     className?: string;

@@ -3,7 +3,7 @@ import type { NoteType } from "@triliumnext/commons";
 import { Tooltip } from "bootstrap";
 import { render, type VNode } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FAttachment from "../../entities/fattachment";
 import FNote from "../../entities/fnote";
@@ -61,10 +61,15 @@ vi.mock("../type_widgets/text/vim_mode", () => ({ setCommandLineSlot: vi.fn() })
 
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
+import attributes from "../../services/attributes";
+import froca from "../../services/froca";
+import LoadResults from "../../services/load_results";
 import options from "../../services/options";
 import server from "../../services/server";
+import * as utils from "../../services/utils";
 import { buildNote } from "../../test/easy-froca";
 import type { AttributeEditorImperativeHandlers } from "../attribute_widgets/AttributeEditor";
+import { preloadDropdownPopups } from "../react/Dropdown";
 import { ParentComponent } from "../react/react_utils";
 import StatusBar, { useAttributeCount, useUserAttachmentCount } from "./StatusBar";
 
@@ -173,6 +178,12 @@ describe("StatusBar panels", () => {
 
         expect(renderOwnedAttributes).toHaveBeenCalledWith([]);
         expect(save).toHaveBeenCalledOnce();
+
+        // Without the bar, the app context has no editor to hand commands to.
+        const editorHost = editorParent.current as Component;
+        expect(appContext.children).toContain(editorHost);
+        act(() => render(null, container));
+        expect(appContext.children).not.toContain(editorHost);
     });
 
     it("offers no attributes panel for a note that cannot be edited, not even on the shortcut", () => {
@@ -269,8 +280,10 @@ describe("StatusBar panels", () => {
                 mode: "normal", isOneCommand: false, pendingKeys: "", recording: null,
                 message: null, commandLine: null
             } as Record<string, unknown>,
-            on: (_event: string, callback: () => void) => listeners.add(callback),
-            off: (_event: string, callback: () => void) => listeners.delete(callback)
+            watchStatus(callback: () => void) {
+                listeners.add(callback);
+                return () => listeners.delete(callback);
+            }
         };
         const setStatus = (status: Record<string, unknown>) => act(() => {
             vim.status = { ...vim.status, ...status };
@@ -310,8 +323,7 @@ describe("StatusBar panels", () => {
     it("shows the Vim mode badge before the mode while the Vim mode option is on", () => {
         const vim = {
             status: { mode: "normal" } as Record<string, unknown>,
-            on: () => {},
-            off: () => {}
+            watchStatus: () => () => {}
         };
         contextData.set("vimMode", vim);
         renderBar();
@@ -401,6 +413,143 @@ describe("StatusBar panels", () => {
             await getAttachments.mock.results.at(-1)?.value;
         });
         expect(container.querySelector(".attachment-count-button")).toBeNull();
+    });
+
+    describe("the items of its row", () => {
+        beforeAll(async () => {
+            await preloadDropdownPopups();
+        });
+
+        let noteCount = 0;
+
+        async function renderFor(def: Parameters<typeof buildNote>[0], parent = new Component()) {
+            const id = `shown${++noteCount}`;
+            buildNote({ id: "root", title: "Root", children: [ { id, ...def } ] });
+            shownNote.current = froca.notes[id];
+            await act(async () => render(
+                <ParentComponent.Provider value={parent}><StatusBar /></ParentComponent.Provider>,
+                container
+            ));
+            return { note: shownNote.current, parent };
+        }
+
+        const button = (selector: string) => {
+            const element = container.querySelector<HTMLElement>(`.actions-row ${selector}`);
+            if (!element) throw new Error(`No button "${selector}"`);
+            return element;
+        };
+
+        it("writes the language chosen for a text note, and opens the help on languages",
+            async () => {
+            const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+            const openHelp = vi.spyOn(utils, "openInAppHelpFromUrl").mockResolvedValue(undefined);
+            options.load({ languages: JSON.stringify([ "fr", "ar" ]), locale: "en" });
+            const { note } = await renderFor({ title: "Text", type: "text", "#language": "fr" });
+            const toggle = button("button:has(.bx-globe)");
+            const openMenu = () => {
+                act(() => {
+                    toggle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+                    toggle.click();
+                });
+                return vi.waitFor(() => {
+                    const rows = [ ...document
+                        .querySelectorAll<HTMLElement>(".tn-popup .dropdown-item") ];
+                    expect(rows).toHaveLength(5);
+                    return rows;
+                });
+            };
+
+            const rows = await openMenu();
+            // The default, the languages turned on, then the help and the settings.
+            expect(rows.slice(0, 3).map((row) => !!row.querySelector(".bx-check")))
+                .toEqual([ false, true, false ]);
+            expect(rows[2].getAttribute("dir")).toBe("rtl");
+            await act(async () => rows[2].click());
+            expect(setLabel).toHaveBeenCalledExactlyOnceWith(note.noteId, "language", "ar");
+
+            const helpRow = (await openMenu())[3];
+            await act(async () => helpRow.click());
+            expect(openHelp).toHaveBeenCalledExactlyOnceWith("veGu4faJErEM");
+
+            await renderFor({ title: "Code", type: "code" });
+            expect(container.querySelector(".actions-row .bx-globe")).toBeNull();
+
+            // The name of a language written from right to left keeps its direction.
+            for (const [ language, direction ] of [ [ "ar", "rtl" ], [ "fr", "ltr" ] ]) {
+                await renderFor({ title: "Text", type: "text", "#language": language });
+                expect(button("button:has(.bx-globe) span[dir]").getAttribute("dir"))
+                    .toBe(direction);
+            }
+        });
+
+        it("opens the attachments of the note from their count", async () => {
+            vi.spyOn(FNote.prototype, "getAttachments").mockResolvedValue([
+                { attachmentId: "a", role: "file", mime: "application/pdf", title: "a.pdf" }
+            ] as FAttachment[]);
+            const parent = new Component();
+            const triggerCommand = vi.spyOn(parent, "triggerCommand").mockReturnValue(undefined);
+            await renderFor({ title: "With files" }, parent);
+            const count = await waitForElement(".attachment-count-button");
+            act(() => count.click());
+            expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("showAttachments");
+        });
+
+        it("opens and closes the attributes from their count, which follows the note", async () => {
+            const { note, parent } = await renderFor({ title: "Labeled", "#color": "red" });
+            act(() => button(".attributes-button").click());
+            expect(button(".attributes-button").classList.contains("active")).toBe(true);
+            await waitForElement(".attribute-list");
+            expect(isShown(".attribute-list")).toBe(true);
+            act(() => button(".attributes-button").click());
+            expect(isShown(".attribute-list")).toBe(false);
+
+            function Count({ of }: { of: FNote }) {
+                return <span className="count">{useAttributeCount(of)}</span>;
+            }
+            const show = (of: FNote) => act(() => render(
+                <ParentComponent.Provider value={parent}>
+                    <Count of={of} />
+                </ParentComponent.Provider>,
+                container
+            ));
+            show(note);
+            expect(container.textContent).toBe("1");
+            const own = note.getAttributes();
+            vi.spyOn(note, "getAttributes").mockImplementation(
+                (type) => (type ? [] : [ ...own, ...own ]));
+            const reload = async (noteId: string) => {
+                const loadResults = new LoadResults([ {
+                    entityName: "attributes", entityId: "x",
+                    entity: { attributeId: "x", noteId, type: "label", name: "color" }
+                } as never ]);
+                loadResults.addAttribute("x", "cid");
+                await act(async () => {
+                    await parent.handleEvent("entitiesReloaded", { loadResults });
+                });
+            };
+            await reload(buildNote({ title: "Another" }).noteId);
+            expect(container.textContent).toBe("1");
+            await reload(note.noteId);
+            expect(container.textContent).toBe("2");
+            show(buildNote({ title: "Bare" }));
+            expect(container.textContent).toBe("0");
+        });
+
+        it("opens the info and the paths of the note on their keyboard actions", async () => {
+            const events = {
+                toggleRibbonTabNoteInfo: ".dropdown-note-info",
+                toggleRibbonTabNotePaths: ".dropdown-note-paths"
+            } as const;
+            for (const [ event, popup ] of Object.entries(events)) {
+                act(() => render(null, container));
+                const { parent } = await renderFor({ title: "Placed" });
+                expect(document.querySelector(popup), event).toBeNull();
+                await act(async () => {
+                    await parent.handleEvent(event as keyof typeof events, {});
+                });
+                await vi.waitFor(() => expect(document.querySelector(popup), event).not.toBeNull());
+            }
+        });
     });
 
     /** Hands the bar one of the keyboard actions it listens for, as the app's event bus would. */

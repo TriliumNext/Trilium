@@ -65,7 +65,8 @@ function getFontFamilies(options: FontOptions) {
  * family the browser resolves for itself.
  *
  * A reference the client would not register (one naming no note Trilium could have minted) is
- * left as it stands rather than built into a declaration.
+ * left as it stands rather than built into a declaration. A value with characters that could end
+ * the declaration is quoted as the name of one family.
  */
 function resolveFamily(optionValue: string) {
     if (optionValue === "monospace") {
@@ -73,13 +74,27 @@ function resolveFamily(optionValue: string) {
     }
 
     const noteId = customFontNoteId(optionValue);
-    return noteId ? `"${customFontFamily(noteId)}"` : optionValue;
+    if (noteId) {
+        return `"${customFontFamily(noteId)}"`;
+    }
+    return PLAIN_FAMILY_LIST.test(optionValue) ? optionValue : quoteFamily(optionValue);
 }
 
+/** Names of families, quoted or not, separated by commas. */
+const PLAIN_FAMILY_LIST = /^(?:[\p{L}\p{N} ,:._-]|"[^"\\\p{Cc}]*"|'[^'\\\p{Cc}]*')+$/u;
+
+function quoteFamily(family: string) {
+    return `"${family.replace(/\p{Cc}/gu, "").replace(/[\\"]/g, "\\$&")}"`;
+}
+
+/** Declares each size that is a percentage above zero; any other leaves the size to the theme. */
 function getFontSizes(options: FontOptions) {
     let style = "";
     for (const [ optionName, variable ] of SIZE_VARIABLES) {
-        style += `${variable}: ${options[optionName]}%;`;
+        const size = options[optionName] ?? "";
+        if (/^\d{1,4}(\.\d+)?$/.test(size) && Number(size) > 0) {
+            style += `${variable}: ${size}%;`;
+        }
     }
     return style;
 }

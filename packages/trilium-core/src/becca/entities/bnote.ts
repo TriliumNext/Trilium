@@ -28,6 +28,9 @@ import { decodeBase64 } from "../../services/utils/binary.js";
 import { formatDownloadTitle, isStringNote, normalize, randomString, replaceAll } from "../../services/utils/index.js";
 import { getVirtualNoteContent, isVirtualNoteContentWritable, setVirtualNoteContent } from "../../services/virtual_notes.js";
 
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
+
 const LABEL = "label";
 const RELATION = "relation";
 
@@ -1067,21 +1070,30 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getAttachments().filter((attachment) => attachment.title === title)[0];
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes();
+        const walk = (note: BNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    walk(parentNote);
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -1111,18 +1123,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return notePath?.join("/");
     }
 
+    /**
+     * Whether every path of the note to the root goes through `_hidden`. The root and `_hidden`
+     * itself are visible. Each note and parent link is visited once per call.
+     */
     isHiddenCompletely() {
         if (this.noteId === "root") {
             return false;
         }
 
-        for (const parentNote of this.parents) {
-            if (parentNote.noteId === "root") {
-                return false;
-            } else if (parentNote.noteId === "_hidden") {
-                continue;
-            } else if (!parentNote.isHiddenCompletely()) {
-                return false;
+        const visited = new Set<string>([ this.noteId ]);
+        const pending: BNote[] = [ this ];
+        for (let note = pending.pop(); note; note = pending.pop()) {
+            for (const parentNote of note.parents) {
+                if (parentNote.noteId === "root") {
+                    return false;
+                }
+                if (parentNote.noteId !== "_hidden" && !visited.has(parentNote.noteId)) {
+                    visited.add(parentNote.noteId);
+                    pending.push(parentNote);
+                }
             }
         }
 
@@ -1130,9 +1150,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     isDescendantOfNote(ancestorNoteId: string): boolean {
-        const notePaths = this.getAllNotePaths();
-
-        return notePaths.some((path) => path.includes(ancestorNoteId));
+        return this.noteId === ancestorNoteId || this.getAncestorNoteIds().includes(ancestorNoteId);
     }
 
     setAttribute(type: AttributeType, name: string, value?: string) {

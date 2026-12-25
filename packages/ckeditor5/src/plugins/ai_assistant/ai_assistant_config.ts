@@ -84,7 +84,7 @@ export interface AiCompletionUsage {
 /**
  * Host-provided transport for AI completions. The plugin knows nothing about providers, endpoints
  * or authentication — the client injects this the same way it injects `snippets.definitions` or
- * `syntaxHighlighting.loadHighlightJs`.
+ * `contentEmbed.detectLanguage`.
  *
  * The returned promise resolves when the stream finishes — with the run's usage, when the
  * provider reports it — and rejects on transport or provider error. An abort through `signal`

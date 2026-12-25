@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
     const state = {
         electron: false,
+        standalone: false,
         stored: {} as Record<string, string>,
         oauth: {} as Partial<OAuthStatus>,
         totpSet: false,
@@ -36,10 +37,12 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-// The whole sign-in section is server-only; the desktop app authenticates differently.
+// Sign-in is server-only: the desktop app authenticates differently, and standalone has no routes
+// for it. `isStandalone` is a constant, so a getter lets each case choose it before rendering.
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/utils")>()),
-    isElectron: () => mocks.state.electron
+    isElectron: () => mocks.state.electron,
+    get isStandalone() { return mocks.state.standalone; }
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -105,6 +108,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
     mocks.state.electron = false;
+    mocks.state.standalone = false;
     // What a real install holds for the protected-session row: a figure and the scale it is read at.
     mocks.state.stored = { protectedSessionTimeout: "600", protectedSessionTimeoutTimeScale: "1" };
     mocks.state.oauth = {};
@@ -170,6 +174,20 @@ describe("the page on a desktop build", () => {
             "sign_in_records.title"
         ]);
         expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+    });
+});
+
+describe("the page in the standalone build", () => {
+    it("offers the password and its protected session, without sign-in or its records", async () => {
+        mocks.state.standalone = true;
+        await open();
+
+        expect(cardHeadings()).toEqual([
+            "password.heading",
+            "password.protected_session_timeout"
+        ]);
+        expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+        expect(mocks.get).not.toHaveBeenCalledWith("sign-in/records");
     });
 });
 
@@ -293,6 +311,25 @@ describe("the OpenID card", () => {
         expect(button("oauth-disconnect-button")).not.toBeNull();
     });
 
+    it("shows a key in place of a provider's icon that is missing or cannot load", async () => {
+        mocks.state.oauth = { missingVars: [], enrolled: false, name: "", email: "" };
+        await open();
+        const icon = () => host.querySelector<HTMLElement>(".oauth-provider-icon");
+        expect(icon()?.className).toContain("bx-key");
+
+        render(null, host);
+        mocks.state.oauth = {
+            ...mocks.state.oauth, issuerIcon: "https://accounts.example.com/icon.png"
+        };
+        await open();
+        expect(icon()?.getAttribute("src")).toBe("https://accounts.example.com/icon.png");
+        // An error counts only once the effects of the icon have run, a frame after it is drawn.
+        await vi.waitFor(async () => {
+            await act(async () => void icon()?.dispatchEvent(new Event("error")));
+            expect(icon()?.className).toContain("bx-key");
+        });
+    });
+
     it("asks before unbinding, then for the password alone, and does nothing on a no", async () => {
         mocks.state.oauth = { missingVars: [], enrolled: true, name: "Ada", email: "ada@example.com" };
         mocks.confirm.mockResolvedValueOnce(false);
@@ -382,6 +419,15 @@ describe("changing the password", () => {
         await fillIn("wrong", "new", "new");
 
         expect(mocks.showError).toHaveBeenCalledWith("password.wrong_password");
+    });
+
+    it("stays open after a wrong password, whose message the request has already shown", async () => {
+        mocks.post.mockRejectedValueOnce("the answer of the server");
+        await open();
+        await fillIn("wrong", "new", "new");
+
+        expect(boxes().map((box) => box.value)).toEqual([ "wrong", "new", "new" ]);
+        expect(mocks.showMessage).not.toHaveBeenCalled();
     });
 
     it("says the data key cannot be read when that stops the password change", async () => {

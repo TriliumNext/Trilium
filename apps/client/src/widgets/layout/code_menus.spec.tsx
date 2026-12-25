@@ -138,6 +138,26 @@ describe("useTabWidthMenu", () => {
             [ { tabWidth: 2, useTabs: true } ]
         ]);
     });
+
+    it("shows the default indentation of the code settings over the options", () => {
+        const settings: CodeSettings = {
+            mime: "text/x-python",
+            setMime: vi.fn(),
+            tabWidth: undefined,
+            useTabs: undefined,
+            setIndentation: vi.fn(),
+            defaultIndentation: { tabWidth: 8, useTabs: true }
+        };
+        expect(renderTabWidthMenu(settings)().text).toBe("status_bar.tab_width_tabs 8");
+
+        const menu = renderTabWidthMenu({ ...settings, tabWidth: 2, useTabs: false });
+        expect(menu().text).toBe("status_bar.tab_width_spaces_short 2");
+        expect(describeItems(menu().items).filter((item) => item.includes("use_default")))
+            .toEqual([
+                "status_bar.tab_width_use_default_style status_bar.tab_width_style_tabs",
+                "status_bar.tab_width_use_default 8"
+            ]);
+    });
 });
 
 describe("useCodeLanguageMenu", () => {
@@ -175,6 +195,23 @@ describe("useCodeLanguageMenu", () => {
         // The dialog loads with its first opening.
         await vi.waitFor(() =>
             expect(document.querySelector(".code-mime-types-modal .modal-dialog")).not.toBeNull());
+    });
+
+    it("names no language for a MIME type that is not one of them", () => {
+        const textOf = (mime: string) => {
+            const note = buildCodeNote();
+            note.mime = mime;
+            let text: string | undefined;
+            function Harness() {
+                text = useCodeLanguageMenu(useNoteCodeSettings(note)).menu.text;
+                return null;
+            }
+            act(() => render(<Harness />, container));
+            act(() => render(null, container));
+            return text;
+        };
+        expect(textOf("text/x-python")).toBe("Python");
+        expect(textOf("application/x-unheard-of")).toBe("");
     });
 
     it("lists the languages in the stored order, or by name", () => {

@@ -80,7 +80,9 @@
     "focus-formatting-toolbar": "고정 서식 도구 모음과 편집기 사이에서 포커스를 이동합니다",
     "peek-left-pane": "콘텐츠 위에 떠 있는 임시 패널로 노트 트리 미리보기",
     "move-tab-left": "활성 탭을 왼쪽으로 한 칸 이동",
-    "move-tab-right": "활성 탭을 오른쪽으로 한 칸 이동"
+    "move-tab-right": "활성 탭을 오른쪽으로 한 칸 이동",
+    "copy-note-link": "다른 앱에서도 열 수 있는 현재 노트의 링크 복사",
+    "show-reminder-list": "\"미리 알림\" 페이지 열기"
   },
   "hidden-subtree": {
     "zen-mode": "젠 모드",
@@ -164,7 +166,8 @@
     "handwriting-title": "손글씨",
     "notifications-title": "알림",
     "resources-folder-title": "리소스",
-    "notification-sound-title": "알림 소리"
+    "notification-sound-title": "알림 소리",
+    "reminder-list-title": "미리 알림"
   },
   "keyboard_action_names": {
     "back-in-note-history": "노트 기록에서 뒤로 이동",
@@ -277,7 +280,9 @@
     "toggle-similar-notes": "유사한 노트 표시 전환",
     "peek-left-pane": "노트 트리 창 미리보기",
     "move-tab-left": "탭을 왼쪽으로 이동",
-    "move-tab-right": "탭을 오른쪽으로 이동"
+    "move-tab-right": "탭을 오른쪽으로 이동",
+    "copy-note-link": "노트 링크 복사",
+    "show-reminder-list": "미리 알림 표시"
   },
   "login": {
     "title": "로그인",
@@ -678,7 +683,6 @@
     "payload-title-general": "알림",
     "payload-title-reminder": "미리 알림",
     "payload-title-security": "보안 알림",
-    "payload-title-softwareUpdate": "소프트웨어 업데이트",
     "channel-stopped-title": "알림 채널이 중지되었습니다",
     "channel-disabled-description": "\"{{- title}}\" 채널이 비활성화되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",
     "channel-changed-description": "\"{{- title}}\" 채널이 활성화된 뒤 변경되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",
@@ -694,7 +698,18 @@
     "channel-replaced-title": "알림 채널의 전송 대상이 변경되었습니다",
     "channel-replaced-description": "\"{{- title}}\" 채널은 이제 새 대상으로 알림을 전달합니다. 본인이 변경하지 않았다면 알림 설정에서 채널을 확인하세요.",
     "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
-    "wrong-codes-description_other": "올바른 비밀번호를 입력한 뒤 잘못된 코드를 연속으로 {{count}}회 입력하여 코드 확인이 지연됩니다. 본인이 아니라면 비밀번호를 변경하세요."
+    "wrong-codes-description_other": "올바른 비밀번호를 입력한 뒤 잘못된 코드를 연속으로 {{count}}회 입력하여 코드 확인이 지연됩니다. 본인이 아니라면 비밀번호를 변경하세요.",
+    "system-hint": "자세한 내용은 Trilium을 열어 확인하세요.",
+    "system-progress": "{{percentage}}% 완료",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "대기 중인 미리 알림 {{count}}개",
+    "system-in-progress": "진행 중",
+    "system-close": "닫기",
+    "system-test-description": "Trilium 알림은 이렇게 표시됩니다.",
+    "system-test-title": "테스트 알림",
+    "software-update-title": "트리리움 {{version}} 버전이 출시되었습니다",
+    "software-update-release-notes": "릴리스 노트 보기",
+    "software-update-skip": "이 버전 건너뛰기"
   },
   "keyring": {
     "locked-title": "저장된 비밀 정보를 사용할 수 없습니다",
@@ -738,7 +753,7 @@
     "native-detail": "이 대화 상자 뒤의 창에서 변경 내용(요청 번호 {{ticketId}})을 확인할 수 있습니다.\n\n본인이 요청하지 않았다면 취소를 누르세요."
   },
   "reminders": {
-    "snooze": "나중에 알림",
+    "snooze": "미루기",
     "dismiss": "닫기",
     "default-text": "{{- start}}에 예정되어 있습니다.",
     "group-title": "{{- group}}: {{- title}}",

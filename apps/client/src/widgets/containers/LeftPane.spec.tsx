@@ -103,6 +103,26 @@ describe("LeftPane", () => {
         expect(triggerEvent).toHaveBeenCalledWith("paneModeChanged", { pane: "left", mode: "closed" });
     });
 
+    it("leaves the focus in the note as the pane closes, if the note has it", async () => {
+        const activeContext = { ntxId: "main" };
+        appContext.tabManager = {
+            getActiveContext: () => activeContext
+        } as unknown as typeof appContext.tabManager;
+        await mount(true);
+        document.body.insertAdjacentHTML("beforeend",
+            "<div class='note-split' data-ntx-id='main'><input class='in-note' /></div>");
+        document.querySelector<HTMLElement>(".in-note")?.focus();
+        triggerEvent.mockClear();
+        await trigger("setLeftPaneVisibility", { leftPaneVisible: false });
+        expect(getHost().classList.contains("hidden-int")).toBe(true);
+        expect(triggerEvent).not.toHaveBeenCalledWith("focusOnDetail", expect.anything());
+
+        await trigger("setLeftPaneVisibility", { leftPaneVisible: true });
+        document.querySelector<HTMLElement>(".in-note")?.blur();
+        await trigger("setLeftPaneVisibility", { leftPaneVisible: false });
+        expect(triggerEvent).toHaveBeenCalledWith("focusOnDetail", { ntxId: "main" });
+    });
+
     it("starts docked where the option says so, and its peek edge hides it", async () => {
         // The tabs are restored before the tree has loaded, so it missed `activeContextChanged`.
         const activeContext = { ntxId: "main" };

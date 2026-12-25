@@ -73,7 +73,6 @@
     "you_can_also_open": ", se poate deschide și "
   },
   "attachment_detail_2": {
-    "link_copied": "O legătură către atașament a fost copiată în clipboard.",
     "unrecognized_role": "Rol atașament necunoscut: „{{role}}”.",
     "deletion_badge": "Se șterge în {{time}}",
     "deletion_badge_soon": "Se șterge în curând",
@@ -858,8 +857,6 @@
     "zoom_out": "Micșorează",
     "show-cheatsheet": "Afișează ghidul rapid",
     "toggle-zen-mode": "Mod zen",
-    "new-version-available": "Actualizare nouă disponibilă",
-    "download-update": "Obțineți versiunea {{latestVersion}}",
     "search_notes": "Caută notițe",
     "show_deleted_notes": "Afișează notițele șterse"
   },
@@ -1096,11 +1093,6 @@
     "disabled": "dezactivată",
     "enabled": "activată",
     "title": "Bară de titlu nativă (necesită repornirea aplicației)"
-  },
-  "network_connections": {
-    "check_for_updates": "Verifică automat pentru actualizări",
-    "network_connections_title": "Conexiuni la rețea",
-    "check_for_updates_description": "Verifică versiunile noi pe GitHub și afișează o notificare în meniul global când sunt disponibile."
   },
   "note_actions": {
     "convert_into_attachment": "Convertește în atașament",
@@ -1571,9 +1563,6 @@
     "enable_tray_description": "Trilium trebuie repornit pentru ca această modificare să aibă efect.",
     "close_to_tray": "Închide în tray",
     "close_to_tray_description": "Când închideți fereastra, Trilium rămâne pornit în tray-ul de sistem, în loc să se oprească. Necesită activarea pictogramei din tray."
-  },
-  "update_available": {
-    "update_available": "Actualizare disponibilă"
   },
   "update_label_value": {
     "label_name_placeholder": "denumirea etichetei",

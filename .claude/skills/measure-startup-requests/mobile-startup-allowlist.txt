@@ -57,6 +57,7 @@
 /packages/codemirror/src/extensions/trilium_search_highlighter.ts
 /packages/codemirror/src/extensions/trilium_search_lint.ts
 /packages/codemirror/src/field_editor.ts
+/packages/commons/src/lib/app_links.ts
 /packages/commons/src/lib/attachment_roles.ts
 /packages/commons/src/lib/attribute_names.ts
 /packages/commons/src/lib/block_reference.ts
@@ -76,14 +77,17 @@
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts
+/packages/commons/src/lib/notification_render_hooks.ts
 /packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
 /packages/commons/src/lib/promoted_attribute_definition_parser.ts
+/packages/commons/src/lib/reminders/classes.ts
 /packages/commons/src/lib/rows.ts
 /packages/commons/src/lib/scroll_fade.ts
 /packages/commons/src/lib/search_syntax.ts
 /packages/commons/src/lib/shared_constants.ts
+/packages/commons/src/lib/step_timer.ts
 /packages/commons/src/lib/utils.ts
 /packages/splitjs/src/split.js
 /src/assets/icon-color.svg?import&url
@@ -396,6 +400,7 @@
 /src/widgets/shortcut_hints/shortcut_hint_button.css
 /src/widgets/shortcut_hints/shortcut_hint_button.tsx
 /src/widgets/shortcut_hints/shortcut_hints_kbd.css
+/src/widgets/type_widgets/constants.ts
 /src/widgets/type_widgets/file/media_environment.ts
 /src/widgets/type_widgets/helpers/split_editor_mode.ts
 /src/widgets/type_widgets/options/components/OptionsRow.css
@@ -422,6 +427,7 @@ ws://*/
 ? /src/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.woff2
 ? /src/services/note_save.ts
 ? /src/services/note_types.ts
+? /src/services/reminder_classes.ts
 ? /src/services/reminders.ts
 ? /src/widgets/layout/NoteTypeSwitcher.css
 ? /src/widgets/layout/NoteTypeSwitcher.tsx

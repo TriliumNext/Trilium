@@ -142,7 +142,8 @@
             {"id":"_help_hEKnvzPYgJsx","title":"Notification channels","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/notifications/channels"},{"type":"label","name":"iconClass","value":"bx bx-broadcast"}],"children":[
                 {"id":"_help_gzVTUaahZ8bL","title":"Email channels","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/notifications/channels/email"},{"type":"label","name":"iconClass","value":"bx bx-envelope"}]}
             ]},
-            {"id":"_help_xhLVfLVOrFRw","title":"Reminders","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/notifications/reminders"},{"type":"label","name":"iconClass","value":"bx bx-alarm"}]}
+            {"id":"_help_xhLVfLVOrFRw","title":"Reminders","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/notifications/reminders"},{"type":"label","name":"iconClass","value":"bx bx-alarm"}]},
+            {"id":"_help_vWEZkJqRG0Ma","title":"Reminder list","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/notifications/reminder-list"},{"type":"label","name":"iconClass","value":"bx bx-alarm-exclamation"}]}
         ]},
         {"id":"_help_YzMcWlCVeW09","title":"Active content","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/concepts/active-content"},{"type":"label","name":"iconClass","value":"bx bxs-widget"}]}
     ]},
@@ -237,7 +238,8 @@
         {"id":"_help_8QqnMzx393bx","title":"Grid View","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/grid"},{"type":"label","name":"iconClass","value":"bx bxs-grid"}]},
         {"id":"_help_mULW0Q3VojwY","title":"List View","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/list"},{"type":"label","name":"iconClass","value":"bx bx-list-ul"}]},
         {"id":"_help_CssoWBu8I7jF","title":"Collection Properties","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/collection-properties"},{"type":"label","name":"iconClass","value":"bx bx-cog"}]},
-        {"id":"_help_IF7Q6I9x7zuw","title":"Dashboard","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/dashboard"},{"type":"label","name":"iconClass","value":"bx bxs-dashboard"}]}
+        {"id":"_help_IF7Q6I9x7zuw","title":"Dashboard","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/dashboard"},{"type":"label","name":"iconClass","value":"bx bxs-dashboard"}]},
+        {"id":"_help_l5l4ga4e857F","title":"Task List","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/collections/task-list"},{"type":"label","name":"iconClass","value":"bx bx-task"}]}
     ]},
     {"id":"_help_BgmBlOIl72jZ","title":"Troubleshooting","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/troubleshooting"},{"type":"label","name":"iconClass","value":"bx bx-bug"}],"children":[
         {"id":"_help_wy8So3yZZlH9","title":"Reporting issues","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/troubleshooting/reporting-issues"},{"type":"label","name":"iconClass","value":"bx bx-bug-alt"}]},
@@ -306,6 +308,7 @@
             {"id":"_help_MI26XDLSAlCD","title":"CKEditor","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/technologies/ckeditor"},{"type":"label","name":"iconClass","value":"bx bx-file"}]}
         ]},
         {"id":"_help_m1lbrzyKDaRB","title":"Note ID","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/note-id"},{"type":"label","name":"iconClass","value":"bx bx-fingerprint"}]},
+        {"id":"_help_FWE6s9PvHivC","title":"App links","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/app-links"},{"type":"label","name":"iconClass","value":"bx bx-link-external"}]},
         {"id":"_help_0vTSyvhPTAOz","title":"Internal API","type":"book","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/internal-api"},{"type":"label","name":"iconClass","value":"bx bxs-component"}],"children":[
             {"id":"_help_z8O2VG4ZZJD7","title":"API Reference","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/internal-api/api-reference"},{"type":"label","name":"iconClass","value":"bx bx-book-content"}]}
         ]},

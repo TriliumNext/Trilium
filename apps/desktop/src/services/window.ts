@@ -251,7 +251,7 @@ function getWindowExtraOpts() {
         if (hasBackgroundEffects()) {
             if (coreUtils.isMac()) {
                 extraOpts.transparent = true;
-                extraOpts.visualEffectState = "active";
+                extraOpts.visualEffectState = "followWindow";
                 const vibrancy = getVibrancy();
                 if (vibrancy) {
                     extraOpts.vibrancy = vibrancy;
@@ -492,7 +492,7 @@ async function createSetupWindow() {
         icon: getIcon(),
         // Background effects (Mica on Windows 11 22H2+, vibrancy on macOS)
         ...(coreUtils.isWindows() && supportsBackgroundMaterial && { backgroundMaterial: "mica" as const }),
-        ...(coreUtils.isMac() && { transparent: true, visualEffectState: "active" as const, vibrancy: "under-window" as const }),
+        ...(coreUtils.isMac() && { transparent: true, visualEffectState: "followWindow" as const, vibrancy: "under-window" as const }),
         // The window controls draw over the page, as in the main window with its default
         // `nativeTitleBarVisible`; the page reserves `env(titlebar-area-height)` for them.
         titleBarStyle: coreUtils.isMac() ? "hiddenInset" : "hidden",

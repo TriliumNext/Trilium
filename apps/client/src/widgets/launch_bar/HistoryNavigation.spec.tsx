@@ -119,6 +119,19 @@ describe("useHistoryContextMenu", () => {
             .toEqual([ "Note 2" ]);
     });
 
+    it("shows no menu without a note in its direction", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue();
+        const openMenu = (direction: HistoryDirection) => renderButton(direction).dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        stubElectronHistory([ urlOf("note0"), urlOf("note1") ], 1, vi.fn());
+        openMenu("forward");
+        openMenu("back");
+        // The menu of the other direction, asked for later, is the only one.
+        await vi.waitFor(() => expect(show).toHaveBeenCalled());
+        await vi.dynamicImportSettled();
+        expect(show.mock.calls.map(([ { items } ]) => items.length)).toEqual([ 1 ]);
+    });
+
     it("adds the notes to the menu of a launcher", async () => {
         const launcherNote = buildNote({ id: "_lbBackInHistory", title: "Back" });
         const button = renderButton("back", launcherNote);

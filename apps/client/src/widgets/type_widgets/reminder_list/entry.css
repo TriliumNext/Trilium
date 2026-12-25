@@ -1,0 +1,102 @@
+.reminder-list-entry {
+    --note-list-view-large-icon-size: 1.5em;
+
+    display: grid;
+    grid-template-areas:
+        "icon path badges menu"
+        "icon title badges menu"
+        "icon when badges menu";
+    grid-template-columns: auto minmax(0, 1fr) fit-content(50%) auto;
+    align-items: center;
+    column-gap: 8px;
+
+    > .note-icon {
+        grid-area: icon;
+    }
+
+    .reminder-list-entry-path {
+        grid-area: path;
+        min-height: 1lh;
+        overflow: hidden;
+        font-size: 0.85em;
+        line-height: 1;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .reminder-list-entry-title {
+        display: flex;
+        grid-area: title;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        min-height: 1lh;
+
+        > a {
+            --link-color: var(--reminder-list-title-color);
+            --link-hover-color: var(--reminder-list-title-color);
+            --link-hover-background: transparent;
+
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+    }
+
+    .reminder-list-entry-off {
+        flex: none;
+        color: var(--reminder-list-off-color);
+    }
+
+    .reminder-list-entry-when {
+        grid-area: when;
+        overflow: hidden;
+        color: var(--muted-text-color);
+        font-size: 0.9em;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .reminder-list-entry-badges {
+        display: flex;
+        grid-area: badges;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .reminder-list-entry-menu {
+        grid-area: menu;
+    }
+
+    .ext-badge {
+        flex: none;
+
+        &.reminder-list-entry-edge,
+        &.reminder-badge-muted {
+            --color: var(--muted-text-color);
+        }
+
+        &.reminder-list-entry-class,
+        &.reminder-list-entry-edge {
+            padding-inline: 6px;
+            font-size: 0.65em;
+        }
+    }
+}
+
+@container reminder-list (max-width: 600px) {
+    .reminder-list-entry {
+        grid-template-areas:
+            "icon path menu"
+            "icon title menu"
+            "icon when menu"
+            "icon badges menu";
+        grid-template-columns: auto minmax(0, 1fr) auto;
+
+        .reminder-list-entry-badges {
+            justify-content: flex-start;
+        }
+    }
+}

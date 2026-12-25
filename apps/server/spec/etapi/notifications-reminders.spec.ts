@@ -68,7 +68,6 @@ describe("etapi/notifications, the answers to reminders", () => {
             deleteReminderNotes();
             options.setOption("reminderTimeZone", ZONE);
             options.setOption("reminderAllDayTime", "09:00");
-            options.setOption("reminderDefaultSnooze", "10m");
             options.setOption("notificationDisabledCategories", "[]");
         }));
     });
@@ -84,7 +83,7 @@ describe("etapi/notifications, the answers to reminders", () => {
         const read = await getReminder(card.id).expect(200);
         expect(read.headers["cache-control"]).toBe("no-store");
         expect(read.body).toEqual({
-            id: card.id, raisedAt: card.raisedAt, noteId: note.noteId,
+            id: card.id, raisedAt: card.raisedAt, noteId: note.noteId, class: "reminder",
             occurrence: "2026-12-14T09:00", isWaiting: true, isHeld: true, snooze: "5m",
             asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00",
             notifyBefore: "start", zone: ZONE
@@ -284,6 +283,33 @@ describe("etapi/notifications, the answers to reminders", () => {
             .code).toBe("REMINDER_NOT_FOUND");
     });
 
+    it("reads the card of a due date, and refuses it once its task is closed", async () => {
+        const { note, card } = raise("2026-12-14 | Invoice", "due");
+        expect((await getReminder(card.id).expect(200)).body).toMatchObject({ class: "due",
+            occurrence: "2026-12-14", isWaiting: true, start: "2026-12-14",
+            notifyBefore: "start" });
+        expect((await snooze(card.id, { raisedAt: card.raisedAt, duration: "1h" }).expect(200))
+            .body.answer).toBe("snoozed");
+        expect((await getReminder(card.id).expect(200)).body).toMatchObject({ class: "due",
+            isWaiting: false, answer: "snoozed" });
+
+        const closed = raise("2026-12-14 | Closed", "due");
+        cls.init(() => closed.note.setLabel("taskState", "done"));
+        const read = (await getReminder(closed.card.id).expect(200)).body;
+        expect(read).toMatchObject({ class: "due", isWaiting: false });
+        expect(read).not.toHaveProperty("answer");
+        for (const refused of [ snooze(closed.card.id, { raisedAt: closed.card.raisedAt }),
+            dismiss(closed.card.id, { raisedAt: closed.card.raisedAt }) ]) {
+            expect((await refused.expect(409)).body.code).toBe("REMINDER_NOT_WAITING");
+        }
+
+        // Without its label, the card has no reminder, and no class.
+        const gone = raise("2026-12-14 | Gone", "due");
+        cls.init(() => gone.note.removeLabel("due"));
+        expect((await getReminder(gone.card.id).expect(200)).body.class).toBeNull();
+        expect(note.getOwnedLabelValue("due")).toBe("2026-12-14 | Invoice");
+    });
+
     it("needs both notification flags of the token", async () => {
         const { card } = raise("2026-12-14 09:00 | Flags");
         const permissions = vi.spyOn(etapiTokenService, "getPermissions");
@@ -356,8 +382,9 @@ describe("etapi/notifications, the answers to reminders", () => {
     });
 });
 
-function raise(reminder: string) {
-    return raiseReminderCard(reminder, { writtenAtMs: WRITTEN, nowMs: NOW, zone: ZONE });
+function raise(reminder: string, reminderClass?: "due") {
+    return raiseReminderCard(reminder,
+        { writtenAtMs: WRITTEN, nowMs: NOW, zone: ZONE, reminderClass });
 }
 
 function getReminder(id: string) {

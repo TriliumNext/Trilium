@@ -5,18 +5,19 @@ import type {
     ReminderStatusInfo,
     ReminderStatusRequest
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { DEFAULT_REMINDER_CLASS } from "@triliumnext/commons/src/lib/reminders/classes.js";
 
+import { formatDateTime } from "../utils/formatters.js";
 import options from "./options.js";
+import { REMINDER_CLASS_CAPTIONS } from "./reminder_classes.js";
 import server from "./server.js";
 import { subscribeToMessages, unsubscribeToMessage } from "./ws.js";
 
 /** The status of a note's reminders that the reminder icon of the tree shows. */
 export interface NoteReminderStatus {
     status: ReminderStatus;
-    /** When the notification of the status is due: the next one, or the one that came. */
-    timeMs: number;
-    /** When its snooze ends; `null` for every status but `snoozed`. */
-    untilMs: number | null;
+    /** When the notification of the status is due, with the end of its snooze or its Dismiss. */
+    tooltip: string;
 }
 
 /** The callbacks of one call of `getReminderStatus()`. */
@@ -105,21 +106,25 @@ async function answerWaiters(
     }
 }
 
-/** A status of the route with its times in milliseconds, or `null` for a note it left out. */
+/** A status of the route as the icon shows it, or `null` for a note that the route left out. */
 function toNoteStatus(info: ReminderStatusInfo | undefined): NoteReminderStatus | null {
-    if (!info) {
-        return null;
-    }
-    return {
-        status: info.status,
-        timeMs: parseUtcTime(info.time),
-        untilMs: info.until === undefined ? null : parseUtcTime(info.until)
-    };
+    return info ? { status: info.status, tooltip: describeStatus(info) } : null;
 }
 
-/** A time of the reminder routes, such as `2026-12-20 08:00:00.000Z`, in milliseconds. */
-function parseUtcTime(time: string) {
-    return Date.parse(time.replace(" ", "T"));
+function describeStatus({ class: reminderClass, status, time, until }: ReminderStatusInfo) {
+    const captions = REMINDER_CLASS_CAPTIONS[reminderClass ?? DEFAULT_REMINDER_CLASS.name];
+    const times = { time: formatUtcTime(time) };
+    if (status === "snoozed" && until !== undefined) {
+        return captions.treeTooltipSnoozed({ ...times, until: formatUtcTime(until) });
+    }
+    return status === "dismissed"
+        ? captions.treeTooltipDismissed(times)
+        : captions.treeTooltip(times);
+}
+
+/** A time of the reminder routes, such as `2026-12-20 08:00:00.000Z`, on the user's clock. */
+function formatUtcTime(time: string) {
+    return formatDateTime(Date.parse(time.replace(" ", "T")), "medium", "short");
 }
 
 /** Resolves when the backend reports a finished sync, or after {@link FIRST_SYNC_WAIT_MS}. */

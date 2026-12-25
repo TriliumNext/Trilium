@@ -1,7 +1,7 @@
 import branchService from "./branches.js";
 import toastService from "./toast.js";
 import froca from "./froca.js";
-import { copyHtml } from "./clipboard_ext.js";
+import { copyHtml, getPortableNoteHref } from "./clipboard_ext.js";
 import linkService from "./link.js";
 import { t } from "./i18n.js";
 import { throwError } from "./ws.js";
@@ -89,7 +89,10 @@ async function copy(branchIds: string[]) {
     const textParts: string[] = [];
 
     for (const branch of froca.getBranches(clipboardBranchIds)) {
-        const $link = await linkService.createLink(`${branch.parentNoteId}/${branch.noteId}`, { referenceLink: true });
+        const parentNote = branch.parentNoteId ? froca.getNoteFromCache(branch.parentNoteId) : undefined;
+        const parentPath = parentNote?.getBestNotePathString() ?? branch.parentNoteId;
+        const $link = await linkService.createLink(`${parentPath}/${branch.noteId}`, { referenceLink: true });
+        $link.find("a").addBack("a").attr("href", (_index, href) => getPortableNoteHref(href));
         htmlParts.push($link[0].outerHTML);
         textParts.push($link.text());
     }

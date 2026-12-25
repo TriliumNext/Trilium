@@ -357,7 +357,7 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                         }, window.location.origin);
                     },
                     copyReference: (page: number) => {
-                        void copyReferenceWithToast(pdfReference(getNotePath(), page));
+                        void copyReferenceWithToast(pdfReference(getNotePath(), page), { isPortable: true });
                     }
                 });
             }
@@ -413,7 +413,8 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                         }, window.location.origin);
                     },
                     copyReference: (annotationId: string, pageNumber: number) => {
-                        void copyReferenceWithToast(pdfReference(getNotePath(), pageNumber, annotationId));
+                        const reference = pdfReference(getNotePath(), pageNumber, annotationId);
+                        void copyReferenceWithToast(reference, { isPortable: true });
                     }
                 });
 

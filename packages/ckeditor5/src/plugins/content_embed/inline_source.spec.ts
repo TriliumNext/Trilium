@@ -1,23 +1,29 @@
 import {
     _getModelData as getModelData,
     _setModelData as setModelData,
+    BlockQuote,
     ButtonView,
     ClassicEditor,
-    CodeBlock,
     DropdownView,
     Essentials,
     List,
     ListItemView,
     type ModelElement,
+    type ModelWriter,
     Paragraph,
     Undo,
     Widget
 } from "ckeditor5";
 import { BOX_SIZES } from "@triliumnext/commons/src/lib/content_embeds.js";
+import { MIME_TYPE_AUTO } from "@triliumnext/commons/src/lib/mime_type.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../../test/editor-kit.js";
 import BlockReferenceEditing from "../block_reference/block_reference_editing.js";
+import Footnotes from "../footnotes/footnotes.js";
+import InlineIconEditing from "../inline_icon/inline_icon_editing.js";
+import LinkEmbedEditing from "../link_embed/link_embed_editing.js";
+import ReferenceLink from "../referencelink.js";
 import { SIZE_ATTRIBUTES } from "../resizable_widgets/resizable_widgets.js";
 import ContentEmbedBoxSizeDropdown, {
     CONTENT_EMBED_BOX_SIZE_DROPDOWN
@@ -30,7 +36,7 @@ import ContentEmbed, {
     TOGGLE_CAPTION_COMMAND_NAME,
     TOGGLE_TITLE_COMMAND_NAME
 } from "./content_embed.js";
-import {
+import ContentEmbedInlineSource, {
     INSERT_INLINE_EMBED_COMMAND, type InlineEmbedSource, isExtendedCodeBlock
 } from "./inline_source.js";
 
@@ -151,17 +157,17 @@ describe("ContentEmbedInlineSource", () => {
             + ` data-code-line-numbers="true"><code class="language-mermaid">x</code></pre>`);
     });
 
-    it("leaves a code block of another language alone, and inline code", () => {
+    it("leaves inline code alone, and text beside the code of a <pre>", () => {
         editor.setData(
-            `<pre><code class="language-javascript">let a;</code></pre>`
-            + `<pre><code class="language-mermaid">graph TD;</code></pre>`
+            `<pre>\n<code class="language-mermaid">graph TD;</code>\n</pre>`
+            + `<pre>$ <code class="language-text-x-sh">ls</code></pre>`
             + `<p><code class="language-mermaid">graph LR;</code></p>`
         );
 
+        const embed = /<contentEmbed [^>]*language="([^"]*)"[^>]*><\/contentEmbed>/g;
         const model = getModelData(editor.model, { withoutSelection: true });
-        expect(model.match(/<contentEmbed /g)).toHaveLength(1);
-        expect(model).toContain(`language="mermaid"`);
-        expect(model).not.toContain("javascript");
+        expect(model.replace(embed, "[$1]"))
+            .toBe("[mermaid]<paragraph>$ </paragraph>[text-x-sh]<paragraph>graph LR;</paragraph>");
     });
 
     it("has the host render the source, and writes its changes outside the undo stack", () => {
@@ -243,12 +249,13 @@ describe("ContentEmbedInlineSource", () => {
         expect(loadInlineEmbed).not.toHaveBeenCalled();
     });
 
-    it("makes no embed of any code block when the host lists no inline language", async () => {
+    it("makes no diagram of any code block when the host lists no inline language", async () => {
         const bare = await createTestEditor([ Essentials, Paragraph, Widget, ContentEmbed ]);
         bare.setData(`<pre><code class="language-mermaid">graph TD;</code></pre>`);
 
-        expect(getModelData(bare.model, { withoutSelection: true }))
-            .not.toContain("<contentEmbed");
+        const embed = bare.model.document.getRoot()?.getChild(0) as ModelElement;
+        expect(isExtendedCodeBlock(bare, embed)).toBe(true);
+        expect(embed.getAttribute("language")).toBe(MIME_TYPE_AUTO);
     });
 
     it("inserts a new embed editable and untitled, and has its content take the focus", () => {
@@ -325,45 +332,269 @@ describe("ContentEmbedInlineSource", () => {
             .toMatchObject({ isTitleSupported: false, isCaptionSupported: false });
     });
 
+    describe("moving embeds", () => {
+        let loadNote: ReturnType<typeof vi.fn>;
+
+        beforeEach(async () => {
+            loadNote = vi.fn();
+            const showSource = (source: InlineEmbedSource, wrapper: HTMLElement) => {
+                wrapper.innerHTML = `<div class="include-note-content" tabindex="-1"></div>`;
+                wrapper.firstElementChild?.append(source.getSource());
+            };
+            loadInlineEmbed.mockImplementation(showSource);
+            editor = await createTestEditor([
+                Essentials, Paragraph, BlockQuote, Undo, Widget, ContentEmbed
+            ], {
+                contentEmbed: {
+                    inlineLanguages: [ "mermaid" ], loadInline: loadInlineEmbed, loadNote
+                }
+            });
+            editor.setData([ "a", "b", "c" ]
+                .map((source) => `<pre><code class="language-mermaid">${source}</code></pre>`)
+                .join("") + `<figure class="include-note" data-note-id="n1"></figure>`);
+        });
+
+        function getBlock(index: number) {
+            const block = editor.model.document.getRoot()?.getChild(index);
+            if (!block?.is("element")) {
+                throw new Error(`Expected a block at ${index}.`);
+            }
+            return block;
+        }
+
+        /** Moves the block at `from` before the one at `to`. */
+        function move(from: number, to: number, writer: ModelWriter) {
+            const root = editor.model.document.getRoot();
+            if (root) {
+                writer.move(writer.createRangeOn(getBlock(from)), root, to);
+            }
+        }
+
+        /** The content that each embed shows, in document order. */
+        function getShown() {
+            const wrappers = editor.editing.view.getDomRoot()
+                ?.querySelectorAll("figure > .include-note-wrapper");
+            return [ ...wrappers ?? [] ].map((wrapper) => wrapper.textContent);
+        }
+
+        it("keeps the content of an embed moved down, up or into a container", () => {
+            editor.model.change((writer) => move(0, 3, writer));
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            editor.model.change((writer) => move(2, 1, writer));
+            expect(getShown()).toEqual([ "b", "a", "c", "" ]);
+
+            editor.execute("undo");
+            editor.execute("undo");
+            expect(getShown()).toEqual([ "a", "b", "c", "" ]);
+            editor.execute("redo");
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+
+            editor.model.change((writer) => writer.setSelection(getBlock(1), "on"));
+            editor.execute("blockQuote");
+            expect(getBlock(1).name).toBe("blockQuote");
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(3);
+
+            // The listeners of the content find the embed that it moved with.
+            const contents = editor.editing.view.getDomRoot()
+                ?.querySelectorAll<HTMLElement>(".include-note-content");
+            contents?.[2]?.focus();
+            expect(editor.model.document.selection.getSelectedElement()).toBe(getBlock(2));
+        });
+
+        it("keeps the content of embeds that one change puts in another order", () => {
+            editor.model.change((writer) => {
+                move(1, 0, writer);
+                move(2, 0, writer);
+            });
+
+            expect(getShown()).toEqual([ "c", "b", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(3);
+        });
+
+        it("keeps the content of the embeds beside one that moves in a long note", () => {
+            // Past 200 children, the renderer gives the elements of moved children to others.
+            editor.setData(`${editor.getData()}${"<p>text</p>".repeat(200)}`);
+            loadInlineEmbed.mockClear();
+
+            editor.model.change((writer) => move(0, 2, writer));
+            expect(getShown()).toEqual([ "b", "a", "c", "" ]);
+            editor.model.change((writer) => move(2, 0, writer));
+            expect(getShown()).toEqual([ "c", "b", "a", "" ]);
+            expect(loadInlineEmbed).not.toHaveBeenCalled();
+        });
+
+        it("keeps where the content of the embeds is scrolled to", async () => {
+            const scroller = editor.editing.view.getDomRoot()
+                ?.querySelector<HTMLElement>(".include-note-content");
+            if (!scroller) {
+                throw new Error("Expected the content of an embed.");
+            }
+            scroller.style.cssText = "height: 40px; overflow: auto;";
+            scroller.innerHTML = `<div style="width: 4000px; height: 400px;"></div>`;
+            const scrolled = new Promise((resolve) => {
+                scroller.addEventListener("scroll", resolve, { once: true });
+            });
+            scroller.scrollTo({ top: 120, left: 30, behavior: "instant" });
+            await scrolled;
+
+            for (const [ from, to ] of [ [ 0, 3 ], [ 2, 0 ] ]) {
+                editor.model.change((writer) => move(from, to, writer));
+                expect([ scroller.scrollTop, scroller.scrollLeft ]).toEqual([ 120, 30 ]);
+            }
+
+            // Content that the host removed is not scrolled.
+            const scrollTo = vi.spyOn(scroller, "scrollTo");
+            scroller.remove();
+            editor.model.change((writer) => move(0, 3, writer));
+            expect(scrollTo).not.toHaveBeenCalled();
+        });
+
+        it("loads the content of an embed that changes its box size as it moves", () => {
+            editor.model.change((writer) => {
+                writer.setAttribute("boxSize", "full", getBlock(0));
+                move(0, 3, writer);
+            });
+
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+            expect(loadInlineEmbed.mock.calls[3][2]).toBe("full");
+        });
+
+        it("loads the content of an embed that comes back, or that shows a note", () => {
+            const removed = getBlock(0);
+            editor.model.change((writer) => writer.remove(removed));
+            // The model keeps removed embeds, which must not hold their content in memory.
+            const inlineSource = editor.plugins.get(ContentEmbedInlineSource);
+            expect(inlineSource.reuseWrapper(removed)).toBeNull();
+            editor.execute("undo");
+            expect(getShown()).toEqual([ "a", "b", "c", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+
+            // A frame in the content of a note loads again wherever it moves in the page.
+            expect(loadNote).toHaveBeenCalledOnce();
+            editor.model.change((writer) => move(3, 0, writer));
+            expect(getShown()).toEqual([ "", "a", "b", "c" ]);
+            expect(loadNote).toHaveBeenCalledTimes(2);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+        });
+
+        it("lets go of the content of every embed with the editor", async () => {
+            const embed = getBlock(0);
+            const inlineSource = editor.plugins.get(ContentEmbedInlineSource);
+            expect(inlineSource.reuseWrapper(embed)).not.toBeNull();
+
+            await editor.destroy();
+            expect(inlineSource.reuseWrapper(embed)).toBeNull();
+        });
+    });
+
     describe("extended code blocks", () => {
-        it("loads a marked code block of any language as an embed, and saves it back", () => {
-            editor.setData(`<pre class="extended-code-block">`
-                + `<code class="language-text-x-python">def a():\n    pass</code></pre>`);
+        it("loads a code block of any language as an embed, and saves it back", () => {
+            const source = "def a():\n    pass";
+            const html = `<pre><code class="language-text-x-python">${source}</code></pre>`;
 
-            const embed = getEmbed();
-            expect(isExtendedCodeBlock(editor, embed)).toBe(true);
-            expect(embed.getAttribute("language")).toBe("text-x-python");
-            expect(embed.getAttribute("source")).toBe("def a():\n    pass");
-            // A code block that has no settings of an embed opens as a code block shows.
-            expect([ "boxSize", "hideTitle", "editable", "displayMode" ]
-                .map((name) => embed.getAttribute(name)))
-                .toEqual([ "full", true, true, undefined ]);
-            expect(editor.getData()).toBe(`<pre class="extended-code-block" data-box-size="full"`
-                + ` data-hide-title="true" data-editable="true">`
-                + `<code class="language-text-x-python">def a():\n    pass</code></pre>`);
+            // Version 0.107 saved a class and the settings of the embed.
+            for (const saved of [ html, html.replace("<pre>", `<pre class="extended-code-block"`
+                + ` data-box-size="full" data-hide-title="true" data-editable="true">`) ]) {
+                editor.setData(saved);
 
-            editor.setData(`<pre class="extended-code-block"><code class="hljs">a</code></pre>`);
-            expect(getEmbed().getAttribute("language")).toBe("text-plain");
+                const embed = getEmbed();
+                expect(isExtendedCodeBlock(editor, embed)).toBe(true);
+                expect([ "language", "source", "boxSize", "hideTitle", "editable", "displayMode" ]
+                    .map((name) => embed.getAttribute(name)))
+                    .toEqual([ "text-x-python", source, "full", true, true, undefined ]);
+                expect(editor.getData()).toBe(html);
+            }
 
             editor.setData(`<pre><code class="language-mermaid">a</code></pre>`);
             expect(isExtendedCodeBlock(editor, getEmbed())).toBe(false);
         });
 
-        it("keeps the box size, the flags and the code view that it saved", () => {
-            const html = `<pre class="extended-code-block" data-box-size="resizable"`
-                + ` data-hide-title="true" data-code-tab-width="2">`
-                + `<code class="language-text-x-python">x</code></pre>`;
-            editor.setData(html);
+        it("leaves the language of a code block without a known one to be detected", () => {
+            const auto = `<pre><code class="language-${MIME_TYPE_AUTO}">a</code></pre>`;
+            editor.setData(`<pre><code>a</code></pre>`
+                + `<pre><code class="hljs">a</code></pre>`
+                + `<pre><code class="hljs language-js">a</code></pre>`);
+            expect(editor.getData()).toBe(auto + auto + auto);
 
-            expect([ "boxSize", "editable", "codeTabWidth" ]
-                .map((name) => getEmbed().getAttribute(name)))
-                .toEqual([ "resizable", undefined, "2" ]);
-            expect(editor.getData()).toBe(html);
+            // A later version can have set a language that this one does not know.
+            const later = `<pre><code class="language-text-x-later">a</code></pre>`;
+            editor.setData(later + later.replace("language-", "hljs language-"));
+            expect(editor.getData()).toBe(later + later);
+        });
+
+        it("saves the settings that a code block at its defaults has not", () => {
+            const blocks = [
+                `<pre style="--include-note-width:30em;" data-box-size="resizable"`
+                    + ` data-position="left" data-hide-title="true" data-editable="true">`,
+                `<pre data-box-size="resizable" data-hide-title="true" data-code-tab-width="2">`,
+                `<pre data-box-size="full" data-hide-title="true">`,
+                `<pre data-code-wrap-lines="true" data-code-line-numbers="false">`
+            ].map((pre) => `${pre}<code class="language-text-x-python">x</code></pre>`);
+
+            for (const html of blocks) {
+                editor.setData(html);
+                expect(editor.getData()).toBe(html);
+            }
+        });
+
+        it("saves the links and icons in code as loaded, until the code changes", async () => {
+            const sanitizeHtml = vi.fn((html: string) => html.replace(` onclick="x()"`, ""));
+            const rich = await createTestEditor([
+                Essentials, Paragraph, Widget, ContentEmbed, ReferenceLink, InlineIconEditing,
+                LinkEmbedEditing, Footnotes
+            ], {
+                contentEmbed: { inlineLanguages: [], loadInline: loadInlineEmbed, sanitizeHtml }
+            });
+            const wrap = (code: string) =>
+                `<pre><code class="language-text-x-python">${code}</code></pre>`;
+            const objects = [
+                [ `<a class="reference-link" href="#root/abc">My  note</a>`, "My  note" ],
+                [ `<span class="tn-icon bx bx-star"></span>`, "" ],
+                [ `<span class="link-mention" data-url="https://example.com"></span>`, "" ],
+                [ `<span class="footnote-reference" data-footnote-reference=""`
+                    + ` data-footnote-index="1" data-footnote-id="f1"><sup><a href="#fnf1">[1]</a>`
+                    + `</sup></span>`, "[1]" ]
+            ];
+
+            for (const [ object, text ] of objects) {
+                const html = wrap(`if a &lt; b:\n    x  =  ${object}\n`);
+                rich.setData(html);
+                const embed = rich.model.document.getRoot()?.getChild(0) as ModelElement;
+                expect(embed.getAttribute("source")).toBe(`if a < b:\n    x  =  ${text}\n`);
+                expect(rich.getData()).toBe(html);
+
+                const source = loadInlineEmbed.mock.lastCall?.[0] as InlineEmbedSource;
+                source.setSource("changed");
+                expect(rich.getData()).toBe(wrap("changed"));
+                // The same code again, as after an undo.
+                source.setSource(`if a < b:\n    x  =  ${text}\n`);
+                expect(rich.getData()).toBe(html);
+            }
+
+            // Formatting is no part of the code, and what the page runs is not kept.
+            sanitizeHtml.mockClear();
+            rich.setData(wrap(`<span class="hljs-keyword">if</span> <b>a</b><br>b`));
+            expect(rich.getData()).toBe(wrap("if a\nb"));
+            expect(sanitizeHtml).not.toHaveBeenCalled();
+            rich.setData(wrap(`<a class="reference-link" href="#root/abc" onclick="x()">A</a>`));
+            expect(rich.getData()).toBe(wrap(`<a class="reference-link" href="#root/abc">A</a>`));
+        });
+
+        it("saves the text of a link in code without a host that sanitizes it", async () => {
+            const bare = await createTestEditor([
+                Essentials, Paragraph, Widget, ContentEmbed, ReferenceLink
+            ]);
+            const block = (code: string) =>
+                `<pre><code class="language-text-plain">${code}</code></pre>`;
+
+            bare.setData(block(`<a class="reference-link" href="#root/abc">A</a>`));
+            expect(bare.getData()).toBe(block("A"));
         });
 
         it("marks the box of the editing view, and none of a diagram", () => {
-            editor.setData(`<pre class="extended-code-block">`
-                + `<code class="language-text-x-python">x</code></pre>`
+            editor.setData(`<pre><code class="language-text-x-python">x</code></pre>`
                 + `<pre><code class="language-mermaid">a</code></pre>`);
 
             const figures = editor.editing.view.getDomRoot()?.querySelectorAll("figure") ?? [];
@@ -373,8 +604,7 @@ describe("ContentEmbedInlineSource", () => {
         });
 
         it("changes the language through the code view command", () => {
-            editor.setData(`<pre class="extended-code-block">`
-                + `<code class="language-text-plain">x</code></pre>`);
+            editor.setData(`<pre><code class="language-text-plain">x</code></pre>`);
             editor.model.change((writer) => writer.setSelection(getEmbed(), "on"));
 
             editor.execute(CODE_VIEW_COMMAND_NAME, { language: "text/x-c++src" });
@@ -399,137 +629,48 @@ describe("ContentEmbedInlineSource", () => {
 
             const embed = editor.model.document.selection.getSelectedElement();
             expect(embed?.getAttribute("boxSize")).toBe("full");
-            expect(editor.getData()).toBe(`<pre class="extended-code-block" data-box-size="full"`
-                + ` data-hide-title="true" data-editable="true">`
-                + `<code class="language-text-x-python"></code></pre>`);
+            expect(editor.getData())
+                .toBe(`<pre><code class="language-text-x-python"></code></pre>`);
         });
 
-        it("leaves an unmarked code block to the code blocks, and keeps the block ID", async () => {
-            const withCodeBlocks = await createTestEditor([
-                Essentials, Paragraph, Widget, CodeBlock, ContentEmbed, BlockReferenceEditing
+        it("keeps the block ID on the <code>, where a code block of CKEditor has it", async () => {
+            const referenced = await createTestEditor([
+                Essentials, Paragraph, Widget, ContentEmbed, BlockReferenceEditing
             ], {
                 contentEmbed: { inlineLanguages: [ "mermaid" ], loadInline: loadInlineEmbed }
             });
-            withCodeBlocks.setData(`<pre><code class="language-plaintext">a</code></pre>`
-                + `<pre class="extended-code-block"><code class="language-text-x-python"`
-                + ` data-trilium-block-id="b1">x</code></pre>`);
-
-            const model = getModelData(withCodeBlocks.model, { withoutSelection: true });
-            expect(model).toMatch(/^<codeBlock [^>]*>a<\/codeBlock><contentEmbed /);
-            // An embed keeps its block ID on the <code>, as a code block does.
-            const saved = ` data-editable="true"><code class="language-text-x-python"`
+            const html = `<pre><code class="language-text-x-python"`
                 + ` data-trilium-block-id="b1">x</code></pre>`;
-            expect(withCodeBlocks.getData()).toContain(saved);
+            referenced.setData(html);
+            expect(referenced.getData()).toBe(html);
 
             // An earlier version saved the block ID on the <pre>, also of a diagram.
-            withCodeBlocks.setData(`<pre class="extended-code-block" data-trilium-block-id="b1">`
+            referenced.setData(`<pre data-trilium-block-id="b1">`
                 + `<code class="language-text-x-python">x</code></pre>`
                 + `<pre data-trilium-block-id="b:2"><code class="language-mermaid">a</code></pre>`);
-            expect(withCodeBlocks.getData()).toContain(saved);
-            expect(withCodeBlocks.getData()).toContain(`<code class="language-mermaid">a</code>`);
+            expect(referenced.getData()).toContain(html);
+            expect(referenced.getData()).toContain(`<code class="language-mermaid">a</code>`);
         });
 
-        describe("in place of the code blocks of CKEditor", () => {
-            const PYTHON = { language: "text-x-python", label: "Python" };
-
-            function createReplacing(plugins = [ BlockReferenceEditing ]) {
-                return createTestEditor([
-                    Essentials, Paragraph, Widget, CodeBlock, ContentEmbed, ...plugins
-                ], {
-                    contentEmbed: {
-                        inlineLanguages: [ "mermaid" ],
-                        isCodeBlockExtended: true,
-                        loadInline: loadInlineEmbed
-                    }
-                });
-            }
-
-            /** An editor that keeps the code blocks of CKEditor, as one before the replacement. */
-            function createPlain(plugins = [ BlockReferenceEditing ]) {
-                return createTestEditor([ Essentials, Paragraph, CodeBlock, ...plugins ], {
-                    codeBlock: { languages: [ PYTHON ] }
-                });
-            }
-
-            it("loads every code block as one, and saves it as CKEditor does", async () => {
-                const replacing = await createReplacing();
-                const plain = await createPlain();
-                const html = `<pre><code class="language-text-x-python">`
-                    + `def a():\n    pass</code></pre>`;
-
-                for (const saved of [ html, html.replace("<pre>", `<pre class="extended-code-block"`
-                    + ` data-box-size="full" data-hide-title="true" data-editable="true">`) ]) {
-                    replacing.setData(saved);
-                    const embed = replacing.model.document.getRoot()?.getChild(0) as ModelElement;
-                    expect(isExtendedCodeBlock(replacing, embed)).toBe(true);
-                    expect([ "language", "source", "boxSize", "hideTitle", "editable" ]
-                        .map((name) => embed.getAttribute(name)))
-                        .toEqual([ "text-x-python", "def a():\n    pass", "full", true, true ]);
-                    expect(replacing.getData()).toBe(html);
-                }
-                plain.setData(html);
-                expect(plain.getData()).toBe(html);
-
-                // A code block in no known language leaves its language to be detected, as in
-                // CKEditor, and a diagram stays a diagram.
-                const auto = `<code class="language-text-x-trilium-auto">a</code></pre>`;
-                replacing.setData(`<pre><code>a</code></pre>`
-                    + `<pre><code class="language-js">a</code></pre>`
-                    + `<pre><code class="language-mermaid">graph TD;</code></pre>`);
-                expect(replacing.getData()).toBe(`<pre>${auto}<pre>${auto}`
-                    + `<pre data-box-size="resizable" data-display-mode="split"`
-                    + ` data-hide-title="true" data-editable="true">`
-                    + `<code class="language-mermaid">graph TD;</code></pre>`);
+        it("keeps a code block in its list item, and a diagram out of it", async () => {
+            const listed = await createTestEditor([
+                Essentials, Paragraph, Widget, List, ContentEmbed
+            ], {
+                contentEmbed: { inlineLanguages: [ "mermaid" ], loadInline: loadInlineEmbed }
             });
+            const html = `<ol><li><p>one</p><pre><code class="language-text-x-python">x</code>`
+                + `</pre></li><li>two</li></ol>`;
 
-            it("saves the settings that a code block has not, and no class", async () => {
-                const replacing = await createReplacing();
-                const blocks = [
-                    `<pre style="--include-note-width:30em;" data-box-size="resizable"`
-                        + ` data-position="left" data-hide-title="true" data-editable="true">`,
-                    `<pre data-box-size="full" data-hide-title="true">`,
-                    `<pre data-code-wrap-lines="true" data-code-line-numbers="false">`
-                ].map((pre) => `${pre}<code class="language-text-x-python">x</code></pre>`);
+            listed.setData(html);
+            expect(getModelData(listed.model, { withoutSelection: true }))
+                .toMatch(/<contentEmbed [^>]*listItemId="[^>]*source="x">/);
+            expect(listed.getData().replace(/ data-list-item-id="[^"]*"/g, "")).toBe(html);
 
-                for (const html of blocks) {
-                    replacing.setData(html);
-                    expect(replacing.getData()).toBe(html);
-                }
-            });
-
-            it("keeps the block ID of a code block where CKEditor reads it", async () => {
-                const replacing = await createReplacing();
-                const plain = await createPlain();
-                const html = `<pre><code class="language-text-x-python"`
-                    + ` data-trilium-block-id="b1">x</code></pre>`;
-
-                replacing.setData(html);
-                plain.setData(html);
-                expect(replacing.getData()).toBe(html);
-                expect(plain.getData()).toBe(html);
-            });
-
-            it("keeps a code block in its list item, and a diagram out of it", async () => {
-                const replacing = await createReplacing([ List ]);
-                const plain = await createPlain([ List ]);
-                const getData = (editor: ClassicEditor) =>
-                    editor.getData().replace(/ data-list-item-id="[^"]*"/g, "");
-                const html = `<ol><li><p>one</p><pre><code class="language-text-x-python">x</code>`
-                    + `</pre></li><li>two</li></ol>`;
-
-                replacing.setData(html);
-                plain.setData(html);
-                expect(getModelData(replacing.model, { withoutSelection: true }))
-                    .toMatch(/<contentEmbed [^>]*listItemId="[^>]*source="x">/);
-                expect(getData(replacing)).toBe(html);
-                expect(getData(plain)).toBe(html);
-
-                replacing.setData(`<ul><li>one<pre><code class="language-mermaid">a</code></pre>`
-                    + `</li></ul>`);
-                const model = getModelData(replacing.model, { withoutSelection: true });
-                expect(model).toMatch(/<contentEmbed [^>]*language="mermaid"/);
-                expect(model).not.toMatch(/<contentEmbed [^>]*listItemId/);
-            });
+            listed.setData(
+                `<ul><li>one<pre><code class="language-mermaid">a</code></pre></li></ul>`);
+            const model = getModelData(listed.model, { withoutSelection: true });
+            expect(model).toMatch(/<contentEmbed [^>]*language="mermaid"/);
+            expect(model).not.toMatch(/<contentEmbed [^>]*listItemId/);
         });
 
         it("writes the source that the host holds back before a copy", async () => {
@@ -544,8 +685,7 @@ describe("ContentEmbedInlineSource", () => {
                     flushInline: () => source?.setSource("y")
                 }
             });
-            copying.setData(`<pre class="extended-code-block">`
-                + `<code class="language-text-plain">x</code></pre>`);
+            copying.setData(`<pre><code class="language-text-plain">x</code></pre>`);
             const embed = copying.model.document.getRoot()?.getChild(0);
             if (!embed) throw new Error("Expected an embed.");
             copying.model.change((writer) => writer.setSelection(embed, "on"));

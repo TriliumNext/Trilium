@@ -1,4 +1,4 @@
-import { DEFAULT_CUSTOM_TASK_STATES, DEFAULT_TASK_STATES, DONE_STATE_ID, DONE_TASK_STATE, isAnchorState, NONE_STATE_ID, NONE_TASK_STATE, TASK_STATES_CONTAINER_ID, type TaskStateDef, validateTaskStates } from "@triliumnext/commons";
+import { DEFAULT_CUSTOM_TASK_STATES, DEFAULT_TASK_STATES, isAnchorState, readTaskStates, TASK_STATES_CONTAINER_ID, type TaskStateDef, type TaskStateSource } from "@triliumnext/commons";
 import Color from "color";
 import { t } from "i18next";
 
@@ -10,45 +10,30 @@ import noteService from "./notes.js";
 import { decodeCssEscapes, escapeCssString } from "./utils/index.js";
 
 /**
- * Returns the task states from the `_taskStates` hidden subtree, in note order.
- * The `none`/`done` anchor notes map to their fixed built-in definitions; other
- * children are read from their promoted attributes. Invalid custom states are
- * dropped. Falls back to {@link DEFAULT_TASK_STATES} when the container is
- * missing or empty.
+ * Returns the task states that the notes of the `_taskStates` hidden subtree define, in their order
+ * and without the invalid ones (see `readTaskStates()`). Falls back to {@link DEFAULT_TASK_STATES}
+ * when the container is missing or empty.
+ *
+ * @param sources the definition notes, from Becca without them.
  */
-export function getTaskStates(): TaskStateDef[] {
-    const container = becca.notes[TASK_STATES_CONTAINER_ID];
-    if (!container) {
-        return DEFAULT_TASK_STATES;
-    }
-
-    const states = container.getChildNotes()
-        .map((note): TaskStateDef | null => {
-            if (note.noteId === NONE_STATE_ID) {
-                return NONE_TASK_STATE;
-            }
-            if (note.noteId === DONE_STATE_ID) {
-                return DONE_TASK_STATE;
-            }
-            // Archived definition notes are completely ignored — never enumerated.
-            if (note.isArchived) {
-                return null;
-            }
-            return {
-                id: note.noteId,
-                name: note.getLabelValue("stateId") ?? "",
-                title: note.title,
-                markdownSymbol: note.getLabelValue("markdownSymbol") ?? "",
-                isCompleted: note.getLabelValue("isCompleted") === "true",
-                color: note.getLabelValue("color") ?? "",
-                icon: note.getLabelValue("iconClass") ?? "",
-                isHidden: note.getLabelValue("isHidden") === "true"
-            };
-        })
-        .filter((state): state is TaskStateDef => state !== null);
-
-    const {valid} = validateTaskStates(states);
+export function getTaskStates(sources = listStateSources()): TaskStateDef[] {
+    const { valid } = readTaskStates(sources);
     return valid.length ? valid : DEFAULT_TASK_STATES;
+}
+
+function listStateSources(): TaskStateSource[] {
+    const branches = becca.notes[TASK_STATES_CONTAINER_ID]?.getChildBranches() ?? [];
+    return branches.map((branch) => {
+        const note = branch.childNote;
+        return {
+            noteId: note.noteId,
+            title: note.title,
+            position: branch.notePosition,
+            /* v8 ignore next -- a branch in Becca has its ID */
+            branchId: branch.branchId ?? "",
+            readLabel: (name) => note.getLabelValue(name)
+        };
+    });
 }
 
 /**

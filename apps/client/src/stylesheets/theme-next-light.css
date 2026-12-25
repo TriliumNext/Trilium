@@ -306,7 +306,6 @@
     --timeline-bullet-hover-color: black;
     --timeline-connector-color: #f1f1f1;
     --timeline-connector-active-color: #ddd;
-    --timeline-connector-hover-blend-mode: multiply;
 
     --tooltip-background-color: rgba(0, 0, 0, 0.818);
     --tooltip-foreground-color: #ffffffeb;
@@ -402,6 +401,9 @@
     --bell-icon-progress-color: color-mix(in srgb, currentColor 25%, transparent);
     --bell-icon-segment-color: #c4c4c4;
 
+    --notification-card-due-now-color: #a04800;
+    --notification-card-overdue-color: #b71c1c;
+
 }
 
 #left-pane .fancytree-node.tinted,
@@ -444,6 +446,7 @@
 .tn-embedded-note-sheet.with-hue,
 .nested-note-list-item.with-hue,
 .note-book-card.with-hue .note-book-header,
+.reminder-list-entry.with-hue,
 .ck-template-icon.with-hue,
 .board-column h3 {
     --note-icon-custom-background-color: hsl(var(--custom-color-hue), 44.5%, 43.1%);

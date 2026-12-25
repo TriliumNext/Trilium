@@ -5,6 +5,8 @@ This can be especially useful to include dependencies for your [scripts](../../S
 
 Each note exclusively owns its attachments, meaning attachments cannot be shared or linked from one note to another. If an attachment link is copied to a different note, the attachment itself is duplicated, and the copies are managed independently thereafter.
 
+The _Copy reference to clipboard_ action of a file attachment copies a link that also works when pasted into another application, where it opens the note on the attachment (see <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>). For an image attachment, the same action copies the image itself, to embed it in another note.
+
 Attachments, especially image files, are the recommended method for embedding visuals in notes. It is important to link image attachments within the text of the owning note; otherwise, they will be automatically deleted after a configurable timeout period if not referenced.
 
 ## Types of attachments

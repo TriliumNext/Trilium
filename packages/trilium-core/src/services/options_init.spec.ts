@@ -1,12 +1,13 @@
-import type {
-    DeviceRecordEntry,
-    EntityChange,
-    EntityRow,
-    EtapiTokenRow,
-    OptionDefinitions,
-    OptionMap,
-    OptionNames,
-    OptionRow
+import {
+    type DeviceRecordEntry,
+    type EntityChange,
+    type EntityRow,
+    type EtapiTokenRow,
+    MIME_TYPES_DICT,
+    type OptionDefinitions,
+    type OptionMap,
+    type OptionNames,
+    type OptionRow
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -169,6 +170,22 @@ describe("initStartupOptions", () => {
         const { created } = runWith({ locale: "de" });
         expect(created.has("locale")).toBe(false);
         expect(created.get("revisionSnapshotTimeInterval")).toBe("600");
+        expect(created.get("codeBlockLineNumbers")).toBe("false");
+    });
+
+    it("enables the default languages of the dictionary in a new database only", () => {
+        const { created } = runWith({});
+        const enabled: (string | null)[] = JSON.parse(created.get("codeNotesMimeTypes") ?? "[]");
+        expect(enabled).toContain("text/x-ini");
+        // Plain text is always enabled. The list also has a `null`.
+        const defaults = MIME_TYPES_DICT
+            .filter((entry) => entry.default && entry.mime !== "text/plain")
+            .map(({ mime }) => mime);
+        expect(enabled.filter((mime) => mime !== null).sort()).toEqual(defaults.sort());
+
+        const existing = runWith({ codeNotesMimeTypes: "[\"text/x-python\"]" });
+        expect(existing.created.has("codeNotesMimeTypes")).toBe(false);
+        expect(existing.set.has("codeNotesMimeTypes")).toBe(false);
     });
 
     it("makes every note wait for a sync that the version before left incomplete", () => {
@@ -188,7 +205,7 @@ describe("initStartupOptions", () => {
         expect(fresh.created.get("zoomFactor")).toBe("0.9");
         expect(fresh.created.get("aiEnabled")).toBe("false");
         expect(fresh.created.get("codeNoteTheme")).toBe("default:vs-code-dark");
-        expect(fresh.created.get("codeBlockTheme")).toBe("default:stackoverflow-dark");
+        expect(fresh.created.get("codeBlockTheme")).toBe("default:vs-code-dark");
         expect(fresh.set.size).toBe(0);
 
         const legacy = runWith({ syncServerTimeout: "120000", experimentalFeatures: "[\"llm\"]", theme: "light" });
@@ -197,18 +214,20 @@ describe("initStartupOptions", () => {
         expect(legacy.created.get("zoomFactor")).toBe("1.0");
         expect(legacy.created.get("aiEnabled")).toBe("true");
         expect(legacy.created.get("codeNoteTheme")).toBe("default:vs-code-light");
-        expect(legacy.created.get("codeBlockTheme")).toBe("default:stackoverflow-light");
+        expect(legacy.created.get("codeBlockTheme")).toBe("default:vs-code-light");
 
         expect(runWith({ syncServerTimeout: "60", experimentalFeatures: "[]" }).created.get("aiEnabled")).toBe("false");
         expect([ "reminderHeldSince", "reminderServerHolds", "reminderPushHolds",
-            "reminderAnnounced" ].map((name) => fresh.created.get(name)))
-            .toEqual([ "{}", "", "", "[]" ]);
+            "reminderPushers", "reminderAnnounced" ].map((name) => fresh.created.get(name)))
+            .toEqual([ "{}", "", "", "[]", "[]" ]);
         for (const [ theme, expected ] of [
             [ "next-light", "default:vs-code-light" ],
             [ "dark", "default:vs-code-dark" ],
             [ "next-dark", "default:vs-code-dark" ]
         ]) {
-            expect(runWith({ theme }).created.get("codeNoteTheme"), theme).toBe(expected);
+            const { created } = runWith({ theme });
+            expect(created.get("codeNoteTheme"), theme).toBe(expected);
+            expect(created.get("codeBlockTheme"), theme).toBe(expected);
         }
     });
 
@@ -360,6 +379,7 @@ describe("the start step", () => {
             [ "reminderHeldSince", "{\"trilium:reminders:a\":1}" ],
             [ "reminderPullHolds", "peerNote" ], [ "reminderServerHolds", "{\"server\":\"a\"}" ],
             [ "reminderPushHolds", "{\"instanceId\":\"a\"}" ],
+            [ "reminderPushers", "[\"a\"]" ],
             [ "reminderAnnounced", "[\"trilium:reminders:a\"]" ]
         ];
         for (const [ name, value ] of planted) {
@@ -368,7 +388,7 @@ describe("the start step", () => {
 
         runStartStep();
 
-        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]" ]
+        expect(planted.map(([ name ]) => stored(name))).toEqual([ "{}", "", "", "", "[]", "[]" ]
             .map((value) => ({ value, isSynced: 0, isChangeSynced: 0 })));
     });
 
@@ -523,9 +543,7 @@ describe("the start step", () => {
     });
 
     it("gives an older database the options of reminders, which a later value replaces", () => {
-        const names = [
-            "reminderTimeZone", "reminderAllDayTime", "reminderDefaultSnooze"
-        ] as const;
+        const names = [ "reminderTimeZone", "reminderAllDayTime" ] as const;
         for (const name of names) {
             removeOption(name);
         }
@@ -534,7 +552,7 @@ describe("the start step", () => {
 
         expect(names.map((name) => getSql().getRow(
             "SELECT value, isSynced, utcDateModified FROM options WHERE name = ?", [ name ])))
-            .toEqual([ "", "09:00", "10m" ].map((value) => ({
+            .toEqual([ "", "09:00" ].map((value) => ({
                 value, isSynced: 1, utcDateModified: "1970-01-01 00:00:00.000Z"
             })));
 

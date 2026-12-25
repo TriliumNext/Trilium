@@ -1,6 +1,6 @@
 import {
-    EXTENDED_CODE_BLOCK_CLASS, EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE, getEmbedKey,
-    getMediaEmbedClasses, getNoteEmbedHref, INLINE_BOX_SIZES, normalizeEmbedBox
+    EXTENDED_CODE_BLOCK_CLASS, getEmbedKey, getMediaEmbedClasses, getNoteEmbedHref,
+    INLINE_BOX_SIZES, normalizeEmbedBox
 } from "@triliumnext/commons/src/lib/content_embeds.js";
 import {
     getLinkPreviewPlayer, getVideoAspectRatio, readLinkPreviewData, readMediaEmbedBox,
@@ -9,11 +9,13 @@ import {
 import clsx from "clsx";
 
 import {
-    applyInlineMermaid, emptyUnknownEmbeds, getShownCodeLanguage, loadReferenceLink,
-    replaceWithEmbedBox, replaceWithReferenceLink, rewriteMermaidDiagramsInContainer
+    applyInlineMermaid, emptyUnknownEmbeds, loadReferenceLink, replaceWithEmbedBox,
+    replaceWithReferenceLink, rewriteMermaidDiagramsInContainer
 } from "../../../services/content_renderer_text";
-import { isExperimentalFeatureEnabled } from "../../../services/experimental_features";
 import { getSourceEmbedTypeByLanguage } from "../../../services/source_embeds";
+import {
+    extractLanguageFromClassList, getShownCodeLanguage, normalizeLineBreaks
+} from "../../../services/syntax_highlight";
 import {
     getAttachmentHref, loadEmbeddedAttachment, loadEmbeddedNote, loadInlineEmbed, loadMediaEmbed,
     loadUnknownEmbed
@@ -30,6 +32,8 @@ export interface EmbedBoxContext {
     hostNoteId?: string;
     /** Whether the content changes as it is typed, see {@link hasSourceEmbedBoxes}. */
     isChanging?: boolean;
+    /** Whether the code blocks stay as they are, for `formatCodeBlocks()` to color. */
+    hasStaticCode?: boolean;
 }
 
 /**
@@ -55,7 +59,10 @@ export function prepareEmbedBoxes(
         loads.push(() => loadUnknownEmbed(box, box.dataset.boxSize));
     }
     if (hasSourceEmbedBoxes(context.isChanging)) {
-        loads.push(...prepareSourceEmbeds(container, isNested), ...prepareMediaEmbeds(container));
+        loads.push(
+            ...prepareSourceEmbeds(container, isNested, context.hasStaticCode),
+            ...prepareMediaEmbeds(container)
+        );
     } else {
         rewriteMermaidDiagramsInContainer(container);
         // First, as it reads the source of each diagram from the content, before the boxes fill.
@@ -159,26 +166,22 @@ function prepareMediaEmbeds(container: HTMLElement) {
 }
 
 /**
- * Replaces each code block in `container` that keeps the source of an embed, such as a Mermaid
- * diagram, with the embed box the editor shows it in, and returns the calls that fill the boxes,
- * read-only. While the experimental feature `extendedCodeBlocks` is on, every other code block
- * is an extended code block, as in the editor.
+ * Replaces each code block in `container` with the embed box the editor shows it in, a diagram or
+ * an extended code block, and returns the calls that fill the boxes, read-only. With
+ * `hasStaticCode`, only the diagrams get a box.
  */
-function prepareSourceEmbeds(container: HTMLElement, isNested: boolean) {
-    const isCodeBlockExtended = isExperimentalFeatureEnabled("extendedCodeBlocks");
+function prepareSourceEmbeds(
+    container: HTMLElement, isNested: boolean, hasStaticCode: boolean | undefined
+) {
     const loads: (() => Promise<void>)[] = [];
     for (const code of container.querySelectorAll<HTMLElement>("pre > code")) {
-        const pre = code.parentElement;
-        const codeLanguage = [ ...code.classList ]
-            .find((name) => name.startsWith("language-"))?.slice("language-".length);
-        const isDiagram = !!codeLanguage && !!getSourceEmbedTypeByLanguage(codeLanguage);
-        const isCodeBlock = !isDiagram
-            && (isCodeBlockExtended || !!pre?.classList.contains(EXTENDED_CODE_BLOCK_CLASS));
-        if (!pre || (!isDiagram && !isCodeBlock)) continue;
-        const language = codeLanguage ?? EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE;
+        const pre = code.parentElement as HTMLElement;
+        const savedLanguage = extractLanguageFromClassList(code);
+        const diagramType = savedLanguage ? getSourceEmbedTypeByLanguage(savedLanguage) : undefined;
+        if (!diagramType && hasStaticCode) continue;
 
         const figure = document.createElement("figure");
-        figure.className = clsx("include-note", isCodeBlock && EXTENDED_CODE_BLOCK_CLASS);
+        figure.className = clsx("include-note", !diagramType && EXTENDED_CODE_BLOCK_CLASS);
         const {
             boxSize, displayMode, position, codeWrapLines, codeLineNumbers, codeTabWidth,
             codeIndentWithTabs
@@ -207,15 +210,20 @@ function prepareSourceEmbeds(container: HTMLElement, isNested: boolean) {
         // A size saved by an older version reads as the size it became, at its height.
         const savedBoxSize = normalizeEmbedBox(figure);
         figure.dataset.boxSize = INLINE_BOX_SIZES.find((size) => size === savedBoxSize)
-            ?? (isCodeBlock ? "full" : "resizable");
+            ?? (diagramType ? "resizable" : "full");
         pre.replaceWith(figure);
 
+        // A line break in a label would cut the statement of a diagram in two.
+        if (!diagramType) {
+            normalizeLineBreaks(code);
+        }
         const source = code.textContent;
         loads.push(async () => {
-            const shownLanguage = await getShownCodeLanguage(language, source);
-            figure.dataset.language = shownLanguage;
+            const language = diagramType?.language
+                ?? await getShownCodeLanguage(savedLanguage, source);
+            figure.dataset.language = language;
             await loadInlineEmbed({
-                language: shownLanguage,
+                language,
                 getSource: () => source,
                 setSource: () => {},
                 subscribe: () => () => {},

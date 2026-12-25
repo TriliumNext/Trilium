@@ -22,9 +22,16 @@ vi.mock("../../../../services/i18n", async () => {
 // A lightweight checkbox that records its onChange so we can toggle it directly.
 const checkboxHandlers = new Map<string, (checked: boolean) => void>();
 vi.mock("../../../react/FormCheckbox", () => ({
-    default: ({ name, currentValue, onChange }: { name?: string; currentValue: boolean; onChange: (c: boolean) => void }) => {
+    default: ({ name, label, currentValue, onChange }: {
+        name?: string; label: preact.ComponentChildren; currentValue: boolean;
+        onChange: (c: boolean) => void;
+    }) => {
         checkboxHandlers.set(name ?? "", onChange);
-        return <div className="checkbox-stub" data-name={name} data-checked={String(currentValue)} />;
+        return (
+            <div className="checkbox-stub" data-name={name} data-checked={String(currentValue)}>
+                {label}
+            </div>
+        );
     }
 }));
 
@@ -152,6 +159,56 @@ describe("ModelSelection", () => {
         const selectAll = buttonByLabel(el, "llm.models_select_all");
         act(() => selectAll?.click());
         expect(onChange).toHaveBeenLastCalledWith(MODELS);
+
+        act(() => render(<ModelSelection
+            query={{ provider: "openai" }} selected={MODELS} onChange={onChange}
+        />, el));
+        expect(buttonByLabel(el, "llm.models_select_all")).toBeUndefined();
+        act(() => buttonByLabel(el, "llm.models_select_none")?.click());
+        expect(onChange).toHaveBeenLastCalledWith([]);
+    });
+
+    it("shows the price of the models that have one next to their names", async () => {
+        const el = await renderSelection({
+            query: { provider: "openai" }, selected: MODELS, onChange: vi.fn()
+        });
+        const costs = [ ...el.querySelectorAll(".checkbox-stub") ].map((box) => [
+            box.querySelector(".model-selection-name")?.textContent,
+            !!box.querySelector(".model-selection-cost")
+        ]);
+        expect(costs).toEqual([ [ "GPT-4.1", true ], [ "GPT-4o", true ], [ "Custom", false ] ]);
+    });
+
+    it("ignores the answer for credentials that have changed since", async () => {
+        const answers: {
+            resolve: (models: LlmModelInfo[]) => void; reject: (error: unknown) => void
+        }[] = [];
+        fetchProviderModelsMock.mockImplementation(() => new Promise<LlmModelInfo[]>(
+            (resolve, reject) => answers.push({ resolve, reject })));
+        const onChange = vi.fn();
+        const show = (apiKey: string) => act(async () => render(<ModelSelection
+            query={{ provider: "openai", apiKey }} selected={[]} onChange={onChange}
+            autoSelectDefaults
+        />, el));
+        const el = await renderSelection({
+            query: { provider: "openai", apiKey: "1" }, selected: [], onChange,
+            autoSelectDefaults: true
+        });
+        await show("2");
+        await show("3");
+        expect(answers).toHaveLength(3);
+
+        const settle = async (answer: () => void) => {
+            await act(async () => answer());
+            await act(async () => {});
+        };
+        await settle(() => answers[0].resolve([ MODELS[1] ]));
+        await settle(() => answers[1].reject(new Error("refused")));
+        expect(el.textContent).toContain("llm.models_loading");
+        expect(onChange).not.toHaveBeenCalled();
+
+        await settle(() => answers[2].reject("no route"));
+        expect(el.textContent).toContain("Could not load models: no route");
     });
 
     it("reset-to-defaults re-applies the recommended selection, dropping the rest", async () => {

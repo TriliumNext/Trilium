@@ -131,7 +131,7 @@ describe("etapi/search", () => {
         });
     });
 
-    it("finds no note for a query with note.reminder that reports an error", async () => {
+    it("finds no note for a query with a search function that reports an error", async () => {
         const scoped = await createNoteWithLabel(app, token, "reminderScope", "");
         const outside = await createNote(app, token, randomUUID());
         const now = new Date();
@@ -147,10 +147,17 @@ describe("etapi/search", () => {
             return response.body.results.map((result: { noteId: string }) => result.noteId);
         };
         expect(await find("#reminderScope")).toStrictEqual([ scoped ]);
-        expect(await find("note.reminder = TODAY")).toContain(outside);
+        expect(await find("note.hasReminderFor(TODAY)")).toContain(outside);
+        expect(await find("note.isEditedOn(TODAY)")).toContain(outside);
 
-        expect(await find("#reminderScope and not(note.reminder = 2026-02-30)")).toStrictEqual([]);
-        expect(await find("#reminderScope and not(note.reminder = TODAY")).toStrictEqual([]);
+        for (const query of [
+            "#reminderScope and not(note.hasReminderFor(2026-02-30))",
+            "#reminderScope and not(note.hasReminderFor(TODAY)",
+            "#reminderScope and not(note.isEditedOn(2026-02-30))",
+            "#reminderScope or note.isEditedOn(TODAY, TODAY)"
+        ]) {
+            expect(await find(query), query).toStrictEqual([]);
+        }
     });
 });
 

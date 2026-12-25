@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage, getMimeTypeFromFileName,
-    getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO, MIME_TYPES_DICT,
-    normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes, shouldSyntaxHighlight
+    getCodeBlockLanguage, getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage,
+    getMimeTypeFromFileName, getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO,
+    MIME_TYPES_DICT, normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes
 } from "./mime_type.js";
 
 describe("normalizeMimeTypeForCKEditor", () => {
@@ -16,6 +16,23 @@ describe("normalizeMimeTypeForCKEditor", () => {
     it("lowercases the MIME type", () => {
         expect(normalizeMimeTypeForCKEditor("TEXT/HTML")).toBe("text-html");
         expect(normalizeMimeTypeForCKEditor("Text/X-CSrc")).toBe("text-x-csrc");
+    });
+});
+
+describe("getCodeBlockLanguage", () => {
+    it("keeps every language that Trilium saves, and one of a later version", () => {
+        for (const { mime } of MIME_TYPES_DICT) {
+            const language = normalizeMimeTypeForCKEditor(mime);
+            expect(getCodeBlockLanguage(language)).toBe(language);
+        }
+        expect(getCodeBlockLanguage("text-x-not-yet-known")).toBe("text-x-not-yet-known");
+    });
+
+    it("leaves a block without a language, or with the name of a web page, to be detected", () => {
+        const names = [ null, undefined, "", "js", "text", "shell-session", MIME_TYPE_AUTO ];
+        for (const saved of names) {
+            expect(getCodeBlockLanguage(saved)).toBe(MIME_TYPE_AUTO);
+        }
     });
 });
 
@@ -52,6 +69,16 @@ describe("getMimeTypeFromMarkdownName", () => {
         expect(getMimeTypeFromMarkdownName("yml")?.mime).toBe("text/x-yaml");
         expect(getMimeTypeFromMarkdownName("php")?.mime).toBe("text/x-php");
         expect(getMimeTypeFromMarkdownName("clike")?.mime).toBe("text/x-csrc");
+    });
+
+    it("tells INI and TOML apart", () => {
+        expect(getMimeTypeFromMarkdownName("ini")?.mime).toBe("text/x-ini");
+        expect(getMimeTypeFromMarkdownName("toml")?.mime).toBe("text/x-toml");
+    });
+
+    it("resolves both fence names of regular expressions", () => {
+        expect(getMimeTypeFromMarkdownName("regex")?.mime).toBe("text/x-regex");
+        expect(getMimeTypeFromMarkdownName("regexp")?.mime).toBe("text/x-regex");
     });
 
     it("resolves the fence names of GitHub Linguist", () => {
@@ -117,6 +144,8 @@ describe("getMimeTypeFromCKEditorLanguage", () => {
 describe("getMarkdownNameFromCKEditorLanguage", () => {
     it("keeps the last segment of the language when it resolves back", () => {
         expect(getMarkdownNameFromCKEditorLanguage("text-x-toml")).toBe("toml");
+        expect(getMarkdownNameFromCKEditorLanguage("text-x-ini")).toBe("ini");
+        expect(getMarkdownNameFromCKEditorLanguage("text-x-regex")).toBe("regex");
         expect(getMarkdownNameFromCKEditorLanguage("application-x-bat")).toBe("bat");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-vb")).toBe("vb");
         expect(getMarkdownNameFromCKEditorLanguage("text-x-hcl")).toBe("hcl");
@@ -178,11 +207,13 @@ describe("getMimeTypeFromFileName", () => {
     it("names the language of a file by its extension, in any case", () => {
         expect([
             "app.js", "app.MJS", "types.ts", "script.py", "main.rb", "lib.rs", "Main.kt",
-            "Program.cs", "header.h", "README.md", "page.htm", "build.ps1", "Dockerfile"
+            "Program.cs", "header.h", "README.md", "page.htm", "build.ps1", "Dockerfile",
+            "Desktop.INI", "Cargo.toml"
         ].map(getMimeTypeFromFileName)).toEqual([
             "text/javascript", "text/javascript", "application/typescript", "text/x-python",
             "text/x-ruby", "text/x-rustsrc", "text/x-kotlin", "text/x-csharp", "text/x-csrc",
-            "text/x-gfm", "text/html", "application/x-powershell", "text/x-dockerfile"
+            "text/x-gfm", "text/html", "application/x-powershell", "text/x-dockerfile",
+            "text/x-ini", "text/x-toml"
         ]);
     });
 
@@ -208,21 +239,10 @@ describe("resolveEnabledMimeTypes", () => {
     it("falls back to the default MIME types when nothing is configured", () => {
         for (const enabled of [ enabledMimes(null), enabledMimes(undefined) ]) {
             expect(enabled).toContain("text/x-python");
+            expect(enabled).toContain("text/x-ini");
+            expect(enabled).toContain("text/x-regex");
             expect(enabled).not.toContain("text/x-cobol");
         }
-    });
-});
-
-describe("shouldSyntaxHighlight", () => {
-    it("allows code up to 500 lines", () => {
-        expect(shouldSyntaxHighlight("")).toBe(true);
-        expect(shouldSyntaxHighlight(Array(500).fill("x").join("\n"))).toBe(true);
-        expect(shouldSyntaxHighlight(Array(501).fill("x").join("\n"))).toBe(false);
-    });
-
-    it("allows code up to 50,000 characters, however few lines it has", () => {
-        expect(shouldSyntaxHighlight("x".repeat(50_000))).toBe(true);
-        expect(shouldSyntaxHighlight("x".repeat(50_001))).toBe(false);
     });
 });
 
@@ -234,6 +254,7 @@ describe("getSyntaxHighlightEnd", () => {
         expect(getSyntaxHighlightEnd(lines(500))).toBe(lines(500).length);
         expect(getSyntaxHighlightEnd(lines(501))).toBe(lines(500).length);
         expect(getSyntaxHighlightEnd(`${lines(500)}\n`)).toBe(lines(500).length);
+        expect(getSyntaxHighlightEnd("x".repeat(50_000))).toBe(50_000);
         expect(getSyntaxHighlightEnd("x".repeat(60_000))).toBe(50_000);
         expect(getSyntaxHighlightEnd(lines(400, "x".repeat(200)))).toBe(50_000);
     });

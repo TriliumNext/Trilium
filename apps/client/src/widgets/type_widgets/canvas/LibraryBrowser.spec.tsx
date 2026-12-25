@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -61,11 +62,13 @@ describe("LibraryBrowser", () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     let catalogFails = false;
     let statsFail = false;
+    let downloadFails = false;
     let catalog: CatalogLibrary[] = [];
 
     beforeEach(() => {
         catalogFails = false;
         statsFail = false;
+        downloadFails = false;
         catalog = [ SHAPES, CLOUD ];
         vi.spyOn(console, "error").mockImplementation(() => {});
         vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -80,7 +83,9 @@ describe("LibraryBrowser", () => {
                     ? new Response("", { status: 503 })
                     : Response.json(catalog);
             }
-            return new Response(new Blob([ `{"library":"${url}"}` ]));
+            return downloadFails
+                ? new Response("", { status: 404 })
+                : new Response(new Blob([ `{"library":"${url}"}` ]));
         });
         vi.stubGlobal("fetch", fetchMock);
     });
@@ -120,6 +125,51 @@ describe("LibraryBrowser", () => {
                 .toContain("canvas.library_browser.added");
         });
         expect(rows()[1].querySelector("button")?.disabled).toBe(true);
+    });
+
+    it("tells when a library cannot be added, which can be tried again", async () => {
+        downloadFails = true;
+        await open(vi.fn(async (library: Promise<Blob>) => void await library));
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+        const [ row, other ] = rows();
+        const add = row.querySelector("button");
+        await act(async () => add?.click());
+        await vi.waitFor(() => expect(row.querySelector(".excalidraw-library-error"))
+            .not.toBeNull());
+        expect(other.querySelector(".excalidraw-library-error")).toBeNull();
+        expect(add?.disabled).toBe(false);
+
+        downloadFails = false;
+        await act(async () => add?.click());
+        await vi.waitFor(() => expect(add?.disabled).toBe(true));
+        expect(row.querySelector(".excalidraw-library-error")).toBeNull();
+    });
+
+    it("filters its libraries, and lists all of them without loading when opened again", async () => {
+        const addLibrary = async () => {};
+        const show = (isShown: boolean) =>
+            <LibraryBrowser show={isShown} onHidden={() => {}} addLibrary={addLibrary} />;
+        const container = document.createElement("div");
+        document.body.append(container);
+        await act(async () => render(show(true), container));
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+        const requestCount = fetchMock.mock.calls.length;
+
+        const search = document.querySelector<HTMLInputElement>(".excalidraw-libraries-dialog input");
+        expect(search).not.toBeNull();
+        await act(async () => {
+            if (search) search.value = "nothing like it";
+            search?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(rows()).toHaveLength(0);
+        expect(document.querySelector(".excalidraw-libraries-dialog .no-items")).not.toBeNull();
+
+        await act(async () => render(show(false), container));
+        await act(async () => render(show(true), container));
+        await vi.waitFor(() => expect(rows()).toHaveLength(2));
+        expect(document.querySelector(".excalidraw-libraries-dialog .no-items")).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+        act(() => render(null, container));
     });
 
     it("shows the authors as links, the downloads and the dates of each library", async () => {

@@ -97,6 +97,7 @@ export async function initNotSyncedOptions(initialized: boolean, opts: NotSynced
     createNotSyncedOption("reminderPullHolds", "");
     createNotSyncedOption("reminderServerHolds", "");
     createNotSyncedOption("reminderPushHolds", "");
+    createNotSyncedOption("reminderPushers", "[]");
     createNotSyncedOption("reminderAnnounced", "[]");
 }
 
@@ -214,12 +215,14 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeNoteIndentWithTabs", value: "false", isSynced: true },
     {
         name: "codeNotesMimeTypes",
-        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
+        value: '["text/x-csrc","text/x-c++src","text/x-csharp","text/css","text/x-dockerfile","text/x-go","text/html","text/x-ini","text/x-java","text/javascript","application/javascript;env=frontend","application/javascript;env=backend","application/json","text/jsx","text/x-kotlin","text/x-markdown","text/x-php","application/x-powershell","text/x-python","text/x-regex","text/x-ruby","text/x-rustsrc",null,"text/x-sql","text/x-sqlite;schema=trilium","text/x-swift","text/xml","text/x-yaml","text/x-sh","application/typescript","text/typescript-jsx"]',
         isSynced: true
     },
     { name: "codeNotesMimeTypesSortAlphabetically", value: "true", isSynced: true },
     { name: "contentManagerSortOrder", value: "title", isSynced: true },
     { name: "contentManagerViewMode", value: "category", isSynced: true },
+    { name: "recentChangesGrouping", value: "day", isSynced: true },
+    { name: "reminderListGrouping", value: "month", isSynced: true },
     { name: "leftPaneWidth", value: "25", isSynced: false },
     { name: "mobileLeftPaneWidth", value: "0", isSynced: false },
     { name: "leftPaneVisible", value: "true", isSynced: false },
@@ -289,21 +292,7 @@ const defaultOptions: DefaultOption[] = [
 
     // Appearance
     { name: "splitEditorOrientation", value: "horizontal", isSynced: true },
-    {
-        name: "codeNoteTheme",
-        value: (optionsMap) => {
-            switch (optionsMap.theme) {
-                case "light":
-                case "next-light":
-                    return "default:vs-code-light";
-                case "dark":
-                case "next-dark":
-                default:
-                    return "default:vs-code-dark";
-            }
-        },
-        isSynced: false
-    },
+    { name: "codeNoteTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeNoteThemeMatchesApp", value: "true", isSynced: false },
     { name: "codeNoteThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeNoteThemeDark", value: "default:vs-code-dark", isSynced: false },
@@ -327,24 +316,17 @@ const defaultOptions: DefaultOption[] = [
     { name: "firstDayOfWeek", value: "1", isSynced: true },
     { name: "firstWeekOfYear", value: "0", isSynced: true },
     { name: "minDaysInFirstWeek", value: "4", isSynced: true },
+    { name: "timePickerMinuteStep", value: "5", isSynced: false },
+    { name: "mobileTimePickerMinuteStep", value: "1", isSynced: false },
     { name: "languages", value: "[]", isSynced: true },
 
     // Code block configuration
-    {
-        name: "codeBlockTheme",
-        value: (optionsMap) => {
-            if (optionsMap.theme === "light") {
-                return "default:stackoverflow-light";
-            }
-            return "default:stackoverflow-dark";
-
-        },
-        isSynced: false
-    },
+    { name: "codeBlockTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeBlockThemeMatchesApp", value: "true", isSynced: false },
-    { name: "codeBlockThemeLight", value: "default:stackoverflow-light", isSynced: false },
-    { name: "codeBlockThemeDark", value: "default:stackoverflow-dark", isSynced: false },
+    { name: "codeBlockThemeLight", value: "default:vs-code-light", isSynced: false },
+    { name: "codeBlockThemeDark", value: "default:vs-code-dark", isSynced: false },
     { name: "codeBlockWordWrap", value: "false", isSynced: true },
+    { name: "codeBlockLineNumbers", value: "false", isSynced: true },
     { name: "codeBlockTabWidth", value: "4", isSynced: true },
 
     // Text note configuration
@@ -432,7 +414,6 @@ const defaultOptions: DefaultOption[] = [
     { name: "systemNotifications", value: "default", isSynced: false },
     { name: "reminderTimeZone", value: "", isSynced: true },
     { name: "reminderAllDayTime", value: "09:00", isSynced: true },
-    { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
     { name: "reminderHeldSince", value: "{}", isSynced: false },
     // Nothing tells which notes a sync left incomplete before this version, so every note waits.
     {
@@ -443,6 +424,7 @@ const defaultOptions: DefaultOption[] = [
     },
     { name: "reminderServerHolds", value: "", isSynced: false },
     { name: "reminderPushHolds", value: "", isSynced: false },
+    { name: "reminderPushers", value: "[]", isSynced: false },
     { name: "reminderAnnounced", value: "[]", isSynced: false },
 
     // AI / LLM
@@ -493,7 +475,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications"
+    "reminderPushers", "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep"
 ] as const satisfies readonly OptionNames[];
 
 /**
@@ -739,6 +722,13 @@ function queueUnsyncedEntityChanges(repaired: string[]) {
         getLog().info(`Queued ${entityChanges.length} entity changes for sync: `
             + "a peer had stored them as not synced.");
     }
+}
+
+/** The code theme of a new database, by its light or dark app theme. */
+function getDefaultCodeTheme({ theme }: OptionMap) {
+    return theme === "light" || theme === "next-light"
+        ? "default:vs-code-light"
+        : "default:vs-code-dark";
 }
 
 function getKeyboardDefaultOptions() {

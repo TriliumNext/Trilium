@@ -18,9 +18,14 @@ interface FormToggleProps {
     afterName?: ComponentChildren;
     /** ID for the input element, useful for accessibility with external labels */
     id?: string;
+    /** The accessible name of a switch without a label. */
+    "aria-label"?: string;
 }
 
-export default function FormToggle({ currentValue, helpPage, switchOnName, switchOnTooltip, switchOffName, switchOffTooltip, onChange, disabled, afterName, id }: FormToggleProps) {
+export default function FormToggle({
+    currentValue, helpPage, switchOnName, switchOnTooltip, switchOffName, switchOffTooltip, onChange,
+    disabled, afterName, id, "aria-label": ariaLabel
+}: FormToggleProps) {
     const [ disableTransition, setDisableTransition ] = useState(true);
     const hasLabel = switchOnName || switchOffName;
 
@@ -43,6 +48,7 @@ export default function FormToggle({ currentValue, helpPage, switchOnName, switc
                 >
                     <input
                         id={id}
+                        aria-label={ariaLabel}
                         className="switch-toggle"
                         type="checkbox"
                         checked={currentValue === true}

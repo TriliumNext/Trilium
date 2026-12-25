@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     getRecordingsDirectory: vi.fn(),
     isSupported: vi.fn(),
     savedBools: [] as [ string, boolean ][],
+    /** Changes an option while the page shows it, by the name of the option. */
+    setBool: {} as Record<string, (value: boolean) => void>,
     getResources: vi.fn()
 }));
 
@@ -37,17 +39,21 @@ vi.mock("../../../services/i18n", () => ({
     t: (key: string, options?: object) => (options ? `${key} ${JSON.stringify(options)}` : key)
 }));
 
-vi.mock("../../react/hooks/options", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks/options")>()),
-    useTriliumOption: (name: string) => [
-        name === "transcriptionModel" ? mocks.stored : "",
-        (value: string) => void mocks.saved.push(value)
-    ],
-    useTriliumOptionBool: (name: string) => [
-        mocks.bools[name] ?? false,
-        (value: boolean) => void mocks.savedBools.push([ name, value ])
-    ]
-}));
+vi.mock("../../react/hooks/options", async (importOriginal) => {
+    const { useState: useLocal } = await import("preact/hooks");
+    return {
+        ...(await importOriginal<typeof import("../../react/hooks/options")>()),
+        useTriliumOption: (name: string) => [
+            name === "transcriptionModel" ? mocks.stored : "",
+            (value: string) => void mocks.saved.push(value)
+        ],
+        useTriliumOptionBool: (name: string) => {
+            const [ value, setValue ] = useLocal(mocks.bools[name] ?? false);
+            mocks.setBool[name] = setValue;
+            return [ value, (saved: boolean) => void mocks.savedBools.push([ name, saved ]) ];
+        }
+    };
+});
 vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../react/hooks/tooltip")>()),
     useStaticTooltip: vi.fn(),
@@ -192,6 +198,22 @@ describe("TranscriptionSettings", () => {
         expect(warning?.textContent).toBe("transcription_options.keep_recordings_warning");
         // Outside the label, so that pressing the warning does not operate the switch.
         expect(warning?.closest("label")).toBeNull();
+    });
+
+    it("does not show the folder that arrives after recordings are turned off", async () => {
+        let answer = (_directory: string) => {};
+        mocks.getRecordingsDirectory
+            .mockImplementationOnce(() => new Promise<string>((resolve) => { answer = resolve; }))
+            .mockResolvedValueOnce("/data/newest");
+        mocks.bools.transcriptionKeepRecordings = true;
+        open();
+        for (const isKept of [ false, true ]) {
+            await act(async () => mocks.setBool.transcriptionKeepRecordings(isKept));
+        }
+        expect(mocks.getRecordingsDirectory).toHaveBeenCalledTimes(2);
+        await act(async () => answer("/data/oldest"));
+
+        expect(host.querySelector(".directory-location-path")?.textContent).toBe("/data/newest");
     });
 
     it("asks for the recordings folder, which creates it, only while recordings are kept", async () => {

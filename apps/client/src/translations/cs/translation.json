@@ -579,8 +579,6 @@
     "logout": "Odhlásit se",
     "show-cheatsheet": "Zobrazit Cheatsheet",
     "toggle-zen-mode": "Zen Režim",
-    "new-version-available": "Je k dispozici nová aktualizace",
-    "download-update": "Získat verzi {{latestVersion}}",
     "search_notes": "Hledání poznámek"
   },
   "zen_mode": {
@@ -629,9 +627,6 @@
   "protected_session_status": {
     "active": "Chráněná relace je aktivní. Klikněte pro ukončení chráněné relace.",
     "inactive": "Klikněte pro vstup do chráněné relace"
-  },
-  "update_available": {
-    "update_available": "Dostupná aktualizace"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Tento spouštěč nedefinuje cílovou poznámku."
@@ -1103,10 +1098,6 @@
     "erase_unused_attachments_now": "Vymazat nepoužité přílohy nyní",
     "unused_attachments_erased": "Nepoužívané přílohy byly vymazány."
   },
-  "network_connections": {
-    "network_connections_title": "Síťová připojení",
-    "check_for_updates": "Automaticky kontrolovat aktualizace"
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Časový limit pro vymazání Poznámky",
     "erase_notes_after": "Vymazat Poznámky po:",
@@ -1292,7 +1283,6 @@
     "close": "Zavřít"
   },
   "attachment_detail_2": {
-    "link_copied": "Odkaz na přílohu byl zkopírován do schránky.",
     "unrecognized_role": "Nerozpoznaná role přílohy '{{role}}'."
   },
   "bookmark_switch": {

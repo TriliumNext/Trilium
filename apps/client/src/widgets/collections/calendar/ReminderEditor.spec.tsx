@@ -1,4 +1,4 @@
-import { render } from "preact";
+import { type ComponentProps, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,8 @@ import type { EventDateValues, ReminderDraft } from "../reminder_model";
 import ReminderEditor, { NewEventReminderEditor } from "./ReminderEditor";
 
 vi.mock("../../../services/i18n", () => ({
-    t: (key: string) => key
+    // The name of a help icon is its message.
+    t: (key: string, values?: { message?: string }) => values?.message ?? key
 }));
 
 beforeAll(() => preloadDropdownPopups());
@@ -36,23 +37,37 @@ describe("ReminderEditor", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         act(() => render(null, container));
         container.remove();
     });
 
-    function open(note: FNote) {
+    function open(note: FNote, props: Omit<ComponentProps<typeof ReminderEditor>, "note"> = {}) {
         parent = new Component();
         act(() => render(
             <ParentComponent.Provider value={parent}>
-                <ReminderEditor note={note} />
+                <ReminderEditor note={note} {...props} />
             </ParentComponent.Provider>,
             container));
     }
 
-    /** The rows of the two notifications: the start and the end. */
-    function groups() {
+    /** Tells the row that `changed` came from elsewhere, as a sync does. */
+    async function reload(changed: FAttribute[]) {
+        const loadResults = new LoadResults(changed.map(({ attributeId, dto }) => ({
+            entityName: "attributes", entityId: attributeId, entity: dto
+        }) as unknown as EntityChange));
+        for (const { attributeId } of changed) {
+            loadResults.addAttribute(attributeId, "other");
+        }
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+    }
+
+    /** The rows of the notifications: the start, and the end of an event. */
+    function groups(count = 2) {
         const found = [ ...container.querySelectorAll<HTMLElement>(".calendar-event-reminder") ];
-        expect(found).toHaveLength(2);
+        expect(found).toHaveLength(count);
         return found;
     }
 
@@ -64,15 +79,14 @@ describe("ReminderEditor", () => {
     }
 
     /**
-     * Opens the menu of the row and gives its rows: the progress flag, the reschedule request,
-     * then the priorities.
+     * Opens the menu of the row and gives its rows: the reschedule request, then the priorities.
      */
     function openMenu() {
         const toggle = menuToggle();
         act(() => toggle.click());
         const rows = [ ...document.querySelectorAll<HTMLElement>(
             ".tn-dropdown-portal.calendar-event-reminder-menu li.dropdown-item") ];
-        expect(rows).toHaveLength(5);
+        expect(rows).toHaveLength(4);
         return rows;
     }
 
@@ -133,7 +147,7 @@ describe("ReminderEditor", () => {
         expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "15m" ] ]);
     });
 
-    it("shows a custom time in its unit, and writes a new number or a new unit", async () => {
+    it("shows a custom time in its unit, and writes an edit once it rests", async () => {
         open(buildNote({
             title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
             "#reminder": "", "#reminder:notifyBeforeStart": "45m"
@@ -154,26 +168,97 @@ describe("ReminderEditor", () => {
             : null).toEqual([ "reminders.remind_before", amount.id ]);
         expect(amount.id).not.toBe("");
 
-        await type(amount, "90");
-        await pick(selectOf(custom), "h");
-        expect(writes()).toEqual([
-            [ "reminder:notifyBeforeStart", "1h30m" ],
-            [ "reminder:notifyBeforeStart", "45h" ]
-        ]);
-        // The labels still give 45 minutes, which are no whole number of hours.
-        expect(amount.value).toBe("45");
+        expect(amount.getAttribute("aria-label")).toBe("reminders.remind_before");
+        const unit = selectOf(custom);
+        // A label of a lead time can't name a month.
+        expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
+
+        vi.useFakeTimers();
+        type(amount, "9");
+        await rest(200);
+        type(amount, "90");
+        await rest(400);
+        expect(writes()).toEqual([]);
+        expect(amount.value).toBe("90");
+        await rest(200);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1h30m" ] ]);
+
+        // The labels still give 45 minutes. A popup that closes writes the edit at once.
+        put.mockClear();
+        act(() => {
+            unit.value = "days";
+            unit.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        act(() => render(null, container));
+        await rest(0);
+        const written = [ [ "reminder:notifyBeforeStart", "45d" ] ];
+        expect(writes()).toEqual(written);
+        await rest(5000);
+        expect(writes()).toEqual(written);
     });
+
+    it("writes only the time of an edit, and keeps what changes elsewhere before it rests",
+        async () => {
+            const note = buildNote({
+                title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+                "#reminder": "", "#reminder:notifyBeforeStart": "45m", "#reminder:priority": "low"
+            });
+            open(note);
+            vi.useFakeTimers();
+            type(amountOf(groups()[0]), "50");
+
+            const priority = note.getOwnedLabel("reminder:priority");
+            if (!priority) throw new Error("expected the priority of the note");
+            priority.value = "high";
+            await reload([ priority ]);
+            expect(amountOf(groups()[0]).value).toBe("50");
+
+            await rest(5000);
+            expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "50m" ] ]);
+        });
+
+    it("writes an edit once with a change made before it rests, and keeps it while others end",
+        async () => {
+            open(buildNote({
+                title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+                "#endTime": "10:00", "#reminder": "", "#reminder:notifyBeforeStart": "45m"
+            }));
+            vi.useFakeTimers();
+            const start = groups()[0];
+            type(amountOf(start), "50");
+            flipNow(toggleOf(groups()[1]));
+            await rest(0);
+            const both = [
+                [ "reminder:notifyBeforeStart", "50m" ], [ "reminder:notifyBeforeEnd", "on" ]
+            ];
+            expect(writes()).toEqual(expect.arrayContaining(both));
+            await rest(5000);
+            expect(put).toHaveBeenCalledTimes(both.length);
+
+            let release = () => {};
+            put.mockImplementationOnce(() => new Promise((resolve) => {
+                release = () => resolve(undefined);
+            }));
+            flipNow(toggleOf(groups()[1]));
+            await rest(0);
+            type(amountOf(start), "55");
+            release();
+            await rest(100);
+            expect(amountOf(start).value).toBe("55");
+        });
 
     it("lowers a custom time of the end to the length of the event", async () => {
         open(buildNote({
             title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
-            "#endTime": "10:30", "#reminder": "", "#reminder:notifyBeforeEnd": "45m"
+            "#endTime": "09:40", "#reminder": "", "#reminder:notifyBeforeEnd": "25m"
         }));
-        const amount = customOf(groups()[1])?.querySelector<HTMLInputElement>(
-            "input[type='number']");
-        if (!amount) throw new Error("expected the number of the custom time of the end");
-        await type(amount, "200");
-        expect(writes()).toEqual([ [ "reminder:notifyBeforeEnd", "1h30m" ] ]);
+        vi.useFakeTimers();
+        type(amountOf(groups()[1]), "200");
+        await rest(1000);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeEnd", "40m" ] ]);
+        expect(options(selectOf(customOf(groups()[1])))).toEqual([
+            [ "minutes", false ], [ "hours", true ], [ "days", true ]
+        ]);
     });
 
     it("follows the labels when they change elsewhere", async () => {
@@ -195,15 +280,7 @@ describe("ReminderEditor", () => {
         froca.attributes[flag.attributeId] = flag;
         note.attributes.push(flag.attributeId);
         delete noteAttributeCache.attributes[note.noteId];
-        const loadResults = new LoadResults([ flag, notice ].map(({ attributeId, dto }) => ({
-            entityName: "attributes", entityId: attributeId, entity: dto
-        }) as unknown as EntityChange));
-        for (const { attributeId } of [ flag, notice ]) {
-            loadResults.addAttribute(attributeId, "other");
-        }
-        await act(async () => {
-            await parent.handleEvent("entitiesReloaded", { loadResults });
-        });
+        await reload([ flag, notice ]);
 
         expect(toggleOf(groups()[0]).checked).toBe(true);
         // A time that no preset gives shows as a custom one.
@@ -227,6 +304,15 @@ describe("ReminderEditor", () => {
         await pick(selectOf(start), "30m");
         expect(customOf(start)).toBeNull();
         expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "30m" ] ]);
+
+        // The field can't pick the time of the event itself.
+        act(() => render(null, container));
+        put.mockClear();
+        open(buildNote({
+            title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00", "#reminder": ""
+        }));
+        await pick(selectOf(groups()[0]), "custom");
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1m" ] ]);
     });
 
     it("locks the time that a calendar sets, and keeps the end off without an end", () => {
@@ -281,7 +367,7 @@ describe("ReminderEditor", () => {
         expect(customOf(blocked)?.classList.contains("is-disabled")).toBe(true);
     });
 
-    it("writes the priority and the flags, and removes the reminder with its last switch",
+    it("writes the priority and the reschedule, and removes the reminder with its last switch",
         async () => {
             const note = buildNote({
                 title: "Report", "#startDate": "2027-03-16",
@@ -289,28 +375,33 @@ describe("ReminderEditor", () => {
                 "#reminder:askForReschedule": ""
             });
             open(note);
-            const [ track, reschedule, ...priorities ] = openMenu();
-            // Two switches with their icons, then the priorities.
-            expect([ track, reschedule ].map((row) => [
-                row.classList.contains("tn-menu-toggle"),
-                row.querySelector<HTMLInputElement>("input.switch-toggle")?.checked
-            ])).toEqual([ [ true, false ], [ true, true ] ]);
-            expect([ track.querySelector(".bx-timer"), reschedule.querySelector(".bx-calendar") ])
-                .not.toContain(null);
-            expect(priorities.map((row) => [ row.textContent, row.getAttribute("aria-checked") ]))
-                .toEqual([
-                    [ "reminders.priority_high", "false" ],
-                    [ "reminders.priority_medium", "true" ],
-                    [ "reminders.priority_low", "false" ]
-                ]);
+            const [ reschedule, ...priorities ] = openMenu();
+            // A switch with its icon, then the priorities.
+            expect(reschedule.classList.contains("tn-menu-toggle")).toBe(true);
+            expect(reschedule.querySelector<HTMLInputElement>("input.switch-toggle")?.checked)
+                .toBe(true);
+            expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            // Its help icon explains it, and a press on the icon doesn't flip the switch.
+            const help = reschedule.querySelector<HTMLElement>(".contextual-help-icon");
+            expect(help?.getAttribute("aria-label")).toBe("reminders.request_reschedule_help");
+            await click(help ?? undefined);
+            expect(writes()).toEqual([]);
+            // Each priority says what its notifications do.
+            expect(priorities.map((row) => [
+                row.querySelector(".description")?.textContent, row.getAttribute("aria-checked")
+            ])).toEqual([
+                [ "reminders.priority_high_description", "false" ],
+                [ "reminders.priority_medium_description", "true" ],
+                [ "reminders.priority_low_description", "false" ]
+            ]);
+            expect(priorities[0].textContent)
+                .toBe("reminders.priority_highreminders.priority_high_description");
 
-            // The switches keep the menu open.
-            await click(track);
+            // The switch keeps the menu open.
             await click(reschedule);
             await click(priorities[0]);
             const rescheduleId = note.getOwnedLabel("reminder:askForReschedule")?.attributeId;
             expect(writes()).toEqual([
-                [ "reminder:trackOngoingProgress", "" ],
                 [ "reminder:priority", "high" ],
                 [ "removed", rescheduleId ]
             ]);
@@ -325,6 +416,68 @@ describe("ReminderEditor", () => {
                 [ "removed", rescheduleId ]
             ]);
         });
+
+    it("has one notification in the words of a due date, and writes the labels of its class",
+        async () => {
+            // The reminder of the event and its end say nothing about the due date.
+            const task = buildNote({
+                title: "Collect the parcel", "#dueDate": "2027-03-17", "#reminder": "",
+                "#startDate": "2027-03-16", "#endDate": "2027-03-18", "#reminder:priority": "low"
+            });
+            open(task, { reminderClass: "due" });
+            const [ due ] = groups(1);
+            // The icon of the row names its only switch, so nothing repeats the name beside it.
+            const iconTitle = () =>
+                container.querySelector(".calendar-event-row-icon")?.getAttribute("title");
+            const hasOneSwitch = () =>
+                container.querySelector(".calendar-event-reminders.has-one-switch") !== null;
+            expect([ iconTitle(), hasOneSwitch() ]).toEqual([ "reminder_classes.due.remind", true ]);
+            expect(due.querySelector(":scope > label")).toBeNull();
+            expect(toggleOf(due).getAttribute("aria-label")).toBe("reminder_classes.due.remind");
+            expect(selectOf(due).options[0].textContent).toBe("reminder_classes.due.at_start");
+            expect(toggleOf(due).checked).toBe(false);
+            await flip(toggleOf(due));
+            expect(writes()).toEqual([ [ "due", "" ] ]);
+
+            const notifying = buildNote({
+                title: "Pay the invoice", "#dueDate": "2027-03-17", "#due": ""
+            });
+            put.mockClear();
+            open(notifying, { reminderClass: "due" });
+            await pick(selectOf(groups(1)[0]), "1d");
+            const [ reschedule, high ] = openMenu();
+            expect(reschedule.querySelector(".bx-calendar")).not.toBeNull();
+            expect(reschedule.querySelector(".contextual-help-icon")).not.toBeNull();
+            await click(reschedule);
+            await click(high);
+            expect(writes()).toEqual([ [ "due:notifyBeforeStart", "1d" ],
+                [ "due:askForReschedule", "" ], [ "due:priority", "high" ] ]);
+
+            // The two switches of an event have their names beside them.
+            open(task);
+            expect([ iconTitle(), hasOneSwitch() ]).toEqual([ "calendar.reminders.title", false ]);
+            expect(groups().map((group) => [ group.querySelector(":scope > label")?.textContent,
+                toggleOf(group).getAttribute("aria-label") ])).toEqual([
+                [ "calendar.reminders.remind", null ], [ "calendar.reminders.remind_at_end", null ]
+            ]);
+        });
+
+    it("takes no change while it is disabled, with a custom time as well", () => {
+        const task = buildNote({
+            title: "Pay the invoice", "#dueDate": "2027-03-17", "#due": "",
+            "#due:notifyBeforeStart": "90m"
+        });
+        open(task, { reminderClass: "due", isDisabled: true });
+        const [ due ] = groups(1);
+        expect([ toggleOf(due).checked, toggleOf(due).disabled ]).toEqual([ true, true ]);
+        expect(selectOf(due).disabled).toBe(true);
+        expect(amountOf(due).disabled).toBe(true);
+        expect(menuToggle().disabled).toBe(true);
+
+        open(task, { reminderClass: "due" });
+        expect([ toggleOf(groups(1)[0]).disabled, amountOf(groups(1)[0]).disabled,
+            menuToggle().disabled ]).toEqual([ false, false, false ]);
+    });
 
     it("shows what the calendar and the template give a new event, and passes a change on",
         async () => {
@@ -367,9 +520,15 @@ describe("ReminderEditor", () => {
         };
         const calendar = buildNote({ title: "Calendar" });
         const meeting = { startDate: "2027-03-16", startTime: "09:00", endTime: "10:00" };
-        openNew(calendar, meeting, draft);
+        const custom = { ...draft, start: { isOn: true, leadTime: { days: 0, minutes: 25 } } };
+        const onChange = openNew(calendar, meeting, custom);
         expect(groups().map((group) => toggleOf(group).checked)).toEqual([ true, true ]);
         expect(menuToggle().disabled).toBe(false);
+        // Each step goes to the form at once, as the event can be created at any time.
+        type(amountOf(groups()[0]), "50");
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({
+            ...draft, start: { isOn: true, leadTime: { days: 0, minutes: 50 } }
+        });
 
         act(() => render(null, container));
         openNew(calendar, { startDate: "2027-03-16" }, draft);
@@ -421,6 +580,13 @@ function customOf(group: HTMLElement | undefined) {
     return null;
 }
 
+/** The number of the custom time of an edge. */
+function amountOf(group: HTMLElement | undefined) {
+    const amount = customOf(group)?.querySelector<HTMLInputElement>(".duration-input input");
+    if (!amount) throw new Error("expected the number of the custom time");
+    return amount;
+}
+
 /** The options of a select, as the value and whether it is disabled. */
 function options(select: HTMLSelectElement) {
     return [ ...select.options ].map(({ value, disabled }) => [ value, disabled ]);
@@ -446,12 +612,25 @@ async function flip(toggle: HTMLInputElement) {
     });
 }
 
-/** Types a number and commits it, as leaving the box does. */
-async function type(input: HTMLInputElement, value: string) {
-    await act(async () => {
+/** Operates a switch without waiting for the writes. */
+function flipNow(toggle: HTMLInputElement) {
+    act(() => {
+        toggle.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** Types a number into a box, which keeps the focus. */
+function type(input: HTMLInputElement, value: string) {
+    act(() => {
         input.value = value;
-        input.dispatchEvent(new Event("change"));
-        await settle();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** Lets `ms` milliseconds of the fake clock pass, with the writes that they start. */
+async function rest(ms: number) {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
     });
 }
 

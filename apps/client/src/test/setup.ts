@@ -100,6 +100,7 @@ function mockWebsocket() {
 
     return {
         default: {
+            closeForLogout() {},
             subscribeToMessages,
             waitForMaxKnownEntityChangeId
         },
@@ -172,6 +173,9 @@ function mockServer() {
             // A media player that cannot play a file on another site asks for its HTTP status
             // through this variant.
             postWithSilentErrors: (url: string, data: object) => post(url, data),
+
+            // The list of reminders posts through this variant, which takes a longer timeout.
+            postWithTimeout: (url: string, _timeoutMs: number, data: object) => post(url, data),
 
             post,
 

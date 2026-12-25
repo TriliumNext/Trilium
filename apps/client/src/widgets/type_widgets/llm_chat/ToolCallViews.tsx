@@ -461,7 +461,13 @@ function WrittenContent({ type, mime, content, appended }: { type: string; mime?
         <div className="llm-chat-note-card">
             {noteType && <div className="llm-chat-note-card-facts">{noteType.title}</div>}
             <div className={`llm-chat-written ${appended ? "llm-chat-written-appended" : ""}`}>
-                {type === "text" && <ReadOnlyTextContent html={renderMarkdown(content)} className="llm-chat-markdown" />}
+                {type === "text" && (
+                    <ReadOnlyTextContent
+                        html={renderMarkdown(content)}
+                        className="llm-chat-markdown"
+                        hasStaticCode
+                    />
+                )}
                 {type === "code" && <CodeBlock code={content} mimeType={mime} wrap />}
                 {type === "mermaid" && <CodeBlock code={content} mimeType="text/mermaid" wrap />}
                 {type === "search" && <CodeBlock code={content} wrap />}

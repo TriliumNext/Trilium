@@ -38,9 +38,12 @@ vi.mock("./GlobalMenuItems", async (importOriginal) => {
 });
 
 // Import AFTER the mocks (vi.mock is hoisted, but the import must resolve the mocked deps).
-import type { UserTheme } from "@triliumnext/commons";
+import type { ActionKeyboardShortcut, ElectronApi, UserTheme } from "@triliumnext/commons";
 
+import Component from "../../components/component";
+import keyboardActions from "../../services/keyboard_actions";
 import server from "../../services/server";
+import { ParentComponent } from "../react/react_utils";
 import GlobalMenu from "./global_menu";
 
 let container: HTMLDivElement | undefined;
@@ -213,6 +216,59 @@ describe("GlobalMenu", () => {
         }
     });
 
+    it("zooms without closing on desktop, pins the window, and runs the commands of its rows",
+        async () => {
+            // The tooltips of the zoom buttons name their shortcuts.
+            vi.spyOn(keyboardActions, "getAction").mockImplementation(async (actionName) => (
+                { actionName, effectiveShortcuts: [] } as unknown as ActionKeyboardShortcut));
+            const setAlwaysOnTop = vi.fn();
+            window.electronApi = {
+                window: { isAlwaysOnTop: () => false, setAlwaysOnTop }
+            } as unknown as ElectronApi;
+            const parent = new Component();
+            const triggerCommand = vi.spyOn(parent, "triggerCommand").mockReturnValue(undefined);
+            const open = async () => {
+                await act(async () => {
+                    if (!container) return;
+                    render(
+                        <ParentComponent.Provider value={parent}>
+                            <GlobalMenu isHorizontalLayout />
+                        </ParentComponent.Provider>, container);
+                });
+                await act(async () => container
+                    ?.querySelector<HTMLButtonElement>("button.global-menu-button")?.click());
+                await vi.waitFor(() =>
+                    expect(popup()?.querySelector(".zoom-buttons")).toBeTruthy());
+            };
+            const click = (selector: string) => act(async () => {
+                const element = popup()?.querySelector<HTMLElement>(selector);
+                if (!element) throw new Error(`The menu has no ${selector}.`);
+                element.click();
+            });
+            try {
+                await open();
+                await click(".zoom-buttons .bx-plus");
+                await click(".zoom-buttons .bx-minus");
+                expect(triggerCommand.mock.calls).toEqual([ [ "zoomIn" ], [ "zoomOut" ] ]);
+                expect(popup()).toBeTruthy();
+
+                await click(".zoom-buttons .bx-expand-alt");
+                expect(triggerCommand).toHaveBeenLastCalledWith("toggleFullscreen");
+
+                await click("li:has(.bx-pin)");
+                expect(setAlwaysOnTop).toHaveBeenCalledExactlyOnceWith(true);
+                await vi.waitFor(() => expect(popup()).toBeNull());
+                await open();
+                await click("li:has(.bx-cog)");
+                expect(triggerCommand).toHaveBeenLastCalledWith("showOptions");
+                await vi.waitFor(() => expect(popup()).toBeNull());
+                await open();
+                expect(popup()?.querySelector(".bx-log-out")).toBeNull();
+            } finally {
+                Reflect.deleteProperty(window, "electronApi");
+            }
+        });
+
     it("keeps the shared notes and space usage views in Advanced", async () => {
         const { topLevel, advanced } = await openAdvanced();
 
@@ -238,6 +294,30 @@ describe("GlobalMenu", () => {
         expect(popup()?.querySelector(".bx-palette")).toBeNull();
     });
 
+    it("opens the list of reminders after Deleted notes: a row on desktop, a card on a phone",
+        async () => {
+            const desktop = await openSubmenu("global_menu.advanced");
+            const deleted = desktop.topLevel.indexOf("global_menu.show_deleted_notes");
+            expect(deleted).toBeGreaterThanOrEqual(0);
+            expect(desktop.topLevel[deleted + 1]?.split(/\s/)[0]).toBe("global_menu.reminders");
+            const row = [ ...desktop.topLevelScroll?.querySelectorAll(":scope > li") ?? [] ]
+                .find((item) => item.textContent?.trim().startsWith("global_menu.reminders"));
+            expect(row?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            render(null, container ?? document.body);
+
+            ctrl.mobile = true;
+            const phone = await openSubmenu("global_menu.advanced");
+            const cards = [ ...phone.topLevelScroll?.querySelectorAll(
+                ":scope > .tn-menu-actions > .tn-menu-action") ?? [] ];
+            expect(cards.map((card) => card.textContent?.trim())).toEqual([
+                "global_menu.search_notes", "recent_changes.title",
+                "global_menu.show_deleted_notes", "global_menu.reminders"
+            ]);
+            expect(cards[3]?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            expect(phone.topLevel.some((item) => item?.startsWith("global_menu.reminders")))
+                .toBe(false);
+        });
+
     it("opens a phone's menu on a strip of search and the history views, and pairs fullscreen with Zen mode", async () => {
         const stripOf = (scope: Element | null | undefined) => [ ...scope?.querySelectorAll(":scope > .tn-menu-actions > .tn-menu-action") ?? [] ]
             .map((tile) => tile.textContent?.trim());
@@ -258,7 +338,8 @@ describe("GlobalMenu", () => {
         const phone = await openSubmenu("global_menu.advanced");
         const strip = phone.topLevelScroll?.firstElementChild;
         expect(strip?.classList.contains("tn-menu-actions-cards")).toBe(true);
-        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes", "recent_changes.title", "global_menu.show_deleted_notes" ]);
+        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes",
+            "recent_changes.title", "global_menu.show_deleted_notes", "global_menu.reminders" ]);
         expect(pairsOf(phone.topLevelScroll)).toEqual([ [ "global_menu.fullscreen", "global_menu.toggle-zen-mode" ] ]);
         for (const key of movedKeys) {
             expect(phone.topLevel.some((row) => row?.startsWith(key))).toBe(false);

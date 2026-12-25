@@ -776,6 +776,37 @@ describe("the pause after a restore, a move or a rollback", () => {
         expect(forwarder.isPaused()).toBe(false);
     });
 
+    it("does not pause a database older than its record that has no channel or delivery",
+        async () => {
+            await forwarder.start();
+            port.text = serializeState({ ...recordState(), mark: getEntityChangeMark() + 1000 });
+            await restart();
+            expect(forwarder.isPaused()).toBe(false);
+            expect(notices.shown.has("trilium:forwarding:paused")).toBe(false);
+            expect(recordState().mark).toBe(getEntityChangeMark());
+
+            await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+            await restart();
+            expect(forwarder.isPaused()).toBe(false);
+        });
+
+    it("pauses a database older than its record when its deliveries cannot be read", async () => {
+        await forwarder.start();
+        port.text = serializeState({ ...recordState(), mark: getEntityChangeMark() + 1000 });
+        const sql = getSql();
+        const getValue = sql.getValue.bind(sql);
+        vi.spyOn(sql, "getValue").mockImplementation(<T>(query: string, params?: unknown) => {
+            if (query.includes("FROM notification_deliveries LIMIT 1")) {
+                throw new Error("disk I/O error");
+            }
+            return getValue<T>(query, params);
+        });
+        const logError = vi.spyOn(getLog(), "error").mockImplementation(() => undefined);
+        await restart();
+        expect(forwarder.getPauseCauses()).toEqual([ "restore" ]);
+        expect(logError).toHaveBeenCalledWith("Notification channel task start failed: internal.");
+    });
+
     it("skips what was due with the choice to skip, also after a restart", async () => {
         await forwarder.start();
         await enable(CHANNEL, { graceTime: 600, protectedNotes: "none" });
@@ -863,6 +894,7 @@ describe("the pause after a restore, a move or a rollback", () => {
 
     it("takes a database without entity changes as one older than its record", async () => {
         await forwarder.start();
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
         const sql = getSql();
         const sequence = sql.getValue<number>(
             "SELECT seq FROM sqlite_sequence WHERE name = 'entity_changes'");
@@ -1322,6 +1354,27 @@ describe("budgets, frontend channels and notices", () => {
         await vi.advanceTimersByTimeAsync(HOUR);
         expect(sends).toHaveLength(31);
     });
+
+    it("counts what it sends, not a delivery that its checks end, on both kinds of channels",
+        async () => {
+            await forwarder.start();
+            await enable();
+            const frontendId = createFrontendChannel();
+            await enableScript(frontendId, { graceTime: 60, protectedNotes: "none" });
+            for (let index = 0; index < 25; index++) {
+                markRead(raise({ id: `trilium:reminders:read-${index}` }, REMINDERS));
+            }
+            // The newest one, which comes last.
+            await vi.advanceTimersByTimeAsync(SECOND);
+            const unread = raise({ id: "trilium:reminders:unread", title: "unread" }, REMINDERS);
+            await vi.advanceTimersByTimeAsync(5 * MINUTE);
+            expect(sentTitles()).toEqual([ "unread" ]);
+            expect(announcementsOf(getDeliveryKey(unread.id, unread.raisedAt, frontendId)))
+                .toBeGreaterThan(0);
+            for (const channelId of [ CHANNEL, frontendId ]) {
+                expect(getStatus(channelId)?.counts.waitingForBudget, channelId).toBe(0);
+            }
+        });
 
     it("takes turns among the scripts that share a channel", async () => {
         await forwarder.start();

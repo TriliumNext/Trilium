@@ -1,0 +1,39 @@
+.task-input-bar {
+    container: task-input-bar / inline-size;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0 var(--content-margin-inline) 0.75em;
+    padding: 0.375rem 0.375rem 0.375rem 0.5rem;
+
+    &:has(.task-input:focus) {
+        outline-color: var(--input-focus-outline-color, var(--muted-text-color));
+    }
+
+    .task-input,
+    .task-input:hover,
+    .task-input:focus {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        outline: none;
+        box-shadow: none;
+        background: transparent;
+        color: inherit;
+    }
+
+    .composer-toggle.overdue > span {
+        color: var(--custom-color);
+    }
+
+    .composer-toggle.past > span {
+        opacity: 0.6;
+    }
+}
+
+@container task-input-bar (width < 32rem) {
+    .task-priority-button .composer-toggle-label {
+        width: 0;
+        margin: 0;
+    }
+}

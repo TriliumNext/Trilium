@@ -467,7 +467,8 @@ describe("the reminders card", () => {
     beforeEach(() => {
         options.set("reminderTimeZone", "UTC");
         options.set("reminderAllDayTime", "09:00");
-        options.set("reminderDefaultSnooze", "10m");
+        options.set("formattingLocale", "en");
+        options.set("locale", "en");
     });
 
     it("saves the time zone, and says so while none is set or the one set is unknown", async () => {
@@ -505,35 +506,24 @@ describe("the reminders card", () => {
     it("saves the time of all-day reminders when it changes, and refuses no time", async () => {
         const card = await openReminders();
         const time = controlOf<HTMLInputElement>(card, "reminder-all-day-time");
-        expect([ time.type, time.value ]).toEqual([ "time", "09:00" ]);
+        expect(time.closest(".time-input")).not.toBeNull();
+        expect(card.querySelector(`label[for="${time.id}"]`)?.textContent)
+            .toContain("notification_settings.reminder_all_day_time");
+        expect(textOf(time)).toBe("9:00 AM");
 
-        await leave(time, "09:00");
-        await leave(time, "");
-        expect(errorOf(card, "reminder-all-day-time"))
-            .toBe("notification_settings.reminder_all_day_time_invalid");
-        expect(save).not.toHaveBeenCalled();
-
-        await leave(time, "07:30");
-        expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
-        expect(errorOf(card, "reminder-all-day-time")).toBeNull();
-    });
-
-    it("saves a default snooze that the grammar reads, and keeps a refused one shown", async () => {
-        const card = await openReminders();
-        const snooze = controlOf<HTMLInputElement>(card, "reminder-default-snooze");
-        expect(snooze.value).toBe("10m");
-
-        for (const refused of [ "0m", "1.5h", "1h1h", "367d", "soon", "" ]) {
-            await leave(snooze, refused);
-            expect(errorOf(card, "reminder-default-snooze"), refused)
-                .toBe("notification_settings.reminder_default_snooze_invalid");
-            expect(snooze.value, refused).toBe(refused);
+        await leave(time, "9:00 AM");
+        for (const [ text, message ] of [
+            [ "", "time_input.time_required" ], [ "25:00", "time_input.invalid" ]
+        ]) {
+            await leave(time, text);
+            expect(messageOf(time), text).toBe(message);
         }
         expect(save).not.toHaveBeenCalled();
 
-        await leave(snooze, " 1h 30m ");
-        expect(save).toHaveBeenCalledExactlyOnceWith("reminderDefaultSnooze", "1h 30m");
-        expect(errorOf(card, "reminder-default-snooze")).toBeNull();
+        await leave(time, "7:30");
+        expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
+        expect(textOf(time)).toBe("7:30 AM");
+        expect(messageOf(time)).toBeNull();
     });
 
     async function openReminders() {
@@ -562,6 +552,17 @@ describe("the reminders card", () => {
     function errorOf(card: HTMLElement, name: string) {
         return controlOf(card, name).closest(".tn-card-option")
             ?.querySelector(".form-field-error")?.textContent ?? null;
+    }
+
+    /** The message under a time field. */
+    function messageOf(input: HTMLInputElement) {
+        return input.closest(".picker-input")
+            ?.querySelector(".picker-input-message")?.textContent ?? null;
+    }
+
+    /** The text of a time field. US English can put a narrow no-break space before AM and PM. */
+    function textOf(input: HTMLInputElement) {
+        return input.value.replace(/\s/g, " ");
     }
 
     /** Types `value` into a text box and moves the focus away. */

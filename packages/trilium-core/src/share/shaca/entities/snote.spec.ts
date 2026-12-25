@@ -197,9 +197,18 @@ describe("SNote", () => {
         expect([ parent, aliased, root ].map((note) => note.shareId))
             .toEqual([ "parent", "my-alias", "" ]);
 
-        // `/share/my-alias` opens the note that took the alias last, so the other one links by ID.
-        const sameAlias = buildShareNote({ id: "sameAlias", "#shareAlias": " my-alias " });
-        expect([ aliased, sameAlias ].map((note) => note.shareId)).toEqual([ "aliased", "my-alias" ]);
+        // `/share/<alias>` opens the note with the oldest label, so the others link by ID.
+        const [ newer, older, sameDate, taken ] = [ "newer", "older", "sameDate", "taken" ]
+            .map((id) => buildShareNote({ id }));
+        const addAlias = (id: string, noteId: string, value: string, date: string) =>
+            new SAttribute([ id, noteId, "label", "shareAlias", value, false, 10, date ]);
+        addAlias("b", "newer", "shared", "2026-02-01");
+        addAlias("c", "older", " shared ", "2026-01-01");
+        addAlias("d", "sameDate", "shared", "2026-01-01");
+        // An ID of a shared note is no alias.
+        addAlias("a", "taken", "parent", "2025-01-01");
+        expect([ newer, older, sameDate, taken ].map((note) => note.shareId))
+            .toEqual([ "newer", "shared", "sameDate", "taken" ]);
         expect(parent.escapedTitle).toBe("Tom &amp; Jerry");
         expect(parent.encodedTitle).toBe("Tom%20%26%20Jerry");
         expect(parent.getAttachmentByTitle("Diagram")?.getPojo().attachmentId).toBe("att");

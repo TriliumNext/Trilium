@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CommandNames } from "../../../components/app_context";
 import contextMenu, { ContextMenuEvent, MenuItem } from "../../../menus/context_menu";
+import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import * as clipboard from "../../../services/clipboard_ext";
 import dialog from "../../../services/dialog";
@@ -317,7 +318,7 @@ describe("Board column context menu", () => {
         if (!entry || !("handler" in entry)) throw new Error("expected a copy-reference entry");
 
         await entry.handler?.(entry, {} as never);
-        expect(copy).toHaveBeenCalledWith("#root/board1234?column=id-of-To Do");
+        expect(copy).toHaveBeenCalledWith("#root/board1234?column=id-of-To Do", { isPortable: true });
     });
 
     /** Every place offered has to actually move the column, or the menu promises nothing. */
@@ -358,7 +359,7 @@ describe("Board column context menu", () => {
             getColumnTitle: (name: string) => name,
             getColumnIcon: () => DEFAULT_COLUMN_ICON,
             getColumnColorClass: () => "",
-            isColumnArchived: () => false
+            isColumnArchived: (name: string) => name.startsWith("<img")
         } as unknown as BoardApi;
 
         const columns = [ "<img src=x onerror=alert(1)>", "Doing", "Done" ];
@@ -372,6 +373,16 @@ describe("Board column context menu", () => {
             .map(item => (item && "title" in item ? item.title : ""));
         expect(titles).toEqual([ '<span class="tn-menu-name">board_view.move-column-after: '
             + "&lt;img src&#x3D;x onerror&#x3D;alert(1)&gt;</span>" ]);
+
+        const badges = (index: number) => {
+            const places = openMenu(api, { columns, index }).find(item =>
+                item && "uiIcon" in item && item.uiIcon === "bx bx-horizontal-left");
+            if (!places || !("items" in places)) throw new Error("expected a move-column entry");
+            return (places.items ?? []).map(item =>
+                (item && "badges" in item && item.badges?.map(({ title }) => title)) || null);
+        };
+        expect(badges(2)).toEqual([ null, [ "board_view.archived-badge" ] ]);
+        expect(badges(0)).toEqual([ null, null ]);
     });
 
     it("offers both sides to put a new column on", () => {
@@ -647,7 +658,7 @@ describe("Board item context menu", () => {
         if (!entry || !("handler" in entry)) throw new Error("expected a copy-reference entry");
 
         entry.handler?.(entry, {} as never);
-        expect(copy).toHaveBeenCalledWith(`#root/board1234?card=${note.noteId}`);
+        expect(copy).toHaveBeenCalledWith(`#root/board1234?card=${note.noteId}`, { isPortable: true });
     });
 
     /** A whole selection has no one card to make a link to, so the entry is left out. */
@@ -1144,6 +1155,45 @@ describe("Board item context menu", () => {
 
             expect(changeColumn).toHaveBeenCalledWith(notes[0].noteId, "Done");
             expect(changeColumn).toHaveBeenCalledWith(notes[1].noteId, "Done");
+        });
+
+        it("colors every card at once, and starts from the color they share", async () => {
+            const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+            const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName")
+                .mockResolvedValue(true);
+            const notes = [
+                buildNote({ title: "One", "#color": "#4d99e6" }),
+                buildNote({ title: "Two", "#color": "#4d99e6" })
+            ];
+            const pickerOf = async (cards: FNote[]) => {
+                const entry = openSelectionMenu(columnApi, cards).findLast((item) =>
+                    item && "kind" in item && item.kind === "custom");
+                if (!entry || !("componentFn" in entry)) throw new Error("expected the picker");
+                const element = document.createElement("div");
+                const Picker = entry.componentFn as () => h.JSX.Element;
+                await act(async () => render(h(Picker, {}), element));
+                return element;
+            };
+            const picker = await pickerOf(notes);
+            const selected = (element: HTMLElement) =>
+                element.querySelector<HTMLElement>(".color-cell.selected:not(.color-cell-reset)");
+            expect(selected(picker)?.style.getPropertyValue("--color")).toBe("#4d99e6");
+
+            const preset = picker
+                .querySelector<HTMLElement>(".color-cell:not(.color-cell-reset, .selected)");
+            const color = preset?.style.getPropertyValue("--color");
+            await act(async () => preset?.click());
+            expect(setLabel.mock.calls)
+                .toEqual(notes.map(({ noteId }) => [ noteId, "color", color ]));
+            expect(selected(picker)?.style.getPropertyValue("--color")).toBe(color);
+
+            await act(async () =>
+                picker.querySelector<HTMLElement>(".color-cell-reset")?.click());
+            expect(removeLabel.mock.calls).toEqual(notes.map((note) => [ note, "color" ]));
+
+            const mixed = await pickerOf([ notes[0], buildNote({ title: "Plain" }) ]);
+            expect(selected(mixed)).toBeNull();
+            for (const element of [ picker, mixed ]) act(() => render(null, element));
         });
 
         it("deletes every branch the selection names in one call", () => {
