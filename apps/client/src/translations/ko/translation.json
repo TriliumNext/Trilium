@@ -5465,7 +5465,9 @@
     "next-week": "다음 주",
     "clear": "지우기",
     "done": "완료",
-    "no_date_available": "선택할 수 있는 날짜가 없습니다."
+    "no_date_available": "선택할 수 있는 날짜가 없습니다.",
+    "no_date": "날짜 없음",
+    "no_time": "시간 없음"
   },
   "sort_selection": {
     "sort_blocks": "블록 정렬",
@@ -6298,7 +6300,54 @@
     "snooze": "미루기",
     "delete_changed": "미리 알림이 변경되어 삭제하지 않았습니다.",
     "delete_failed": "미리 알림을 삭제할 수 없습니다.",
-    "snooze_refused": "이 미리 알림은 더 이상 유효하지 않아 다시 알리지 않습니다."
+    "snooze_refused": "이 미리 알림은 더 이상 유효하지 않아 다시 알리지 않습니다.",
+    "priority_high_description": "소리를 재생하고 닫을 때까지 알림 팝업을 표시합니다",
+    "priority_medium_description": "소리를 재생하고 몇 초 동안 알림 팝업을 표시합니다",
+    "priority_low_description": "소리나 알림 팝업 없이 읽지 않은 알림 수만 늘립니다",
+    "due_with_date": "{{status}} ({{date}})",
+    "request_reschedule_help": "활성화하면 이 미리 알림의 새 날짜를 선택하라는 메시지가 표시됩니다. 문서 갱신, 도메인 이름 만료, 후속 예약 등 일정이 고정되지 않은 경우에 유용합니다.",
+    "overdue_since_date": "{{status}} ({{date}}부터)",
+    "due_tomorrow": "내일 마감",
+    "due_now": "지금 마감",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "{{count}}분 후 마감",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "{{count}}시간 지남",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "{{count}}분 지남",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "{{count}}시간 후 마감",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "{{count}}일 후 마감",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "{{count}}주 지남",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "{{count}}일 지남",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "{{count}}주 후 마감",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "{{count}}개월 후 마감",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "{{count}}개월 지남",
+    "mark_as_title": "다음으로 표시",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "{{date}} 완료 처리",
+    "mark_skips": "{{date}} 건너뛰기",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "알림 {{count}}개 닫기",
+    "mark_ends": "반복 일정 종료",
+    "mark_reminds_again": "{{date}}에 다시 알림",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "{{date}}의 알림 {{count}}개도 닫기",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "각 선택지는 알림 {{count}}개를 닫습니다.",
+    "mark_choose_again": "선택지가 변경되었습니다. 다시 선택하세요.",
+    "mark_moved": "다음: {{date}}. 실행 취소하면 할 일만 복원되고 알림은 복원되지 않습니다.",
+    "mark_zone": "시간은 {{zone}} 기준입니다.",
+    "mark_gone": "이 알림은 더 이상 유효하지 않습니다. 할 일을 확인하세요.",
+    "mark_not_restored": "할 일이 다시 변경되어 복원되지 않았습니다.",
+    "open_task": "할 일 열기",
+    "mark_unsure": "Trilium에서 응답을 확인하지 못했습니다. 다시 시도하기 전에 할 일을 확인하세요."
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6439,7 +6488,8 @@
     "retry": "다시 시도",
     "search_too_long": "최대 10개 단어와 1,000자 이내로 검색하세요.",
     "empty_search": "검색 조건에 맞는 미리 알림이 없습니다.",
-    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다."
+    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다.",
+    "mark_as": "다음으로 표시…"
   },
   "tasks_view": {
     "add-task": "할 일 추가",
@@ -6529,5 +6579,10 @@
       "chat_follows": "할 일의 마감일에 맞춰 이동",
       "defaults_off_elsewhere_hint": "할 일 목록이 상속한 라벨에 의해 이 알림이 꺼져 있습니다."
     }
+  },
+  "code_editor": {
+    "unfold_line": "줄 펼치기",
+    "fold_line": "줄 접기",
+    "folded_code": "접힌 코드"
   }
 }
