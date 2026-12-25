@@ -55,7 +55,7 @@ body, answer or code, or of the fields of a result updates those pages in the sa
 | state | `#reminder:state`, one per key, under a computed attribute ID. Only an answer writes it. |
 | demotion | The entry that replaces an answered card: one millisecond after it, `standard`, `low`, marked read, its tag repeating the answer. |
 | state choice | _Mark as..._ on the card of a task's own due date: one transaction writes a state of the task and dismisses the card, with the other cards that the state answers. A completed state or _Cancelled_ moves a repeating task to its next date instead of closing it. |
-| status line | The time left to a due date, such as "Due in 3 days", above the stored text of its card. The notification panel computes it, and nothing stores it. |
+| status line | The time left to a due date with its date, such as "Due in 3 days (Dec 25, 2026)", in place of the date that the stored text of its card starts with. The notification panel computes it, and nothing stores it. |
 | withdrawal | The entry that replaces a card whose reminder a change made here or a change of an option took away, or that was held without its reminder for an hour where the hold can end. Setting the change back brings the card back (`back`). |
 | line | The time at which the first card of a line of withdrawals and returns was raised. Mark labels and the `back` and `withdrawn` tags name it. |
 | mark label | `#reminder:mark`, the `seen` or `read` mark of a withdrawn card, so the card that comes back keeps it. |
@@ -117,7 +117,8 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   meanwhile refuse the _Undo_.
 - **The status line is no text of the notification.** Only a card of the panel shows it. A toast, a
   system notification, a channel and _Copy notification message_ have the stored text, which names
-  the date.
+  the date. The card shows the date once: the status line has it in the format of the stored text,
+  and takes the place of that line.
 - **A new Task List notifies.** The list owns an inheritable `#due`, which the client writes when the
   user makes a note from the template `_template_tasks` (`TEMPLATE_ATTRIBUTES` of
   `apps/client/src/services/note_presets.ts`). The template itself has no such label: turning the

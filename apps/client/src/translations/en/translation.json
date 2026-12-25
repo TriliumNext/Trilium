@@ -6476,6 +6476,8 @@
     "delete_changed": "The reminder changed, so it was not deleted.",
     "delete_failed": "The reminder could not be deleted.",
     "snooze_refused": "This reminder no longer applies, so it was not snoozed.",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}} (since {{date}})",
     "due_now": "Due now",
     "due_tomorrow": "Due tomorrow",
     "due_in_minutes_one": "Due in {{count}} minute",

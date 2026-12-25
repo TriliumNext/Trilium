@@ -596,7 +596,7 @@ describe("NotificationCard with render hooks", () => {
             .toBe("a few seconds ago");
     });
 
-    it("shows how far a due date is above the stored text, and copies the stored text",
+    it("shows how far a due date is in place of the stored date, and copies the stored text",
         async () => {
             removers.push(notificationStore.registerRenderHook(DUE_CARD_HOOK));
             options.load({ reminderTimeZone: "UTC" });
@@ -613,11 +613,11 @@ describe("NotificationCard with render hooks", () => {
             expect(buttonsOf(card).map((button) => button.textContent?.trim())).toEqual(captions);
             const description = card.querySelector(".notification-card-description");
             expect(description?.textContent)
-                .toBe("reminders.overdue_days\nDue on Nov 25, 2026, 10:00 AM.\nCall first");
+                .toBe("reminders.overdue_since_date\nCall first");
             expect(description?.className)
                 .toBe("notification-card-description reminder-overdue");
             const lead = description?.querySelector(".notification-card-description-lead");
-            expect(lead?.textContent).toBe("reminders.overdue_days");
+            expect(lead?.textContent).toBe("reminders.overdue_since_date");
             expect(card.getAttribute("aria-describedby")).toBe(lead?.id);
 
             const [ copyItem ] = openMenu(card);
@@ -625,6 +625,11 @@ describe("NotificationCard with render hooks", () => {
             pick(copyItem);
             expect(copyTextWithToast).toHaveBeenCalledExactlyOnceWith(
                 "Backup finished\n\nDue on Nov 25, 2026, 10:00 AM.\nCall first");
+
+            // A note that was protected after the raise leaves no public text.
+            const hidden = await renderCard({ ...due, sensitive: true, description: undefined });
+            expect(hidden.querySelector(".notification-card-description")?.textContent)
+                .toBe("reminders.overdue_since_date\nnotifications.enter-protected-session");
         });
 
     it("shows a transient notification through the hooks, and copies the stored text", async () => {

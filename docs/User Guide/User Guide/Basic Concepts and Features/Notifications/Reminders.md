@@ -273,7 +273,7 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 ## Due dates
 
-Trilium can notify you when a task is due. The notification says when, for example _Due on Dec 25, 2026._ In the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, it also shows how much time is left, for example _Due in 3 days_. At the due date, this changes to _Due now_, in orange. After that, the time that has passed is shown in red, for example _2 hours overdue_. Snoozing the notification doesn't move the due date, so the notification can already be overdue when it comes back.
+Trilium can notify you when a task is due. The notification says when, for example _Due on Dec 25, 2026._ In the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, it shows how much time is left, together with the date, for example _Due in 3 days (Dec 25, 2026)_. At the due date, this changes to _Due now_, in orange. After that, the time that has passed is shown in red, for example _2 hours overdue (since Dec 25, 2026, 02:30 PM)_. Snoozing the notification doesn't move the due date, so the notification can already be overdue when it comes back.
 
 Besides _Snooze_ and _Dismiss_, the notification has a button that sets the state of the task. See [Setting the state of a task](#setting-the-state-of-a-task) below.
 
