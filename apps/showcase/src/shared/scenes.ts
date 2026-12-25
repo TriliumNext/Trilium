@@ -1,5 +1,7 @@
 import type { Page } from "playwright";
 
+import { TASKS_NOW } from "./seed.ts";
+
 /** A store whose screenshots `captureStoreShots()` captures. */
 export type Store = "play" | "appstore";
 
@@ -9,6 +11,8 @@ export interface Scene {
     desktopQuery?: string;
     prepare?(page: Page): Promise<unknown>;
     desktopPrepare?(page: Page): Promise<unknown>;
+    /** The moment the scene takes place, for a view that depends on the current day. */
+    now?: string;
     /** Keeps the focus where `prepare` left it, such as in an editor whose toolbar shows. */
     keepFocus?: boolean;
     colorScheme?: "light" | "dark";
@@ -118,6 +122,15 @@ export const SCENES: Scene[] = [
             + "planning a trip"
     },
     {
+        id: "tasks",
+        query: "note.title = 'Before the trip'",
+        now: TASKS_NOW,
+        skipOn: [ "play" ],
+        desktopPrepare: selectColosseumTask,
+        caption: "See what's due\nand check it off",
+        alt: "A task list for a trip, grouped into overdue, today, tomorrow and later tasks"
+    },
+    {
         id: "geo-map",
         query: "note.title *=* 'Geo Map'",
         prepare: collapseMapAttribution,
@@ -168,6 +181,13 @@ export const SCENES: Scene[] = [
             + "in the dark theme"
     }
 ];
+
+/** Selects a task of the "Before the trip" list, which shows its details beside the list. */
+async function selectColosseumTask(page: Page) {
+    await page.locator(".task-item", { hasText: "Book the Colosseum tickets" })
+        .click({ position: { x: 400, y: 10 } });
+    await page.locator(".task-detail-pane .ck-editor__editable").waitFor();
+}
 
 /**
  * Zooms the mind map out by `steps`. Mind Elixir zooms on a wheel event with `ctrlKey`, which
