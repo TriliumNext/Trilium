@@ -1,5 +1,7 @@
 import type { TriliumNotification } from "@triliumnext/commons";
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
+} from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     updateDisplayedShortcuts: vi.fn(),
     setupWindowShortcuts: vi.fn(async () => {}),
     isElectron: vi.fn(() => false),
+    isMobile: vi.fn(() => false),
     setupGlobs: vi.fn(),
     setupClipboardImageEmbed: vi.fn(),
     setupLinkHandlers: vi.fn(),
@@ -36,7 +39,14 @@ vi.mock("../widgets/note_types.js", () => ({ preloadCommonNoteTypes: mocks.prelo
 
 vi.mock("../services/utils.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../services/utils.js")>();
-    return { ...original, default: { ...original.default, isElectron: () => mocks.isElectron() } };
+    return {
+        ...original,
+        default: {
+            ...original.default,
+            isElectron: () => mocks.isElectron(),
+            isMobile: () => mocks.isMobile()
+        }
+    };
 });
 vi.mock("./zoom.js", async () => {
     const { default: Component } = await import("./component.js");
@@ -80,6 +90,7 @@ import appContext from "./app_context.js";
 import { startAppAroundLayout } from "./app_startup.js";
 import Entrypoints from "./entrypoints.js";
 import MainTreeExecutors from "./main_tree_executors.js";
+import MobileScreenSwitcherExecutor from "./mobile_screen_switcher.js";
 import RootCommandExecutor from "./root_command_executor.js";
 import TabManager from "./tab_manager.js";
 import zoomComponent from "./zoom.js";
@@ -205,6 +216,40 @@ describe("startAppAroundLayout", () => {
         await handler?.(context);
         expect(mocks.loadReminderActions).toHaveBeenCalledOnce();
         expect(mocks.handleReminderAction).toHaveBeenCalledExactlyOnceWith(context);
+    });
+
+    it("skips a release from its notice, or opens the page of the releases", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        const save = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        await startAppAroundLayout(document.createElement("div"));
+        const handler = notificationStore.getActionHandler(SOFTWARE_UPDATE_NOTIFICATION);
+        const press = (id: string | null) => handler?.({
+            action: id === null ? null : { id, caption: "" },
+            notification: {} as TriliumNotification
+        });
+
+        await press(`${SOFTWARE_UPDATE_SKIP_ACTION_PREFIX}0.110.0`);
+        expect(save).toHaveBeenCalledExactlyOnceWith("skippedSoftwareUpdateVersion", "0.110.0");
+        expect(open).not.toHaveBeenCalled();
+
+        await press("open");
+        await press(null);
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(save).toHaveBeenCalledOnce();
+    });
+
+    it("switches between the tree and the note in the mobile layout only", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        const switchers = () => appContext.components
+            .filter((component) => component instanceof MobileScreenSwitcherExecutor);
+        await startAppAroundLayout(document.createElement("div"));
+        expect(switchers()).toHaveLength(0);
+
+        mocks.isMobile.mockReturnValue(true);
+        await startAppAroundLayout(document.createElement("div"));
+        mocks.isMobile.mockReturnValue(false);
+        expect(switchers()).toHaveLength(1);
     });
 
     it("adds the zoom of the window in the desktop app", async () => {

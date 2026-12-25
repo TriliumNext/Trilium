@@ -182,6 +182,13 @@ describe("choosing a language while the bundle is still loading", () => {
         expect(selected()).toBe("Gaeilge");
     });
 
+    it("turns the page to the direction of the language", async () => {
+        await tap("اَلْعَرَبِيَّةُ");
+        expect(document.body.dir).toBe("rtl");
+        await tap("Gaeilge");
+        expect(document.body.dir).toBe("ltr");
+    });
+
     it("never shows no selection at all while changes are in flight", async () => {
         await tap("Italiano");
         expect(selected()).not.toBeNull();

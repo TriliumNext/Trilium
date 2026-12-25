@@ -929,6 +929,23 @@ describe("FNote paths & hierarchy", () => {
         // active path equal to one of the candidate paths -> equal-overlap branch exercised
         const withActive = leaf.getSortedNotePathRecords("root", "root/plainP/hoistLeaf");
         expect(withActive[0].notePath).toEqual(["root", "plainP", "hoistLeaf"]);
+
+        // An active path that no candidate shares more than the root of leaves the shorter first.
+        const deepBranch = "br-hoistP-deepP";
+        const deepP = buildNote({ id: "deepP", title: "deep" });
+        registerBranch(deepBranch, "deepP", "hoistP", 0);
+        hoistP.addChild("deepP", deepBranch, false);
+        deepP.addParent("hoistP", deepBranch, false);
+        const deepLeaf = buildNote({ id: "deepLeaf", title: "leaf" });
+        for (const p of [ deepP, plainP ]) {
+            const br = `br-${p.noteId}-deepLeaf`;
+            registerBranch(br, "deepLeaf", p.noteId, 0);
+            p.addChild("deepLeaf", br, false);
+            deepLeaf.addParent(p.noteId, br, false);
+        }
+        expect(deepLeaf.getSortedNotePathRecords("root", "root/elsewhere/other")
+            .map((record) => record.notePath.join("/")))
+            .toEqual([ "root/plainP/deepLeaf", "root/hoistP/deepP/deepLeaf" ]);
     });
 
     it("getBestNotePathString still resolves a note that froca has dropped", () => {
