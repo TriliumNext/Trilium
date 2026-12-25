@@ -1,7 +1,7 @@
 import "../launch_bar/CalendarWidget.css";
 import "./TimePicker.css";
 
-import { useRef } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { formatTime, getTimeValueLimits, isTimeValue, parseTime } from "../../utils/date_text";
@@ -51,13 +51,18 @@ export default function TimePicker({
     enableScrollWheel
 }: TimePickerProps) {
     const rootRef = useRef<HTMLDivElement>(null);
+    /** Counts the presses of _No time_, each of which resets the columns. */
+    const [ clearCount, setClearCount ] = useState(0);
     const limits = getTimeValueLimits(minTime, maxTime);
     const minutes = time && isTimeValue(time) ? parseTime(time) : undefined;
     const presets: PickerPreset[] = [];
     if (onClear) {
         presets.push({
             key: "clear", text: t("date_picker.no_time"), isPressed: minutes === undefined,
-            onClick: onClear
+            onClick: () => {
+                setClearCount((count) => count + 1);
+                onClear();
+            }
         });
     }
 
@@ -71,6 +76,7 @@ export default function TimePicker({
                 limits={limits}
                 isRequired={isTimeRequired}
                 enableScrollWheel={enableScrollWheel}
+                timeKey={String(clearCount)}
             />
             <PickerButtons
                 presets={presets} onCancel={onCancel} onDone={onDone}

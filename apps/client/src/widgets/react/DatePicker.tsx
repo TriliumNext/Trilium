@@ -139,6 +139,8 @@ export default function DatePicker(props: DatePickerProps) {
     const [ view, setView ] = useShownValue<CalendarView>("days", resetKey);
     /** Counts the moves of the focus to a day, each focusing {@link focusDate} once rendered. */
     const [ dayFocusRequest, setDayFocusRequest ] = useState(0);
+    /** Counts the presses of _No date_, each of which resets the time columns. */
+    const [ clearCount, setClearCount ] = useState(0);
     const rootRef = useRef<HTMLDivElement>(null);
     const resetKeyRef = useRef(resetKey);
 
@@ -169,7 +171,10 @@ export default function DatePicker(props: DatePickerProps) {
         if (onClear) {
             presets.push({
                 key: "clear", text: t("date_picker.no_date"), isPressed: !activeDate,
-                onClick: onClear
+                onClick: () => {
+                    setClearCount((count) => count + 1);
+                    onClear();
+                }
             });
         }
         if (hasNoDay(limits)) return presets;
@@ -341,6 +346,7 @@ export default function DatePicker(props: DatePickerProps) {
                 isTimeRequired={isTimeRequired}
                 shownPart={isTimeSeparate ? part : undefined}
                 time={time}
+                timeKey={String(clearCount)}
                 onTimeChanged={onTimeChange}
             />
             <PickerButtons

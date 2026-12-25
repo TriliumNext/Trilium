@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../services/i18n", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/i18n")>(),
@@ -275,6 +275,19 @@ describe("TimeInput, dropdown", () => {
         await required.open();
         expect(button("clear")).toBeNull();
         expect(button("done")).not.toBeNull();
+    });
+
+    it("drops a minute picked without an hour at No time", async () => {
+        document.body.classList.add("motion-disabled");
+        onTestFinished(() => document.body.classList.remove("motion-disabled"));
+        const field = renderField({ value: null });
+        await field.open();
+        field.clickTime("minutes", 5);
+        expect(shownTime()).toBe(`${NOT_SET}:05 AM`);
+        field.clickButton("clear");
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        field.clickTime("hours", 9);
+        expect(field.text()).toBe("9:00 AM");
     });
 
     it("disables the times outside the limits, and stays open when Done fails", async () => {

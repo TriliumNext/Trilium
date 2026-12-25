@@ -383,6 +383,16 @@ describe("DatePicker", () => {
             expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
         });
 
+        it("drops a minute picked without an hour at No date", () => {
+            const onClear = vi.fn();
+            renderPicker({ value: undefined, hasTime: true, isTimeRequired: false, onClear });
+            act(() => timeRow("minutes", 15)?.click());
+            expect(timeValues()).toEqual([ NOT_SET, "15", "AM" ]);
+            act(() => rowButton("clear")?.click());
+            expect(onClear).toHaveBeenCalledOnce();
+            expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+        });
+
         it("moves a time outside the limits of a preset's day into them", () => {
             const onChange = vi.fn();
             const onTimeChange = vi.fn();

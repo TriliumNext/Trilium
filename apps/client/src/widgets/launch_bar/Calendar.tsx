@@ -194,6 +194,8 @@ export interface CalendarArgs {
      * once both have a value, and a button after the columns clears it.
      */
     isTimeRequired?: boolean;
+    /** A new key drops an hour or a minute picked without the other, as a new `mode` does. */
+    timeKey?: string;
     /**
      * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
      * formatting locale.
@@ -407,7 +409,8 @@ export default function Calendar(args: CalendarArgs) {
 
     const timeColumns = (
         <CalendarTime
-            time={time.minutes} onChange={time.update} limits={timeLimits} timeKey={args.mode}
+            time={time.minutes} onChange={time.update} limits={timeLimits}
+            timeKey={`${args.mode}|${args.timeKey}`}
             isRequired={args.isTimeRequired} is24HourClock={args.is24HourClock}
             enableScrollWheel={args.enableScrollWheel}
         />
