@@ -166,6 +166,34 @@ describe("TaskState", () => {
         expect(unhandled.mock.calls.map(([ error ]) => (error as Error).message)).toEqual([ "offline", "offline" ]);
     });
 
+    it("steps a repeating task past the states that would move it to its next date", async () => {
+        const setAttributes = spyOnAttributes();
+        const stepFrom = async (labels: Record<`#${string}`, string>, states = STATES) => {
+            setAttributes.mockClear();
+            const box = renderCheckbox(buildNote({ title: "Repeats", "#dueDate": "2026-12-21", ...labels }), false, states);
+            await act(async () => { box?.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 })); });
+            return setAttributes.mock.lastCall?.[1].at(-1)?.value;
+        };
+        const daily = { "#taskRecurrence": "RRULE:FREQ=DAILY" };
+
+        expect(await stepFrom({ ...daily, "#taskState": "doing" })).toBe("maybe");
+        // _Cancelled_ would skip the date.
+        expect(await stepFrom({ ...daily, "#taskState": "maybe" })).toBeNull();
+        // The last repetition is completed, but _Cancelled_ still skips it.
+        const last = { "#taskRecurrence": "RRULE:FREQ=DAILY;COUNT=1" };
+        expect(await stepFrom({ ...last, "#taskState": "doing" })).toBe("done");
+        expect(await stepFrom({ ...last, "#taskState": "maybe" })).toBe("shipped");
+        // A completed task does not move, and one that does not repeat steps through every state.
+        expect(await stepFrom({ ...daily, "#taskState": "done" })).toBe("maybe");
+        expect(await stepFrom({ "#taskState": "maybe" })).toBe("cancelled");
+
+        // With no other state to step to, the task moves to its next date.
+        const anchors = STATES.filter(({ name }) => name === "none" || name === "done");
+        expect(anchors).toHaveLength(2);
+        await stepFrom(daily, anchors);
+        expect(setAttributes.mock.lastCall?.[1].find(({ name }) => name === "dueDate")?.value).toBeTruthy();
+    });
+
     it("opens a menu of the offered states on a right-click, with the current one checked", async () => {
         const setAttributes = spyOnAttributes();
         const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);

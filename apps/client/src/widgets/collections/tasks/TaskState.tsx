@@ -49,8 +49,8 @@ const PLAN_LABEL_NAMES: ReadonlySet<string> = new Set(TASK_PLAN_LABELS);
 
 /**
  * The checkbox of a task in its state, drawn as the checkboxes of text notes are. A click checks the
- * task off or reopens it, a middle click steps to the next state, and a right-click opens a menu of
- * the states.
+ * task off or reopens it, a middle click steps to the next state (`getStateAfter()`), and a
+ * right-click opens a menu of the states.
  */
 export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; states: TaskStateDef[]; disabled: boolean }) {
     const [ taskState ] = useNoteLabel(task, "taskState");
@@ -72,7 +72,7 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
             onAuxClick={(e) => {
                 if (e.button !== 1) return;
                 e.preventDefault();
-                void setTaskState(task, getNextTaskState(states, state), states);
+                void setTaskState(task, getStateAfter(task, state, states), states);
             }}
             onContextMenu={(e) => {
                 e.preventDefault();
@@ -94,6 +94,20 @@ async function toggleTask(input: HTMLInputElement, task: FNote, states: TaskStat
         input.checked = isCompletedTaskState(states, task.getLabelValue("taskState"));
         throw error;
     }
+}
+
+/**
+ * The state that a middle click takes `task` to from `current`. The states that would move a
+ * repeating task to its next date are skipped, as the move resets the state and the states after
+ * them could not be reached. They are not skipped when no other state is left to step to.
+ */
+function getStateAfter(task: FNote, current: string, states: TaskStateDef[]) {
+    const labels = toPlanLabels(task, task.getAttributes());
+    const from = describeTaskState(states, current);
+    const staying = states.filter(({ name }) => name === current
+        || !planTaskState(labels, from, describeTaskState(states, name)).next);
+    const next = getNextTaskState(staying, current);
+    return next === current ? getNextTaskState(states, current) : next;
 }
 
 /** The state of `task` as a list of the states with their icons, for the task pane. */
