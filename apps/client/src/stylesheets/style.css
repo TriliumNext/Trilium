@@ -1943,6 +1943,9 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     --code-block-background-vs-code-light: #f6f6f6;
     --code-block-background-vs-code-dark: #1c1b1b;
 
+    --code-block-indent-marker-color-vs-code-light: #d3d3d3;
+    --code-block-indent-marker-active-color-vs-code-light: #bbbbbb;
+
     /* The height of the badge, and the padding above and below the code. */
     --code-language-badge-height: 19px;
 
@@ -2038,6 +2041,9 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     }
 
     .cm-editor[data-theme-name="vs-code-light"] {
+        --indent-marker-bg-color: var(--code-block-indent-marker-color-vs-code-light);
+        --indent-marker-active-bg-color: var(--code-block-indent-marker-active-color-vs-code-light);
+
         &, .cm-gutters {
             background-color: var(--code-block-background-vs-code-light);
         }
