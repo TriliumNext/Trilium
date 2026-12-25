@@ -738,12 +738,16 @@
     "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。",
     "task_state": "任务列表中任务状态的标识符，例如 <code>done</code> 或自定义状态。尚未完成的任务没有该标识符。",
     "task_completed_date": "任务列表中的任务进入已完成状态的时间，带有相对 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。任务回到未完成状态时会被移除。",
-    "due_date": "任务列表中任务的截止日期，例如 <code>2026-12-28</code>。任务列表会把它显示在任务上。",
-    "due_time": "任务列表中任务在当天截止的时刻，例如 <code>14:00</code>，与 <code>#dueDate</code>.搭配使用。",
+    "due_date": "任务列表中任务的截止日期，例如 <code>2026-12-28</code>。任务列表会把它显示在任务上，加上 <code>#due</code> 便会提醒你。",
+    "due_time": "任务列表中任务在当天截止的时刻，例如 <code>14:00</code>，与 <code>#dueDate</code>.搭配使用。配上 <code>#due</code>，通知就在该时刻发出。",
     "task_recurrence": "任务列表中任务的重复方式，采用 iCalendar 规则，例如 <code>RRULE:FREQ=WEEKLY</code>。把任务标记为已完成时，会把 <code>#dueDate</code> 移到下一个日期。",
     "task_priority": "任务列表中任务的优先级，取值为 <code>low</code>, <code>medium</code> 或 <code>high</code>。其他任意值都视为无优先级。",
     "tasks_group_by": "任务列表按什么给尚未完成的任务分组，取值为 <code>priority</code> 或 <code>none</code>。未设置时按截止日期分组。",
-    "tasks_sort_by": "任务列表按什么给各组内尚未完成的任务排序，取值为 <code>priority</code>, <code>title</code>, <code>dateCreated</code> 或 <code>manual</code>。未设置时按截止日期排序。"
+    "tasks_sort_by": "任务列表按什么给各组内尚未完成的任务排序，取值为 <code>priority</code>, <code>title</code>, <code>dateCreated</code> 或 <code>manual</code>。未设置时按截止日期排序。",
+    "due": "在任务到期时提醒你。留空时，它使用任务的 <code>#dueDate</code> 和 <code>#dueTime</code>，在任务列表上设为可继承时，则对每个任务生效。 <code>off</code> 会关闭任务继承来的通知。其他值则是它自己的一条截止日期，例如 <code>2026-12-28 09:00 | 付账单</code>。",
+    "due_notify_before_start": "截止日期的通知何时发出：写 <code>on</code> 表示就在截止日期当天，写一段提前量（例如 <code>1d</code> 或 <code>1h30m</code>），或写 <code>off</code> 表示不通知。该名称的每个标签都会增加一条通知。",
+    "due_description": "通知的文本。没有它时，通知会显示截止日期。",
+    "task_series": "记录重复任务的第一个日期，使它的截止日期移到下一个日期时仍是同一条提醒。由 Trilium 保存。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -2744,7 +2748,8 @@
     "tasks-group-by": "分组依据",
     "tasks-group-none": "无",
     "tasks-sort-by": "排序依据",
-    "tasks-sort-manual": "手动"
+    "tasks-sort-manual": "手动",
+    "tasks-notify-when-due": "任务到期时通知"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
@@ -3502,7 +3507,8 @@
     "reminder_before_end": "结束前 {{duration}}",
     "reminder_at_end": "结束时",
     "reminder_priority_low": "低优先级",
-    "reminder_priority_high": "高优先级"
+    "reminder_priority_high": "高优先级",
+    "reminder_outlook_suppressed": "在任务已完成或已取消期间不会显示。"
   },
   "sidebar_chat": {
     "title": "AI对话",
@@ -5262,7 +5268,8 @@
     "date_today_ahead": "今天之后任意天数",
     "date_month_ahead": "本月之后任意月数",
     "reminder_range": "一个范围，从一个日期到另一个日期",
-    "function_is_edited_on": "在某个日期或日期范围内编辑过"
+    "function_is_edited_on": "在某个日期或日期范围内编辑过",
+    "function_is_due_on": "在某个日期或日期范围内到期"
   },
   "lightbox": {
     "image": "图片",
@@ -6290,7 +6297,8 @@
     "snooze_next_week": "下周",
     "snooze": "稍后提醒",
     "delete_changed": "提醒已发生变化，因此未删除。",
-    "delete_failed": "无法删除该提醒。"
+    "delete_failed": "无法删除该提醒。",
+    "snooze_refused": "提醒已不再适用，因此未稍后提醒。"
   },
   "always_light_switch": {
     "title": "始终浅色"
@@ -6328,7 +6336,7 @@
     "snoozed": "已稍后提醒",
     "snoozed_until": "稍后提醒至 {{time}}",
     "invalid": "无效",
-    "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 #reminder 标签，或将其删除。",
+    "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 {{label}} 标签，或将其删除。",
     "notifications_off": "两条通知均已关闭。",
     "longhand_notice": "更改日期和时间也会把日历事件移到新日期。",
     "no_end_hint": "请先设置结束。",
@@ -6492,6 +6500,34 @@
       "toggle": "将任务标记为已完成或重新打开",
       "move": "上 / 下移动任务",
       "delete": "删除任务"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "任务已关闭",
+    "reminder": {
+      "name": "提醒",
+      "task_closed_hint": "此任务已完成或已取消，因此不会发出提醒通知。"
+    },
+    "due": {
+      "name": "截止日期",
+      "new_title": "新建截止日期",
+      "edit_title": "编辑截止日期",
+      "start_date": "截止日期",
+      "notify": "通知",
+      "at_start": "到期时",
+      "longhand_notice": "更改日期和时间也会更改任务的截止日期。",
+      "notifications_off": "通知已关闭。",
+      "remind": "到期时通知",
+      "off_elsewhere_hint": "此通知已被任务继承的某个标签关闭，例如来自其任务列表。",
+      "inherited_hint": "此时间由任务继承的某个标签设置，例如来自其任务列表。",
+      "several_hint": "此任务有多个通知时间。要修改它们，请编辑笔记的属性。",
+      "task_closed_hint": "此任务已完成或已取消，因此截止日期不会发出通知。",
+      "tree_tooltip": "截止日期提醒安排在 {{time}}。",
+      "tree_tooltip_snoozed": "截止日期提醒安排在 {{time}}。稍后提醒至 {{until}}。",
+      "tree_tooltip_dismissed": "截止日期提醒安排在 {{time}}。已忽略。",
+      "chat_before": "截止日期前 {{duration}}",
+      "chat_follows": "随任务的截止日期移动",
+      "defaults_off_elsewhere_hint": "此通知已被任务列表继承的某个标签关闭。"
     }
   }
 }
