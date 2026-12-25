@@ -13,7 +13,7 @@ import {
     type NotificationPrivateTextRow,
     type NotificationRow
 } from "@triliumnext/commons";
-import { isLineText } from "@triliumnext/commons/src/lib/notification_rules.js";
+import { formatTimeKey, isLineText } from "@triliumnext/commons/src/lib/notification_rules.js";
 
 import becca from "../../becca/becca.js";
 import BNotification from "../../becca/entities/bnotification.js";
@@ -27,7 +27,6 @@ import {
     checkNotificationRow,
     checkPrivateTextRow,
     classifyRaise,
-    formatTimeKey,
     formatUtcDateTime,
     getDefaultRaisedAtMs,
     getKeyRange,

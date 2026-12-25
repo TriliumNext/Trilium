@@ -1,5 +1,5 @@
 import type { TriliumNotification } from "@triliumnext/commons";
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import { REMINDER_HANDLERS } from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -195,16 +195,20 @@ describe("startAppAroundLayout", () => {
 
         await startAppAroundLayout(document.createElement("div"));
         await vi.dynamicImportSettled();
-        expect(register).toHaveBeenCalledWith(REMINDER_HANDLER, expect.any(Function));
-        expect(register.mock.invocationCallOrder[0])
+        const names = register.mock.calls.map(([ name ]) => name);
+        expect(names.slice(0, REMINDER_HANDLERS.length)).toEqual(REMINDER_HANDLERS);
+        expect(register.mock.invocationCallOrder[REMINDER_HANDLERS.length - 1])
             .toBeLessThan(vi.mocked(notificationStore.start).mock.invocationCallOrder[0]);
         expect(mocks.loadReminderActions).not.toHaveBeenCalled();
 
-        const handler = notificationStore.getActionHandler(REMINDER_HANDLER);
-        const context = { action: null, notification: {} as TriliumNotification };
-        await handler?.(context);
+        for (const name of REMINDER_HANDLERS) {
+            mocks.handleReminderAction.mockClear();
+            const handler = notificationStore.getActionHandler(name);
+            const context = { action: null, notification: {} as TriliumNotification };
+            await handler?.(context);
+            expect(mocks.handleReminderAction, name).toHaveBeenCalledExactlyOnceWith(context);
+        }
         expect(mocks.loadReminderActions).toHaveBeenCalledOnce();
-        expect(mocks.handleReminderAction).toHaveBeenCalledExactlyOnceWith(context);
     });
 
     it("adds the zoom of the window in the desktop app", async () => {

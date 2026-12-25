@@ -6,6 +6,7 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -39,7 +40,6 @@ import { type IndexedReminder, ReminderIndex, setReminderIndex } from "./reminde
 import { TICK_MAX_MS } from "./service.js";
 import { findShownCard, readListReading, readOffReading, toTarget } from "./status.js";
 import { getSyncWait, type SyncWait } from "./sync_wait.js";
-import { getReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];

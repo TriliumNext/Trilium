@@ -22,7 +22,7 @@ import {
     checkRenderFilter, isSameRendition, MAX_RENDER_FILTERS
 } from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import { REMINDER_HANDLERS } from "@triliumnext/commons/src/lib/notifications.js";
 import { becca, cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
 import type {
     BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
@@ -64,7 +64,7 @@ const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
     "opened", "handled", "no-handler", "not-found", "stale", "failed"
 ]);
 /** Every window registers these handlers before its companion reports, so they always count. */
-const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set([ REMINDER_HANDLER ]);
+const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set(REMINDER_HANDLERS);
 /** Electron shows a value above 1 as a progress without a known end. Linux shows nothing then. */
 const INDETERMINATE_PROGRESS = 2;
 /** The folder of the pictures of icons on Windows, in the Electron profile. */

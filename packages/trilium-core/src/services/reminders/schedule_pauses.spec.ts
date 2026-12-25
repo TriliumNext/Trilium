@@ -11,6 +11,7 @@ import {
     parseSimpleRule,
     withCountedStart
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -23,9 +24,9 @@ import {
     type ReminderSchedule,
     type ScheduleAnswer,
     type ScheduleDefinition,
-    withoutLastingPause
+    withoutLastingPause,
+    withPauseEndedAt
 } from "./schedule.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 const ZONE = zoneOf("Europe/Bucharest");
 const ALL_DAY_TIME = 9 * 60;
@@ -109,6 +110,16 @@ describe("the occurrences that a closing of a due date covers", () => {
         // One date is left of a series closed before its last date.
         expect(isSuppressed(definition("2026-12-25", { rule: "RRULE:FREQ=WEEKLY;UNTIL=20270101",
             pauses: [ closed("2026-12-31T12:00") ] }), CONTEXT)).toBe(false);
+    });
+
+    it("ends once the task is opened, while the ones before it stay as they were", () => {
+        const earlier = closed("2026-12-20T12:00", { until: "2026-12-21T12:00" });
+        const lasting = closed("2026-12-25T10:00");
+        const endMs = at("2026-12-26T12:00");
+        const opened = withPauseEndedAt(
+            definition("2026-12-25", { pauses: [ earlier, lasting ] }), endMs);
+        expect(opened.pauses).toEqual([ earlier, { ...lasting, untilMs: endMs } ]);
+        expect(withPauseEndedAt(definition("2026-12-25"), endMs).pauses).toBeUndefined();
     });
 
     it("covers the first date of a series whose rule does not match it", () => {
@@ -329,7 +340,7 @@ describe("a model of the pauses", () => {
     it("gives the answers of the schedule over random closings, answers and times", () => {
         const random = createRandom(20261224);
         let checked = 0;
-        const seen = { silent: 0, returned: 0, lost: 0, next: 0, suppressed: 0 };
+        const seen = { silent: 0, returned: 0, lost: 0, skipped: 0, next: 0, suppressed: 0 };
         for (let round = 0; round < 1000; round++) {
             const reminder = randomDefinition(random);
             const model = new Model(reminder);
@@ -356,6 +367,8 @@ describe("a model of the pauses", () => {
             seen.silent += model.hasSilent() ? 1 : 0;
             seen.lost += answer?.kind === "snoozed"
                 && model.isRetired(answer.occurrence, answer.untilMs) ? 1 : 0;
+            seen.skipped += answer?.kind === "snoozed"
+                && !model.occurrences.includes(answer.occurrence) ? 1 : 0;
             const isPaused = !!reminder.pauses?.some(({ untilMs }) => untilMs === null);
             const isWhole = isPaused && model.isWhole();
             expect(isSuppressed(reminder, CONTEXT)).toBe(isWhole);
@@ -429,7 +442,7 @@ class Model {
     }
 
     isRetired(occurrence: number, untilMs: number | null) {
-        return occurrence < this.definition.start
+        return !this.occurrences.includes(occurrence)
             || !!this.definition.pauses?.some((pause) => this.isCovered(occurrence, pause)
                 && (pause.untilMs === null || isIn(this.end(occurrence), pause)
                     || (untilMs !== null && isIn(untilMs, pause))));
@@ -511,8 +524,13 @@ function randomDefinition(random: () => number) {
         lead: pick([ "0m", "0m", "2h", "1d", "7d" ]) });
 }
 
-function randomAnswer(random: () => number, { occurrences }: Model): ScheduleAnswer | null {
-    const occurrence = occurrences[Math.floor(random() * Math.min(6, occurrences.length))];
+/** An answer about one of the first dates, or about one after the last, as an _Undo_ leaves it. */
+function randomAnswer(
+    random: () => number, { occurrences, definition: { rule, lastOccurrence } }: Model
+): ScheduleAnswer | null {
+    const isPastEnd = random() < 0.6 && !!rule && Number.isFinite(lastOccurrence);
+    const index = Math.floor(random() * Math.min(6, occurrences.length));
+    const occurrence = isPastEnd ? lastOccurrence + MINUTES_PER_DAY : occurrences[index];
     if (random() < 0.35) {
         return null;
     }

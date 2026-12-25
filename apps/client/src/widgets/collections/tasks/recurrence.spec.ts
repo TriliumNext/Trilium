@@ -6,7 +6,7 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { describe, expect, it } from "vitest";
 
-import { isTaskRecurrence, planNextOccurrence } from "./recurrence";
+import { findLastOccurrence, isTaskRecurrence, planNextOccurrence } from "./recurrence";
 
 /** Monday. */
 const TODAY = "2026-12-21";
@@ -20,6 +20,7 @@ describe("planNextOccurrence", () => {
         // An overdue task skips the dates it missed, keeping the rhythm of its due date.
         expect(plan("RRULE:FREQ=DAILY;INTERVAL=3", "2026-12-10")).toMatchObject({ date: "2026-12-22", days: 12 });
         expect(plan("RRULE:FREQ=WEEKLY", "2026-12-14", "09:00")).toMatchObject({ date: "2026-12-28", days: 14 });
+        expect(plan("RRULE:FREQ=DAILY", TODAY, "23:59")).toMatchObject({ date: "2026-12-22" });
         // A task completed ahead of time moves on from its due date.
         expect(plan("RRULE:FREQ=WEEKLY", "2026-12-25")).toMatchObject({ date: "2027-01-01", days: 7 });
         // A due date off the days of the rule leads to the next of them.
@@ -39,6 +40,28 @@ describe("planNextOccurrence", () => {
         expect(plan(until, TODAY, "14:00")).toEqual({ date: "2026-12-22", days: 1, recurrence: until });
         expect(plan(until, "2026-12-22")).toBeNull();
     });
+
+    it("keeps the rule for a skip, which ends at the last date and not at the last repetition",
+        () => {
+            const skip = (rule: string, date: string, time?: string) =>
+                planNextOccurrence(rule, { date, time }, TODAY, true);
+            for (const rule of [ "RRULE:FREQ=DAILY;COUNT=3", "RRULE:FREQ=DAILY;COUNT=1",
+                "RRULE:FREQ=DAILY;UNTIL=20261222T235959", "RRULE:FREQ=DAILY" ]) {
+                expect(skip(rule, TODAY), rule)
+                    .toEqual({ date: "2026-12-22", days: 1, recurrence: rule });
+            }
+            expect(skip("RRULE:FREQ=DAILY;UNTIL=20261221", TODAY)).toBeNull();
+            expect(skip("weekly", TODAY)).toBeNull();
+
+            // The end of a rule is a time: a date at that time counts, and one after it does not.
+            for (const isSkip of [ false, true ]) {
+                const move = (until: string) => planNextOccurrence(
+                    `RRULE:FREQ=DAILY;UNTIL=${until}`, { date: TODAY, time: "09:00" }, TODAY,
+                    isSkip);
+                expect(move("20261222T090000")?.date, String(isSkip)).toBe("2026-12-22");
+                expect(move("20261222T085900"), String(isSkip)).toBeNull();
+            }
+        });
 
     it("moves along the dates that the due date notifies on, up to the last one", () => {
         for (const rule of [
@@ -64,6 +87,24 @@ describe("planNextOccurrence", () => {
         expect(isTaskRecurrence("RRULE:FREQ=DAILY")).toBe(true);
         expect(isTaskRecurrence("weekly")).toBe(false);
         expect(isTaskRecurrence(null)).toBe(false);
+    });
+});
+
+describe("findLastOccurrence", () => {
+    it("gives the last date on which a due date notifies, and none for an endless rule", () => {
+        const until = "RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261226T090000";
+        const last = (rule: string | null, date = "2026-12-22", time?: string) =>
+            findLastOccurrence(rule, { date, time });
+        expect(last(until, "2026-12-22", "09:00"))
+            .toEqual({ date: "2026-12-26", days: 4, recurrence: until });
+        expect(last(until, "2026-12-22", "09:30")?.date).toBe("2026-12-24");
+        // The due date is a date of its series, also where its rule does not match it.
+        expect(last("RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=1", "2026-12-25"))
+            .toMatchObject({ date: "2026-12-25", days: 0 });
+        for (const rule of [ "RRULE:FREQ=DAILY", "weekly", "", null ]) {
+            expect(last(rule), String(rule)).toBeNull();
+        }
+        expect(last(until, "2026-02-30")).toBeNull();
     });
 });
 

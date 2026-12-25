@@ -107,6 +107,11 @@
                 flex: 1;
             }
 
+            &:first-child:nth-last-child(n + 3),
+            &:first-child:nth-last-child(n + 3) ~ .btn {
+                min-width: 0;
+            }
+
             &:hover {
                 background: var(--modal-control-button-hover-background);
                 color: var(--bs-toast-color);

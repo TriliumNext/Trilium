@@ -401,6 +401,9 @@
     --bell-icon-progress-color: color-mix(in srgb, currentColor 25%, transparent);
     --bell-icon-segment-color: #c4c4c4;
 
+    --notification-card-due-now-color: #a04800;
+    --notification-card-overdue-color: #b71c1c;
+
 }
 
 #left-pane .fancytree-node.tinted,

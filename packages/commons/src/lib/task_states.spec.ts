@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, DONE_STATE_ID, DONE_STATE_NAME, DONE_TASK_STATE, getActiveTaskStates, getClosedTaskStates, getNextTaskState, isAnchorState, isCompletedTaskState, NONE_STATE_ID, NONE_STATE_NAME, NONE_TASK_STATE, readTaskStates, type TaskStateDef, type TaskStateSource, type TaskStateValidationReason, validateTaskStates } from "./task_states.js";
+import {
+    CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, describeTaskState, DONE_STATE_ID, DONE_STATE_NAME,
+    DONE_TASK_STATE, getActiveTaskStates, getClosedTaskStates, getNextTaskState, isAnchorState,
+    isClosingState, isCompletedTaskState, NONE_STATE_ID, NONE_STATE_NAME, NONE_TASK_STATE,
+    readTaskStates, type TaskStateDef, type TaskStateSource, type TaskStateValidationReason,
+    validateTaskStates
+} from "./task_states.js";
 
 function customState(overrides: Partial<TaskStateDef>): TaskStateDef {
     return {
@@ -159,6 +165,30 @@ describe("DEFAULT_TASK_STATES", () => {
             "maybe",
             "cancelled"
         ]);
+    });
+});
+
+describe("describeTaskState", () => {
+    const states = [ ...DEFAULT_TASK_STATES,
+        customState({ id: "shippedNote", name: "shipped", isCompleted: true }) ];
+
+    it("names the note of a state, and none for a state without a definition", () => {
+        expect(describeTaskState(states, "shipped"))
+            .toEqual({ id: "shippedNote", name: "shipped", isCompleted: true });
+        expect(describeTaskState(states, "doing"))
+            .toEqual({ id: "_taskStateDoing", name: "doing", isCompleted: false });
+        expect(describeTaskState(states, "gone"))
+            .toEqual({ id: null, name: "gone", isCompleted: false });
+        expect(describeTaskState([], "done"))
+            .toEqual({ id: null, name: "done", isCompleted: true });
+    });
+
+    it("tells the states that close a task, _Cancelled_ by its name", () => {
+        const names = [ ...states.map(({ name }) => name), "gone" ];
+        const closing = names.filter((name) => isClosingState(describeTaskState(states, name)));
+        expect(closing).toEqual([ "done", "cancelled", "shipped" ]);
+        expect(new Set(closing)).toEqual(getClosedTaskStates(states));
+        expect(isClosingState({ name: "cancelled", isCompleted: true })).toBe(true);
     });
 });
 

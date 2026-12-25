@@ -2,9 +2,11 @@ import { h, type VNode } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../components/component.js";
 import options from "../services/options.js";
 import { renderInto } from "../test/render.js";
-import { POPUP_EDITOR_NTX_ID } from "../widgets/react/react_utils.js";
+import { useTriliumEvent } from "../widgets/react/hooks/events.js";
+import { ParentComponent, POPUP_EDITOR_NTX_ID } from "../widgets/react/react_utils.js";
 import { LazyDialog, Modals, modals, triggerLegacyCommand } from "./layout_commons.js";
 
 vi.mock("../services/keyboard_actions", () => ({
@@ -51,6 +53,43 @@ describe("modals", () => {
         ]);
     });
 });
+
+describe("LazyDialog", () => {
+    it("loads its dialog once, and gives it the last summons that came meanwhile", async () => {
+        const shown: string[] = [];
+        function Dialog() {
+            useTriliumEvent("showInfoDialog", ({ message }) => { shown.push(String(message)); });
+            return null;
+        }
+        let finishLoad = () => {};
+        const loader = vi.fn(() => new Promise<{ default: typeof Dialog }>((resolve) => {
+            finishLoad = () => resolve({ default: Dialog });
+        }));
+        const parent = new Component();
+        const summon = (message: string) => act(async () => {
+            const data = { message, callback: () => {} };
+            await Promise.race([ parent.handleEvent("showInfoDialog", data), settle() ]);
+        });
+        renderInto(
+            <ParentComponent.Provider value={parent}>
+                <LazyDialog triggerEvents={[ "showInfoDialog" ]} loader={loader} />
+            </ParentComponent.Provider>
+        );
+
+        await summon("first");
+        await summon("second");
+        expect(shown).toEqual([]);
+        await act(async () => finishLoad());
+        expect(shown).toEqual([ "second" ]);
+        await summon("third");
+        expect(shown).toEqual([ "second", "third" ]);
+        expect(loader).toHaveBeenCalledOnce();
+    });
+});
+
+function settle() {
+    return new Promise((resolve) => setTimeout(resolve));
+}
 
 type LazyDialogProps = Parameters<typeof LazyDialog>[0];
 

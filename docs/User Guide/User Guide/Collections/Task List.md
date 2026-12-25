@@ -94,7 +94,7 @@ To change the state of a task:
 
 A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
 
-A task that repeats stays open when it is marked as done, and moves to its next date (see _Repeating tasks_ below).
+A task that repeats stays open when it is marked as done or canceled, and moves to its next date (see _Repeating tasks_ below).
 
 ## The task details
 
@@ -139,6 +139,8 @@ A due date is a day, optionally with a time. Picking it in the bar, the pane or 
 
 A new task list notifies you when its tasks are due. If a task has no time, the notification comes at 09:00 on the day it is due. If you add a task for the same day after that time, the notification comes at once.
 
+The state of a task can also be set from its notification, by pressing <span class="tn-icon bx bx-checkbox-checked"></span> _Mark as..._. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+
 To turn off the notification of a single task, select the task and turn off _Notify when due_, the switch next to the <span class="tn-icon bx bx-alarm"></span> icon in the details pane. To be notified earlier, select a time in the list after the switch. The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list opens a menu with the priority of the notification and _Request reschedule_, which asks for a new due date after you press _Dismiss_.
 
 To turn off the notifications of all the tasks, turn off _Notify when tasks are due_ under <span class="tn-icon bx bx-cog"></span> _Collection options_. You can then turn on _Notify when due_ for single tasks. In a collection that you switch to the Task List view, the option is off until you turn it on. It is not available when the collection is a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
@@ -167,14 +169,20 @@ Marking a repeating task as done, or moving it to any other completed state, doe
 
 A message shows the next date, with an _Undo_ button that puts everything back.
 
-The last repetition is completed as any other task. Moving a task to the _Cancelled_ state keeps its due date, even if that state is set to count as completed. No copy of the task is kept for the times it was done.
+The last repetition is completed as any other task. No copy of the task is kept for the times it was done.
 
-A repeating task in the _Cancelled_ state shows no notification for its current due date, but notifies again at the next date. To stop its notifications, turn off _Notify when due_ in its details pane.
+Moving a repeating task to the _Cancelled_ state skips its current date. The task moves to its next date in the same way, but if it repeats for a number of times, the number stays the same.
+
+To end a repeating task before its last repetition, set _Repeats_ to _Does not repeat_, and then mark the task as done or canceled.
+
+When you choose the state from a notification, it applies to the date that the notification is about, and not to the date in the list, which can be an earlier one. The notifications about earlier dates are dismissed too.
+
+If a task repeats for a number of times, its notifications stop after as many dates, even if you didn't complete the task on all of them. Marking the task as done then moves it to its next date, which notifies again.
 
 A repeating task without a due date counts from the day of its reminder, or from today if it has none, and gets a due date the first time it is done. A task that repeats every month on the 31st skips the shorter months. If the due date is not on one of the selected weekdays, the task is still due on that date, and repeats on the selected weekdays after it.
 
 > [!NOTE]
-> Only the Task List moves a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task. If such a task repeats and notifies about its due date, it still notifies at the next date.
+> Only the Task List and the notification about the due date move a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task. If such a task repeats and notifies about its due date, it still notifies at the next date.
 
 ## Showing the tasks in a calendar
 

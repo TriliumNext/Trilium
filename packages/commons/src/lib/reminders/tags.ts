@@ -18,11 +18,12 @@
  * its milliseconds that notification IDs use.
  */
 
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
-import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { formatTimeKey } from "../notification_rules.js";
+import { REMINDER_PRODUCER_NAME } from "../notifications.js";
+import { parseLocalDateTime } from "./local_time.js";
 
-import { formatTimeKey } from "../notifications/model.js";
-import type { ReminderMarkKind } from "./identity.js";
+/** The mark of a withdrawn card that its tag and a mark label keep (design 6.6). */
+export type ReminderMarkKind = "seen" | "read";
 
 /** The card of a reminder. `occurrence` is written `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
 interface CardTag {

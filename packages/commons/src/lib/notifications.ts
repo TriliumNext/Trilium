@@ -257,10 +257,14 @@ export interface FrontendNotificationApi extends NotificationApi {
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
 /** The built-in producer of the cards of reminders. Their IDs and tags start with it and `:`. */
 export const REMINDER_PRODUCER_NAME = "trilium:reminders";
-/** The handler of the actions of a card of a reminder. */
+/** The handler of the actions of a card of a reminder of the class `reminder`. */
 export const REMINDER_HANDLER = "trilium:reminders";
-/** The actions of a card of a reminder. */
-export const REMINDER_ACTIONS = [ "snooze", "dismiss" ] as const;
+/** The handler of the actions of a card of a due date, a reminder of the class `due`. */
+export const DUE_REMINDER_HANDLER = "trilium:reminders:due";
+/** The handlers of the cards of reminders, one per class. */
+export const REMINDER_HANDLERS: readonly string[] = [ REMINDER_HANDLER, DUE_REMINDER_HANDLER ];
+/** The actions of a card of a reminder. Only the card of a task's own due date has `mark`. */
+export const REMINDER_ACTIONS = [ "snooze", "dismiss", "mark" ] as const;
 export type ReminderActionId = typeof REMINDER_ACTIONS[number];
 /** The producer, the ID and the handler of the transient notice of a newer release. */
 export const SOFTWARE_UPDATE_NOTIFICATION = "trilium:software-update";

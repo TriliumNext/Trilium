@@ -1,7 +1,7 @@
 import type {
     NotificationFeedLimits, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
-import type { RefObject } from "preact";
+import { type RefObject, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +20,8 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../services/notification_alerts", () => ({ playSound: alerts.playSound }));
 
 import notificationStore from "../../services/notifications";
+import options from "../../services/options";
+import { DUE_CARD_HOOK } from "../../services/reminder_cards";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
@@ -424,8 +426,9 @@ describe("NotificationPanel", () => {
         expect(markSeen).toHaveBeenCalledExactlyOnceWith([ pending ], "seen");
     });
 
-    it("draws the times of the cards and the live render hooks again every minute", async () => {
-        const startMs = Date.UTC(2026, 10, 27, 10, 5, 0);
+    it("draws the times of the cards and the live render hooks again at each whole minute, also "
+        + "after a sleep, until it closes", async () => {
+        const startMs = Date.UTC(2026, 10, 27, 10, 5, 20);
         vi.useFakeTimers({ now: startMs });
         const remove = notificationStore.registerRenderHook({
             name: "spec:clock", filter: { handler: "spec:panel" }, isLiveOnly: true,
@@ -444,16 +447,58 @@ describe("NotificationPanel", () => {
             const titles = () => [ ...panel.querySelectorAll(".notification-card-title") ]
                 .map((title) => title.textContent);
 
+            const pass = (ms: number) => act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+
             expect(time()).toBe("5 minutes ago");
             expect(titles()).toEqual([ "After 0 ms", "After 0 ms" ]);
-            await act(async () => {
-                await vi.advanceTimersByTimeAsync(60_000);
-            });
+            await pass(39_999);
+            expect(titles()).toEqual([ "After 0 ms", "After 0 ms" ]);
+            await pass(1);
             expect(time()).toBe("6 minutes ago");
-            expect(titles()).toEqual([ "After 60000 ms", "After 60000 ms" ]);
+            expect(titles()).toEqual([ "After 40000 ms", "After 40000 ms" ]);
+            await pass(60_000);
+            expect(titles()).toEqual([ "After 100000 ms", "After 100000 ms" ]);
+
+            // The timers of a device that sleeps stand still while its clock goes on.
+            vi.setSystemTime(startMs + 425_000);
+            expect(titles()).toEqual([ "After 100000 ms", "After 100000 ms" ]);
+            await pass(250);
+            expect(titles()).toEqual([ "After 425250 ms", "After 425250 ms" ]);
+            await pass(34_500);
+            expect(titles()).toEqual([ "After 425250 ms", "After 425250 ms" ]);
+            await pass(250);
+            expect(titles()).toEqual([ "After 460000 ms", "After 460000 ms" ]);
+
+            act(() => render(null, panel));
+            expect(vi.getTimerCount()).toBe(0);
         } finally {
             remove();
         }
+    });
+
+    it("says that a due date is due in the minute of its deadline", async () => {
+        expect(notificationStore.renderHooks.value.map(({ name }) => name))
+            .toEqual([ DUE_CARD_HOOK.name ]);
+        vi.useFakeTimers({ now: Date.UTC(2026, 10, 27, 10, 5, 20) });
+        options.load({ reminderTimeZone: "UTC" });
+        setFeed(makeNotifications(1, {
+            id: "trilium:reminders:a1", producer: "trilium:reminders",
+            handler: "trilium:reminders:due", tag: "trilium:reminders:k3Jd82LmQp0x:20261127T1006"
+        }));
+        const panel = await renderPanel();
+        const status = () => panel.querySelector(".notification-card-description")?.textContent;
+        const shown = [ status() ];
+        for (const ms of [ 40_000, 60_000 ]) {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+            shown.push(status());
+        }
+        expect(shown).toEqual([
+            "reminders.due_in_minutes", "reminders.due_now", "reminders.overdue_minutes"
+        ]);
     });
 
     it("gives its host the element that takes the focus", async () => {

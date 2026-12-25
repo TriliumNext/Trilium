@@ -1,13 +1,19 @@
 import "./TaskState.css";
 
-import type { AttributeChange, TaskStateDef } from "@triliumnext/commons";
+import type { TaskStateDef } from "@triliumnext/commons";
 import {
-    CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, DONE_STATE_NAME, getActiveTaskStates, getNextTaskState, isCompletedTaskState,
-    NONE_STATE_NAME, TASK_STATES_CONTAINER_ID
+    TASK_PLAN_LABELS, type TaskPlanChange, type TaskPlanLabel, type TaskPlanLabelName
+} from "@triliumnext/commons/src/lib/reminders/api.js";
+import { walkAttributes } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import {
+    CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, describeTaskState, DONE_STATE_NAME,
+    getActiveTaskStates, getNextTaskState, isClosingState, isCompletedTaskState, NONE_STATE_NAME,
+    TASK_STATES_CONTAINER_ID, type TaskStateMeaning
 } from "@triliumnext/commons/src/lib/task_states.js";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
+import type FAttribute from "../../../entities/fattribute";
 import FNote from "../../../entities/fnote";
 import contextMenu, { type MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
@@ -20,8 +26,26 @@ import FormDropdownList from "../../react/FormDropdownList";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { buildClearChange, formatCompletedDate } from "./task_labels";
-import { moveToNextOccurrence } from "./TaskRecurrence";
+import { toWalkNote } from "../reminder_model";
+import { isTaskRecurrence } from "./recurrence";
+import { formatCompletedDate, planClearChange, readPlanLabel } from "./task_labels";
+import { formatDueDate, readNow } from "./TaskDueDate";
+import {
+    type AnsweredRound, planLastDate, planTaskMove, showTaskMove, type TaskMove
+} from "./TaskRecurrence";
+import { writeReminder } from "./TaskReminder";
+
+/** What a state does to a task. */
+export interface TaskStatePlan {
+    /** The label changes in the order of their writes, the state last. */
+    changes: TaskPlanChange[];
+    /** The next due date, where the state moves a repeating task. */
+    next?: TaskMove["next"];
+    /** Whether the state closes a repeating task because no date is left. */
+    endsSeries: boolean;
+}
+
+const PLAN_LABEL_NAMES: ReadonlySet<string> = new Set(TASK_PLAN_LABELS);
 
 /**
  * The checkbox of a task in its state, drawn as the checkboxes of text notes are. A click checks the
@@ -71,12 +95,8 @@ async function toggleTask(input: HTMLInputElement, task: FNote, states: TaskStat
 export function TaskStateField({ task, states, isReadOnly }: { task: FNote; states: TaskStateDef[]; isReadOnly: boolean }) {
     const [ taskState ] = useNoteLabel(task, "taskState");
     const state = taskState || NONE_STATE_NAME;
-    const offered = getActiveTaskStates(states);
-    // A hidden or unknown state is listed too, so the field can show it.
-    const listed = offered.some((def) => def.name === state)
-        ? offered
-        : [ ...offered, states.find((def) => def.name === state) ?? unknownState(state) ];
-    const values = listed.map((def) => ({ ...def, iconClass: getStateIconClass(def) }));
+    const values = listTaskStates(states, state)
+        .map((def) => ({ ...def, iconClass: getStateIconClass(def) }));
 
     return (
         <EventRow icon="bx-list-check" title={t("tasks_view.status")} className="task-state-row">
@@ -127,32 +147,119 @@ export function useTaskStates() {
 }
 
 /**
- * Puts `task` in the state `name`: `#taskState`, removed for `none`. Entering a completed state
- * from an open one writes the current time as `#taskCompletedDate`, and an open state removes it. The
- * state comes last, so that a `~runOnAttributeChange` script run for it finds the date up to date.
- *
- * A repeating task that would be completed moves to its next occurrence instead
- * (`moveToNextOccurrence()`), and the result is `true`. Cancelling it does not.
+ * Puts `task` in the state `name` by the plan of `planTaskState()`. A task that moves to its next
+ * date instead gets a message that offers to undo the move, and the result is `true`.
  */
 export async function setTaskState(task: FNote, name: string, states: TaskStateDef[]): Promise<boolean> {
-    const wasCompleted = isCompletedTaskState(states, task.getLabelValue("taskState"));
-    const isCompleted = isCompletedTaskState(states, name);
-    if (isCompleted && !wasCompleted && name !== CANCELLED_STATE_NAME && await moveToNextOccurrence(task)) {
-        return true;
+    // The first label of a name is the one that the row shows and that a change by name writes.
+    const labels = toPlanLabels(task, task.getAttributes());
+    const { changes, next } = planTaskState(labels,
+        describeTaskState(states, readStateName(labels)), describeTaskState(states, name),
+        undefined, readTaskLabels(task));
+    await writeTaskChanges(task, labels, changes);
+    if (!next) return false;
+
+    const date = formatDueDate(next.date, next.time, readNow().slice(0, 10));
+    showTaskMove(task, t("tasks_view.next-occurrence", { date }), () => {
+        const previous = changes.map((change) => ({
+            ...change, value: findOwnLabel(labels, change)?.value ?? null
+        }));
+        void writeTaskChanges(task, labels, previous);
+    });
+    return true;
+}
+
+/**
+ * The labels that reach `task` and that a plan of its state is made from, in the order of the walk,
+ * in which the reminders read them too.
+ */
+export function readTaskLabels(task: FNote): TaskPlanLabel[] {
+    return toPlanLabels(task, walkAttributes(toWalkNote(task)) ?? task.getAttributes());
+}
+
+/** The name of the state that a task has, `none` without one. */
+export function readStateName(labels: TaskPlanLabel[]) {
+    return readPlanLabel(labels, "taskState") || NONE_STATE_NAME;
+}
+
+/**
+ * What the state `to` does to a task in the state `from`, from the task's labels alone.
+ *
+ * It sets `#taskState`, removed for `none`. Entering a completed state from an open one writes the
+ * current time as `#taskCompletedDate`, and an open state removes it. The state comes last, so that
+ * a `~runOnAttributeChange` script run for it finds the date up to date.
+ *
+ * A repeating task that has a next date moves there instead and stays open: in the list, a
+ * completed state moves a task that is not completed, and _Cancelled_ one that is open. The answer
+ * to a notification, with its `round`, moves the task also when it is closed already, closes it at
+ * the last date of its rule where no next date is left, and does not write the state that the task
+ * has.
+ *
+ * @param walked the labels in the order of the walk, where `labels` has another one.
+ */
+export function planTaskState(
+    labels: TaskPlanLabel[],
+    from: Pick<TaskStateMeaning, "name" | "isCompleted">,
+    to: Pick<TaskStateMeaning, "name" | "isCompleted">,
+    round?: AnsweredRound,
+    walked = labels
+): TaskStatePlan {
+    const isSkip = to.name === CANCELLED_STATE_NAME;
+    const isClosed = from.isCompleted || (isSkip && from.name === CANCELLED_STATE_NAME);
+    const isMove = isClosingState(to) && (!!round || !isClosed);
+    const move = isMove ? planTaskMove(labels, isSkip, round, walked) : null;
+    const clearedState = planClearChange(labels, "taskState", NONE_STATE_NAME);
+    const clearedDate = planClearChange(labels, "taskCompletedDate");
+    if (move) {
+        const changes = [ ...move.changes, clearedDate, clearedState ];
+        return { changes, next: move.next, endsSeries: false };
+    }
+    const lastDate = isMove && round ? planLastDate(labels, round) : [];
+    if (round && from.name === to.name) {
+        return { changes: lastDate, endsSeries: lastDate.length > 0 };
     }
 
-    const changes: AttributeChange[] = [];
-    if (isCompleted && !wasCompleted) {
-        changes.push({ type: "label", name: "taskCompletedDate", value: formatCompletedDate() });
-    } else if (!isCompleted) {
-        changes.push(buildClearChange(task, "taskCompletedDate"));
+    const changes = [ ...lastDate ];
+    if (!to.isCompleted) {
+        changes.push(clearedDate);
+    } else if (!from.isCompleted) {
+        changes.push({ name: "taskCompletedDate", value: formatCompletedDate() });
     }
-    changes.push(name === NONE_STATE_NAME
-        ? buildClearChange(task, "taskState", NONE_STATE_NAME)
-        : { type: "label", name: "taskState", value: name });
+    changes.push(to.name === NONE_STATE_NAME
+        ? clearedState
+        : { name: "taskState", value: to.name });
+    const endsSeries = isMove && isTaskRecurrence(readPlanLabel(labels, "taskRecurrence"));
+    return { changes, endsSeries };
+}
 
-    await attributes.setAttributes(task.noteId, changes);
-    return false;
+/**
+ * Writes `changes` to `task` in one request. The reminder of a task with several `#reminder` labels
+ * follows in a request of its own, by its ID, since a change by name writes the first of them.
+ */
+async function writeTaskChanges(task: FNote, labels: TaskPlanLabel[], changes: TaskPlanChange[]) {
+    const hasSeveralReminders =
+        labels.filter(({ name, isOwned }) => isOwned && name === "reminder").length > 1;
+    const isAlone = ({ attributeId }: TaskPlanChange) => !!attributeId && hasSeveralReminders;
+    await attributes.setAttributes(task.noteId, changes.filter((change) => !isAlone(change))
+        .map(({ name, value }) => ({ type: "label", name, value })));
+    for (const { attributeId, value } of changes.filter(isAlone)) {
+        await writeReminder(task, attributeId, value ?? "");
+    }
+}
+
+/** The labels in `list` that a plan of the state of `task` is made from. */
+function toPlanLabels(task: FNote, list: FAttribute[]): TaskPlanLabel[] {
+    return list.filter(({ type, name }) => type === "label" && PLAN_LABEL_NAMES.has(name))
+        .map(({ attributeId, name, value, position, isInheritable, noteId }) => ({
+            attributeId, name: name as TaskPlanLabelName, value, position, isInheritable,
+            isOwned: noteId === task.noteId
+        }));
+}
+
+/** The label that a change writes, or `undefined` for one that it adds. */
+function findOwnLabel(labels: TaskPlanLabel[], { name, attributeId }: TaskPlanChange) {
+    return labels.find((label) => label.isOwned && label.name === name
+        && (!attributeId || label.attributeId === attributeId));
 }
 
 /** The _Status_ item of a task's menu, whose submenu holds the states of the checkbox's menu. */
@@ -189,8 +296,19 @@ function getStateMenuItems<T>(task: FNote, current: string, states: TaskStateDef
     ];
 }
 
+/**
+ * The states to choose from for a task in the state `current`: the active ones, and also `current`
+ * when it is hidden or unknown.
+ */
+export function listTaskStates(states: TaskStateDef[], current: string): TaskStateDef[] {
+    const offered = getActiveTaskStates(states);
+    return offered.some((def) => def.name === current)
+        ? offered
+        : [ ...offered, states.find((def) => def.name === current) ?? unknownState(current) ];
+}
+
 /** The class that tints the icon of `state` in its color, or `undefined` for a state without one. */
-function getStateIconClass(state: TaskStateDef) {
+export function getStateIconClass(state: TaskStateDef) {
     return state.color ? cssClassManager.createClassForColor(state.color) : undefined;
 }
 

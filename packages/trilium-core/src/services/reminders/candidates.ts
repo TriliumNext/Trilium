@@ -10,13 +10,13 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
 import { REMINDER_CLASSES } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { isTemplateRelation } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { NOTIFY_CALLBACKS } from "./class_behavior.js";
 import { collectWalkInputs } from "./label_walk.js";
-import { parseReminderTag } from "./tags.js";
 
 /** A reminder with a due time ahead, by its notification ID. */
 export interface Candidate {

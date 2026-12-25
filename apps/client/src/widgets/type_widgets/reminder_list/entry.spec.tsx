@@ -27,6 +27,7 @@ vi.mock("../../dialogs/reminders/reminder_items", async (importOriginal) => {
 });
 
 import froca from "../../../services/froca";
+import { pickItemForAction } from "../../../services/notification_presses";
 import options from "../../../services/options";
 import type { ReminderListItem } from "../../../services/reminder_list";
 import { buildNote } from "../../../test/easy-froca";
@@ -185,6 +186,15 @@ describe("ReminderEntry", () => {
         await act(async () => button?.click());
         expect(openMenu).toHaveBeenCalledExactlyOnceWith(entry,
             expect.objectContaining({ target: button }), button);
+
+        // The button closes the picker of an answer first.
+        const answer = pickItemForAction(button ?? undefined, { items: [] });
+        await act(async () => {});
+        expect(button?.getAttribute("aria-expanded")).toBe("true");
+        await act(async () => button?.click());
+        expect(await answer).toBeNull();
+        expect(document.querySelector(".item-picker-popup")).toBeNull();
+        expect(openMenu).toHaveBeenCalledOnce();
     });
 });
 

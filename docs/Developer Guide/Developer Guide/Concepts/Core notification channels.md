@@ -61,7 +61,7 @@ The feed, an alert and `describe()` follow the scope of the channel. `readNotifi
 | `dismiss(refs, reason)` | `user` is _Remove_, which leaves a persistent notification. `force` is _Dismiss anyway_. |
 | `markMatching(filter, state, reach?)` | Marks every notification that the filter selects. _Mark all as read_ passes `{}`. |
 | `dismissMatching(filter, reach?)` | Dismisses the standard notifications that the filter selects. _Clear all_ passes `{}`. |
-| `getActions(notification)` | Gives the actions that a press through this host can run. |
+| `getActions(notification)` | Gives the actions of the notification when a handler of this host runs them. A handler can still refuse one of them. |
 | `invoke(target, action, options?)` | Runs a button, or the default action for `null`. |
 
 A call takes any number of refs and reads them once. The host splits them into the batches of its transport.
@@ -110,7 +110,7 @@ A reminder that a backend channel claims counts as announced only when the claim
 
 A button is named by its place among the actions, `{ index, id }`, since two actions can share an ID. A press by a ref (`{ id, raisedAt }`) also carries the `revision` of the notification that showed the button. A host checks a press against the generation that its feed shows, with `checkPress()` of commons, and answers with an `ActionOutcome`: `opened`, `handled`, `no-handler`, `not-found`, `stale` or `failed`.
 
-A host runs the handlers of its own runtime. A window runs the handlers that `registerActionHandler()` of its store registers. A backend runs the backend handlers of `packages/trilium-core/src/services/notifications/actions.ts`, which only built-in code registers. The reminders register `trilium:reminders` there, with `answerPress()` of `services/reminders/answers.ts`, which shares the command path of the reminders with the ETAPI routes and the AI tools. A backend has nothing to open, so a click through a backend port answers `no-handler`. A press stays in the runtime of its host: the desktop app [relays the presses](#the-built-in-channels) on its system notifications to a window itself.
+A host runs the handlers of its own runtime. A window runs the handlers that `registerActionHandler()` of its store registers. A backend runs the backend handlers of `packages/trilium-core/src/services/notifications/actions.ts`, which only built-in code registers. The reminders register the handlers of their two classes there, `trilium:reminders` and `trilium:reminders:due`, with `answerPress()` of `services/reminders/answers.ts`, which shares the command path of the reminders with the ETAPI routes and the AI tools. It refuses the `mark` button of a due date, since only a window plans the state of a task. A backend has nothing to open, so a click through a backend port answers `no-handler`. A press stays in the runtime of its host: the desktop app [relays the presses](#the-built-in-channels) on its system notifications to a window itself.
 
 ## Marks
 
@@ -144,6 +144,8 @@ const remove = notificationStore.registerRenderHook({
     }
 });
 ```
+
+The cards of due dates are the example in the application. The hook in `apps/client/src/services/reminder_cards.ts` writes the time that is left, such as _Due in 3 days_, on a line above the stored text. Its class sets the color of this line alone, because the card draws the first line of a description in an element of its own, `notification-card-description-lead`.
 
 The function that `registerRenderHook()` returns removes the hook. The cards in the panel draw again at each registration and at each removal.
 

@@ -6,14 +6,11 @@
  * card that stays. `commit.ts` gathers the facts and applies the writes in one transaction.
  */
 
-import {
-    formatLocalDateTime, parseLocalDate
-} from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import type { ReminderMarkKind, ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
-import type { ReminderMarkKind } from "./identity.js";
 import type { ReminderSchedule } from "./schedule.js";
 import { isCardCovered, type ReminderAnswer } from "./state.js";
-import type { ReminderTag } from "./tags.js";
 
 /** How long a card is held without its reminder before it can be withdrawn (design 6.6). */
 export const UNRESOLVED_HOLD_MS = 60 * 60 * 1000;
@@ -59,10 +56,10 @@ export interface CommitFacts {
         isAllDay: boolean;
         /** What `schedule.ts` gives, `null` while the zone is not known. */
         schedule: ReminderSchedule | null;
-        /** The days, as day numbers, whose occurrence the rule skips (`#recurrenceException`). */
-        exceptions: ReadonlySet<number> | null;
         /** Whether `card` is about an occurrence that counts no more (`isRetired()`). */
         isCardRetired: boolean;
+        /** Whether that is because the series lacks the occurrence (`isSkipped()`). */
+        isCardSkipped: boolean;
     } | null;
     /** Whether the last read found the reminder, and what took it away since then. */
     wasFound: boolean;
@@ -71,6 +68,11 @@ export interface CommitFacts {
     answer: ReminderAnswer | null;
     /** When the snooze of `answer` ends, `null` for another answer and one that counts no more. */
     snoozedUntilMs: number | null;
+    /**
+     * When the card of `answer` came back from its snooze, as the newest generation of the ID,
+     * where a later occurrence was due before that. The card can be erased since, with its task.
+     */
+    returnedMs: number | null;
     /** The newest stored generation of the ID. */
     card: CardFacts | null;
     marks: MarkFacts[];
@@ -128,6 +130,7 @@ export interface CommitDecision {
     needsSlot: boolean;
 }
 
+const SECOND = 1000;
 const LIVE_FORMS = new Set<ReminderTag["form"]>([ "due", "return", "back" ]);
 const MARK_STRENGTH: Record<ReminderMarkKind, number> = { seen: 1, read: 2 };
 
@@ -173,9 +176,9 @@ function decideWithoutReminder(facts: CommitFacts, live: CardFacts | null): Comm
 /**
  * Withdraws a live card that its reminder no longer gives, where a change made here or a change of
  * an option took it away, and holds it otherwise, until it has been held an hour where a hold can
- * end. Used for a card without its reminder, for a card of an occurrence that the rule skips, and
- * for one that counts no more. The last is erased, without an entry: its task was completed, which
- * is no change of the reminder to tell of.
+ * end. Used for a card without its reminder and for one that counts no more. The latter is erased,
+ * without an entry: its task was completed, which is no change of the reminder to tell of. Only a
+ * card of an occurrence that the series lacks gets one, so that it comes back with its date.
  */
 function decideTakenAwayCard(
     facts: CommitFacts, live: CardFacts | null, writes: CommitWrite[]
@@ -197,7 +200,7 @@ function decideTakenAwayCard(
         return { ...none, stays: { card: live, isVouched: false }, heldSinceMs };
     }
 
-    const isRetired = !!facts.reminder?.isCardRetired;
+    const isRetired = !!facts.reminder?.isCardRetired && !facts.reminder.isCardSkipped;
     // An entry takes the card's row, so at the store's limit the card is erased instead.
     const isErased = isRetired || capacity.isCategoryOff
         || (!isTakenAway && (capacity.isStoreFull || capacity.isParkedAtStore));
@@ -238,10 +241,10 @@ function decideWithReminder(
         }
     }
 
-    // A skipped occurrence and one that counts no more keep the key, so their card is taken away
-    // here, unless a newer occurrence replaces it through `raise`. A blocked raise keeps its
-    // block, so the service tries it again once the block lifts.
-    if (live && !isCovered && (!raise || blocked) && (isRetired || isSkipped(reminder, live))) {
+    // An occurrence that counts no more keeps the key, so its card is taken away here, unless a
+    // newer occurrence replaces it through `raise`. A blocked raise keeps its block, so the
+    // service tries it again once the block lifts.
+    if (isRetired && (!raise || blocked)) {
         const takenAway = decideTakenAwayCard(facts, live, []);
         return takenAway.blocked ? takenAway : { ...takenAway, blocked };
     }
@@ -302,7 +305,9 @@ function decideWithReminder(
  * store would refuse it: as `late` when the newest stored generation is not older, which the
  * occurrence's own card is not, or as `erased`. A withdrawn entry of the occurrence that nobody
  * answered brings its card back one millisecond after it, with its line, its `at` and the
- * strongest mark (design 6.6).
+ * strongest mark (design 6.6). A generation of an earlier occurrence never makes the card `late`
+ * or `erased`: the card then comes right after it, and one back from a snooze at the next whole
+ * second, since its time stands for the end of the snooze.
  */
 function findRaise(facts: CommitFacts, reminder: NonNullable<CommitFacts["reminder"]>) {
     const { answer, card } = facts;
@@ -329,8 +334,12 @@ function findRaise(facts: CommitFacts, reminder: NonNullable<CommitFacts["remind
         }
     }
 
-    const isLate = !!card && card.raisedAtMs >= current.raisedAtMs;
-    const isErased = facts.erasedUpToMs !== null && current.raisedAtMs <= facts.erasedUpToMs;
+    const earliestMs = getEarliestRaise(facts, occurrence);
+    const raisedAtMs = Math.max(current.raisedAtMs, current.isSnoozeReturn
+        ? Math.ceil(earliestMs / SECOND) * SECOND
+        : earliestMs);
+    const isLate = !!card && card.raisedAtMs >= raisedAtMs;
+    const isErased = facts.erasedUpToMs !== null && raisedAtMs <= facts.erasedUpToMs;
     if (isLate || isErased) {
         return null;
     }
@@ -338,12 +347,28 @@ function findRaise(facts: CommitFacts, reminder: NonNullable<CommitFacts["remind
         ? { form: "return", ...base, atMs: answer.atMs }
         : { form: "due", ...base };
     return {
-        raisedAtMs: current.raisedAtMs,
+        raisedAtMs,
         tag,
-        mark: findMarkLabel(facts.marks, occurrence, current.raisedAtMs),
+        mark: findMarkLabel(facts.marks, occurrence, raisedAtMs),
         isSnoozeReturn: current.isSnoozeReturn,
         occurrence: current.occurrence
     };
+}
+
+/**
+ * The earliest time for a card after those of earlier occurrences, 0 without one. The card before
+ * can have come back from a snooze after the due time of an occurrence that a move added. The
+ * entry of an answer takes the first millisecond after its card, and both can be erased, so the
+ * stored generation and the answer about an erased one give the same time.
+ */
+function getEarliestRaise({ answer, returnedMs, card }: CommitFacts, occurrence: string) {
+    const afterCard = card && card.tag.occurrence < occurrence
+        ? card.raisedAtMs + (isLiveCard(card) ? 2 : 1)
+        : 0;
+    const afterAnswer = answer && answer.occurrence < occurrence
+        ? Math.max(answer.answeredMs ?? 0, returnedMs ?? 0) + 2
+        : 0;
+    return Math.max(afterCard, afterAnswer);
 }
 
 /**
@@ -375,10 +400,4 @@ function findMarkLabel(marks: MarkFacts[], occurrence: string, lineMs: number) {
         }
     }
     return strongest;
-}
-
-/** Whether the rule now skips the day of a card's occurrence. */
-function isSkipped(reminder: NonNullable<CommitFacts["reminder"]>, card: CardFacts) {
-    const day = parseLocalDate(card.tag.occurrence.substring(0, 10));
-    return day !== null && !!reminder.exceptions?.has(day);
 }

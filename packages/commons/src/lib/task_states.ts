@@ -27,6 +27,14 @@ export interface TaskStateDef {
     isHidden?: boolean;
 }
 
+/** What a state means for a task that has it. */
+export interface TaskStateMeaning {
+    /** The note that defines the state, or `null` for one without a definition. */
+    id: string | null;
+    name: string;
+    isCompleted: boolean;
+}
+
 /** Reserved name of the built-in unchecked anchor state. */
 export const NONE_STATE_NAME = "none";
 /** Reserved name of the built-in checked anchor state. */
@@ -68,6 +76,22 @@ export function getNextTaskState(states: TaskStateDef[], current: string | null 
 export function isCompletedTaskState(states: TaskStateDef[], name: string | null | undefined): boolean {
     if (!name) return false;
     return states.find((state) => state.name === name)?.isCompleted ?? name === DONE_STATE_NAME;
+}
+
+/** What the state `name` means by its definition in `states`. */
+export function describeTaskState(states: TaskStateDef[], name: string): TaskStateMeaning {
+    return {
+        id: states.find((state) => state.name === name)?.id ?? null,
+        name,
+        isCompleted: isCompletedTaskState(states, name)
+    };
+}
+
+/** Whether a state closes a task: a completed one does, and _Cancelled_ by its name. */
+export function isClosingState(
+    { name, isCompleted }: Pick<TaskStateMeaning, "name" | "isCompleted">
+): boolean {
+    return isCompleted || name === CANCELLED_STATE_NAME;
 }
 
 /**

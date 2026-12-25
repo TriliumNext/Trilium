@@ -438,8 +438,9 @@ A `GET` reads every notification, Trilium's own too.
     the read flag, is 404 `REMINDER_NOT_FOUND` before the body is read: a card is never a
     token's own.
   - `raisedAt` is required and names the generation. An answer to a generation that the view no
-    longer shows, to an entry, or to a card that a stored answer covers is 409
-    `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never 200.
+    longer shows, to an entry, to a card that a stored answer covers, or to one whose occurrence
+    counts no more is 409 `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never
+    200.
   - `duration` and `start` are checked with the grammar of commons (`parseReminderDuration()`,
     `parseReminderStart()`). A new date is planned and checked before any write: 409
     `REMINDER_NO_RESCHEDULE`, 400 `REMINDER_DATE_PASSED`, 400 `REMINDER_DATE_UNWRITABLE`.

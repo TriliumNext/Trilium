@@ -2,14 +2,19 @@
  * Scenarios of tasks on running instances: due dates (`#due`), and the reminders of a task that is
  * closed and opened again. The scenarios of the class `reminder` are in `scenarios.spec.ts`.
  */
-import { type EntityChangeRecord, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
-import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
+    DUE_REMINDER_HANDLER, type EntityChangeRecord, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+} from "@triliumnext/commons";
 import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
-import { planSeriesLabel } from "@triliumnext/commons/src/lib/reminders/series_identity.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
+import {
+    buildMarkRequest, planTaskMove, type TaskChanges
+} from "../../test/reminder_cards.js";
 import ReminderInstances from "../../test/reminder_instances.js";
 import type { SyncInstance } from "../../test/sync_instances.js";
 import branchService from "../branches.js";
@@ -22,12 +27,11 @@ import { createTaskStateNote } from "../task_states.js";
 import treeService from "../tree.js";
 import { RECORD_LABEL } from "./activation.js";
 import {
-    type AnswerContext, dismissCard, readReminderStatuses, snoozeCard, toCardRef
+    type AnswerContext, dismissCard, markCard, readCardPrompt, readReminderStatuses, snoozeCard,
+    toCardRef, undoMark
 } from "./answers.js";
 import { readNoteReminders } from "./definitions.js";
 import { FIRST_SYNC_WAIT_MS } from "./service.js";
-import { parseReminderTag } from "./tags.js";
-import { ReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const MINUTE = 60_000;
@@ -140,7 +144,8 @@ describe("a monthly invoice due on 25 December", () => {
         expect(liveCardsOf(server, task)).toEqual([]);
         moveTo("2026-12-28T10:00", server);
         expect(liveCardsOf(server, task)).toMatchObject([ { form: "return",
-            occurrence: "2026-12-25" } ]);
+            occurrence: "2026-12-25", handler: DUE_REMINDER_HANDLER,
+            actions: [ "snooze", "dismiss", "mark" ] } ]);
     });
 });
 
@@ -186,11 +191,20 @@ describe("a task that stays open", () => {
     it("has a card for each class at one date, each with its own answer", () => {
         const task = createTask(server, { due: "", dueDate: "2026-12-25",
             reminder: "2026-12-25 | Call" });
+        // A second due date of the task, which its state is not about.
+        const billed = createTask(server, { due: "2026-12-25 | Bill" });
         start(server);
         moveTo("2026-12-25T09:00", server);
         const cards = liveCardsOf(server, task);
         expect(textsOf(server, task).sort()).toEqual([ "Call", "Due on Dec 25, 2026." ]);
         const [ due ] = cards.filter(({ description }) => description !== "Call");
+        const [ call ] = cards.filter(({ description }) => description === "Call");
+        const [ bill ] = liveCardsOf(server, billed);
+        expect([ due, call, bill ].map(({ handler, actions }) => [ handler, actions ])).toEqual([
+            [ DUE_REMINDER_HANDLER, [ "snooze", "dismiss", "mark" ] ],
+            [ REMINDER_HANDLER, [ "snooze", "dismiss" ] ],
+            [ DUE_REMINDER_HANDLER, [ "snooze", "dismiss" ] ]
+        ]);
         answerOn(server, (context) => dismissCard(refOf(due), {}, context));
         settle(server);
         expect(textsOf(server, task)).toEqual([ "Call" ]);
@@ -354,6 +368,241 @@ describe("a completion in the Task List", () => {
             moveTo("2027-01-04T09:00", server);
             expect(liveCardsOf(server, task)).toEqual([]);
         });
+});
+
+describe("a state set from the card of a task", () => {
+    it("lets the date notify again after an open state, and the next date after each", () => {
+        const tasks = [ "doing", "done" ].map(() => createTask(server,
+            { ...DAILY_TASK, "due:notifyBeforeStart": "1d" }));
+        for (const task of tasks) {
+            instances.run(server, () =>
+                becca.getNoteOrThrow(task).addLabel("due:notifyBeforeStart", "0m"));
+        }
+        const [ open, moved ] = tasks;
+        const dates = () => tasks.map((task) =>
+            liveCardsOf(server, task).map(({ occurrence }) => occurrence?.slice(8)).sort());
+        start(server);
+        moveTo("2026-12-24T10:00", server);
+        expect(dates()).toEqual([ [ "25" ], [ "25" ] ]);
+        const [ openCard, movedCard ] = tasks.map((task) => liveCardsOf(server, task)[0]);
+        expect(markOn(server, open, openCard, "doing", { taskState: "doing" }).nextAt)
+            .toBe(utc("2026-12-25T09:00"));
+        markOn(server, moved, movedCard, "done", { dueDate: "2026-12-26" });
+        settle(server);
+        expect(dates()).toEqual([ [], [] ]);
+        expect(cardsOf(server, open).map(({ form }) => form)).toEqual([ "dismissed" ]);
+
+        // The date of the 25th comes at its time for the open task alone.
+        moveTo("2026-12-25T09:00", server);
+        expect(dates()).toEqual([ [ "25", "26" ], [ "26" ] ]);
+        moveTo("2026-12-26T09:00", server);
+        expect(dates()).toEqual([ [ "26", "27" ], [ "26", "27" ] ]);
+        expect(valueOf(server, open, "taskState")).toBe("doing");
+        expect(valueOf(server, moved, "taskState")).toBeNull();
+    });
+
+    it("uses up a repetition for a completion, none for a skip, and ends with the last one",
+        () => {
+            const rule = (count: number) => `RRULE:FREQ=DAILY;COUNT=${count}`;
+            const task = createTask(server, { ...DAILY_TASK, taskRecurrence: rule(2) });
+            start(server);
+            /** The card of a date, which is the only one that waits. */
+            const cardAt = (day: string) => {
+                moveTo(`2026-12-${day}T09:00`, server);
+                const cards = liveCardsOf(server, task);
+                expect(cards, day).toMatchObject([ { occurrence: `2026-12-${day}` } ]);
+                return cards[0];
+            };
+            cardAt("25");
+            // The first date is missed. The second one gives a third, and that one a fourth.
+            markOn(server, task, cardAt("26"), "done",
+                { dueDate: "2026-12-27", taskRecurrence: rule(1) });
+            settle(server);
+            markOn(server, task, cardAt("27"), "cancelled", { dueDate: "2026-12-28" });
+            settle(server);
+            expect(valueOf(server, task, "taskRecurrence")).toBe(rule(1));
+            markOn(server, task, cardAt("28"), "done", { taskState: "done" });
+            settle(server);
+            expect(readingOf(server, task)).toBeNull();
+            for (const day of [ "29", "30" ]) {
+                moveTo(`2026-12-${day}T09:00`, server);
+                expect(liveCardsOf(server, task), day).toEqual([]);
+            }
+        });
+
+    it("gives the date back to the task that took it, whose card stays answered", () => {
+        const task = createTask(server, { ...DAILY_TASK, taskState: "doing" });
+        start(server);
+        moveTo("2026-12-25T09:00", server);
+        const [ card ] = liveCardsOf(server, task);
+        const { undo } = markOn(server, task, card, "done", { dueDate: "2026-12-26" });
+        settle(server);
+        instances.run(server, () => getSql().transactional(() => undoMark(undo)));
+        settle(server);
+        expect([ "dueDate", "taskState", "taskSeries" ].map((name) =>
+            valueOf(server, task, name))).toEqual([ "2026-12-25", "doing", null ]);
+        expect(cardsOf(server, task).map(({ form }) => form)).toEqual([ "dismissed" ]);
+        moveTo("2026-12-26T09:00", server);
+        expect(liveCardsOf(server, task)).toMatchObject([ { id: card.id,
+            occurrence: "2026-12-26" } ]);
+    });
+
+    it("closes at the last date a task that missed the one before, and stays silent", () => {
+        const task = createTask(server, { ...DAILY_TASK,
+            "taskRecurrence": "RRULE:FREQ=DAILY;UNTIL=20261226", "due:notifyBeforeStart": "1d" });
+        instances.run(server, () => getSql().transactional(() =>
+            becca.getNoteOrThrow(task).addLabel("due:notifyBeforeStart", "0m")));
+        start(server);
+        moveTo("2026-12-25T09:00", server);
+        const last = liveCardsOf(server, task)
+            .find(({ occurrence }) => occurrence === "2026-12-26");
+        if (!last) {
+            throw new Error("The card of the last date did not come.");
+        }
+        markOn(server, task, last, "done", { dueDate: "2026-12-26", taskState: "done" });
+        for (const time of [ "2026-12-25T09:01", "2026-12-26T09:00", "2026-12-27T09:00" ]) {
+            moveTo(time, server);
+            expect(liveCardsOf(server, task), time).toEqual([]);
+        }
+    });
+
+    it("closes at the last date a task that was done already when it missed a date", () => {
+        const task = createTask(server, { ...DAILY_TASK,
+            taskRecurrence: "RRULE:FREQ=DAILY;UNTIL=20261227" });
+        start(server);
+        moveTo("2026-12-24T10:00", server);
+        setLabels(server, task, { taskState: "done" });
+        moveTo("2026-12-26T09:00", server);
+        const [ card ] = liveCardsOf(server, task);
+        expect(card).toMatchObject({ occurrence: "2026-12-26" });
+        moveTo("2026-12-27T08:00", server);
+        // A window does not write the state that the task has, so the closing is that of the 24th.
+        const { dueDate, taskSeries } = instances.run(server, () =>
+            planTaskMove(task, "2026-12-27"));
+        markOn(server, task, card, "done", { dueDate, taskSeries });
+        for (const time of [ "2026-12-27T08:01", "2026-12-27T09:00", "2026-12-28T09:00" ]) {
+            moveTo(time, server);
+            expect(liveCardsOf(server, task), time).toEqual([]);
+        }
+    });
+
+    it("takes the card back of a date that an Undo removed again", () => {
+        const task = createTask(server, { ...DAILY_TASK,
+            "taskRecurrence": "RRULE:FREQ=DAILY;COUNT=1", "due:notifyBeforeStart": "1d" });
+        start(server);
+        moveTo("2026-12-25T09:00", server);
+        const [ card ] = liveCardsOf(server, task);
+        // The skipped date gives the task another one, whose notification is due at once.
+        const { undo } = markOn(server, task, card, "cancelled", { dueDate: "2026-12-26" });
+        settle(server);
+        expect(liveCardsOf(server, task)).toMatchObject([ { occurrence: "2026-12-26" } ]);
+        instances.run(server, () => getSql().transactional(() => undoMark(undo)));
+        settle(server);
+        expect(liveCardsOf(server, task)).toEqual([]);
+        expect(valueOf(server, task, "dueDate")).toBe("2026-12-25");
+
+        // The card comes back with its date.
+        completeInTaskList(server, task, "2026-12-26");
+        settle(server);
+        expect(liveCardsOf(server, task)).toMatchObject([ { form: "back",
+            occurrence: "2026-12-26" } ]);
+    });
+
+    it.each([
+        [ "before its card comes back", "2026-12-25T11:00" ],
+        [ "after its card came back", "2026-12-25T13:30" ]
+    ])("ends the snooze of a date that an Undo removed again, %s", (_when, undoneAt) => {
+        const task = createTask(server, { ...DAILY_TASK,
+            "taskRecurrence": "RRULE:FREQ=DAILY;COUNT=1", "due:notifyBeforeStart": "1d" });
+        start(server);
+        moveTo("2026-12-25T10:00", server);
+        const [ card ] = liveCardsOf(server, task);
+        const { undo } = markOn(server, task, card, "cancelled", { dueDate: "2026-12-26" });
+        settle(server);
+        const [ added ] = liveCardsOf(server, task);
+        expect(added).toMatchObject({ occurrence: "2026-12-26" });
+        answerOn(server, (context) => snoozeCard(refOf(added), { duration: "3h" }, context));
+        moveTo(undoneAt, server);
+        instances.run(server, () => getSql().transactional(() => undoMark(undo)));
+        settle(server);
+
+        const alerts = alertsOf(server);
+        while (Date.now() < at("2026-12-28T12:00")) {
+            expect(liveCardsOf(server, task), new Date().toISOString()).toEqual([]);
+            tickAt(Date.now() + 30 * MINUTE, [ server ]);
+        }
+        expect(alertsOf(server)).toEqual(alerts);
+        expect(statusOf(server, task)).toBe("dismissed");
+    });
+
+    it("notifies once about a date that is due when the snooze of the date before it ends", () => {
+        const task = createTask(server, DAILY_TASK);
+        start(server);
+        moveTo("2026-12-25T09:00", server);
+        const [ card ] = liveCardsOf(server, task);
+        // A tick takes a second, so the snooze ends on the minute without one.
+        instances.advance(at("2026-12-26T08:30") - Date.now());
+        answerOn(server, (context) => snoozeCard(refOf(card), { duration: "30m" }, context));
+        moveTo("2026-12-26T09:00", server);
+        const due = liveCardsOf(server, task);
+        expect(due).toMatchObject([ { form: "due", occurrence: "2026-12-26" } ]);
+
+        // A change of the note makes the service read it again.
+        setLabels(server, task, { "due:priority": "high" });
+        settle(server);
+        expect(liveCardsOf(server, task)).toEqual(due);
+    });
+
+    it.each([
+        "on its card", "in the Task List", "in the Task List, with its entry removed,",
+        "in the Task List, after a completion by mistake,"
+    ])("notifies about a date that a skip %s adds, due before the snooze ended", (place) => {
+        const desktop = instances.create("desktop");
+        const both = [ server, desktop ];
+        const task = createTask(server, { ...DAILY_TASK,
+            "taskRecurrence": "RRULE:FREQ=DAILY;COUNT=1", "due:notifyBeforeStart": "1d" });
+        instances.converge(desktop);
+        start(...both);
+        moveTo("2026-12-24T10:00", ...both);
+        const [ raised ] = liveCardsOf(server, task);
+        answerOn(server, (context) => snoozeCard(refOf(raised), { duration: "1d" }, context));
+        settle(server);
+        instances.converge(desktop);
+        moveTo("2026-12-25T10:05", ...both);
+        const [ returned ] = liveCardsOf(server, task);
+        expect(returned).toMatchObject({ form: "return", occurrence: "2026-12-25" });
+
+        if (place === "on its card") {
+            markOn(server, task, returned, "cancelled", { dueDate: "2026-12-26" });
+        } else {
+            if (place.includes("mistake")) {
+                for (const taskState of [ "done", "none" ]) {
+                    setLabels(server, task, { taskState });
+                    settle(server);
+                }
+                expect(cardsOf(server, task)).toEqual([]);
+            } else if (place.includes("removed")) {
+                answerOn(server, (context) => dismissCard(refOf(returned), {}, context));
+                const [ { id, raisedAt } ] = cardsOf(server, task);
+                instances.run(server, () => instances.getServices(server).notifications
+                    .dismiss([ { id, raisedAt } ], "user"));
+                settle(server);
+                expect(cardsOf(server, task)).toEqual([]);
+            }
+            completeInTaskList(server, task, "2026-12-26");
+        }
+        settle(server);
+        const added = liveCardsOf(server, task);
+        expect(added).toMatchObject([ { form: "due", occurrence: "2026-12-26" } ]);
+        // The other device takes the same card, and raises none of its own.
+        for (const time of [ "2026-12-25T10:06", "2026-12-25T12:00", "2026-12-26T09:00" ]) {
+            instances.converge(desktop);
+            moveTo(time, ...both);
+            for (const instance of both) {
+                expect(liveCardsOf(instance, task), time).toEqual(added);
+            }
+        }
+    });
 });
 
 describe("a weekly task that is closed by its state", () => {
@@ -712,6 +961,93 @@ describe("a task on two devices", () => {
             for (const instance of [ server, desktop ]) {
                 expect(tasks.map((task) => liveCardsOf(instance, task).map(({ form }) => form)),
                     instance.name).toEqual([ [], [ "return" ] ]);
+            }
+        });
+
+    it("answers the cards of a date on both once one set a state and they synced", () => {
+        for (const [ to, changes ] of [ [ "doing", { taskState: "doing" } ],
+            [ "done", { dueDate: "2026-12-26" } ] ] as const) {
+            instances.dispose();
+            instances = new ReminderInstances(START);
+            server = instances.server;
+            instances.run(server, () => optionService.setOption("reminderTimeZone", ZONE));
+            desktop = instances.create("desktop");
+            const task = createTask(server, { ...DAILY_TASK, "due:notifyBeforeStart": "10m" });
+            instances.run(server, () =>
+                becca.getNoteOrThrow(task).addLabel("due:notifyBeforeStart", "0m"));
+            instances.converge(desktop);
+            start(server, desktop);
+            moveTo("2026-12-25T09:00", server, desktop);
+            const [ card ] = liveCardsOf(desktop, task);
+            expect(liveCardsOf(server, task), to).toHaveLength(2);
+            markOn(desktop, task, card, to, changes);
+            instances.converge(desktop);
+            settle(server, desktop);
+            for (const instance of [ server, desktop ]) {
+                expect(cardsOf(instance, task).map(({ form }) => form),
+                    `${to} ${instance.name}`).toEqual([ "dismissed", "dismissed" ]);
+            }
+        }
+    });
+
+    it("moves a date once when both set the same state before they sync", () => {
+        const rule = (count: number) => `RRULE:FREQ=DAILY;COUNT=${count}`;
+        const [ task ] = startWith({ ...DAILY_TASK, taskRecurrence: rule(3) });
+        moveTo("2026-12-25T09:00", server, desktop);
+        for (const instance of [ server, desktop ]) {
+            markOn(instance, task, liveCardsOf(instance, task)[0], "done",
+                { dueDate: "2026-12-26", taskRecurrence: rule(2) });
+        }
+        instances.converge(desktop);
+        settle(server, desktop);
+        for (const instance of [ server, desktop ]) {
+            expect([ "dueDate", "taskRecurrence" ].map((name) => valueOf(instance, task, name)),
+                instance.name).toEqual([ "2026-12-26", rule(2) ]);
+            expect(cardsOf(instance, task).map(({ form }) => form), instance.name)
+                .toEqual([ "dismissed" ]);
+        }
+        moveTo("2026-12-26T09:00", server, desktop);
+        for (const instance of [ server, desktop ]) {
+            expect(liveCardsOf(instance, task), instance.name)
+                .toMatchObject([ { occurrence: "2026-12-26" } ]);
+        }
+    });
+
+    it.each([ [ "done", "cancelled", false ], [ "cancelled", "done", false ],
+        [ "done", "cancelled", true ], [ "cancelled", "done", true ] ])(
+        "keeps a whole task after %s on one and then %s on the other, moved before: %s",
+        (first, second, hasSeries) => {
+            const rule = (count: number) => `RRULE:FREQ=DAILY;COUNT=${count}`;
+            const [ task ] = startWith({ ...DAILY_TASK,
+                taskRecurrence: rule(hasSeries ? 4 : 3) });
+            let day = 25;
+            if (hasSeries) {
+                moveTo("2026-12-25T09:00", server, desktop);
+                markOn(server, task, liveCardsOf(server, task)[0], "done",
+                    { dueDate: "2026-12-26", taskRecurrence: rule(3) });
+                syncAndWait();
+                day++;
+            }
+            moveTo(`2026-12-${day}T09:00`, server, desktop);
+            for (const [ instance, to ] of [ [ server, first ], [ desktop, second ] ] as const) {
+                moveTo(`2026-12-${day}T09:${to === first ? "10" : "20"}`, server, desktop);
+                markOn(instance, task, liveCardsOf(instance, task)[0], to, {
+                    dueDate: `2026-12-${day + 1}`,
+                    ...(to === "done" ? { taskRecurrence: rule(2) } : {})
+                });
+            }
+            syncAndWait();
+            for (const instance of [ server, desktop ]) {
+                expect([ "dueDate", "taskRecurrence" ].map((name) =>
+                    valueOf(instance, task, name)), instance.name)
+                    .toEqual([ `2026-12-${day + 1}`, rule(2) ]);
+                expect(liveCardsOf(instance, task), instance.name).toEqual([]);
+            }
+            moveTo(`2026-12-${day + 1}T09:00`, server, desktop);
+            syncAndWait();
+            for (const instance of [ server, desktop ]) {
+                expect(liveCardsOf(instance, task), instance.name)
+                    .toMatchObject([ { occurrence: `2026-12-${day + 1}` } ]);
             }
         });
 
@@ -1135,18 +1471,38 @@ function setLabels(
     }));
 }
 
+/**
+ * Sets a state from a card as the window of an instance does: with a new due date and no
+ * `taskSeries`, the changes of a move, which stays open without a `taskState`. Returns the `undo`
+ * of the answer, and the `nextAt` that the prompt gave.
+ */
+function markOn(
+    instance: SyncInstance, task: string, card: { id: string; raisedAt: string }, to: string,
+    given: TaskChanges
+) {
+    return answerOn(instance, ({ notifications }) => {
+        const { mark } = readCardPrompt(card.id, refOf(card));
+        if (!mark) {
+            throw new Error("The card takes no state.");
+        }
+        const { dueDate, taskRecurrence, taskSeries, taskState } = given;
+        const changes = dueDate && taskSeries === undefined
+            ? { ...planTaskMove(task, dueDate, taskRecurrence ?? undefined),
+                ...(taskState ? { taskState } : {}) }
+            : given;
+        const { undo } = markCard(buildMarkRequest(card, task, { to, changes, mark }),
+            { notifications });
+        return { undo, nextAt: mark.nextAt };
+    });
+}
+
 /** What a completion in the Task List writes: the next due date, and an open state. */
 function completeInTaskList(
     instance: SyncInstance, noteId: string, dueDate: string, changes: Record<string, string> = {}
 ) {
-    const moved: Record<string, string> = { ...changes, dueDate };
-    const series = instances.run(instance, () => {
-        const note = becca.getNoteOrThrow(noteId);
-        const read = (name: string) => note.getLabelValue(name);
-        return planSeriesLabel(read, (name) => moved[name] ?? read(name),
-            note.getOwnedLabels("taskSeries").map(({ value }) => value), getReminderClass("due"));
-    });
-    setLabels(instance, noteId, { ...moved, taskState: "none", taskSeries: series });
+    const { taskSeries = null } = instances.run(instance, () =>
+        planTaskMove(noteId, dueDate, changes.taskRecurrence));
+    setLabels(instance, noteId, { ...changes, dueDate, taskState: "none", taskSeries });
 }
 
 /** A state of the user, completed or not. Returns its name. */
@@ -1201,8 +1557,10 @@ function cardsOf(instance: SyncInstance, noteId: string) {
         .filter((row) => row.noteId === noteId && row.producer === REMINDER_PRODUCER_NAME)
         .map(({ notificationId, id, raisedAt, tag, content }) => {
             const parsed = parseReminderTag(tag ?? "");
+            const { description, handler, actions } = parseContent(content) ?? {};
             return { notificationId, id, raisedAt, tag, form: parsed?.form,
-                occurrence: parsed?.occurrence, description: parseContent(content)?.description };
+                occurrence: parsed?.occurrence, description, handler,
+                actions: actions?.map((action) => action.id) };
         })
         .sort((a, b) => a.notificationId.localeCompare(b.notificationId)));
 }

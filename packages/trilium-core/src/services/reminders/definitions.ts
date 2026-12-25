@@ -371,7 +371,7 @@ export function walkReminderNote(
     noteId: string,
     pass: LabelWalkPass = createLabelWalkPass()
 ): ReachingAttribute[] | "missing" | "hidden" | "unread" {
-    const note = becca.notes[noteId];
+    const note = becca.getNote(noteId);
     if (!note) {
         return "missing";
     }

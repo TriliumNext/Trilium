@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../../services/i18n";
 import { playSound } from "../../services/notification_alerts";
 import type { FrontendNotificationPort } from "../../services/notification_core_channels";
+import { registerReminderCardHooks } from "../../services/reminder_cards";
 import ActionButton from "../react/ActionButton";
 import Alert from "../react/Alert";
 import Button from "../react/Button";
@@ -28,12 +29,15 @@ import NotificationCard, {
 
 /** The cards drawn at first, and added by each click on "Show more". */
 const CARDS_PER_STEP = 50;
-/** The relative times of the cards are drawn again this often. */
-const TIME_TICK_MS = 60_000;
+const MS_PER_MINUTE = 60_000;
+const MINUTE_CHECK_INTERVAL_MS = 250;
 /** A card counts as seen once it has been in view this long. */
 const SEEN_AFTER_MS = 1000;
 const SEEN_CHECK_INTERVAL_MS = 250;
 const VISIBILITY_THRESHOLDS = Array.from({ length: 11 }, (_, index) => index / 10);
+
+// The hooks are live only, so nothing but the cards of the panel runs them.
+registerReminderCardHooks();
 
 interface NotificationPanelProps {
     /** The dropdown of the panel, which closes once a card has opened its note. */
@@ -59,7 +63,7 @@ export default function NotificationPanel({
     const contentRef = useSyncedRef(externalContentRef);
     const listRef = useRef<HTMLDivElement>(null);
     const listFade = useScrollFade(listRef);
-    useTimeTick(TIME_TICK_MS);
+    useMinuteTick();
     useSeenTracking(listRef, notifications, port);
     // A load that failed is tried again when the panel opens.
     useEffect(() => void port.whenComplete(), []);
@@ -231,13 +235,20 @@ function NoNotifications() {
     );
 }
 
-/** Draws the component again every `intervalMs`. */
-function useTimeTick(intervalMs: number) {
-    const [ , setTick ] = useState(0);
+/**
+ * Draws the component again at each whole minute of the clock. It compares the minute at a short
+ * interval, as a timer for the next minute is late after the device slept.
+ */
+function useMinuteTick() {
+    const [ , setMinute ] = useState(getCurrentMinute);
     useEffect(() => {
-        const timer = setInterval(() => setTick((tick) => tick + 1), intervalMs);
+        const timer = setInterval(() => setMinute(getCurrentMinute()), MINUTE_CHECK_INTERVAL_MS);
         return () => clearInterval(timer);
-    }, [ intervalMs ]);
+    }, []);
+}
+
+function getCurrentMinute() {
+    return Math.floor(Date.now() / MS_PER_MINUTE);
 }
 
 /** Marks the pending cards seen that {@link SeenTracker} reports, while the panel is open. */

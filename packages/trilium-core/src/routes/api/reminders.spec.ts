@@ -4,10 +4,14 @@ import type {
     ReminderErrorBody,
     ReminderInfo,
     ReminderListPage,
+    ReminderMarkResponse,
     ReminderNoteAnswer,
+    ReminderPromptInfo,
     ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca";
@@ -21,18 +25,17 @@ import notes from "../../services/notes";
 import optionService from "../../services/options";
 import { findReminders, listReminders } from "../../services/reminders/api";
 import { commitReminder } from "../../services/reminders/commit";
-import { readNoteReminders } from "../../services/reminders/definitions";
+import { readNoteReminders, walkReminderNote } from "../../services/reminders/definitions";
 import { setReminderService } from "../../services/reminders/index";
+import { toPlanLabels } from "../../services/reminders/mark_request";
 import { ReminderIndex, setReminderIndex } from "../../services/reminders/reminder_index";
 import type ReminderService from "../../services/reminders/service";
 import { readState } from "../../services/reminders/state";
 import { getSyncWait } from "../../services/reminders/sync_wait";
-import { parseReminderTag } from "../../services/reminders/tags";
-import { getReminderZone } from "../../services/reminders/zone";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
-import { clearTables, deleteReminderNotes } from "../../test/notification_fixtures";
+import { clearTables, deleteReminderNotes, failOnCall } from "../../test/notification_fixtures";
 
 const ZONE = "Europe/Bucharest";
 const MARKER = "Recognizable-5d1c";
@@ -176,7 +179,9 @@ describe("the reminder routes", () => {
             const send = () => Promise.all([
                 api.get(`/api/reminders/notification/${card.id}`),
                 api.post("/api/reminders/snooze", { body: { ...refOf(card), duration: "5m" } }),
-                api.post("/api/reminders/dismiss", { body: refOf(card) })
+                api.post("/api/reminders/dismiss", { body: refOf(card) }),
+                api.post("/api/reminders/mark"),
+                api.post("/api/reminders/mark/undo")
             ]);
 
             const isInitialized = vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
@@ -414,6 +419,84 @@ describe("the route of a note's answers", () => {
         vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
         expect(await api.get(url))
             .toMatchObject({ status: 409, body: { code: "not-initialized" } });
+    });
+});
+
+describe("the routes of the state of a task", () => {
+    /** A task due at 09:00 on 14 December whose card waits, with a request that closes it. */
+    function createMark() {
+        const task = createNote("", "due");
+        vi.setSystemTime(WRITTEN);
+        getContext().init(() => task.setLabel("dueDate", "2026-12-14"));
+        vi.setSystemTime(NOW);
+        const card = raise(task);
+        const list = walkReminderNote(task.noteId);
+        const request = {
+            ...refOf(card), otherCards: [],
+            from: { id: "_taskStateNone", name: "none", isCompleted: false },
+            to: { id: "_taskStateDone", name: "done", isCompleted: true },
+            labels: typeof list === "string" ? [] : toPlanLabels(task.noteId, list),
+            changes: [ { name: "taskState", value: "done" } ]
+        };
+        return { task, card, request };
+    }
+
+    it("offer a state for the pressed generation, set it and take the labels back", async () => {
+        const { task, card, request } = createMark();
+        const url = `/api/reminders/notification/${card.id}`;
+        expect((await api.get(url)).body).not.toHaveProperty("mark");
+        const prompt = await api.get<ReminderPromptInfo>(url,
+            { query: { raisedAt: card.raisedAt } });
+        expect(prompt).toMatchObject({ status: 200,
+            body: { class: "due", mark: { day: "2026-12-14", otherCards: [] } } });
+
+        const marked = await api.post<ReminderMarkResponse>("/api/reminders/mark",
+            { body: request });
+        expect(marked).toMatchObject({ status: 200, body: { undo: { noteId: task.noteId,
+            restore: [], added: [ expect.any(String) ] } } });
+        expect(task.getOwnedLabelValue("taskState")).toBe("done");
+        expect(readState(task.noteId, keyOf(card))?.kind).toBe("dismissed");
+        const { undo } = marked.body;
+        expect((await api.post("/api/reminders/mark/undo", { body: undo })).status).toBe(204);
+        expect(task.hasOwnedLabel("taskState")).toBe(false);
+
+        // The card was answered, and the labels are no longer those after the answer.
+        expect(await api.post("/api/reminders/mark", { body: request }))
+            .toMatchObject({ status: 409, body: { code: "stale" } });
+        expect(await api.post("/api/reminders/mark/undo", { body: undo }))
+            .toMatchObject({ status: 409, body: { code: "stale" } });
+    });
+
+    it("refuse a body of another form, and write nothing", async () => {
+        const { task, card, request } = createMark();
+        for (const body of [ undefined, {}, { ...request, raisedAt: "yesterday" },
+            { ...request, changes: [ { name: "color", value: "red" } ] } ]) {
+            expect(await api.post("/api/reminders/mark", { body }), JSON.stringify(body))
+                .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+        }
+        for (const body of [ undefined, {}, { noteId: task.noteId } ]) {
+            expect(await api.post("/api/reminders/mark/undo", { body }), JSON.stringify(body))
+                .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+        }
+        expect(await api.get(`/api/reminders/notification/${card.id}`,
+            { query: { raisedAt: "yesterday" } }))
+            .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+        expect(readState(task.noteId, keyOf(card))).toBeNull();
+    });
+
+    it("answer a failed write without its message, and leave the task as it was", async () => {
+        const { task, card, request } = createMark();
+        const logError = vi.spyOn(getLog(), "error");
+        failOnCall(BAttribute.prototype, "save", 2);
+        const response = await api.post("/api/reminders/mark", { body: request });
+        expect(response.status).toBe(500);
+        expect(JSON.stringify(response.body)).not.toContain("injected");
+        expect(JSON.stringify(logError.mock.calls)).not.toContain("injected");
+        // Becca was loaded again, so the notes are new objects.
+        expect(becca.getNoteOrThrow(task.noteId).hasOwnedLabel("taskState")).toBe(false);
+        expect(readState(task.noteId, keyOf(card))).toBeNull();
+        vi.restoreAllMocks();
+        expect((await api.post("/api/reminders/mark", { body: request })).status).toBe(200);
     });
 });
 

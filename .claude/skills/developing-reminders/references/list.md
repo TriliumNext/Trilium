@@ -82,6 +82,10 @@ body, its answer or its codes updates that section in the same change.
   only while froca holds the source that the row was read from: the label with the definition's
   value, or a longhand equal to the snapshot of its class taken when its page arrived, labels
   compared whole.
+- The menu of a card that waits has the answers of its buttons: _Dismiss_, _Snooze..._ and, for the
+  longhand of `due`, _Mark as..._. The pickers of the last two show below the button of the row
+  where it opened the menu, and else in the dialog, as after a right click and on mobile. The page
+  reads its list again after the answer and after an _Undo_.
 - _Delete reminder..._ removes a shorthand through `POST /api/reminders/remove` with its definition,
   and the longhand with `isUnscheduledIncluded: true`, as the reminders dialog does, and the
   snapshot's reminder labels as `expectedLabels`: `removeLonghand()` keeps a longhand whose labels

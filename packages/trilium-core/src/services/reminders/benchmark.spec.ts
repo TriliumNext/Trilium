@@ -13,6 +13,7 @@ import {
 } from "@triliumnext/commons";
 import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import type { SimpleRule } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -57,7 +58,6 @@ import { getReminderSchedule, matchesRange } from "./schedule.js";
 import ReminderService, { CANDIDATE_LIMIT } from "./service.js";
 import { formatReminderState } from "./state.js";
 import { getSyncWait, setSyncWait, SyncWait, type SyncWaitEvent } from "./sync_wait.js";
-import { getReminderZone } from "./zone.js";
 
 type OptionName = "reminderTimeZone" | "reminderAllDayTime" | "notificationDisabledCategories";
 type YearsKind = "recurring" | "late" | "templated" | "longhand" | "shorthand";

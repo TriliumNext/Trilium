@@ -12,7 +12,7 @@ One row per class in each:
 | Table | Holds |
 | --- | --- |
 | `REMINDER_CLASSES` of commons `reminders/classes.ts` | Names alone, no code: the label of each date and of the rule, the parameters with their aliases, and what the lookups of `buildReminderClass()` make of them (`labels`, `noticeLabels`, `grantLabels`, `dateLabels`, `renameLabels`) |
-| `REMINDER_CLASS_BEHAVIOR` of core `reminders/class_behavior.ts` | The texts of a card (keys of `server.json`), and the callback that can hold notifications back |
+| `REMINDER_CLASS_BEHAVIOR` of core `reminders/class_behavior.ts` | The handler and the texts of a card (keys of `server.json`), whether the card of the longhand sets a state (`hasMarkAction`), and the callback that can hold notifications back |
 | `REMINDER_CLASS_CAPTIONS` of the client's `services/reminder_classes.ts` | The words of the dialogs, the pane, the tree and the chat, and the icon |
 
 - **Code asks for a role and never for a name.** `startDate`, `recurrence` or `notifyBeforeStart` is
@@ -23,8 +23,8 @@ One row per class in each:
   `note_tree.ts` gets its tooltip text from `services/reminders.ts`, which it imports lazily.
 - **The default class is left out** of every answer and result (`class` is absent for `reminder`,
   and the key has no class part), so an instance and a program that know one class read them as
-  before. Only a card's view has it always, and `null` while the instance lacks the reminder: a
-  card tells no class.
+  before. Only a card's view has it always, and `null` while the instance lacks the reminder:
+  `readCard()` takes it from the definition, not from the handler of the card.
 
 | A class declares | `reminder` | `due` |
 | --- | --- | --- |
@@ -37,6 +37,8 @@ One row per class in each:
 | `searchFunction` | `hasReminderFor` | `isDueOn` |
 | `texts` | `default-text`, and those of the two ends | `due-text`, above the description (`leadsWithDate`) |
 | `callback`, the occurrences that a closed task pauses | `all` | `next` |
+| `handler` of the cards | `trilium:reminders` | `trilium:reminders:due` |
+| `hasMarkAction` | no | yes |
 
 A class without an end takes no arrow in its shorthand (`misplaced`), and reads the items of a
 parameter that it lacks as unknown words. `createReminder()` refuses their fields as
@@ -49,8 +51,8 @@ alone. Neither reads answers.
 
 ## A series that moves
 
-The Task List completes a repeating task by moving `#dueDate` to the next date, and the start is in
-the key. `#taskSeries` (`series_identity.ts`) keeps the identity:
+A state that closes a repeating task moves `#dueDate` to the next date, in the Task List and from
+the notification, and the start is in the key. `#taskSeries` (`series_identity.ts`) keeps the identity:
 
 ```
 taskSeries = identity " " current        identity, current = start " " rule
@@ -60,10 +62,12 @@ taskSeries = identity " " current        identity, current = start " " rule
   equals what the labels of the dates give (`readSeriesForm()`), so the answers stay under one key.
   Any other edit of the date, the time or the rule makes another series. Only the note's own label
   counts, the first one that matches in the order of the walk.
-- **Both sides read the dates through `readSeriesForm()`**: `planSeriesLabel()`, called by
-  `planTaskSeries()` of `TaskRecurrence.tsx`, and `readIdentity()` of `definitions.ts`. The Task
-  List reads no time from `9:00`, and a reminder does, so a label built from the displayed values
-  would never match. `TASK_MOVE_FIXTURES` of `event_date_fixtures.ts` holds both to one key.
+- **Both sides read the dates through `readSeriesForm()`, in the order of the walk**:
+  `planSeriesLabel()`, called by `planTaskSeries()` of `TaskRecurrence.tsx`, and `readIdentity()` of
+  `definitions.ts`. The Task List reads no time from `9:00`, and a reminder does, and of two labels
+  of a name its row can show another one than the reminders read, so a label built from the
+  displayed values would not match. `TASK_MOVE_FIXTURES` of `event_date_fixtures.ts` holds both to
+  one key.
 - **The longhand of such a series takes two keys** (`key` and `fieldsKey`), so a shorthand with its
   present dates is dropped, and `createReminder()` answers `already-defined` for both.
 - The label is no grant and no service label: any writer can write it, and its loss only makes the
@@ -101,7 +105,7 @@ of:
 3. the last one whose due time had come by the closing (`getLatestDue()`), which a lead time puts on
    a later day.
 
-The next one notifies although the task is still closed, as after a completion in the Task List.
+The next one notifies although the task is still closed, as after a move to it.
 Without rule 1, closing a task before its first date would leave that date armed; without rule 3,
 closing it after an early card would raise the card again at once.
 
@@ -143,15 +147,18 @@ write that ends a closing leaves a record on the note (`closings.ts`, written by
 
 ## Cards and answers that count no more
 
-`isRetired()` of `schedule.ts`: the occurrence comes before the start of a series that moved on, a
-pause covers it, or its snooze came back in a pause. One test serves every reader:
+`isRetired()` of `schedule.ts`: the occurrence comes before the start of a series that moved on, the
+series lacks it, a pause covers it, or its snooze came back in a pause. A series lacks an occurrence
+that the rule skips, and one after its end, as when an _Undo_ takes back the date that a skip added
+(`isSkipped()`). One test serves every reader:
 
 | Reader | For a retired card or answer |
 | --- | --- |
-| `decide()` | Erases the card, without an entry and a mark: to the user, the task is done, not changed. A change that sync brought holds it first, as any card. An erasure is final, so a task that is opened again does not raise the card again |
+| `decide()` | Erases the card, without an entry and a mark: to the user, the task is done, not changed. An erasure is final, so a task that is opened again does not raise the card again. A card of an occurrence that the series lacks (`isCardSkipped`) is withdrawn instead, so that it comes back with its date. A change that sync brought holds either first, as any card |
 | `countAnswer()` of `commit.ts` | A snooze counts as a Dismiss: it does not return and holds no slot. The answer as given (`answer`) still decides a demotion, and `countedAnswer` the schedule |
 | `readCard()` | `isWaiting` is `false`, without an `answer` |
 | `snoozeCard()`, and a Dismiss with a new date or by a program | `not-waiting` with `isRetired`, which the internal routes answer as `stale` |
+| `markCard()` | `stale`: the card takes no state (`takesState()`), and the prompt has no `mark` |
 | A plain Dismiss of a user | Answers it, which puts the entry in its place |
 | `readCardPrompt()` | `asksForReschedule` is `false` |
 

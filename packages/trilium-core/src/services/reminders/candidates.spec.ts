@@ -1,4 +1,5 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import { formatReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -20,7 +21,6 @@ import {
     readMarkRoot
 } from "./candidates.js";
 import { readNoteReminders } from "./definitions.js";
-import { formatReminderTag } from "./tags.js";
 
 const NOW = Date.UTC(2026, 11, 14, 7, 0, 0);
 const SETTINGS = { zone: "Europe/Bucharest", allDayTime: "09:00" };

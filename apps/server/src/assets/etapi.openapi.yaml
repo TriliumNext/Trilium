@@ -2784,7 +2784,7 @@ components:
                     example: 2026-12-14T09:00
                 isWaiting:
                     type: boolean
-                    description: whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date
+                    description: whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException`
                 answer:
                     type: string
                     enum: [snoozed, dismissed]
@@ -2885,7 +2885,7 @@ components:
                     description: the attention level of the notifications, left out for medium
                 snoozeMinutes:
                     type: integer
-                    description: how many minutes the Snooze button suggests
+                    description: how many minutes Custom starts from, in the list that the Snooze button opens
                 askForReschedule:
                     type: boolean
                     description: whether Dismiss asks for a new date
@@ -2929,7 +2929,7 @@ components:
                     $ref: "#/components/schemas/UtcDateTime"
                 duration:
                     type: string
-                    description: from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests
+                    description: from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes
                     example: 1h30m
         DismissReminder:
             type: object

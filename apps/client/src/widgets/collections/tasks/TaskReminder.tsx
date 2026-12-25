@@ -1,9 +1,11 @@
 import "./TaskReminder.css";
 
+import type { TaskPlanLabel } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { byPositionAndId } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { formatLocalDate, parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
-    getReminderMode, parseReminderShorthand, replaceShorthandDates, type ShorthandReminder
+    getReminderMode, parseReminderShorthand, replaceShorthandDates
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { clsx } from "clsx";
 import { useRef } from "preact/hooks";
@@ -102,9 +104,17 @@ export function TaskReminderField({ task, isReadOnly }: { task: FNote; isReadOnl
     );
 }
 
+/** A `#reminder` label that a task owns. */
+type OwnReminder = Pick<TaskPlanLabel, "attributeId" | "value" | "position">;
+
 /** The date and time of the first `#reminder` shorthand that `task` owns, or `undefined` without one. */
 export function readTaskReminder(task: FNote): DueDate | undefined {
-    const own = findOwnShorthand(task);
+    return readReminderDate(task.getOwnedLabels("reminder"));
+}
+
+/** The date and time of the first shorthand among the `#reminder` labels that a task owns. */
+export function readReminderDate(reminders: OwnReminder[]): DueDate | undefined {
+    const own = findShorthand(reminders);
     if (!own) return undefined;
     const { startDate, startTime } = own.reminder.dates;
     return { date: startDate, time: startTime ?? undefined };
@@ -115,7 +125,7 @@ export function readTaskReminder(task: FNote): DueDate | undefined {
  * of that value, or as a new `#reminder`. Without both, the shorthand goes.
  */
 export async function setTaskReminder(task: FNote, { date, time }: DueDate) {
-    const own = findOwnShorthand(task);
+    const own = findShorthand(task.getOwnedLabels("reminder"));
     if (!date || !time) {
         if (own) await server.remove(`notes/${task.noteId}/attributes/${own.attributeId}`);
         return;
@@ -139,11 +149,13 @@ export async function writeReminder(task: FNote, attributeId: string | undefined
 }
 
 /**
- * The value of the task's reminder before and after a move by `days`, or `undefined` without a
- * reminder to move. One that repeats by a rule of its own stays.
+ * The value of a task's reminder after a move by `days`, with the ID of its label, or `undefined`
+ * without a reminder to move. One that repeats by a rule of its own stays.
+ *
+ * @param reminders the `#reminder` labels that the task owns, of which the first shorthand moves.
  */
-export function planReminderMove(task: FNote, days: number) {
-    const own = findOwnShorthand(task);
+export function planReminderMove(reminders: OwnReminder[], days: number) {
+    const own = findShorthand(reminders);
     const day = own && parseExistingDate(own.reminder.dates.startDate);
     if (!own || own.reminder.recurrence || typeof day !== "number") return undefined;
 
@@ -152,8 +164,7 @@ export function planReminderMove(task: FNote, days: number) {
     if (!moved) return undefined;
     return {
         attributeId: own.attributeId,
-        from: own.value,
-        to: replaceShorthandDates(own.value, own.reminder, moved)
+        value: replaceShorthandDates(own.value, own.reminder, moved)
     };
 }
 
@@ -206,13 +217,16 @@ function isReminderPast({ date, time }: DueDate, now: string) {
     return `${date ?? ""}T${time ?? "00:00"}` < now;
 }
 
-/** The first `#reminder` label that `task` owns whose value is a shorthand that reads, with its reading. */
-function findOwnShorthand(task: FNote): { attributeId: string; value: string; reminder: ShorthandReminder } | undefined {
-    for (const label of task.getOwnedLabels("reminder")) {
-        if (getReminderMode(label.value) !== "shorthand") continue;
-        const result = parseReminderShorthand(label.value);
+/**
+ * The first label by position whose value is a shorthand that reads, with its reading. The order in
+ * which froca has the labels changes from one start to the next.
+ */
+function findShorthand(reminders: OwnReminder[]) {
+    for (const { attributeId, value } of reminders.toSorted(byPositionAndId)) {
+        if (getReminderMode(value) !== "shorthand") continue;
+        const result = parseReminderShorthand(value);
         if ("reminder" in result) {
-            return { attributeId: label.attributeId, value: label.value, reminder: result.reminder };
+            return { attributeId, value, reminder: result.reminder };
         }
     }
     return undefined;

@@ -1,4 +1,5 @@
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../../becca/becca.js";
@@ -28,7 +29,6 @@ import {
 } from "../../reminders/answers.js";
 import { buildCapNotice, REMINDER_PRODUCER } from "../../reminders/payload.js";
 import { readState } from "../../reminders/state.js";
-import { parseReminderTag } from "../../reminders/tags.js";
 import { getSql } from "../../sql/index.js";
 import { toolKind } from "./index.js";
 import { reminderTools } from "./reminder_tools.js";

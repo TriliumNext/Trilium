@@ -1,10 +1,13 @@
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLERS, REMINDER_PRODUCER_NAME, type TriliumNotification
+} from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import { getContext } from "../context.js";
 import events from "../events.js";
+import { getBackendActions } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
 import ws from "../ws.js";
@@ -93,6 +96,17 @@ describe("the service of the database", () => {
         expect(getReminderService()).toBe(service);
         // A second initialization keeps one subscription.
         initReminders();
+    });
+
+    it("runs the buttons of the cards of every class on a backend", () => {
+        initReminders();
+        const actions = [ { id: "snooze", caption: "Snooze" } ];
+        for (const handler of [ ...REMINDER_HANDLERS, "trilium:reminders:other" ]) {
+            const card = { id: `${REMINDER_PRODUCER_NAME}:a1`, producer: REMINDER_PRODUCER_NAME,
+                handler, actions } as TriliumNotification;
+            expect(getBackendActions(card), handler)
+                .toEqual(REMINDER_HANDLERS.includes(handler) ? actions : []);
+        }
     });
 
     it("holds every card through the gate until a service vouches for it", () => {

@@ -15,6 +15,7 @@ import {
     REMINDER_CLASSES,
     type ReminderClassName
 } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { FNV1A_OFFSET_BASIS, fnv1aUpdate, normalize } from "@triliumnext/commons/src/lib/utils.js";
 
 import becca from "../../becca/becca.js";
@@ -70,7 +71,6 @@ import {
     toTarget
 } from "./status.js";
 import { isFixedReadName, isReminderReadRow, type SyncWait } from "./sync_wait.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 /** The message comes this long after the first change that no message answered, at the latest. */
 export const MESSAGE_MAX_WAIT_MS = 5000;

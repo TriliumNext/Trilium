@@ -55,10 +55,10 @@ import {
     type ShorthandFields,
     type ShorthandReminder
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
 import config from "../config.js";
-import eventService from "../events.js";
 import ReminderComparisonExp, {
     type QueriedReminder,
     ReminderQueryState
@@ -68,7 +68,6 @@ import { applySearchContext } from "../search/services/parse.js";
 import { parseDateRange, type ProcessClock } from "../search/services/date_range.js";
 import { loadNeededInfoFromDatabase } from "../search/services/search.js";
 import type { SearchParams } from "../search/services/types.js";
-import { getSql } from "../sql/index.js";
 import {
     type DefinitionSettings,
     getEndAnchor,
@@ -86,10 +85,10 @@ import {
     walkReminderNote
 } from "./definitions.js";
 import { walkNoteAttributes } from "./label_walk.js";
+import { writeWhole } from "./label_writes.js";
 import {
     getAnchorOffset, getReminderSchedule, isSuppressed, withoutLastingPause
 } from "./schedule.js";
-import { getReminderZone, ReminderZone } from "./zone.js";
 
 /** A notification of a calendar entry's own reminder: its edge and its lead time. */
 export interface EventNotice extends ReminderDuration {
@@ -1182,31 +1181,22 @@ function toNewRow(noteId: string, name: string, value: string): ReminderRow {
     };
 }
 
-/**
- * Makes the edits in one transaction, which is a savepoint inside the transaction of a caller.
- * When a write throws, the rollback takes back the rows but not Becca, so the call has Becca and
- * the entity changes of the context mended before the error goes on.
- */
+/** Makes the edits together or not at all. */
 function writeEdits(noteId: string, edits: LabelEdits) {
-    try {
-        getSql().transactional(() => {
-            for (const attributeId of edits.deleted) {
-                becca.getAttributeOrThrow(attributeId).markAsDeleted();
-            }
-            for (const { attributeId, value } of edits.changed) {
-                const label = becca.getAttributeOrThrow(attributeId);
-                label.value = value;
-                label.save();
-            }
-            const note = becca.getNoteOrThrow(noteId);
-            for (const { name, value } of edits.added) {
-                note.addLabel(name, value);
-            }
-        });
-    } catch (e) {
-        eventService.emit(eventService.WRITE_ROLLED_BACK);
-        throw e;
-    }
+    writeWhole(() => {
+        for (const attributeId of edits.deleted) {
+            becca.getAttributeOrThrow(attributeId).markAsDeleted();
+        }
+        for (const { attributeId, value } of edits.changed) {
+            const label = becca.getAttributeOrThrow(attributeId);
+            label.value = value;
+            label.save();
+        }
+        const note = becca.getNoteOrThrow(noteId);
+        for (const { name, value } of edits.added) {
+            note.addLabel(name, value);
+        }
+    });
 }
 
 /** The parameters of a query, each checked by its type. A name that is not known is ignored. */

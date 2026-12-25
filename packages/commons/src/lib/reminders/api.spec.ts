@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { formatReminderDefinition, parseReminderDefinition, readReminderSearch } from "./api.js";
+import {
+    formatReminderDefinition, isCoveredByAnswer, parseReminderDefinition, readReminderSearch
+} from "./api.js";
 
 describe("readReminderSearch", () => {
     it("reads each word once without case and accents, and refuses a search that is too long",
@@ -15,6 +17,25 @@ describe("readReminderSearch", () => {
             expect(readReminderSearch(` ${long} `)).toEqual([ long ]);
             expect(readReminderSearch(`${long}a`)).toBeNull();
         });
+});
+
+describe("isCoveredByAnswer", () => {
+    it("covers the date of the card, the dates before the next one, or every date", () => {
+        const dates = [ "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05" ];
+        const covered = (answer: { isClosing: boolean; nextDate?: string }, time = "") => {
+            const occurrence = `2026-12-03${time}`;
+            return dates.filter((date) =>
+                isCoveredByAnswer(`${date}${time}`, { occurrence, ...answer }));
+        };
+        for (const time of [ "", "T00:00", "T23:59" ]) {
+            expect(covered({ isClosing: false }, time)).toEqual([ "2026-12-03" ]);
+            expect(covered({ isClosing: true, nextDate: "2026-12-04" }, time))
+                .toEqual([ "2026-12-02", "2026-12-03" ]);
+            expect(covered({ isClosing: true, nextDate: "2026-12-05" }, time))
+                .toEqual([ "2026-12-02", "2026-12-03", "2026-12-04" ]);
+            expect(covered({ isClosing: true }, time)).toEqual(dates);
+        }
+    });
 });
 
 describe("the definition of a reminder", () => {

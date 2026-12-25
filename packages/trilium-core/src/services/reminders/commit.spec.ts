@@ -1,4 +1,9 @@
 import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    formatReminderTag,
+    parseReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -28,8 +33,6 @@ import { getStateAttributeId } from "./identity.js";
 import { readMarks, writeMark } from "./marks.js";
 import { REMINDER_PRODUCER } from "./payload.js";
 import { readState, writeState } from "./state.js";
-import { formatReminderTag, parseReminderTag } from "./tags.js";
-import { getReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const WRITTEN = Date.UTC(2026, 11, 14, 4, 0, 0);

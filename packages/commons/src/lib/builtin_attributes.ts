@@ -308,7 +308,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
     // How a task in a task list repeats, as an RRULE; its next date counts from `dueDate`.
     { type: "label", name: "taskRecurrence", valueType: "text", hasUserValue: true },
-    // Written by the Task List when it moves a repeating due date: see `series_identity.ts`.
+    // Written with a state that moves a repeating due date: see `series_identity.ts`.
     { type: "label", name: "taskSeries", valueType: "text" },
     // The priority of a task in a task list; absent for none.
     { type: "label", name: "taskPriority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },

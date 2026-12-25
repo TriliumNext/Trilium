@@ -10,7 +10,7 @@ the pure `decide()` (`decide.ts`). The two notices and its two device records it
 | | `initReminders()` | `startReminders()` |
 | --- | --- | --- |
 | Called by | `initializeCore()`, on every host | `buildApp()` of the server (the desktop app goes through it) and `local-server-worker.ts` of standalone, after `startNotifications()` |
-| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` and `answerPress()` as its backend handler of actions | builds the one `ReminderService` of the app and calls `start()` |
+| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` and `answerPress()` as the backend handler of the actions of both classes (`REMINDER_HANDLERS`) | builds the one `ReminderService` of the app and calls `start()` |
 | Skipped | never | on a server set read-only (`[General] readOnly`), and at a second call |
 
 - **Where it runs.** In the process that opens the database: the server, the desktop app (through
@@ -155,13 +155,13 @@ waited (a retry, a parked reminder, a late tick) reads the labels again first.
 
 | `decide()` finds | It writes |
 | --- | --- |
-| A current occurrence with no card of it or a later one, not erased, nothing blocking | `raise`: a `due` card, or a `return` at the end of a snooze |
+| A current occurrence with no card of it or a later one, not erased, nothing blocking | `raise`: a `due` card, or a `return` at the end of a snooze. After a newer generation of an earlier occurrence (`getEarliestRaise()`): a move can add a date that was due before the card of the date before it came back from a snooze. That card and its entry can be erased by then, so the `answered` of the state, or the end of a snooze whose card was the newest generation (`returnedMs`), gives the same time. A `return` takes the next whole second, since its time stands for `until` |
 | The newest generation is the withdrawn entry of that occurrence, and no answer covers it | `raise` of a `back` card one millisecond after the entry, with its line, its `at` and the strongest mark of the entry and of the mark labels |
 | A live card that the answer covers | `demote`; `erase` instead while the category is off |
-| A live card whose occurrence counts no more, since its task is closed or its series moved on (`isCardRetired`), and that no Dismiss covers | `erase` for a change made here or of an option, else held, as a card without its reminder. No entry and no mark label ([classes.md](classes.md)) |
+| A live card whose occurrence counts no more (`isCardRetired`), since its task is closed or its series moved on, and that no Dismiss covers | `erase` for a change made here or of an option, else held, as a card without its reminder. No entry and no mark label ([classes.md](classes.md)) |
+| The same for an occurrence that the series lacks (`isCardSkipped`): the rule's `exceptions` now skip its day, or it comes after the `lastOccurrence` | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
 | A live card with a weaker mark than a mark label of its occurrence and line | `mark` |
 | A live card of a protected note without private text, in a protected session | `complete`: the card raised again with its private text |
-| A live card, not covered by the answer, of a day that the rule's `exceptions` now skip | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
 
 A raise is blocked, in this order, by: the category being off (`category`), the note waiting for
 a sync (`sync`), the first sync after a start or a wake for an occurrence due over a minute ago

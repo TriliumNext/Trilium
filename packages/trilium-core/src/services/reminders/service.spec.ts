@@ -4,6 +4,10 @@ import {
     REMINDER_PRODUCER_NAME,
     type WebSocketMessage
 } from "@triliumnext/commons";
+import {
+    formatReminderTag,
+    parseReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -51,7 +55,6 @@ import ReminderService, {
 } from "./service.js";
 import { readState, writeState } from "./state.js";
 import type { SyncWait, SyncWaitEvent, TouchedChange } from "./sync_wait.js";
-import { formatReminderTag, parseReminderTag } from "./tags.js";
 
 const ZONE = "Europe/Bucharest";
 /** 06:00 in UTC, 08:00 in the zone. */

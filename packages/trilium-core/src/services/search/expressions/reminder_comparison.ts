@@ -11,6 +11,7 @@
 
 import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import { collectReminderNotes } from "../../reminders/candidates.js";
 import {
@@ -25,7 +26,6 @@ import {
     findOccurrenceInRange, isRetired, matchesRange, type ScheduleDefinition, type SeriesContext
 } from "../../reminders/schedule.js";
 import { readState } from "../../reminders/state.js";
-import { getReminderZone, type ReminderZone } from "../../reminders/zone.js";
 import NoteSet from "../note_set.js";
 import { type DateRange, type ProcessClock, readProcessClock } from "../services/date_range.js";
 import Expression from "./expression.js";

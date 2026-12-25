@@ -6,6 +6,7 @@
     --item-picker-item-height: calc(1.4em + 2 * var(--card-padding-block));
     --item-picker-fold-duration: 0.15s;
     --item-picker-popup-width: 250px;
+    --item-picker-popup-detailed-width: 320px;
     --item-picker-popup-searchable-height: 400px;
 }
 
@@ -18,6 +19,21 @@
     .item-picker-results {
         position: relative;
         flex: 1 0 auto;
+    }
+
+    .item-picker-description,
+    .item-picker-notice {
+        margin: 0 0 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .item-picker-description {
+        color: var(--muted-text-color);
+    }
+
+    .item-picker-notice {
+        font-size: .9em;
+        white-space: pre-line;
     }
 
     .settings-search {
@@ -90,12 +106,42 @@
         margin-block-end: 0;
     }
 
+    .item-picker-wrapping {
+        height: auto;
+        min-height: var(--item-picker-item-height);
+
+        .item-picker-caption {
+            overflow-wrap: anywhere;
+            white-space: normal;
+        }
+    }
+
     .item-picker-folded {
         height: 0;
+        min-height: 0;
         margin-block: 0;
         padding-block: 0;
         border-width: 0;
         opacity: 0;
+    }
+
+    .item-picker-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .item-picker-detail {
+        color: var(--muted-text-color);
+        font-size: .85em;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+
+    .tn-icon.use-note-color {
+        color: var(--custom-color, inherit);
     }
 
     /* Marked by colour alone, as the quick search marks its results. */
@@ -189,12 +235,21 @@ body.mobile .modal.item-picker-dialog .modal-content {
 .item-picker-popup {
     width: var(--item-picker-popup-width);
 
+    &.item-picker-detailed {
+        width: var(--item-picker-popup-detailed-width);
+    }
+
     &.item-picker-searchable {
         height: var(--item-picker-popup-searchable-height);
     }
 
     .item-picker {
         min-height: 100%;
+    }
+
+    .item-picker-notice {
+        margin-block-end: 8px;
+        padding-inline: 4px;
     }
 }
 

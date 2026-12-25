@@ -3,6 +3,7 @@ import {
     type NotificationChannelConfig,
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -50,7 +51,6 @@ import {
 } from "./local_records.js";
 import ReminderService from "./service.js";
 import { getSyncWait, setSyncWait, SyncWait } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
 
 const ZONE = "Europe/Bucharest";
 const SECOND = 1000;

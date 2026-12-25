@@ -78,6 +78,20 @@ describe("TaskReminder", () => {
         expect(remove.mock.calls).toEqual([ [ `notes/keptTask/attributes/${attributeId}` ] ]);
     });
 
+    it("takes the first of several by its position, as every device does", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const task = buildNote({
+            id: "several", title: "Several", "#reminder": [ "2026-12-27 08:00", "2026-12-20 08:00" ]
+        });
+        const [ , first ] = task.getOwnedLabels("reminder");
+        first.position = -10;
+
+        expect(readTaskReminder(task)).toEqual({ date: "2026-12-20", time: "08:00" });
+        await setTaskReminder(task, { date: "2026-12-21", time: "08:00" });
+        expect(put).toHaveBeenCalledExactlyOnceWith("notes/several/attribute",
+            expect.objectContaining({ attributeId: first.attributeId, value: "2026-12-21 08:00" }));
+    });
+
     it("shows a bell chip for a reminder, faded once it is past or the task is done", () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));

@@ -30,7 +30,7 @@ a series that moves, what a closed task holds back and the states that close it:
 | Label of a series that moves | `taskSeries`, neither a grant nor a service label |
 | Service labels | `reminder:state`, `reminder:activated`, `reminder:mark` (`REMINDER_SERVICE_LABELS`; `STATE_LABEL`, `RECORD_LABEL`, `MARK_LABEL`) |
 | Producer | `{ kind: "built-in", name: "trilium:reminders" }` (`REMINDER_PRODUCER` in `payload.ts`) |
-| Handler and actions | `trilium:reminders` (`REMINDER_HANDLER`); `snooze`, `dismiss` (`REMINDER_ACTIONS`) |
+| Handlers and actions | `trilium:reminders` (`REMINDER_HANDLER`) for the class `reminder`, `trilium:reminders:due` (`DUE_REMINDER_HANDLER`) for `due`; `snooze`, `dismiss`, and `mark` on the card of the longhand of `due` alone (`REMINDER_ACTIONS`) |
 | Category | `reminder` |
 | Notice of a label that defines no reminder | ID `trilium:reminders:fault:` and `hashedBlobId(noteId)`; `raisedAt` is the date of the newest owned label at fault saved within the last ten minutes, so every instance raises one generation |
 | Notice at the cap | ID `trilium:reminders:more` (`CAP_NOTICE_ID`) |
@@ -127,7 +127,7 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
 
 ## The tags
 
-`tags.ts`:
+Commons `reminders/tags.ts`, as the client reads the occurrence of a card too:
 
 ```
 card          = "trilium:reminders:" key ":" occurrence
@@ -146,11 +146,11 @@ line          = nine base-36 digits: the milliseconds of an instant (formatTimeK
 
 | Form | Written by | `raisedAt` |
 | --- | --- | --- |
-| `due` | the commit, for the current occurrence | its due time |
-| `return` | the commit, when a snooze ends; `at` is the time of the snooze | the snooze's `until` |
+| `due` | the commit, for the current occurrence | its due time; but where the newest generation of the ID is of an earlier occurrence and not older than that, 2 ms after it for a live card (the entry of an answer takes the first), or 1 ms after it for an entry. An erased card counts as a live one there: the one that the state answers, by its `answered`, and one back from the snooze of the state, by its `until`, where that is the newest generation of the ID and later than the due time: one of the same instant can be the card of the occurrence itself |
+| `return` | the commit, when a snooze ends; `at` is the time of the snooze | the snooze's `until`, or the next whole second after a newer generation of an earlier occurrence, as for `due` |
 | `back` | the commit, when a withdrawn card's reminder gives its occurrence again; keeps the line and, for a return, `at` | the entry's time plus 1 ms |
 | `dismissed`, `snoozed` | an answer (`writeAnswer()`), or the commit when sync brings a state that covers the card | the card's time plus 1 ms |
-| `withdrawn` | the commit, for a card whose reminder a change made here or a change of an option took away, or that was held without its reminder for an hour where the hold can end; keeps the card's mark | the card's time plus 1 ms |
+| `withdrawn` | the commit, for a card whose reminder, or whose occurrence alone (`isSkipped()`), a change made here or a change of an option took away, or that was held without it for an hour where the hold can end; keeps the card's mark | the card's time plus 1 ms |
 
 - `parseReminderTag()` reads a tag by the first form that it fits, or answers `null`. A
   generation of the producer whose tag does not parse is no card: the gate never holds it and the
@@ -160,8 +160,8 @@ line          = nine base-36 digits: the milliseconds of an instant (formatTimeK
   still knows what was answered.
 - **The answer that a tag stands for** (`getAnswerOfTag()`): `dismissed` and `snoozed` give their
   answer with `answered` one millisecond before the entry; a `return` gives the snooze whose
-  `until` is its own time; a `back` or `withdrawn` tag with `at` gives the snooze whose `until`
-  is its line. The last two cannot tell `answered`.
+  `until` is its own time, which is a whole second for this; a `back` or `withdrawn` tag with
+  `at` gives the snooze whose `until` is its line. The last two cannot tell `answered`.
 - The longest tag, a withdrawn snooze return with a mark, has 79 characters; `tags.spec.ts`
   builds it.
 

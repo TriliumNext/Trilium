@@ -177,11 +177,11 @@ A program creates a reminder by adding a `#reminder` label to a note with `POST 
 
 A program can answer the notifications of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>, the same as with the _Snooze_ and _Dismiss_ buttons. For example, a program can show your reminders on a watch, and snooze them from there.
 
-A reminder that waits for an answer has `"handler": "trilium:reminders"`. To list them:
+A reminder that waits for an answer has a `handler` that starts with `trilium:reminders`. To list these notifications:
 
 ```sh
 curl -s "$SERVER/etapi/notifications?category=reminder" -H "Authorization: $TOKEN" \
-    | jq '.notifications[] | select(.handler == "trilium:reminders") | {id, raisedAt, title}'
+    | jq '.notifications[] | select(.handler // "" | startswith("trilium:reminders")) | {id, raisedAt, title}'
 ```
 
 To answer a reminder, send its `id` in the address and its `raisedAt` in the request. In the examples below, `ID` holds the `id` of the reminder:
@@ -205,7 +205,7 @@ curl -X POST "$SERVER/etapi/notifications/$ID/snooze" \
 { "answer": "snoozed", "occurrence": "2026-12-14T09:00", "until": "2026-12-14 08:00:01.000Z" }
 ```
 
-*   Write `duration` as in the label, such as `10m`, `1h30m` or `2d`. Without it, the reminder is snoozed for the duration that the _Snooze_ button suggests.
+*   Write `duration` as in the label, such as `10m`, `1h30m` or `2d`. Without it, the reminder is snoozed for its own snooze duration, or for 10 minutes if it has none.
 *   `until` is the time when the reminder comes back.
 
 ### Dismissing a reminder
@@ -231,6 +231,10 @@ curl -X POST "$SERVER/etapi/notifications/$ID/dismiss" \
 *   If `start` is the date that the reminder already has, the reminder is only dismissed, and the answer has no `start`.
 *   A repeating reminder, or one without `askForReschedule`, doesn't accept `start`. Neither does a calendar event or a task whose dates other notes also use: one that has child notes and keeps its dates in inheritable labels, or one that another note uses with the `template` or `inherit` relation. A new date would move those notes too. Right after the reminder was changed, for example when its date was edited, `start` is refused too until Trilium has updated the notification. Read the reminder again: if it still waits, it can be dismissed without a new date.
 *   For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts `start`, which is usually the one about the end. A snooze of the other one doesn't change this. To check a notification, read its `asksForReschedule`.
+
+### Setting the state of a task
+
+The notification about the due date of a task also has the _Mark as…_ button, listed as `mark` in its `actions`. A program can't press this button through ETAPI. Instead, dismiss the reminder, and then set the `#taskState` label of the note, for example to `done`. In the opposite order, Trilium refuses to dismiss the reminder, because a task that is done shows no notification.
 
 ### Reading a reminder
 
@@ -261,7 +265,7 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
 | Field | Description |
 | --- | --- |
 | `class` | `reminder`, or `due` for a due date. `null` if the reminder was changed or removed after it was shown. |
-| `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived, or when the task of the reminder was just completed. |
+| `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived, when the task of the reminder was just completed, or when the reminder just lost this date, for example through `#recurrenceException`. |
 | `snooze` | The duration used when a snooze request has no `duration`. |
 | `asksForReschedule` | `true` if a dismiss request accepts `start`. For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts it. |
 | `start` | The current date of the reminder. |

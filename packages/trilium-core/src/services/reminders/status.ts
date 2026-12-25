@@ -18,6 +18,8 @@ import {
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { getOccurrenceAfter } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import { parseReminderTag, type ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import type { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import { getTimeOfNotificationId, isShownRow } from "../notifications/model.js";
@@ -28,8 +30,6 @@ import {
     findNextOccurrence, getDueTime, getEndTime, getPausedThrough, isSuppressed, type SeriesContext
 } from "./schedule.js";
 import { isCardCovered, type ReminderAnswer } from "./state.js";
-import { parseReminderTag, type ReminderTag } from "./tags.js";
-import type { ReminderZone } from "./zone.js";
 
 /** The status of a note's reminders that the reminder icon of the tree shows. */
 export interface NoteReminderStatus {

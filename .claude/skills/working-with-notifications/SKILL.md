@@ -51,7 +51,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | Client code that raises | `notificationStore` | [producers](references/producers.md) |
 | A surface that shows notifications and acts on them: the panel, a system notification, a badge | a core channel, `registerCoreChannel()` of the host of its runtime, and the hooks of `widgets/react/hooks/notifications.ts` for the panel | [core channels](references/core-channels.md) |
 | A program outside Trilium | the ETAPI routes `/etapi/notifications` and `/etapi/transient-notifications`; a reminder's card is answered with `/etapi/notifications/{id}/snooze` and `.../dismiss` | [producers](references/producers.md) |
-| Answering a reminder's card from code | `snoozeCard()`, `dismissCard()` and `readCard()` of `services/reminders/answers.ts` | [action handlers](references/action-handlers.md) |
+| Answering a reminder's card from code | `snoozeCard()`, `dismissCard()` and `readCard()` of `services/reminders/answers.ts`; the state of a task (_Mark as..._) only from a window, `markReminderCard()` of `reminder_actions.ts` | [action handlers](references/action-handlers.md) |
 | An AI model, in the chat or through `/mcp` | `snooze_reminder`, `dismiss_reminder` and `get_pending_reminders` of `services/llm/tools/reminder_tools.ts`, which answer as a program, as ETAPI does, and count against the same 10 answers a minute | [action handlers](references/action-handlers.md) |
 | Progress of an operation | `createTransientNotification()`, with `{ scope: "window" }` for one window only | [transient notifications](references/transient-notifications.md) |
 | Buttons on a notification | `actions`, `handler` and a registered handler | [action handlers](references/action-handlers.md) |
@@ -164,7 +164,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `packages/trilium-core/src/routes/api/notifications.ts` | the notification routes, `STATUS_OF_CODE` |
 | `packages/trilium-core/src/routes/api/notification_channels.ts` | the channel routes |
 | `apps/server/src/services/notifications/` | the webhook and email types (`email/`), their entries in the keyring (`channel_secrets.ts`), the delivery record file |
-| `packages/trilium-core/src/services/reminders/answers.ts` | the one way to answer a reminder's card, for the internal routes, ETAPI and the AI tools: `snoozeCard()`, `dismissCard()`, `readCard()` |
+| `packages/trilium-core/src/services/reminders/answers.ts` | the one way to answer a reminder's card, for the internal routes, ETAPI and the AI tools: `snoozeCard()`, `dismissCard()`, `readCard()`; `markCard()` for the internal route alone |
 | `apps/server/src/etapi/notifications.ts` | the ETAPI routes: the flag of each route, the producer of a token, what a token reaches, `toEtapiError()`, the answers to reminders |
 | `apps/server/src/etapi/notification_waits.ts` | `NotificationWaits`, the long poll of the ETAPI list |
 | `apps/client/src/services/notifications.ts` | the client store, the registries of handlers and of render hooks, `NotificationRequestError` |

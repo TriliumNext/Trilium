@@ -17,7 +17,7 @@ import { onFramePress, registerOpenPopup } from "./open_popups";
  */
 export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | "className" | "role" | "style" | "tabIndex"
         | "onClick" | "onPointerMove" | "onPointerLeave" | "onContextMenu" | "aria-label"
-        | "aria-labelledby"> {
+        | "aria-labelledby" | "aria-describedby"> {
     /**
      * What it stands beside: an element, a point in the viewport such as where a right-click landed,
      * or a rect that is no element, such as a text editor's caret. `isInsideOrOwned()` counts a

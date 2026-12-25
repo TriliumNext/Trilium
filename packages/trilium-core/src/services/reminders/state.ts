@@ -19,12 +19,12 @@
 
 import { compareText } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import type { ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 
 import becca from "../../becca/becca.js";
 import BAttribute, { REMINDER_WRITE } from "../../becca/entities/battribute.js";
 import dateUtils from "../utils/date.js";
 import { getStateAttributeId } from "./identity.js";
-import type { ReminderTag } from "./tags.js";
 
 export const STATE_LABEL = "reminder:state";
 

@@ -2,11 +2,19 @@
  * @module
  *
  * Notes with reminders and the cards that the commit raises for them, written to the test
- * database, for the specs of the answers in core and of the reminder routes of ETAPI. The entities
- * in memory of the unit specs are in `reminder_fixtures.ts`.
+ * database, for the specs of the answers in core and of the reminder routes of ETAPI, and the
+ * request that a window sends to set the state of a task. The entities in memory of the unit specs
+ * are in `reminder_fixtures.ts`.
  */
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
-import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { describeTaskState, isClosingState, REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import type {
+    ReminderCardRef, ReminderMarkInfo, ReminderMarkRequest, TaskPlanLabel, TaskStateLabelName
+} from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import { planSeriesLabel } from "@triliumnext/commons/src/lib/reminders/series_identity.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -15,8 +23,9 @@ import { getContext } from "../services/context.js";
 import { getNotificationService } from "../services/notifications/index.js";
 import notes from "../services/notes.js";
 import { commitReminder } from "../services/reminders/commit.js";
-import { readNoteReminders } from "../services/reminders/definitions.js";
-import { getReminderZone } from "../services/reminders/zone.js";
+import { readNoteReminders, walkReminderNote } from "../services/reminders/definitions.js";
+import { toPlanLabels } from "../services/reminders/mark_request.js";
+import { getTaskStates } from "../services/task_states.js";
 
 /** Where and when a note with a reminder is written. */
 export interface ReminderNoteOptions {
@@ -25,6 +34,17 @@ export interface ReminderNoteOptions {
     title?: string;
     /** The class of the reminder, which names its label. */
     reminderClass?: ReminderClassName;
+}
+
+/** The changes that a state plans, by the names of the labels in the order of the writes. */
+export type TaskChanges = Partial<Record<TaskStateLabelName, string | null>>;
+
+/** The choice of a state from the card of a task, with what the prompt of the card gave. */
+export interface TaskChoice {
+    /** The name of the chosen state. */
+    to: string;
+    changes: TaskChanges;
+    mark: ReminderMarkInfo;
 }
 
 /**
@@ -81,6 +101,47 @@ export function raiseReminderCards(note: BNote, { zone, nowMs }: { zone: string;
 /** The reminders of a note in the zone, with the all-day time at 09:00. */
 export function readReminderDefinitions(note: BNote, zone: string) {
     return readNoteReminders(note.noteId, { zone, allDayTime: "09:00" }).reminders;
+}
+
+/** The labels that a state of a task is planned from, none for a note that is not read. */
+export function readTaskPlanLabels(noteId: string): TaskPlanLabel[] {
+    const list = walkReminderNote(noteId);
+    return typeof list === "string" ? [] : toPlanLabels(noteId, list);
+}
+
+/**
+ * The changes that the Task List plans to move a repeating task to its next date, open again.
+ *
+ * @param taskRecurrence the rule with a repetition less, for a completion that uses one up.
+ */
+export function planTaskMove(
+    noteId: string, dueDate: string, taskRecurrence?: string
+): TaskChanges {
+    const note = becca.getNoteOrThrow(noteId);
+    const moved: Record<string, string> =
+        { dueDate, ...(taskRecurrence ? { taskRecurrence } : {}) };
+    const read = (name: string) => note.getLabelValue(name);
+    const taskSeries = planSeriesLabel(read, (name) => moved[name] ?? read(name),
+        note.getOwnedLabels("taskSeries").map(({ value }) => value), getReminderClass("due"));
+    return { ...moved, taskSeries, taskCompletedDate: null, taskState: null };
+}
+
+/** The request that a window sends for a choice, over the labels that the task has now. */
+export function buildMarkRequest(
+    { id, raisedAt }: ReminderCardRef, noteId: string, { to, changes, mark }: TaskChoice
+): ReminderMarkRequest {
+    const states = getTaskStates();
+    const labels = readTaskPlanLabels(noteId);
+    const from = labels.find(({ name }) => name === "taskState")?.value || "none";
+    const chosen = describeTaskState(states, to);
+    return {
+        id, raisedAt, from: describeTaskState(states, from), to: chosen,
+        otherCards: mark.otherCards, labels,
+        changes: Object.entries(changes).map(([ name, value ]) =>
+            ({ name: name as TaskStateLabelName, value })),
+        ...("dueDate" in changes ? { day: mark.day } : {}),
+        ...(isClosingState(chosen) ? {} : { nextAt: mark.nextAt ?? null })
+    };
 }
 
 /** The generations of the reminder producer about a note, oldest first. */

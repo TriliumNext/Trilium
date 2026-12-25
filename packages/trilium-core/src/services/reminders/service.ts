@@ -8,6 +8,8 @@
  */
 
 import { NOTIFICATION_LIVE_LIMIT, type WebSocketMessage } from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -51,8 +53,6 @@ import {
 } from "./payload.js";
 import ReminderAnnouncements from "./summary.js";
 import { isReminderReadRow, type SyncWait, type SyncWaitEvent } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
-import { getReminderZone } from "./zone.js";
 
 /** Marked notes are read after this long without another mark. */
 export const MARK_QUIET_MS = 1000;

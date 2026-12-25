@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
     pickItemForAction: vi.fn(async (
         _actionButton: HTMLElement | undefined, _options: ItemPickerOptions
     ) => null as PickerItem | null),
-    showError: vi.fn()
+    showError: vi.fn(),
+    markTask: vi.fn(async () => {})
 }));
 
 // Adds the count, so that a caption tells its delay.
@@ -17,6 +18,7 @@ vi.mock("./i18n.js", () => ({
         options?.count === undefined ? key : `${key}:${options.count}`
 }));
 vi.mock("./notification_presses.js", () => ({ pickItemForAction: mocks.pickItemForAction }));
+vi.mock("./reminder_mark.js", () => ({ markTask: mocks.markTask }));
 vi.mock("./toast.js", () => ({ default: { showError: mocks.showError } }));
 
 import appContext from "../components/app_context.js";
@@ -34,6 +36,7 @@ const PROMPT_URL = `reminders/notification/${encodeURIComponent(CARD.id)}`;
 const SILENT = { silentBadRequest: true, silentNotFound: true, silentConflict: true };
 const SNOOZE: NotificationAction = { id: "snooze", caption: "Snooze" };
 const DISMISS: NotificationAction = { id: "dismiss", caption: "Dismiss" };
+const MARK: NotificationAction = { id: "mark", caption: "Mark as..." };
 
 let get: MockInstance<typeof server.get>;
 let post: MockInstance<typeof server.postWithSilentErrors>;
@@ -63,6 +66,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     mocks.pickItemForAction.mockReset();
     mocks.showError.mockReset();
+    mocks.markTask.mockReset();
 });
 
 describe("a press that is no answer", () => {
@@ -239,6 +243,31 @@ describe("Dismiss", () => {
     });
 });
 
+describe("Mark as", () => {
+    const task = {
+        noteId: "task1", tag: "trilium:reminders:k3Jd82LmQp0x:20261203T0900"
+    };
+
+    it("asks for a state of the task of the card, for the date of the card", async () => {
+        const actionButton = document.createElement("button");
+        await handleReminderAction({ action: MARK, notification: card(task), actionButton });
+        expect(mocks.markTask).toHaveBeenCalledExactlyOnceWith(
+            { ...CARD, noteId: "task1", occurrence: "2026-12-03T09:00" },
+            { anchor: actionButton }, expect.objectContaining({ cardId: CARD.id }));
+        expect(mocks.showError).not.toHaveBeenCalled();
+    });
+
+    it("is no answer of a card without a task or a date, nor of another action", async () => {
+        for (const broken of [ { noteId: undefined }, { tag: undefined }, { tag: "other" } ]) {
+            const notification = card({ ...task, ...broken });
+            await handleReminderAction({ action: MARK, notification });
+        }
+        const later = { id: "later", caption: "Later" };
+        await handleReminderAction({ action: later, notification: card(task) });
+        expect(mocks.markTask).not.toHaveBeenCalled();
+    });
+});
+
 describe("a refusal", () => {
     it("is told by its code, once, and stops the answer", async () => {
         const messages: [ unknown, string ][] = [
@@ -276,7 +305,19 @@ describe("a refusal", () => {
         await handleReminderAction({ action: SNOOZE, notification: card() });
         expect(mocks.showError).not.toHaveBeenCalled();
 
-        expect(get).toHaveBeenCalledTimes(2);
+        // The server client tells nothing of a request without an answer, by a connection or by
+        // the worker of standalone.
+        const lost = [ "rejected by browser", new Error("Timed out after 60000ms: GET url") ];
+        for (const failure of lost) {
+            mocks.showError.mockClear();
+            pick("custom");
+            get.mockRejectedValueOnce(failure);
+            await handleReminderAction({ action: SNOOZE, notification: card() });
+            expect(mocks.showError, String(failure))
+                .toHaveBeenCalledExactlyOnceWith("reminders.answer_failed");
+        }
+
+        expect(get).toHaveBeenCalledTimes(4);
         expect(snoozeDialogs).toEqual([]);
         expect(post).not.toHaveBeenCalled();
     });
@@ -330,7 +371,7 @@ function pick(key: string) {
 }
 
 /** A live reminder card, as the store gives it to its handler. */
-function card(): TriliumNotification {
+function card(overrides: Partial<TriliumNotification> = {}): TriliumNotification {
     return {
         ...CARD,
         notificationId: `${CARD.id}:mwqqgew00`,
@@ -342,7 +383,8 @@ function card(): TriliumNotification {
         state: "pending",
         producer: "trilium:reminders",
         handler: "trilium:reminders",
-        actions: [ SNOOZE, DISMISS ]
+        actions: [ SNOOZE, DISMISS ],
+        ...overrides
     };
 }
 
