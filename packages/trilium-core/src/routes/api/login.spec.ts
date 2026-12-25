@@ -125,7 +125,9 @@ describe("Login (protected session) API (core)", () => {
         releaseKey();
         const res = await unlock;
 
-        expect(res.body.success).toBe(false);
+        // The client reads any answer with `success: false` as a data key that cannot be read.
+        expect(res.status).toBe(400);
+        expect(res.body.success).toBeUndefined();
         expect(res.body.message).toBe("The protected session was locked while it was being unlocked. Try again.");
         expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
         expect(sendMessage).not.toHaveBeenCalledWith({ type: "protectedSessionLogin" });
