@@ -32,13 +32,13 @@ The tasks are shown in groups, each under its own heading. A group without tasks
 | _Priority_ | _High priority_, _Medium priority_, _Low priority_ and _No priority_. |
 | _None_ | A single list without a heading. Overdue tasks still show their due date in red. |
 
-Whatever the grouping, the tasks in a completed state are shown last, in the _Completed_ group.
+Whatever the grouping, the tasks that are done or canceled are shown last, in the _Completed_ group.
 
 The grouping can also be set by the `#tasks:groupBy` label on the collection, with the value `priority` or `none`. Without the label, the tasks are grouped by due date.
 
 To hide the completed tasks, click the _Completed_ heading. The group folds under its heading, which still shows how many tasks are completed, and clicking the heading again shows the tasks. The collection remembers whether the group is folded, except in a read-only collection, where folding lasts only until the collection is opened again.
 
-The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading acts on all the completed tasks at once:
+The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading acts on all the tasks of the group at once, including the canceled ones:
 
 *   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay in the tree and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
 *   _Delete completed tasks..._ opens the usual confirmation for deleting notes, listing the tasks. It can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered.
@@ -59,7 +59,7 @@ Within each group, the open tasks are sorted in the order picked under <span cla
 
 Tasks that tie keep the order of the notes in the tree. In a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>, the order of the search results takes the place of the tree's.
 
-Whatever the order, the _Completed_ group is sorted by when each task was completed, the most recent first.
+Whatever the order, the _Completed_ group is sorted by when each task was completed, the most recent first. Tasks without that date, such as the canceled ones, come last.
 
 The order can also be set by the `#tasks:sortBy` label on the collection, with the value `priority`, `title`, `dateCreated` or `manual`. Without the label, the tasks are sorted by due date.
 
@@ -92,7 +92,9 @@ To change the state of a task:
 *   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
 *   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
-A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. So does a task in the _Cancelled_ state, whether or not that state counts as completed.
+
+Trilium records when a task entered a completed state in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
 
 A task that repeats stays open when it is marked as done or canceled, and moves to its next date (see _Repeating tasks_ below).
 
@@ -192,7 +194,7 @@ A <a class="reference-link" href="Calendar.md">Calendar</a> looks for a start da
 #calendar:startDate(inheritable)=dueDate #calendar:startTime(inheritable)=dueTime
 ```
 
-Moving a task in the calendar changes its due date. Completed tasks are shown as well, until they are archived.
+Moving a task in the calendar changes its due date. Completed and canceled tasks are shown as well, until they are archived.
 
 With the labels in place, there are two ways of showing the tasks:
 
@@ -237,7 +239,7 @@ In a read-only collection, the keys that change a task do nothing.
 
 On a narrow screen, the due date, the reminder and the labels of a task are shown on a second line, under its title.
 
-On a phone, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
+On a phone or a tablet, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
 
 ## Under the hood
 

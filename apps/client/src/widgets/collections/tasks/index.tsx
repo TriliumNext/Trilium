@@ -3,7 +3,9 @@ import "./index.css";
 import { isReminderGrantLabel, isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import type { TaskStateDef } from "@triliumnext/commons";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
-import { DONE_STATE_NAME, isCompletedTaskState, NONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
+import {
+    DONE_STATE_NAME, getClosedTaskStates, isCompletedTaskState, NONE_STATE_NAME
+} from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -185,7 +187,7 @@ function TaskItem({
     const [ iconClass ] = useNoteLabel(task, "iconClass");
     // Read to paint the row again when the color changes.
     useNoteLabel(task, "color");
-    const isDone = isCompletedTaskState(taskStates, taskState);
+    const isDone = getClosedTaskStates(taskStates).has(taskState ?? "");
     const openMenu = (e: MouseEvent) => openTaskMenu(e, { task, parentNote, notePath, taskStates, isReadOnly, neighbours });
 
     return (

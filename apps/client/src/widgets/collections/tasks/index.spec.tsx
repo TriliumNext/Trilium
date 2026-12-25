@@ -555,6 +555,24 @@ describe("TasksView", () => {
         ] ] ]);
     });
 
+    it("strikes a cancelled task through, with no overdue date, and marks it as done with a click", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "rowCancelled", title: "Cancelled task", "#taskState": "cancelled", "#dueDate": "2020-01-01" } ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelector(".task-group-completed .task-item.done")).not.toBeNull());
+        expect(container.querySelector(".task-item .task-due-date")).not.toBeNull();
+        expect(container.querySelector(".task-item .overdue")).toBeNull();
+
+        await act(async () => container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.click());
+        expect(setAttributes.mock.lastCall?.[1].at(-1)).toEqual({ type: "label", name: "taskState", value: "done" });
+    });
+
     it("folds the completed tasks under their heading, stored in the view's config", async () => {
         const collection = buildNote({
             title: "Tasks",
@@ -605,7 +623,7 @@ describe("TasksView", () => {
         const branchIdOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()
             .find((branch) => branch.parentNoteId === collection.noteId)?.branchId;
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
-            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo") ], false, false);
+            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo"), branchIdOf("purgeCancelled") ], false, false);
         expect(deleteNotes.mock.calls[0]?.[0]).not.toContain(undefined);
     });
 
