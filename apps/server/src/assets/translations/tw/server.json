@@ -480,7 +480,8 @@
       "function-parentheses": "「{{- name}}」的參數值不能包含括號。",
       "function-one-date": "「{{- name}}」只接受單一值。若要搜尋日期範圍，請在兩個日期之間加上箭頭。範例：{{- example}}",
       "function-date-missing": "請在「{{- name}}」的括號內填入日期或日期範圍。範例：{{- example}}",
-      "function-dates": "「{{- value}}」不是有效的日期或日期範圍。範例：{{- example}}"
+      "function-dates": "「{{- value}}」不是有效的日期或日期範圍。範例：{{- example}}",
+      "due-date-not-available": "￼￼此處無法搜尋截止日期。"
     }
   },
   "password": {
@@ -771,6 +772,7 @@
     "withdrawn": "此提醒已變更",
     "fault-unreadable": "無法讀取此筆記的提醒",
     "fault-unsupported": "尚未支援此筆記提醒的重複週期設定",
-    "more-due": "還有更多已到期的提醒"
+    "more-due": "還有更多已到期的提醒",
+    "due-text": "截止日期為 {{- start}}。"
   }
 }
