@@ -6,16 +6,16 @@ import {
 import type BNote from "../../becca/entities/bnote.js";
 import imageService from "../../services/image.js";
 import noteService from "../../services/notes.js";
+import { captureContentJobEnv } from "../content_jobs/env.js";
+import { getContentJobExecutor } from "../content_jobs/executor.js";
 import protectedSessionService from "../protected_session.js";
 import type TaskContext from "../task_context.js";
 import type { File } from "./common.js";
 import { convertDrawing } from "./drawing.js";
 import { extractFrontmatter } from "./frontmatter.js";
-import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
 import importUtils, { addImportedAttribute } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
-import { sanitizeHtml } from "../sanitizer.js";
 import { processStringOrBuffer, wrapStringOrBuffer } from "../utils/binary.js";
 import { basename, extname } from "../utils/path.js";
 import { getLog } from "../log.js";
@@ -308,16 +308,21 @@ function convertTextToHtml(text: string) {
     return text;
 }
 
-function importMarkdown(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+async function importMarkdown(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+    // Decided before the first await: a protected session that closes during the conversions then
+    // fails the save instead of storing the content unprotected.
+    const isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
     const title = getNoteTitle(file.originalname, !!taskContext.data?.replaceUnderscoresWithSpaces);
 
     const markdownContent = processStringOrBuffer(file.buffer);
     // YAML front matter (Obsidian/Jekyll/Hugo/…) is lifted into labels and stripped before rendering.
     const { body, attributes } = extractFrontmatter(markdownContent);
-    let htmlContent = markdownService.renderToHtml(body, title);
+    const env = captureContentJobEnv();
+    const executor = getContentJobExecutor();
+    let htmlContent = await executor.run({ kind: "markdownToHtml", markdown: body, title, env });
 
     if (taskContext.data?.safeImport) {
-        htmlContent = sanitizeHtml(htmlContent);
+        htmlContent = await executor.run({ kind: "sanitizeHtml", html: htmlContent, env });
     }
 
     const { note } = noteService.createNewNote({
@@ -326,7 +331,7 @@ function importMarkdown(taskContext: TaskContext<"importNotes">, file: File, par
         content: htmlContent,
         type: "text",
         mime: "text/html",
-        isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()
+        isProtected
     });
 
     for (const attribute of attributes) {
@@ -338,7 +343,10 @@ function importMarkdown(taskContext: TaskContext<"importNotes">, file: File, par
     return note;
 }
 
-function importHtml(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+async function importHtml(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote) {
+    // Decided before the first await: a protected session that closes during the conversions then
+    // fails the save instead of storing the content unprotected.
+    const isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable();
     let content = processStringOrBuffer(file.buffer);
 
     // Try to get title from HTML first, fall back to filename
@@ -349,7 +357,7 @@ function importHtml(taskContext: TaskContext<"importNotes">, file: File, parentN
     content = importUtils.handleH1(content, title);
 
     if (taskContext?.data?.safeImport) {
-        content = sanitizeHtml(content);
+        content = await getContentJobExecutor().run({ kind: "sanitizeHtml", html: content, env: captureContentJobEnv() });
     }
 
     const { note } = noteService.createNewNote({
@@ -358,7 +366,7 @@ function importHtml(taskContext: TaskContext<"importNotes">, file: File, parentN
         content,
         type: "text",
         mime: "text/html",
-        isProtected: parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()
+        isProtected
     });
 
     taskContext.increaseProgressCount();

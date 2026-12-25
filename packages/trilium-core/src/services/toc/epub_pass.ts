@@ -10,8 +10,9 @@ import {
     type TocPassRecord, TocPassRefusal
 } from "./epub.js";
 import { readBookToc } from "./epub_package.js";
-import { getHeadingIds, type GeneratedToc, type TocPreviewSource } from "./index.js";
+import type { GeneratedToc, TocPreviewSource } from "./index.js";
 import { isOfficeInputFailure } from "./office.js";
+import { getHeadingIds } from "./outline.js";
 import { indexElementIds, spliceInsertions, writePreviewMarks } from "./preview_marks.js";
 import { readTokens, VOID_ELEMENTS } from "./xml.js";
 

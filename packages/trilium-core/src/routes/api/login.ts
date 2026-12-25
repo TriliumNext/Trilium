@@ -8,9 +8,14 @@ import protectedSession from "../../services/protected_session.js";
 import { getLog } from "../../services/log.js";
 import ws from "../../services/ws.js";
 
-/** Answers a wrong password with 400, since the login rate limiter counts no status below that. */
+/**
+ * Answers a wrong password with 400, since the login rate limiter counts no status below that. A
+ * lock during the unlock is a 400 too: the client shows its message, and reads `success: false` as
+ * a data key that cannot be read.
+ */
 async function loginToProtectedSession(req: Request) {
     const password = req.body.password;
+    const lockGeneration = protectedSession.getLockGeneration();
 
     if (!(await passwordEncryptionService.verifyPassword(password))) {
         getLog().warn("Wrong password for the protected session.");
@@ -26,6 +31,10 @@ async function loginToProtectedSession(req: Request) {
             message: t("password.session-data-key-unreadable"),
             code: "data-key-unreadable"
         };
+    }
+
+    if (protectedSession.getLockGeneration() !== lockGeneration) {
+        throw new ValidationError(t("protected_session.locked-while-unlocking"));
     }
 
     protectedSession.setDataKey(decryptedDataKey);

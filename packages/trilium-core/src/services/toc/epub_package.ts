@@ -1,6 +1,6 @@
 import { MAX_TOC_HEADINGS, normalizeTocTitle } from "@triliumnext/commons";
 
-import { createLevelTracker } from "./index.js";
+import { createLevelTracker } from "./outline.js";
 import {
     childElements, findElement, findElements, isElement, parseXml, readText, type XmlElement,
     type XmlNode

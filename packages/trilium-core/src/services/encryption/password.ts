@@ -8,7 +8,7 @@ import { getSql } from "../sql/index.js";
 import scryptService from "./scrypt.js";
 import passwordEncryptionService from "./password_encryption.js";
 import dataEncryption from "./data_encryption.js";
-import { encodeBase64 } from "../utils/binary.js";
+import { encodeBase64, encodeUtf8 } from "../utils/binary.js";
 import { getCrypto } from "./crypto.js";
 import ws from "../ws.js";
 
@@ -32,8 +32,10 @@ export function isPasswordSet(): boolean {
  * Changes the password from currentPassword to newPassword.
  * Re-encrypts the data key with the new password and closes the protected session.
  *
- * Refuses when the data key does not open, and writes the four options in one transaction, so that
- * no failure leaves a data key that no password opens.
+ * Refuses when the data key does not open. Every key is derived from one snapshot of the password
+ * options and the result is written in one transaction, which fails the change when another one has
+ * committed since the snapshot, so that neither a failure nor an overlapping change leaves a data key
+ * that no password opens.
  */
 export async function changePassword(
     currentPassword: string,
@@ -43,14 +45,22 @@ export async function changePassword(
         throw new Error("Password has not been set yet, so it cannot be changed. Use 'setPassword' instead.");
     }
 
-    if (!(await passwordEncryptionService.verifyPassword(currentPassword))) {
+    const stored = readPasswordOptions();
+    const currentHash = encodeBase64(
+        await scryptService.getScryptHash(currentPassword, stored.passwordVerificationSalt)
+    );
+
+    if (!getCrypto().constantTimeCompare(encodeUtf8(currentHash), encodeUtf8(stored.passwordVerificationHash))) {
         return {
             success: false,
             message: "Given current password doesn't match hash"
         };
     }
 
-    const dataKey = await passwordEncryptionService.getDataKey(currentPassword);
+    // Read strictly from the snapshot, as `passwordEncryptionService.getDataKey()` reads the options.
+    const currentDerivedKey = await scryptService.getScryptHash(
+        currentPassword, stored.passwordDerivedKeySalt);
+    const dataKey = dataEncryption.decryptStrictly(currentDerivedKey, stored.encryptedDataKey);
     if (!dataKey) {
         return {
             success: false,
@@ -59,26 +69,32 @@ export async function changePassword(
         };
     }
 
-    const verificationSalt = randomSecureToken(32);
-    const derivedKeySalt = randomSecureToken(32);
-    const verificationHash = encodeBase64(
-        await scryptService.getScryptHash(newPassword, verificationSalt)
-    );
-    const passwordDerivedKey = await scryptService.getScryptHash(newPassword, derivedKeySalt);
-    const encryptedDataKey = dataEncryption.encrypt(passwordDerivedKey, dataKey);
+    const next = await derivePasswordOptions(newPassword, dataKey);
 
-    getSql().transactional(() => {
-        options.setOption("passwordVerificationSalt", verificationSalt);
-        options.setOption("passwordDerivedKeySalt", derivedKeySalt);
-        options.setOption("encryptedDataKey", encryptedDataKey);
-        options.setOption("passwordVerificationHash", verificationHash);
+    const result = getSql().transactional((): ChangePasswordResponse => {
+        const now = readPasswordOptions();
+
+        if (PASSWORD_OPTIONS.some((name) => now[name] !== stored[name])) {
+            return {
+                success: false,
+                message: t("password.changed-concurrently")
+            };
+        }
+
+        for (const name of PASSWORD_OPTIONS) {
+            options.setOption(name, next[name]);
+        }
+
+        return {
+            success: true
+        };
     });
 
-    leaveProtectedSession();
+    if (result.success) {
+        leaveProtectedSession();
+    }
 
-    return {
-        success: true
-    };
+    return result;
 }
 
 /**
@@ -90,27 +106,26 @@ export async function changePassword(
  */
 export async function setPassword(password: string): Promise<ChangePasswordResponse> {
     if (isPasswordSet()) {
-        throw new Error("Password is set already. Either change it or perform 'reset password' first.");
+        throw new Error(PASSWORD_SET_ALREADY);
     }
 
     if (options.getOptionOrNull("encryptedDataKey")) {
         return restorePassword(password);
     }
 
-    options.createOption("passwordVerificationSalt", randomSecureToken(32), true);
-    options.createOption("passwordDerivedKeySalt", randomSecureToken(32), true);
-
-    const passwordVerificationKey = encodeBase64(
-        await scryptService.getVerificationHash(password)
-    );
-    options.createOption("passwordVerificationHash", passwordVerificationKey, true);
-
-    // passwordEncryptionService expects these options to already exist
-    options.createOption("encryptedDataKey", "", true);
-
     // Generate a random 16-byte data key and encrypt it with the password
-    const randomDataKey = getCrypto().randomBytes(16);
-    await passwordEncryptionService.setDataKey(password, randomDataKey);
+    const next = await derivePasswordOptions(password, getCrypto().randomBytes(16));
+
+    getSql().transactional(() => {
+        // Another request can have set a password while the keys were derived.
+        if (isPasswordSet()) {
+            throw new Error(PASSWORD_SET_ALREADY);
+        }
+
+        for (const name of PASSWORD_OPTIONS) {
+            options.createOption(name, next[name], true);
+        }
+    });
 
     return {
         success: true
@@ -132,6 +147,11 @@ async function restorePassword(password: string): Promise<ChangePasswordResponse
         await scryptService.getScryptHash(password, verificationSalt)
     );
     getSql().transactional(() => {
+        // Another request can have restored the password, and changed it, while the hash was derived.
+        if (isPasswordSet()) {
+            throw new Error(PASSWORD_SET_ALREADY);
+        }
+
         options.setOption("passwordVerificationSalt", verificationSalt);
         options.setOption("passwordVerificationHash", verificationHash);
     });
@@ -157,6 +177,44 @@ export function resetPassword(): ChangePasswordResponse {
 
     return {
         success: true
+    };
+}
+
+const PASSWORD_OPTIONS = [
+    "passwordVerificationSalt",
+    "passwordDerivedKeySalt",
+    "passwordVerificationHash",
+    "encryptedDataKey"
+] as const;
+
+type PasswordOptions = Record<(typeof PASSWORD_OPTIONS)[number], string>;
+
+const PASSWORD_SET_ALREADY = "Password is set already. Either change it or perform 'reset password' first.";
+
+function readPasswordOptions(): PasswordOptions {
+    return {
+        passwordVerificationSalt: options.getOption("passwordVerificationSalt"),
+        passwordDerivedKeySalt: options.getOption("passwordDerivedKeySalt"),
+        passwordVerificationHash: options.getOption("passwordVerificationHash"),
+        encryptedDataKey: options.getOption("encryptedDataKey")
+    };
+}
+
+/** Derives the password options for `password` under fresh salts, from arguments alone. */
+async function derivePasswordOptions(
+    password: string,
+    dataKey: Uint8Array
+): Promise<PasswordOptions> {
+    const passwordVerificationSalt = randomSecureToken(32);
+    const passwordDerivedKeySalt = randomSecureToken(32);
+    const verificationHash = await scryptService.getScryptHash(password, passwordVerificationSalt);
+    const derivedKey = await scryptService.getScryptHash(password, passwordDerivedKeySalt);
+
+    return {
+        passwordVerificationSalt,
+        passwordDerivedKeySalt,
+        passwordVerificationHash: encodeBase64(verificationHash),
+        encryptedDataKey: dataEncryption.encrypt(derivedKey, dataKey)
     };
 }
 

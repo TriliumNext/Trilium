@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     recoverFromRollback: vi.fn(),
     setupMarker: { kind: "restore" },
     setupPlatform: { name: "server" },
+    coreExtensions: { contentJobs: { run() {} }, search: { run() {} }, replicaSink: {} },
+    applyPostInit: vi.fn(),
     keyring: { store: "sealed table" },
     createServerKeyring: vi.fn()
 }));
@@ -30,6 +32,10 @@ vi.mock("./sql_provider.js", () => ({
             mocks.providerConstructed();
         }
     }
+}));
+vi.mock("./services/core_extensions.js", () => ({
+    createCoreExtensions: () => mocks.coreExtensions,
+    applyPostInit: mocks.applyPostInit
 }));
 vi.mock("./services/database_restore.js", () => ({ recoverInterruptedRestore: mocks.recoverInterruptedRestore }));
 vi.mock("./services/setup_marker.js", () => ({
@@ -160,5 +166,15 @@ describe("initializeServerCore", () => {
             throw failure;
         });
         await expect(args.dbConfig.onTransactionCommit()).rejects.toBe(failure);
+    });
+
+    it("hands core the content-job executor and the search replica, then applies them", async () => {
+        const args = await initialize();
+
+        expect(args.contentJobs).toBe(mocks.coreExtensions.contentJobs);
+        expect(args.search).toBe(mocks.coreExtensions.search);
+        expect(mocks.applyPostInit).toHaveBeenCalledExactlyOnceWith(mocks.coreExtensions);
+        expect(mocks.initializeCore.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.applyPostInit.mock.invocationCallOrder[0]);
     });
 });

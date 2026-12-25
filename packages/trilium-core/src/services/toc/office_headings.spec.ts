@@ -2,7 +2,7 @@ import { DOCX_MIME, MAX_TOC_HEADINGS, ODT_MIME } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { getHeadingIds } from "./index.js";
+import { getHeadingIds } from "./outline.js";
 import {
     markOfficePreview, readBookmarkNames, readPreviewBookmarks, readPreviewHeadings
 } from "./office_headings.js";

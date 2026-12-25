@@ -53,14 +53,7 @@ export interface OfficePreviewOptions {
  * are converted instead, and `onTocPass` tells which.
  */
 export async function convertOfficeToHtml(content: string | Uint8Array, mime: string, options: OfficePreviewOptions = {}): Promise<string> {
-    if (!isOfficeMimeType(mime)) {
-        throw new ValidationError(`MIME type '${mime}' is not a supported office format.`);
-    }
-
-    const buffer = wrapStringOrBuffer(content);
-    if (buffer.byteLength > MAX_OFFICE_PREVIEW_BYTES) {
-        throw new ValidationError(`${OFFICE_PREVIEW_TOO_LARGE_MESSAGE} (${buffer.byteLength} bytes).`);
-    }
+    const buffer = assertOfficePreviewable(content, mime);
 
     // A file labeled as a workbook without being one (a DOCX, say) opens in exceljs as an
     // empty workbook, so only a package holding `xl/workbook.xml` takes the spreadsheet
@@ -110,6 +103,22 @@ async function isSpreadsheetPackage(buffer: Uint8Array): Promise<boolean> {
     } catch {
         return false;
     }
+}
+
+/**
+ * Throws the {@link ValidationError} {@link convertOfficeToHtml} would, for a caller that runs the
+ * conversion elsewhere and needs the error as a 400 here. Returns the content as bytes.
+ */
+export function assertOfficePreviewable(content: string | Uint8Array, mime: string): Uint8Array {
+    if (!isOfficeMimeType(mime)) {
+        throw new ValidationError(`MIME type '${mime}' is not a supported office format.`);
+    }
+
+    const buffer = wrapStringOrBuffer(content);
+    if (buffer.byteLength > MAX_OFFICE_PREVIEW_BYTES) {
+        throw new ValidationError(`${OFFICE_PREVIEW_TOO_LARGE_MESSAGE} (${buffer.byteLength} bytes).`);
+    }
+    return buffer;
 }
 
 /**

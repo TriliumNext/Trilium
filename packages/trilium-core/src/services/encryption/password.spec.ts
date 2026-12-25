@@ -5,6 +5,7 @@ import events from "../events.js";
 import options from "../options.js";
 import { getContext } from "../context.js";
 import protectedSessionService from "../protected_session.js";
+import dataEncryptionService from "./data_encryption.js";
 import { encodeBase64, encodeUtf8 } from "../utils/binary.js";
 import passwordEncryptionService from "./password_encryption.js";
 import passwordService from "./password.js";
@@ -94,7 +95,7 @@ describe("password service (real DB)", () => {
         });
 
         it("refuses while the data key cannot be read, says why, and changes nothing", async () => {
-            vi.spyOn(passwordEncryptionService, "getDataKey").mockResolvedValueOnce(false);
+            vi.spyOn(dataEncryptionService, "decryptStrictly").mockReturnValueOnce(false);
             const before = passwordOptions();
 
             const result = await withServerTexts(
@@ -135,7 +136,7 @@ describe("password service (real DB)", () => {
 
         it("keeps the old password and its key when a change fails half way", async () => {
             const getScryptHash = scryptService.getScryptHash;
-            for (const failingCall of [ 1, 2 ]) {
+            for (const failingCall of [ 1, 2, 3, 4 ]) {
                 let call = 0;
                 vi.spyOn(scryptService, "getScryptHash")
                     .mockImplementation(async (password, salt) => {
@@ -201,6 +202,31 @@ describe("password service (real DB)", () => {
                 entityRow: { name: "passwordVerificationHash", value: stored }
             }));
         });
+
+        it("lets one of two overlapping changes win and keeps what it stored usable", async () => {
+            const current = "brandNewPass-123";
+            const dataKeyBefore = (await passwordEncryptionService.getDataKey(current)) as Uint8Array;
+
+            const results = await Promise.all([ "overlapA-1", "overlapB-2" ].map((newPassword) =>
+                getContext().init(() => passwordService.changePassword(current, newPassword))
+            ));
+
+            expect(results.map((result) => result.success).sort()).toEqual([ false, true ]);
+            expect(results.find((result) => !result.success)?.message).toBe(
+                "The password was changed somewhere else at the same time. Enter the current password and try again."
+            );
+            const winner = results[0].success ? "overlapA-1" : "overlapB-2";
+            const loser = results[0].success ? "overlapB-2" : "overlapA-1";
+
+            expect(await passwordEncryptionService.verifyPassword(winner)).toBe(true);
+            expect(await passwordEncryptionService.verifyPassword(loser)).toBe(false);
+            const dataKeyAfter = (await passwordEncryptionService.getDataKey(winner)) as Uint8Array;
+            expect(Array.from(dataKeyAfter)).toEqual(Array.from(dataKeyBefore));
+
+            const restored = await getContext().init(() =>
+                passwordService.changePassword(winner, current));
+            expect(restored.success).toBe(true);
+        });
     });
 
     describe("setPassword where only the row of the hash was emptied", () => {
@@ -223,6 +249,18 @@ describe("password service (real DB)", () => {
             expect(restored.success).toBe(true);
             expect(await passwordEncryptionService.verifyPassword("brandNewPass-123")).toBe(true);
             expect(options.getOption("encryptedDataKey")).toBe(encryptedDataKey);
+        });
+
+        it("restores once when two requests overlap", async () => {
+            getContext().init(() => options.setOption("passwordVerificationHash", ""));
+
+            const results = await Promise.allSettled([ 1, 2 ].map(() =>
+                getContext().init(() => passwordService.setPassword("brandNewPass-123"))));
+
+            expect(results.map(({ status }) => status).sort()).toEqual([ "fulfilled", "rejected" ]);
+            expect(results.find((result) => result.status === "rejected")?.reason.message)
+                .toMatch(/Password is set already/);
+            expect(await passwordEncryptionService.verifyPassword("brandNewPass-123")).toBe(true);
         });
     });
 
@@ -264,6 +302,24 @@ describe("password service (real DB)", () => {
             const dataKey = (await passwordEncryptionService.getDataKey(
                 freshPassword
             )) as Uint8Array;
+            expect(dataKey).toBeInstanceOf(Uint8Array);
+            expect(dataKey.length).toBe(16);
+        });
+
+        it("lets one of two overlapping first-time sets win and keeps what it stored usable", async () => {
+            getContext().init(() => passwordService.resetPassword());
+
+            const results = await Promise.allSettled([ "firstA-1", "firstB-2" ].map((password) =>
+                getContext().init(() => passwordService.setPassword(password))
+            ));
+
+            expect(results.map((result) => result.status).sort()).toEqual([ "fulfilled", "rejected" ]);
+            const winner = results[0].status === "fulfilled" ? "firstA-1" : "firstB-2";
+            const loser = results[0].status === "fulfilled" ? "firstB-2" : "firstA-1";
+
+            expect(await passwordEncryptionService.verifyPassword(winner)).toBe(true);
+            expect(await passwordEncryptionService.verifyPassword(loser)).toBe(false);
+            const dataKey = (await passwordEncryptionService.getDataKey(winner)) as Uint8Array;
             expect(dataKey).toBeInstanceOf(Uint8Array);
             expect(dataKey.length).toBe(16);
         });

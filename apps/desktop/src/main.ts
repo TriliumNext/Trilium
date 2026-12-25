@@ -6,6 +6,7 @@ import NodejsCryptoProvider from "@triliumnext/server/src/crypto_provider.js";
 import NodejsInAppHelpProvider from "@triliumnext/server/src/in_app_help_provider.js";
 import ServerLogService from "@triliumnext/server/src/log_provider.js";
 import config from "@triliumnext/server/src/services/config.js";
+import { applyPostInit, createCoreExtensions, shutdownWorkers } from "@triliumnext/server/src/services/core_extensions.js";
 import { recoverInterruptedRestore } from "@triliumnext/server/src/services/database_restore.js";
 import dataDirs from "@triliumnext/server/src/services/data_dir.js";
 import { registerNativeAuthority } from "@triliumnext/server/src/services/keyring/confirmations.js";
@@ -14,6 +15,7 @@ import { registerLoopbackFlow } from "@triliumnext/server/src/services/oauth/loo
 import port from "@triliumnext/server/src/services/port.js";
 import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import { RESOURCE_DIR } from "@triliumnext/server/src/services/resource_dir.js";
+import { setWorkerSpawner } from "@triliumnext/server/src/services/workers/worker_host.js";
 import WebSocketMessagingProvider from "@triliumnext/server/src/services/ws_messaging_provider.js";
 import BetterSqlite3Provider from "@triliumnext/server/src/sql_provider.js";
 import NodejsZipProvider from "@triliumnext/server/src/zip_provider.js";
@@ -60,6 +62,7 @@ import { setupSystemNotifications } from "./services/system_notifications/channe
 import { setupTranscriptionHandlers } from "./services/transcription";
 import { setupSystemTray } from "./services/tray";
 import windowService, { setupWindowing } from "./services/window";
+import { utilityProcessSpawner } from "./services/worker_spawner";
 
 export async function main() {
     markStartupMetric("main-process-start");
@@ -176,6 +179,7 @@ export async function main() {
 
     app.on("will-quit", () => {
         globalShortcut.unregisterAll();
+        shutdownWorkers();
     });
 
     app.on("second-instance", (event, commandLine) => {
@@ -268,8 +272,14 @@ export async function main() {
         ? new CompositeMessagingProvider(ipcMessaging, new WebSocketMessagingProvider())
         : ipcMessaging;
 
+    // A packaged build has the RunAsNode fuse off, so child_process.fork cannot start workers.
+    // A utility process can only start once the app is ready.
+    setWorkerSpawner(utilityProcessSpawner, app.whenReady());
+    const extensions = createCoreExtensions();
+
     // The window of the main process confirms the approvals and the resets of the keyring.
     registerNativeAuthority(createNativeAuthority());
+
     await initializeCore({
         dbConfig: {
             provider: dbProvider,
@@ -313,11 +323,14 @@ export async function main() {
         // relaunch asked for by the app itself comes back here and goes to the setup window instead.
         setupMarker: consumeSetupMarker(),
         setupPlatform,
+        contentJobs: extensions.contentJobs,
+        search: extensions.search,
         extraAppInfo: {
             nodeVersion: process.version,
             dataDirectory: path.resolve(dataDirs.TRILIUM_DATA_DIR)
         }
     });
+    applyPostInit(extensions);
     markStartupMetric("core-initialized");
     coreInitializedPromise.resolve();
 

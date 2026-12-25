@@ -215,9 +215,13 @@
   },
   "password": {
     "incorrect": "The password you entered is incorrect.",
+    "changed-concurrently": "The password was changed somewhere else at the same time. Enter the current password and try again.",
     "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
     "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
     "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
+  },
+  "protected_session": {
+    "locked-while-unlocking": "The protected session was locked while it was being unlocked. Try again."
   },
   "set_password": {
     "title": "Set Password",

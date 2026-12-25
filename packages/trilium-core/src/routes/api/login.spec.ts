@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { getContext } from "../../services/context";
+import passwordEncryptionService from "../../services/encryption/password_encryption";
 import options from "../../services/options";
 import protectedSession from "../../services/protected_session";
 import { encodeBase64 } from "../../services/utils/binary";
@@ -97,5 +98,38 @@ describe("Login (protected session) API (core)", () => {
         expect(res.status).toBe(204);
         expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
         expect(sendMessage).toHaveBeenCalledWith({ type: "protectedSessionLogout" });
+    });
+
+    it("leaves the session locked when it was locked while an unlock derived the key", async () => {
+        const sendMessage = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const getDataKey = passwordEncryptionService.getDataKey.bind(passwordEncryptionService);
+        let releaseKey = () => {};
+        const keyHeld = new Promise<void>((resolve) => {
+            releaseKey = resolve;
+        });
+        let derivationStarted = () => {};
+        const started = new Promise<void>((resolve) => {
+            derivationStarted = resolve;
+        });
+        vi.spyOn(passwordEncryptionService, "getDataKey").mockImplementation(async (password) => {
+            derivationStarted();
+            await keyHeld;
+            return getDataKey(password);
+        });
+
+        const unlock = api.post<{ success: boolean; message?: string }>("/api/login/protected", {
+            body: { password: "demo1234" }
+        });
+        await started;
+        await api.post("/api/logout/protected");
+        releaseKey();
+        const res = await unlock;
+
+        // The client reads any answer with `success: false` as a data key that cannot be read.
+        expect(res.status).toBe(400);
+        expect(res.body.success).toBeUndefined();
+        expect(res.body.message).toBe("The protected session was locked while it was being unlocked. Try again.");
+        expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
+        expect(sendMessage).not.toHaveBeenCalledWith({ type: "protectedSessionLogin" });
     });
 });

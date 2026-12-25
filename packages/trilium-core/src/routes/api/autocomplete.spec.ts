@@ -228,9 +228,10 @@ describe("Autocomplete API (core)", () => {
         });
 
         it("rejects a limit or a filter that is not a string, and ignores a blank filter", async () => {
-            const call = (query: Record<string, unknown>) => () => autocompleteRoute.getAutocomplete({ query } as unknown as Request);
-            expect(call({ query: "x", limit: [ "1" ] })).toThrow("Invalid limit.");
-            expect(call({ query: "x", filter: [ "#a" ] })).toThrow("Invalid filter data type.");
+            const call = (query: Record<string, unknown>) =>
+                autocompleteRoute.getAutocomplete({ query } as unknown as Request);
+            await expect(call({ query: "x", limit: [ "1" ] })).rejects.toThrow("Invalid limit.");
+            await expect(call({ query: "x", filter: [ "#a" ] })).rejects.toThrow("Invalid filter data type.");
 
             const unfiltered = await api.get<AutocompleteResult[]>("/api/autocomplete", { query: { query: "" } });
             const blank = await api.get<AutocompleteResult[]>("/api/autocomplete", { query: { query: "", filter: "   " } });

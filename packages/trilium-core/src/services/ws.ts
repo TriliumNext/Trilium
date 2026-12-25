@@ -10,6 +10,7 @@ import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 import { getMessagingProvider, MessagingProvider } from "./messaging/index.js";
+import { feedCommit, getBeccaReplicaSink } from "./becca_replica_feed.js";
 import AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
 let messagingProvider!: MessagingProvider;
@@ -168,14 +169,17 @@ function buildPingMessage(): WebSocketMessage {
     };
 }
 
-function buildFrontendUpdateMessage(entityChangeIds: number[]): WebSocketMessage | null {
-    if (entityChangeIds.length === 0) {
-        return buildPingMessage();
+/**
+ * @param entityChanges the rows of the transaction's entity changes, `[]` when it recorded none and
+ *     `null` when they could not be read.
+ */
+function buildFrontendUpdateMessage(entityChanges: EntityChange[] | null): WebSocketMessage | null {
+    if (entityChanges === null) {
+        return null;
     }
 
-    const entityChanges = getSql().getManyRows<EntityChange>(/*sql*/`SELECT * FROM entity_changes WHERE id IN (???)`, entityChangeIds);
-    if (!entityChanges) {
-        return null;
+    if (entityChanges.length === 0) {
+        return buildPingMessage();
     }
 
     // sort entity changes since froca expects "referential order", i.e. referenced entities should already exist
@@ -200,16 +204,34 @@ function buildFrontendUpdateMessage(entityChangeIds: number[]): WebSocketMessage
     };
 }
 
+/**
+ * Runs after every committed transaction: drains the transaction's entity change ids once, then sends
+ * them to the clients and to the becca replica sink, whichever of the two is set.
+ */
 function sendTransactionEntityChangesToAllClients() {
-    if (messagingProvider) {
-        const entityChangeIds = cls.getAndClearEntityChangeIds();
-        // No page holding froca loads before the first sync has converged, and one that loads
-        // afterwards reads the database, so an initial sync builds no update for each pulled chunk.
-        if (entityChangeIds.length > 0 && !sqlInit.isDbInitialized()) {
-            return;
-        }
+    if (!messagingProvider && !getBeccaReplicaSink()) {
+        return;
+    }
 
-        const message = buildFrontendUpdateMessage(entityChangeIds);
+    const entityChangeIds = cls.getAndClearEntityChangeIds();
+    // No page holding froca loads before the first sync has converged, and one that loads
+    // afterwards reads the database, so an initial sync builds no update for each pulled chunk.
+    // `applyPostInit()` sets the replica sink only after that too.
+    if (entityChangeIds.length > 0 && !sqlInit.isDbInitialized()) {
+        return;
+    }
+
+    const entityChanges = entityChangeIds.length > 0
+        ? getSql().getManyRows<EntityChange>(
+            /*sql*/`SELECT * FROM entity_changes WHERE id IN (???)`, entityChangeIds) ?? null
+        : [];
+
+    feedCommit((entityChanges ?? []).map(({ entityName, entityId, isErased }) => ({
+        entityName, entityId, isErased: !!isErased
+    })));
+
+    if (messagingProvider) {
+        const message = buildFrontendUpdateMessage(entityChanges);
 
         if (message) {
             messagingProvider.sendMessageToAllClients(message);

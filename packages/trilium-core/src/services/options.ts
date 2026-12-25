@@ -86,7 +86,7 @@ function setOption<T extends OptionNames>(name: T, value: string | OptionDefinit
     if (option) {
         option.value = value as string;
 
-        option.save();
+        saveUnlessReadOnly(option);
     } else {
         // The option row is missing (e.g. a write landing before initStartupOptions has created it).
         // Honor the option's declared sync flag so a synced option is not permanently created as
@@ -111,11 +111,11 @@ function createOption<T extends OptionNames>(name: T, value: string | OptionDefi
         throw new Error(`Option '${name}' is created only when the database opens.`);
     }
 
-    new BOption({
+    saveUnlessReadOnly(new BOption({
         name: name,
         value: value as string,
         isSynced: isSynced
-    }).save({ utcDateModified });
+    }), utcDateModified);
 }
 
 function getStoredOptionValue(name: string) {
@@ -134,6 +134,13 @@ function getOptionMap() {
     }
 
     return map as OptionMap;
+}
+
+/** Stores the option, or on a read-only connection keeps it in becca only. */
+function saveUnlessReadOnly(option: BOption, utcDateModified?: string) {
+    if (!getSql().isReadOnly()) {
+        option.save({ utcDateModified });
+    }
 }
 
 export default {

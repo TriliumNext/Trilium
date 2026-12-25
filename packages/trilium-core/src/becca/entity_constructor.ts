@@ -16,32 +16,44 @@ import BRevision from "./entities/brevision.js";
 
 type EntityClass = new (row?: any) => AbstractBeccaEntity<any>;
 
-const ENTITY_NAME_TO_ENTITY: Record<string, ConstructorData<any> & EntityClass> = {
-    attachments: BAttachment,
-    attributes: BAttribute,
-    blobs: BBlob,
-    branches: BBranch,
-    etapi_tokens: BEtapiToken,
-    notes: BNote,
-    notifications: BNotification,
-    notification_channel_records: BNotificationChannelRecord,
-    notification_marks: BNotificationMark,
-    notification_private_texts: BNotificationPrivateText,
-    options: BOption,
-    recent_notes: BRecentNote,
-    revisions: BRevision
-};
+type EntityMap = Record<string, ConstructorData<any> & EntityClass>;
 
-function getEntityFromEntityName(entityName: keyof typeof ENTITY_NAME_TO_ENTITY) {
-    if (!(entityName in ENTITY_NAME_TO_ENTITY)) {
+let entityMap: EntityMap | undefined;
+
+/**
+ * The entity class of each table, built at the first use. This module and the entity classes import
+ * each other, so while it loads, some of the classes can still be undefined.
+ */
+function getEntityMap() {
+    entityMap ??= {
+        attachments: BAttachment,
+        attributes: BAttribute,
+        blobs: BBlob,
+        branches: BBranch,
+        etapi_tokens: BEtapiToken,
+        notes: BNote,
+        notifications: BNotification,
+        notification_channel_records: BNotificationChannelRecord,
+        notification_marks: BNotificationMark,
+        notification_private_texts: BNotificationPrivateText,
+        options: BOption,
+        recent_notes: BRecentNote,
+        revisions: BRevision
+    };
+    return entityMap;
+}
+
+function getEntityFromEntityName(entityName: string) {
+    const entities = getEntityMap();
+    if (!(entityName in entities)) {
         throw new Error(`Entity for table '${entityName}' not found!`);
     }
 
-    return ENTITY_NAME_TO_ENTITY[entityName];
+    return entities[entityName];
 }
 
 function isEntityName(entityName: string) {
-    return Object.hasOwn(ENTITY_NAME_TO_ENTITY, entityName);
+    return Object.hasOwn(getEntityMap(), entityName);
 }
 
 export default {

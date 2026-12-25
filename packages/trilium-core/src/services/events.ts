@@ -22,6 +22,15 @@ const SYNC_CONVERGED = "SYNC_CONVERGED";
 const WRITE_ROLLED_BACK = "WRITE_ROLLED_BACK";
 /** `becca_loader.reload()` loaded Becca again, as a repair of the consistency checks does. */
 const BECCA_RELOADED = "BECCA_RELOADED";
+/** Emitted at the end of every full `becca_loader.load()`, with a {@link BeccaLoadedEvent}. */
+const BECCA_LOADED = "BECCA_LOADED";
+
+/** Why becca loaded again, when the load answers an event that listeners also receive. */
+export type BeccaLoadCause = "leaveProtectedSession";
+
+export interface BeccaLoadedEvent {
+    cause?: BeccaLoadCause;
+}
 
 type EventType = string | string[];
 type EventListener = (data: any) => void;
@@ -89,5 +98,6 @@ export default {
     KEYRING_INSTALLATION_CHANGED,
     SYNC_CONVERGED,
     WRITE_ROLLED_BACK,
-    BECCA_RELOADED
+    BECCA_RELOADED,
+    BECCA_LOADED
 };

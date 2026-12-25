@@ -2096,6 +2096,26 @@ describe("link and image rewriting on import", () => {
         }
     });
 
+    it("keeps a second data file of a code note as it is written", async () => {
+        const note = (dataFileName: string, extra: Record<string, unknown>) => ({
+            noteId: "dupCode00001", title: "Dup", dataFileName, attachments: [], attributes: [], ...extra
+        });
+        const source = `<h1>Dup</h1><b onclick="run()">source</b>`;
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [
+                note("a.txt", { type: "code", mime: "text/plain" }),
+                note("b.html", { type: "text", mime: "text/html", format: "html" })
+            ] }),
+            "a.txt": "first",
+            "b.html": source
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-dup-code", { textImportedAsText: true, safeImport: true });
+
+        expect(importedNote.type).toBe("code");
+        expect(importedNote.getContent()).toBe(source);
+    });
+
     it("drops an H1 that repeats the note title and demotes any other H1 to H2", async () => {
         const metaFile = {
             formatVersion: 2,
