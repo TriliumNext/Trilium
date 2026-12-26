@@ -111,8 +111,8 @@
     display: flow-root;
 }
 
-.ck-content [data-position="wrap-left"] ~ :is(ul, ol):dir(ltr),
-.ck-content [data-position="wrap-right"] ~ :is(ul, ol):dir(rtl) {
+.ck-content :is([data-position="wrap-left"], .image-style-align-left) ~ :is(ul, ol):dir(ltr),
+.ck-content :is([data-position="wrap-right"], .image-style-align-right) ~ :is(ul, ol):dir(rtl) {
     display: flow-root;
 }
 
