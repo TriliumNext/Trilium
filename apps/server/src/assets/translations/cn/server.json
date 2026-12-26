@@ -775,6 +775,7 @@
     "starts-on": "自 {{- start}} 起。",
     "ends-at": "结束于 {{- end}}。",
     "ends-on": "至 {{- end}} 止。",
-    "due-text": "到期日为 {{- start}}。"
+    "due-text": "到期日为 {{- start}}。",
+    "mark-as": "标记为…"
   }
 }
