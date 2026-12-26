@@ -40,6 +40,8 @@ A third, deliberate-only hazard: changing **`hashedProperties`** breaks cross-in
 | Add a **column/field** to an existing entity | migration + `schema.sql` + `rows.ts` Row + entity (property, `updateFromRow`/`update`/`getPojo`) + `becca_loader` SELECT | [references/column-add-checklist.md](references/column-add-checklist.md) |
 | Change which fields are **sync-hashed** | entity `hashedProperties` only — STOP, read the hazard first | [references/sync-hash-hazard.md](references/sync-hash-hazard.md) |
 
+A new field of a note, a branch, an attribute or an attachment also needs a decision: does an exported ZIP have it? `packages/trilium-core/src/meta.ts` and `createNoteMeta()` in `services/export/zip.ts` define the fields of the metadata. If the export writes the field, or a migration changes how content is stored, update the ZIP export format guide in the same PR. This is a mandatory acceptance criterion: see the [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+
 ## Recipe: add a migration (SQL)
 
 1. Append a new object at the **TOP** of `MIGRATIONS` with `version: <current MIGRATIONS[0].version + 1>` (so today, `241`).

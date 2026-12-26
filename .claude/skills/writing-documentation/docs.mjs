@@ -585,8 +585,9 @@ function checkContent(index, errors, warnings) {
         else if (lines[0] !== `# ${page.title}`) warnings.push(`${where}: line 1 is not "# ${page.title}" (the importer demotes a differing H1)`);
         const dir = path.dirname(page.file);
         const usedAttachments = new Set();
-        for (const [, href] of prose.matchAll(/(?:href|src)="([^"]+)"/g)) checkLink(unescapeHtml(href), false);
-        for (const [, href] of prose.matchAll(/\]\(((?:\\.|[^()\s])+)\)/g)) checkLink(href.replace(/\\([()])/g, "$1"), true);
+        const linked = withoutCode(md);
+        for (const [, href] of linked.matchAll(/(?:href|src)="([^"]+)"/g)) checkLink(unescapeHtml(href), false);
+        for (const [, href] of linked.matchAll(/\]\(((?:\\.|[^()\s])+)\)/g)) checkLink(href.replace(/\\([()])/g, "$1"), true);
         for (const [, cls] of prose.matchAll(/<span class="tn-icon ([^"]+)"/g)) {
             if (!iconExists(cls)) errors.push(`${where}: unknown icon class "${cls}"`);
         }
@@ -614,7 +615,7 @@ function checkContent(index, errors, warnings) {
 
         function checkLink(href, isMarkdown) {
             if (/^(https?:|mailto:|data:)/.test(href)) return;
-            const [target, hash] = href.split("#");
+            const [target] = href.split(/[?#]/);
             if (href.startsWith("#root/")) {
                 const id = href.split("/").pop().split("?")[0];
                 if (!id.startsWith("_") && !index.byId.has(id) && !otherTreesHave(id)) errors.push(`${where}: link to #root/${id}, a note in no docs tree`);
@@ -627,7 +628,6 @@ function checkContent(index, errors, warnings) {
             if (/^api\//.test(target)) { errors.push(`${where}: link to ${target} (an unresolved in-app URL)`); return; }
             if (!fs.existsSync(path.join(ROOT, rel))) errors.push(`${where}: ${isMarkdown ? "link" : "href/src"} ${href} does not resolve (${rel})`);
             else if (path.dirname(rel) === dir) usedAttachments.add(path.basename(rel));
-            void hash;
         }
     }
 }
@@ -759,6 +759,18 @@ function readPage(page) {
     return fs.readFileSync(path.join(ROOT, page.file), "utf-8");
 }
 
+/** `md` without its code blocks and inline code, where a link is only an example. */
+function withoutCode(md) {
+    // `delimiter` is the run of backticks on both sides of a code span. The other matches, an
+    // escaped character and an unpaired run, are text.
+    const codeSpan = /\\.|(`+)(?!`).*?(?<!`)\1(?!`)|`+/g;
+    let fenced = false;
+    return md.split("\n").map((line) => {
+        if (/^\s*```/.test(line)) { fenced = !fenced; return ""; }
+        return fenced ? "" : line.replace(codeSpan, (text, delimiter) => (delimiter ? "" : text));
+    }).join("\n");
+}
+
 function childrenDir(page) {
     if (page.depth === 0) return path.join(page.index.tree.dir, page.entry.dirFileName ?? sanitize(page.title));
     const base = page.file ? path.dirname(page.file) : childrenDir(page.parent);
@@ -825,9 +837,9 @@ function findInboundLinks(index, page) {
     for (const other of index.pages) {
         if (!other.file || other.isClone || other === page || !other.file.endsWith(".md")) continue;
         const dir = path.dirname(other.file);
-        const md = readPage(other);
+        const md = withoutCode(readPage(other));
         const hrefs = [...md.matchAll(/href="([^"]+)"/g)].map((m) => unescapeHtml(m[1])).concat([...md.matchAll(/\]\(((?:\\.|[^()\s])+)\)/g)].map((m) => m[1].replace(/\\([()])/g, "$1")));
-        if (hrefs.some((h) => !/^(https?:|#)/.test(h) && resolveRelative(dir, decodeURIComponent(h.split("#")[0])) === page.file)) out.push(other.relPath);
+        if (hrefs.some((h) => !/^(https?:|#)/.test(h) && resolveRelative(dir, decodeURIComponent(h.split(/[?#]/)[0])) === page.file)) out.push(other.relPath);
     }
     return out;
 }

@@ -1,0 +1,93 @@
+# Index of the ZIP export format guide
+
+The guide is part of the Developer Guide, in `docs/Developer Guide/Developer Guide/Interoperability/`:
+the entry page `Trilium ZIP export format.md`, and the other pages in the folder
+`Trilium ZIP export format/`. Developers of other programs write readers and writers of archives from
+these pages alone, without Trilium's source code, so an outdated page makes their programs wrong.
+
+## The rule
+
+**Every change that affects the content of an exported ZIP updates the guide in the same PR. This is a
+mandatory acceptance criterion:** without the update, the PR isn't ready to merge, whatever its size,
+and a follow-up doesn't replace it.
+
+The way content is serialized is part of the rule. Trilium converts only text notes and the links of
+Markdown notes, and all other content goes into the archive as it is stored. The rule therefore applies
+to a diff that touches no export code, such as a new field in the JSON of a note type, a new element or
+attribute in the HTML that the text editor saves, or an attachment with a new role. The guide also
+describes what the import does with an archive, so a change of the import counts too.
+
+These changes need no update:
+
+- A refactoring, or a faster export that writes the same archive. To confirm it, export the same notes
+  before and after the change, and compare the files of the two archives.
+- The other exports: a single note, Word, PDF, OPML, and pictures.
+
+## The pages
+
+| Page | Summary |
+|---|---|
+| `Trilium ZIP export format.md` | The entry page: the example tree _Garden_ that all pages share, the terms, the three formats, what an archive doesn't have, the requests of ETAPI, and _Versions_, the differences of archives from earlier releases |
+| `Archive layout.md` | The files and folders of a note, the order of the entries, clones, the files for a browser, the ZIP features, and how Trilium chooses names and extensions |
+| `Metadata file.md` | Every field of `!!!meta.json` with its type and default, how the import finds the object of a path, a complete example, and the JSON Schema |
+| `Note content.md` | The data file of each note type, the HTML page and the Markdown dialect of text notes, what Markdown loses, Markdown notes, the roles of attachments, the pictures of notes, protected notes, and the encoding |
+| `Links in an archive.md` | The form of every link, picture and embed, the parameters for a place in a note, how to find a target and write a link, what the import changes, and which identifiers stay in the other note types |
+| `Importing an archive.md` | The steps of the import, new identifiers, positions and dates, attributes, Safe import with the lists of disabled attributes and allowed HTML, the app compared with ETAPI, failed imports, and files without metadata |
+| `Reading an archive.md` | For readers: the steps, the procedure that reads the tree, inherited attributes, irregular archives, and the security rules |
+| `Writing an archive.md` | For writers: a small complete archive in both formats, the steps, positions, unused attachments, how to change an archive, the checklist, and the error messages of the import |
+| `Static website.md` | The format `share`: its paths and files, what the pages contain, `search-index.json`, and what an archive reveals |
+| `JSON Schemas.md` | The table of all JSON files with their schemas, and the rules for all schemas |
+| `JSON Schemas/AI chats.md` | The content of the type `llmChat` |
+| `JSON Schemas/Canvas.md` | The content of the type `canvas`, drawings in text notes, and library items |
+| `JSON Schemas/Collections.md` | The settings of each view of a collection (`board.json`, `calendar.json`, `dashboard.json`, `geoMap.json`, `presentation.json`, `table.json`, `tasks.json`), the built-in templates, and `pdfHistory.json` |
+| `JSON Schemas/Handwriting notes.md` | The content of a handwriting note |
+| `JSON Schemas/Mind maps.md` | The content of the type `mindMap` |
+| `JSON Schemas/Relation maps.md` | The content of the type `relationMap`, with its `relationMapLink` relations |
+| `JSON Schemas/Spreadsheets.md` | The content of the type `spreadsheet` |
+| `JSON Schemas/Transcripts and icon packs.md` | The transcript of a meeting, and the manifest of an icon pack |
+
+## From a change to its pages
+
+`core` is `packages/trilium-core/src`, `commons` is `packages/commons/src/lib`, and `client` is
+`apps/client/src/widgets`.
+
+| Change | Code | Pages |
+|---|---|---|
+| A field of the metadata | `core/meta.ts`, `createNoteMeta()` in `core/services/export/zip.ts`, `getMeta()` and `saveAttributes()` in `core/services/import/zip.ts` | _Metadata file_: the table, the diagram, the example and the JSON Schema, which rejects unknown fields; the checklist of _Writing an archive_ |
+| Names, extensions, order or ZIP features of the entries | `getUniqueFilename()`, `getDataFileName()`, `saveNote()` and `shouldStoreUncompressed()` in `core/services/export/zip.ts`, `mapExtension()` in `zip/abstract_provider.ts`, the two `zip_provider.ts` of the server and of standalone | _Archive layout_ |
+| The page around a text note, or the files for a browser | `core/services/export/zip/html.ts`, `removeTriliumTags()` in the import | _HTML files_ in _Note content_, _Files for a browser_ in _Archive layout_ |
+| The HTML that the text editor saves: an element, an attribute, a style, a class | `packages/ckeditor5/src/plugins/` | _Note content_: what Markdown keeps or loses; _Allowed HTML_ in _Importing an archive_; _Links in an archive_ when it refers to a note, an attachment or an address |
+| The Markdown conversion | `core/services/export/markdown.ts`, `core/services/import/markdown.ts`, `commons/markdown_renderer.ts`, `packages/turndown-plugin-gfm` | _Markdown files_ in _Note content_, _Links in the Markdown format_ in _Links in an archive_ |
+| Links, embeds, and the parameters of a link | `core/services/export/rewrite_links.ts`, `rewriteLinks()` in `export/zip.ts`, `processTextNoteTag()` and `processMarkdownCodeNoteContent()` in `import/zip.ts`, `LINK_TARGET_PARAMS` in `commons/server_api.ts` | _Links in an archive_ |
+| A new note type or MIME type | `ALLOWED_NOTE_TYPES` in `commons/rows.ts`, `STRING_NOTE_TYPES` and `STRING_MIME_TYPES` in `core/services/utils/index.ts` | _Note content_: the table of the types and _Character encoding_; the types in the JSON Schema of _Metadata file_; _References in other types of notes_ in _Links in an archive_; a page below _JSON Schemas_ for JSON |
+| The JSON of a note type | `client/type_widgets/`: `llm_chat/llm_chat_types.ts`, `canvas/persistence.ts`, `handwriting/ink_document.ts`, `mind_map/MindMap.tsx`, `relation_map/api.ts`; `commons/spreadsheet/workbook_model.ts`, `commons/transcript.ts`; `core/services/icon_packs.ts` | Its page below _JSON Schemas_; _References in other types of notes_ in _Links in an archive_ when it has an identifier |
+| The settings of a collection or of a PDF file | `client/collections/<view>/`, `client/type_widgets/file/Pdf.tsx`, `core/services/hidden_subtree_templates.ts` | _JSON Schemas/Collections_ |
+| The role, the title or the MIME type of an attachment | `commons/attachment_roles.ts`, `NOTE_TYPE_IMAGE_ATTACHMENTS` in `commons/notes.ts`, `getPortableAttachments()` in `core/becca/entities/bnote.ts` | _Attachments_ and _Pictures of notes_ in _Note content_ |
+| When Trilium removes an unused attachment | `checkImageAttachments()` in `core/services/notes.ts` | _Unused attachments_ in _Writing an archive_ |
+| What the export leaves out | `isRebuiltOnImport()` and `createNoteMeta()` in `core/services/export/zip.ts` | _What an archive doesn't have_ on the entry page, _Attributes_ in _Importing an archive_ |
+| Safe import | `core/services/sanitizer.ts`, `SANITIZER_DEFAULT_ALLOWED_TAGS` and `ALLOWED_PROTOCOLS` in `commons/shared_constants.ts`, `isDangerous` in `commons/builtin_attributes.ts` | _Safe import_ in _Importing an archive_, with its two lists |
+| Any other behavior of the import, or one of its error messages | `core/services/import/zip.ts`, `core/services/import/utils.ts`, `core/routes/api/import.ts` | _Importing an archive_, _Troubleshooting an import_ in _Writing an archive_ |
+| The export and import requests | `apps/server/src/etapi/notes.ts` | _Exporting and importing_ on the entry page, _Differences between the app and ETAPI_ in _Importing an archive_ |
+| The static website | `core/services/export/zip/share_theme.ts` and `share_data.ts`, `core/share/content_renderer.ts`, `packages/share-theme` | _Static website_ |
+
+## Recording a change
+
+1. **Find every statement about the old behavior.** Start with the tables above. Then search the pages
+   for the field, the title, the element or the label, because examples, checklists and troubleshooting
+   rows repeat a fact:
+
+   ```bash
+   grep -rn "<name>" "docs/Developer Guide/Developer Guide/Interoperability/Trilium ZIP export format"*
+   ```
+2. **Describe the new behavior**, and check it in an archive that the changed code wrote. The pages
+   state facts in the third person. Only procedures address the reader, as in _Reading an archive_ and
+   _Writing an archive_.
+3. **Keep the behavior of released versions**, because their archives stay in use:
+   - When an archive of an earlier release is different, add a row to _Versions_ on the entry page,
+     such as "Up to v0.109.0".
+   - When the import changed, say in the statement itself up to which version the old behavior
+     applies, because programs also write archives for released versions of Trilium.
+   - Leave out what no release had.
+4. **Change the JSON Schema together with its example**, and validate the example against it.
+5. **Run `sync` and `check --tree dev`** of `docs.mjs` (`writing-documentation` skill).
+6. **Update this index** when a page is added, renamed or removed, or when its subject changes.

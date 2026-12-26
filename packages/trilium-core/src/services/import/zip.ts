@@ -2,10 +2,6 @@ import {
     CANVAS_ATTACHMENT_MIME, getAttachmentEmbedHref, getDrawingPictureTitle,
     getImageAttachmentTitle, HANDWRITING_MIME, isHandwritingNote, isMarkdownMime, isNoteType, type NoteType
 } from "@triliumnext/commons";
-import {
-    renderToHtml as renderMarkdownToHtml
-} from "@triliumnext/commons/src/lib/markdown_renderer.js";
-import { parse } from "node-html-parser";
 
 import { basename, dirname } from "../utils/path.js";
 import { getZipProvider, type ZipSource } from "../zip_provider.js";
@@ -31,7 +27,10 @@ import mimeService from "./mime.js";
 import samsungNotesImportService from "./samsung_notes/importer.js";
 import { addImportedAttribute, importedAttributeName } from "./utils.js";
 import { AttachmentMeta, AttributeMeta, NoteMeta } from "../../meta.js";
-import { getArchivedLinkSuffix, getLinkTargetParameters } from "../export/rewrite_links.js";
+import {
+    getArchivedLinkSuffix, getLinkTargetParameters, mapMarkdownAddresses, mapStartTags,
+    replaceRendered
+} from "../export/rewrite_links.js";
 import { sanitizeHtml } from "../sanitizer.js";
 import { extractFrontmatter, type FrontmatterAttribute } from "./frontmatter.js";
 
@@ -462,10 +461,6 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     }
 
     function processTextNoteContent(content: string, noteTitle: string, filePath: string) {
-        function isUrlAbsolute(url: string) {
-            return /^(?:[a-z]+:)?\/\//i.test(url);
-        }
-
         content = removeTriliumTags(content);
 
         content = content.replace(/<h1>([^<]*)<\/h1>/gi, (match, text) => {
@@ -483,13 +478,18 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         content = content.replace(/<html.*<body[^>]*>/gis, "");
         content = content.replace(/<\/body>.*<\/html>/gis, "");
 
+        return mapStartTags(content, (tag) => processTextNoteTag(tag, filePath)).trim();
+    }
+
+    /** Points the pictures, the links and the embeds of a tag at the notes and attachments here. */
+    function processTextNoteTag(tag: string, filePath: string) {
         // `data-image` and `data-favicon` are where a link preview (section.link-embed /
         // span.link-mention) keeps its two pictures, which the export rewrites to attachment files
         // alongside any <img src> — so they have to come back the same way. They are only ever an
         // attachment of the note, and the render sinks accept nothing else (see
         // `isLocalPreviewImageSrc`), so the note-image fallback below is deliberately not offered to
         // them: an unresolvable reference stays as it is and the preview falls back to its placeholder.
-        content = content.replace(/(src|data-image|data-favicon)="([^"]*)"/g, (match, attrName, url) => {
+        tag = tag.replace(/(src|data-image|data-favicon)="([^"]*)"/g, (match, attrName, url) => {
             if (url.startsWith("data:image")) {
                 // inline images are parsed and saved into attachments in the note service
                 return match;
@@ -528,7 +528,7 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
         });
 
-        content = content.replace(/href="([^"]*)"/g, (match, url: string) => {
+        tag = tag.replace(/href="([^"]*)"/g, (match, url: string) => {
             // Already a note path, which can name notes of the archive.
             if (url.startsWith("#")) {
                 return `href="${mapNotePath(url)}"`;
@@ -559,15 +559,11 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
         });
 
         // An embed of a note or an attachment of the archive gets its new ID; others keep theirs.
-        content = content.replace(/<[a-zA-Z][^<>]*>/g, (tag) => tag.replace(
+        return tag.replace(
             /(\sdata-(note|attachment)-id=")([a-zA-Z0-9_]+)"/g,
             (_match, before: string, kind: string, id: string) =>
                 `${before}${kind === "note" ? mapArchiveNoteId(id) : mapArchiveAttachmentId(id)}"`
-        ));
-
-        content = content.trim();
-
-        return content;
+        );
     }
 
     function processNoteContent(noteMeta: NoteMeta | undefined, type: string, mime: string, content: string | Uint8Array, noteTitle: string, filePath: string) {
@@ -639,57 +635,59 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
      * URLs (counterpart to `rewriteMarkdownContentLinks` in the export).
      */
     function processMarkdownCodeNoteContent(content: string, filePath: string) {
-        function isUrlAbsolute(url: string) {
-            return /^(?:[a-z]+:)?\/\//i.test(url);
-        }
-
-        // Image links: ![alt](relative/path)
-        content = content.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, url) => {
-            try {
-                url = decodeURIComponent(url).trim();
-            } catch {
-                return match;
-            }
-
-            if (isUrlAbsolute(url) || url.startsWith("api/")) {
-                return match;
-            }
-
-            const target = getEntityIdFromRelativeUrl(url, filePath);
-
-            if (target.attachmentId && !target.isRenderedNoteImage) {
-                /* v8 ignore next -- an attachment cannot be saved without a title, so the import of one fails */
-                return `![${alt}](api/attachments/${target.attachmentId}/image/${encodeURIComponent(target.attachmentTitle || "image")})`;
-            }
-            return `![${alt}](api/images/${target.noteId}/${basename(url)})`;
-        });
-
-        // Non-image links: [text](relative/path)
-        content = content.replace(/(?<!!)\[([^\]]*)\]\(([^)]+)\)/g, (match, text, url: string) => {
-            // The query and the fragment are not part of the file name.
-            const { path, suffix } = splitLinkTarget(url.trim());
-            let filePathOfLink: string;
-            try {
-                filePathOfLink = decodeURIComponent(path).trim();
-            } catch {
-                return match;
-            }
-
-            if (!filePathOfLink || isUrlAbsolute(filePathOfLink)
-                || filePathOfLink.startsWith("api/")) {
-                return match;
-            }
-
-            const target = getEntityIdFromRelativeUrl(filePathOfLink, filePath);
-
-            if (target.attachmentId) {
-                return `[${text}](${getAttachmentEmbedHref(target.noteId, target.attachmentId)}`
-                    + `${getLinkTargetParameters(suffix, "markdown")})`;
-            }
-            return `[${text}](#root/${target.noteId}${getArchivedLinkSuffix(suffix, "markdown")})`;
-        });
+        content = mapMarkdownAddresses(content, (address, isImage) => (isImage
+            ? mapMarkdownImageAddress(address, filePath)
+            : mapMarkdownLinkAddress(address, filePath)));
 
         return mapMarkdownNoteIds(content, mapArchiveNoteId, mapArchiveAttachmentId);
+    }
+
+    /** The address here of an image of a Markdown note, or `null` to keep `address`. */
+    function mapMarkdownImageAddress(address: string, filePath: string) {
+        let url: string;
+        try {
+            url = decodeURIComponent(address).trim();
+        } catch {
+            return null;
+        }
+
+        if (isUrlAbsolute(url) || url.startsWith("api/")) {
+            return null;
+        }
+
+        const target = getEntityIdFromRelativeUrl(url, filePath);
+
+        if (target.attachmentId && !target.isRenderedNoteImage) {
+            /* v8 ignore next -- an attachment cannot be saved without a title */
+            const title = encodeURIComponent(target.attachmentTitle || "image");
+            return `api/attachments/${target.attachmentId}/image/${title}`;
+        }
+        return `api/images/${target.noteId}/${basename(url)}`;
+    }
+
+    /** The address here of a link of a Markdown note, or `null` to keep `address`. */
+    function mapMarkdownLinkAddress(address: string, filePath: string) {
+        // The query and the fragment are not part of the file name.
+        const { path, suffix } = splitLinkTarget(address.trim());
+        let filePathOfLink: string;
+        try {
+            filePathOfLink = decodeURIComponent(path).trim();
+        } catch {
+            return null;
+        }
+
+        if (!filePathOfLink || isUrlAbsolute(filePathOfLink)
+            || filePathOfLink.startsWith("api/")) {
+            return null;
+        }
+
+        const target = getEntityIdFromRelativeUrl(filePathOfLink, filePath);
+
+        if (target.attachmentId) {
+            return getAttachmentEmbedHref(target.noteId, target.attachmentId)
+                + getLinkTargetParameters(suffix, "markdown");
+        }
+        return `#root/${target.noteId}${getArchivedLinkSuffix(suffix, "markdown")}`;
     }
 
     function saveNote(filePath: string, content: string | Uint8Array, mimeOverride?: string) {
@@ -1209,6 +1207,10 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
     return firstNote;
 }
 
+function isUrlAbsolute(url: string) {
+    return /^(?:[a-z]+:)?\/\//i.test(url);
+}
+
 /**
  * `url`, a link of an archive, split at the start of its query or its fragment. A file name has
  * its `?` and `#` encoded, so the first one ends the path.
@@ -1231,42 +1233,12 @@ function mapMarkdownNoteIds(
     mapNoteId: (noteId: string) => string,
     mapAttachmentId: (attachmentId: string) => string
 ) {
-    const candidates = findIdCandidates(source);
-    if (!candidates.length) {
-        return source;
-    }
-
-    // Each candidate gets a placeholder; the rendered HTML shows which ones are in an attribute.
-    let marker = "TriliumIdCandidate";
-    while (source.includes(marker)) {
-        marker += "X";
-    }
-    const probe = replaceIdCandidates(source, candidates, (_candidate, index) =>
-        `${marker}${index}${marker}`);
-    const html = renderMarkdownToHtml(probe, "", {
-        sanitize: (dirtyHtml) => dirtyHtml,
-        demoteH1: false,
-        wikiLink: { formatHref: (target) => `#root/${target}` }
-    });
-
-    const rendered = new Set<number>();
-    const placeholder = new RegExp(`${marker}(\\d+)${marker}`, "g");
-    for (const element of parse(html).querySelectorAll("*")) {
-        for (const [ name, value ] of Object.entries(element.attributes)) {
-            for (const [ , index ] of value.matchAll(placeholder)) {
-                if (candidates[Number(index)].attributes.includes(name.toLowerCase())) {
-                    rendered.add(Number(index));
-                }
-            }
-        }
-    }
-
-    return replaceIdCandidates(source, candidates, (candidate, index) => {
-        if (!rendered.has(index)) {
-            return candidate.id;
-        }
-        return candidate.isAttachment ? mapAttachmentId(candidate.id) : mapNoteId(candidate.id);
-    });
+    return replaceRendered(source, findIdCandidates(source).map((candidate) => ({
+        from: candidate.from,
+        to: candidate.to,
+        attributes: candidate.attributes,
+        text: candidate.isAttachment ? mapAttachmentId(candidate.id) : mapNoteId(candidate.id)
+    })));
 }
 
 /** An ID in the Markdown source, and the attributes it can be in once the source is rendered. */
@@ -1278,7 +1250,7 @@ interface IdCandidate {
     attributes: string[];
 }
 
-/** The note and attachment IDs in the Wikilinks and the tags of `source`, in document order. */
+/** The note and attachment IDs in the Wikilinks and the tags of `source`. */
 function findIdCandidates(source: string) {
     const candidates: IdCandidate[] = [];
     const add = (from: number, id: string, attributes: string[], isAttachment = false) =>
@@ -1314,7 +1286,7 @@ function findIdCandidates(source: string) {
             }
         }
     }
-    return candidates.sort((first, second) => first.from - second.from);
+    return candidates;
 }
 
 /**
@@ -1326,21 +1298,6 @@ const ID_ATTRIBUTE =
 
 /** An `href` that starts with a note path, quoted or not. Group 1 is the path. */
 const ROOT_HREF = /\shref\s*=\s*["']?#root((?:\/\w+)+)/g;
-
-/** `source` with each of `candidates`, sorted by position, replaced by what `getText` returns. */
-function replaceIdCandidates(
-    source: string,
-    candidates: IdCandidate[],
-    getText: (candidate: IdCandidate, index: number) => string
-) {
-    let result = "";
-    let position = 0;
-    for (const [ index, candidate ] of candidates.entries()) {
-        result += source.slice(position, candidate.from) + getText(candidate, index);
-        position = candidate.to;
-    }
-    return result + source.slice(position);
-}
 
 /** Skips macOS resource fork metadata that pollutes ZIP archives created on macOS. */
 function isMacOSMetadata(filePath: string): boolean {

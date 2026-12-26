@@ -80,10 +80,7 @@ function isBlock(node: Node) {
     return node.nodeType === NodeType.ELEMENT_NODE && BLOCK_TAGS.has((node as HTMLElement).rawTagName.toLowerCase());
 }
 
-/**
- * Normalizes the attributes of every element below `root`. Walks the tree by hand, since
- * `querySelectorAll("*")` grows faster than quadratically with the element count.
- */
+/** Normalizes the attributes of every element below `root`. */
 function normalizeAllAttributes(root: HTMLElement) {
     const pending = [ ...root.childNodes ];
     for (let node = pending.pop(); node; node = pending.pop()) {

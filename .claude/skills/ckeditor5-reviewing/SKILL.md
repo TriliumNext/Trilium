@@ -102,7 +102,9 @@ plugin; sanity-checking your own feature before opening a PR. For *writing* the 
 - **Major** — incorrect behavior in real selections, accessibility gaps (no keyboard path, missing
   labels/`addKeystrokeInfos`), memory leaks, command enabled where the schema disallows it; **button
   missing from `toolbar.ts`**; **lint-failing imports** (missing file extension / wrong package /
-  legacy `@ckeditor/*`) that block the build.
+  legacy `@ckeditor/*`) that block the build; **a change of the saved HTML (`getData()`) without its
+  update of the ZIP export format guide**, which is a mandatory acceptance criterion
+  ([index of the guide](../managing-exporters/references/zip-export-format-guide.md)).
 - **Minor** — convention/naming issues, missing `t()`, redundant converters, non-idiomatic but
   working code.
 - **Nit** — style preferences with no behavioral impact; mark them as optional.

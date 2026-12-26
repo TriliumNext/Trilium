@@ -24,7 +24,7 @@
       <li>A web clipper that saves pages and selections from your browser</li>
       <li>Handwriting with a pen, on ruled, grid or dotted paper or over the pages of a PDF</li>
       <li>Mind maps, canvas drawings, Mermaid diagrams and spreadsheets</li>
-      <li>Collections that show notes as a board, a calendar, a table or pins on a map</li>
+      <li>Collections that show notes as a task list, a board, a calendar, a table or pins on a map</li>
       <li>Labels, relations and templates to organize and query your notes</li>
       <li>A note can sit in several places of the tree at once</li>
       <li>Revision history for every note, and automatic backups</li>
@@ -50,38 +50,54 @@
   <screenshots>
     <screenshot type="default">
       <caption>A text note with a trip itinerary: headings, a highlighted link, a callout and a table</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/text.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/text.png</image>
     </screenshot>
     <screenshot>
       <caption>A geometry problem solved by hand over a typed statement and an annotated figure</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/4660c94cd3cf6384aafdd62389528b06bc8bf9f0/apps/desktop/flatpak/screenshots/handwriting.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/handwriting.png</image>
     </screenshot>
     <screenshot>
       <caption>Tasks for a trip on a board, in to-do, in-progress and done columns</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/board.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/board.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Tasks for a trip, grouped by when they are due</caption>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/tasks.png</image>
     </screenshot>
     <screenshot>
       <caption>The Seven Wonders of the World pinned on a map</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/geo-map.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/geo-map.png</image>
     </screenshot>
     <screenshot>
       <caption>A hand-drawn sketch of shapes, arrows and notes on a canvas</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/canvas.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/canvas.png</image>
     </screenshot>
     <screenshot>
       <caption>A flowchart drawn from the Mermaid text beside it</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/diagram.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/diagram.png</image>
     </screenshot>
     <screenshot>
       <caption>A section of notes shown as a grid of cards next to the note tree</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/collection.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/collection.png</image>
     </screenshot>
     <screenshot>
       <caption>Python code with syntax highlighting, in the dark theme</caption>
-      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/dab0b87c75d3f20539725c45a93faa65f2334ea1/apps/desktop/flatpak/screenshots/dark.png</image>
+      <image>https://raw.githubusercontent.com/TriliumNext/Trilium/be31e5771eb016b243675a0dc024be673785a71b/apps/desktop/flatpak/screenshots/dark.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.109.0" date="2026-12-25">
+      <description>
+        <p>You can now manage tasks in Trilium, set reminders on your notes and get notifications. The new Task List collection, in beta, groups tasks by due date or by priority, and tasks can repeat. Trilium shows a notification for a reminder or a task that is due, and can also forward it by email or to your phone.</p>
+        <p>Code blocks in text notes have the color schemes and code folding of code notes, and syntax highlighting for 48 more languages. Canvas notes have a new toolbar, which also fits on phones, and large note maps are much faster.</p>
+        <p>For e-paper screens, a new E-ink mode shows a plain white theme without animations. On Onyx Boox tablets, writing by hand has as little delay as in the tablet's own notes app. You can also import your notes from Samsung Notes, including the handwritten ones, and link to a note from other applications on the desktop.</p>
+        <p>This release also has many security fixes, in sync, sign-in, shared pages and the display of notes that come from others. Updating is recommended for everyone.</p>
+        <p>The sync protocol version went from 41 to 42: instances on different versions cannot sync with each other, so update the server and every desktop and mobile client together.</p>
+        <p>The database version went from 242 to 249: the database is migrated the first time this version opens it, after an automatic backup, and an earlier version refuses to open it afterwards.</p>
+        <p>Also in this release: 89 improvements and 105 bug fixes.</p>
+      </description>
+      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.109.0</url>
+    </release>
     <release version="0.108.1" date="2026-12-11">
       <description>
         <p>This is a maintenance release of 0.108, mostly for the mobile app that 0.108.0 introduced. The app now sets up sync with a server password that contains accented letters, a note created inside a protected note on a phone is protected as well, and repairing a sync mismatch from a phone can no longer erase large files on the sync server.</p>
@@ -120,18 +136,6 @@
         </ul>
       </description>
       <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.106.1</url>
-    </release>
-    <release version="0.106.0" date="2026-09-25">
-      <description>
-        <ul>
-          <li>Kanban board overhaul</li>
-          <li>Significant improvements to search</li>
-          <li>Geomap now features a built-in location search, current position indicator and shapes</li>
-          <li>Templates can now define a default parent for new notes</li>
-          <li>Also in this release: 33 improvements and 48 bug fixes.</li>
-        </ul>
-      </description>
-      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.106.0</url>
     </release>
   </releases>
   <provides>

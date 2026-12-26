@@ -460,6 +460,10 @@ that registers a provider unregisters it in `afterAll` (`unregisterReferenceProv
 - A kind that users can link to is user-facing: describe it where the User Guide explains links
   to headings and anchors (`docs.mjs impact "Link to a heading"` finds the pages), and add a
   changelog entry.
+- A new name in `LINK_TARGET_PARAMS` also appears in exported ZIPs. Add it to _Places in a note_ on the
+  page _Links in an archive_ of the ZIP export format guide, in the same PR. This is a mandatory
+  acceptance criterion: see the
+  [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
 
 ## Traps
 

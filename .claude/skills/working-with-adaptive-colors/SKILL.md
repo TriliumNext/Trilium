@@ -195,6 +195,9 @@ Every place a new variable must reach:
 - The shared stylesheet: a rule, four limits in `:where(:root)`, the light range in `:root`.
 - Both dark switches, app and share.
 - `ROLES` in `measure.mjs`; the Reference page; specs for the plugin and the sanitizer.
+- The ZIP export format guide: _Allowed HTML_ on the page _Importing an archive_ lists the styles that
+  Safe import keeps. Updating it in the same PR is a mandatory acceptance criterion
+  ([index of the guide](../managing-exporters/references/zip-export-format-guide.md)).
 
 Name a new variable so that no existing one is a prefix of it, and it is not a prefix of an existing
 one: `[style*="--tn-background"]` would also match `--tn-background-image`.

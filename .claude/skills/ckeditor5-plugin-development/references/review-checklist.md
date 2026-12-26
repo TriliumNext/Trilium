@@ -121,5 +121,9 @@ integration items at the end are specific to this monorepo.
       regenerated `cke` pack (`text-editor-icons.woff2` + `icon_pack_text_editor.json`), and no
       page in `docs/User Guide` still uses a removed `cke-*` class. See `ui-and-localization.md`,
       "The `cke` icon pack".
+- [ ] A new or changed element, attribute, class or style in the saved HTML (`getData()`) comes with an
+      update of the ZIP export format guide in the Developer Guide. This is a mandatory acceptance
+      criterion: see the
+      [index of the guide](../../managing-exporters/references/zip-export-format-guide.md).
 - [ ] **Tests use the right environment**: happy-dom for unit/model logic; Playwright
       (browser) only where real DOM/layout is required.

@@ -203,6 +203,12 @@ User-facing share behavior is documented in `docs/User Guide/User Guide/Advanced
 skill's `docs.mjs sync` and `check` **from the repository root** — a shell sitting inside
 `docs/User Guide` makes the sync fail halfway on Windows and delete hundreds of files.
 
+The static export is also a format that other programs read. The page _Static website_ of the ZIP export
+format guide describes its paths and files, what its pages contain, `search-index.json` and what an
+archive reveals. A change to what the export writes updates this page in the same PR, which is a
+mandatory acceptance criterion: see the
+[index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+
 ## Compared with other publishers
 
 Obsidian Publish declares every site `lang="en"` (even its Chinese and Japanese help sites) and

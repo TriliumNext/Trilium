@@ -54,8 +54,8 @@ pnpm changelog:new <slug>
 This writes `.changelog/<YYYYMMDDHHMMSS>_<slug>.md` from a template. The timestamp orders the
 entries in the note and keeps two branches from writing the same file.
 
-`pnpm changelog:lint` checks every entry: it must parse, and a fix or an improvement must name a
-known area. The Changelog workflow runs it on each pull request and push to `main` that touches
+`pnpm changelog:lint` checks every entry: it must parse, a fix or an improvement must name a
+known area, and a highlight must have at most 100 words. The Changelog workflow runs it on each pull request and push to `main` that touches
 `.changelog/`, and comments on the pull request or commit when it fails.
 
 ## Format
@@ -74,7 +74,7 @@ Tree Quick Search failed when `/` was in the middle of the query on some reverse
 | Key | Required | Value |
 |---|---|---|
 | `type` | yes | The release note section: `overview` (see below), `highlight`, `compatibility`, `breaking`, `mobile`, `fix`, `improvement`, `documentation`, `i18n`, `technical` or `security`. Compatibility also lists, by itself, a sync protocol or database version that differs from the previous release; a `compatibility` entry whose `closes` names the pull request or issue behind that bump is nested under it as the reason. `note`, `tip`, `important` and `warning` become a GitHub admonition above the first section instead, for a notice that concerns the whole release. |
-| `title` | for `highlight` | The `###` heading of a Key highlights entry. The text below the frontmatter is written under it as it stands: paragraphs separated by blank lines, `*` lists, inline links on the feature names. Write it as a short story: what a user could not do, what they can do now, where to find it. No `(#N)` references are appended; put a link on the feature name instead. |
+| `title` | for `highlight` | The `###` heading of a Key highlights entry. The text below the frontmatter is written under it as it stands: paragraphs separated by blank lines, `*` lists, inline links on the feature names. Write it as a short story: what a user could not do, what they can do now, where to find it. No `(#N)` references are appended; put a link on the feature name instead. The text has at most 100 words, link addresses and images not counted, which `pnpm changelog:lint` checks: the linked User Guide page has the details. |
 | `area` | for `fix` and `improvement` | Puts the entry in a collapsible block named after it, such as `LLM`, `Search` or `Table collection`, even when it is the only entry of that area. One of `AREAS` in `scripts/release-notes.mts`, which the template lists; a change that fits none adds its area there. |
 | `closes` | no | Issue numbers or URLs. The note links the entry to them and leaves out the entries it would generate from their titles. It does not close the issue: that is still the `(closes #N)` in the commit subject. |
 | `credits` | no | GitHub usernames to thank. Defaults to whoever fixed the issues in `closes`. Leave out maintainers. |
