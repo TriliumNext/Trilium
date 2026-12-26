@@ -237,6 +237,9 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         }
 
         if (this.notePath === resolvedNotePath && isSameViewScope(this.viewScope, viewScope)) {
+            // A phone keeps the note open in its tab while it shows the tree, so opening that note
+            // again (the daily note launcher, a bookmark) has to bring it back into view.
+            this.showOnMobile(opts);
             return this;
         }
 
@@ -295,11 +298,15 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
 
         await this.setHoistedNoteIfNeeded();
 
+        this.showOnMobile(opts);
+
+        return this;
+    }
+
+    private showOnMobile(opts: SetNoteOpts) {
         if (utils.isMobile() && !opts.keepScreen) {
             this.triggerCommand("setActiveScreen", { screen: "detail" });
         }
-
-        return this;
     }
 
     async setHoistedNoteIfNeeded() {
