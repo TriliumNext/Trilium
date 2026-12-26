@@ -32,8 +32,16 @@ export default function NoteIcon() {
                 disabled={isDisabled}
                 onSelect={(picked) => {
                     if (!note) return;
-                    const attributeToSet = note.hasOwnedLabel("workspace") ? "workspaceIconClass" : "iconClass";
-                    attributes.setLabel(note.noteId, attributeToSet, picked);
+                    if (!note.hasOwnedLabel("workspace")) {
+                        void attributes.setLabel(note.noteId, "iconClass", picked);
+                        return;
+                    }
+                    // Both changes go in one request: a partial failure can't leave the note
+                    // with workspaceIconClass absent while iconClass (which outranks it) is gone.
+                    void attributes.setAttributes(note.noteId, [
+                        { type: "label", name: "workspaceIconClass", value: picked },
+                        { type: "label", name: "iconClass", value: null },
+                    ]);
                 }}
                 // Nothing to reset while the note wears the icon its type gives it.
                 onReset={iconLabels.length ? () => {

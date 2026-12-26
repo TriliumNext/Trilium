@@ -70,6 +70,7 @@ vi.mock("../services/server", () => ({
 vi.mock("../services/attributes", () => ({
     default: {
         setLabel: vi.fn(),
+        setAttributes: vi.fn(),
         removeAttributeById: vi.fn()
     }
 }));
@@ -102,6 +103,7 @@ globalThis.ResizeObserver = globalThis.ResizeObserver
 describe("NoteIcon", () => {
     it("writes and resets the active note icon", () => {
         vi.mocked(attributes.setLabel).mockClear();
+        vi.mocked(attributes.setAttributes).mockClear();
         vi.mocked(attributes.removeAttributeById).mockClear();
 
         noteContext.initialNote = undefined;
@@ -122,7 +124,30 @@ describe("NoteIcon", () => {
         noteContext.initialNote = buildNote("note-b", "bx-note-b", [], true);
         renderInto(<NoteIcon />);
         iconPickerProps.current?.onSelect("bx-moon");
-        expect(attributes.setLabel).toHaveBeenLastCalledWith("note-b", "workspaceIconClass", "bx-moon");
+        expect(attributes.setAttributes).toHaveBeenLastCalledWith("note-b", [
+            { type: "label", name: "workspaceIconClass", value: "bx-moon" },
+            { type: "label", name: "iconClass", value: null }
+        ]);
+    });
+
+    it("drops the #iconClass that would hide the icon picked for a workspace", () => {
+        vi.mocked(attributes.setLabel).mockClear();
+        vi.mocked(attributes.setAttributes).mockClear();
+        vi.mocked(attributes.removeAttributeById).mockClear();
+
+        const iconLabel = { noteId: "note-c", attributeId: "icon-c", name: "iconClass" };
+        const workspaceIconLabel = { noteId: "note-c", attributeId: "workspace-icon-c", name: "workspaceIconClass" };
+        noteContext.initialNote = buildNote("note-c", "bx-note-c", [ iconLabel, workspaceIconLabel ], true);
+        renderInto(<NoteIcon />);
+        iconPickerProps.current?.onSelect("bx-sun");
+
+        expect(attributes.setLabel).not.toHaveBeenCalled();
+        expect(attributes.removeAttributeById).not.toHaveBeenCalled();
+        expect(attributes.setAttributes).toHaveBeenCalledOnce();
+        expect(attributes.setAttributes).toHaveBeenCalledWith("note-c", [
+            { type: "label", name: "workspaceIconClass", value: "bx-sun" },
+            { type: "label", name: "iconClass", value: null }
+        ]);
     });
 
     it("offers no tooltip to change the icon of a note whose icon cannot be changed", () => {
