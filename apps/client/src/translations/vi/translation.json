@@ -1237,9 +1237,6 @@
     "search_in_note_short": "Tìm kiếm",
     "note_settings": "Cài đặt ghi chú"
   },
-  "onclick_button": {
-    "no_click_handler": "Widget nút '{{componentId}}' chưa được định nghĩa trình xử lý nhấp chuột"
-  },
   "protected_session_status": {
     "active": "Phiên làm việc được bảo vệ đang hoạt động. Nhấp để rời khỏi phiên làm việc được bảo vệ.",
     "inactive": "Nhấp để vào phiên làm việc được bảo vệ"
@@ -1581,7 +1578,6 @@
     "editor_crashed_details_button": "Xem thêm chi tiết...",
     "editor_crashed_details_intro": "Nếu bạn gặp lỗi này nhiều lần, hãy cân nhắc báo cáo trên GitHub bằng cách dán thông tin bên dưới.",
     "editor_crashed_details_title": "Thông tin kỹ thuật",
-    "auto-detect-language": "Tự động phát hiện",
     "nothing_selected_to_cut": "Hãy chọn một số văn bản trước để cắt nó thành một ghi chú con.",
     "uploading_attachment": "Đang tải lên tệp đính kèm",
     "editor_error_title": "Trình soạn thảo văn bản đã gặp lỗi",
@@ -1681,7 +1677,6 @@
     "enter_password_instruction": "Hiển thị ghi chú được bảo vệ yêu cầu nhập mật khẩu của bạn:",
     "start_session_button": "Bắt đầu phiên làm việc được bảo vệ",
     "started": "Phiên làm việc được bảo vệ đã được bắt đầu.",
-    "wrong_password": "Mật khẩu sai.",
     "protecting-finished-successfully": "Hoàn tất bảo vệ thành công.",
     "unprotecting-finished-successfully": "Hoàn tất bỏ bảo vệ thành công.",
     "protecting-in-progress": "Đang bảo vệ: {{count}}",
@@ -1951,16 +1946,10 @@
   "code_mime_types": {
     "title": "Các loại MIME khả dụng trong menu thả xuống",
     "tooltip_syntax_highlighting": "Tô sáng cú pháp",
-    "tooltip_code_block_syntax": "Khối mã trong ghi chú văn bản",
-    "tooltip_code_note_syntax": "Ghi chú mã",
     "trilium_log": "Nhật ký Trilium",
     "description": "Các ngôn ngữ được gợi ý khi bạn chọn ngôn ngữ cho một ghi chú mã hoặc một khối mã.",
     "sort_alphabetically": "Sắp xếp theo thứ tự bảng chữ cái",
-    "badge_code_blocks": "Các khối mã",
-    "badge_code_notes": "Ghi chú mã",
     "remove": "Xóa khỏi danh sách",
-    "badge_code_blocks_tooltip": "Tô sáng cú pháp khả dụng cho các khối mã trong ghi chú văn bản",
-    "badge_code_notes_tooltip": "Tô sáng cú pháp khả dụng cho các ghi chú mã",
     "add_title": "Thêm một ngôn ngữ",
     "add_another_other": "Thêm một ngôn ngữ khác (hiện có {{count}})",
     "trilium_search_query": "Truy vấn tìm kiếm Trilium"
@@ -2934,9 +2923,6 @@
     "tab_width": "Chiều rộng tab",
     "tab_width_unit": "Khoảng trắng",
     "word_wrapping": "Bẻ dòng từ",
-    "theme_none": "Không tô sáng cú pháp",
-    "theme_group_light": "Giao diện sáng",
-    "theme_group_dark": "Giao diện tối",
     "click_to_copy": "Nhấp để sao chép"
   },
   "editor": {
@@ -4072,8 +4058,6 @@
       "insert-below": "Chèn bên dưới",
       "insert-date-time-0": "Chèn ngày/giờ: %0",
       "insert-footnote-0": "Chèn chú thích cuối trang %0",
-      "insert-paragraph-after-code-block": "Chèn đoạn văn sau khối mã",
-      "insert-paragraph-before-code-block": "Chèn đoạn văn trước khối mã",
       "insert-text-snippet": "Chèn đoạn văn bản",
       "insert-time-0": "Chèn thời gian: %0",
       "justify-text-alignment": "Căn đều văn bản",
@@ -4227,7 +4211,6 @@
       "undefined-name": "Định danh không xác định",
       "invalid-name": "Định danh không hợp lệ",
       "duplicate-name": "Định danh trùng lặp",
-      "missing-title": "Thiếu tiêu đề",
       "missing-icon": "Thiếu biểu tượng",
       "invalid-symbol": "Ký hiệu markdown phải là một ký tự, ngoại trừ \"[\", \" \", \"X\" và \"]\"",
       "duplicate-symbol": "Ký hiệu markdown trùng lặp"
@@ -4303,9 +4286,7 @@
     "open_mode_quick_edit": "Chỉnh sửa nhanh"
   },
   "highlighting": {
-    "title": "Khối mã",
-    "description": "Kiểm soát tô sáng cú pháp cho các khối mã bên trong ghi chú văn bản, ghi chú mã sẽ không bị ảnh hưởng.",
-    "color-scheme": "Bảng màu"
+    "title": "Khối mã"
   },
   "editing": {
     "editor_type": {

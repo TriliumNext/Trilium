@@ -70,9 +70,11 @@ Trilium Notes（有時會拼錯成「Trillium Notes」）是一款免費且開�
   [Excalidraw](https://excalidraw.com/)
   為基礎的繪圖）、[心智圖](https://docs.triliumnotes.org/user-guide/note-types/mindmap)、[手寫](https://docs.triliumnotes.org/user-guide/note-types/handwriting)、[關係圖](https://docs.triliumnotes.org/user-guide/note-types/relation-map)和[筆記圖](https://docs.triliumnotes.org/user-guide/note-types/note-map)，以及內建
   [PDF 檢視器](https://docs.triliumnotes.org/user-guide/note-types/file/pdf) 的檔案
-* [集合](https://docs.triliumnotes.org/user-guide/collections)以[行事曆](https://docs.triliumnotes.org/user-guide/collections/calendar)、[表格](https://docs.triliumnotes.org/user-guide/collections/table)、[工作流程看板](https://docs.triliumnotes.org/user-guide/collections/kanban-board)、帶有位置標記和
-  GPX
-  軌跡的[地理地圖](https://docs.triliumnotes.org/user-guide/collections/geomap)或[簡報](https://docs.triliumnotes.org/user-guide/collections/presentation)的形式顯示一組記事
+* [收藏集](https://docs.triliumnotes.org/user-guide/collections) 可將一組筆記以
+  [日曆](https://docs.triliumnotes.org/user-guide/collections/calendar)、[表格](https://docs.triliumnotes.org/user-guide/collections/table)、[看板](https://docs.triliumnotes.org/user-guide/collections/kanban-board)、附有截止日期與提醒的
+  [任務清單](https://docs.triliumnotes.org/user-guide/collections/task-list)、帶有位置圖釘與
+  GPX 軌跡的 [地理地圖](https://docs.triliumnotes.org/user-guide/collections/geomap)，或
+  [簡報](https://docs.triliumnotes.org/user-guide/collections/presentation) 的形式呈現
 * 快速、輕鬆地在筆記間[導航](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)、全文搜尋，以及[筆記聚焦（hoisting）](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
 * 無縫的[筆記版本管理](https://docs.triliumnotes.org/user-guide/concepts/notes/note-revisions)
 * 筆記[屬性](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)可用於筆記的組織、查詢與進階[腳本](https://docs.triliumnotes.org/user-guide/scripts)

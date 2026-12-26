@@ -82,7 +82,8 @@
     "move-tab-left": "将当前标签页向左移动一位",
     "move-tab-right": "将当前标签页向右移动一位",
     "copy-note-link": "复制当前笔记的链接，可供其他应用打开",
-    "show-reminder-list": "打开「提醒」页面"
+    "show-reminder-list": "打开「提醒」页面",
+    "toggle-notification-panel": "打开或关闭通知面板"
   },
   "login": {
     "title": "登录",
@@ -234,7 +235,7 @@
   },
   "notes": {
     "new-note": "新建笔记",
-    "duplicate-note-suffix": "(重复)",
+    "duplicate-note-suffix": "(副本)",
     "duplicate-note-title": "{{- noteTitle }} {{ duplicateNoteSuffix }}",
     "delete-notes-failed": "删除笔记失败：{{- message}}"
   },
@@ -394,7 +395,8 @@
     "move-tab-left": "左移标签页",
     "move-tab-right": "右移标签页",
     "copy-note-link": "复制笔记链接",
-    "show-reminder-list": "显示提醒"
+    "show-reminder-list": "显示提醒",
+    "toggle-notification-panel": "切换通知面板"
   },
   "share_theme": {
     "site-theme": "网站主题",
@@ -453,7 +455,8 @@
     "markdown-snippet": "Markdown 片段",
     "code-snippet": "代码片段",
     "dashboard": "仪表板",
-    "ai-quick-action": "AI 快捷操作"
+    "ai-quick-action": "AI 快捷操作",
+    "tasks": "任务列表"
   },
   "sql_init": {
     "db_not_initialized_desktop": "数据库尚未初始化，请依照屏幕提示操作。",
@@ -468,12 +471,17 @@
       "fulltext-after-expression": "“{{- token}}”不是有效表达式。要搜索文本，请将其放在属性筛选器之前（例如，“{{- token}} #label”而不是“#label {{- token}}”）。",
       "unrecognized-expression": "无法识别的表达式“{{- token}}”",
       "regex-not-allowed": "正则表达式运算符「%=」在此处不可用。",
-      "reminder-operator": "\"note.reminder\" 只能与 \"=\" 比较。示例：note.reminder = TODAY",
-      "reminder-date-missing": "请在 \"note.reminder =\" 之后添加一个日期或日期范围。示例：note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" 不是日期或日期范围。示例：note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "范围 \"{{- value}}\" 的结束早于开始。",
       "reminder-not-available": "此处无法搜索提醒。",
-      "not-empty": "\"not()\" 的括号内需要一个条件。示例：#book and not(#read)"
+      "not-empty": "\"not()\" 的括号内需要一个条件。示例：#book and not(#read)",
+      "function-unknown": "「{{- name}}」不是搜索函数。可用的搜索函数有：{{- functions}}。",
+      "function-not-called": "「{{- name}}」是搜索函数，因此它的取值要写在括号里。例如：{{- example}}",
+      "function-compared": "搜索函数不与值比较。请删除「{{- name}}(...)」后面的「{{- token}}」。",
+      "function-parentheses": "「{{- name}}」的取值不能包含括号。",
+      "function-one-date": "「{{- name}}」只接受一个值。要搜索日期范围，请在这两个日期之间写一个箭头。例如：{{- example}}",
+      "function-date-missing": "请在「{{- name}}」的括号内填写一个日期或日期范围。例如：{{- example}}",
+      "function-dates": "「{{- value}}」不是日期，也不是日期范围。例如：{{- example}}",
+      "due-date-not-available": "此处无法搜索截止日期。"
     }
   },
   "password": {
@@ -766,6 +774,8 @@
     "starts-at": "开始于 {{- start}}。",
     "starts-on": "自 {{- start}} 起。",
     "ends-at": "结束于 {{- end}}。",
-    "ends-on": "至 {{- end}} 止。"
+    "ends-on": "至 {{- end}} 止。",
+    "due-text": "到期日为 {{- start}}。",
+    "mark-as": "标记为…"
   }
 }

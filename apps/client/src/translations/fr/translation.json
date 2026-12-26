@@ -90,7 +90,10 @@
     "inspecting_note": "Analyse de la structure de la note",
     "heading_reference_failed": "Impossible de créer une référence vers l'en-tête indiqué",
     "link_to_heading": "Lien vers une en-tête",
-    "link_to_anchor": "Lien vers une ancre"
+    "link_to_anchor": "Lien vers une ancre",
+    "open_file_for_targets": "Ouvrez le fichier pour lister ses titres.",
+    "no_link_targets": "Aucun titre ni aucune ancre disponible pour créer un lien.",
+    "listing_changed": "La note a changé pendant l'affichage de ses titres. Choisissez à nouveau le titre."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Modifier le préfixe de branche",
@@ -186,7 +189,24 @@
     "format_share_name": "HTML pour internet",
     "format_html_name": "HTML",
     "export_in_progress_with_total": "{{progressCount}} notes exportées sur {{totalCount}}",
-    "preparing_export": "Préparation de l'exportation…"
+    "preparing_export": "Préparation de l'exportation…",
+    "format_docx_name": "Word",
+    "subtree_html_tooltip": "Les notes texte sont enregistrées en HTML avec toute leur mise en forme. Le code, les images et les autres fichiers conservent leur format.",
+    "share_tooltip": "Un site web qui ressemble aux notes partagées, prêt à être déposé sur n'importe quel serveur web.",
+    "opml_tooltip": "Un seul fichier de plan avec les titres et le texte des notes. Les images, le code et les pièces jointes sont exclus.",
+    "format_pdf_name": "PDF…",
+    "single_html_tooltip": "Un seul fichier HTML, avec les images et les pièces jointes de la note intégrées.",
+    "export_as_pdf": "Exporter en PDF…",
+    "format_original_name": "Format d'origine",
+    "pdf_tooltip": "Ouvre l'aperçu avant impression avec « Enregistrer en PDF » sélectionné.",
+    "svg_tooltip": "Une image vectorielle, nette à toutes les tailles.",
+    "png_tooltip": "Une image au double de sa taille à l'écran.",
+    "format_image_options_name": "Image…",
+    "image_options_tooltip": "Ouvre la boîte de dialogue d'export du canevas, avec des options comme le fond sombre ou transparent et l'échelle.",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "Un classeur à plusieurs feuilles est téléchargé sous forme d'archive ZIP contenant un fichier CSV par feuille.",
+    "docx_tooltip": "S'ouvre dans Word, Google Docs et LibreOffice en conservant les couleurs, les tableaux, les listes et les images. Les diagrammes et les notes intégrées sont exclus."
   },
   "help": {
     "noteNavigation": "Navigation dans les notes",
@@ -724,9 +744,6 @@
     "word_wrap_on": "Activé",
     "word_wrap_off": "Désactivé"
   },
-  "onclick_button": {
-    "no_click_handler": "Le widget bouton '{{componentId}}' n'a pas de gestionnaire de clic défini"
-  },
   "protected_session_status": {
     "active": "La session protégée est active. Cliquez pour quitter la session protégée.",
     "inactive": "Cliquez pour accéder à une session protégée"
@@ -981,7 +998,6 @@
   },
   "editable_text": {
     "placeholder": "Saisir le contenu de votre note ici...",
-    "auto-detect-language": "Détecté automatiquement",
     "editor_crashed_details_button": "Afficher plus de détails...",
     "editor_crashed_details_intro": "Si cette erreur se produit plusieurs fois, pensez à la signaler sur GitHub en collant les informations ci-dessous.",
     "editor_crashed_details_title": "Informations techniques"
@@ -999,7 +1015,6 @@
     "enter_password_instruction": "L'affichage de la note protégée nécessite la saisie de votre mot de passe :",
     "start_session_button": "Démarrer une session protégée",
     "started": "La session protégée a démarré.",
-    "wrong_password": "Mot de passe incorrect.",
     "protecting-finished-successfully": "La protection de la note s'est terminée avec succès.",
     "unprotecting-finished-successfully": "La protection de la note a été retirée avec succès.",
     "protecting-in-progress": "Protection en cours : {{count}}",
@@ -1158,9 +1173,7 @@
   },
   "code_mime_types": {
     "title": "Types MIME disponibles dans la liste déroulante",
-    "tooltip_syntax_highlighting": "Coloration syntaxique",
-    "tooltip_code_block_syntax": "Blocs de code dans les notes textuelles",
-    "tooltip_code_note_syntax": "Notes de code"
+    "tooltip_syntax_highlighting": "Coloration syntaxique"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Raccourcis clavier Vim",
@@ -1692,15 +1705,10 @@
     "duplicate-launcher": "Dupliquer le raccourci <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "description": "Contrôle la coloration syntaxique des blocs de code à l'intérieur des notes texte, les notes de code ne seront pas affectées.",
-    "color-scheme": "Schéma de couleurs",
     "title": "Blocs de code"
   },
   "code_block": {
     "word_wrapping": "Retour à la ligne",
-    "theme_none": "Pas de coloration syntaxique",
-    "theme_group_light": "Thèmes clairs",
-    "theme_group_dark": "Thèmes sombres",
     "copy_title": "Copier dans le presse-papiers",
     "click_to_copy": "Cliquer pour copier",
     "tab_width": "Largeur de tabulation",
@@ -2603,7 +2611,6 @@
       "undefined-name": "identifiant non défini",
       "invalid-name": "identifiant invalide",
       "duplicate-name": "identifiant en double",
-      "missing-title": "titre manquant",
       "missing-icon": "icône manquante",
       "invalid-symbol": "le symbole Markdown doit être un seul caractère (sauf \"[\", \"X\" et \"]\")",
       "duplicate-symbol": "symbole Markdown en double"
@@ -2867,5 +2874,10 @@
     "share": "<p>Vous pouvez trouver ici toutes les notes partagées.</p>",
     "launchbar_command_launcher": "Le raccourci clavier pour cette action de lanceur peut être configuré dans: - Options ; : Raccourcis.",
     "launchbar_history_navigation": "Les boutons Retour et Avancement vous permettent de vous déplacer dans l'historique de navigation.Ces lanceurs ne sont actifs que dans la version du bureau et seront ignorés dans l'édition serveur où vous pouvez utiliser les boutons de navigation du navigateur natif à la place."
+  },
+  "app_links": {
+    "note_not_found": "Le lien pointe vers une note qui ne se trouve pas dans cette base de données.",
+    "day_note_missing": "Le journal ne contient aucune note pour le {{date}}.",
+    "create_day_note": "Créer"
   }
 }

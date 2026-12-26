@@ -549,7 +549,6 @@
       "undefined-name": "tanımsız tanımlayıcı",
       "invalid-name": "geçersiz tanımlayıcı",
       "duplicate-name": "yinelenen tanımlayıcı",
-      "missing-title": "eksik başlık",
       "invalid-symbol": "markdown sembolü \"[\", \" \", \"X\" ve \"]\" hariç tek bir karakter olmalıdır",
       "duplicate-symbol": "yinelenen markdown sembolü"
     },
@@ -616,8 +615,6 @@
       "insert-an-empty-mermaid-diagram": "Boş bir Mermaid diyagramı ekle",
       "insert-date-time": "Tarih/saat ekle",
       "insert-footnote-0": "%0 dipnotunu ekle",
-      "insert-paragraph-after-code-block": "Kod bloğundan sonra paragraf ekle",
-      "insert-paragraph-before-code-block": "Kod bloğundan önce paragraf ekle",
       "insert-text-snippet": "Metin parçacığı ekle",
       "internal-link": "Dahili bağlantı",
       "keyboard-shortcut": "Klavye kısayolu",
@@ -829,7 +826,6 @@
       "collapse-or-expand-the-section-of-a-heading": "Bir başlığın bölümünü daralt veya genişlet",
       "section-collapsed": "Bölüm daraltıldı",
       "section-expanded": "Bölüm genişletildi",
-      "a-widget-cannot-be-put-into-a-code-block": "Bir widget kod bloğuna konulamaz",
       "0-lines-yanked": "%0 satır kopyalandı",
       "0-lines-yanked-into-1": "%0 satır \"%1 içine kopyalandı",
       "the-count-stopped-at-a-heading": "Sayım bir başlıkta durdu",
@@ -890,8 +886,6 @@
       "its-paragraphs": "paragrafları",
       "the-whole-quote": "alıntının tamamı",
       "the-whole-admonition": "uyarı kutusunun tamamı",
-      "its-lines": "satırları",
-      "the-code-block": "kod bloğu",
       "its-content": "içeriği",
       "the-title": "başlık",
       "the-whole-block": "bloğun tamamı",
@@ -2074,9 +2068,6 @@
     "note_settings": "Not ayarları",
     "convert_block_references_changed": "Bu notun bloklarına yapılan ve artık çalışmayan başvurular: {{lost}} kayıp, {{moved}} başka bir bloğu gösteriyor. Dönüştürmeden önce kaydedilen revizyon notu olduğu gibi korur."
   },
-  "onclick_button": {
-    "no_click_handler": "'{{componentId}}' düğme widget'ının tanımlı bir tıklama işleyicisi yok"
-  },
   "protected_session_status": {
     "active": "Güvenli oturum etkin. Güvenli oturumdan çıkmak için tıklayın.",
     "inactive": "Güvenli oturuma girmek için tıklayın"
@@ -2409,7 +2400,6 @@
     "editor_crashed_details_button": "Daha fazla ayrıntı görüntüle...",
     "editor_crashed_details_intro": "Bu hatayı birkaç kez yaşarsanız, aşağıdaki bilgiyi yapıştırarak GitHub üzerinden bildirmeyi düşünün.",
     "editor_crashed_details_title": "Teknik bilgi",
-    "auto-detect-language": "Otomatik algılandı",
     "nothing_selected_to_cut": "Alt nota kesmek için önce bir metin seçin.",
     "uploading_attachment": "Ek yükleniyor",
     "editor_error_title": "Metin düzenleyici bir hatayla karşılaştı",
@@ -2525,7 +2515,6 @@
     "enter_password_instruction": "Korumalı notu göstermek için parolanızı girmeniz gerekir:",
     "start_session_button": "Güvenli oturumu başlat",
     "started": "Güvenli oturum başlatıldı.",
-    "wrong_password": "Yanlış parola.",
     "protecting-finished-successfully": "Koruma başarıyla tamamlandı.",
     "unprotecting-finished-successfully": "Korumayı kaldırma başarıyla tamamlandı.",
     "protecting-in-progress": "Koruma devam ediyor: {{count}}",
@@ -2803,16 +2792,10 @@
   "code_mime_types": {
     "title": "Açılır listedeki mevcut MIME türleri",
     "tooltip_syntax_highlighting": "Söz dizimi vurgulama",
-    "tooltip_code_block_syntax": "Metin notlarındaki kod blokları",
-    "tooltip_code_note_syntax": "Kod notları",
     "trilium_log": "Trilium Günlüğü",
     "description": "Bir kod notunun veya kod bloğunun dilini seçerken sunulan diller.",
     "sort_alphabetically": "Alfabetik sırala",
-    "badge_code_blocks": "Kod blokları",
-    "badge_code_notes": "Kod notları",
     "remove": "Listeden kaldır",
-    "badge_code_blocks_tooltip": "Metin notlarındaki kod blokları için sözdizimi vurgulaması kullanılabilir",
-    "badge_code_notes_tooltip": "Kod notları için sözdizimi vurgulaması kullanılabilir",
     "add_title": "Bir dil ekle",
     "add_another_one": "Başka bir dil ekle ({{count}} kullanılabilir)",
     "add_another_other": "Başka bir dil ekle ({{count}} kullanılabilir)",
@@ -3754,15 +3737,10 @@
     "open_mode_quick_edit": "Hızlı düzenleme"
   },
   "highlighting": {
-    "title": "Kod Blokları",
-    "description": "Metin notları içindeki kod bloklarının söz dizimi vurgulamasını denetler, kod notları etkilenmez.",
-    "color-scheme": "Renk Düzeni"
+    "title": "Kod Blokları"
   },
   "code_block": {
     "word_wrapping": "Satır kaydırma",
-    "theme_none": "Söz dizimi vurgulama yok",
-    "theme_group_light": "Açık temalar",
-    "theme_group_dark": "Koyu temalar",
     "copy_title": "Panoya kopyala",
     "click_to_copy": "Kopyalamak için tıklayın",
     "tab_width": "Sekme genişliği",

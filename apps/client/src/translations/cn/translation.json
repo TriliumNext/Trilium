@@ -735,7 +735,19 @@
     "reminder_notify_before_start": "关于开始的通知何时到来，可用 <code>on</code> 表示就在开始时刻，也可写开始前的一段时间，例如 <code>1d</code> 或 <code>1h30m</code>，用 <code>off</code> 表示不发送。该名称的每个标签都会增加一条通知。",
     "reminder_notify_before_end": "增加一条关于事件结束的通知，可用 <code>on</code> 表示就在结束时刻，或写结束前的一段时间，例如 <code>10m</code>。用 <code>off</code> 会关闭笔记继承来的该项通知。",
     "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。",
-    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。"
+    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。",
+    "task_state": "任务列表中任务状态的标识符，例如 <code>done</code> 或自定义状态。尚未完成的任务没有该标识符。",
+    "task_completed_date": "任务列表中的任务进入已完成状态的时间，带有相对 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。任务回到未完成状态时会被移除。",
+    "due_date": "任务列表中任务的截止日期，例如 <code>2026-12-28</code>。任务列表会把它显示在任务上，加上 <code>#due</code> 便会提醒你。",
+    "due_time": "任务列表中任务在当天截止的时刻，例如 <code>14:00</code>，与 <code>#dueDate</code>.搭配使用。配上 <code>#due</code>，通知就在该时刻发出。",
+    "task_recurrence": "任务列表中任务的重复方式，采用 iCalendar 规则，例如 <code>RRULE:FREQ=WEEKLY</code>。把任务标记为已完成时，会把 <code>#dueDate</code> 移到下一个日期。",
+    "task_priority": "任务列表中任务的优先级，取值为 <code>low</code>, <code>medium</code> 或 <code>high</code>。其他任意值都视为无优先级。",
+    "tasks_group_by": "任务列表按什么给尚未完成的任务分组，取值为 <code>priority</code> 或 <code>none</code>。未设置时按截止日期分组。",
+    "tasks_sort_by": "任务列表按什么给各组内尚未完成的任务排序，取值为 <code>priority</code>, <code>title</code>, <code>dateCreated</code> 或 <code>manual</code>。未设置时按截止日期排序。",
+    "due": "在任务到期时提醒你。留空时，它使用任务的 <code>#dueDate</code> 和 <code>#dueTime</code>，在任务列表上设为可继承时，则对每个任务生效。 <code>off</code> 会关闭任务继承来的通知。其他值则是它自己的一条截止日期，例如 <code>2026-12-28 09:00 | 付账单</code>。",
+    "due_notify_before_start": "截止日期的通知何时发出：写 <code>on</code> 表示就在截止日期当天，写一段提前量（例如 <code>1d</code> 或 <code>1h30m</code>），或写 <code>off</code> 表示不通知。该名称的每个标签都会增加一条通知。",
+    "due_description": "通知的文本。没有它时，通知会显示截止日期。",
+    "task_series": "记录重复任务的第一个日期，使它的截止日期移到下一个日期时仍是同一条提醒。由 Trilium 保存。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -978,7 +990,14 @@
       "period": "上午或下午",
       "clear": "清除时间",
       "not_set": "未设置"
-    }
+    },
+    "edited_notes_month": "本月编辑的笔记",
+    "edited_notes_year": "本年编辑的笔记",
+    "reminders_day": "本日的提醒",
+    "reminders_month": "本月的提醒",
+    "reminders_year": "本年的提醒",
+    "select_today": "选择今天",
+    "jump_to_selected_date": "跳到选中的日期"
   },
   "close_pane_button": {
     "close_this_pane": "关闭此面板"
@@ -1088,9 +1107,6 @@
     "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。",
     "print": "打印…"
   },
-  "onclick_button": {
-    "no_click_handler": "按钮组件'{{componentId}}'没有定义点击处理程序"
-  },
   "protected_session_status": {
     "active": "受保护的会话已激活。点击退出受保护的会话。",
     "inactive": "点击进入受保护的会话"
@@ -1170,7 +1186,8 @@
     "dashboard": "仪表板",
     "open_all_limit_exceeded": "一次性打开的笔记过多（{{count}} 个）。上限为 {{max}} 个，请先缩小结果范围。",
     "included_notes": "包含的笔记",
-    "search-preview": "搜索预览"
+    "search-preview": "搜索预览",
+    "tasks": "任务列表"
   },
   "edited_notes": {
     "no_edited_notes_found": "今天还没有编辑过的笔记..."
@@ -1393,7 +1410,6 @@
   },
   "editable_text": {
     "placeholder": "在这里输入你的笔记内容...",
-    "auto-detect-language": "自动检测",
     "editor_crashed_details_button": "浏览更多明细...",
     "editor_crashed_details_intro": "如果你多次遇到此错误，请考虑通过粘贴以下信息在 GitHub 上报告。",
     "editor_crashed_details_title": "渲染信息",
@@ -1416,7 +1432,6 @@
     "enter_password_instruction": "显示受保护的笔记需要输入你的密码：",
     "start_session_button": "开始受保护的会话",
     "started": "受保护的会话已启动。",
-    "wrong_password": "密码错误。",
     "protecting-finished-successfully": "保护操作已成功完成。",
     "unprotecting-finished-successfully": "解除保护操作已成功完成。",
     "protecting-in-progress": "保护进行中：{{count}}",
@@ -1620,16 +1635,10 @@
   "code_mime_types": {
     "title": "下拉菜单可用的MIME文件类型",
     "tooltip_syntax_highlighting": "语法高亮",
-    "tooltip_code_block_syntax": "文本笔记中的代码块",
-    "tooltip_code_note_syntax": "代码笔记",
     "trilium_log": "Trilium 日志",
     "description": "为代码笔记或代码块选择语言时提供的选项。",
     "sort_alphabetically": "按字母顺序排序",
-    "badge_code_blocks": "代码块",
-    "badge_code_notes": "代码笔记",
     "remove": "从列表中移除",
-    "badge_code_blocks_tooltip": "文本笔记中的代码块可用的语法高亮",
-    "badge_code_notes_tooltip": "代码笔记可用的语法高亮",
     "add_title": "添加语言",
     "add_another_other": "添加其他语言（可用 {{count}} 种）",
     "trilium_search_query": "Trilium 搜索查询"
@@ -2076,7 +2085,7 @@
     "apply-bulk-actions": "应用批量操作...",
     "converted-to-attachments_other": "{{count}} 个笔记已被转换为附件。",
     "convert-to-attachment-confirm": "确定要将选中的笔记转换为其父笔记的附件吗？此操作仅适用于图像笔记，其他笔记将被跳过。",
-    "duplicate": "创建子树副本",
+    "duplicate": "创建副本",
     "open-in-popup": "快速编辑",
     "archive": "归档",
     "unarchive": "取消归档",
@@ -2351,22 +2360,19 @@
     "reset": "重置...",
     "move-to-visible-launchers": "移动到可见启动器",
     "move-to-available-launchers": "移动到可用启动器",
-    "duplicate-launcher": "复制启动器 <kbd data-command=\"duplicateSubtree\">"
+    "duplicate-launcher": "生成启动器副本 <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "代码块",
-    "description": "控制文本笔记中代码块的语法高亮，代码笔记不会受到影响。",
-    "color-scheme": "颜色方案"
+    "title": "代码块"
   },
   "code_block": {
     "word_wrapping": "自动换行",
-    "theme_none": "无语法高亮",
-    "theme_group_light": "浅色主题",
-    "theme_group_dark": "深色主题",
     "copy_title": "复制到剪贴板",
     "click_to_copy": "点击以复制",
     "tab_width": "Tab 宽度",
-    "tab_width_unit": "空格"
+    "tab_width_unit": "空格",
+    "decrease_indent": "减少缩进",
+    "increase_indent": "增加缩进"
   },
   "editor": {
     "title": "编辑器"
@@ -2738,7 +2744,12 @@
     "remind-for": "提醒时机",
     "remind-for-start": "事件开始",
     "remind-for-end": "事件结束",
-    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。"
+    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。",
+    "tasks-group-by": "分组依据",
+    "tasks-group-none": "无",
+    "tasks-sort-by": "排序依据",
+    "tasks-sort-manual": "手动",
+    "tasks-notify-when-due": "任务到期时通知"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
@@ -3496,7 +3507,8 @@
     "reminder_before_end": "结束前 {{duration}}",
     "reminder_at_end": "结束时",
     "reminder_priority_low": "低优先级",
-    "reminder_priority_high": "高优先级"
+    "reminder_priority_high": "高优先级",
+    "reminder_outlook_suppressed": "在任务已完成或已取消期间不会显示。"
   },
   "sidebar_chat": {
     "title": "AI对话",
@@ -3977,7 +3989,6 @@
       "undefined-name": "未定义的标识符",
       "invalid-name": "无效的标识符",
       "duplicate-name": "重复的标识符",
-      "missing-title": "缺少标题",
       "missing-icon": "缺少图标",
       "invalid-symbol": "Markdown 符号应为一个字符，但不能是 \"[\", \" \", \"X\", 和 \"]\"",
       "duplicate-symbol": "重复的 Markdown 符号"
@@ -4057,8 +4068,6 @@
       "insert-a-table": "插入一个表格。",
       "insert-date-time": "插入日期/时间",
       "insert-footnote-0": "插入脚注 %0",
-      "insert-paragraph-after-code-block": "在代码块后插入段落",
-      "insert-paragraph-before-code-block": "在代码块前插入段落",
       "insert-text-snippet": "插入文本片段",
       "internal-link": "内部链接",
       "keyboard-shortcut": "键盘快捷键",
@@ -4262,7 +4271,6 @@
       "collapse-or-expand-the-section-of-a-heading": "折叠或展开标题所属的区块",
       "section-collapsed": "区块已折叠",
       "section-expanded": "区块已展开",
-      "a-widget-cannot-be-put-into-a-code-block": "无法将组件放入代码块",
       "0-lines-yanked": "已复制 %0 行",
       "0-lines-yanked-into-1": "已将 %0 行复制到 \"%1",
       "the-count-stopped-at-a-heading": "计数在标题处停止",
@@ -4323,8 +4331,6 @@
       "its-paragraphs": "其各个段落",
       "the-whole-quote": "整个引用",
       "the-whole-admonition": "整个提示块",
-      "its-lines": "其各行",
-      "the-code-block": "代码块",
       "its-content": "其内容",
       "the-title": "标题",
       "the-whole-block": "整个块",
@@ -5115,14 +5121,14 @@
     "command_table": "转换为表格",
     "command_diagram": "转换为图表",
     "command_callout": "转换为提示块",
-    "command_collapsible": "转换为可折叠区块",
+    "command_collapsible": "转换为可折叠块",
     "command_action_items": "提取行动项",
     "command_translate": "翻译为 {{language}}",
     "action_fix_typos": "修复错别字",
     "action_improve_writing": "改进写作",
     "action_summarize": "总结",
     "action_explain": "解释",
-    "action_continue": "继续写作",
+    "action_continue": "续写",
     "adjust_shorter": "更短",
     "adjust_longer": "更长",
     "adjust_simpler": "更简单",
@@ -5135,7 +5141,7 @@
     "reformat_table": "表格",
     "reformat_diagram": "图表",
     "reformat_callout": "提示块",
-    "reformat_collapsible": "可折叠区块",
+    "reformat_collapsible": "可折叠块",
     "reformat_action_items": "行动项"
   },
   "note_picker": {
@@ -5209,7 +5215,7 @@
     "content_not_ordered": "笔记内容为文本，无法排序。请改用 *=* 匹配。",
     "compare_the_title": "比较标题",
     "use_operator": "请使用 {{operator}}",
-    "reminder_needs_equals": "note.reminder 接受一个日期或日期范围，因此只能与 = 比较。"
+    "function_needs_parentheses": "搜索函数的取值写在括号里，例如 note.isEditedOn(TODAY)。"
   },
   "search_completion": {
     "note": "笔记标题、属性及相关笔记",
@@ -5261,7 +5267,9 @@
     "property_reminder": "某个日期或某个日期范围内的提醒",
     "date_today_ahead": "今天之后任意天数",
     "date_month_ahead": "本月之后任意月数",
-    "reminder_range": "一个范围，从一个日期到另一个日期"
+    "reminder_range": "一个范围，从一个日期到另一个日期",
+    "function_is_edited_on": "在某个日期或日期范围内编辑过",
+    "function_is_due_on": "在某个日期或日期范围内到期"
   },
   "lightbox": {
     "image": "图片",
@@ -5457,7 +5465,9 @@
     "next-week": "下周",
     "clear": "清除",
     "done": "确认",
-    "no_date_available": "没有可用的日期。"
+    "no_date_available": "没有可用的日期。",
+    "no_date": "无日期",
+    "no_time": "无时间"
   },
   "canvas": {
     "thin_stroke": "细笔触",
@@ -5532,7 +5542,7 @@
       "horizontal_line": "水平分割线",
       "page_break": "分页符",
       "admonition": "提示块",
-      "collapsible": "可折叠区块",
+      "collapsible": "可折叠块",
       "tabs": "标签页",
       "columns": "分栏布局",
       "math": "公式",
@@ -5785,7 +5795,8 @@
     "handler-failed": "通知的操作失败。浏览器控制台中有详情。",
     "category-tooltip": "通知类别",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} 条提醒正在等待"
+    "reminder-summary_other": "{{count}} 条提醒正在等待",
+    "settings": "通知设置"
   },
   "notification_settings": {
     "alerts_title": "提示",
@@ -6277,10 +6288,6 @@
     "custom": "自定义",
     "several": "多个时间",
     "remind_before": "提前提醒",
-    "custom_unit": "单位",
-    "unit_minutes": "分钟",
-    "unit_hours": "小时",
-    "unit_days": "天",
     "priority_high": "高",
     "priority_medium": "普通",
     "priority_low": "低",
@@ -6292,7 +6299,55 @@
     "snooze_next_week": "下周",
     "snooze": "稍后提醒",
     "delete_changed": "提醒已发生变化，因此未删除。",
-    "delete_failed": "无法删除该提醒。"
+    "delete_failed": "无法删除该提醒。",
+    "snooze_refused": "提醒已不再适用，因此未稍后提醒。",
+    "priority_high_description": "播放声音，并显示一条提示，直到你关闭它为止",
+    "priority_medium_description": "播放声音，并显示几秒钟的提示",
+    "priority_low_description": "只增加未读数量，既不发出声音，也不显示提示",
+    "request_reschedule_help": "启用后，会提示你为这条提醒选择新的日期。它适用于不按固定周期发生的事件，例如文档续期、域名到期或后续复诊。",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}}（自 {{date}} 起）",
+    "due_now": "现在到期",
+    "due_tomorrow": "明天到期",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "{{count}} 分钟后到期",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "已逾期 {{count}} 分钟",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "{{count}} 小时后到期",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "已逾期 {{count}} 小时",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "{{count}} 天后到期",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "已逾期 {{count}} 天",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "{{count}} 周后到期",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "已逾期 {{count}} 周",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "{{count}} 个月后到期",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "已逾期 {{count}} 个月",
+    "mark_as_title": "标记为",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "于 {{date}} 完成",
+    "mark_skips": "跳过 {{date}}",
+    "mark_ends": "结束该系列",
+    "mark_reminds_again": "于 {{date}} 再次提醒",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "忽略 {{count}} 条通知",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "同时忽略 {{count}} 条 {{date}} 的通知",
+    "mark_choose_again": "选项已变化，请重新选择。",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "每个选项会忽略 {{count}} 条通知。",
+    "mark_zone": "时间以 {{zone}} 为准。",
+    "mark_moved": "下一次：{{date}}。撤销恢复的是任务，不是通知。",
+    "mark_not_restored": "任务又发生了变化，因此未恢复。",
+    "mark_gone": "此通知已不是最新的。请检查任务。",
+    "mark_unsure": "Trilium 无法确认结果。请在重试前先检查任务。",
+    "open_task": "打开任务"
   },
   "always_light_switch": {
     "title": "始终浅色"
@@ -6308,7 +6363,8 @@
     "snooze_for": "延后时长",
     "off_elsewhere": "此提醒已被集合继承的某个标签关闭。",
     "inherited_hint": "此时间由集合继承的某个标签设置。",
-    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。"
+    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。",
+    "title_prefix_placeholder": "例如：生日、预约"
   },
   "reminder_dialog": {
     "set_reminder": "设置提醒…",
@@ -6329,7 +6385,7 @@
     "snoozed": "已稍后提醒",
     "snoozed_until": "稍后提醒至 {{time}}",
     "invalid": "无效",
-    "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 #reminder 标签，或将其删除。",
+    "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 {{label}} 标签，或将其删除。",
     "notifications_off": "两条通知均已关闭。",
     "longhand_notice": "更改日期和时间也会把日历事件移到新日期。",
     "no_end_hint": "请先设置结束。",
@@ -6339,7 +6395,8 @@
     "create": "创建",
     "save": "保存",
     "notify_at_end": "结束时通知",
-    "renew_schedule": "续订此提醒的周期"
+    "renew_schedule": "续订此提醒的周期",
+    "end_date_optional": "结束日期（可选）"
   },
   "date_input": {
     "open_calendar": "打开日历",
@@ -6392,7 +6449,9 @@
     "group_by": "分组依据",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "折叠所有分组",
+    "expand_groups": "展开所有分组"
   },
   "reminder_list": {
     "search_placeholder": "搜索提醒",
@@ -6429,6 +6488,101 @@
     "empty": "没有提醒",
     "empty_search": "没有符合搜索条件的提醒。",
     "search_too_long": "搜索最多使用 10 个词和 1,000 个字符。",
-    "category_off": "提醒通知已关闭，但列表仍会显示提醒。"
+    "category_off": "提醒通知已关闭，但列表仍会显示提醒。",
+    "mark_as": "标记为…"
+  },
+  "tasks_view": {
+    "no-tasks": "此集合还没有任何任务。",
+    "new-task-placeholder": "添加任务",
+    "add-task": "添加任务",
+    "due-today": "今天",
+    "due-tomorrow": "明天",
+    "due-yesterday": "昨天",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "截止 {{date}}",
+    "completed-date": "已完成",
+    "completed-tooltip": "完成于 {{date}}",
+    "due-date": "截止日期",
+    "set-due-date": "设置截止日期",
+    "group-overdue": "已逾期",
+    "group-today": "今天",
+    "group-tomorrow": "明天",
+    "group-upcoming": "即将到来",
+    "group-undated": "无截止日期",
+    "group-high": "高优先级",
+    "group-medium": "中优先级",
+    "group-low": "低优先级",
+    "group-no-priority": "无优先级",
+    "group-completed": "已完成",
+    "completed-tasks-menu": "已完成的任务",
+    "archive-completed": "归档已完成的任务",
+    "delete-completed": "删除已完成的任务…",
+    "close-details": "关闭任务详情",
+    "expand-details": "展开任务以填满视图",
+    "restore-details": "将任务放回列表旁边",
+    "reminder": "提醒",
+    "set-reminder": "提醒我",
+    "reminder-tooltip": "提醒于 {{date}}",
+    "next-occurrence": "下一次：{{date}}",
+    "undo": "撤销",
+    "recurrence-custom-hint": "任务无法按此规则重复，因此标记为已完成时只会把任务完成。清除该规则后可另选一条。",
+    "task-color": "任务颜色",
+    "status": "状态",
+    "edit-task-states": "编辑任务状态",
+    "duplicate": "创建副本",
+    "delete": "删除…",
+    "move-up": "上移",
+    "move-down": "下移",
+    "priority": "优先级",
+    "set-priority": "设置优先级",
+    "priority-none": "无",
+    "priority-low": "低",
+    "priority-medium": "中",
+    "priority-high": "高",
+    "priority-tooltip-low": "低优先级",
+    "priority-tooltip-medium": "中优先级",
+    "priority-tooltip-high": "高优先级",
+    "hints": {
+      "title": "任务列表",
+      "navigate": "上一个 / 下一个任务",
+      "first_last": "第一个 / 最后一个任务",
+      "open": "显示任务详情",
+      "toggle": "将任务标记为已完成或重新打开",
+      "move": "上 / 下移动任务",
+      "delete": "删除任务"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "任务已关闭",
+    "reminder": {
+      "name": "提醒",
+      "task_closed_hint": "此任务已完成或已取消，因此不会发出提醒通知。"
+    },
+    "due": {
+      "name": "截止日期",
+      "new_title": "新建截止日期",
+      "edit_title": "编辑截止日期",
+      "start_date": "截止日期",
+      "notify": "通知",
+      "at_start": "到期时",
+      "longhand_notice": "更改日期和时间也会更改任务的截止日期。",
+      "notifications_off": "通知已关闭。",
+      "remind": "到期时通知",
+      "off_elsewhere_hint": "此通知已被任务继承的某个标签关闭，例如来自其任务列表。",
+      "inherited_hint": "此时间由任务继承的某个标签设置，例如来自其任务列表。",
+      "several_hint": "此任务有多个通知时间。要修改它们，请编辑笔记的属性。",
+      "task_closed_hint": "此任务已完成或已取消，因此截止日期不会发出通知。",
+      "tree_tooltip": "截止日期提醒安排在 {{time}}。",
+      "tree_tooltip_snoozed": "截止日期提醒安排在 {{time}}。稍后提醒至 {{until}}。",
+      "tree_tooltip_dismissed": "截止日期提醒安排在 {{time}}。已忽略。",
+      "chat_before": "截止日期前 {{duration}}",
+      "chat_follows": "随任务的截止日期移动",
+      "defaults_off_elsewhere_hint": "此通知已被任务列表继承的某个标签关闭。"
+    }
+  },
+  "code_editor": {
+    "fold_line": "折叠该行",
+    "unfold_line": "展开该行",
+    "folded_code": "已折叠的代码"
   }
 }

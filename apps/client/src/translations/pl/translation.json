@@ -1599,9 +1599,6 @@
     "note_attachments_short": "Załączniki",
     "note_settings": "Ustawienia notatki"
   },
-  "onclick_button": {
-    "no_click_handler": "Widżet przycisku '{{componentId}}' nie ma zdefiniowanej obsługi kliknięcia"
-  },
   "protected_session_status": {
     "active": "Sesja chroniona jest aktywna. Kliknij, aby opuścić sesję chronioną.",
     "inactive": "Kliknij, aby wejść w sesję chronioną"
@@ -1739,7 +1736,6 @@
   },
   "editable_text": {
     "placeholder": "Wpisz treść swojej notatki tutaj...",
-    "auto-detect-language": "Wykryto automatycznie",
     "editor_crashed_details_button": "Zobacz więcej szczegółów...",
     "editor_crashed_details_intro": "Jeśli napotkasz ten błąd wielokrotnie, rozważ zgłoszenie go na GitHub, wklejając poniższe informacje.",
     "editor_crashed_details_title": "Informacje techniczne",
@@ -1762,7 +1758,6 @@
     "enter_password_instruction": "Wyświetlenie chronionej notatki wymaga podania hasła:",
     "start_session_button": "Rozpocznij sesję chronioną",
     "started": "Sesja chroniona została rozpoczęta.",
-    "wrong_password": "Błędne hasło.",
     "protecting-finished-successfully": "Ochrona zakończona pomyślnie.",
     "unprotecting-finished-successfully": "Zdejmowanie ochrony zakończone pomyślnie.",
     "protecting-in-progress": "Ochrona w toku: {{count}}",
@@ -1977,16 +1972,10 @@
   "code_mime_types": {
     "title": "Dostępne typy MIME na liście rozwijanej",
     "tooltip_syntax_highlighting": "Podświetlanie składni",
-    "tooltip_code_block_syntax": "Bloki kodu w notatkach tekstowych",
-    "tooltip_code_note_syntax": "Notatki z kodem",
     "trilium_log": "Dziennik Trilium",
     "description": "Języki dostępne do wyboru dla notatki z kodem lub bloku kodu.",
     "sort_alphabetically": "Sortuj alfabetycznie",
-    "badge_code_blocks": "Bloki kodu",
-    "badge_code_notes": "Notatki z kodem",
     "remove": "Usuń z listy",
-    "badge_code_blocks_tooltip": "Wyróżnianie składni dostępne dla bloków kodu w notatkach tekstowych",
-    "badge_code_notes_tooltip": "Wyróżnianie składni dostępne dla notatek z kodem",
     "add_title": "Dodaj język",
     "add_another_one": "Dodaj kolejny język (do wyboru: {{count}})",
     "add_another_few": "Dodaj kolejny język (do wyboru: {{count}})",
@@ -2719,15 +2708,10 @@
     "duplicate-launcher": "Duplikuj przycisk uruchamiający <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Bloki kodu",
-    "description": "Kontroluje podświetlanie składni dla bloków kodu wewnątrz notatek tekstowych, notatki kodu nie zostaną zmienione.",
-    "color-scheme": "Schemat kolorów"
+    "title": "Bloki kodu"
   },
   "code_block": {
     "word_wrapping": "Zawijanie słów",
-    "theme_none": "Brak podświetlania składni",
-    "theme_group_light": "Jasne motywy",
-    "theme_group_dark": "Ciemne motywy",
     "copy_title": "Kopiuj do schowka",
     "click_to_copy": "Kliknij, aby skopiować",
     "tab_width": "Szerokość tabulatora",
@@ -4650,8 +4634,6 @@
       "insert-date-time": "Wstaw datę i godzinę",
       "insert-date-time-0": "Wstaw datę i godzinę: %0",
       "insert-footnote-0": "Wstaw przypis %0",
-      "insert-paragraph-after-code-block": "Wstaw akapit po bloku kodu",
-      "insert-paragraph-before-code-block": "Wstaw akapit przed blokiem kodu",
       "insert-text-snippet": "Wstaw fragment tekstu",
       "insert-time-0": "Wstaw godzinę: %0",
       "internal-link": "Link wewnętrzny",
@@ -4848,7 +4830,6 @@
       "undefined-name": "niezdefiniowany identyfikator",
       "invalid-name": "nieprawidłowy identyfikator",
       "duplicate-name": "zduplikowany identyfikator",
-      "missing-title": "brak tytułu",
       "missing-icon": "brak ikony",
       "invalid-symbol": "symbol Markdown powinien mieć jeden znak, z wyjątkiem „[”, spacji, „X” i „]”",
       "duplicate-symbol": "zduplikowany symbol Markdown"

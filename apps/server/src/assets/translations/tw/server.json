@@ -82,7 +82,8 @@
     "move-tab-left": "將活動分頁向左移動一個位置",
     "move-tab-right": "將活動分頁向右移動一個位置",
     "copy-note-link": "複製目前筆記的連結，可供其他應用程式開啟",
-    "show-reminder-list": "開啟「提醒」頁面"
+    "show-reminder-list": "開啟「提醒」頁面",
+    "toggle-notification-panel": "開啟或關閉通知面板"
   },
   "login": {
     "title": "登入",
@@ -258,7 +259,8 @@
     "move-tab-left": "將分頁左移",
     "move-tab-right": "將分頁右移",
     "copy-note-link": "複製筆記連結",
-    "show-reminder-list": "顯示提醒"
+    "show-reminder-list": "顯示提醒",
+    "toggle-notification-panel": "切換通知面板"
   },
   "weekdayNumber": "第 {weekNumber} 週",
   "quarterNumber": "第 {quarterNumber} 季度",
@@ -453,7 +455,8 @@
     "markdown-snippet": "Markdown 片段",
     "code-snippet": "程式碼片段",
     "ai-quick-action": "AI 快速操作",
-    "dashboard": "儀表板"
+    "dashboard": "儀表板",
+    "tasks": "任務清單"
   },
   "sql_init": {
     "db_not_initialized_desktop": "資料庫尚未初始化，請依螢幕指示操作。",
@@ -468,12 +471,17 @@
       "fulltext-after-expression": "\"{{- token}}\" 不是有效的表達式。若要搜尋文字，請將其置於屬性篩選條件之前（例如：\"{{- token}} #label\"，而非 \"#label {{- token}}\"）。",
       "unrecognized-expression": "無法辨識的表達式 \"{{- token}}\"",
       "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。",
-      "reminder-operator": "「note.reminder」只能與「=」比較。範例：note.reminder = TODAY",
-      "reminder-date-missing": "在「note.reminder =」後面新增一個日期或一段日期範圍。範例：note.reminder = TODAY",
-      "reminder-range": "「{{- value}}」不是日期或日期範圍。範例：note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "範圍「{{- value}}」的結束日期早於開始日期。",
       "reminder-not-available": "無法在此處搜尋提醒。",
-      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)"
+      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)",
+      "function-unknown": "\"{{- name}}\" 並不是搜索功能。搜索功能有：{{- functions}}。",
+      "function-not-called": "「{{- name}}」是搜尋函式，因此其參數值必須放在括號內。範例：{{- example}}",
+      "function-compared": "搜尋函式不能與值進行比較。請移除「{{- name}}(...)」後面的「{{- token}}」。",
+      "function-parentheses": "「{{- name}}」的參數值不能包含括號。",
+      "function-one-date": "「{{- name}}」只接受單一值。若要搜尋日期範圍，請在兩個日期之間加上箭頭。範例：{{- example}}",
+      "function-date-missing": "請在「{{- name}}」的括號內填入日期或日期範圍。範例：{{- example}}",
+      "function-dates": "「{{- value}}」不是有效的日期或日期範圍。範例：{{- example}}",
+      "due-date-not-available": "￼￼此處無法搜尋截止日期。"
     }
   },
   "password": {
@@ -764,6 +772,8 @@
     "withdrawn": "此提醒已變更",
     "fault-unreadable": "無法讀取此筆記的提醒",
     "fault-unsupported": "尚未支援此筆記提醒的重複週期設定",
-    "more-due": "還有更多已到期的提醒"
+    "more-due": "還有更多已到期的提醒",
+    "due-text": "截止日期為 {{- start}}。",
+    "mark-as": "標記為..."
   }
 }

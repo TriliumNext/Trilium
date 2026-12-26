@@ -723,7 +723,19 @@
     "reminder_activated": "記錄先前使筆記提醒保持關閉的因素何時被移除，以免已過去的日期再次通知您。由 Trilium 自動維護。",
     "reminder_mark": "記住您在提醒變更前已看過該筆記的提醒，因此若提醒再次出現，不會重複通知您。由 Trilium 自動維護。",
     "always_light": "即使在深色主題下，筆記內容仍維持淺色，視窗其餘部分則保持深色。適用於畫布、試算表與手寫筆記。",
-    "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。"
+    "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。",
+    "task_state": "任務清單中任務狀態的識別碼，例如 <code>已完成</code> 或自訂狀態。未完成的任務沒有狀態。",
+    "task_completed_date": "當任務清單中的某項任務進入「已完成」狀態時，會顯示相對於 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。當任務恢復為「待辦」狀態時，此標記將被移除。",
+    "due_date": "任務清單中的任務截止日期，例如 <code>2026-12-28</code>。任務清單會將其顯示在任務上，搭配 <code>#due</code> 時還會通知您。",
+    "due_time": "任務清單中的任務截止時間，例如 <code>14:00</code>，需搭配 <code>#dueDate</code> 使用。搭配 <code>#due</code> 時，將在此時間發出通知。",
+    "task_recurrence": "任務清單中的任務重複規則（iCalendar 格式），例如 <code>RRULE:FREQ=WEEKLY</code>。將任務標記為完成時，<code>#dueDate</code> 會自動移至下一個日期。",
+    "task_priority": "任務清單中的任務優先級：<code>low</code>、<code>medium</code> 或 <code>high</code>。任何其他值皆視為無優先級。",
+    "tasks_group_by": "任務清單如何將未完成的任務分組：<code>priority</code> 或 <code>none</code>。若未設定，則依截止日期分組。",
+    "tasks_sort_by": "任務清單如何排序各組中未完成的任務：<code>priority</code>、<code>title</code>、<code>dateCreated</code> 或 <code>manual</code>。若未設定，則依截止日期排序。",
+    "due": "在任務到期時通知您。若留空，則使用該任務的 <code>#dueDate</code> 和 <code>#dueTime</code>；若在任務清單上設為可繼承，則對清單中的每個任務都生效。<code>off</code> 會關閉任務所繼承的通知。其他任何值則視為其本身的截止日期，例如 <code>2026-12-28 09:00 | Pay the invoice</code>。",
+    "due_notify_before_start": "截止日期通知的發出時間：<code>on</code> 表示在截止時間當下，也可設為截止前的一段時間，例如 <code>1d</code> 或 <code>1h30m</code>，<code>off</code> 則表示不通知。每個同名標籤都會新增一則通知。",
+    "due_description": "通知的文字內容。若未設定，通知將顯示截止日期。",
+    "task_series": "記錄重複任務的第一個日期，讓任務的截止日期在移至下一個日期時仍維持為同一個提醒。由 Trilium 自動維護。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -962,7 +974,14 @@
       "period": "上午或下午",
       "clear": "清除時間",
       "not_set": "未設定"
-    }
+    },
+    "edited_notes_month": "本月編輯的筆記",
+    "edited_notes_year": "今年編輯的筆記",
+    "reminders_day": "當天的提醒",
+    "reminders_month": "本月的提醒",
+    "reminders_year": "今年的提醒",
+    "select_today": "選擇今天",
+    "jump_to_selected_date": "跳至所選日期"
   },
   "close_pane_button": {
     "close_this_pane": "關閉此面板"
@@ -1068,9 +1087,6 @@
     "convert_block_references_changed": "指向此筆記區塊的參照已失效：{{lost}} 個遺失，{{moved}} 個指向其他區塊。轉換前儲存的修訂版本會保留筆記的原貌。",
     "convert_to_handwriting_skipped_one": "有 {{count}} 個手寫筆記無法容納的元素已被略過。轉換前儲存的修訂版本會保留畫布的原貌。"
   },
-  "onclick_button": {
-    "no_click_handler": "按鈕元件'{{componentId}}'沒有定義點擊時的處理方式"
-  },
   "protected_session_status": {
     "active": "已進入受保護的作業階段。點擊退出受保護的作業階段。",
     "inactive": "點擊進入受保護的作業階段"
@@ -1149,7 +1165,8 @@
     "dashboard": "控制台",
     "search-preview": "搜尋預覽",
     "open_all_limit_exceeded": "一次要開啟的筆記太多（{{count}}），上限為 {{max}}，請先縮小結果範圍。",
-    "included_notes": "包含的筆記"
+    "included_notes": "包含的筆記",
+    "tasks": "任務清單"
   },
   "edited_notes": {
     "no_edited_notes_found": "今天還沒有編輯過的筆記..."
@@ -1374,7 +1391,6 @@
   },
   "editable_text": {
     "placeholder": "在這裡輸入您的筆記內容…",
-    "auto-detect-language": "自動檢測",
     "editor_crashed_details_button": "檢視更多資訊⋯",
     "editor_crashed_details_intro": "若您多次遇到此錯誤，請考慮在 GitHub 回報以下資訊。",
     "editor_crashed_details_title": "技術資訊",
@@ -1397,7 +1413,6 @@
     "enter_password_instruction": "顯示受保護的筆記需要輸入您的密碼：",
     "start_session_button": "開始受保護的作業階段",
     "started": "已啟動受保護的作業階段。",
-    "wrong_password": "密碼錯誤。",
     "protecting-finished-successfully": "已成功完成保護操作。",
     "unprotecting-finished-successfully": "已成功解除保護操作。",
     "protecting-in-progress": "保護進行中：{{count}}",
@@ -1601,16 +1616,10 @@
   "code_mime_types": {
     "title": "下拉選單可用的 MIME 文件類型",
     "tooltip_syntax_highlighting": "語法高亮顯示",
-    "tooltip_code_block_syntax": "文字筆記中的程式碼區塊",
-    "tooltip_code_note_syntax": "程式碼筆記",
     "trilium_log": "Trilium 日誌",
     "description": "選擇程式碼筆記或程式碼區塊的語言時所提供的語言。",
     "sort_alphabetically": "依字母排序",
-    "badge_code_blocks": "程式碼區塊",
-    "badge_code_notes": "程式碼筆記",
     "remove": "從清單中移除",
-    "badge_code_blocks_tooltip": "文字筆記中的程式碼區塊可使用語法醒目提示",
-    "badge_code_notes_tooltip": "程式碼筆記可使用語法醒目提示",
     "add_title": "新增語言",
     "trilium_search_query": "Trilium 搜尋查詢",
     "add_another_one": "新增其他語言（可用 {{count}} 種）"
@@ -2249,19 +2258,16 @@
     "duplicate-launcher": "複製啟動器 <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "description": "控制文字筆記程式碼區塊中的語法高亮，程式碼筆記不會受到影響。",
-    "color-scheme": "配色方案",
     "title": "程式碼區塊"
   },
   "code_block": {
     "word_wrapping": "自動換行",
-    "theme_none": "無語法高亮",
-    "theme_group_light": "淺色主題",
-    "theme_group_dark": "深色主題",
     "copy_title": "複製到剪貼簿",
     "click_to_copy": "點擊以複製",
     "tab_width": "制表符寬度",
-    "tab_width_unit": "空格"
+    "tab_width_unit": "空格",
+    "decrease_indent": "減少縮排",
+    "increase_indent": "增加縮排"
   },
   "editor": {
     "title": "編輯器"
@@ -2724,9 +2730,14 @@
     "hide-routine-events": "隱藏例行事件",
     "hide-routine-events-help": "在月、年與清單檢視中，隱藏每週重複 {{days}} 天以上的定時事件。日與週檢視仍會顯示。",
     "remind-for": "提醒時機",
-    "remind-for-start": "事件開始時",
-    "remind-for-end": "事件結束時",
-    "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。"
+    "remind-for-start": "活動開始",
+    "remind-for-end": "事件結束",
+    "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。",
+    "tasks-group-by": "分組方式",
+    "tasks-group-none": "沒有",
+    "tasks-sort-by": "排序方式",
+    "tasks-sort-manual": "手動",
+    "tasks-notify-when-due": "任務到期時通知"
   },
   "table_context_menu": {
     "delete_row": "刪除列...",
@@ -3493,7 +3504,8 @@
     "reminder_hours_one": "{{count}} 小時",
     "reminder_minutes_one": "{{count}} 分鐘",
     "web_sources_count_one": "（{{count}} 個來源）",
-    "allowed_tools_count_one": "{{count}} 個工具"
+    "allowed_tools_count_one": "{{count}} 個工具",
+    "reminder_outlook_suppressed": "任務完成或取消期間不會顯示。"
   },
   "ocr": {
     "processing_complete": "OCR 處理已完成。",
@@ -4207,8 +4219,6 @@
       "insert-date-time": "插入日期／時間",
       "insert-date-time-0": "插入日期／時間：%0",
       "insert-footnote-0": "插入註腳 %0",
-      "insert-paragraph-after-code-block": "在程式碼區塊後插入段落",
-      "insert-paragraph-before-code-block": "在程式碼區塊前插入段落",
       "insert-text-snippet": "插入文字片段",
       "insert-time-0": "插入時間：%0",
       "internal-link": "內部連結",
@@ -4391,7 +4401,6 @@
       "collapse-or-expand-the-section-of-a-heading": "收合或展開標題的區段",
       "section-collapsed": "區段已收合",
       "section-expanded": "區段已展開",
-      "a-widget-cannot-be-put-into-a-code-block": "小工具無法放入程式碼區塊",
       "0-lines-yanked": "已複製 %0 行",
       "0-lines-yanked-into-1": "已將 %0 行複製到 \"%1",
       "the-count-stopped-at-a-heading": "計數在標題處停止",
@@ -4452,8 +4461,6 @@
       "its-paragraphs": "其段落",
       "the-whole-quote": "整個引文",
       "the-whole-admonition": "整個提示區塊",
-      "its-lines": "其各行",
-      "the-code-block": "程式碼區塊",
       "its-content": "其內容",
       "the-title": "標題",
       "the-whole-block": "整個區塊",
@@ -4685,7 +4692,6 @@
       "undefined-name": "未定義的識別碼",
       "invalid-name": "無效的識別碼",
       "duplicate-name": "重複的識別碼",
-      "missing-title": "缺少標題",
       "missing-icon": "缺少圖示",
       "invalid-symbol": "Markdown 符號必須是一個字元，且不可為「[」、「 」、「X」和「]」",
       "duplicate-symbol": "重複的 Markdown 符號"
@@ -5374,9 +5380,9 @@
     "relation_needs_property": "關係指向的是筆記，因此無法檢查是否相等。請改用 . 來存取其屬性。",
     "text_needs_contains": "note.text 會同時搜尋標題與內容，因此只能用 *=* 比對。",
     "content_not_ordered": "筆記內容是文字，因此無法排序。請改用 *=* 來比對。",
-    "reminder_needs_equals": "note.reminder 接受日期或日期範圍，因此只能用 = 比較。",
     "compare_the_title": "比較標題",
-    "use_operator": "使用 {{operator}}"
+    "use_operator": "使用 {{operator}}",
+    "function_needs_parentheses": "搜尋函式需要將參數值放在括號內，例如 note.isEditedOn(TODAY)。"
   },
   "search_completion": {
     "note": "筆記標題、屬性與相關筆記",
@@ -5428,7 +5434,9 @@
     "label_marker": "指向標籤。按 Enter 可查看標籤清單",
     "label_marker_negated": "排除標籤。按 Enter 可查看標籤清單",
     "relation_marker": "指向關係。按 Enter 可查看關係清單",
-    "relation_marker_negated": "排除關係。按 Enter 可查看關係清單"
+    "relation_marker_negated": "排除關係。按 Enter 可查看關係清單",
+    "function_is_edited_on": "在特定日期或日期範圍內編輯",
+    "function_is_due_on": "截止於某個日期或日期範圍內"
   },
   "split_button": {
     "more_actions": "更多動作"
@@ -5640,7 +5648,9 @@
     "next-week": "下週",
     "clear": "清除",
     "done": "完成",
-    "no_date_available": "沒有可用的日期。"
+    "no_date_available": "沒有可用的日期。",
+    "no_date": "無日期",
+    "no_time": "無時間"
   },
   "canvas": {
     "thin_stroke": "細筆畫",
@@ -5776,7 +5786,8 @@
     "handler-failed": "通知的動作失敗。詳細資料請見瀏覽器主控台。",
     "category-tooltip": "通知類別",
     "bell-label-pending_one": "通知：{{count}} 則新通知",
-    "reminder-summary_one": "有 {{count}} 個提醒正在等待"
+    "reminder-summary_one": "有 {{count}} 個提醒正在等待",
+    "settings": "通知設定"
   },
   "notification_settings": {
     "alerts_title": "提醒通知",
@@ -6276,10 +6287,6 @@
     "custom": "自訂",
     "several": "多次",
     "remind_before": "提前提醒",
-    "custom_unit": "單位",
-    "unit_minutes": "分鐘",
-    "unit_hours": "小時",
-    "unit_days": "天",
     "priority_high": "高",
     "priority_medium": "一般",
     "priority_low": "低",
@@ -6291,7 +6298,42 @@
     "snooze_tomorrow": "明天",
     "snooze_next_week": "下週",
     "delete_changed": "提醒內容已變更，因此未刪除。",
-    "delete_failed": "無法刪除此提醒。"
+    "delete_failed": "無法刪除此提醒。",
+    "snooze_refused": "此提醒已不再適用，因此未延後提醒。",
+    "priority_high_description": "播放提示音並顯示浮動通知，直到您手動關閉為止",
+    "priority_medium_description": "播放提示音並顯示數秒的浮動通知",
+    "priority_low_description": "僅增加未讀計數，不播放提示音或顯示浮動通知",
+    "request_reschedule_help": "若啟用，系統會提示您為此提醒選擇新的日期。這適用於不遵循固定時程的事項，例如文件續期、網域名稱到期或後續預約。",
+    "due_with_date": "{{status}}（{{date}}）",
+    "overdue_since_date": "{{status}}（自 {{date}} 起）",
+    "due_now": "現在到期",
+    "due_tomorrow": "明天到期",
+    "due_in_minutes_one": "{{count}} 分鐘後到期",
+    "overdue_minutes_one": "已逾期 {{count}} 分鐘",
+    "due_in_hours_one": "{{count}} 小時後到期",
+    "overdue_hours_one": "已逾期 {{count}} 小時",
+    "due_in_days_one": "{{count}} 天後到期",
+    "overdue_days_one": "已逾期 {{count}} 天",
+    "due_in_weeks_one": "{{count}} 週後到期",
+    "overdue_weeks_one": "已逾期 {{count}} 週",
+    "due_in_months_one": "{{count}} 個月後到期",
+    "overdue_months_one": "已逾期 {{count}} 個月",
+    "mark_as_title": "標記為",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "完成於 {{date}}",
+    "mark_skips": "略過 {{date}}",
+    "mark_ends": "結束此系列",
+    "mark_reminds_again": "於 {{date}} 再次提醒",
+    "mark_dismisses_one": "關閉 {{count}} 則通知",
+    "mark_also_dismisses_one": "同時關閉 {{date}} 的 {{count}} 則通知",
+    "mark_choose_again": "選項已變更，請重新選擇。",
+    "mark_covers_one": "每個選項會關閉 {{count}} 則通知。",
+    "mark_zone": "時間以 {{zone}} 為準。",
+    "mark_moved": "下次：{{date}}。復原操作只會還原任務，不會還原通知。",
+    "mark_not_restored": "任務已再次變更，因此未還原。",
+    "mark_gone": "此通知已過期，請檢查該任務。",
+    "mark_unsure": "Trilium 無法確認回應結果，請先檢查該任務後再試一次。",
+    "open_task": "開啟任務"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6305,15 +6347,16 @@
   "reminder_default_options": {
     "title": "預設提醒設定",
     "title_prefix": "通知標題前綴",
-    "remind_at_start": "在事件開始時提醒",
-    "remind_at_end": "在事件結束時提醒",
+    "remind_at_start": "於每個活動開始時提醒",
+    "remind_at_end": "於每場活動結束時提醒",
     "notify": "通知",
     "snooze": "延後提醒時間",
     "snooze_default": "預設",
     "snooze_for": "延後",
     "off_elsewhere": "此提醒已被集合繼承的標籤關閉。",
     "inherited_hint": "此時間是由集合繼承的標籤所設定。",
-    "several_hint": "此集合有多個提醒時間。若要變更，請編輯筆記的屬性。"
+    "several_hint": "此集合有多個提醒時間。若要變更，請編輯筆記的屬性。",
+    "title_prefix_placeholder": "例如：生日、預約"
   },
   "reminder_dialog": {
     "set_reminder": "設定提醒...",
@@ -6334,7 +6377,7 @@
     "snoozed": "已延後",
     "snoozed_until": "已延後至 {{time}}",
     "invalid": "無效",
-    "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 #reminder 標籤，或將其刪除。",
+    "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 {{label}} 標籤，或將其刪除。",
     "notifications_off": "兩個通知皆已關閉。",
     "longhand_notice": "變更日期和時間也會將行事曆事件移至新的日期。",
     "no_end_hint": "請先設定結束時間。",
@@ -6344,7 +6387,8 @@
     "create": "建立",
     "save": "儲存",
     "notify_at_end": "結束時通知",
-    "renew_schedule": "更新此提醒的排程"
+    "renew_schedule": "更新此提醒的排程",
+    "end_date_optional": "結束日期（選填）"
   },
   "app_links": {
     "note_not_found": "此連結指向的筆記不在此資料庫中。",
@@ -6392,7 +6436,9 @@
     "group_by": "分組方式",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "摺疊所有群組",
+    "expand_groups": "展開所有群組"
   },
   "reminder_list": {
     "search_placeholder": "搜尋提醒",
@@ -6429,6 +6475,101 @@
     "empty": "沒有提醒",
     "empty_search": "沒有符合搜尋條件的提醒。",
     "search_too_long": "搜尋最多請勿超過 10 個字詞及 1,000 個字元。",
-    "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。"
+    "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。",
+    "mark_as": "標記為..."
+  },
+  "tasks_view": {
+    "no-tasks": "此集合沒有任務。",
+    "new-task-placeholder": "新增任務",
+    "add-task": "新增任務",
+    "due-today": "今天",
+    "due-tomorrow": "明天",
+    "due-yesterday": "昨天",
+    "due-with-time": "{{date}} {{time}}",
+    "due-tooltip": "截止日期：{{date}}",
+    "completed-date": "已完成",
+    "completed-tooltip": "完成於 {{date}}",
+    "due-date": "截止日期",
+    "set-due-date": "設定截止日期",
+    "group-overdue": "已逾期",
+    "group-today": "今天",
+    "group-tomorrow": "明天",
+    "group-upcoming": "即將到期",
+    "group-undated": "無截止日期",
+    "group-high": "高優先級",
+    "group-medium": "中優先級",
+    "group-low": "低優先級",
+    "group-no-priority": "無優先級",
+    "group-completed": "已完成",
+    "completed-tasks-menu": "已完成任務",
+    "archive-completed": "封存已完成任務",
+    "delete-completed": "刪除已完成任務...",
+    "close-details": "關閉任務詳細資訊",
+    "expand-details": "展開任務以填滿檢視",
+    "restore-details": "將任務放回清單旁",
+    "reminder": "提醒",
+    "set-reminder": "提醒我",
+    "reminder-tooltip": "提醒時間：{{date}}",
+    "next-occurrence": "下一次：{{date}}",
+    "undo": "復原",
+    "recurrence-custom-hint": "任務無法依此規則重複，因此標記為完成時只會單純完成任務。清除此規則即可選擇其他規則。",
+    "task-color": "任務顏色",
+    "status": "狀態",
+    "edit-task-states": "編輯任務狀態",
+    "duplicate": "複製",
+    "delete": "刪除...",
+    "move-up": "上移",
+    "move-down": "下移",
+    "priority": "優先級",
+    "set-priority": "設定優先級",
+    "priority-none": "無",
+    "priority-low": "低",
+    "priority-medium": "中",
+    "priority-high": "高",
+    "priority-tooltip-low": "低優先級",
+    "priority-tooltip-medium": "中優先級",
+    "priority-tooltip-high": "高優先級",
+    "hints": {
+      "title": "任務清單",
+      "navigate": "上一個 / 下一個任務",
+      "first_last": "第一個 / 最後一個任務",
+      "open": "顯示任務詳細資訊",
+      "toggle": "將任務標記為完成或重新開啟",
+      "move": "上移 / 下移任務",
+      "delete": "刪除任務"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "任務已關閉",
+    "reminder": {
+      "name": "提醒",
+      "task_closed_hint": "此任務已完成或取消，因此提醒不會通知。"
+    },
+    "due": {
+      "name": "截止日期",
+      "new_title": "新增截止日期",
+      "edit_title": "編輯截止日期",
+      "start_date": "截止日期",
+      "notify": "通知",
+      "at_start": "到期時",
+      "longhand_notice": "變更日期和時間也會同時變更任務的截止日期。",
+      "notifications_off": "通知已關閉。",
+      "remind": "到期時通知",
+      "off_elsewhere_hint": "此通知已被任務所繼承的標籤關閉，例如來自其任務清單的標籤。",
+      "inherited_hint": "此時間由任務所繼承的標籤設定，例如來自其任務清單的標籤。",
+      "several_hint": "此任務有多個通知時間。若要變更，請編輯筆記的屬性。",
+      "task_closed_hint": "此任務已完成或取消，因此截止日期不會通知。",
+      "tree_tooltip": "截止日期提醒已設定於 {{time}}。",
+      "tree_tooltip_snoozed": "截止日期提醒已設定於 {{time}}。已延後至 {{until}}。",
+      "tree_tooltip_dismissed": "截止日期提醒已設定於 {{time}}。已忽略。",
+      "chat_before": "截止日期前 {{duration}}",
+      "chat_follows": "隨任務的截止日期移動",
+      "defaults_off_elsewhere_hint": "此通知已被任務清單所繼承的標籤關閉。"
+    }
+  },
+  "code_editor": {
+    "fold_line": "摺疊行",
+    "unfold_line": "展開行",
+    "folded_code": "已摺疊的程式碼"
   }
 }

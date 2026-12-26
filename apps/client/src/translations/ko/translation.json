@@ -927,7 +927,19 @@
     "reminder_notify_before_start": "시작 알림을 받을 시점을 설정합니다. 시작 시점은 <code>on</code> 값을 사용합니다. 미리 받으려면 <code>1d</code> 또는 <code>1h30m</code>, 받지 않으려면 <code>off</code> 값으로 설정합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
     "reminder_priority": "미리 알림 우선순위는 <code>low</code>, <code>medium</code> 또는 <code>high</code>. 기본값은 <code>medium</code>.",
     "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다.",
-    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다."
+    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다.",
+    "task_state": "할 일 목록에서 할 일의 상태를 나타내는 식별자입니다. 예: <code>done</code> 또는 사용자 지정 상태. 미완료 할 일에는 이 값이 없습니다.",
+    "task_completed_date": "할 일 목록의 할 일이 완료 상태가 된 시각입니다. UTC 오프셋을 포함합니다(예: <code>2026-12-21T09:30:00+02:00</code>). 할 일을 미완료 상태로 되돌리면 이 값이 제거됩니다.",
+    "due_date": "할 일 목록에 있는 할 일의 마감일입니다. 예: <code>2026-12-28</code>. 목록의 해당 할 일에 표시되며, <code>#due</code> 설정 시 알림을 보냅니다.",
+    "due_time": "할 일 목록에서 할 일의 마감 시각을 지정합니다. 예: <code>14:00</code>, 함께 설정할 마감일 속성은 <code>#dueDate</code>. <code>#due</code> 설정 시, 이 시각에 알림을 보냅니다.",
+    "task_recurrence": "할 일 목록에 있는 할 일의 반복 방식을 iCalendar 규칙으로 지정합니다. 예: <code>RRULE:FREQ=WEEKLY</code>. 할 일을 완료로 표시하면 <code>#dueDate</code> 값이 다음 반복 날짜로 바뀝니다.",
+    "tasks_group_by": "할 일 목록에서 미완료 할 일을 묶는 기준입니다: <code>priority</code> 또는 <code>none</code>. 지정하지 않으면 마감일별로 묶습니다.",
+    "task_priority": "할 일 목록에 있는 할 일의 우선순위입니다. <code>low</code>, <code>medium</code>, <code>high</code> 중 하나이며, 다른 값은 우선순위 없음으로 처리됩니다.",
+    "tasks_sort_by": "할 일 목록의 각 그룹에서 미완료 할 일을 정렬하는 기준입니다. <code>priority</code>, <code>title</code>, <code>dateCreated</code>, <code>manual</code> 중 하나를 사용합니다. 지정하지 않으면 마감일순으로 정렬합니다.",
+    "due": "할 일의 마감일에 알림을 보냅니다. 비워 두면 할 일의 <code>#dueDate</code> 및 <code>#dueTime</code> 값을 사용하며, 할 일 목록에서 상속되도록 설정하면 모든 할 일에 적용됩니다. <code>off</code> 값은 할 일이 상속한 알림을 끕니다. 다른 값은 별도의 마감일을 지정합니다. 예: <code>2026-12-28 09:00 | Pay the invoice</code>.",
+    "due_notify_before_start": "마감일 알림 시점을 지정합니다: 마감일 당일은 <code>on</code> 값, 사전 알림은 <code>1d</code> 또는 <code>1h30m</code>, 알림을 끄려면 <code>off</code> 값을 사용합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
+    "due_description": "알림에 표시할 텍스트입니다. 지정하지 않으면 알림에 마감일이 표시됩니다.",
+    "task_series": "반복되는 할 일의 최초 마감일을 기록하여 다음 마감일로 이동해도 동일한 미리 알림으로 유지되도록 합니다. Trilium에서 관리합니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1224,7 +1236,14 @@
       "period": "오전 또는 오후",
       "clear": "시간 지우기",
       "not_set": "설정 안 함"
-    }
+    },
+    "edited_notes_month": "이번 달에 편집한 노트",
+    "edited_notes_year": "올해 편집한 노트",
+    "reminders_day": "이 날짜의 미리 알림",
+    "reminders_month": "이번 달의 미리 알림",
+    "reminders_year": "올해의 미리 알림",
+    "select_today": "오늘 선택",
+    "jump_to_selected_date": "선택한 날짜로 이동"
   },
   "close_pane_button": {
     "close_this_pane": "이 창 닫기"
@@ -1343,9 +1362,6 @@
     "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다.",
     "print": "인쇄..."
   },
-  "onclick_button": {
-    "no_click_handler": "버튼 위젯 '{{componentId}}'에는 정의된 클릭 핸들러가 없습니다"
-  },
   "protected_session_status": {
     "active": "보호된 세션이 활성화되어 있습니다. 보호된 세션을 떠나려면 클릭하세요.",
     "inactive": "보호된 세션을 시작하려면 클릭"
@@ -1444,7 +1460,8 @@
     "open_all_confirm_other": "노트 {{count}}개를 새 탭에서 엽니다. 계속하시겠습니까?",
     "open_all_limit_exceeded": "한 번에 열 수 있는 노트가 너무 많습니다({{count}}). 최대 {{max}}개까지 열 수 있으므로 먼저 결과 범위를 좁혀보세요.",
     "included_notes": "포함된 노트",
-    "search-preview": "검색 미리보기"
+    "search-preview": "검색 미리보기",
+    "tasks": "할 일 목록"
   },
   "edited_notes": {
     "no_edited_notes_found": "아직 이날 편집한 노트가 없습니다..."
@@ -1683,7 +1700,6 @@
     "editor_crashed_details_button": "자세히 보기...",
     "editor_crashed_details_intro": "이 오류가 여러 번 발생한다면, 아래 정보를 붙여넣어 GitHub에 신고하는 것을 고려해 보세요.",
     "editor_crashed_details_title": "기술 정보",
-    "auto-detect-language": "자동 탐지",
     "nothing_selected_to_cut": "먼저 하위 노트로 분리할 텍스트를 선택하세요.",
     "uploading_attachment": "첨부 파일 업로드 중",
     "editor_error_title": "텍스트 편집기에서 오류가 발생했습니다",
@@ -1770,7 +1786,6 @@
     "enter_password_instruction": "보호된 노트를 보여주려면 비밀번호를 입력해야 합니다:",
     "start_session_button": "보호 세션 시작",
     "started": "보호 세션이 시작되었습니다.",
-    "wrong_password": "비밀번호가 올바르지 않습니다.",
     "protecting-finished-successfully": "보호 설정을 완료했습니다.",
     "unprotecting-finished-successfully": "보호 해제는 성공적으로 완료되었습니다.",
     "protecting-in-progress": "보호 설정 중: {{count}}",
@@ -2047,16 +2062,10 @@
   "code_mime_types": {
     "title": "드롭다운에서 사용 가능한 MIME 유형",
     "tooltip_syntax_highlighting": "구문 강조",
-    "tooltip_code_block_syntax": "텍스트 노트 내 코드 블록",
-    "tooltip_code_note_syntax": "코드 노트",
     "trilium_log": "Trilium 로그",
     "description": "코드 노트 또는 코드 블록의 언어를 선택할 때 표시되는 언어 목록입니다.",
     "sort_alphabetically": "가나다순 정렬",
-    "badge_code_blocks": "코드 블록",
-    "badge_code_notes": "코드 노트",
     "remove": "목록에서 제거",
-    "badge_code_blocks_tooltip": "텍스트 노트의 코드 블록에 구문 강조 표시 사용 가능",
-    "badge_code_notes_tooltip": "코드 노트에서 구문 강조 표시 사용 가능",
     "add_title": "언어 추가",
     "trilium_search_query": "Trilium 검색 쿼리",
     "add_another_other": "다른 언어 추가(사용 가능한 언어 {{count}}개)"
@@ -2768,7 +2777,8 @@
     "reminder_at_end": "종료 시",
     "reminder_priority_low": "낮은 우선순위",
     "reminder_before_end": "종료 {{duration}} 전",
-    "reminder_priority_high": "높은 우선순위"
+    "reminder_priority_high": "높은 우선순위",
+    "reminder_outlook_suppressed": "할 일이 완료되었거나 취소된 동안에는 표시되지 않습니다."
   },
   "sidebar_chat": {
     "title": "AI 채팅",
@@ -3041,19 +3051,16 @@
     "open_mode_quick_edit": "빠른 편집"
   },
   "highlighting": {
-    "title": "코드 블록",
-    "description": "텍스트 노트 내 코드 블록의 구문 강조 표시를 제어하며, 코드 노트는 영향을 받지 않습니다.",
-    "color-scheme": "색상 구성"
+    "title": "코드 블록"
   },
   "code_block": {
     "word_wrapping": "자동 줄 바꿈",
-    "theme_none": "문법 강조 표시 없음",
-    "theme_group_light": "밝은 테마",
-    "theme_group_dark": "어두운 테마",
     "copy_title": "클립보드에 복사",
     "click_to_copy": "복사하려면 클릭",
     "tab_width": "탭 폭",
-    "tab_width_unit": "칸"
+    "tab_width_unit": "칸",
+    "decrease_indent": "들여쓰기 줄이기",
+    "increase_indent": "들여쓰기 늘리기"
   },
   "editor": {
     "title": "편집기"
@@ -3600,9 +3607,14 @@
     "hide-routine-events": "반복 일정 숨기기",
     "hide-routine-events-help": "일주일에 {{days}}일 이상 반복되는 시간 지정 일정을 월간, 연간 및 목록 보기에서 숨깁니다. 일간 및 주간 보기에는 계속 표시됩니다.",
     "remind-for": "미리 알림 기준",
-    "remind-for-start": "일정 시작",
-    "remind-for-end": "일정 종료",
-    "remind-for-off-elsewhere": "캘린더에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다."
+    "remind-for-start": "모든 일정의 시작",
+    "remind-for-end": "모든 일정의 종료",
+    "remind-for-off-elsewhere": "캘린더에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다.",
+    "tasks-group-by": "그룹 기준",
+    "tasks-sort-by": "정렬 기준",
+    "tasks-group-none": "없음",
+    "tasks-sort-manual": "수동",
+    "tasks-notify-when-due": "할 일 마감 시 알림"
   },
   "table_context_menu": {
     "delete_row": "행 삭제...",
@@ -4395,7 +4407,6 @@
       "undefined-name": "정의되지 않은 식별자",
       "invalid-name": "유효하지 않은 식별자",
       "duplicate-name": "중복 식별자",
-      "missing-title": "제목 누락",
       "missing-icon": "아이콘 누락",
       "invalid-symbol": "Markdown 기호는 \"[\", \" \", \"X\", \"]\"를 제외하고 한 글자여야 합니다",
       "duplicate-symbol": "중복된 Markdown 기호"
@@ -4472,8 +4483,6 @@
       "insert-a-table": "표를 삽입합니다.",
       "insert-date-time": "날짜/시간 삽입",
       "insert-footnote-0": "각주 %0 삽입",
-      "insert-paragraph-after-code-block": "코드 블록 뒤에 문단 삽입",
-      "insert-paragraph-before-code-block": "코드 블록 앞에 문단 삽입",
       "insert-text-snippet": "텍스트 스니펫 삽입",
       "internal-link": "내부 링크",
       "keyboard-shortcut": "키보드 단축키",
@@ -4677,7 +4686,6 @@
       "collapse-or-expand-the-section-of-a-heading": "제목의 섹션 접기 또는 펼치기",
       "section-collapsed": "섹션이 접혔습니다",
       "section-expanded": "섹션이 펼쳐졌습니다",
-      "a-widget-cannot-be-put-into-a-code-block": "코드 블록에는 위젯을 넣을 수 없습니다",
       "0-lines-yanked": "%0줄을 복사했습니다",
       "0-lines-yanked-into-1": "%0줄을 \"%1 레지스터에 복사했습니다",
       "the-count-stopped-at-a-heading": "제목에서 개수 계산이 중단되었습니다",
@@ -4738,8 +4746,6 @@
       "its-paragraphs": "해당 문단",
       "the-whole-quote": "인용문 전체",
       "the-whole-admonition": "안내 상자 전체",
-      "its-lines": "해당 줄",
-      "the-code-block": "코드 블록",
       "its-content": "해당 내용",
       "the-title": "제목",
       "the-whole-block": "블록 전체",
@@ -5193,7 +5199,7 @@
     "content_not_ordered": "노트 내용은 텍스트이므로 순서를 비교할 수 없습니다. 대신 *=* 연산자를 사용하여 일치 여부를 확인하세요.",
     "compare_the_title": "제목 비교",
     "use_operator": "{{operator}} 사용",
-    "reminder_needs_equals": "note.reminder에는 날짜 또는 날짜 범위를 지정하므로 =로만 비교할 수 있습니다."
+    "function_needs_parentheses": "검색 함수의 값은 괄호 안에 입력합니다. 예: note.isEditedOn(TODAY)."
   },
   "search_completion": {
     "note": "노트 제목, 속성 및 관련 노트",
@@ -5245,7 +5251,9 @@
     "property_reminder": "특정 날짜 또는 날짜 범위의 미리 알림",
     "date_today_ahead": "오늘부터 원하는 일수 이후",
     "date_month_ahead": "이번 달부터 원하는 개월 수 이후",
-    "reminder_range": "한 날짜부터 다른 날짜까지의 범위"
+    "reminder_range": "한 날짜부터 다른 날짜까지의 범위",
+    "function_is_edited_on": "특정 날짜 또는 날짜 범위 내에 편집됨",
+    "function_is_due_on": "특정 날짜 또는 날짜 범위에 마감되는 할 일"
   },
   "lightbox": {
     "image": "이미지",
@@ -5457,7 +5465,9 @@
     "next-week": "다음 주",
     "clear": "지우기",
     "done": "완료",
-    "no_date_available": "선택할 수 있는 날짜가 없습니다."
+    "no_date_available": "선택할 수 있는 날짜가 없습니다.",
+    "no_date": "날짜 없음",
+    "no_time": "시간 없음"
   },
   "sort_selection": {
     "sort_blocks": "블록 정렬",
@@ -5785,7 +5795,8 @@
     "daily-budget-script": "<script /> 스크립트가 일일 알림 한도에 도달하여 당분간 새 알림을 받지 않습니다.",
     "source-script": "<script /> 스크립트에서 보냄",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "대기 중인 미리 알림 {{count}}개"
+    "reminder-summary_other": "대기 중인 미리 알림 {{count}}개",
+    "settings": "알림 설정"
   },
   "notification_settings": {
     "alerts_title": "알림 설정",
@@ -6277,10 +6288,6 @@
     "custom": "사용자 지정",
     "several": "여러 번",
     "remind_before": "미리 알림 시점",
-    "custom_unit": "단위",
-    "unit_minutes": "분",
-    "unit_hours": "시간",
-    "unit_days": "일",
     "priority_high": "높음",
     "priority_medium": "보통",
     "priority_low": "낮음",
@@ -6292,7 +6299,55 @@
     "snooze_next_week": "다음 주",
     "snooze": "미루기",
     "delete_changed": "미리 알림이 변경되어 삭제하지 않았습니다.",
-    "delete_failed": "미리 알림을 삭제할 수 없습니다."
+    "delete_failed": "미리 알림을 삭제할 수 없습니다.",
+    "snooze_refused": "이 미리 알림은 더 이상 유효하지 않아 다시 알리지 않습니다.",
+    "priority_high_description": "소리를 재생하고 닫을 때까지 알림 팝업을 표시합니다",
+    "priority_medium_description": "소리를 재생하고 몇 초 동안 알림 팝업을 표시합니다",
+    "priority_low_description": "소리나 알림 팝업 없이 읽지 않은 알림 수만 늘립니다",
+    "due_with_date": "{{status}} ({{date}})",
+    "request_reschedule_help": "활성화하면 이 미리 알림의 새 날짜를 선택하라는 메시지가 표시됩니다. 문서 갱신, 도메인 이름 만료, 후속 예약 등 일정이 고정되지 않은 경우에 유용합니다.",
+    "overdue_since_date": "{{status}} ({{date}}부터)",
+    "due_tomorrow": "내일 마감",
+    "due_now": "지금 마감",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "{{count}}분 후 마감",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "{{count}}시간 지남",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "{{count}}분 지남",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "{{count}}시간 후 마감",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "{{count}}일 후 마감",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "{{count}}주 지남",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "{{count}}일 지남",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "{{count}}주 후 마감",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "{{count}}개월 후 마감",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "{{count}}개월 지남",
+    "mark_as_title": "다음으로 표시",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "{{date}} 완료 처리",
+    "mark_skips": "{{date}} 건너뛰기",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "알림 {{count}}개 닫기",
+    "mark_ends": "반복 일정 종료",
+    "mark_reminds_again": "{{date}}에 다시 알림",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "{{date}}의 알림 {{count}}개도 닫기",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "각 선택지는 알림 {{count}}개를 닫습니다.",
+    "mark_choose_again": "선택지가 변경되었습니다. 다시 선택하세요.",
+    "mark_moved": "다음: {{date}}. 실행 취소하면 할 일만 복원되고 알림은 복원되지 않습니다.",
+    "mark_zone": "시간은 {{zone}} 기준입니다.",
+    "mark_gone": "이 알림은 더 이상 유효하지 않습니다. 할 일을 확인하세요.",
+    "mark_not_restored": "할 일이 다시 변경되어 복원되지 않았습니다.",
+    "open_task": "할 일 열기",
+    "mark_unsure": "Trilium에서 응답을 확인하지 못했습니다. 다시 시도하기 전에 할 일을 확인하세요."
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6300,15 +6355,16 @@
   "reminder_default_options": {
     "title": "미리 알림 기본값",
     "title_prefix": "알림 제목 접두사",
-    "remind_at_start": "일정 시작 시 미리 알림",
-    "remind_at_end": "일정 종료 시 미리 알림",
+    "remind_at_start": "모든 일정 시작 시 미리 알림",
+    "remind_at_end": "모든 일정 종료 시 미리 알림",
     "notify": "알림 보내기",
     "snooze": "다시 알림 간격",
     "snooze_default": "기본값",
     "snooze_for": "다시 알림까지",
     "off_elsewhere": "컬렉션에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다.",
     "inherited_hint": "컬렉션에 상속된 라벨이 이 시간을 설정합니다.",
-    "several_hint": "이 컬렉션에는 미리 알림 시간이 여러 개 있습니다. 변경하려면 노트의 속성을 편집하세요."
+    "several_hint": "이 컬렉션에는 미리 알림 시간이 여러 개 있습니다. 변경하려면 노트의 속성을 편집하세요.",
+    "title_prefix_placeholder": "예: 생일, 약속"
   },
   "reminder_dialog": {
     "set_reminder": "미리 알림 설정...",
@@ -6329,7 +6385,7 @@
     "snoozed": "미룸",
     "snoozed_until": "{{time}}까지 미룸",
     "invalid": "유효하지 않음",
-    "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 #reminder 라벨을 수정하거나 삭제하세요.",
+    "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 {{label}} 라벨을 수정하거나 삭제하세요.",
     "notifications_off": "두 알림 모두 꺼져 있습니다.",
     "longhand_notice": "날짜와 시간을 변경하면 캘린더 일정도 새 날짜로 이동합니다.",
     "no_end_hint": "먼저 종료 시점을 설정하세요.",
@@ -6339,7 +6395,8 @@
     "create": "만들기",
     "save": "저장",
     "notify_at_end": "종료 시 알림",
-    "renew_schedule": "이 미리 알림의 일정 다시 설정"
+    "renew_schedule": "이 미리 알림의 일정 다시 설정",
+    "end_date_optional": "종료 날짜(선택 사항)"
   },
   "date_input": {
     "open_calendar": "달력 열기",
@@ -6392,7 +6449,9 @@
     "group_by": "그룹화 기준",
     "group_by_day": "일",
     "group_by_year": "연도",
-    "group_by_month": "월"
+    "group_by_month": "월",
+    "collapse_groups": "모든 그룹 접기",
+    "expand_groups": "모든 그룹 펼치기"
   },
   "reminder_list": {
     "search_placeholder": "미리 알림 검색",
@@ -6429,6 +6488,101 @@
     "retry": "다시 시도",
     "search_too_long": "최대 10개 단어와 1,000자 이내로 검색하세요.",
     "empty_search": "검색 조건에 맞는 미리 알림이 없습니다.",
-    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다."
+    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다.",
+    "mark_as": "다음으로 표시…"
+  },
+  "tasks_view": {
+    "add-task": "할 일 추가",
+    "new-task-placeholder": "할 일 추가",
+    "no-tasks": "이 컬렉션에는 할 일이 없습니다.",
+    "due-tomorrow": "내일",
+    "due-yesterday": "어제",
+    "due-today": "오늘",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "마감: {{date}}",
+    "completed-tooltip": "완료: {{date}}",
+    "completed-date": "완료",
+    "set-due-date": "마감일 설정",
+    "due-date": "마감일",
+    "group-overdue": "기한 지남",
+    "group-today": "오늘",
+    "group-tomorrow": "내일",
+    "group-upcoming": "예정",
+    "group-high": "높은 우선순위",
+    "group-undated": "마감일 없음",
+    "group-medium": "보통 우선순위",
+    "group-no-priority": "우선순위 없음",
+    "completed-tasks-menu": "완료한 할 일",
+    "group-low": "낮은 우선순위",
+    "group-completed": "완료",
+    "archive-completed": "완료한 할 일 보관",
+    "delete-completed": "완료한 할 일 삭제…",
+    "close-details": "할 일 상세 닫기",
+    "restore-details": "할 일을 목록 옆에 다시 표시",
+    "set-reminder": "미리 알림 설정",
+    "reminder-tooltip": "미리 알림: {{date}}",
+    "reminder": "미리 알림",
+    "undo": "실행 취소",
+    "next-occurrence": "다음 일정: {{date}}",
+    "recurrence-custom-hint": "이 규칙으로는 할 일을 반복할 수 없습니다. 완료로 표시하면 반복하지 않고 완료됩니다. 다른 규칙을 선택하려면 이 규칙을 지우세요.",
+    "task-color": "할 일 색상",
+    "edit-task-states": "할 일 상태 편집",
+    "status": "상태",
+    "duplicate": "복제",
+    "delete": "삭제…",
+    "move-up": "위로 이동",
+    "move-down": "아래로 이동",
+    "set-priority": "우선순위 설정",
+    "priority-none": "없음",
+    "priority-low": "낮음",
+    "priority": "우선순위",
+    "priority-medium": "보통",
+    "priority-high": "높음",
+    "priority-tooltip-low": "낮은 우선순위",
+    "expand-details": "할 일을 화면 전체로 펼치기",
+    "priority-tooltip-medium": "보통 우선순위",
+    "priority-tooltip-high": "높은 우선순위",
+    "hints": {
+      "title": "할 일 목록",
+      "navigate": "이전 / 다음 할 일",
+      "first_last": "첫 번째 / 마지막 할 일",
+      "open": "할 일 상세 표시",
+      "toggle": "할 일을 완료하거나 미완료로 되돌리기",
+      "move": "할 일을 위 / 아래로 이동",
+      "delete": "할 일 삭제"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "종료된 할 일",
+    "reminder": {
+      "name": "미리 알림",
+      "task_closed_hint": "이 할 일은 완료되었거나 취소되었으므로 미리 알림을 보내지 않습니다."
+    },
+    "due": {
+      "name": "마감일",
+      "new_title": "새 마감일",
+      "edit_title": "마감일 편집",
+      "start_date": "마감일",
+      "notify": "알림",
+      "at_start": "마감일에",
+      "longhand_notice": "날짜와 시간을 변경하면 할 일의 마감일도 변경됩니다.",
+      "notifications_off": "알림이 꺼져 있습니다.",
+      "remind": "마감일에 알림",
+      "off_elsewhere_hint": "할 일이 할 일 목록 등에서 상속한 라벨에 의해 이 알림이 꺼져 있습니다.",
+      "inherited_hint": "할 일이 할 일 목록 등에서 상속한 라벨에 의해 이 시간이 설정됩니다.",
+      "several_hint": "이 할 일에는 여러 알림 시간이 설정되어 있습니다. 변경하려면 노트의 속성을 편집하세요.",
+      "task_closed_hint": "이 할 일은 완료되었거나 취소되었으므로 마감일 알림을 보내지 않습니다.",
+      "tree_tooltip": "마감일 미리 알림이 {{time}}(으)로 설정되었습니다.",
+      "tree_tooltip_snoozed": "마감일 미리 알림이 {{time}}(으)로 설정되었습니다. {{until}}까지 미뤄졌습니다.",
+      "tree_tooltip_dismissed": "마감일 미리 알림이 {{time}}(으)로 설정되었습니다. 닫았습니다.",
+      "chat_before": "마감일 {{duration}} 전",
+      "chat_follows": "할 일의 마감일에 맞춰 이동",
+      "defaults_off_elsewhere_hint": "할 일 목록이 상속한 라벨에 의해 이 알림이 꺼져 있습니다."
+    }
+  },
+  "code_editor": {
+    "unfold_line": "줄 펼치기",
+    "fold_line": "줄 접기",
+    "folded_code": "접힌 코드"
   }
 }

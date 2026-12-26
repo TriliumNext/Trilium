@@ -308,7 +308,14 @@
       "period": "午前 / 午後",
       "clear": "時刻をクリア",
       "not_set": "未設定"
-    }
+    },
+    "edited_notes_month": "今月編集されたノート",
+    "edited_notes_year": "今年編集されたノート",
+    "reminders_day": "今日のリマインダー",
+    "reminders_month": "今月のリマインダー",
+    "reminders_year": "今年のリマインダー",
+    "select_today": "今日を選択",
+    "jump_to_selected_date": "選択した日付に移動"
   },
   "note_icon": {
     "change_note_icon": "ノートアイコンの変更",
@@ -584,7 +591,7 @@
     "undeleted_to_default_location": "元の場所が存在しないため、ノートは \"{{- title}}\" に復元されました。"
   },
   "sort_child_notes": {
-    "sort_children_by": "子ノートの並び替え...",
+    "sort_children_by": "子ノートの並べ替え...",
     "sorting_criteria": "並べ替えの基準",
     "title": "タイトル",
     "date_created": "作成日",
@@ -925,7 +932,8 @@
     "dashboard": "ダッシュボード",
     "open_all_limit_exceeded": "一度に開こうとしているノートが多すぎます（{{count}}）。上限は {{max}} です。先に検索結果を絞り込んでください。",
     "included_notes": "含まれるノート",
-    "search-preview": "検索プレビュー"
+    "search-preview": "検索プレビュー",
+    "tasks": "タスクリスト"
   },
   "note_types": {
     "geo-map": "ジオマップ",
@@ -1538,7 +1546,7 @@
     "run_at_hour": "何時に実行するかを指定します。 <code>#run=hourly</code> と併用してください。1日に複数回実行したい場合は、複数回定義できます。",
     "disable_inclusion": "このラベルが付いたスクリプトは親スクリプトの実行には含まれません。",
     "sorted": "子ノートをタイトルのアルファベット順で並べ替えます。値を指定すると、別の基準で並べ替えることも可能です: その場合、カンマ区切りのレベルで指定します。各レベルには、<code>#name</code> 形式のラベル、あるいは <code>title</code>,<code>dateCreated</code>,<code>dateModified</code> のいずれかを指定し、必要に応じて <code>asc</code>（昇順）または <code>desc</code>（降順）を付け加えます（例: <code>#priority desc, title</code>）。ラベルや <code>folders</code> の後に <code>first</code> または <code>last</code> を指定すると、それらに該当するノートをまとめて配置できます（例: <code>#archived last, folders first, title</code>）。<code>#</code> を付けずに名前だけを指定した場合は、そのプロパティ、あるいはその名前のラベルに基づいて並べ替えが行われます。",
-    "sort_direction": "ディレクション（方向指定）の <code>#sorted</code> は、子ノートを次の順序に並び替えます: <code>desc</code> を指定すると降順になり、それ以外の値を指定すると昇順になります。レベルの後に <code>asc</code>,<code>desc</code>,<code>first</code>,または <code>last</code> が指定された場合、それらは無視されます。なお、<code>#sorted</code> が設定されていない限り、これらの指定はすべて無視されます。",
+    "sort_direction": "ディレクション（方向指定）の <code>#sorted</code> は、子ノートを次の順序に並べ替えます: <code>desc</code> を指定すると降順になり、それ以外の値を指定すると昇順になります。レベルの後に <code>asc</code>,<code>desc</code>,<code>first</code>,または <code>last</code> が指定された場合、それらは無視されます。なお、<code>#sorted</code> が設定されていない限り、これらの指定はすべて無視されます。",
     "sort_folders_first": "フォルダ（子を持つノート）は最上部に並べ替えられます。ただし、<code>#sorted</code> で <code>folders</code> 自体の配置が指定されている場合（例: <code>folders last</code>）は、このルールは無視されます。",
     "top": "指定されたノートをその親ノートの一番上に表示します（並べ替えらた親ノートにのみ適用されます）。",
     "hide_promoted_attributes": "このノートのプロモート属性を非表示にする。",
@@ -1801,7 +1809,19 @@
     "reminder_notify_before_start": "開始通知のタイミング: 開始時刻ちょうどなら <code>on</code>、事前通知なら <code>1d</code> や <code>1h30m</code> のように時間を指定、通知しない場合は <code>off</code>。この名前のラベルを追加するごとに通知が1 件追加されます。",
     "reminder_notify_before_end": "予定の終了通知の追加: 終了時刻ちょうどなら <code>on</code>、事前通知なら <code>10m</code> のように指定します。<code>off</code> にすると、ノートが継承している通知を無効にします。",
     "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。",
-    "recurrence_exception": "繰り返し予定をスキップする日付（例: <code>2026-12-25</code>）。スキップする日付ごとに 1 つのラベルを追加します。リマインダーもその日はスキップされます。"
+    "recurrence_exception": "繰り返し予定をスキップする日付（例: <code>2026-12-25</code>）。スキップする日付ごとに 1 つのラベルを追加します。リマインダーもその日はスキップされます。",
+    "task_state": "タスクリスト内のタスクの状態を示す識別子（<code>done</code> やカスタムした状態など）。未完了のタスクには設定されません。",
+    "task_completed_date": "タスクリスト内のタスクが完了状態になった日時（UTCからのオフセットを含む。例: <code>2026-12-21T09:30:00+02:00</code>）。タスクが未完了状態に戻ると削除されます。",
+    "due_date": "タスクリスト内のタスクの期限（例: <code>2026-12-28</code>）。タスクリスト上のタスクに期限が表示され、<code>#due</code> と組み合わせると通知が届きます。",
+    "due_time": "タスクリスト内のタスクの期限時刻（例: <code>14:00</code>）。 <code>#dueDate</code> と組み合わせて使用します。<code>#due</code> を設定すると、この時刻に通知されます。",
+    "task_recurrence": "タスクリスト内のタスクの繰り返し設定（iCalendar ルール形式。例: <code>RRULE:FREQ=WEEKLY</code>）。タスクを完了にすると、<code>#dueDate</code> が次の日付に移動します。",
+    "task_priority": "タスクリスト内のタスクの優先度: <code>low</code>, <code>medium</code> または <code>high</code>。これ以外の値は優先度なしとして扱われます。",
+    "tasks_group_by": "タスクリスト内の未完了タスクのグループ化方法: <code>priority</code> または <code>none</code>。指定しない場合は期限ごとにグループ化されます。",
+    "tasks_sort_by": "タスクリスト内の各グループにおける未完了タスクの並び順: <code>priority</code>, <code>title</code>, <code>dateCreated</code> または <code>manual</code>。指定しない場合は期限順に並び替えられます。",
+    "due": "タスクの期限が来ると通知します。値を指定しないとタスクの <code>#dueDate</code> と <code>#dueTime</code> が使用され、タスクリスト側で継承可能（inheritable）に設定するとすべてのタスクに適用されます。<code>off</code> を指定すると継承された通知をオフにできます。それ以外の値を入力すると、独自の期限日時として扱われます（例: <code>2026-12-28 09:00 | 請求書の支払い</code>）。",
+    "due_notify_before_start": "期限に関する通知のタイミング: 期限当日なら <code>on</code>、それより前なら <code>1d</code> や <code>1h30m</code> のように指定し、通知しない場合は <code>off</code> にします。このラベルを複数追加することで、複数の通知を設定することも可能です。",
+    "due_description": "通知に表示されるテキストです。指定しない場合は期限日時が表示されます。",
+    "task_series": "繰り返しタスクの最初の日付を記録し、次の日付へ移動しても期限日のリマインダーが維持されるようにします。Trilium によって自動的に管理されます。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -1988,19 +2008,16 @@
     "reset_launcher_confirm": "本当に「{{title}}」をリセットしますか？ このノート（およびその子ノート）のすべてのデータと設定が失われ、ランチャーは元の場所に戻ります。"
   },
   "highlighting": {
-    "title": "コードブロック",
-    "description": "テキストノート内のコードブロックの構文ハイライトを制御します。コードノートには影響しません。",
-    "color-scheme": "カラースキーム"
+    "title": "コードブロック"
   },
   "code_block": {
     "word_wrapping": "単語の折り返し",
-    "theme_none": "構文ハイライトなし",
-    "theme_group_light": "ライトテーマ",
-    "theme_group_dark": "ダークテーマ",
     "copy_title": "クリップボードにコピー",
     "click_to_copy": "クリックしてコピー",
     "tab_width": "タブ幅",
-    "tab_width_unit": "スペース"
+    "tab_width_unit": "スペース",
+    "decrease_indent": "インデントを減らす",
+    "increase_indent": "インデントを増やす"
   },
   "editor": {
     "title": "エディター"
@@ -2440,9 +2457,6 @@
     "target_parent_note": "対象の親ノート",
     "description": "各ノートを対象ノートの下に移動します。複数の親を持つノートは移動ではなくクローンが作成されます。また、対象ノートの親など、移動できないノートはそのまま元の場所に留まります。"
   },
-  "onclick_button": {
-    "no_click_handler": "ボタン ウィジェット '{{componentId}}' にはクリック ハンドラーが定義されていません"
-  },
   "protected_session_status": {
     "active": "保護されたセッションが有効です。クリックして保護されたセッションを終了します。",
     "inactive": "クリックして保護されたセッションに入る"
@@ -2452,7 +2466,6 @@
   },
   "editable_text": {
     "placeholder": "ここにノートの内容を入力...",
-    "auto-detect-language": "自動検出",
     "editor_crashed_details_button": "詳細を見る...",
     "editor_crashed_details_intro": "このエラーが何度も発生する場合は、以下の情報を貼り付けて GitHub に報告することを検討してください。",
     "editor_crashed_details_title": "技術情報",
@@ -2475,7 +2488,6 @@
     "enter_password_instruction": "保護されたノートを表示するにはパスワードを入力する必要があります:",
     "start_session_button": "保護されたセッションを開始",
     "started": "保護されたセッションが開始されました。",
-    "wrong_password": "パスワードが間違っています。",
     "protecting-finished-successfully": "保護が正常に完了しました。",
     "unprotecting-finished-successfully": "保護の解除が正常に完了しました。",
     "protecting-in-progress": "保護中: {{count}}",
@@ -2513,16 +2525,10 @@
   "code_mime_types": {
     "title": "ドロップダウンで利用可能なMIMEタイプ",
     "tooltip_syntax_highlighting": "構文ハイライト表示",
-    "tooltip_code_block_syntax": "テキストノート内のコードブロック",
-    "tooltip_code_note_syntax": "コードノート",
     "trilium_log": "Trilium ログ",
     "description": "コードノートまたはコードブロックの言語を選択する際に表示される言語。",
     "sort_alphabetically": "アルファベット順に並べ替え",
-    "badge_code_blocks": "コードブロック",
-    "badge_code_notes": "コードノート",
     "remove": "リストから削除",
-    "badge_code_blocks_tooltip": "テキストノート内のコードブロックで構文ハイライトが利用可能",
-    "badge_code_notes_tooltip": "コードノートで構文ハイライトが利用可能",
     "add_title": "言語を追加",
     "add_another_other": "別の言語を追加（{{count}} 件利用可能）",
     "trilium_search_query": "Trilium 検索クエリ"
@@ -2804,9 +2810,14 @@
     "hide-routine-events": "定期的な予定を非表示",
     "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。",
     "remind-for": "通知のタイミング",
-    "remind-for-start": "予定の開始時",
-    "remind-for-end": "予定の終了時",
-    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによってオフになっています。"
+    "remind-for-start": "各予定の開始時",
+    "remind-for-end": "各予定の終了時",
+    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによってオフになっています。",
+    "tasks-group-by": "グループ化",
+    "tasks-group-none": "なし",
+    "tasks-sort-by": "並べ替え",
+    "tasks-sort-manual": "手動",
+    "tasks-notify-when-due": "タスクの期限が来たら通知する"
   },
   "call_to_action": {
     "next_theme_title": "新しいTriliumテーマをお試しください",
@@ -3480,7 +3491,8 @@
     "reminder_at_end": "終了時",
     "reminder_before_end": "終了の {{duration}} 前",
     "reminder_priority_low": "優先度: 低",
-    "reminder_priority_high": "優先度: 高"
+    "reminder_priority_high": "優先度: 高",
+    "reminder_outlook_suppressed": "タスクが完了またはキャンセルされると表示されません。"
   },
   "sidebar_chat": {
     "title": "AI チャット",
@@ -3961,7 +3973,6 @@
       "undefined-name": "未定義の識別子",
       "invalid-name": "無効な識別子",
       "duplicate-name": "重複した識別子",
-      "missing-title": "タイトルがありません",
       "missing-icon": "アイコンがありません",
       "invalid-symbol": "マークダウン記号は \"[\", \" \", \"X\", \"]\" を除き 1 文字である必要があります",
       "duplicate-symbol": "重複したマークダウン記号"
@@ -4041,8 +4052,6 @@
       "insert-a-table": "表を挿入。",
       "insert-date-time": "日付 / 時刻を挿入",
       "insert-footnote-0": "脚注を挿入 %0",
-      "insert-paragraph-after-code-block": "コードブロックの後に段落を挿入",
-      "insert-paragraph-before-code-block": "コードブロックの前に段落を挿入",
       "insert-text-snippet": "テキストスニペットを挿入",
       "internal-link": "内部リンク",
       "keyboard-shortcut": "キーボードショートカット",
@@ -4246,7 +4255,6 @@
       "collapse-or-expand-the-section-of-a-heading": "見出しセクションを折りたたむ、または展開",
       "section-collapsed": "セクションは折りたたまれています",
       "section-expanded": "セクションは展開されています",
-      "a-widget-cannot-be-put-into-a-code-block": "ウィジェットをコードブロック内に配置することはできません",
       "0-lines-yanked": "%0 行をヤンクしました",
       "0-lines-yanked-into-1": "%0 行を \"%1 にヤンクしました",
       "the-count-stopped-at-a-heading": "見出しの位置でカウントが停止しました",
@@ -4307,8 +4315,6 @@
       "its-paragraphs": "その段落",
       "the-whole-quote": "引用全体",
       "the-whole-admonition": "注釈全体",
-      "its-lines": "その行",
-      "the-code-block": "コードブロック",
       "its-content": "その内容",
       "the-title": "タイトル",
       "the-whole-block": "ブロック全体",
@@ -5193,7 +5199,7 @@
     "content_not_ordered": "ノートの内容はテキストであるため、順序（大小）による比較はできません。代わりに *=* を使用して一致させてください。",
     "compare_the_title": "タイトルを比較",
     "use_operator": "{{operator}} を使用",
-    "reminder_needs_equals": "note.reminder は日付または日付の範囲を指定するため、比較には = のみ使用できます。"
+    "function_needs_parentheses": "検索関数は括弧内に値を指定します（例: note.isEditedOn(TODAY)）。"
   },
   "search_completion": {
     "note": "ノートのタイトル、プロパティ、およびリレーション先のノート",
@@ -5245,7 +5251,9 @@
     "property_reminder": "指定した日付または指定期間内のリマインダー",
     "date_today_ahead": "今日から指定日数後",
     "date_month_ahead": "今月から指定ヶ月後",
-    "reminder_range": "開始日から終了日までの範囲"
+    "reminder_range": "開始日から終了日までの範囲",
+    "function_is_edited_on": "指定した日付または期間内に編集",
+    "function_is_due_on": "指定した日付または指定期間内が期限"
   },
   "lightbox": {
     "image": "画像",
@@ -5457,7 +5465,9 @@
     "next-week": "来週",
     "clear": "クリア",
     "done": "完了",
-    "no_date_available": "選択可能な日付がありません。"
+    "no_date_available": "選択可能な日付がありません。",
+    "no_date": "日付なし",
+    "no_time": "時刻なし"
   },
   "canvas": {
     "thin_stroke": "細いペン先",
@@ -5785,7 +5795,8 @@
     "handler-failed": "通知アクションの実行に失敗しました。詳細はブラウザのコンソールを確認してください。",
     "category-tooltip": "通知カテゴリー",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} 件のリマインダーが待機中"
+    "reminder-summary_other": "{{count}} 件のリマインダーが待機中",
+    "settings": "通知設定"
   },
   "notification_settings": {
     "alerts_title": "アラート",
@@ -6277,10 +6288,6 @@
     "custom": "カスタム",
     "several": "複数回",
     "remind_before": "事前に通知",
-    "custom_unit": "単位",
-    "unit_minutes": "分",
-    "unit_hours": "時間",
-    "unit_days": "日",
     "priority_high": "高",
     "priority_medium": "中",
     "priority_low": "低",
@@ -6292,7 +6299,55 @@
     "snooze_next_week": "来週",
     "snooze": "スヌーズ",
     "delete_changed": "リマインダーが変更されたため、削除されませんでした。",
-    "delete_failed": "リマインダーを削除できませんでした。"
+    "delete_failed": "リマインダーを削除できませんでした。",
+    "snooze_refused": "このリマインダーはすでに適用対象外のため、スヌーズされませんでした。",
+    "priority_high_description": "通知音を鳴らし、閉じるまで消えないトースト通知を表示",
+    "priority_medium_description": "通知音を鳴らし、数秒間トースト通知を表示",
+    "priority_low_description": "通知音やトースト通知は出さず、未読数のみを増やす",
+    "request_reschedule_help": "有効にすると、このリマインダーの新しい日付を選択するよう求められます。書類の更新、ドメインの有効期限、フォローアップの予定など、決まった周期で繰り返さない予定に便利です。",
+    "due_now": "現在が期限",
+    "due_tomorrow": "明日が期限",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "期限まであと {{count}} 分",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "期限を {{count}} 分超過",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "期限まであと {{count}} 時間",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "期限を {{count}} 時間超過",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "期限まであと {{count}} 日",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "期限を {{count}} 日超過",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "期限まであと {{count}} 週間",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "期限を {{count}} 週間超過",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "期限まであと {{count}} か月",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "期限を {{count}} か月超過",
+    "mark_as_title": "ステータスを変更",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "{{date}} を完了",
+    "mark_skips": "{{date}} をスキップ",
+    "mark_ends": "繰り返しを終了",
+    "mark_reminds_again": "{{date}} に再通知",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "{{count}} 件の通知を削除",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "{{date}} の通知 {{count}} 件も削除",
+    "mark_choose_again": "選択肢が変更されました。もう一度選択してください。",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "どの選択肢を選んでも {{count}} 件の通知が削除されます。",
+    "mark_zone": "時刻は {{zone}} 基準です。",
+    "mark_moved": "次回: {{date}}。元に戻すとタスクは復元されますが、通知は復元されません。",
+    "mark_not_restored": "タスクが再度変更されたため、復元されませんでした。",
+    "mark_gone": "この通知は最新ではありません。タスクを確認してください。",
+    "mark_unsure": "Trilium で回答を確認できませんでした。再試行する前にタスクを確認してください。",
+    "open_task": "タスクを開く",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}}（{{date}}から）"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6300,15 +6355,16 @@
   "reminder_default_options": {
     "title": "リマインダーのデフォルト設定",
     "title_prefix": "通知タイトルの接頭辞",
-    "remind_at_start": "予定の開始時に通知",
-    "remind_at_end": "予定の終了時に通知",
+    "remind_at_start": "各予定の開始時に通知",
+    "remind_at_end": "各予定の終了時に通知",
     "notify": "通知",
     "snooze": "スヌーズ間隔",
     "snooze_default": "デフォルト",
     "snooze_for": "スヌーズ間隔",
     "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによってオフになっています。",
     "inherited_hint": "この時刻は、コレクションが継承したラベルによって設定されています。",
-    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。",
+    "title_prefix_placeholder": "例: 誕生日,予約"
   },
   "reminder_dialog": {
     "set_reminder": "リマインダーを設定...",
@@ -6329,7 +6385,7 @@
     "snoozed": "スヌーズ中",
     "snoozed_until": "{{time}} までスヌーズ中",
     "invalid": "無効",
-    "invalid_hint": "このリマインダーを読み取れません。ノートの属性にある #reminder ラベルを変更するか、削除してください。",
+    "invalid_hint": "このリマインダーを読み取れません。ノートの属性から {{label}} ラベルを変更するか、削除してください。",
     "notifications_off": "両方の通知がオフになっています。",
     "longhand_notice": "日時を変更すると、カレンダーの予定も新しい日時に移動します。",
     "no_end_hint": "先に終了時刻を設定してください。",
@@ -6339,7 +6395,8 @@
     "create": "作成",
     "save": "保存",
     "notify_at_end": "終了時に通知",
-    "renew_schedule": "このリマインダーのスケジュールを更新"
+    "renew_schedule": "このリマインダーのスケジュールを更新",
+    "end_date_optional": "終了日（任意）"
   },
   "date_input": {
     "open_calendar": "カレンダーを開く",
@@ -6392,7 +6449,9 @@
     "group_by": "グループ化",
     "group_by_day": "日",
     "group_by_month": "月",
-    "group_by_year": "年"
+    "group_by_year": "年",
+    "collapse_groups": "すべてのグループを折りたたむ",
+    "expand_groups": "すべてのグループを展開"
   },
   "reminder_list": {
     "search_placeholder": "リマインダーを検索",
@@ -6429,6 +6488,101 @@
     "empty": "リマインダーはありません",
     "empty_search": "検索条件に一致するリマインダーはありません。",
     "search_too_long": "検索は 10 単語以内、1,000 文字以内で入力してください。",
-    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。"
+    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。",
+    "mark_as": "ステータスを変更..."
+  },
+  "tasks_view": {
+    "no-tasks": "このコレクションにタスクはありません。",
+    "new-task-placeholder": "タスクを追加",
+    "add-task": "タスクを追加",
+    "due-today": "今日",
+    "due-tomorrow": "明日",
+    "due-yesterday": "昨日",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "期限: {{date}}",
+    "completed-date": "完了",
+    "completed-tooltip": "完了日: {{date}}",
+    "due-date": "期限",
+    "set-due-date": "期限を設定",
+    "group-overdue": "期限切れ",
+    "group-today": "今日",
+    "group-tomorrow": "明日",
+    "group-upcoming": "今後の予定",
+    "group-undated": "期限なし",
+    "group-high": "優先度: 高",
+    "group-medium": "優先度: 中",
+    "group-low": "優先度: 低",
+    "group-no-priority": "優先度なし",
+    "group-completed": "完了",
+    "completed-tasks-menu": "完了したタスク",
+    "archive-completed": "完了したタスクをアーカイブ",
+    "delete-completed": "完了したタスクを削除...",
+    "close-details": "タスクの詳細を閉じる",
+    "expand-details": "タスクを画面全体に拡大",
+    "restore-details": "タスクをリストの横に戻す",
+    "reminder": "リマインダー",
+    "set-reminder": "リマインダーを設定",
+    "reminder-tooltip": "{{date}} にリマインド",
+    "next-occurrence": "次回: {{date}}",
+    "undo": "元に戻す",
+    "recurrence-custom-hint": "このルールではタスクを繰り返すことができないため、完了にするとそのまま終了します。別のルールを選択するには、現在のルールを解除してください。",
+    "task-color": "タスクの色",
+    "status": "ステータス",
+    "edit-task-states": "タスクのステータスを編集",
+    "duplicate": "複製",
+    "delete": "削除...",
+    "move-up": "上に移動",
+    "move-down": "下に移動",
+    "priority": "優先度",
+    "set-priority": "優先度を設定",
+    "priority-none": "なし",
+    "priority-low": "低",
+    "priority-medium": "中",
+    "priority-high": "高",
+    "priority-tooltip-low": "優先度: 低",
+    "priority-tooltip-medium": "優先度: 中",
+    "priority-tooltip-high": "優先度: 高",
+    "hints": {
+      "title": "タスクリスト",
+      "navigate": "前 / 次のタスク",
+      "first_last": "最初 / 最後のタスク",
+      "open": "タスクの詳細を表示",
+      "toggle": "タスクを完了にする、または未完了に戻す",
+      "move": "タスクを上 / 下に移動",
+      "delete": "タスクを削除"
+    }
+  },
+  "reminder_classes": {
+    "task_closed": "終了したタスク",
+    "reminder": {
+      "name": "リマインダー",
+      "task_closed_hint": "このタスクは完了またはキャンセルされているため、リマインダーは通知されません。"
+    },
+    "due": {
+      "name": "期限",
+      "new_title": "新しい期限",
+      "edit_title": "期限を編集",
+      "start_date": "期限",
+      "notify": "通知",
+      "at_start": "期限が来たとき",
+      "longhand_notice": "日時を変更すると、タスクの期限も変更されます。",
+      "notifications_off": "通知はオフになっています。",
+      "remind": "期限が来たら通知",
+      "off_elsewhere_hint": "この通知は、タスクリストなどからタスクが継承したラベルによってオフになっています。",
+      "inherited_hint": "この時刻は、タスクリストなどからタスクが継承したラベルによって設定されています。",
+      "several_hint": "このタスクには複数の通知時刻が設定されています。変更するにはノートの属性を編集してください。",
+      "task_closed_hint": "このタスクは完了またはキャンセルされているため、期限が来ても通知されません。",
+      "tree_tooltip": "期限のリマインダー通知を {{time}} に設定しました。",
+      "tree_tooltip_snoozed": "期限のリマインダー通知を {{time}} に設定しました。{{until}} までスヌーズ中。",
+      "tree_tooltip_dismissed": "期限のリマインダー通知を {{time}} に設定しました。解除済み。",
+      "chat_before": "期限の {{duration}} 前",
+      "chat_follows": "タスクの期限に連動して移動します",
+      "defaults_off_elsewhere_hint": "この通知は、タスクリストが継承するラベルによってオフになっています。"
+    }
+  },
+  "code_editor": {
+    "fold_line": "行を折りたたむ",
+    "unfold_line": "行を展開する",
+    "folded_code": "折りたたまれたコード"
   }
 }

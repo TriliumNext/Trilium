@@ -625,8 +625,6 @@
   "code_mime_types": {
     "title": "Tipuri MIME disponibile în meniul derulant",
     "tooltip_syntax_highlighting": "Evidențiere de sintaxă",
-    "tooltip_code_block_syntax": "Blocuri de cod în notițe text",
-    "tooltip_code_note_syntax": "Notițe de tip cod",
     "trilium_log": "Log Trilium"
   },
   "confirm": {
@@ -736,7 +734,6 @@
   },
   "editable_text": {
     "placeholder": "Scrieți conținutul notiței aici...",
-    "auto-detect-language": "Automat",
     "editor_crashed_details_button": "Mai multe detalii...",
     "editor_crashed_details_intro": "Dacă întâmpinați frecvent această eroare, considerați să o raportați pe GitHub copiând informația de mai jos.",
     "editor_crashed_details_title": "Informații tehnice",
@@ -1180,9 +1177,6 @@
     "modal_title": "Selectați tipul notiței",
     "templates": "Șabloane"
   },
-  "onclick_button": {
-    "no_click_handler": "Butonul „{{componentId}}” nu are nicio acțiune la clic definită"
-  },
   "options_widget": {
     "options_change_saved": "Schimbarea opțiunilor a fost înregistrată.",
     "options_status": "Starea opțiunilor"
@@ -1266,7 +1260,6 @@
     "enter_password_instruction": "Afișarea notițelor protejate necesită introducerea parolei:",
     "start_session_button": "Deschide sesiunea protejată",
     "started": "Sesiunea protejată este activă.",
-    "wrong_password": "Parolă greșită.",
     "protecting-finished-successfully": "Protejarea a avut succes.",
     "protecting-in-progress": "Protejare în curs: {{count}}",
     "unprotecting-finished-successfully": "Deprotejarea a avut succes.",
@@ -1901,15 +1894,10 @@
     "reset": "Resetează"
   },
   "highlighting": {
-    "color-scheme": "Temă de culori",
-    "description": "Controlează evidențierea de sintaxă pentru blocurile de cod în interiorul notițelor text, notițele de tip cod nu vor fi afectate de aceste setări.",
     "title": "Blocuri de cod"
   },
   "code_block": {
     "word_wrapping": "Încadrare text",
-    "theme_none": "Fără evidențiere de sintaxă",
-    "theme_group_dark": "Teme întunecate",
-    "theme_group_light": "Teme luminoase",
     "copy_title": "Copiază în clipboard",
     "click_to_copy": "Clic pentru a copia",
     "tab_width": "Lățimea tab-ului",
@@ -3102,8 +3090,6 @@
       "insert-an-empty-mermaid-diagram": "Inserează o diagramă Mermaid goală",
       "insert-date-time": "Inserează data/ora",
       "insert-footnote-0": "Inserează nota de subsol %0",
-      "insert-paragraph-after-code-block": "Inserează un paragraf după blocul de cod",
-      "insert-paragraph-before-code-block": "Inserează un paragraf înainte de blocul de cod",
       "insert-text-snippet": "Inserează fragment de text",
       "internal-link": "Legătură internă",
       "justify-text-alignment": "Aliniază textul stânga-dreapta",
@@ -3158,7 +3144,6 @@
       "undefined-name": "identificator nedefinit",
       "invalid-name": "identificator invalid",
       "duplicate-name": "identificator duplicat",
-      "missing-title": "titlu lipsă",
       "missing-icon": "pictogramă lipsă",
       "invalid-symbol": "simbolul markdown trebuie să fie un singur caracter, cu excepția „[”, „ ”, „X” și „]”",
       "duplicate-symbol": "simbol markdown duplicat"

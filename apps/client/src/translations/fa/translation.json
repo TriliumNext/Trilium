@@ -1213,9 +1213,6 @@
     "note_attachments_short": "پیوست‌ها",
     "note_settings": "تنظیمات یادداشت"
   },
-  "onclick_button": {
-    "no_click_handler": "ابزارک دکمه «{{componentId}}» هیچ پردازشگر کلیکی تعریف‌شده‌ای ندارد."
-  },
   "protected_session_status": {
     "active": "نشست محافظت‌شده فعال است. برای خروج کلیک کنید.",
     "inactive": "برای ورود به نشست محافظت‌شده کلیک کنید"
@@ -1563,7 +1560,6 @@
     "editor_crashed_details_button": "مشاهده جزئیات بیشتر...",
     "editor_crashed_details_intro": "اگر این خطا چندین بار رخ داد، گزارش آن را در GitHub با چسباندن اطلاعات زیر ارسال کنید.",
     "editor_crashed_details_title": "اطلاعات فنی",
-    "auto-detect-language": "تشخیص خودکار",
     "nothing_selected_to_cut": "ابتدا متنی را انتخاب کنید تا آن را به یادداشت فرزند ببرید.",
     "uploading_attachment": "بارگذاری پیوست",
     "editor_error_title": "ویرایشگر متن با خطا روبه‌رو شد",
@@ -1663,7 +1659,6 @@
     "enter_password_instruction": "نمایش یادداشت محافظت‌شده نیازمند وارد کردن رمز عبور شماست:",
     "start_session_button": "شروع نشست محافظت‌شده",
     "started": "نشست محافظت‌شده شروع شده است.",
-    "wrong_password": "رمز عبور اشتباه.",
     "protecting-finished-successfully": "محافظت با موفقیت انجام شد.",
     "unprotecting-finished-successfully": "حذف محافظت با موفقیت انجام شد.",
     "protecting-in-progress": "در حال محافظت: {{count}}",
@@ -1933,8 +1928,6 @@
   "code_mime_types": {
     "title": "انواع MIME موجود در فهرست کشویی",
     "tooltip_syntax_highlighting": "برجسته‌سازی نحوی",
-    "tooltip_code_block_syntax": "بلوک‌های کد در یادداشت‌های متنی",
-    "tooltip_code_note_syntax": "یادداشت‌های کد",
     "trilium_log": "گزارش تریلیوم"
   },
   "vim_key_bindings": {
@@ -2920,15 +2913,10 @@
     "launch_bar_orientation": "جهت نوار راه‌انداز"
   },
   "highlighting": {
-    "title": "برجسته‌سازی",
-    "description": "نحو برجسته‌سازی بلوک‌های کد در یادداشت‌های متنی را کنترل می‌کند، یادداشت‌های کد تحت تأثیر قرار نمی‌گیرند.",
-    "color-scheme": "طرح رنگ"
+    "title": "برجسته‌سازی"
   },
   "code_block": {
     "word_wrapping": "شکستن کلمات",
-    "theme_none": "بدون برجسته‌سازی نحوی",
-    "theme_group_light": "پوسته‌های روشن",
-    "theme_group_dark": "پوسته‌های تاریک",
     "copy_title": "کپی در حافظهٔ موقت",
     "click_to_copy": "کلیک برای کپی",
     "tab_width": "عرض جدول",
@@ -4371,8 +4359,6 @@
       "insert-date-time": "درج تاریخ و ساعت",
       "insert-date-time-0": "درج تاریخ/زمان: %0",
       "insert-footnote-0": "درج یادداشت پانویس %0",
-      "insert-paragraph-after-code-block": "درج پاراگراف بعد از بلوک کد",
-      "insert-paragraph-before-code-block": "درج پاراگراف قبل از بلوک کد",
       "insert-text-snippet": "درج قطعهٔ متنی",
       "insert-time-0": "درج زمان: %0",
       "internal-link": "پیوند داخلی",
@@ -4528,7 +4514,6 @@
       "undefined-name": "شناسهٔ تعریف‌نشده",
       "invalid-name": "شناسهٔ نامعتبر",
       "duplicate-name": "شناسهٔ تکراری",
-      "missing-title": "عنوان موجود نیست",
       "missing-icon": "نماد موجود نیست",
       "invalid-symbol": "نماد Markdown باید یک کاراکتر باشد، به‌جز «[»، « »، «X» و «]»",
       "duplicate-symbol": "نماد Markdown تکراری"

@@ -99,15 +99,16 @@ La documentación está disponible en varios formatos:
   notas](https://docs.triliumnotes.org/user-guide/note-types/note-map), además
   de archivos con un [visor de
   PDF](https://docs.triliumnotes.org/user-guide/note-types/file/pdf) integrado
-* Las [colecciones](https://docs.triliumnotes.org/user-guide/collections)
-  muestran un grupo de notas como un
-  [calendario](https://docs.triliumnotes.org/user-guide/collections/calendar),
-  una [tabla](https://docs.triliumnotes.org/user-guide/collections/table), un
-  [tablero
-  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board), un
-  [mapa geográfico](https://docs.triliumnotes.org/user-guide/collections/geomap)
-  con marcadores de ubicación y rutas GPX, o una
-  [presentación](https://docs.triliumnotes.org/user-guide/collections/presentation)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [Navegación entre
   notas](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)
   rápida y sencilla, búsqueda de texto completo y [elevación de

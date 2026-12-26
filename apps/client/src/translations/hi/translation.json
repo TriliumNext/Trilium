@@ -48,7 +48,8 @@
     "scripting-error": "स्क्रिप्ट नोट निष्पादित होने में विफल रहा",
     "unhandled-error": {
       "title": "एक बैकग्राउंड टास्क फ़ेल हो गया",
-      "details-button": "और विवरण देखें…"
+      "details-button": "और विवरण देखें…",
+      "details-title": "तकनीकी जानकारी"
     }
   },
   "code_buttons": {
@@ -65,7 +66,11 @@
     "help_on_links": "लिंक्स पर मदद।",
     "search_note": "नोट को नाम से खोजें",
     "link_title": "लिंक टाइटल",
-    "button_add_link": "लिंक जोड़ें"
+    "button_add_link": "लिंक डालें",
+    "edit_link": "लिंक संपादित करें",
+    "fix_link": "लिंक ठीक करें",
+    "button_fix_link": "लिंक ठीक करें",
+    "web_link": "वेब पेज"
   },
   "bulk_actions": {
     "other": "अन्य",
@@ -639,9 +644,6 @@
     "print_or_export_to_pdf": "प्रिंट करें/PDF में एक्सपोर्ट करें..।",
     "save_named_revision": "नाम वाला रिवीजन सेव करें..।"
   },
-  "onclick_button": {
-    "no_click_handler": "बटन विजेट '{{componentId}}' के लिए कोई क्लिक हैंडलर तय नहीं है"
-  },
   "protected_session_status": {
     "active": "प्रोटेक्टेड सेशन सक्रिय है। बाहर निकलने के लिए क्लिक करें।",
     "inactive": "प्रोटेक्टेड सेशन शुरू करने के लिए क्लिक करें"
@@ -883,8 +885,7 @@
     "placeholder": "अपने नोट का कंटेंट यहाँ लिखें..।",
     "editor_crashed_details_button": "ज़्यादा जानकारी देखें..।",
     "editor_crashed_details_intro": "अगर यह एरर बार-बार आता है, तो नीचे दी गई जानकारी GitHub पर डालकर इसकी रिपोर्ट करें।",
-    "editor_crashed_details_title": "तकनीकी जानकारी",
-    "auto-detect-language": "अपने-आप पहचानें"
+    "editor_crashed_details_title": "तकनीकी जानकारी"
   },
   "empty": {
     "open_note_instruction": "नीचे दिए गए बॉक्स में टाइटल लिखकर नोट खोलें या ट्री में से कोई नोट चुनें।",
@@ -899,7 +900,6 @@
     "enter_password_instruction": "प्रोटेक्टेड नोट देखने के लिए आपको पासवर्ड डालना होगा:",
     "start_session_button": "प्रोटेक्टेड सेशन शुरू करें",
     "started": "प्रोटेक्टेड सेशन शुरू हो गया है।",
-    "wrong_password": "गलत पासवर्ड।",
     "protecting-finished-successfully": "प्रोटेक्ट करना सफलतापूर्वक पूरा हुआ।",
     "unprotecting-finished-successfully": "अन-प्रोटेक्ट करना सफलतापूर्वक पूरा हुआ।",
     "protecting-in-progress": "प्रोटेक्ट हो रहा है: {{count}}",
@@ -1090,9 +1090,7 @@
   },
   "code_mime_types": {
     "title": "ड्रॉपडाउन में उपलब्ध MIME टाइप्स",
-    "tooltip_syntax_highlighting": "सिंटैक्स हाइलाइटिंग",
-    "tooltip_code_block_syntax": "टेक्स्ट नोट्स में कोड ब्लॉक्स",
-    "tooltip_code_note_syntax": "कोड नोट्स"
+    "tooltip_syntax_highlighting": "सिंटैक्स हाइलाइटिंग"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "विम (Vim) की-बाइंडिंग्स",
@@ -1707,15 +1705,10 @@
     "duplicate-launcher": "डुप्लीकेट लॉन्चर <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "कोड ब्लॉक्स (Code Blocks)",
-    "description": "यह टेक्स्ट नोट्स में कोड ब्लॉक्स के रंग (syntax highlighting) कंट्रोल करता है।",
-    "color-scheme": "कलर स्कीम (Color Scheme)"
+    "title": "कोड ब्लॉक्स (Code Blocks)"
   },
   "code_block": {
     "word_wrapping": "लाइन रैपिंग (Word wrap)",
-    "theme_none": "कोई सिंटैक्स हाइलाइटिंग नहीं",
-    "theme_group_light": "हल्के (Light) थीम्स",
-    "theme_group_dark": "गहरे (Dark) थीम्स",
     "copy_title": "क्लिपबोर्ड पर कॉपी करें",
     "click_to_copy": "कॉपी करने के लिए क्लिक करें",
     "tab_width": "टैब चौड़ाई",
@@ -2538,7 +2531,6 @@
       "undefined-name": "अपरिभाषित आइडेंटिफायर",
       "invalid-name": "अमान्य आइडेंटिफायर",
       "duplicate-name": "डुप्लिकेट आइडेंटिफायर",
-      "missing-title": "लापता टाइटल",
       "missing-icon": "लापता आइकन",
       "invalid-symbol": "मार्कडाउन सिंबल एक वर्ण होना चाहिए, \"[\", \" \", \"X\", और \"]\" को छोड़कर",
       "duplicate-symbol": "डुप्लिकेट मार्कडाउन सिंबल"
@@ -2573,5 +2565,10 @@
       "type-the-content-here": "यहाँ कंटेंट टाइप करें..।",
       "undefined-custom-task-state": "अपरिभाषित कस्टम टास्क स्टेट"
     }
+  },
+  "app_links": {
+    "note_not_found": "यह लिंक एक ऐसे नोट की ओर संकेत करता है जो इस डेटाबेस में नहीं है।",
+    "day_note_missing": "जर्नल में {{date}} के लिए कोई नोट नहीं है।",
+    "create_day_note": "बनाएँ"
   }
 }

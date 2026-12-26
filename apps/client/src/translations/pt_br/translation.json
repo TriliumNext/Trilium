@@ -1,8 +1,5 @@
 {
   "code_block": {
-    "theme_none": "Sem destaque de sintaxe",
-    "theme_group_light": "Temas claros",
-    "theme_group_dark": "Temas escuros",
     "word_wrapping": "Quebra automática de linhas",
     "copy_title": "Copiar para a área de transferência",
     "tab_width_unit": "espaços",
@@ -1264,7 +1261,6 @@
   },
   "editable_text": {
     "placeholder": "Digite o conteúdo da sua nota aqui…",
-    "auto-detect-language": "Detectado automaticamente",
     "editor_crashed_details_button": "Veja mais detalhes...",
     "editor_crashed_details_intro": "Se você encontrar este erro várias vezes, considere relatá-lo no GitHub colando as informações abaixo.",
     "editor_crashed_details_title": "Informação técnica"
@@ -1281,7 +1277,6 @@
   "protected_session": {
     "enter_password_instruction": "É necessário digitar sua senha para mostrar notas protegidas:",
     "started": "A sessão protegida foi iniciada.",
-    "wrong_password": "Senha incorreta.",
     "protecting-finished-successfully": "A proteção foi finalizada com sucesso.",
     "unprotecting-finished-successfully": "A remoção da proteção foi finalizada com sucesso.",
     "protecting-in-progress": "Proteções em andamento: {{count}}",
@@ -1417,9 +1412,6 @@
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este atalho não define uma nota destino."
   },
-  "onclick_button": {
-    "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
-  },
   "database_anonymization": {
     "no_anonymized_database_yet": "Nenhuma base de dados anonimizada no momento.",
     "title": "Anonimização do Banco de Dados",
@@ -1468,8 +1460,6 @@
   "code_mime_types": {
     "title": "Tipos MIME disponíveis no dropdown",
     "tooltip_syntax_highlighting": "Realce de sintaxe",
-    "tooltip_code_block_syntax": "Blocos de código em notas de texto",
-    "tooltip_code_note_syntax": "Notas de código",
     "trilium_log": "Log do Trilium"
   },
   "vim_key_bindings": {
@@ -1888,9 +1878,7 @@
     "duplicate-launcher": "Duplicar o atalho <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Blocos de Código",
-    "description": "Controla o destaque de sintaxe para blocos de código dentro de notas de texto, notas de código não serão afetadas.",
-    "color-scheme": "Esquema de Cor"
+    "title": "Blocos de Código"
   },
   "editor": {
     "title": "Editor"
@@ -3659,8 +3647,6 @@
       "insert-an-empty-mermaid-diagram": "Inserir um diagrama Mermaid vazio",
       "insert-date-time": "Inserir data/hora",
       "insert-footnote-0": "Inserir nota de rodapé %0",
-      "insert-paragraph-after-code-block": "Inserir parágrafo após o bloco de código",
-      "insert-paragraph-before-code-block": "Inserir parágrafo antes do bloco de código",
       "insert-text-snippet": "Inserir trecho de texto",
       "internal-link": "Link interno",
       "justify-text-alignment": "Justificar o alinhamento do texto",
@@ -3719,7 +3705,6 @@
       "undefined-name": "identificador indefinido",
       "invalid-name": "identificador inválido",
       "duplicate-name": "identificador duplicado",
-      "missing-title": "título ausente",
       "missing-icon": "ícone ausente",
       "invalid-symbol": "o símbolo markdown deve ter um caractere, exceto \"[\", \" \", \"X\" e \"]\"",
       "duplicate-symbol": "símbolo markdown duplicado"

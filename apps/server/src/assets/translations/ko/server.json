@@ -82,7 +82,8 @@
     "move-tab-left": "활성 탭을 왼쪽으로 한 칸 이동",
     "move-tab-right": "활성 탭을 오른쪽으로 한 칸 이동",
     "copy-note-link": "다른 앱에서도 열 수 있는 현재 노트의 링크 복사",
-    "show-reminder-list": "\"미리 알림\" 페이지 열기"
+    "show-reminder-list": "\"미리 알림\" 페이지 열기",
+    "toggle-notification-panel": "알림 패널 열기 또는 닫기"
   },
   "hidden-subtree": {
     "zen-mode": "젠 모드",
@@ -282,7 +283,8 @@
     "move-tab-left": "탭을 왼쪽으로 이동",
     "move-tab-right": "탭을 오른쪽으로 이동",
     "copy-note-link": "노트 링크 복사",
-    "show-reminder-list": "미리 알림 표시"
+    "show-reminder-list": "미리 알림 표시",
+    "toggle-notification-panel": "알림 패널 전환"
   },
   "login": {
     "title": "로그인",
@@ -516,7 +518,8 @@
     "presentation_slide_first": "첫 번째 슬라이드",
     "presentation_slide_second": "두 번째 슬라이드",
     "dashboard": "대시보드",
-    "ai-quick-action": "AI 빠른 작업"
+    "ai-quick-action": "AI 빠른 작업",
+    "tasks": "할 일 목록"
   },
   "sql_init": {
     "db_not_initialized_desktop": "DB가 초기화되지 않았습니다. 화면의 안내를 따르세요.",
@@ -534,12 +537,17 @@
       "fulltext-after-expression": "\"{{- token}}\"은(는) 올바른 표현식이 아닙니다. 텍스트를 검색하려면 속성 필터 앞에 배치하세요(예: \"#label {{- token}}\" 대신 \"{{- token}} #label\").",
       "unrecognized-expression": "인식할 수 없는 표현식 ‘{{- token}}’",
       "regex-not-allowed": "정규 표현식 연산자 \"%=\"는 여기에서 사용할 수 없습니다.",
-      "reminder-operator": "\"note.reminder\"는 \"=\"로만 비교할 수 있습니다. 예: note.reminder = TODAY",
-      "reminder-date-missing": "\"note.reminder =\" 뒤에 날짜 또는 날짜 범위를 추가하세요. 예: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\"은(는) 날짜나 날짜 범위가 아닙니다. 예: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "\"{{- value}}\" 범위의 종료 날짜가 시작 날짜보다 앞섭니다.",
       "reminder-not-available": "여기서는 알림을 검색할 수 없습니다.",
-      "not-empty": "\"not()\"의 괄호 안에는 조건이 필요합니다. 예: #book and not(#read)"
+      "not-empty": "\"not()\"의 괄호 안에는 조건이 필요합니다. 예: #book and not(#read)",
+      "function-unknown": "\"{{- name}}\"은(는) 검색 함수가 아닙니다. 검색 함수: {{- functions}}.",
+      "function-not-called": "\"{{- name}}\"은(는) 검색 함수이므로 값을 괄호 안에 입력해야 합니다. 예: {{- example}}",
+      "function-compared": "검색 함수는 값과 비교하지 않습니다. \"{{- name}}(...)\" 뒤의 \"{{- token}}\"을(를) 제거하세요.",
+      "function-parentheses": "\"{{- name}}\"의 값에는 괄호를 포함할 수 없습니다.",
+      "function-one-date": "\"{{- name}}\"은(는) 값 하나를 받습니다. 날짜 범위를 검색하려면 두 날짜 사이에 화살표를 입력하세요. 예: {{- example}}",
+      "function-date-missing": "\"{{- name}}\"의 괄호 안에 날짜 또는 날짜 범위를 입력하세요. 예: {{- example}}",
+      "function-dates": "\"{{- value}}\"은(는) 날짜 또는 날짜 범위가 아닙니다. 예: {{- example}}",
+      "due-date-not-available": "여기서는 마감일을 검색할 수 없습니다."
     }
   },
   "security-dialog": {
@@ -766,6 +774,8 @@
     "starts-at": "{{- start}}에 시작합니다.",
     "starts-on": "{{- start}}에 시작합니다.",
     "ends-at": "{{- end}}에 종료합니다.",
-    "ends-on": "{{- end}}에 종료합니다."
+    "ends-on": "{{- end}}에 종료합니다.",
+    "due-text": "마감일: {{- start}}.",
+    "mark-as": "다음으로 표시…"
   }
 }
