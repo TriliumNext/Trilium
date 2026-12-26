@@ -5465,7 +5465,9 @@
     "next-week": "下周",
     "clear": "清除",
     "done": "确认",
-    "no_date_available": "没有可用的日期。"
+    "no_date_available": "没有可用的日期。",
+    "no_date": "无日期",
+    "no_time": "无时间"
   },
   "canvas": {
     "thin_stroke": "细笔触",
@@ -6298,7 +6300,54 @@
     "snooze": "稍后提醒",
     "delete_changed": "提醒已发生变化，因此未删除。",
     "delete_failed": "无法删除该提醒。",
-    "snooze_refused": "提醒已不再适用，因此未稍后提醒。"
+    "snooze_refused": "提醒已不再适用，因此未稍后提醒。",
+    "priority_high_description": "播放声音，并显示一条提示，直到你关闭它为止",
+    "priority_medium_description": "播放声音，并显示几秒钟的提示",
+    "priority_low_description": "只增加未读数量，既不发出声音，也不显示提示",
+    "request_reschedule_help": "启用后，会提示你为这条提醒选择新的日期。它适用于不按固定周期发生的事件，例如文档续期、域名到期或后续复诊。",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}}（自 {{date}} 起）",
+    "due_now": "现在到期",
+    "due_tomorrow": "明天到期",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "{{count}} 分钟后到期",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "已逾期 {{count}} 分钟",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "{{count}} 小时后到期",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "已逾期 {{count}} 小时",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "{{count}} 天后到期",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "已逾期 {{count}} 天",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "{{count}} 周后到期",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "已逾期 {{count}} 周",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "{{count}} 个月后到期",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "已逾期 {{count}} 个月",
+    "mark_as_title": "标记为",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "于 {{date}} 完成",
+    "mark_skips": "跳过 {{date}}",
+    "mark_ends": "结束该系列",
+    "mark_reminds_again": "于 {{date}} 再次提醒",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "忽略 {{count}} 条通知",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "同时忽略 {{count}} 条 {{date}} 的通知",
+    "mark_choose_again": "选项已变化，请重新选择。",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "每个选项会忽略 {{count}} 条通知。",
+    "mark_zone": "时间以 {{zone}} 为准。",
+    "mark_moved": "下一次：{{date}}。撤销恢复的是任务，不是通知。",
+    "mark_not_restored": "任务又发生了变化，因此未恢复。",
+    "mark_gone": "此通知已不是最新的。请检查任务。",
+    "mark_unsure": "Trilium 无法确认结果。请在重试前先检查任务。",
+    "open_task": "打开任务"
   },
   "always_light_switch": {
     "title": "始终浅色"
@@ -6439,7 +6488,8 @@
     "empty": "没有提醒",
     "empty_search": "没有符合搜索条件的提醒。",
     "search_too_long": "搜索最多使用 10 个词和 1,000 个字符。",
-    "category_off": "提醒通知已关闭，但列表仍会显示提醒。"
+    "category_off": "提醒通知已关闭，但列表仍会显示提醒。",
+    "mark_as": "标记为…"
   },
   "tasks_view": {
     "no-tasks": "此集合还没有任何任务。",
@@ -6529,5 +6579,10 @@
       "chat_follows": "随任务的截止日期移动",
       "defaults_off_elsewhere_hint": "此通知已被任务列表继承的某个标签关闭。"
     }
+  },
+  "code_editor": {
+    "fold_line": "折叠该行",
+    "unfold_line": "展开该行",
+    "folded_code": "已折叠的代码"
   }
 }
