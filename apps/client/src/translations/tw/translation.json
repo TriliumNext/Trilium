@@ -5648,7 +5648,9 @@
     "next-week": "下週",
     "clear": "清除",
     "done": "完成",
-    "no_date_available": "沒有可用的日期。"
+    "no_date_available": "沒有可用的日期。",
+    "no_date": "無日期",
+    "no_time": "無時間"
   },
   "canvas": {
     "thin_stroke": "細筆畫",
@@ -6297,7 +6299,41 @@
     "snooze_next_week": "下週",
     "delete_changed": "提醒內容已變更，因此未刪除。",
     "delete_failed": "無法刪除此提醒。",
-    "snooze_refused": "此提醒已不再適用，因此未延後提醒。"
+    "snooze_refused": "此提醒已不再適用，因此未延後提醒。",
+    "priority_high_description": "播放提示音並顯示浮動通知，直到您手動關閉為止",
+    "priority_medium_description": "播放提示音並顯示數秒的浮動通知",
+    "priority_low_description": "僅增加未讀計數，不播放提示音或顯示浮動通知",
+    "request_reschedule_help": "若啟用，系統會提示您為此提醒選擇新的日期。這適用於不遵循固定時程的事項，例如文件續期、網域名稱到期或後續預約。",
+    "due_with_date": "{{status}}（{{date}}）",
+    "overdue_since_date": "{{status}}（自 {{date}} 起）",
+    "due_now": "現在到期",
+    "due_tomorrow": "明天到期",
+    "due_in_minutes_one": "{{count}} 分鐘後到期",
+    "overdue_minutes_one": "已逾期 {{count}} 分鐘",
+    "due_in_hours_one": "{{count}} 小時後到期",
+    "overdue_hours_one": "已逾期 {{count}} 小時",
+    "due_in_days_one": "{{count}} 天後到期",
+    "overdue_days_one": "已逾期 {{count}} 天",
+    "due_in_weeks_one": "{{count}} 週後到期",
+    "overdue_weeks_one": "已逾期 {{count}} 週",
+    "due_in_months_one": "{{count}} 個月後到期",
+    "overdue_months_one": "已逾期 {{count}} 個月",
+    "mark_as_title": "標記為",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "完成於 {{date}}",
+    "mark_skips": "略過 {{date}}",
+    "mark_ends": "結束此系列",
+    "mark_reminds_again": "於 {{date}} 再次提醒",
+    "mark_dismisses_one": "關閉 {{count}} 則通知",
+    "mark_also_dismisses_one": "同時關閉 {{date}} 的 {{count}} 則通知",
+    "mark_choose_again": "選項已變更，請重新選擇。",
+    "mark_covers_one": "每個選項會關閉 {{count}} 則通知。",
+    "mark_zone": "時間以 {{zone}} 為準。",
+    "mark_moved": "下次：{{date}}。復原操作只會還原任務，不會還原通知。",
+    "mark_not_restored": "任務已再次變更，因此未還原。",
+    "mark_gone": "此通知已過期，請檢查該任務。",
+    "mark_unsure": "Trilium 無法確認回應結果，請先檢查該任務後再試一次。",
+    "open_task": "開啟任務"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6439,7 +6475,8 @@
     "empty": "沒有提醒",
     "empty_search": "沒有符合搜尋條件的提醒。",
     "search_too_long": "搜尋最多請勿超過 10 個字詞及 1,000 個字元。",
-    "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。"
+    "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。",
+    "mark_as": "標記為..."
   },
   "tasks_view": {
     "no-tasks": "此集合沒有任務。",
@@ -6529,5 +6566,10 @@
       "chat_follows": "隨任務的截止日期移動",
       "defaults_off_elsewhere_hint": "此通知已被任務清單所繼承的標籤關閉。"
     }
+  },
+  "code_editor": {
+    "fold_line": "摺疊行",
+    "unfold_line": "展開行",
+    "folded_code": "已摺疊的程式碼"
   }
 }
