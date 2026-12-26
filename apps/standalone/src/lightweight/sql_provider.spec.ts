@@ -269,6 +269,31 @@ describe("BrowserSqlProvider transactions", () => {
         expect(provider.prepare("SELECT name FROM t ORDER BY name /* names */").pluck().all()).toEqual(["inner-ok", "outer"]);
     });
 
+    it("rolls back a nested transaction whole when one in it fails in the same millisecond", () => {
+        provider.exec("DELETE FROM t");
+        const insert = (id: number) =>
+            provider.prepare("INSERT INTO t (id) VALUES (?)").run([ id ]);
+        const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+        try {
+            const inner = makeTx(() => {
+                insert(3);
+                throw new Error("inner");
+            });
+            const middle = makeTx(() => {
+                insert(2);
+                inner();
+            });
+            makeTx(() => {
+                insert(1);
+                expect(() => middle()).toThrow("inner");
+                insert(4);
+            })();
+        } finally {
+            now.mockRestore();
+        }
+        expect(provider.prepare("SELECT id FROM t ORDER BY id").pluck().all([])).toEqual([ 1, 4 ]);
+    });
+
     it("uses SAVEPOINT when a manual BEGIN is already active", () => {
         provider.exec("DELETE FROM t");
         provider.exec("BEGIN");

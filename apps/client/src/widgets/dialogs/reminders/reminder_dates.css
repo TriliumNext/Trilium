@@ -17,6 +17,13 @@
             "start arrow end";
         align-items: baseline;
         gap: 4px 8px;
+
+        &.is-start-alone {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas:
+                "start-label"
+                "start";
+        }
     }
 
     .reminder-dates-start-label {

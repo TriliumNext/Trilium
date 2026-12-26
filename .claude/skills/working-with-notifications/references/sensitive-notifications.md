@@ -5,7 +5,7 @@ under a key derived from the data key. Outside a protected session, readers see 
 fields. The rules are in `service.ts`, `model.ts` and `protected_text.ts` of
 `packages/trilium-core/src/services/notifications/`, and in `makeTextPrivate()` of
 `packages/commons/src/lib/notification_rules.ts`; what a card shows is in
-`getNotificationText()` of `apps/client/src/services/notification_display.ts`.
+`getBaseRendition()` of `apps/client/src/services/notification_display.ts`.
 
 ## What makes a notification sensitive
 
@@ -74,6 +74,9 @@ What a card and a toast show:
 
 The note's title comes from froca when the card renders, so it is current, and for a protected
 note it shows only during a session.
+
+A [render hook](render-hooks.md) of a card gets the private text while the session is open. The main
+process of the desktop application asks no window about a sensitive notification.
 
 ## Updating a sensitive notification
 

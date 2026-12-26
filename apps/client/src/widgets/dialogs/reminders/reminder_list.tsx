@@ -1,18 +1,20 @@
 import "./reminder_list.css";
 
 import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { checkEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { parseLocalTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import clsx from "clsx";
 
 import { t } from "../../../services/i18n";
 import options from "../../../services/options";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes";
 import { describeRecurrence } from "../../collections/calendar/RecurrenceFields";
 import ActionButton from "../../react/ActionButton";
 import AlarmClockIcon from "../../react/AlarmClockIcon";
 import { Card, CardSection, ItemCreationRow } from "../../react/Card";
 import Icon from "../../react/Icon";
-import ReminderStateBadges from "./reminder_badges";
+import ReminderStateBadges, { ReminderClassBadge } from "./reminder_badges";
 import { describeDates, formatLocalTime } from "./reminder_format";
 import {
     findItemAnswer,
@@ -80,29 +82,34 @@ interface ReminderRowProps {
 
 /**
  * A reminder: its icon, then its dates, its repetition, its description and the badges of its
- * state, each on a line, and its Edit and Delete buttons. The icon stands in the grid of the lines,
- * so that it is centered on the first. A label that does not read shows its value in place of the
- * dates.
+ * class and its state, each on a line, and its Edit and Delete buttons. The icon stands in the grid
+ * of the lines, so that it is centered on the first. A label that does not read shows its value in
+ * place of the dates.
  */
 function ReminderRow({ item, answer, now, zone, isBusy, onEdit, onDelete }: ReminderRowProps) {
-    const { draft } = item;
+    const { draft, reminderClass } = item;
+    const { isDefault } = getReminderClass(reminderClass);
     const isOff = !!draft && isDraftOff(draft);
-    const facts = draft ? readOccurrenceFacts(draft, item.exceptions, now) : null;
+    const facts = draft
+        ? readOccurrenceFacts(draft, item.exceptions, now, reminderClass)
+        : null;
     const { dates, repetition } = describeWhen(item, facts?.next ?? null);
     const description = draft?.description.trim();
     const isExpired = !!facts?.isExpired;
-    const hasBadges = !draft || isExpired || !!answer;
+    const hasBadges = !isDefault || !draft || isExpired || !!answer;
 
     return (
         <CardSection className={clsx("reminder-list-item", isOff && "is-off")}>
             <div className="reminder-list-text">
-                {draft && !isOff && !item.isLonghand ? (
+                {draft && !isOff && !item.isLonghand && isDefault ? (
                     <AlarmClockIcon className="reminder-list-icon" time={getClockTime(draft)} />
                 ) : (
                     <Icon
                         className="reminder-list-icon"
                         icon={getItemIcon(item, isOff)}
-                        title={isOff ? t("reminder_dialog.notifications_off") : undefined}
+                        title={isOff
+                            ? REMINDER_CLASS_CAPTIONS[reminderClass].notificationsOff()
+                            : undefined}
                     />
                 )}
                 <div className="reminder-list-dates">{dates}</div>
@@ -110,9 +117,12 @@ function ReminderRow({ item, answer, now, zone, isBusy, onEdit, onDelete }: Remi
                 {description && <div className="reminder-list-description">{description}</div>}
                 {hasBadges && (
                     <div className="reminder-list-badges">
+                        <ReminderClassBadge reminderClass={reminderClass} />
                         <ReminderStateBadges
+                            reminderClass={reminderClass}
                             isInvalid={!draft}
                             isExpired={isExpired}
+                            isSuppressed={answer?.kind === "suppressed"}
                             snoozedUntilMs={answer?.kind === "snoozed" ? answer.untilMs : null}
                             isDismissed={answer?.kind === "dismissed"}
                             zone={zone}
@@ -146,13 +156,19 @@ function getClockTime(draft: ReminderFormDraft) {
 
 /**
  * The icon of a reminder that shows no clock: an error for a label that does not read, a struck
- * alarm while it notifies nothing, a calendar for a longhand.
+ * alarm while it notifies nothing, a calendar for the longhand of an event, and for another class
+ * its own.
  */
-function getItemIcon(item: ReminderItem, isOff: boolean) {
-    if (!item.draft) {
+function getItemIcon({ draft, reminderClass }: ReminderItem, isOff: boolean) {
+    if (!draft) {
         return "bx bx-error-circle";
     }
-    return isOff ? "bx bx-alarm-off" : "bx bx-calendar-event";
+    if (isOff) {
+        return "bx bx-alarm-off";
+    }
+    return getReminderClass(reminderClass).isDefault
+        ? "bx bx-calendar-event"
+        : REMINDER_CLASS_CAPTIONS[reminderClass].icon;
 }
 
 /**

@@ -354,6 +354,25 @@ describe("ColorPicker", () => {
             expect(onChange).toHaveBeenLastCalledWith(DEFAULT_COLOR_PALETTE[1]);
         });
 
+        it("follows the reading direction, and leaves the keys it has no use for", async () => {
+            const container = await renderColorPicker(
+                <ColorPicker currentValue={null} onChange={vi.fn()} />);
+            const all = cells(container);
+            all[0]?.focus();
+            window.glob.isRtl = true;
+            try {
+                key("ArrowLeft");
+                key("ArrowLeft");
+                expect(document.activeElement).toBe(all[2]);
+                key("ArrowRight");
+                expect(document.activeElement).toBe(all[1]);
+            } finally {
+                window.glob.isRtl = false;
+            }
+            expect(key("ArrowDown").defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(all[1]);
+        });
+
         it("opens the native picker from the custom cell on Enter, as a click does", async () => {
             const container = await renderColorPicker(<ColorPicker currentValue={null} onChange={vi.fn()} />);
             const input = container.querySelector<HTMLInputElement>("input[type=color]");

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { Browser } from "playwright";
 
-import { openNote, setOption, settle } from "../shared/browser.ts";
+import { openNote, setClock, setOption, settle } from "../shared/browser.ts";
 import {
     type BuildOptions, type Builder, outDir, reportChecks, repoRoot, sceneFileName, templatesDir
 } from "../shared/build.ts";
@@ -70,6 +70,9 @@ async function buildFlathub(browser: Browser, options: BuildOptions) {
                 return (await response.json())[0];
             }, scene.desktopQuery ?? scene.query);
             await page.emulateMedia({ colorScheme: scene.colorScheme ?? "light" });
+            // Before the scene opens, since some prepare for the size of the window.
+            await session.resizeWindow({ width, height });
+            if (scene.now) await setClock(page, scene.now);
             await openNote(page, noteId);
             await settle(page);
             await scene.desktopPrepare?.(page);
@@ -77,6 +80,7 @@ async function buildFlathub(browser: Browser, options: BuildOptions) {
 
             const file = flathubShotPath(SCENES.indexOf(scene), scene.id);
             await session.screenshotWindow(file, { width, height });
+            if (scene.now) await setClock(page);
             console.log(`  ${path.relative(outDir, file)}`);
         }
     } finally {

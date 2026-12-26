@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import date_notes from "../../services/date_notes";
 import options from "../../services/options";
 import server from "../../services/server";
+import toast from "../../services/toast";
 import { useTimeZone } from "../../test/time_zone";
 import type { CalendarMenuHost } from "./calendar_context_menu";
 import CalendarDropdown from "./CalendarDropdown";
@@ -154,6 +155,46 @@ describe("CalendarDropdown", () => {
         expect(hide).toHaveBeenCalledTimes(1);
     });
 
+    it("stays open and says so when the day or the week has no note to open", async () => {
+        const showError = vi.spyOn(toast, "showError").mockReturnValue(undefined);
+        const hide = vi.fn();
+        const { day, week } = await renderWithWeekNotes({ hide });
+        vi.mocked(date_notes.getDayNote).mockResolvedValueOnce(null);
+        await act(async () => day("2026-10-14")?.click());
+        expect(showError).toHaveBeenLastCalledWith("calendar.cannot_find_day_note");
+        vi.mocked(date_notes.getWeekNote).mockResolvedValueOnce(null);
+        await act(async () => week(0)?.click());
+        expect(showError).toHaveBeenLastCalledWith("calendar.cannot_find_week_note");
+        expect(hide).not.toHaveBeenCalled();
+
+        await act(async () => week(0)?.click());
+        expect(hide).toHaveBeenCalledOnce();
+        expect(showError).toHaveBeenCalledTimes(2);
+    });
+
+    it("marks the weeks that have a note", async () => {
+        const { week } = await renderWithWeekNotes({ weekNotes: [ "2026-W42" ] });
+        await vi.waitFor(() => expect(week(2)?.className).toContain("calendar-date-exists"));
+        expect(week(2)?.textContent).toBe("42");
+        expect(week(1)?.className).not.toContain("calendar-date-exists");
+    });
+
+    it("leaves the week numbers alone where the calendar has no week notes", async () => {
+        const hasLabel = vi.fn(() => false);
+        mocks.calendarRoots = [ { hasLabel } ];
+        try {
+            vi.spyOn(server, "get").mockResolvedValue([] as never);
+            act(() => render(
+                <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+            await vi.waitFor(() => expect(hasLabel).toHaveBeenCalledWith("enableWeekNote"));
+            await act(async () => {});
+            expect(host.querySelector("span.calendar-week-number")).not.toBeNull();
+            expect(host.querySelector("a.calendar-week-number")).toBeNull();
+        } finally {
+            mocks.calendarRoots = [];
+        }
+    });
+
     it("jumps from another month or view to the days around the selected day", () => {
         vi.spyOn(server, "get").mockResolvedValue({} as never);
         mocks.dateNote = "2026-10-14";
@@ -252,17 +293,18 @@ function openLabelMenu(): CalendarMenuHost {
  * Renders the dropdown with week notes enabled, once its week numbers can be clicked, with the
  * weeks starting on Monday and the first week holding January 1.
  */
-async function renderWithWeekNotes() {
+async function renderWithWeekNotes({ hide = vi.fn(), weekNotes = [] as string[] } = {}) {
     options.load({
         firstDayOfWeek: 1, firstWeekOfYear: 0, minDaysInFirstWeek: 4
     } as Parameters<typeof options.load>[0]);
     mocks.calendarRoots = [ { hasLabel: (name: string) => name === "enableWeekNote" } ];
     vi.mocked(date_notes.getDayNote).mockClear();
     vi.mocked(date_notes.getWeekNote).mockClear();
-    vi.spyOn(server, "get").mockResolvedValue([] as never);
+    vi.spyOn(server, "get").mockImplementation(async (url) =>
+        (url === "attribute-values/weekNote" ? weekNotes : []) as never);
+    const dropdownRef = { current: { show: vi.fn(), hide, toggle: vi.fn() } };
     try {
-        act(() => render(
-            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+        act(() => render(<CalendarDropdown shownCount={1} dropdownRef={dropdownRef} />, host));
         await vi.waitFor(() => {
             expect(host.querySelector("a.calendar-week-number")).not.toBeNull();
         });

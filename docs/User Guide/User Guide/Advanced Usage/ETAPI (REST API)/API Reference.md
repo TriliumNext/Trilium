@@ -738,7 +738,7 @@ Exports ZIP file export of a given note subtree. To export whole document, use "
 
 `POST /notes/{noteId}/import` · `importZip`
 
-Imports ZIP file into a given note. For a token without `notifications:write`, the labels that define a reminder, which raises notifications, are saved disabled with the prefix `disabled:`: `reminder`, the `reminder:` labels and `notificationGroup`. The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium keeps for reminders, are never imported.
+Imports ZIP file into a given note. For a token without `notifications:write`, the labels that define a reminder, which raises notifications, are saved disabled with the prefix `disabled:`: `reminder`, the `reminder:` labels, `due`, the `due:` labels and `notificationGroup`. The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium keeps for reminders, are never imported.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -1519,7 +1519,7 @@ create an attribute for a given note
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -1727,7 +1727,7 @@ deletes an attribute based on the attributeId supplied.
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -1896,7 +1896,7 @@ patch an attribute identified by the attributeId with changes in the body. For l
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -4660,14 +4660,15 @@ Returns what an answer to the notification of a reminder needs: whether it waits
     | `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
     | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
     | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+    | `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
     | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
     | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
     | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
     | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
     | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
-    | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+    | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry or of a task, which a new start moves with all of its reminders |
     | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
     | `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
     | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
@@ -4680,6 +4681,7 @@ Returns what an answer to the notification of a reminder needs: whether it waits
         "id": "backup",
         "raisedAt": "2021-12-31 19:18:11.930Z",
         "noteId": "evnnmvHTCgIn",
+        "class": "reminder",
         "occurrence": "2026-12-14T09:00",
         "isWaiting": true,
         "answer": "snoozed",
@@ -4775,7 +4777,7 @@ Snoozes the notification of a reminder, as its Snooze button does, on every devi
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 </div>
 <div class="trilium-multicolumn-column">
@@ -4960,7 +4962,7 @@ Snoozes the notification of a reminder, as its Snooze button does, on every devi
 
 `POST /notifications/{id}/dismiss` · `dismissNotificationReminder`
 
-Dismisses the notification of a reminder, as its Dismiss button does, on every device. With `start`, the reminder also moves to that date, for a reminder that asks for a new date, does not repeat, and is no calendar entry whose dates other notes read; a date that the reminder cannot take is refused before anything is written, and the date that the reminder already has moves nothing. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
+Dismisses the notification of a reminder, as its Dismiss button does, on every device. With `start`, the reminder also moves to that date, for a reminder that asks for a new date, does not repeat, and is no calendar entry or task whose dates other notes read; a date that the reminder cannot take is refused before anything is written, and the date that the reminder already has moves nothing. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -5389,7 +5391,7 @@ The reminders of notes, found by the dates of their occurrences.
 
 `GET /reminders` · `searchReminders`
 
-Returns the reminders that have an occurrence in a range of dates, each with the note that reminds and the occurrence that was found: the earliest one that is not dismissed, which can be one that is still going on. A program creates and removes a reminder by writing its `#reminder` label through the attribute routes.
+Returns the reminders that have an occurrence in a range of dates, each with the note that reminds and the occurrence that was found: the earliest one that is not dismissed, which can be one that is still going on. The due dates that notify are among them, with the class `due`. A program creates and removes a reminder by writing its `#reminder` or `#due` label through the attribute routes.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -5398,6 +5400,7 @@ Returns the reminders that have an occurrence in a range of dates, each with the
 | Name | Description |
 | --- | --- |
 | `range`  <br>_required_ | `string`  <br>a date (`2027-03-16`), a date and a time, a time, a month, a year or a relative date (`TODAY+6`), alone or two joined by an arrow (`TODAY -> TODAY+6`); `TODAY` and `NOW` follow the clock of the server |
+| `class` | `string`  <br>only the reminders of one class: `due` for the due dates that notify, or `reminder` for the others; without it, both. One of `reminder`, `due`. |
 | `includeDismissed` | `boolean`  <br>set to 'true' to include the occurrences that were dismissed |
 | `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the calculated time of each of its notifications: the start minus the lead time of the notification about the start, and the end minus the lead time of the notification about the end |
 | `startsAfter` | `string`  <br>only an occurrence that starts after this date or time counts, such as `NOW` for the next start of each reminder; a date counts until its end |
@@ -5428,6 +5431,7 @@ Returns the reminders that have an occurrence in a range of dates, each with the
         "results": [
             {
                 "noteId": "evnnmvHTCgIn",
+                "class": "due",
                 "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist",
                 "notifyBefore": "start",
                 "startDate": "2027-03-16",
@@ -5442,6 +5446,7 @@ Returns the reminders that have an occurrence in a range of dates, each with the
                 "snoozeMinutes": 0,
                 "askForReschedule": true,
                 "trackOngoingProgress": true,
+                "isSuppressed": true,
                 "occurrence": {
                     "date": "2027-03-16",
                     "time": "14:30",
@@ -6375,14 +6380,15 @@ A stored notification. The text of a notification about a protected note is priv
 | `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+| `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
 | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
 | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
 | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
 | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
 | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
-| `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+| `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry or of a task, which a new start moves with all of its reminders |
 | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
 | `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
 | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
@@ -6400,7 +6406,8 @@ one notification of a reminder of a note, about its start or its end; a reminder
 | Property | Description |
 | --- | --- |
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
-| `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value |
+| `class` | `string`  <br>`due` for a due date that notifies, left out for another reminder. One of `due`. |
+| `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value; `due:<noteId>` for the due date of a task, and `due:<noteId>@<value>` for a `#due` label |
 | `notifyBefore`  <br>_required_ | `string`  <br>whether the notification is about the start or the end of the event. One of `start`, `end`. |
 | `startDate`  <br>_required_ | `string`  <br>the date of the reminder, as its label writes it; for a repeating reminder, its first date |
 | `startTime` | `string`  <br>the time of the reminder; without it, the reminder comes at the time of the All-day reminders setting |
@@ -6411,9 +6418,10 @@ one notification of a reminder of a note, about its start or its end; a reminder
 | `notifyBeforeStartMinutes` | `integer \| boolean`  <br>how many minutes before the start the notification about the start comes, each 1,440 minutes counted as one calendar day; false for no notification about the start, left out for the start itself |
 | `notifyBeforeEndMinutes` | `integer \| boolean`  <br>how many minutes before the end the notification about the end comes, 0 for the end itself; left out for no notification about the end |
 | `priority` | `string`  <br>the attention level of the notifications, left out for medium. One of `low`, `high`. |
-| `snoozeMinutes` | `integer`  <br>how many minutes the Snooze button suggests |
+| `snoozeMinutes` | `integer`  <br>how many minutes Custom starts from, in the list that the Snooze button opens |
 | `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
-| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
+| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet |
+| `isSuppressed` | `boolean`  <br>true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise |
 | `occurrence` | [`ReminderOccurrence`](#schema-ReminderOccurrence)  <br>the occurrence of a reminder that the search found, on the wall clock of the reminder zone |
 
 ### <a id="schema-ReminderOccurrence"></a>`ReminderOccurrence`
@@ -6433,7 +6441,7 @@ the occurrence of a reminder that the search found, on the wall clock of the rem
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 ### <a id="schema-DismissReminder"></a>`DismissReminder`
 

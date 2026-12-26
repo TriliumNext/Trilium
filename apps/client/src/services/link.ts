@@ -292,7 +292,7 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
         if (openInNewTab || openInNewWindow || isFollowClick
             || (isLeftClick && (isLinkToolbarPreview || !isInEditedContent))) {
             if (hrefLink.toLowerCase().startsWith("http") || hrefLink.startsWith("api/")) {
-                window.open(hrefLink, "_blank");
+                window.open(hrefLink, "_blank", "noopener,noreferrer");
             } else if (ALLOWED_PROTOCOLS.some((protocol) => hrefLink.toLowerCase().startsWith(`${protocol}:`))) {
                 // Enable protocols supported by CKEditor 5 to be clickable.
                 if (window.electronApi) {
@@ -313,7 +313,7 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
                         window.electronApi.shell.openExternal(hrefLink);
                     }
                 } else {
-                    window.open(hrefLink, "_blank");
+                    window.open(hrefLink, "_blank", "noopener,noreferrer");
                 }
             }
         }

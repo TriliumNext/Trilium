@@ -1,5 +1,5 @@
 import type { TaskStateDef } from "@triliumnext/commons";
-import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
+import { getClosedTaskStates } from "@triliumnext/commons/src/lib/task_states.js";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
@@ -44,8 +44,8 @@ export interface TaskGroupingOptions {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Groups the open tasks of `tasks` as `groupBy` says, with the tasks in a completed state of
- * `states` in a group of their own at the end:
+ * Groups the open tasks of `tasks` as `groupBy` says, with the tasks that a state of `states` closes
+ * (`getClosedTaskStates()`) in a group of their own at the end:
  *
  * - `dueDate`: overdue (due before today), today, tomorrow, upcoming and undated;
  * - `priority`: high, medium, low and no priority;
@@ -64,8 +64,9 @@ export function groupTasks(
     const ids: readonly TaskGroupId[] = GROUPS_OF[groupBy];
     const groups = new Map<TaskGroupId, FNote[]>(ids.map((id) => [ id, [] ]));
 
+    const closedStates = getClosedTaskStates(states);
     for (const task of tasks) {
-        const id = isCompletedTaskState(states, task.getLabelValue("taskState"))
+        const id = closedStates.has(task.getLabelValue("taskState") ?? "")
             ? "completed"
             : getOpenTaskGroup(task, groupBy, today, tomorrow);
         groups.get(id)?.push(task);

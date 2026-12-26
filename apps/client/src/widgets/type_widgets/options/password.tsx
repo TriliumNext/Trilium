@@ -110,10 +110,16 @@ function ChangePasswordModal({ show, onHidden }: ChangePasswordModalProps) {
             return;
         }
 
-        const result = await server.post<ChangePasswordResponse>("password/change", {
-            current_password: oldPassword,
-            new_password: newPassword1
-        });
+        let result: ChangePasswordResponse;
+        try {
+            result = await server.post<ChangePasswordResponse>("password/change", {
+                current_password: oldPassword,
+                new_password: newPassword1
+            });
+        } catch {
+            // The server's message, such as that of a wrong password, is already shown as a toast.
+            return;
+        }
 
         if (result.success) {
             onHidden();

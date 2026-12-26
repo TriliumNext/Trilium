@@ -109,3 +109,69 @@ describe("ChatMessageList idle stream", () => {
         expect(idleRow(thinking)).toBeNull();
     });
 });
+
+describe("ChatMessageList timeline", () => {
+    const USER = { id: "u1", role: "user" as const, content: "hi", createdAt: "2026-01-01" };
+    const FAILED = {
+        id: "e1", role: "assistant" as const, type: "error" as const, content: "Overloaded",
+        createdAt: "2026-01-01"
+    };
+
+    function show(state: Partial<UseLlmChatReturn>) {
+        const target = renderStreamingTurn([], null);
+        chat = { ...chat, isStreaming: false, ...state } as UseLlmChatReturn;
+        rerenderStreamingTurn(state.streamingBlocks ?? []);
+        return target;
+    }
+
+    it("offers a retry on the failure that ends the chat, while no turn runs", () => {
+        const retryLast = vi.fn(async () => {});
+        const retry = (target: HTMLElement) =>
+            target.querySelector<HTMLElement>(".llm-chat-error-actions button");
+        let target = show({ messages: [ USER, FAILED ], retryLast });
+        act(() => retry(target)?.click());
+        expect(retryLast).toHaveBeenCalledOnce();
+
+        for (const state of [
+            { messages: [ FAILED, USER ], isStreaming: false },
+            { messages: [ USER, FAILED ], isStreaming: true }
+        ]) {
+            render(null, target);
+            target.remove();
+            target = show({ ...state, retryLast });
+            expect(target.querySelector(".llm-chat-error")).not.toBeNull();
+            expect(retry(target)).toBeNull();
+        }
+    });
+
+    it("says that a chat is empty until it has a message or a reply on its way", () => {
+        const empty = (target: HTMLElement) => target.textContent?.includes("empty");
+        const target = show({ messages: [] });
+        expect(empty(target)).toBe(true);
+        chat = { ...chat, isStreaming: true } as UseLlmChatReturn;
+        rerenderStreamingTurn([]);
+        expect(empty(target)).toBe(false);
+        chat = { ...chat, isStreaming: false, messages: [ USER ] } as UseLlmChatReturn;
+        rerenderStreamingTurn([]);
+        expect(empty(target)).toBe(false);
+    });
+
+    it("lists the sources of a reply as they arrive", () => {
+        const streamingBlocks: ContentBlock[] = [ { type: "text", content: "Hello" } ];
+        const target = show({ messages: [], isStreaming: true, streamingBlocks });
+        expect(target.querySelector(".llm-chat-citations-card")).toBeNull();
+        chat = { ...chat, pendingCitations: [ { title: "A book" } ] } as UseLlmChatReturn;
+        rerenderStreamingTurn(streamingBlocks);
+        expect(target.querySelector(".llm-chat-citation-title")?.textContent).toBe("A book");
+    });
+
+    it("offers the jump to the latest content while the chat asks for it", () => {
+        const scrollToBottom = vi.fn();
+        const target = show({ messages: [ USER ], showScrollToBottom: true, scrollToBottom });
+        act(() => target.querySelector<HTMLElement>(".chat-scroll-to-bottom")?.click());
+        expect(scrollToBottom).toHaveBeenCalledOnce();
+        chat = { ...chat, showScrollToBottom: false } as UseLlmChatReturn;
+        rerenderStreamingTurn([]);
+        expect(target.querySelector(".chat-scroll-to-bottom")).toBeNull();
+    });
+});

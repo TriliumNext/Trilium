@@ -1240,3 +1240,12 @@ describe("#escapeInlineStylesheet", () => {
         expect(utils.escapeInlineStylesheet(css)).toBe(css);
     });
 });
+
+describe("#toLogText", () => {
+    it("writes text on one line and cuts it", () => {
+        expect(utils.toLogText("a\r\nb\tc\u001b[31m\u0085\u2028é"))
+            .toBe("a[U+000D][U+000A]b\tc[U+001B][31m[U+0085][U+2028]é");
+        expect(utils.toLogText("abcdef", 3)).toBe("abc…");
+        expect(utils.toLogText("a".repeat(utils.LOG_TEXT_MAX_LENGTH))).toHaveLength(utils.LOG_TEXT_MAX_LENGTH);
+    });
+});

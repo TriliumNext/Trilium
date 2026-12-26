@@ -239,6 +239,37 @@ describe("Timeline", () => {
             expect(focusedKey()).toBe("i2");
         });
 
+        it("pages up to the first item from a row less than a page below it", () => {
+            const scene = mount({ groups: makeGroups([ 50 ]) });
+            focusRow(scene, "i4");
+            scene.press("PageUp");
+            expect(focusedKey()).toBe("i0");
+            scene.press("PageUp");
+            expect(focusedKey()).toBe("i0");
+        });
+
+        it("leaves Enter without an action and any other key to the page", () => {
+            const onActivate = vi.fn();
+            const scene = mount({ groups: makeGroups([ 5 ]) });
+            focusRow(scene, "i1");
+            expect(scene.press("Enter")).toBe(false);
+            expect(scene.press("a")).toBe(false);
+            expect(focusedKey()).toBe("i1");
+            scene.rerender({ onActivate });
+            expect(scene.press("Enter")).toBe(true);
+            expect(onActivate).toHaveBeenCalledTimes(1);
+        });
+
+        it("skips a control that refuses the focus on Tab", () => {
+            const scene = mount({ groups: makeGroups([ 5 ], { controls: [ open, snooze ] }) });
+            const refusing = findButton(scene, "i1", "Open");
+            if (!refusing) throw new Error("The row draws no Open button.");
+            refusing.focus = () => {};
+            focusRow(scene, "i1");
+            expect(scene.press("Tab")).toBe(true);
+            expect(document.activeElement).toBe(findButton(scene, "i1", "Snooze"));
+        });
+
         it("leaves a key with Ctrl, Alt or Meta alone, also Page Down in a tall row", () => {
             const scene = mount({ groups: makeGroups([ 40 ]), heights: { i1: 1200 } });
             focusRow(scene, "i0");
@@ -271,7 +302,7 @@ describe("Timeline", () => {
             focusRow(scene, "a");
             scene.press("Tab");
             scene.press("Tab", { shiftKey: true });
-            expect(focusedKey()).toBe("a");
+            expect(document.activeElement).toBe(itemRows(scene.root)[0]);
             expect(scene.press("Tab", { shiftKey: true })).toBe(false);
             expect(document.activeElement).toBe(scene.root.firstElementChild);
         });
@@ -358,6 +389,66 @@ describe("Timeline", () => {
         });
     });
 
+    it("takes no click or context menu on a header for one on an item", () => {
+        const onActivate = vi.fn();
+        const onItemContextMenu = vi.fn();
+        const scene = mount({ groups: makeGroups([ 3 ]), onActivate, onItemContextMenu });
+        const header = scene.root.querySelector<HTMLElement>(".timeline-header");
+        for (const [ element, calls ] of [ [ header, 0 ], [ scene.row("i1"), 1 ] ] as const) {
+            act(() => element?.click());
+            act(() => {
+                element?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+            });
+            expect(onActivate).toHaveBeenCalledTimes(calls);
+            expect(onItemContextMenu).toHaveBeenCalledTimes(calls);
+        }
+        expect((onItemContextMenu.mock.calls[0][0] as TimelineItem).key).toBe("i1");
+    });
+
+    describe("without items", () => {
+        it("takes no key, focus or collapse, and shows and reports the items that arrive", () => {
+            const onRangeChange = vi.fn();
+            const onCollapsedChange = vi.fn();
+            const scene = mount({ groups: [], onRangeChange, onCollapsedChange });
+            const guard = scene.root.querySelector(".timeline-guard");
+            scene.focusFromOutside(guard);
+            expect(document.activeElement).toBe(guard);
+            act(() => scene.root.focus());
+            for (const key of [ "End", "Home", "ArrowDown", "PageUp" ]) {
+                scene.press(key);
+                expect(document.activeElement, key).toBe(scene.root);
+            }
+            scene.wheel({ deltaY: 100 });
+            expect(onCollapsedChange).not.toHaveBeenCalled();
+            expect(onRangeChange).not.toHaveBeenCalled();
+
+            scene.update(makeGroups([ 5 ]));
+            expect(itemRows(scene.root).map((row) => row.tabIndex)).toEqual([ 0, -1, -1, -1, -1 ]);
+            expect(onRangeChange).toHaveBeenLastCalledWith(
+                { firstItem: 0, lastItem: 4, itemCount: 5, reachableCount: 5 });
+            scene.press("End");
+            expect(focusedKey()).toBe("i4");
+        });
+
+        it("keeps the focus on the timeline when its last item goes", () => {
+            const scene = mount({ groups: [ group("g", [ item("a") ]) ] });
+            focusRow(scene, "a");
+            scene.update([]);
+            expect(document.activeElement).toBe(scene.root);
+        });
+
+        it("collapses and expands through the given state", () => {
+            const scene = mount({ groups: [], isCollapsed: true });
+            scene.rerender({ isCollapsed: false });
+            scene.update(makeGroups([ 3 ]));
+            expect(itemRows(scene.root)).toHaveLength(3);
+            scene.update([]);
+            scene.rerender({ isCollapsed: true });
+            scene.update(makeGroups([ 3, 3 ]));
+            expect(headingButtons(scene.root)).toHaveLength(2);
+        });
+    });
+
     describe("the guards", () => {
         it("give the focus to the active row in view, or else to the first row seen whole", () => {
             const scene = mount({ groups: makeGroups([ 50 ]) });
@@ -402,6 +493,34 @@ describe("Timeline", () => {
 
             scene.scrollUser(0);
             expect(focusedKey()).toBe("i2");
+        });
+
+        it("leaves the timeline with Tab from the parked focus, and backward by itself", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            focusRow(scene, "i2");
+            scene.scrollUser(20_010);
+            expect(scene.press("Tab", { shiftKey: true })).toBe(false);
+            expect(document.activeElement).toBe(scene.root);
+            scene.press("Tab");
+            expect(document.activeElement)
+                .toBe([ ...scene.root.querySelectorAll(".timeline-guard") ].at(-1));
+        });
+
+        it("keeps the heights and the view while the rows are hidden, with no height", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            scene.scrollUser(20_010);
+            const contentHeight = scene.scroller.scrollHeight;
+            const observer = findObserver(scene.root);
+            const entries = itemRows(scene.root).map((target) => ({
+                target,
+                contentRect: new DOMRect(),
+                borderBoxSize: [ { blockSize: 0, inlineSize: 0 } ]
+            } as unknown as ResizeObserverEntry));
+            expect(entries.length).toBeGreaterThan(0);
+            act(() => observer?.callback(entries, observer as unknown as ResizeObserver));
+            scene.scrollUser(24_010);
+            expect(scene.scroller.scrollHeight).toBe(contentHeight);
+            expect(scene.scroller.scrollTop).toBe(24_010);
         });
 
         it("starts a step from the parked focus at the first row seen whole", () => {
@@ -492,6 +611,59 @@ describe("Timeline", () => {
             expect(scene.scroller.scrollTop).toBe(scene.scroller.scrollHeight - 400);
         });
 
+        it("cuts nothing in a browser without a limit", () => {
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 100_000_000 });
+            expect(scene.root.querySelector(".timeline-notice")).toBeNull();
+            focusRow(scene, "i0");
+            scene.press("End");
+            expect(focusedKey()).toBe("i99999");
+        });
+
+        it("moves the focus of an item that no longer fits to the last one that does", () => {
+            vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
+            const first = lastReachable(scene);
+            act(() => scene.timeline()?.scrollToItem(first, { focus: true }));
+            scene.measure();
+            expect(focusedKey()).toBe(first);
+            for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), 60);
+            scene.measure();
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            scene.measure();
+            const last = lastReachable(scene);
+            expect(last).not.toBe(first);
+            // The estimate settles after the focus moved, which lets in a few more rows.
+            const stops = itemRows(scene.root).filter((row) => row.tabIndex === 0);
+            expect(stops.map(keyOf)).toEqual([ focusedKey() ]);
+            const distance = Number(last.slice(1)) - Number(focusedKey()?.slice(1));
+            expect(distance).toBeGreaterThanOrEqual(0);
+            expect(distance).toBeLessThan(10);
+        });
+
+        it("moves the tab stop too while the focus is elsewhere", () => {
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
+            const first = lastReachable(scene);
+            act(() => scene.timeline()?.scrollToItem(first, { focus: true }));
+            act(() => scene.row(first)?.blur());
+            for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), 60);
+            scene.measure();
+            scene.scrollUser(scene.scroller.scrollHeight);
+            const stops = itemRows(scene.root).filter((row) => row.tabIndex === 0);
+            expect(stops.map(keyOf)).toEqual([ lastReachable(scene) ]);
+            expect(lastReachable(scene)).not.toBe(first);
+        });
+
+        it("expands collapsed groups to the notice for an item that does not fit", () => {
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
+            scene.rerender({ isCollapsed: true });
+            act(() => scene.timeline()?.scrollToItem("i99999", { focus: true }));
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBe(scene.scroller.scrollHeight - 400);
+            expect(focusedKey()).toBeNull();
+        });
+
         it("moves the focus of End to the last item that fits as fewer or more fit", () => {
             vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
             const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
@@ -538,6 +710,11 @@ describe("Timeline", () => {
             scrolled.scrollUser(scrolled.scroller.scrollTop - 30);
             expect(growLastItem(scrolled)).toBe(false);
 
+            const pointed = atEnd();
+            pointed.pointerMove(0, 0);
+            pointed.pointerMove(3, 1);
+            expect(growLastItem(pointed)).toBe(false);
+
             const pressed = atEnd();
             act(() => {
                 window.dispatchEvent(new PointerEvent("pointerdown"));
@@ -551,6 +728,28 @@ describe("Timeline", () => {
             focusRow(left, "i499");
             expect(growLastItem(left)).toBe(false);
             outside.remove();
+        });
+
+        it("lasts when the focus comes back at once after blur()", async () => {
+            const scene = atEnd();
+            await act(async () => {
+                scene.row("i499")?.blur();
+                scene.row("i499")?.focus();
+            });
+            expect(growLastItem(scene)).toBe(true);
+        });
+
+        it("keeps a control that Tab focused in view while a row above it grows", () => {
+            const scene = mount({ groups: makeGroups([ 50 ], { controls: [ open ] }) });
+            focusRow(scene, "i7");
+            scene.press("Tab");
+            expect(document.activeElement).toBe(findButton(scene, "i7", "Open"));
+            const position = scene.scroller.scrollTop;
+            scene.heights.set("i4", 240);
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBeGreaterThan(position);
+            const button = findButton(scene, "i7", "Open")?.getBoundingClientRect();
+            expect(button?.bottom).toBe(397);
         });
 
         it("ends when the focus goes nowhere, as after blur(), and comes back later", async () => {
@@ -695,6 +894,16 @@ describe("Timeline", () => {
             }
         });
 
+        it("keeps the next item in place when the first one goes as items arrive", () => {
+            const day = [ item("a"), item("b"), ...makeGroups([ 20 ])[0].items ];
+            const scene = mount({ groups: [ group("d1", day) ], above: 100,
+                keepPositionAtStart: true, heights: { x: 44, y: 44, z: 44 } });
+            const top = scene.boxOf("b")?.top;
+            scene.update([ group("d1", [ item("x"), item("y"), item("z"), ...day.slice(1) ]) ]);
+            expect(scene.scroller.scrollTop).toBeGreaterThan(0);
+            expect(scene.boxOf("b")?.top).toBe(top);
+        });
+
         it("shows items that arrive before the first one at the start without it", () => {
             const day = [ item("a"), ...makeGroups([ 20 ])[0].items ];
             const scene = mount({ groups: [ group("d1", day) ], above: 100 });
@@ -833,6 +1042,49 @@ describe("Timeline", () => {
             expect(windowed.boxOf("i2500")?.top).toBe(60);
         });
 
+        it("puts an item under the header, and does not move for one that shows whole", () => {
+            const scene = mount({ groups: makeGroups([ 200 ]) });
+            act(() => scene.timeline()?.scrollToItem("i100", { align: "start" }));
+            expect(scene.boxOf("i100")?.top).toBe(53);
+            const position = scene.scroller.scrollTop;
+            act(() => scene.timeline()?.scrollToItem("i103"));
+            expect(scene.scroller.scrollTop).toBe(position);
+            act(() => scene.timeline()?.scrollToItem("i104", { focus: true, behavior: "smooth" }));
+            runFrames(scene, 1);
+            expect(frames).toHaveLength(0);
+            expect(focusedKey()).toBe("i104");
+            expect(scene.scroller.scrollTop).toBe(position);
+            act(() => scene.timeline()?.scrollToItem("i150"));
+            expect(scene.boxOf("i150")?.bottom).toBe(397);
+        });
+
+        it("finds the start of the timeline in a scroller that is not positioned", () => {
+            const scene = mount({ groups: makeGroups([ 200 ]), above: 100 });
+            Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+                configurable: true, get: () => document.body
+            });
+            // Both offsets are from the page, where the scroller starts at 70 px.
+            vi.spyOn(HTMLElement.prototype, "offsetTop", "get")
+                .mockImplementation(function (this: HTMLElement) {
+                    return this === scene.scroller ? 70 : 170;
+                });
+            act(() => scene.timeline()?.scrollToItem("i100", { align: "start" }));
+            expect(scene.boxOf("i100")?.top).toBe(53);
+        });
+
+        it("scrolls the page when no ancestor scrolls", () => {
+            const error = vi.spyOn(console, "error").mockImplementation(() => {});
+            const scene = mount({ groups: twenty(), isWindowed: true, isPageScroller: true });
+            expect(scene.scroller).toBe(document.scrollingElement);
+            expect(itemRows(scene.root).length).toBeLessThan(100);
+            scene.scrollUser(12_300);
+            expect(scene.firstWholeKey()).not.toBeNull();
+            expect(scene.row("i0")).toBeNull();
+            scene.wheel({ deltaY: 100, clientY: 300 });
+            expect(scene.headingTop("Day 10")).toBe(200);
+            expect(error).not.toHaveBeenCalled();
+        });
+
         it("gives the focus to an item that scrollToItem asks to focus", () => {
             const scene = mount({ groups: makeGroups([ 3000 ]) });
             act(() => scene.timeline()?.scrollToItem("i1500", { focus: true }));
@@ -882,8 +1134,6 @@ describe("Timeline", () => {
     });
 
     describe("collapsed groups", () => {
-        /** 20 groups of 30 items: 1,250 px each, and 50 px each while collapsed. */
-        const twenty = () => makeGroups(Array.from({ length: 20 }, () => 30));
         const isCollapsed = (scene: Scene) => scene.root.classList.contains("timeline-collapsed");
 
         it("shows only the headers, as buttons with a dot of which one is a tab stop", () => {
@@ -1061,6 +1311,34 @@ describe("Timeline", () => {
             scene.measure();
             expect(scene.boxOf("i1500")?.top).toBe(180);
             expect(focusedKey()).toBe("i1500");
+        });
+
+        it("centers the waiting item without an align, and puts it at the start for one", () => {
+            for (const [ align, top ] of [ [ undefined, 180 ], [ "nearest", 180 ],
+                [ "start", 53 ] ] as const) {
+                for (const viewHeight of [ 0, 400 ]) {
+                    const scene = mount({ groups: makeGroups([ 1000, 1000 ]), viewHeight });
+                    scene.rerender({ isCollapsed: true });
+                    act(() => scene.timeline()?.scrollToItem("i1500", { align }));
+                    scene.measure();
+                    scene.resizeView(400);
+                    scene.measure();
+                    expect(scene.boxOf("i1500")?.top, `${align} ${viewHeight}`).toBe(top);
+                }
+            }
+        });
+
+        it("counts the items of the groups that the cap leaves out", () => {
+            const scene = mount({ groups: makeGroups(Array.from({ length: 25_000 }, () => 2)),
+                heightLimit: 1_100_000, isCollapsed: true });
+            const count = Number(scene.root.querySelector(".timeline-notice")?.textContent
+                ?.split(":")[1]);
+            const range = vi.fn();
+            scene.rerender({ onRangeChange: range });
+            scene.scrollUser(1);
+            const { reachableCount } = range.mock.lastCall?.[0] as TimelineRange;
+            expect(reachableCount).toBeLessThan(50_000);
+            expect(count).toBe(50_000 - reachableCount);
         });
 
         it("reports the items under the headers in view, again as items join a group, and the "
@@ -1293,6 +1571,12 @@ afterEach(() => {
         mounted.remove();
     }
     mounts.length = 0;
+    for (const page of pageScrollers.splice(0)) {
+        for (const name of [ "clientHeight", "offsetHeight", "scrollHeight", "scrollTop",
+            "scrollBy" ]) {
+            Reflect.deleteProperty(page, name);
+        }
+    }
     frames.length = 0;
     scene = null;
     vi.unstubAllGlobals();
@@ -1301,6 +1585,8 @@ afterEach(() => {
 });
 
 const mounts: HTMLElement[] = [];
+/** The page's scroller while a test gives it a stubbed layout. */
+const pageScrollers: HTMLElement[] = [];
 
 interface SceneOptions extends Partial<TimelineProps<Data>> {
     groups: TimelineGroup<Data>[];
@@ -1320,6 +1606,8 @@ interface SceneOptions extends Partial<TimelineProps<Data>> {
     heightLimit?: number;
     /** Whether the consumer names the scroller. On without a value. */
     isScrollerNamed?: boolean;
+    /** Whether the page scrolls, with no ancestor that does. */
+    isPageScroller?: boolean;
 }
 
 type Scene = ReturnType<typeof mount>;
@@ -1327,7 +1615,8 @@ type Scene = ReturnType<typeof mount>;
 /** Renders a timeline in a scroller of 400 px, with a stubbed layout. */
 function mount(options: SceneOptions) {
     const { groups, viewHeight = 400, above = 0, below = 0, heights = {}, scrollGrid = 0,
-        isMeasured = true, onMount, heightLimit, isScrollerNamed = true, ...props } = options;
+        isMeasured = true, onMount, heightLimit, isPageScroller = false,
+        isScrollerNamed = !isPageScroller, ...props } = options;
     let height = viewHeight;
     let scrollTop = 0;
     let width = 500;
@@ -1351,7 +1640,12 @@ function mount(options: SceneOptions) {
             return container.querySelector<HTMLElement>(".timeline") as HTMLElement;
         },
         rectOf(element: Element) {
-            if (element === current.scroller) return new DOMRect(0, 0, 500, height);
+            if (element === current.scroller) {
+                // The page's box is the content, which moves with the scroll.
+                return isPageScroller
+                    ? new DOMRect(0, -scrollTop, 500, contentHeight())
+                    : new DOMRect(0, 0, 500, height);
+            }
             const row = element.closest(
                 ".timeline-item, .timeline-header-button, .timeline-header");
             const box = row && layout().boxes.get(row);
@@ -1423,7 +1717,8 @@ function mount(options: SceneOptions) {
         },
         dispatchScroll() {
             act(() => {
-                current.scroller.dispatchEvent(new Event("scroll"));
+                const target = isPageScroller ? window : current.scroller;
+                target.dispatchEvent(new Event("scroll"));
             });
         },
         timeline: () => timelineRef.current,
@@ -1533,7 +1828,9 @@ function mount(options: SceneOptions) {
         if (!element || current.scroller === element) return;
         current.scroller = element;
         Object.defineProperty(element, "clientHeight", { configurable: true, get: () => height });
-        Object.defineProperty(element, "offsetHeight", { configurable: true, get: () => height });
+        Object.defineProperty(element, "offsetHeight", {
+            configurable: true, get: () => (isPageScroller ? contentHeight() : height)
+        });
         Object.defineProperty(element, "scrollHeight", {
             configurable: true, get: () => Math.max(height, contentHeight())
         });
@@ -1547,12 +1844,22 @@ function mount(options: SceneOptions) {
         }) as Element["scrollBy"];
     };
 
+    const page = document.scrollingElement;
+    if (isPageScroller && page instanceof HTMLElement) {
+        install(page);
+        pageScrollers.push(page);
+    }
+
     function Consumer({ data }: { data: TimelineGroup<Data>[] }) {
         useMountEffect(() => {
             if (timelineRef.current) onMount?.(timelineRef.current);
         });
         return (
-            <div className="scroller" ref={install} style={{ overflowY: "auto" }}>
+            <div
+                className="scroller"
+                ref={isPageScroller ? undefined : install}
+                style={isPageScroller ? undefined : { overflowY: "auto" }}
+            >
                 <Timeline<Data>
                     label="Changes"
                     renderItem={renderBody}
@@ -1660,6 +1967,11 @@ function makeGroups(sizes: number[], data: Data = {}) {
         label: `Day ${at}`,
         items: Array.from({ length: size }, () => item(`i${next++}`, data))
     }));
+}
+
+/** 20 groups of 30 items: 1,250 px each, and 50 px each while collapsed. */
+function twenty() {
+    return makeGroups(Array.from({ length: 20 }, () => 30));
 }
 
 function itemRows(root: HTMLElement) {

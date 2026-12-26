@@ -252,6 +252,43 @@ describe("the images card", () => {
     });
 });
 
+describe("the figures of the compression", () => {
+    it("are each written to the option of their own row", () => {
+        open({ imagePngHandling: "jpeg", imageJpegQuality: "60", imageConversionQuality: "90" });
+        const change = (
+            input: HTMLInputElement | null | undefined, value: string, type: string
+        ) => {
+            if (!input) throw new Error("The row has no box.");
+            act(() => {
+                input.value = value;
+                input.dispatchEvent(new Event(type, { bubbles: true }));
+            });
+        };
+        const toggle = rowOrFail("space_usage.compress_resize")
+            .querySelector<HTMLInputElement>("input.switch-toggle");
+        act(() => void toggle?.dispatchEvent(new Event("input", { bubbles: true })));
+        expect(mocks.saved.mock.calls).toEqual([ [ "imageResize", "false" ] ]);
+
+        mocks.saved.mockClear();
+        const bound = rowOrFail("space_usage.compress_max_dimensions")
+            .querySelector<HTMLInputElement>("input");
+        change(bound, "1200", "input");
+        change(bound, "1200", "change");
+        expect(new Set(mocks.saved.mock.calls.map((call) => call.join("=")))).toEqual(
+            new Set([ "imageMaxWidthHeight=1200" ]));
+
+        mocks.saved.mockClear();
+        const sliders = [
+            ...host.querySelectorAll<HTMLInputElement>(".media-images input[type='range']")
+        ];
+        expect(sliders.map((slider) => slider.value)).toEqual([ "60", "90" ]);
+        change(sliders[0], "70", "input");
+        change(sliders[1], "85", "input");
+        expect(mocks.saved.mock.calls)
+            .toEqual([ [ "imageJpegQuality", "70" ], [ "imageConversionQuality", "85" ] ]);
+    });
+});
+
 describe("the OCR card", () => {
     // Extracting text needs the engine the server holds. A standalone client reads OCR text that was
     // extracted elsewhere and synced to it, so the settings governing extraction stay — they are
@@ -319,5 +356,10 @@ describe("processing every image at once", () => {
 
         expect(mocks.showError).toHaveBeenCalledWith("no engine");
         expect(progressBar()).toBeNull();
+
+        mocks.startResult = { success: false };
+        await start();
+        expect(mocks.showError)
+            .toHaveBeenLastCalledWith("images.batch_ocr_error {\"error\":\"Unknown\"}");
     });
 });

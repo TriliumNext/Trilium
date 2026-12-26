@@ -10,12 +10,13 @@ import type { NotificationIconRequest } from "@triliumnext/commons";
 import { getLog } from "@triliumnext/core";
 import { getNotificationErrorCode } from "@triliumnext/core/src/services/notifications/model.js";
 import { createHash } from "crypto";
-import electron, { type BrowserWindow, type NativeImage, type WebContents } from "electron";
+import electron, { type BrowserWindow, type NativeImage } from "electron";
 import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 
 import type { PresentedIcon } from "./presentation.js";
+import { WindowRequests } from "./window_requests.js";
 
 /** The width and the height of a picture, in pixels. */
 export const ICON_SIZE = 128;
@@ -46,24 +47,14 @@ export interface IconWindows {
     getCompanionWindows(): BrowserWindow[];
 }
 
-/** The answer of a window, or `null` when none came in time. */
-type Answer = { dataUrl: unknown } | null;
-
-interface PendingRequest {
-    requestId: string;
-    webContentsId: number;
-    resolve: (answer: Answer) => void;
-    timer?: ReturnType<typeof setTimeout>;
-}
-
 export class NotificationIcons {
 
     /** The pictures by the key of their icon, the oldest first. */
     private readonly pictures = new Map<string, NotificationPicture>();
     /** The loads that run, by the key of their icon. */
     private readonly loads = new Map<string, Promise<void>>();
-    private readonly requests = new Map<string, PendingRequest>();
-    private requestCount = 0;
+    private readonly requests = new WindowRequests<NotificationIconRequest>(
+        ICON_REQUEST_CHANNEL, ICON_WAIT_MS);
     /** Empties the folder of the files once per start, before the first file. */
     private folderReady: Promise<void> | null = null;
 
@@ -101,36 +92,28 @@ export class NotificationIcons {
 
     /** Takes the answer to a request, from the window that was asked only. */
     receive(webContentsId: number, requestId: unknown, dataUrl: unknown) {
-        const pending = typeof requestId === "string" ? this.requests.get(requestId) : undefined;
-        if (pending?.webContentsId === webContentsId) {
-            this.settle(pending, { dataUrl });
-        }
+        this.requests.receive(webContentsId, requestId, dataUrl);
     }
 
     /** Ends the requests that wait, as if their window drew nothing. */
     dispose() {
-        for (const pending of [ ...this.requests.values() ]) {
-            this.settle(pending, { dataUrl: null });
-        }
+        this.requests.dispose();
     }
 
     /** Asks a window for a picture, checks the answer and keeps the picture. */
-    private async request(key: string, icon: PresentedIcon) {
-        const webContents = this.pickWebContents();
-        if (!webContents) {
-            return;
-        }
-
-        const answer = await this.ask(webContents, icon);
+    private async request(key: string, { iconClass, color, isNoteColor }: PresentedIcon) {
+        const answer = await this.requests.ask(this.windows.getCompanionWindows(), {
+            iconClass, color, ...isNoteColor ? { isNoteColor } : {}, size: ICON_SIZE
+        });
         if (!answer) {
             logMissing("no-answer");
             return;
         }
-        // The window could not draw the icon.
-        if (answer.dataUrl === null) {
+        // No window draws the icon.
+        if (answer.value === null) {
             return;
         }
-        const decoded = readPicture(answer.dataUrl, ICON_SIZE);
+        const decoded = readPicture(answer.value, ICON_SIZE);
         if (typeof decoded === "string") {
             logMissing(decoded);
             return;
@@ -141,34 +124,6 @@ export class NotificationIcons {
             picture.fileUrl = await this.writeFile(this.folder, key, decoded.png);
         }
         this.keep(key, picture);
-    }
-
-    /** The window to ask: one on screen first, since a hidden window can leave it unanswered. */
-    private pickWebContents() {
-        const windows = this.windows.getCompanionWindows();
-        const window = windows.find((shown) => shown.isVisible() && !shown.isMinimized())
-            ?? windows.at(0);
-        return window?.webContents ?? null;
-    }
-
-    private ask(webContents: WebContents, { iconClass, color, isNoteColor }: PresentedIcon) {
-        this.requestCount++;
-        const requestId = `icon-${this.requestCount}`;
-        const request: NotificationIconRequest = {
-            requestId, iconClass, color, ...isNoteColor ? { isNoteColor } : {}, size: ICON_SIZE
-        };
-        return new Promise<Answer>((resolve) => {
-            const pending: PendingRequest = { requestId, webContentsId: webContents.id, resolve };
-            pending.timer = setTimeout(() => this.settle(pending, null), ICON_WAIT_MS);
-            this.requests.set(requestId, pending);
-            webContents.send(ICON_REQUEST_CHANNEL, request);
-        });
-    }
-
-    private settle(pending: PendingRequest, answer: Answer) {
-        clearTimeout(pending.timer);
-        this.requests.delete(pending.requestId);
-        pending.resolve(answer);
     }
 
     /** Writes the PNG of a picture into the folder, and gives its URL. */

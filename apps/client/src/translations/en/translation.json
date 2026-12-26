@@ -861,8 +861,8 @@
     "markdown_symbol": "The character a task state is written as in a Markdown task list, e.g. <code>x</code> for a completed one.",
     "task_state": "The identifier of the state of a task in a task list, such as <code>done</code> or a custom state. An open task has none.",
     "task_completed_date": "When a task in a task list entered a completed state, with the offset from UTC, e.g. <code>2026-12-21T09:30:00+02:00</code>. Removed when the task goes back to an open state.",
-    "due_date": "When a task in a task list is due, e.g. <code>2026-12-28</code>. A task list shows it on the task.",
-    "due_time": "The time of day a task in a task list is due, e.g. <code>14:00</code>, alongside <code>#dueDate</code>.",
+    "due_date": "When a task in a task list is due, e.g. <code>2026-12-28</code>. A task list shows it on the task, and with <code>#due</code> it notifies you.",
+    "due_time": "The time of day a task in a task list is due, e.g. <code>14:00</code>, alongside <code>#dueDate</code>. With <code>#due</code>, the notification comes at this time.",
     "task_recurrence": "How a task in a task list repeats, as an iCalendar rule, e.g. <code>RRULE:FREQ=WEEKLY</code>. Marking the task as done moves <code>#dueDate</code> to the next date.",
     "task_priority": "The priority of a task in a task list: <code>low</code>, <code>medium</code> or <code>high</code>. Any other value counts as no priority.",
     "tasks_group_by": "How a task list groups its open tasks: <code>priority</code> or <code>none</code>. Without it, they are grouped by due date.",
@@ -950,7 +950,11 @@
     "reminder_state": "Records whether you snoozed or dismissed a reminder of the note. Kept by Trilium.",
     "reminder_activated": "Records when something that kept the note's reminders off was removed, so that dates already past don't notify you. Kept by Trilium.",
     "reminder_mark": "Remembers that you saw a reminder of the note before it changed, so it doesn't notify you again if it comes back. Kept by Trilium.",
-    "always_light": "Keeps the note's content in light colors in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes."
+    "always_light": "Keeps the note's content in light colors in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes.",
+    "due": "Notifies you when a task is due. Left empty, it uses the task's <code>#dueDate</code> and <code>#dueTime</code>, and made inheritable on a task list, it does so for every task. <code>off</code> turns off a notification that the task inherits. Any other value is a due date of its own, such as <code>2026-12-28 09:00 | Pay the invoice</code>.",
+    "due_notify_before_start": "When the notification about the due date comes: <code>on</code> for the due date itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
+    "due_description": "The text of the notification. Without it, the notification shows the due date.",
+    "task_series": "Records the first date of a repeating task, so that its due date stays the same reminder when it moves to the next date. Kept by Trilium."
   },
   "attribute_editor": {
     "help_text_body1": "To add label, just type e.g. <code>#rock</code> or if you want to add also value then e.g. <code>#year = 2020</code>",
@@ -1403,9 +1407,6 @@
     "note_attachments_short": "Attachments",
     "note_settings": "Note settings",
     "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was."
-  },
-  "onclick_button": {
-    "no_click_handler": "Button widget '{{componentId}}' has no defined click handler"
   },
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
@@ -1901,7 +1902,6 @@
     "enter_password_instruction": "Showing protected note requires entering your password:",
     "start_session_button": "Start protected session",
     "started": "Protected session has been started.",
-    "wrong_password": "Wrong password.",
     "data_key_unreadable": "The password is right, but the key of the protected notes cannot be read. Do not reset the password, which would lose them on every device: the User Guide says how to bring the key back.",
     "protecting-finished-successfully": "Protecting finished successfully.",
     "unprotecting-finished-successfully": "Unprotecting finished successfully.",
@@ -3012,7 +3012,8 @@
     "permission_mode_ask_before_changes": "Ask before changes",
     "permission_mode_ask_before_changes_description": "Ask only before changing your notes",
     "permission_mode_dont_ask": "Don't ask",
-    "permission_mode_dont_ask_description": "Run everything on its own, changes included"
+    "permission_mode_dont_ask_description": "Run everything on its own, changes included",
+    "reminder_outlook_suppressed": "It won't show while the task is done or canceled."
   },
   "sidebar_chat": {
     "title": "AI Chat",
@@ -3951,7 +3952,8 @@
     "remind-for": "Remind for",
     "remind-for-start": "Start of every event",
     "remind-for-end": "End of every event",
-    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
+    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits.",
+    "tasks-notify-when-due": "Notify when tasks are due"
   },
   "table_context_menu": {
     "delete_row": "Delete row...",
@@ -5477,7 +5479,6 @@
       "undefined-name": "undefined identifier",
       "invalid-name": "invalid identifier",
       "duplicate-name": "duplicate identifier",
-      "missing-title": "missing title",
       "missing-icon": "missing icon",
       "invalid-symbol": "the markdown symbol should be one character, excepting \"[\", \" \", \"X\", and \"]\"",
       "duplicate-symbol": "duplicate markdown symbol"
@@ -5580,7 +5581,8 @@
     "label_marker_negated": "Excludes a label. Press Enter to see the list of labels",
     "relation_marker": "Refers to a relation. Press Enter to see the list of relations",
     "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations",
-    "function_is_edited_on": "Edited on a date or in a range of dates"
+    "function_is_edited_on": "Edited on a date or in a range of dates",
+    "function_is_due_on": "Due on a date or in a range of dates"
   },
   "split_button": {
     "more_actions": "More actions"
@@ -5794,7 +5796,9 @@
     "next-week": "Next week",
     "clear": "Clear",
     "done": "Done",
-    "no_date_available": "No date is available."
+    "no_date_available": "No date is available.",
+    "no_date": "No date",
+    "no_time": "No time"
   },
   "date_input": {
     "open_calendar": "Open calendar",
@@ -6460,15 +6464,63 @@
     "several": "Several times",
     "remind_before": "Remind before",
     "priority_high": "High",
+    "priority_high_description": "Plays a sound and shows a toast that stays until you close it",
     "priority_medium": "Normal",
+    "priority_medium_description": "Plays a sound and shows a toast for a few seconds",
     "priority_low": "Low",
+    "priority_low_description": "Only adds to the unread count, without a sound or a toast",
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
+    "request_reschedule_help": "If enabled, you will be prompted to choose a new date for this reminder. This is useful for events that don't follow a fixed schedule, such as document renewals, domain name expirations, or follow-up appointments.",
     "priority": "Priority",
     "off": "Off",
     "snooze": "Snooze",
     "delete_changed": "The reminder changed, so it was not deleted.",
-    "delete_failed": "The reminder could not be deleted."
+    "delete_failed": "The reminder could not be deleted.",
+    "snooze_refused": "This reminder no longer applies, so it was not snoozed.",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}} (since {{date}})",
+    "due_now": "Due now",
+    "due_tomorrow": "Due tomorrow",
+    "due_in_minutes_one": "Due in {{count}} minute",
+    "due_in_minutes_other": "Due in {{count}} minutes",
+    "overdue_minutes_one": "{{count}} minute overdue",
+    "overdue_minutes_other": "{{count}} minutes overdue",
+    "due_in_hours_one": "Due in {{count}} hour",
+    "due_in_hours_other": "Due in {{count}} hours",
+    "overdue_hours_one": "{{count}} hour overdue",
+    "overdue_hours_other": "{{count}} hours overdue",
+    "due_in_days_one": "Due in {{count}} day",
+    "due_in_days_other": "Due in {{count}} days",
+    "overdue_days_one": "{{count}} day overdue",
+    "overdue_days_other": "{{count}} days overdue",
+    "due_in_weeks_one": "Due in {{count}} week",
+    "due_in_weeks_other": "Due in {{count}} weeks",
+    "overdue_weeks_one": "{{count}} week overdue",
+    "overdue_weeks_other": "{{count}} weeks overdue",
+    "due_in_months_one": "Due in {{count}} month",
+    "due_in_months_other": "Due in {{count}} months",
+    "overdue_months_one": "{{count}} month overdue",
+    "overdue_months_other": "{{count}} months overdue",
+    "mark_as_title": "Mark as",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "Completes {{date}}",
+    "mark_skips": "Skips {{date}}",
+    "mark_ends": "Ends the series",
+    "mark_reminds_again": "Reminds again {{date}}",
+    "mark_dismisses_one": "Dismisses the notification",
+    "mark_dismisses_other": "Dismisses {{count}} notifications",
+    "mark_also_dismisses_one": "Also dismisses the notification of {{date}}",
+    "mark_also_dismisses_other": "Also dismisses {{count}} notifications of {{date}}",
+    "mark_choose_again": "The choices changed. Choose again.",
+    "mark_covers_one": "Each choice dismisses {{count}} notification.",
+    "mark_covers_other": "Each choice dismisses {{count}} notifications.",
+    "mark_zone": "Times are in {{zone}}.",
+    "mark_moved": "Next: {{date}}. Undo restores the task, not the notification.",
+    "mark_not_restored": "The task changed again, so it was not restored.",
+    "mark_gone": "This notification is no longer current. Check the task.",
+    "mark_unsure": "Trilium could not confirm the answer. Check the task before you try again.",
+    "open_task": "Open task"
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6508,7 +6560,7 @@
     "snoozed": "Snoozed",
     "snoozed_until": "Snoozed until {{time}}",
     "invalid": "Not valid",
-    "invalid_hint": "This reminder can't be read. Change its #reminder label in the attributes of the note, or delete it.",
+    "invalid_hint": "This reminder can't be read. Change its {{label}} label in the attributes of the note, or delete it.",
     "notifications_off": "Both notifications are off.",
     "longhand_notice": "Changing the date and time will also move the calendar event to the new date.",
     "no_end_hint": "Set an end first.",
@@ -6587,6 +6639,40 @@
     "empty": "No reminders",
     "empty_search": "No reminders match the search.",
     "search_too_long": "Search with at most 10 words and 1,000 characters.",
-    "category_off": "Reminder notifications are off. The list still shows the reminders."
+    "category_off": "Reminder notifications are off. The list still shows the reminders.",
+    "mark_as": "Mark as..."
+  },
+  "reminder_classes": {
+    "task_closed": "Task closed",
+    "reminder": {
+      "name": "Reminder",
+      "task_closed_hint": "This task is done or canceled, so the reminder does not notify."
+    },
+    "due": {
+      "name": "Due date",
+      "new_title": "New due date",
+      "edit_title": "Edit due date",
+      "start_date": "Due date",
+      "notify": "Notify",
+      "at_start": "When due",
+      "longhand_notice": "Changing the date and time will also change the due date of the task.",
+      "notifications_off": "The notification is off.",
+      "remind": "Notify when due",
+      "off_elsewhere_hint": "This notification is turned off by a label that the task inherits, for example from its task list.",
+      "inherited_hint": "This time is set by a label that the task inherits, for example from its task list.",
+      "several_hint": "This task has several notification times. To change them, edit the attributes of the note.",
+      "task_closed_hint": "This task is done or canceled, so the due date does not notify.",
+      "tree_tooltip": "Due date reminder set for {{time}}.",
+      "tree_tooltip_snoozed": "Due date reminder set for {{time}}. Snoozed until {{until}}.",
+      "tree_tooltip_dismissed": "Due date reminder set for {{time}}. Dismissed.",
+      "chat_before": "{{duration}} before the due date",
+      "chat_follows": "Moves with the due date of the task",
+      "defaults_off_elsewhere_hint": "This notification is turned off by a label that the task list inherits."
+    }
+  },
+  "code_editor": {
+    "fold_line": "Fold line",
+    "unfold_line": "Unfold line",
+    "folded_code": "Folded code"
   }
 }

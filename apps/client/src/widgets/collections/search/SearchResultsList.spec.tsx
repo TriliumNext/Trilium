@@ -143,6 +143,42 @@ describe("SearchResultCard", () => {
         expect(container.querySelector("a.search-result-card-title")?.getAttribute("href")).toBe(`#${note.noteId}?searchTerms=ktory`);
     });
 
+    it("shows a result froca does not hold from its details, and nothing once they fail",
+        async () => {
+        vi.spyOn(server, "post").mockResolvedValue({ notes: [], branches: [], attributes: [] });
+        const card = (details: SearchResultDetails | undefined, loading = false) => (
+            <SearchResultCard noteId="notInFroca" details={details} loading={loading}
+                highlightedTokens={null} />
+        );
+        const icon = () => container.querySelector(".note-icon")?.classList;
+        const snippet = () => container.querySelector(".search-result-card-snippet");
+
+        await mount(card(undefined, true));
+        expect(icon()).toContain("bx-note");
+        expect(snippet()?.classList).toContain("skeleton");
+
+        await mount(card(makeDetails({ noteId: "notInFroca" })));
+        expect(container.querySelector(".search-result-card-title")?.textContent)
+            .toBe("Meeting notes");
+        expect(icon()).toContain("bx-calendar");
+        expect(snippet()?.className).not.toContain("type-");
+
+        await mount(card(undefined));
+        expect(snippet()).toBeNull();
+    });
+
+    it("marks an archived note", async () => {
+        buildNote({ id: "old", title: "Old", "#archived": "" });
+        buildNote({ id: "current", title: "Current" });
+        const classesOf = async (noteId: string) => {
+            await mount(<SearchResultCard noteId={noteId} details={undefined} loading={false}
+                highlightedTokens={null} />);
+            return container.querySelector(".search-result-card")?.classList;
+        };
+        expect(await classesOf("old")).toContain("archived");
+        expect(await classesOf("current")).not.toContain("archived");
+    });
+
     it("shows a snippet skeleton while the page's details are still loading", async () => {
         const note = buildNote({ id: "note1", title: "Meeting notes", type: "text" });
         await mount(
@@ -237,6 +273,53 @@ describe("SearchResultCard", () => {
         await act(async () => container.querySelector<HTMLAnchorElement>(".search-result-card-more")?.click());
         expect(container.querySelector(".search-result-card-snippet")).not.toBeNull();
     });
+
+    it("grows and shrinks between the two heights, except for reduced motion", async () => {
+        const note = buildNote({ id: "note1", title: "Meeting notes", type: "text" });
+        await mount(
+            <SearchResultCard
+                noteId={note.noteId}
+                details={makeDetails({ contentSnippetTruncated: true })}
+                loading={false}
+                highlightedTokens={null}
+            />
+        );
+        const content = container.querySelector<HTMLElement>(".search-result-card-content");
+        if (!content) throw new Error("expected the content of the card");
+        Object.defineProperty(content, "offsetHeight", {
+            get: () => (content.querySelector(".search-result-card-snippet") ? 40 : 300)
+        });
+        const animations: { cancel(): void; onfinish?(): void; oncancel?(): void }[] = [];
+        const animate = vi.fn((_frames: { height: string }[]) => {
+            const animation: typeof animations[number] = {
+                cancel: () => animation.oncancel?.()
+            };
+            animations.push(animation);
+            return animation;
+        });
+        Object.assign(content, { animate });
+        const toggle = () => act(async () =>
+            container.querySelector<HTMLAnchorElement>(".search-result-card-more")?.click());
+        const heights = () => animate.mock.lastCall?.[0].map(({ height }) => height);
+
+        await toggle();
+        expect(heights()).toEqual([ "40px", "300px" ]);
+        expect(content.style.overflow).toBe("hidden");
+
+        // Closed again before it has finished: the first animation no longer frees the overflow.
+        await toggle();
+        expect(heights()).toEqual([ "300px", "40px" ]);
+        animations[0].onfinish?.();
+        expect(content.style.overflow).toBe("hidden");
+        animations[1].onfinish?.();
+        expect(content.style.overflow).toBe("");
+
+        vi.spyOn(window, "matchMedia")
+            .mockReturnValue({ matches: true } as unknown as MediaQueryList);
+        await toggle();
+        expect(animate).toHaveBeenCalledTimes(2);
+        expect(content.style.overflow).toBe("");
+    });
 });
 
 describe("SearchResultsList", () => {
@@ -259,6 +342,12 @@ describe("SearchResultsList", () => {
         await settle();
         expect(currentPage()).toBe("2");
         expect(cardHrefs()[0]).toBe("#first-20");
+
+        // A search in another split leaves this one on its page.
+        await act(async () => {
+            await parent.handleEvent("searchRefreshed", { ntxId: "ntx2" });
+        });
+        expect(currentPage()).toBe("2");
 
         // What `froca.loadSearchNote()` does when the search runs with a new query.
         note.children = secondResults;

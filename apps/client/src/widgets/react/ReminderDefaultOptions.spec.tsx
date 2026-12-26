@@ -106,18 +106,17 @@ describe("ReminderDefaultOptions", () => {
 
         expect(titles()).toEqual([
             TITLE_PREFIX, AT_START, NOTIFY, AT_END, "reminders.priority",
-            "reminders.track_progress", "reminders.request_reschedule", SNOOZE
+            "reminders.request_reschedule", SNOOZE
         ]);
         expect(row(NOTIFY).classList.contains("tn-card-section-nested")).toBe(true);
         expect([ toggleOf(row(AT_START)).checked, toggleOf(row(AT_END)).checked ])
             .toEqual([ true, false ]);
     });
 
-    it("writes the switches, the priority and the flags as inheritable labels", async () => {
+    it("writes the switches, the priority and the reschedule as inheritable labels", async () => {
         open(buildNote({ title: "Calendar" }));
         await flip(toggleOf(row(AT_END)));
         await pick(selectOf(row("reminders.priority")), "high");
-        await flip(toggleOf(row("reminders.track_progress")));
         await flip(toggleOf(row("reminders.request_reschedule")));
 
         expect(writes()).toEqual([
@@ -125,7 +124,6 @@ describe("ReminderDefaultOptions", () => {
             [ "reminder:notifyBeforeEnd", "on", true ],
             [ "reminder", "", true ],
             [ "reminder:priority", "high", true ],
-            [ "reminder:trackOngoingProgress", "", true ],
             [ "reminder:askForReschedule", "", true ]
         ]);
     });
@@ -214,6 +212,8 @@ describe("ReminderDefaultOptions", () => {
         expect(box?.value).toBe("Work");
         expect(box?.placeholder).toBe("reminder_default_options.title_prefix_placeholder");
 
+        await leave(box, "Work");
+        expect(put).not.toHaveBeenCalled();
         await leave(box, " Office ");
         const groupId = work.getOwnedLabel("notificationGroup")?.attributeId;
         expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${work.noteId}/attribute`, {
@@ -250,6 +250,12 @@ describe("ReminderDefaultOptions", () => {
         // A label of a snooze can't name a month.
         expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
         expect(writes()).toEqual([]);
+    });
+
+    it("starts a custom snooze from a length of its own where none is set", async () => {
+        open(buildNote({ title: "Calendar" }));
+        await pick(selectOf(row(SNOOZE)), "custom");
+        expect(Number(durationField(SNOOZE).amount.value)).toBeGreaterThan(0);
     });
 
     describe("a custom duration", () => {

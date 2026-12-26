@@ -37,11 +37,13 @@ import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
 import server from "../../../services/server";
 import { collectShortcutHints } from "../../../services/shortcut_hints";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { formatWeekdayName } from "../../../utils/formatters";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import type { ViewModeProps } from "../interface";
@@ -69,16 +71,16 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
-        const items = [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
+        const readItems = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ].map((item) => ({
             title: item.querySelector(".note-book-title")?.textContent,
             hasIcon: !!item.querySelector(".note-icon"),
             hasMenu: !!item.querySelector(".note-book-item-menu")
         }));
-        expect(items).toEqual([
+        // The titles of the links load after the rows are drawn.
+        await vi.waitFor(() => expect(readItems()).toEqual([
             { title: "Buy milk", hasIcon: true, hasMenu: true },
             { title: "Call the plumber", hasIcon: false, hasMenu: true }
-        ]);
+        ]));
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
@@ -100,16 +102,16 @@ describe("TasksView", () => {
         });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(3));
-        const groups = [ ...container.querySelectorAll(".task-group") ].map((group) => [
+        const readGroups = () => [ ...container.querySelectorAll(".task-group") ].map((group) => [
             group.querySelector(".tn-card-heading")?.textContent,
             [ ...group.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent)
         ]);
-        expect(groups).toEqual([
+        // The titles of the links load after the groups are drawn.
+        await vi.waitFor(() => expect(readGroups()).toEqual([
             [ "tasks_view.group-today", [ "Due today" ] ],
             [ "tasks_view.group-undated", [ "Undated" ] ],
             [ "tasks_view.group-completed1", [ "Done" ] ]
-        ]);
+        ]));
     });
 
     it("sorts the open tasks by the collection's #tasks:sortBy, re-sorting on a rename", async () => {
@@ -269,7 +271,7 @@ describe("TasksView", () => {
         const container = renderView(collection, parent);
         const order = () => [ ...container.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent);
         await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
-        expect(order()).toEqual([ "High", "Other" ]);
+        await vi.waitFor(() => expect(order()).toEqual([ "High", "Other" ]));
         const [ high, other ] = container.querySelectorAll(".task-item");
         expect(high?.querySelector(".task-priority-icon.bxs-up-arrow")).not.toBeNull();
         expect(high?.querySelector(".attribute-badge")).toBeNull();
@@ -306,6 +308,45 @@ describe("TasksView", () => {
         expect(weekly?.querySelector(".attribute-badge")).toBeNull();
         expect(oddly?.querySelector(".task-recurrence-icon")).toBeNull();
         expect(oddly?.querySelector(".attribute-badge-name")?.textContent).toBe("taskRecurrence");
+    });
+
+    it("reads the clock of the reminder time zone for reminders, not for due dates", async () => {
+        // 09:01 on December 26 in Tokyo, and 19:01 on December 25 in New York.
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date("2026-12-26T00:01:00Z"));
+        const deviceZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        process.env.TZ = "America/New_York";
+        options.set("reminderAllDayTime", "09:00");
+        options.set("reminderTimeZone", "Asia/Tokyo");
+        onTestFinished(() => {
+            process.env.TZ = deviceZone;
+            options.set("reminderTimeZone", "");
+        });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                {
+                    id: "zoneRepeats", title: "Every second day",
+                    "#reminder": "2026-12-24 RRULE:FREQ=DAILY;INTERVAL=2"
+                },
+                { id: "zoneOnce", title: "Once", "#reminder": "2026-12-26" },
+                { id: "zoneDue", title: "Due", "#dueDate": "2026-12-25" }
+            ]
+        }));
+        const chip = (noteId: string, name: string) => {
+            const found = container.querySelector(`.task-item:has([href$="/${noteId}"]) .${name}`);
+            return found && [ found.textContent, found.classList.contains("past") ];
+        };
+        await vi.waitFor(() =>
+            expect(container.querySelectorAll(".task-item [href]")).toHaveLength(3));
+
+        expect(chip("zoneRepeats", "task-reminder"))
+            .toEqual([ formatWeekdayName("2026-12-28"), false ]);
+        expect(chip("zoneOnce", "task-reminder")).toEqual([ "tasks_view.due-today", true ]);
+        expect(chip("zoneDue", "task-due-date")).toEqual([ "tasks_view.due-today", false ]);
     });
 
     it("regroups the tasks and marks them overdue as the clock passes their time, and on waking", async () => {
@@ -404,7 +445,7 @@ describe("TasksView", () => {
             children: [ { id: "selectOne", title: "One" }, { id: "selectTwo", title: "Two" } ]
         });
         const container = renderView(collection);
-        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .note-book-title")).toHaveLength(2));
         const rows = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ];
         const selected = () => rows().map((row) => row.classList.contains("selected"));
         const pane = () => container.querySelector(".task-pane-stub")?.textContent;
@@ -486,7 +527,8 @@ describe("TasksView", () => {
             children: [
                 { id: "taskOpen", title: "Open task" },
                 { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#context": "home",
-                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work" }
+                    "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work",
+                    "#due": "", "#due:notifyBeforeStart": "1d", "#due:priority": "low", "#taskSeries": "x" }
             ]
         });
         const container = renderView(collection);
@@ -511,6 +553,24 @@ describe("TasksView", () => {
             { type: "label", name: "taskCompletedDate", value: null },
             { type: "label", name: "taskState", value: null }
         ] ] ]);
+    });
+
+    it("strikes a cancelled task through, with no overdue date, and marks it as done with a click", async () => {
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "rowCancelled", title: "Cancelled task", "#taskState": "cancelled", "#dueDate": "2020-01-01" } ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelector(".task-group-completed .task-item.done")).not.toBeNull());
+        expect(container.querySelector(".task-item .task-due-date")).not.toBeNull();
+        expect(container.querySelector(".task-item .overdue")).toBeNull();
+
+        await act(async () => container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.click());
+        expect(setAttributes.mock.lastCall?.[1].at(-1)).toEqual({ type: "label", name: "taskState", value: "done" });
     });
 
     it("folds the completed tasks under their heading, stored in the view's config", async () => {
@@ -563,7 +623,7 @@ describe("TasksView", () => {
         const branchIdOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()
             .find((branch) => branch.parentNoteId === collection.noteId)?.branchId;
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
-            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo") ], false, false);
+            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo"), branchIdOf("purgeCancelled") ], false, false);
         expect(deleteNotes.mock.calls[0]?.[0]).not.toContain(undefined);
     });
 
@@ -684,6 +744,20 @@ describe("TasksView", () => {
         expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
     });
 
+    it("is read-only where its host shows it so, though the collection can be edited", async () => {
+        const collection = buildNote({
+            title: "Boxed",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { title: "Boxed task" } ]
+        });
+        const container = renderView(collection, undefined, { isReadOnly: true });
+
+        await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
+        expect(container.querySelector(".task-input-bar")).toBeNull();
+        expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
+    });
+
     it("adds the due date and the color to a task's menu, from ⋮ or a right-click, except when read-only", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
         const editable = renderView(buildNote({
@@ -694,6 +768,7 @@ describe("TasksView", () => {
         }));
         await vi.waitFor(() => expect(editable.querySelector(".note-book-item-menu")).not.toBeNull());
         await vi.waitFor(() => expect(locked.querySelector(".note-book-item-menu")).not.toBeNull());
+        await vi.waitFor(() => expect(editable.querySelector(".task-item-title a")).not.toBeNull());
 
         editable.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
         locked.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();

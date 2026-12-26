@@ -1,4 +1,6 @@
-import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationRenderHook, TransientNotification, TriliumNotification
+} from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ isAvailable: false }));
@@ -11,9 +13,10 @@ vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 import { buildNote } from "../test/easy-froca.js";
 import froca from "./froca.js";
 import {
-    type DescribeContext, describeNotification, getNotificationIcon, getNotificationMessage,
-    getNotificationText, getReferencedNoteId, markBidiControls, withPrivateTextHint
+    type DescribeContext, describeNotification, getBaseRendition, getNotificationMessage,
+    getReferencedNoteId, markBidiControls, renderNotification, withPrivateTextHint
 } from "./notification_display.js";
+import notificationStore from "./notifications.js";
 
 function makeNotification(
     id: string,
@@ -40,63 +43,73 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe("getNotificationText", () => {
-    it("shows the title, the note's title or the generic title of the category", () => {
-        expect(getNotificationText(makeNotification("a", { description: "D" }), "Note"))
+describe("getBaseRendition", () => {
+    /** The base of a card, with the title of its note, and whether its private text is hidden. */
+    function ofCard(notification: TriliumNotification | TransientNotification, noteTitle?: string) {
+        const { base, isPrivateTextHidden } =
+            getBaseRendition(notification, { scope: "session", noteTitle });
+        const { icon: _icon, ...text } = base;
+        return { ...text, isPrivateTextHidden };
+    }
+
+    it("has the title, the note's title or the generic title of the category", () => {
+        expect(ofCard(makeNotification("a", { description: "D" }), "Note"))
             .toEqual({ title: "Title of a", description: "D" });
-        expect(getNotificationText(makeNotification("a", { title: undefined }), "Note"))
-            .toEqual({ title: "Note", description: undefined });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "reminder" }), undefined))
-            .toEqual({ title: "notifications.category-title.reminder", description: undefined });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "security" }), undefined))
-            .toMatchObject({ title: "notifications.category-title.security" });
+        expect(ofCard(makeNotification("a", { title: undefined }), "Note"))
+            .toEqual({ title: "Note" });
+        for (const category of [ "general", "reminder", "security" ] as const) {
+            expect(ofCard(makeNotification("a", { title: undefined, category })))
+                .toEqual({ title: `notifications.category-title.${category}` });
+        }
     });
 
-    it("shows the private text of a sensitive notification only while it has it", () => {
-        const publicText = {
-            title: "A note reminder is due", description: undefined, sensitive: true
-        };
-        const sensitive = makeNotification("s", publicText);
-
-        expect(getNotificationText(sensitive, "Dentist")).toEqual({
-            title: "A note reminder is due", description: "notifications.enter-protected-session"
-        });
-        expect(getNotificationText({ ...sensitive, title: undefined }, "Dentist"))
+    it("has the private text of a sensitive notification only while the window has it", () => {
+        const sensitive = makeNotification("s", { title: "A reminder is due", sensitive: true });
+        expect(ofCard(sensitive, "Dentist"))
+            .toEqual({ title: "A reminder is due", isPrivateTextHidden: true });
+        expect(ofCard({ ...sensitive, title: undefined }, "Dentist"))
             .toMatchObject({ title: "notifications.category-title.general" });
-
-        expect(getNotificationText({
+        expect(ofCard({
             ...sensitive, protectedTitle: "Dentist at 10", protectedDescription: "Call first"
         }, "Dentist")).toEqual({ title: "Dentist at 10", description: "Call first" });
-        expect(getNotificationText({ ...sensitive, protectedDescription: "Call first" }, "Dentist"))
+
+        const describedOnly = { ...sensitive, protectedDescription: "Call first" };
+        expect(ofCard(describedOnly, "Dentist"))
             .toEqual({ title: "Dentist", description: "Call first" });
+        expect(ofCard(describedOnly))
+            .toEqual({ title: "A reminder is due", description: "Call first" });
 
         session.isAvailable = true;
-        expect(getNotificationText({ ...sensitive, description: "Public" }, "Dentist"))
+        expect(ofCard({ ...sensitive, description: "Public" }, "Dentist"))
             .toEqual({ title: "Dentist", description: "Public" });
+        expect(ofCard(sensitive)).toEqual({ title: "A reminder is due" });
+        expect(ofCard({ ...sensitive, title: undefined, category: "reminder" }))
+            .toEqual({ title: "notifications.category-title.reminder" });
     });
 
-    it("gives a sensitive notification without a note its public title, then the generic one",
-        () => {
-            const withPrivateText = makeNotification("s", {
-                sensitive: true, protectedDescription: "Call first"
-            });
-            expect(getNotificationText(withPrivateText, undefined))
-                .toEqual({ title: "Title of s", description: "Call first" });
-            expect(getNotificationText({ ...withPrivateText, title: undefined }, undefined))
-                .toEqual({
-                    title: "notifications.category-title.general", description: "Call first"
-                });
+    it("has the title of a plain note alone in the public scope, and no private text", () => {
+        const titleOf = (overrides: Partial<TriliumNotification>, isNoteProtected?: boolean) =>
+            getBaseRendition(makeNotification("a", { title: undefined, ...overrides }), {
+                scope: "public", noteTitle: "Diary", isNoteProtected
+            }).base.title;
+        session.isAvailable = true;
+        expect(titleOf({}, false)).toBe("Diary");
+        for (const isNoteProtected of [ true, undefined ]) {
+            expect(titleOf({}, isNoteProtected)).toBe("notifications.category-title.general");
+        }
+        expect(titleOf({ sensitive: true, protectedTitle: "Bank" }, false))
+            .toBe("notifications.category-title.general");
+    });
 
-            session.isAvailable = true;
-            const sensitive = makeNotification("s", { sensitive: true, category: "reminder" });
-            expect(getNotificationText(sensitive, undefined))
-                .toEqual({ title: "Title of s", description: undefined });
-            expect(getNotificationText({ ...sensitive, title: undefined }, undefined)).toEqual({
-                title: "notifications.category-title.reminder", description: undefined
-            });
-        });
+    it("has a progress with its label, and no label without a progress", () => {
+        const ofProgress = (progress?: number, progressLabel?: string) =>
+            getBaseRendition(makeNotification("a", { progress, progressLabel }),
+                { scope: "session" }).base;
+        const base = { title: "Title of a", icon: "bx bx-bell" };
+        expect(ofProgress(0.4, "Half")).toEqual({ ...base, progress: 0.4, progressLabel: "Half" });
+        expect(ofProgress(0)).toEqual({ ...base, progress: 0 });
+        expect(ofProgress(undefined, "Half")).toEqual(base);
+    });
 
     it("gives the message to copy: the title, then the description, as the card shows them", () => {
         expect(getNotificationMessage(
@@ -120,18 +133,15 @@ describe("getNotificationText", () => {
 
     it("takes its own icon, the icon of its note or the icon of its category", () => {
         const noteIcon = "tn-icon bx bx-plus-medical";
-        expect(getNotificationIcon(makeNotification("a", { icon: "bx bx-star" }), noteIcon))
-            .toBe("bx bx-star");
-        expect(getNotificationIcon(makeNotification("a", { category: "reminder" }), noteIcon))
-            .toBe(noteIcon);
-        expect(getNotificationIcon(makeNotification("a", { category: "reminder" }), undefined))
-            .toBe("bx bx-alarm");
-        expect(getNotificationIcon(makeNotification("a", { category: "security" }), undefined))
-            .toBe("bx bx-shield-quarter");
+        const iconOf = (overrides: Partial<TriliumNotification>, icon?: string) =>
+            getBaseRendition(makeNotification("a", overrides),
+                { scope: "session", noteIcon: icon }).base.icon;
+        expect(iconOf({ icon: "bx bx-star" }, noteIcon)).toBe("bx bx-star");
+        expect(iconOf({ category: "reminder" }, noteIcon)).toBe(noteIcon);
+        expect(iconOf({ category: "reminder" })).toBe("bx bx-alarm");
+        expect(iconOf({ category: "security" })).toBe("bx bx-shield-quarter");
         // A category that this client does not know, from a newer backend, takes the general icon.
-        expect(getNotificationIcon(
-            makeNotification("a", { category: "future" as never }), undefined))
-            .toBe("bx bx-bell");
+        expect(iconOf({ category: "future" as never })).toBe("bx bx-bell");
     });
 
     it("marks bidirectional formatting characters as code points", () => {
@@ -157,7 +167,97 @@ describe("getNotificationText", () => {
     });
 });
 
+describe("renderNotification", () => {
+    const base = { title: "Title of a", icon: "bx bx-bell" };
+    const card = { scope: "session", isLive: true, nowMs: 5000 } as const;
+
+    function hookOf(render: NotificationRenderHook["render"]): NotificationRenderHook {
+        return { name: "spec:hook", filter: { handler: "spec:handler" }, render };
+    }
+
+    it("applies the hooks of the window, or those that it is given", () => {
+        const notification = makeNotification("a", { handler: "spec:handler" });
+        const remove = notificationStore.registerRenderHook(
+            hookOf(({ nowMs, scope }) => ({ title: `${scope} ${nowMs}` })));
+        try {
+            expect(renderNotification(notification, base, card))
+                .toEqual({ ...base, title: "session 5000" });
+            expect(renderNotification(notification, base, { ...card, hooks: [] })).toBe(base);
+            expect(renderNotification(makeNotification("b"), base, card)).toBe(base);
+        } finally {
+            remove();
+        }
+        expect(renderNotification(notification, base, card)).toBe(base);
+    });
+
+    it("logs the first failure of each kind of a hook to the console, by its name", () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const notification = makeNotification("a", { handler: "spec:handler" });
+        const error = new Error("broken");
+        const render = vi.fn<NotificationRenderHook["render"]>(() => {
+            throw error;
+        });
+        const hooks = [ hookOf(render) ];
+        const run = (given = hooks) => renderNotification(notification, base,
+            { ...card, hooks: given });
+        run();
+        run();
+        expect(consoleError.mock.calls).toEqual(
+            [ [ "The notification render hook spec:hook threw.", error ] ]);
+
+        render.mockReturnValue({ title: "" });
+        run();
+        run();
+        expect(consoleError.mock.calls.slice(1)).toEqual(
+            [ [ "The notification render hook spec:hook returned an invalid patch." ] ]);
+        // A hook that takes the place of another one is logged again.
+        run([ hookOf(render) ]);
+        expect(consoleError).toHaveBeenCalledTimes(3);
+    });
+});
+
 describe("describeNotification", () => {
+    it("shows what the hooks that are not live only make of the base, with the stored buttons",
+        async () => {
+            const actions = [ { id: "apply", caption: "Apply" } ];
+            const dentist = buildNote({ title: "Dentist", "#iconClass": "bx bx-plus-medical" });
+            const notification = makeNotification("a", {
+                title: undefined, noteId: dentist.noteId, handler: "spec:handler", actions,
+                progress: 0.5
+            });
+            const hooks: NotificationRenderHook[] = [
+                {
+                    name: "spec:title", filter: { handler: "spec:handler" },
+                    render: ({ rendition }) => ({
+                        title: `${rendition.title} at 10`, icon: "bx bx-star", progress: 1
+                    })
+                },
+                {
+                    name: "spec:live", filter: { handler: "spec:handler" }, isLiveOnly: true,
+                    render: () => ({ title: "In 5 minutes" })
+                }
+            ];
+            expect(await describeNotification(notification,
+                { scope: "session", actions, isClickable: true, hooks })).toEqual({
+                title: "Dentist at 10", icon: "bx bx-star", isClickable: true,
+                actions: [ { ref: { index: 0, id: "apply", revision: "r1" }, caption: "Apply" } ]
+            });
+        });
+
+    it("keeps the hint of a hidden private text apart from the text of a hook", async () => {
+        const sensitive = makeNotification("s", { sensitive: true, handler: "spec:handler" });
+        const describe = (description: string | null) => describeNotification(sensitive, {
+            scope: "session", actions: [], isClickable: false, hooks: [ {
+                name: "spec:hook", filter: { handler: "spec:handler" },
+                render: () => ({ description })
+            } ]
+        });
+        expect(await describe("Due today"))
+            .toMatchObject({ description: "Due today", isPrivateTextHidden: true });
+        expect(await describe(null))
+            .toMatchObject({ description: undefined, isPrivateTextHidden: true });
+    });
+
     it("gives the text, the icon, the buttons with their refs, and whether a click acts",
         async () => {
             const actions = [ { id: "apply", caption: "Apply all", icon: "bx bx-check" },

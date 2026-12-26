@@ -3,14 +3,18 @@
  *
  * The part of the system notifications of the desktop application that runs in this window, as
  * the core channel `trilium:desktop-companion`. It tells the main process which handlers this
- * window has, runs the presses that the main process passes to this window, as a press on the card
- * in the panel runs, and draws the icons that the main process asks for. Loaded at the start of a
- * window of the desktop application.
+ * window has and which notifications its render hooks select. It runs the presses that the main
+ * process passes to this window, as a press on the card in the panel runs, draws the icons that the
+ * main process asks for, and applies the render hooks to a notification that it asks about. Loaded
+ * at the start of a window of the desktop application.
  */
 import type {
     ActionOutcome, ActionRef, ElectronNotificationsApi, NotificationIconRequest, NotificationRef,
-    RelayedPress
+    NotificationRenderPatch, NotificationRenderRequest, RelayedPress, TriliumNotification
 } from "@triliumnext/commons";
+import {
+    getRenderPatch
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import Color, { type ColorInstance } from "color";
 
 import { getHue, parseColor } from "./css_class_manager.js";
@@ -23,6 +27,8 @@ import toastService from "./toast.js";
 export const COMPANION_CHANNEL_ID = "trilium:desktop-companion";
 /** A button whose handler is not registered waits this long for it, and then runs once more. */
 export const HANDLER_WAIT_MS = 10_000;
+/** A revision that has not reached the feed gets this long, less than the main process waits. */
+export const GENERATION_WAIT_MS = 300;
 /** The main process takes at most this many handler names from a window. */
 const MAX_HANDLER_NAMES = 50;
 const WHITE = Color("#ffffff");
@@ -48,8 +54,10 @@ export function startDesktopNotifications() {
         connect(port) {
             const removePressListener = api.onPress((press) => void runPress(api, port, press));
             const removeIconListener = api.onIconRequest((request) => void sendIcon(api, request));
-            const unsubscribe = port.subscribe(({ areHandlersChanged }) => {
-                if (areHandlersChanged) {
+            const removeRenderListener = api.onRenderRequest((request) =>
+                void sendRenderPatch(api, port, request));
+            const unsubscribe = port.subscribe(({ areHandlersChanged, areRenderHooksChanged }) => {
+                if (areHandlersChanged || areRenderHooksChanged) {
                     reportState(api, port);
                 }
             });
@@ -57,6 +65,7 @@ export function startDesktopNotifications() {
             return () => {
                 removePressListener();
                 removeIconListener();
+                removeRenderListener();
                 unsubscribe();
             };
         }
@@ -64,7 +73,10 @@ export function startDesktopNotifications() {
 }
 
 function reportState(api: ElectronNotificationsApi, port: FrontendNotificationPort) {
-    api.reportState({ handlers: port.getHandlerNames().slice(0, MAX_HANDLER_NAMES) });
+    api.reportState({
+        handlers: port.getHandlerNames().slice(0, MAX_HANDLER_NAMES),
+        renderFilters: port.getRenderHookFilters()
+    });
 }
 
 /**
@@ -155,28 +167,56 @@ function getGlyphColor(disc: ColorInstance) {
 }
 
 /**
- * Resolves to true once a handler of this window runs the presses of the notification, and to
- * false after {@link HANDLER_WAIT_MS}.
+ * Answers a request of the main process with what the render hooks of this window change of the
+ * base, or with `null` when they change nothing or the revision is not in the feed in time.
  */
-function waitForHandler(port: FrontendNotificationPort, id: string) {
-    const hasHandler = () => {
-        const notification = port.getFeed().notifications.find((shown) => shown.id === id);
-        return !!notification && port.hasHandler(notification);
-    };
-    return new Promise<boolean>((resolve) => {
-        const unsubscribe = port.subscribe(() => {
-            if (hasHandler()) {
-                end(true);
+async function sendRenderPatch(
+    api: ElectronNotificationsApi,
+    port: FrontendNotificationPort,
+    { requestId, id, raisedAt, revision, base }: NotificationRenderRequest
+) {
+    let patch: NotificationRenderPatch | null = null;
+    try {
+        const notification = await waitForNotification(port, GENERATION_WAIT_MS, (shown) =>
+            shown.id === id && shown.raisedAt === raisedAt && shown.revision === revision);
+        if (notification) {
+            patch = getRenderPatch(base, await port.render(notification, base));
+        }
+    } catch (e) {
+        console.error("The render hooks were not applied to a system notification.", e);
+    }
+    api.sendRenderPatch(requestId, patch);
+}
+
+/** Resolves to whether a handler of this window runs the presses of the notification in time. */
+async function waitForHandler(port: FrontendNotificationPort, id: string) {
+    return await waitForNotification(port, HANDLER_WAIT_MS, (shown) =>
+        shown.id === id && port.hasHandler(shown)) !== null;
+}
+
+/**
+ * Resolves to the notification of the feed that `isWanted()` accepts, at once or after a wake of
+ * the port, and to `null` after `timeoutMs`.
+ */
+function waitForNotification(
+    port: FrontendNotificationPort,
+    timeoutMs: number,
+    isWanted: (notification: TriliumNotification) => boolean
+) {
+    return new Promise<TriliumNotification | null>((resolve) => {
+        const look = () => {
+            const found = port.getFeed().notifications.find(isWanted);
+            if (found) {
+                end(found);
             }
-        });
-        const timer = setTimeout(() => end(false), HANDLER_WAIT_MS);
-        const end = (isRegistered: boolean) => {
+        };
+        const end = (found: TriliumNotification | null) => {
             clearTimeout(timer);
             unsubscribe();
-            resolve(isRegistered);
+            resolve(found);
         };
-        if (hasHandler()) {
-            end(true);
-        }
+        const unsubscribe = port.subscribe(look);
+        const timer = setTimeout(() => end(null), timeoutMs);
+        look();
     });
 }

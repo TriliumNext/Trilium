@@ -14,13 +14,16 @@ import type {
     NotificationDismissResponse, NotificationErrorCode, NotificationFilter, NotificationInput,
     NotificationListResponse, NotificationMarkKind, NotificationMarkRow, NotificationMarkState,
     NotificationPatch, NotificationPrivateTextUpdate, NotificationReach, NotificationRef,
-    NotificationState, TransientNotification, TransientNotificationHandle,
-    TransientNotificationInput, TransientNotificationOptions, TransientNotificationPutRequest,
-    TriliumNotification, WebSocketMessage
+    NotificationRenderHook, NotificationState, TransientNotification,
+    TransientNotificationHandle, TransientNotificationInput, TransientNotificationOptions,
+    TransientNotificationPutRequest, TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
     freezeNotification
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    checkRenderHook, getRenderFilters, MAX_RENDER_FILTERS
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import {
     checkTransientInput, getLinkPath, type HeldTransientNotification, isNoteId, isReservedName,
     matchesNotificationFilter, readTransientScope, splitTransientText, toTransientView,
@@ -61,7 +64,7 @@ type ForwardMessage = Extract<WebSocketMessage, { type: "notification-forward" }
 export interface StorePublication {
     /** `load`: a load published a page or its view. `failed`: a load threw. */
     cause: "load" | "live" | "failed";
-    /** Whether the view was published, rather than the transient notifications or a handler. */
+    /** Whether the view was published, not the transient notifications, a handler or a hook. */
     isView: boolean;
     /** What the failed load threw. */
     error?: unknown;
@@ -89,6 +92,8 @@ export class NotificationStore implements NotificationApi {
     readonly transients = signal<readonly TransientNotification[]>([]);
     /** The handlers of actions by their names. */
     readonly actionHandlers = signal<ReadonlyMap<string, NotificationActionHandler>>(new Map());
+    /** The render hooks, in the order in which they apply. */
+    readonly renderHooks = signal<readonly NotificationRenderHook[]>([]);
 
     private view = new NotificationView();
     private load: ActiveLoad | null = null;
@@ -235,7 +240,10 @@ export class NotificationStore implements NotificationApi {
         });
     }
 
-    /** Calls the listener after each publication of the view, the transient ones or a handler. */
+    /**
+     * Calls the listener after each publication of the view, the transient ones, a handler or a
+     * render hook.
+     */
     subscribe(listener: (publication: StorePublication) => void) {
         this.publicationListeners.add(listener);
         return () => {
@@ -421,6 +429,43 @@ export class NotificationStore implements NotificationApi {
 
     getActionHandler(name: string) {
         return this.actionHandlers.value.get(name);
+    }
+
+    /**
+     * Registers a hook that changes how the notifications of its filter show in this window. It
+     * takes the place of the hook of the same name.
+     *
+     * @returns the function that removes the hook, unless another one took its place.
+     * @throws NotificationRequestError `invalid-input` for a hook that fails a check.
+     * @throws Error for a filter over the {@link MAX_RENDER_FILTERS} of a window.
+     */
+    registerRenderHook(hook: NotificationRenderHook) {
+        if (!checkRenderHook(hook)) {
+            throw new NotificationRequestError("invalid-input");
+        }
+
+        const { name, filter, isLiveOnly } = hook;
+        const registered: NotificationRenderHook = {
+            name,
+            filter: Object.freeze({ ...filter }),
+            isLiveOnly,
+            render: (context) => hook.render(context)
+        };
+        const hooks = [ ...this.renderHooks.value ];
+        const index = hooks.findIndex((other) => other.name === name);
+        hooks.splice(index === -1 ? hooks.length : index, 1, registered);
+        if (getRenderFilters(hooks).length > MAX_RENDER_FILTERS) {
+            throw new Error(`The notification render hook ${name} needs more than `
+                + `${MAX_RENDER_FILTERS} distinct filters.`);
+        }
+
+        this.publishRenderHooks(hooks);
+        return () => {
+            if (this.renderHooks.value.includes(registered)) {
+                this.publishRenderHooks(
+                    this.renderHooks.value.filter((other) => other !== registered));
+            }
+        };
     }
 
     /** Sends the queued seen and read marks now. */
@@ -753,6 +798,11 @@ export class NotificationStore implements NotificationApi {
             }
         }
         this.announce({ cause, isView: true });
+    }
+
+    private publishRenderHooks(hooks: readonly NotificationRenderHook[]) {
+        this.renderHooks.value = hooks;
+        this.announce({ cause: "live", isView: false });
     }
 
     private announce(publication: StorePublication) {

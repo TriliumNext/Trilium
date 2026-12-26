@@ -343,7 +343,7 @@ For each sector that differs, the client and the server first check their entity
 ### Finishing a run
 
 *   `POST /api/sync/finished` marks the database of the sync server as initialized. This matters only after the first sync of a new sync server.
-*   `POST /api/sync/converged` sends `{"instanceId":"LzQZErIyao7D","lastSyncedPush":1685}`: the pushes of the client are complete up to this position. The sync server then stops holding back the reminders of the notes that these pushes changed.
+*   `POST /api/sync/converged` sends `{"instanceId":"LzQZErIyao7D","lastSyncedPush":1685}`: the pushes of the client are complete up to this position. The sync server then stops holding back the reminders of the notes that these pushes changed. If the client was restarted after a push and before this request, it also sends the request with the instance ID of that push.
 
 ## Conflict resolution
 

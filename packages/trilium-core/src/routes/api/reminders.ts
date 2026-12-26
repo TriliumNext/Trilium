@@ -14,11 +14,13 @@ import type {
     ReminderErrorCode,
     ReminderInfo,
     ReminderListPage,
+    ReminderMarkResponse,
     ReminderNoteAnswer,
     ReminderPromptInfo,
     ReminderRemoveResponse,
     ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
@@ -34,12 +36,14 @@ import {
     type CardRef,
     dismissCard,
     isReminderCardId,
+    markCard,
     readCardPrompt,
     readNoteAnswers,
     readReminderStatuses,
     ReminderAnswerError,
     snoozeCard,
-    toCardRef
+    toCardRef,
+    undoMark
 } from "../../services/reminders/answers.js";
 import { getReminderService } from "../../services/reminders/index.js";
 import { queryReminderList } from "../../services/reminders/list.js";
@@ -64,17 +68,26 @@ const STATUS_OF_API_CODE: Partial<Record<ReminderApiErrorCode, number>> = {
     "calendar-labels": 409
 };
 
-/** What the prompts of a card need, from the view of the card that the bell shows. */
-function getPrompt(req: Request<{ id: string }>) {
+/**
+ * What the prompts of a card need, from the view of the card that the bell shows. `mark` only
+ * with the `raisedAt` of the pressed generation in the query.
+ */
+function getPrompt(req: Request<{ id: string }, { raisedAt?: string }>) {
     return answer((): ReminderPromptInfo => {
-        if (!isReminderCardId(req.params.id)) {
+        const { id } = req.params;
+        if (!isReminderCardId(id)) {
             throw new ReminderAnswerError("invalid-input");
         }
-        return readCardPrompt(req.params.id);
+        const { raisedAt } = req.query;
+        const raisedAtMs = raisedAt === undefined ? undefined : toCardRef(id, raisedAt).raisedAtMs;
+        return readCardPrompt(id, { raisedAtMs });
     });
 }
 
-/** `{ id, raisedAt, duration }`. */
+/**
+ * `{ id, raisedAt, duration }`. A card whose occurrence counts no more takes no snooze, since it
+ * would not return, and is `stale`.
+ */
 function snooze(req: Request) {
     return answer(() => {
         const ref = readCardRef(req.body);
@@ -82,7 +95,10 @@ function snooze(req: Request) {
         if (typeof duration !== "string") {
             throw new ReminderAnswerError("invalid-input");
         }
-        snoozeCard(ref, { duration }, { source: "user" });
+        const outcome = snoozeCard(ref, { duration }, { source: "user" });
+        if (outcome.outcome === "not-waiting" && outcome.isRetired) {
+            throw new ReminderAnswerError("stale");
+        }
         return undefined;
     });
 }
@@ -105,6 +121,16 @@ function dismiss(req: Request) {
         }
         return undefined;
     });
+}
+
+/** `ReminderMarkRequest`: a state of the task from the card of its own due date. */
+function mark(req: Request) {
+    return answer((): ReminderMarkResponse => markCard(req.body));
+}
+
+/** `ReminderMarkUndoRequest`: the `undo` of the answer of `mark()`. */
+function undo(req: Request) {
+    return answer(() => undoMark(req.body));
 }
 
 /**
@@ -169,8 +195,10 @@ function getStatuses(req: Request) {
             throw new ReminderApiError("invalid-input");
         }
         const statuses: ReminderStatuses = {};
-        for (const [ noteId, { status, timeMs, untilMs } ] of readReminderStatuses(noteIds)) {
+        for (const [ noteId, reminder ] of readReminderStatuses(noteIds)) {
+            const { reminderClass, status, timeMs, untilMs } = reminder;
             statuses[noteId] = {
+                ...(getReminderClass(reminderClass).isDefault ? {} : { class: reminderClass }),
                 status,
                 time: formatUtcDateTime(timeMs),
                 ...(untilMs === null ? {} : { until: formatUtcDateTime(untilMs) })
@@ -264,6 +292,8 @@ export default {
     getPrompt,
     snooze,
     dismiss,
+    mark,
+    undoMark: undo,
     summary,
     create,
     search,

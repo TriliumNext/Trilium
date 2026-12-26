@@ -6,6 +6,7 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -23,7 +24,6 @@ import { ReminderApiError } from "./api.js";
 import { isListEntryId, parseListTime, queryReminderList, readListQuery } from "./list.js";
 import { type IndexTurn, ReminderIndex, setReminderIndex } from "./reminder_index.js";
 import { getSyncWait } from "./sync_wait.js";
-import { getReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
@@ -112,6 +112,87 @@ describe("queryReminderList", () => {
         expect(ends.entries.map(describeEntry)).toEqual([
             "upcoming 2027-03-20T11:00 2027-03-20T10:00 end"
         ]);
+    });
+
+    it("gives each class its own entries, whatever one note has beside them", async () => {
+        const task = createNote("Task with everything", { labels: [
+            [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ], [ "endDate", "2027-03-16" ],
+            [ "endTime", "11:30" ], [ "dueDate", "2027-03-16" ], [ "dueTime", "10:00" ],
+            [ "reminder", "" ], [ "reminder:notifyBeforeEnd", "on" ], [ "due", "" ],
+            [ "due", "2027-03-17 12:00 | Second stage" ], [ "due:notifyBeforeStart", "off" ],
+            [ "due:priority", "high" ]
+        ] });
+        const query = { ancestorNoteId: task.noteId };
+        const read = async () => (await list({ ...query, statuses: [ "upcoming", "off" ] },
+            "2027-03-16T09:00")).entries;
+        const describeClass = (entry: ReminderListEntry) =>
+            `${entry.reminder.class ?? "reminder"} ${describeEntry(entry)}`;
+        expect((await read()).map(describeClass)).toEqual([
+            "due off 2027-03-16T10:00 2027-03-16T10:00",
+            "reminder upcoming 2027-03-16T10:00 2027-03-16T10:00 start both",
+            "reminder upcoming 2027-03-16T11:30 2027-03-16T10:00 end both",
+            "due upcoming 2027-03-17T12:00 2027-03-17T12:00"
+        ]);
+
+        // The longhand of `due` has no end, so it is no other edge of the end of the entry.
+        getContext().init(() => {
+            task.getOwnedLabels("due:notifyBeforeStart")[0].markAsDeleted();
+            task.setLabel("reminder:notifyBeforeStart", "off");
+        });
+        const [ due, end, second ] = await read();
+        expect([ due, end, second ].map(describeClass)).toEqual([
+            "due upcoming 2027-03-16T10:00 2027-03-16T10:00",
+            "reminder upcoming 2027-03-16T11:30 2027-03-16T10:00 end",
+            "due upcoming 2027-03-17T12:00 2027-03-17T12:00"
+        ]);
+        for (const entry of [ due, end, second ]) {
+            expect(entry.otherEdge).toBeUndefined();
+        }
+        expect(due).toMatchObject({ reminder: { class: "due", priority: "high",
+            definition: `due:${task.noteId}`, startDate: "2027-03-16", startTime: "10:00" } });
+        expect(due.attributeId).toBeUndefined();
+        expect(second.attributeId).toBe(task.getOwnedLabels("due")[1].attributeId);
+
+        getContext().init(() => {
+            task.getOwnedLabels("reminder:notifyBeforeStart")[0].markAsDeleted();
+            task.setLabel("dueTime", "09:30");
+        });
+        const [ earlier, start, itsEnd ] = await read();
+        expect(earlier).toMatchObject({ reminder: { class: "due" } });
+        expect(earlier.otherEdge).toBeUndefined();
+        expect([ start.otherEdge?.id, itsEnd.otherEdge?.id ]).toEqual([ itsEnd.id, start.id ]);
+    });
+
+    it("leaves out the entries of a task while it is done, but not its next date", async () => {
+        const once = createNote("Once", { labels: [ [ "dueDate", "2027-03-16" ], [ "due", "" ],
+            [ "reminder", "2027-03-18" ] ] });
+        const weekly = createNote("Weekly", { labels: [ [ "dueDate", "2027-03-16" ], [ "due", "" ],
+            [ "taskRecurrence", "RRULE:FREQ=WEEKLY" ] ] });
+        const read = async (now: string) => {
+            const { entries, counts } = await list({}, now);
+            return { entries: entries.map((entry) => `${entry.noteId === once.noteId ? "once"
+                : "weekly"} ${describeEntry(entry)}`), total: counts.upcoming + counts.overdue };
+        };
+        const open = { entries: [ "once upcoming 2027-03-16T09:00 2027-03-16",
+            "weekly upcoming 2027-03-16T09:00 2027-03-16",
+            "once upcoming 2027-03-18T09:00 2027-03-18" ].sort(), total: 3 };
+        const sorted = async (now: string) => {
+            const { entries, total } = await read(now);
+            return { entries: entries.sort(), total };
+        };
+        expect(await sorted("2027-03-15T10:00")).toEqual(open);
+
+        getContext().init(() => {
+            once.setLabel("taskState", "done");
+            weekly.setLabel("taskState", "done");
+        });
+        expect(await sorted("2027-03-15T10:01")).toEqual({
+            entries: [ "weekly upcoming 2027-03-23T09:00 2027-03-23" ], total: 1 });
+        getContext().init(() => {
+            once.setLabel("taskState", "none");
+            weekly.setLabel("taskState", "none");
+        });
+        expect(await sorted("2027-03-15T10:02")).toEqual(open);
     });
 
     it("names the other end across two occurrences of a daily reminder (A.2)", async () => {

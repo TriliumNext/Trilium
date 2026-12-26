@@ -14,6 +14,7 @@ let protectedSessionDeferred: JQuery.Deferred<any, any, any> | null = null;
 
 // TODO: Deduplicate with server when possible.
 interface Response {
+    /** `false` only for a right password whose data key cannot be read, with the `code` of it. */
     success: boolean;
     code?: PasswordFailureCode;
 }
@@ -59,15 +60,17 @@ function enterProtectedSession() {
 
 /** Resolves with `false` when the password is wrong, after showing an error toast. */
 async function setupProtectedSession(password: string) {
-    const response = await server.post<Response>("login/protected", { password: password });
+    let response: Response;
+    try {
+        response = await server.post<Response>("login/protected", { password: password });
+    } catch {
+        // The server's message, such as that of a wrong password, is already shown as a toast.
+        return false;
+    }
 
     if (!response.success) {
-        if (response.code === "data-key-unreadable") {
-            isDataKeyUnreadable = true;
-            toastService.showError(t("protected_session.data_key_unreadable"), 15000);
-        } else {
-            toastService.showError(t("protected_session.wrong_password"), 3000);
-        }
+        isDataKeyUnreadable = true;
+        toastService.showError(t("protected_session.data_key_unreadable"), 15000);
         return false;
     }
 

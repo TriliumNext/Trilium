@@ -23,6 +23,8 @@ describe("getToolCallView", () => {
             call("get_attributes", "{}"),
             call("get_attribute", "{\"type\":\"label\"}"),
             call("delete_attribute", "not json"),
+            call("delete_attribute", undefined, { noteId: "n1" }),
+            call("rename_note", undefined, { noteId: "n1" }),
             call("search_notes", "{\"totalResults\":\"many\",\"results\":[]}"),
             call("search_notes", "null"),
             call("search_help", "not json"),
@@ -66,6 +68,8 @@ describe("getToolCallView", () => {
         expect(getToolCallView(call("search_help", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("search_icons", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("get_child_notes", "[]"))?.body).toBeUndefined();
+        expect(getToolCallView(call("get_help_toc", JSON.stringify({ toc: "" }))))
+            .toEqual({ summary: "llm_chat.search_help_count{\"count\":0}", body: undefined });
     });
 });
 

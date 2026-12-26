@@ -5,10 +5,11 @@
  * from its fields, find the reminders that have an occurrence in a range, list those of a note,
  * and remove the labels that a definition names. A reminder stays its labels, and nothing else is
  * stored. A write changes labels of the named note alone, every check comes before the first
- * write, and the writes of a call go into one transaction.
+ * write, and the writes of a call go into one transaction. Each method serves every class of
+ * reminders; an input that names none is about the class `reminder`.
  */
 
-import { compareText, isPlainObject, REMINDER_GRANT_LABELS } from "@triliumnext/commons";
+import { compareText, isPlainObject } from "@triliumnext/commons";
 import {
     formatReminderDefinition,
     parseReminderDefinition,
@@ -18,6 +19,13 @@ import {
     type ReminderOccurrenceInfo,
     type SeenReminderLabel
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    DEFAULT_REMINDER_CLASS,
+    findReminderClass,
+    getReminderClass,
+    type ReminderClass,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     formatReminderDuration,
     minutesToReminderDuration,
@@ -47,10 +55,10 @@ import {
     type ShorthandFields,
     type ShorthandReminder
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
 import config from "../config.js";
-import eventService from "../events.js";
 import ReminderComparisonExp, {
     type QueriedReminder,
     ReminderQueryState
@@ -60,7 +68,6 @@ import { applySearchContext } from "../search/services/parse.js";
 import { parseDateRange, type ProcessClock } from "../search/services/date_range.js";
 import { loadNeededInfoFromDatabase } from "../search/services/search.js";
 import type { SearchParams } from "../search/services/types.js";
-import { getSql } from "../sql/index.js";
 import {
     type DefinitionSettings,
     getEndAnchor,
@@ -78,8 +85,10 @@ import {
     walkReminderNote
 } from "./definitions.js";
 import { walkNoteAttributes } from "./label_walk.js";
-import { getAnchorOffset, getReminderSchedule } from "./schedule.js";
-import { getReminderZone, ReminderZone } from "./zone.js";
+import { writeWhole } from "./label_writes.js";
+import {
+    getAnchorOffset, getReminderSchedule, isSuppressed, withoutLastingPause
+} from "./schedule.js";
 
 /** A notification of a calendar entry's own reminder: its edge and its lead time. */
 export interface EventNotice extends ReminderDuration {
@@ -128,6 +137,8 @@ interface LabelEdits {
 
 /** The parameters of a query, checked. */
 interface QueryParams {
+    /** `null` for the reminders of every class. */
+    reminderClass: ReminderClassName | null;
     includeDismissed: boolean;
     includeAdvanceNotification: boolean;
     startsAfter: string | null;
@@ -140,15 +151,21 @@ interface QueryParams {
 
 /** The fields that `createReminder()` takes. */
 const INPUT_FIELDS = new Set([
-    "startDate", "startTime", "endDate", "endTime", "recurrence", "description",
+    "class", "startDate", "startTime", "endDate", "endTime", "recurrence", "description",
     "notifyBeforeStartMinutes", "notifyBeforeEndMinutes", "priority", "snoozeMinutes",
     "askForReschedule", "trackOngoingProgress"
 ]);
+/** The fields that need a part which a class can lack. */
+const FIELDS_OF_PARTS: Record<string, (reminderClass: ReminderClass) => boolean> = {
+    endDate: ({ dates }) => dates.endDate !== null,
+    endTime: ({ dates }) => dates.endTime !== null,
+    notifyBeforeEndMinutes: ({ labels }) => labels.notifyBeforeEnd !== undefined,
+    trackOngoingProgress: ({ labels }) => labels.trackOngoingProgress !== undefined
+};
 /** The fields of a returned reminder that `createReminder()` ignores, so that it takes a copy. */
-const READ_ONLY_FIELDS = new Set([ "noteId", "definition", "occurrence", "notifyBefore" ]);
-/** The labels that a removed longhand deletes, beside an empty `#reminder`. */
-const LONGHAND_PARAMETERS = new Set<string>(
-    REMINDER_GRANT_LABELS.filter((name) => name.startsWith("reminder:")));
+const READ_ONLY_FIELDS = new Set([
+    "noteId", "definition", "occurrence", "notifyBefore", "isSuppressed"
+]);
 const SKIP_CODES: Record<SkipReason, ReminderApiErrorCode> = {
     missing: "note-not-found",
     hidden: "note-hidden",
@@ -156,12 +173,7 @@ const SKIP_CODES: Record<SkipReason, ReminderApiErrorCode> = {
     template: "note-template",
     archived: "note-archived"
 };
-const EVENT_INPUT_FIELDS = new Set([ "notifyBefore", "minutes", "alsoTurnOn" ]);
-/** The notice labels of each edge; a call writes the first name. */
-const NOTICE_LABELS: Record<ReminderEdge, string[]> = {
-    start: [ "reminder:notifyBeforeStart", "reminder:notifyInAdvance" ],
-    end: [ "reminder:notifyBeforeEnd" ]
-};
+const EVENT_INPUT_FIELDS = new Set([ "class", "notifyBefore", "minutes", "alsoTurnOn" ]);
 const NO_LEAD_TIME: ReminderDuration = { days: 0, minutes: 0 };
 const AT_START: EventNotice = { notifyBefore: "start", ...NO_LEAD_TIME };
 const SCRIPT: ReminderWriteContext = { source: "script" };
@@ -170,9 +182,10 @@ const MS_PER_DAY = MINUTES_PER_DAY * 60_000;
 const ARROW = /->|→/;
 
 /**
- * Gives a note a reminder as a `#reminder` label in the shorthand form, or writes the value into
- * the label of the reminder that shares a notification with it. Returns the reminder as the note
- * has it afterwards: its notification about the start, or about the end without one.
+ * Gives a note a reminder as a label in the shorthand form, `#reminder` or that of its class, or
+ * writes the value into the label of the reminder that shares a notification with it. Returns the
+ * reminder as the note has it afterwards: its notification about the start, or about the end
+ * without one.
  */
 export function createReminder(noteId: unknown, input: unknown): ReminderInfo {
     return createReminderEntry(noteId, input).info;
@@ -189,13 +202,14 @@ export function createReminderEntry(
     if (typeof noteId !== "string") {
         throw new ReminderApiError("invalid-input");
     }
-    const updated = readUpdated(noteId, context);
-    const fields = readFields(input);
-    const value = formatReminderShorthand(fields);
-    checkReadBack(value, fields);
+    const reminderClass = readInputClass(input);
+    const updated = readUpdated(noteId, reminderClass, context);
+    const fields = readFields(input, reminderClass);
+    const value = formatReminderShorthand(fields, reminderClass);
+    checkReadBack(value, fields, reminderClass);
 
     const { list, note, settings } = readNote(noteId);
-    const keys = readKeys(noteId, value, settings);
+    const keys = readKeys(noteId, reminderClass.name, value, settings);
     const owners = findOwners(note, keys);
     if (context.onlyIfNew && owners.length > 0) {
         throw new ReminderApiError(owners.includes(null) ? "already-defined" : "reminder-exists");
@@ -217,7 +231,7 @@ export function createReminderEntry(
 
     const edits: LabelEdits = label
         ? { deleted: [], changed: [ { attributeId: label.attributeId, value } ], added: [] }
-        : { deleted: [], changed: [], added: [ { name: "reminder", value } ] };
+        : { deleted: [], changed: [], added: [ { name: reminderClass.name, value } ] };
     if (isTakenAsTemplate(noteId) || (label?.isInheritable && hasChildren(noteId))) {
         throw new ReminderApiError("shared-labels");
     }
@@ -242,9 +256,10 @@ export function createReminderEntry(
 
 /**
  * Gives a calendar entry its own reminder, at its start or its end, or a lead time before either,
- * and keeps the entry's other reminders: the inverse of the removal of the longhand. A reminder
- * that the call also turns on, such as one that the entry's `#reminder=off` kept off, must be in
- * `alsoTurnOn`. Returns the new reminder with its definition.
+ * and keeps the entry's other reminders: the inverse of the removal of the longhand. With the
+ * class `due`, a task gets one at its due date. A reminder that the call also turns on, such as
+ * one that the entry's `#reminder=off` kept off, must be in `alsoTurnOn`. Returns the new reminder
+ * with its definition.
  */
 export function createEventReminder(
     noteId: unknown, input: unknown, context: ReminderWriteContext = SCRIPT
@@ -253,24 +268,24 @@ export function createEventReminder(
     if (typeof noteId !== "string") {
         throw new ReminderApiError("invalid-input");
     }
-    const { notice, alsoTurnOn } = readEventInput(input);
+    const { reminderClass, notice, alsoTurnOn } = readEventInput(input);
     const { list, note, settings } = readNote(noteId);
-    const dates = readEventLabels(readerOf(list));
+    const dates = readEventLabels(readerOf(list), reminderClass);
     if (dates.startDate === null) {
         throw new ReminderApiError("no-start-date");
     }
     if (notice.notifyBefore === "end" && isWithoutEnd({ ...dates, startDate: dates.startDate })) {
         throw new ReminderApiError("no-end");
     }
-    const present = findLonghand(note.reminders, notice);
+    const present = findLonghand(note.reminders, reminderClass, notice);
     if (present) {
         return toEntry(present);
     }
 
-    const edits = planEventEdits(noteId, list, note, notice, settings);
+    const edits = planEventEdits(noteId, list, note, { reminderClass, notice }, settings);
     const planned = applyEdits(noteId, list, edits);
-    const created = checkEventReminders(noteId, note, planned, { notice, alsoTurnOn },
-        settings);
+    const created = checkEventReminders(noteId, note, planned,
+        { reminderClass, notice, alsoTurnOn }, settings);
     if (!keepsEventLabels(list, planned)) {
         throw new ReminderApiError("calendar-labels");
     }
@@ -310,10 +325,9 @@ export function findReminderEntries(range: unknown, params: unknown = {}): Remin
         : readStartsAfter(query.startsAfter, clock);
 
     const searchContext = new SearchContext(query.searchParams);
+    const { reminderClass, includeDismissed, includeAdvanceNotification } = query;
     const comparison = new ReminderComparisonExp(parsed.range, state, {
-        includeDismissed: query.includeDismissed,
-        includeAdvanceNotification: query.includeAdvanceNotification,
-        startsAfter
+        reminderClass, query: { includeDismissed, includeAdvanceNotification, startsAfter }
     });
     const expression = applySearchContext(searchContext, [ comparison ]);
     if (searchContext.dbLoadNeeded) {
@@ -369,9 +383,10 @@ export function removeReminder(
     if (!becca.notes[ref.noteId]) {
         return false;
     }
+    const reminderClass = getReminderClass(ref.reminderClass);
     return ref.value === null
-        ? removeLonghand(ref.noteId, isUnscheduledIncluded, expected)
-        : removeShorthand(ref.noteId, ref.value);
+        ? removeLonghand(ref.noteId, reminderClass, isUnscheduledIncluded, expected)
+        : removeShorthand(ref.noteId, reminderClass, ref.value);
 }
 
 /**
@@ -381,10 +396,11 @@ export function removeReminder(
 export function toReminderInfo(
     definition: ReminderDefinition, occurrence?: ReminderOccurrenceInfo
 ): ReminderInfo {
-    const { dates, notices } = definition;
+    const { reminderClass, noteId, shorthandValue, dates, notices } = definition;
     const info: ReminderInfo = {
-        noteId: definition.noteId,
-        definition: formatReminderDefinition(definition.noteId, definition.shorthandValue),
+        noteId,
+        ...(getReminderClass(reminderClass).isDefault ? {} : { class: reminderClass }),
+        definition: formatReminderDefinition(reminderClass, noteId, shorthandValue),
         notifyBefore: definition.edge,
         startDate: dates.startDate
     };
@@ -424,18 +440,35 @@ export function toReminderInfo(
     if (definition.tracksOngoingProgress) {
         info.trackOngoingProgress = true;
     }
+    if (isSuppressedNow(definition)) {
+        info.isSuppressed = true;
+    }
     if (occurrence) {
         info.occurrence = occurrence;
     }
     return info;
 }
 
+/** Whether the task of a reminder is closed, and no occurrence is left that notifies. */
+function isSuppressedNow({ schedule }: ReminderDefinition) {
+    // Most notes have no pause, for which no option is read.
+    if (!schedule.pauses?.some(({ untilMs }) => untilMs === null)) {
+        return false;
+    }
+    const settings = readDefinitionSettings();
+    return isSuppressed(schedule, {
+        zone: getReminderZone(settings.zone) ?? new ReminderZone("UTC"),
+        allDayTime: readAllDayTime(settings.allDayTime)
+    });
+}
+
 /**
- * The `#reminder` value that `createReminder()` writes for the fields, which can be longer than
- * the label that they were read from.
+ * The label value that `createReminder()` writes for the fields, which can be longer than the
+ * label that they were read from.
  */
 export function formatReminderValue(input: unknown) {
-    return formatReminderShorthand(readFields(input));
+    const reminderClass = readInputClass(input);
+    return formatReminderShorthand(readFields(input, reminderClass), reminderClass);
 }
 
 /**
@@ -458,13 +491,31 @@ function checkWritable() {
     }
 }
 
+/** The class that an input names in its field `class`, the default one without the field. */
+function readInputClass(input: unknown): ReminderClass {
+    return (isPlainObject(input) ? readClass(input.class) : null) ?? DEFAULT_REMINDER_CLASS;
+}
+
+/** A class by its name, `null` without one. */
+function readClass(value: unknown): ReminderClass | null {
+    if (value === undefined) {
+        return null;
+    }
+    const reminderClass = typeof value === "string" ? findReminderClass(value) : null;
+    if (!reminderClass) {
+        throw new ReminderApiError("invalid-input");
+    }
+    return reminderClass;
+}
+
 /** The fields of a call, each checked by the grammar of its label, in the form of a shorthand. */
-function readFields(input: unknown): ShorthandFields {
+function readFields(input: unknown, reminderClass: ReminderClass): ShorthandFields {
     if (!isPlainObject(input)) {
         throw new ReminderApiError("invalid-input");
     }
-    for (const name of Object.keys(input)) {
-        if (!INPUT_FIELDS.has(name) && !READ_ONLY_FIELDS.has(name)) {
+    for (const [ name, value ] of Object.entries(input)) {
+        const isKnown = INPUT_FIELDS.has(name) || READ_ONLY_FIELDS.has(name);
+        if (!isKnown || (value !== undefined && FIELDS_OF_PARTS[name]?.(reminderClass) === false)) {
             throw new ReminderApiError("invalid-input");
         }
     }
@@ -606,8 +657,8 @@ function readFlag(value: unknown) {
  * Reads the built value back. Past the checks of the fields, only a long description can make it
  * fail, as `too-long`; any other fault, or a field that reads back otherwise, is a defect.
  */
-function checkReadBack(value: string, fields: ShorthandFields) {
-    const result = parseReminderShorthand(value);
+function checkReadBack(value: string, fields: ShorthandFields, reminderClass: ReminderClass) {
+    const result = parseReminderShorthand(value, reminderClass);
     if ("fault" in result) {
         throw new ReminderApiError(result.fault === "too-long" ? "too-long" : "internal");
     }
@@ -647,19 +698,21 @@ function readNote(noteId: string) {
 }
 
 /** The keys of a shorthand value, one or two, read as the service reads that label alone. */
-function readKeys(noteId: string, value: string, settings: DefinitionSettings) {
-    return readRemindersFrom(noteId, [ toNewRow(noteId, "reminder", value) ], settings)
+function readKeys(noteId: string, name: string, value: string, settings: DefinitionSettings) {
+    return readRemindersFrom(noteId, [ toNewRow(noteId, name, value) ], settings)
         .reminders.map(({ key }) => key);
 }
 
 /**
  * The sources that own keys among the reminders of a note, each once, in the order of the note:
- * the attribute ID of a label, or `null` for the longhand.
+ * the attribute ID of a label, or `null` for the longhand. A key belongs to one class, and so to
+ * the longhand of that class. The longhand of a series that moved owns two keys.
  */
 function findOwners(note: NoteReminders, keys: string[]) {
     const owners: (string | null)[] = [];
-    for (const { key, shorthandAttributeId } of note.reminders) {
-        if (keys.includes(key) && !owners.includes(shorthandAttributeId)) {
+    for (const { key, fieldsKey, shorthandAttributeId } of note.reminders) {
+        if ((keys.includes(key) || keys.includes(fieldsKey))
+            && !owners.includes(shorthandAttributeId)) {
             owners.push(shorthandAttributeId);
         }
     }
@@ -670,7 +723,8 @@ function findOwners(note: NoteReminders, keys: string[]) {
 function ownsItsKeys(
     noteId: string, note: NoteReminders, attributeId: string, settings: DefinitionSettings
 ) {
-    const keys = readKeys(noteId, becca.getAttributeOrThrow(attributeId).value, settings);
+    const { name, value } = becca.getAttributeOrThrow(attributeId);
+    const keys = readKeys(noteId, name, value, settings);
     return keys.every((key) => note.reminders.some((reminder) =>
         reminder.key === key && reminder.shorthandAttributeId === attributeId));
 }
@@ -691,14 +745,17 @@ function hasChildren(noteId: string) {
 
 /**
  * The label value of the reminder that `updates` names, or `null` without it. `invalid-input`
- * with `onlyIfNew`, and for a definition of another note or of the longhand.
+ * with `onlyIfNew`, and for a definition of another note, of another class than the call or of the
+ * longhand.
  */
-function readUpdated(noteId: string, { onlyIfNew, updates }: ReminderWriteContext) {
+function readUpdated(
+    noteId: string, { name }: ReminderClass, { onlyIfNew, updates }: ReminderWriteContext
+) {
     if (updates === undefined) {
         return null;
     }
     const ref = onlyIfNew ? null : parseReminderDefinition(updates);
-    if (!ref || ref.noteId !== noteId || ref.value === null) {
+    if (!ref || ref.noteId !== noteId || ref.reminderClass !== name || ref.value === null) {
         throw new ReminderApiError("invalid-input");
     }
     return ref.value;
@@ -706,7 +763,8 @@ function readUpdated(noteId: string, { onlyIfNew, updates }: ReminderWriteContex
 
 /**
  * Refuses, for a program, a reminder that the service would never raise: with its labels written
- * now, none of the occurrences of its notifications ends after now (design 6.1).
+ * now, none of the occurrences of its notifications ends after now (design 6.1). A reminder of a
+ * closed task that waits for the task to be reopened is none of these.
  */
 function checkRaised(
     definitions: ReminderDefinition[], settings: DefinitionSettings,
@@ -716,13 +774,14 @@ function checkRaised(
         return;
     }
     const nowMs = context.nowMs ?? Date.now();
-    const isFinished = definitions.every(({ schedule }) => getReminderSchedule(schedule, {
-        zone: getReminderZone(settings.zone) ?? new ReminderZone("UTC"),
-        allDayTime: readAllDayTime(settings.allDayTime),
-        answer: null,
-        effectiveSinceMs: nowMs,
-        nowMs
-    }).isFinished);
+    const isFinished = definitions.every(({ schedule }) =>
+        getReminderSchedule(withoutLastingPause(schedule), {
+            zone: getReminderZone(settings.zone) ?? new ReminderZone("UTC"),
+            allDayTime: readAllDayTime(settings.allDayTime),
+            answer: null,
+            effectiveSinceMs: nowMs,
+            nowMs
+        }).isFinished);
     if (isFinished) {
         throw new ReminderApiError("date-passed");
     }
@@ -752,6 +811,7 @@ function readEventInput(input: unknown) {
     }
     const leadTime = readMinutes(input.minutes, 0) ?? NO_LEAD_TIME;
     return {
+        reminderClass: readInputClass(input),
         notice: { notifyBefore: readEdge(input.notifyBefore ?? "start"), ...leadTime },
         alsoTurnOn: readEventNotices(input.alsoTurnOn)
     };
@@ -798,18 +858,20 @@ function isWithoutEnd(dates: EventDates) {
 }
 
 /**
- * The writes that turn on a notification of the longhand of an entry: the entry's own
- * `#reminder=off` labels and its own `off` labels of the edge go, an empty `#reminder` comes where
- * none reaches the entry, and the lead time where the labels planned so far do not give it. `on`
- * keeps a reminder at the start that the flag alone gave.
+ * The writes that turn on a notification of the longhand of a class: the entry's own `off` labels
+ * of the class and of the edge go, an empty flag comes where none reaches the entry, and the lead
+ * time where the labels planned so far do not give it. `on` keeps a reminder at the start that the
+ * flag alone gave.
  */
 function planEventEdits(
-    noteId: string, list: ReminderRow[], note: NoteReminders, notice: EventNotice,
+    noteId: string, list: ReminderRow[], note: NoteReminders,
+    { reminderClass, notice }: { reminderClass: ReminderClass; notice: EventNotice },
     settings: DefinitionSettings
 ): LabelEdits {
-    const names = NOTICE_LABELS[notice.notifyBefore];
+    const flag = reminderClass.name;
+    const names = reminderClass.noticeLabels[notice.notifyBefore];
     const offs = becca.getNoteOrThrow(noteId).getOwnedAttributes("label")
-        .filter(({ name, value }) => (name === "reminder" && getReminderMode(value) === "off")
+        .filter(({ name, value }) => (name === flag && getReminderMode(value) === "off")
             || (names.includes(name) && parseReminderNotice(value) === "off"));
     // Such a relation gives every label of the note to the note that owns it.
     if (isTakenAsTemplate(noteId)
@@ -820,24 +882,25 @@ function planEventEdits(
         deleted: offs.map(({ attributeId }) => attributeId), changed: [], added: []
     };
     const remaining = applyEdits(noteId, list, edits);
-    const modes = readReminderModes(remaining);
+    const modes = readReminderModes(remaining, reminderClass);
     const isEdgeOff = remaining.some(({ attribute }) => isNoticeLabel(attribute, names)
         && parseReminderNotice(attribute.value) === "off");
     if (modes.includes("off") || isEdgeOff) {
         throw new ReminderApiError("reminder-off");
     }
     if (!modes.includes("longhand")) {
-        edits.added.push({ name: "reminder", value: "" });
+        edits.added.push({ name: flag, value: "" });
     }
 
     const planned = applyEdits(noteId, list, edits);
-    if (findLonghand(readRemindersFrom(noteId, planned, settings).reminders, notice)) {
+    const { reminders } = readRemindersFrom(noteId, planned, settings);
+    if (findLonghand(reminders, reminderClass, notice)) {
         return edits;
     }
     const isAtAnchor = notice.days === 0 && notice.minutes === 0;
     const hasLabels = planned.some(({ attribute }) => isNoticeLabel(attribute, names));
     if (notice.notifyBefore === "start" && !isAtAnchor && !hasLabels
-        && findLonghand(note.reminders, AT_START)) {
+        && findLonghand(note.reminders, reminderClass, AT_START)) {
         edits.added.push({ name: names[0], value: "on" });
     }
     // The flag alone reminds at the start, while no lead time of the start reaches the entry.
@@ -854,19 +917,21 @@ function planEventEdits(
  */
 function checkEventReminders(
     noteId: string, note: NoteReminders, planned: ReminderRow[],
-    { notice, alsoTurnOn }: { notice: EventNotice; alsoTurnOn: EventNotice[] },
+    { reminderClass, notice, alsoTurnOn }: {
+        reminderClass: ReminderClass; notice: EventNotice; alsoTurnOn: EventNotice[]
+    },
     settings: DefinitionSettings
 ) {
     // The reader takes the first 50 of an edge, and a new label comes before the inherited ones.
-    const names = NOTICE_LABELS[notice.notifyBefore];
+    const names = reminderClass.noticeLabels[notice.notifyBefore];
     const labelCount = planned.filter(({ attribute }) => isNoticeLabel(attribute, names)).length;
     if (labelCount > MAX_REMINDERS_PER_KIND) {
         throw new ReminderApiError("reminder-limit");
     }
     const after = readRemindersFrom(noteId, planned, settings).reminders;
-    const created = findLonghand(after, notice);
+    const created = findLonghand(after, reminderClass, notice);
     if (!created) {
-        const { recurrence } = readEventLabels(readerOf(planned));
+        const { recurrence } = readEventLabels(readerOf(planned), reminderClass);
         throw new ReminderApiError(recurrence && !parseSimpleRule(recurrence)
             ? "unsupported-rule"
             : "event-unreadable");
@@ -882,8 +947,8 @@ function checkEventReminders(
     }
 
     const turnedOn = after
-        .filter((reminder) => reminder !== created && reminder.shorthandAttributeId === null
-            && !findLonghand(note.reminders, toEventNotice(reminder)))
+        .filter((reminder) => reminder !== created && isLonghandOf(reminder, reminderClass)
+            && !findLonghand(note.reminders, reminderClass, toEventNotice(reminder)))
         .map(toEventNotice);
     if (turnedOn.length > 0 && !isSameNotices(turnedOn, alsoTurnOn)) {
         throw new ReminderApiError("other-reminders-off", turnedOn);
@@ -895,13 +960,18 @@ function checkEventReminders(
     return created;
 }
 
-/** The longhand reminder of a notification: its edge and its lead time. */
+/** The longhand reminder of a class for a notification: its edge and its lead time. */
 function findLonghand(
-    reminders: ReminderDefinition[], { notifyBefore, days, minutes }: EventNotice
+    reminders: ReminderDefinition[], reminderClass: ReminderClass,
+    { notifyBefore, days, minutes }: EventNotice
 ) {
-    return reminders.find((reminder) => reminder.shorthandAttributeId === null
+    return reminders.find((reminder) => isLonghandOf(reminder, reminderClass)
         && reminder.edge === notifyBefore
         && isSameDuration(reminder.schedule.leadTime, { days, minutes }));
+}
+
+function isLonghandOf(reminder: ReminderDefinition, { name }: ReminderClass) {
+    return reminder.shorthandAttributeId === null && reminder.reminderClass === name;
 }
 
 function toEventNotice({ edge, schedule }: ReminderDefinition): EventNotice {
@@ -922,14 +992,15 @@ function formatNoticeValue({ days, minutes }: EventNotice) {
     return days === 0 && minutes === 0 ? "on" : formatReminderDuration({ days, minutes });
 }
 
-function isNoticeLabel(attribute: ReminderRow["attribute"], names: string[]) {
+function isNoticeLabel(attribute: ReminderRow["attribute"], names: readonly string[]) {
     return attribute.type === "label" && names.includes(attribute.name);
 }
 
-/** The modes of the `#reminder` labels that reach a note. */
-function readReminderModes(rows: ReminderRow[]) {
+/** The modes of the flags of a class that reach a note. */
+function readReminderModes(rows: ReminderRow[], reminderClass: ReminderClass) {
     return rows
-        .filter(({ attribute }) => attribute.type === "label" && attribute.name === "reminder")
+        .filter(({ attribute: { type, name } }) =>
+            type === "label" && name === reminderClass.name)
         .map(({ attribute }) => getReminderMode(attribute.value));
 }
 
@@ -938,12 +1009,13 @@ function readerOf(rows: ReminderRow[]) {
 }
 
 /**
- * Deletes every `#reminder` label that the note owns with the value. Refused where a label reaches
- * another note, or where the deletion moves a date of the calendar entry.
+ * Deletes every label named as the class that the note owns with the value. Refused where a label
+ * reaches another note, or where the deletion moves a date of a calendar entry or of a task.
  */
-function removeShorthand(noteId: string, value: string) {
+function removeShorthand(noteId: string, reminderClass: ReminderClass, value: string) {
     const note = becca.getNoteOrThrow(noteId);
-    const labels = note.getOwnedLabels("reminder").filter((label) => label.value === value);
+    const labels = note.getOwnedLabels(reminderClass.name)
+        .filter((label) => label.value === value);
     if (labels.length === 0) {
         return false;
     }
@@ -967,16 +1039,20 @@ function removeShorthand(noteId: string, value: string) {
 }
 
 /**
- * Removes the longhand reminders of a note: deletes the labels of the longhand that the note owns
- * and does not pass on, then adds `#reminder=off` where an empty `#reminder` still reaches the
- * note. `false` for a note without a longhand reminder, or without a longhand that the reminders
- * dialog lists with `isUnscheduledIncluded`, and for reminder labels other than `expected`.
+ * Removes the longhand reminders of a class: deletes the labels of the longhand that the note owns
+ * and does not pass on, then adds the flag with `off` where an empty one still reaches the note.
+ * `false` for a note without a longhand reminder of the class, or without a longhand that the
+ * reminders dialog lists with `isUnscheduledIncluded`, and for reminder labels other than
+ * `expected`.
  */
 function removeLonghand(
-    noteId: string, isUnscheduledIncluded: boolean, expected: SeenReminderLabel[] | null
+    noteId: string, reminderClass: ReminderClass, isUnscheduledIncluded: boolean,
+    expected: SeenReminderLabel[] | null
 ) {
-    const list = isUnscheduledIncluded ? readListedLonghand(noteId) : readScheduledLonghand(noteId);
-    if (!list || (expected && !isSameSeenLabels(list, expected))) {
+    const list = isUnscheduledIncluded
+        ? readListedLonghand(noteId, reminderClass)
+        : readScheduledLonghand(noteId, reminderClass);
+    if (!list || (expected && !isSameSeenLabels(list, expected, reminderClass))) {
         return false;
     }
     // Such a relation gives every label of the note to the note that owns it, an opt-out too.
@@ -985,11 +1061,11 @@ function removeLonghand(
     }
 
     const deleted = becca.getNoteOrThrow(noteId).getOwnedAttributes("label")
-        .filter((label) => !label.isInheritable && isLonghandLabel(label.name, label.value))
+        .filter((label) => !label.isInheritable && isLonghandLabel(label, reminderClass))
         .map(({ attributeId }) => attributeId);
     const edits: LabelEdits = { deleted, changed: [], added: [] };
-    if (isLonghandOn(applyEdits(noteId, list, edits))) {
-        edits.added.push({ name: "reminder", value: "off" });
+    if (isLonghandOn(applyEdits(noteId, list, edits), reminderClass)) {
+        edits.added.push({ name: reminderClass.name, value: "off" });
     }
     if (!keepsEventLabels(list, applyEdits(noteId, list, edits))) {
         throw new ReminderApiError("calendar-labels");
@@ -998,35 +1074,37 @@ function removeLonghand(
     return true;
 }
 
-/** The walked attributes of a note whose longhand gives a reminder, or `null`. */
-function readScheduledLonghand(noteId: string) {
+/** The walked attributes of a note whose longhand of a class gives a reminder, or `null`. */
+function readScheduledLonghand(noteId: string, reminderClass: ReminderClass) {
     const list = walkReminderNote(noteId);
     if (typeof list === "string") {
         return null;
     }
     const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
-    return reminders.some(({ shorthandAttributeId }) => shorthandAttributeId === null)
-        ? list
-        : null;
+    return reminders.some((reminder) => isLonghandOf(reminder, reminderClass)) ? list : null;
 }
 
 /**
- * The walked attributes of a note whose longhand the reminders dialog lists, or `null`: an empty
- * `#reminder` and a start date reach the note, and no `#reminder=off` does. Refused for a note
- * whose labels the walk cannot read.
+ * The walked attributes of a note whose longhand of a class the reminders dialog lists, or `null`:
+ * an empty flag and a start date of the class reach the note, and no flag with `off` does.
+ * Refused for a note whose labels the walk cannot read.
  */
-function readListedLonghand(noteId: string) {
+function readListedLonghand(noteId: string, reminderClass: ReminderClass) {
     const list = walkNoteAttributes(noteId);
     if (!list) {
         throw new ReminderApiError("note-unreadable");
     }
-    return isLonghandOn(list) && readEventLabels(readerOf(list)).startDate ? list : null;
+    return isLonghandOn(list, reminderClass)
+        && readEventLabels(readerOf(list), reminderClass).startDate ? list : null;
 }
 
-/** Whether a label of the note belongs to its longhand: an empty `#reminder` or a parameter. */
-function isLonghandLabel(name: string, value: string) {
-    return (name === "reminder" && getReminderMode(value) === "longhand")
-        || LONGHAND_PARAMETERS.has(name);
+/** Whether a label of the note belongs to the longhand of a class: an empty flag or a parameter. */
+function isLonghandLabel(
+    { name, value }: { name: string; value: string }, reminderClass: ReminderClass
+) {
+    return name === reminderClass.name
+        ? getReminderMode(value) === "longhand"
+        : reminderClass.grantLabels.includes(name);
 }
 
 /** The reminder labels that a client saw, as `ReminderRemoveRequest` gives them, or `null`. */
@@ -1050,9 +1128,12 @@ function readSeenLabels(value: unknown): SeenReminderLabel[] | null {
     });
 }
 
-/** Whether the reminder labels among the walked attributes are `seen`, in the same order. */
-function isSameSeenLabels(rows: ReminderRow[], seen: SeenReminderLabel[]) {
-    const names: readonly string[] = REMINDER_GRANT_LABELS;
+/** Whether the labels of a class among the walked attributes are `seen`, in the same order. */
+function isSameSeenLabels(
+    rows: ReminderRow[], seen: SeenReminderLabel[], { grantLabels }: ReminderClass
+) {
+    // The group serves the reminders of every class.
+    const names = [ ...grantLabels, "notificationGroup" ];
     const labels = rows.map(({ attribute }) => attribute)
         .filter(({ type, name }) => type === "label" && names.includes(name));
     return labels.length === seen.length && labels.every((label, position) =>
@@ -1061,9 +1142,9 @@ function isSameSeenLabels(rows: ReminderRow[], seen: SeenReminderLabel[]) {
         && label.isInheritable === seen[position].isInheritable);
 }
 
-/** Whether an empty `#reminder` reaches the note and no `#reminder=off` does. */
-function isLonghandOn(rows: ReminderRow[]) {
-    const modes = readReminderModes(rows);
+/** Whether an empty flag of a class reaches the note and none with `off` does. */
+function isLonghandOn(rows: ReminderRow[], reminderClass: ReminderClass) {
+    const modes = readReminderModes(rows, reminderClass);
     return modes.includes("longhand") && !modes.includes("off");
 }
 
@@ -1100,31 +1181,22 @@ function toNewRow(noteId: string, name: string, value: string): ReminderRow {
     };
 }
 
-/**
- * Makes the edits in one transaction, which is a savepoint inside the transaction of a caller.
- * When a write throws, the rollback takes back the rows but not Becca, so the call has Becca and
- * the entity changes of the context mended before the error goes on.
- */
+/** Makes the edits together or not at all. */
 function writeEdits(noteId: string, edits: LabelEdits) {
-    try {
-        getSql().transactional(() => {
-            for (const attributeId of edits.deleted) {
-                becca.getAttributeOrThrow(attributeId).markAsDeleted();
-            }
-            for (const { attributeId, value } of edits.changed) {
-                const label = becca.getAttributeOrThrow(attributeId);
-                label.value = value;
-                label.save();
-            }
-            const note = becca.getNoteOrThrow(noteId);
-            for (const { name, value } of edits.added) {
-                note.addLabel(name, value);
-            }
-        });
-    } catch (e) {
-        eventService.emit(eventService.WRITE_ROLLED_BACK);
-        throw e;
-    }
+    writeWhole(() => {
+        for (const attributeId of edits.deleted) {
+            becca.getAttributeOrThrow(attributeId).markAsDeleted();
+        }
+        for (const { attributeId, value } of edits.changed) {
+            const label = becca.getAttributeOrThrow(attributeId);
+            label.value = value;
+            label.save();
+        }
+        const note = becca.getNoteOrThrow(noteId);
+        for (const { name, value } of edits.added) {
+            note.addLabel(name, value);
+        }
+    });
 }
 
 /** The parameters of a query, each checked by its type. A name that is not known is ignored. */
@@ -1148,6 +1220,7 @@ function readQueryParams(params: unknown): QueryParams {
     const orderBy = readString("orderBy");
     const isOrderedByNote = !!orderBy && orderBy !== "relevancy";
     return {
+        reminderClass: readClass(params.class)?.name ?? null,
         includeDismissed: readBoolean("includeDismissed") ?? false,
         includeAdvanceNotification: readBoolean("includeAdvanceNotification") ?? false,
         startsAfter: readString("startsAfter") ?? null,
@@ -1196,8 +1269,8 @@ function readStartsAfter(text: string, clock: ProcessClock) {
  */
 function compareFound(a: QueriedReminder, b: QueriedReminder) {
     const timeRank = ({ definition }: QueriedReminder) => definition.schedule.isAllDay ? 0 : 1;
-    const textOf = ({ definition }: QueriedReminder) =>
-        formatReminderDefinition(definition.noteId, definition.shorthandValue);
+    const textOf = ({ definition: { reminderClass, noteId, shorthandValue } }: QueriedReminder) =>
+        formatReminderDefinition(reminderClass, noteId, shorthandValue);
     const edgeRank = ({ definition }: QueriedReminder) => definition.edge === "end" ? 1 : 0;
     const leadOf = ({ definition }: QueriedReminder) =>
         reminderDurationToMinutes(definition.schedule.leadTime);

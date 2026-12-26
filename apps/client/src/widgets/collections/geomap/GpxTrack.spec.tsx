@@ -345,6 +345,37 @@ describe("GpxTrack", () => {
         ]);
     });
 
+    it("flags no journey without a point, and no waypoint without a place", () => {
+        map.loadStyle();
+        renderTrack({
+            styleLoaded: true,
+            gpx: `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lon="3"><name>Nowhere</name></wpt>
+  <wpt lat="1" lon="2"><name>Somewhere</name></wpt>
+  <trk><name>Empty</name></trk>
+  <trk><name>Standing still</name><trkseg><trkpt lat="5" lon="6" /></trkseg></trk>
+</gpx>`
+        });
+
+        expect(marks().map((mark) => [ mark.properties?.name, mark.geometry.coordinates ])).toEqual([
+            [ "Standing still", [ 6, 5 ] ],
+            [ "Somewhere", [ 2, 1 ] ]
+        ]);
+    });
+
+    it("reports a track a ready style would not take, but not one drawn too early", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        map.addSource = () => { throw new Error("Refused"); };
+        renderTrack({ styleLoaded: false });
+        map.loadStyle();
+        expect(warn).not.toHaveBeenCalled();
+
+        renderTrack({ styleLoaded: true });
+        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.any(Error));
+        warn.mockRestore();
+    });
+
     it("draws a route as it draws a track", () => {
         map.loadStyle();
         renderTrack({

@@ -54,6 +54,7 @@ In a text note, the formatting toolbar sits at the bottom of the screen as a sin
 *   The <span class="tn-icon cke cke-trilium-block-type"></span> block type button, <span class="tn-icon cke cke-plus"></span> to insert content, and <span class="tn-icon cke cke-text"></span> for the formatting applied to text.
 *   <span class="tn-icon cke cke-link"></span> to add a link and <span class="tn-icon cke cke-paper-clip"></span> to attach a file.
 *   The indentation buttons, then <span class="tn-icon cke cke-arrow-up"></span> and <span class="tn-icon cke cke-arrow-down"></span>, which move the current block, or the selected blocks, up or down, as <kbd>Alt</kbd>+<kbd>↑</kbd> and <kbd>Alt</kbd>+<kbd>↓</kbd> do on a keyboard. Inside a table they move the row instead.
+*   <span class="tn-icon bx bx-sort-alt-2"></span> to sort a list, the selected paragraphs or the rows of a table, see <a class="reference-link" href="../Note%20Types/Text/Sorting.md">Sorting</a>.
 *   The <span class="tn-icon cke cke-trilium-ai"></span> AI assistant button, shown once a provider is configured, which opens its quick actions as a menu at the bottom of the screen, with _Ask AI…_ at its top.
 
 While the keyboard is open, the <span class="tn-icon bx bxs-keyboard"></span> button at the right end of the toolbar hides it.
@@ -96,7 +97,7 @@ Typing `-` , `1.` or `[ ]` at the start of a line also starts a list.
 
 While the cursor is in a list, a _List ›_ button follows _Undo_ and _Redo_. Its row holds:
 
-*   The indentation buttons and the buttons that move the item up or down, as on the main row.
+*   The indentation buttons, the buttons that move the item up or down and the <span class="tn-icon bx bx-sort-alt-2"></span> button that sorts the list, as on the main row.
 *   _List type_, which opens the to-do list and the markers of bulleted and numbered lists (such as squares or roman numerals) as tiles, the markers under the kind of each, with the current one highlighted. Picking a tile of another kind also turns the list into that kind, such as a bulleted list into a numbered one or a to-do list back into a bulleted one.
 *   In a numbered list, _Start at_, which asks for the number the list starts at, and <span class="tn-icon bx bx-sort-down"></span> _Reversed order_, which is highlighted while the list counts down.
 *   In a to-do list, a button for each task state, followed by <span class="tn-icon bx bx-pencil"></span> to edit the states.

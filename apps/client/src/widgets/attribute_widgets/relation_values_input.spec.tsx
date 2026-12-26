@@ -23,6 +23,8 @@ vi.mock("../react/NoteAutocomplete", async () => {
     };
 });
 
+import type FNote from "../../entities/fnote";
+import froca from "../../services/froca";
 import { buildNote } from "../../test/easy-froca";
 import RelationValuesInput, { RelationValueChips } from "./relation_values_input";
 
@@ -64,6 +66,21 @@ describe("RelationValuesInput", () => {
 
         await act(async () => chips[0]?.querySelector<HTMLElement>(".tn-chip-remove")?.click());
         expect(onCommit).toHaveBeenCalledWith([ beta.noteId ]);
+    });
+
+    it("titles a target once it is fetched, and leaves one that is gone untitled", async () => {
+        const late = buildNote({ title: "Late" });
+        const answers: ((notes: FNote[]) => void)[] = [];
+        vi.spyOn(froca, "getNoteFromCache").mockReturnValue(undefined);
+        vi.spyOn(froca, "getNotes")
+            .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+        const titles = () => [ ...container.querySelectorAll(".tn-chip") ]
+            .map((chip) => chip.textContent?.trim());
+
+        await mount({ values: [ late.noteId, "deleted" ], onCommit: vi.fn() });
+        await act(async () => answers[0]([ late ]));
+        expect(titles()).toEqual([ "Late", "" ]);
+        vi.restoreAllMocks();
     });
 
     it("takes a picked note once, refusing a second of the same and a pick of nothing", async () => {

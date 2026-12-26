@@ -30,6 +30,8 @@ const DOCS_SHOTS: DocsShot[] = [
         query: "note.title = 'Introducing Trilium Notes'", page: "Collections.md",
         image: "Collections_collection_presentation.webp", prepare: waitForSlideThumbnails
     },
+    { scene: "tasks", page: "Collections.md", image: "Collections_collection_tasks.webp" },
+    { scene: "tasks", page: "Collections/Task List.md", image: "Task List_demo.webp" },
     {
         query: "note.title = 'Trip calendar'", page: "Collections/Calendar.md",
         image: "Calendar_demo.webp", prepare: waitForCalendar

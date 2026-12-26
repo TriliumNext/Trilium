@@ -91,18 +91,24 @@ function getSharedSubTreeRoot(note: SNote): Subroot {
         return { note };
     }
 
-    // every path leads to share root, but which one to choose?
-    // for the sake of simplicity, URLs are not note paths
-    const parentBranch = note.getParentBranches()[0];
+    // A URL is not a note path, so the first parent that leads to the share root is chosen.
+    return findSharedSubTreeRoot(note, new Set()) ?? { note };
+}
 
-    if (parentBranch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
-        return {
-            note,
-            branch: parentBranch
-        };
+/** `visited` holds the notes on the way, so that a note below itself does not end in a loop. */
+function findSharedSubTreeRoot(note: SNote, visited: Set<string>): Subroot | null {
+    visited.add(note.noteId);
+    for (const branch of note.getParentBranches()) {
+        if (branch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
+            return { note, branch };
+        }
+        const site = visited.has(branch.parentNoteId)
+            ? null : findSharedSubTreeRoot(branch.getParentNote(), visited);
+        if (site) {
+            return site;
+        }
     }
-
-    return getSharedSubTreeRoot(parentBranch.getParentNote());
+    return null;
 }
 
 export function renderNoteForExport(
@@ -141,9 +147,27 @@ export function renderNoteForExport(
         faviconUrl: `${basePath}favicon.ico`,
         ancestors,
         isStatic: true,
+        canAccessEmbed: buildExportAccess(becca.getNote(ancestors[0]) ?? note, getLink),
         exportHosting: getLink && { basePath, getLink },
         ...getIconPackArgs(iconPacks, (p) => `${basePath}assets/icon-pack-${p.prefix.toLowerCase()}.${iconPackService.MIME_TO_EXTENSION_MAPPINGS[p.fontMime]}`)
     });
+}
+
+/**
+ * Which notes an exported page takes content from. Anyone can read the page wherever it is put, so
+ * a note behind `#shareCredentials` is left out unless `root`, the root of the export, has the same
+ * credentials or the export holds the note itself.
+ */
+function buildExportAccess(root: BNote, getLink: ExportHosting["getLink"] | undefined) {
+    const getCredentials = (note: SNote | BNote) =>
+        (note instanceof BNote ? note.getLabels("shareCredentials") : note.getCredentials())
+            .map(({ value }) => value);
+    const known = new Set(getCredentials(root));
+    return (note: SNote | BNote) => {
+        const credentials = getCredentials(note);
+        return credentials.length === 0 || credentials.some((value) => known.has(value))
+            || !!getLink?.(note.noteId);
+    };
 }
 
 export function renderNoteContent(note: SNote, canAccessEmbed?: CanAccessEmbed) {
@@ -286,7 +310,7 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         sanitizeUrl: sanitize.sanitizeUrl,
         iconPackPrefixes: renderArgs.iconPackSupportedPrefixes,
         getText: (child) => getExcerptSource(child as SNote | BNote),
-        // `canAccessEmbed` is only given with a shaca note, whose children are shaca notes too.
+        // On a shared page the children are shaca's; the export's check takes becca's notes too.
         canAccess: (child) => renderArgs.canAccessEmbed?.(child as SNote) !== false
     });
     const titleIcon = isFullHeight ? note.getIcon(renderArgs.iconPackSupportedPrefixes) : null;
@@ -509,8 +533,8 @@ const EXCERPT_SOURCE_LENGTH = 10_000;
 /**
  * Decides whether the caller is allowed to read a note that an embed pulls in. The share routes
  * pass their `shareCredentials` check here so that an embed cannot hand out a note the same
- * caller would be refused on a direct request. Omitted by the static export, whose caller is the
- * already-authenticated instance owner.
+ * caller would be refused on a direct request. The static export passes `buildExportAccess()`, as
+ * its pages are read without credentials.
  */
 export type CanAccessEmbed = (note: SNote) => boolean;
 
@@ -1003,7 +1027,7 @@ function handleAttachmentLink(linkEl: HTMLElement, href: string, getNote: GetNot
             linkEl.classList.add(`attachment-link`);
             linkEl.classList.add(`role-${attachment.role}`);
             linkEl.childNodes.length = 0;
-            linkEl.appendChild(new TextNode(attachment.title));
+            linkEl.appendChild(new TextNode(utils.escapeHtml(attachment.title)));
         } else {
             linkEl.removeAttribute("href");
             getLog().error(`Broken attachment link detected in shared note: unable to find attachment with ID ${attachmentId}`);
@@ -1062,7 +1086,7 @@ function cleanUpReferenceLinks(
 
     // Handle attachment reference links
     if (linkEl.classList.contains("attachment-link")) {
-        const title = linkEl.innerText;
+        const title = linkEl.text;
         linkEl.innerHTML = `<span><span class="tn-icon bx bx-download"></span>${utils.escapeHtml(title)}</span>`;
         return;
     }
@@ -1109,7 +1133,7 @@ function readLinkedContent(
         return cached;
     }
 
-    // `canAccessEmbed` is only given with a shaca note, whose links lead to shaca notes too.
+    // On a shared page the links lead to shaca's notes; the export's check takes becca's notes too.
     const content = canAccessEmbed?.(note as SNote) === false ? null : readNoteContent(note);
     let document: HTMLElement | null = null;
     if (typeof content === "string" && note.type === "text") {
@@ -1225,7 +1249,7 @@ function renderCodeBlock(codeEl: HTMLElement, isLanguageDetected: boolean) {
         isWrapped: readFlag(pre, "data-code-wrap-lines")
             ?? options.getOptionOrNull("codeBlockWordWrap") === "true",
         hasLineNumbers: !keepsContent && (readFlag(pre, "data-code-line-numbers")
-            ?? options.getOptionOrNull("codeBlockLineNumbers") !== "false")
+            ?? options.getOptionOrNull("codeBlockLineNumbers") === "true")
     });
     const preview = parse(html, PARSE_OPTIONS).firstChild as HTMLElement;
     const content = preview.firstChild as HTMLElement;

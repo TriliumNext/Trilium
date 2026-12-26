@@ -167,7 +167,7 @@ export type CommandMappings = {
     showImportDialog: CommandData & { noteId: string };
     /**
      * Opens the reminders of a note: their list, or the form of a new one when it has none. With
-     * `reminderId`, an attribute ID or `LONGHAND_ID`, the form of that reminder.
+     * `reminderId`, an attribute ID or that of `getLonghandId()`, the form of that reminder.
      */
     showReminderDialog: CommandData & { noteId: string; reminderId?: string };
     /** Opens the dialog for the new dates of a reminder that a Dismiss offers to move. */
@@ -505,8 +505,13 @@ type EventMappings = {
     reminderStatusChanged: {
         noteIds: string[] | null;
     };
-    /** The list of reminders can have changed: a page that shows it reads it again. */
-    reminderListChanged: {};
+    /**
+     * The list of reminders can have changed: a page that shows it reads it again, unless its
+     * answer has this revision. Without one after a reconnect, which can have lost a message.
+     */
+    reminderListChanged: {
+        revision?: string;
+    };
     entitiesReloaded: {
         loadResults: LoadResults;
     };

@@ -165,7 +165,7 @@ batch of sync for 10 seconds, and at most two minutes after it arrived.
 - **History.** While more than 200 standard notifications are current, the surplus is erased:
   read ones first, then seen, then pending, each oldest first. Persistent notifications and `high`
   ones younger than 24 hours are never trimmed. Trimming runs at every new raise and every hour.
-- **Admission.** While the instance stores 800 notifications (1,000 for a built-in producer), a
+- **Admission.** While the instance stores 800 notifications (1,020 for a built-in producer), a
   raise whose outcome would be new is refused as `full`, the replacement of an existing `id`
   included. Updates and dismissals still work.
 - The budgets are in [producers.md](producers.md); every number with its constant is in

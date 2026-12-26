@@ -220,6 +220,28 @@ describe("TaskDetailPane", () => {
         expect(container.querySelector(".task-state-row + .task-completed-date-row")).not.toBeNull();
     });
 
+    it("shows the notification of a task with a due date under the date, locked with the list",
+        async () => {
+            const due = buildNote({ title: "Due", "#dueDate": "2026-12-28", "#due": "" });
+            const container = renderPane(due, () => {});
+            const row = ".task-due-date-row + .calendar-event-reminder-row";
+            await vi.waitFor(() => expect(container.querySelector(row)).not.toBeNull());
+            expect(container.querySelector(`${row} + .task-recurrence-row`)).not.toBeNull();
+            const toggle = container.querySelector<HTMLInputElement>(`${row} input.switch-toggle`);
+            expect([ toggle?.checked, toggle?.disabled ]).toEqual([ true, false ]);
+
+            const locked = renderInto(
+                <ParentComponent.Provider value={new Component()}>
+                    <TaskDetailPane
+                        taskStates={DEFAULT_TASK_STATES} task={due} taskIds={[]} isReadOnly
+                        onSelect={() => {}}
+                    />
+                </ParentComponent.Provider>
+            );
+            await vi.waitFor(() => expect(locked.querySelector<HTMLInputElement>(
+                `${row} input.switch-toggle`)?.disabled).toBe(true));
+        });
+
     it("shows nothing without a task", () => {
         const container = renderPane(undefined, () => {});
         expect(container.querySelector(".task-detail-pane")).toBeNull();

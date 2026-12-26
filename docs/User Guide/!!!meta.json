@@ -7979,6 +7979,14 @@
                             "dataFileName": "Collections_collection_table.webp"
                         },
                         {
+                            "attachmentId": "JwRcfxZioQIm",
+                            "title": "collection_tasks.webp",
+                            "role": "image",
+                            "mime": "image/webp",
+                            "position": 10,
+                            "dataFileName": "Collections_collection_tasks.webp"
+                        },
+                        {
                             "attachmentId": "tgdna1b1s44A",
                             "title": "collection_calendar.webp",
                             "role": "image",
@@ -8584,7 +8592,16 @@
                             ],
                             "format": "markdown",
                             "dataFileName": "Task List.md",
-                            "attachments": []
+                            "attachments": [
+                                {
+                                    "attachmentId": "T4Y8gIECGt8i",
+                                    "title": "demo.webp",
+                                    "role": "image",
+                                    "mime": "image/webp",
+                                    "position": 10,
+                                    "dataFileName": "Task List_demo.webp"
+                                }
+                            ]
                         }
                     ]
                 },

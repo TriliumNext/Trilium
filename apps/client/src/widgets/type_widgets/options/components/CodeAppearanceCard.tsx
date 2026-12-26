@@ -12,9 +12,11 @@ import {
     useColorScheme, useTriliumOption, useTriliumOptionBool
 } from "../../../react/hooks/options";
 import {
-    CODE_BLOCK_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions
+    CODE_BLOCK_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions,
+    getCodeEditorPhrases
 } from "../../constants";
-import codeSample from "../samples/code_note.txt?raw";
+import codeBlockSample from "../samples/code_block.txt?raw";
+import codeNoteSample from "../samples/code_note.txt?raw";
 import ThemeModeSelector from "./ThemeModeSelector";
 
 interface CodeAppearanceCardProps extends CodeSampleSettings {
@@ -39,6 +41,7 @@ export default function CodeAppearanceCard({
     const lightThemes = useFilteredThemes("light");
     const darkThemes = useFilteredThemes("dark");
 
+    const isCodeBlock = codeOptions === CODE_BLOCK_OPTIONS;
     const effectiveTheme = matchesApp
         ? (colorScheme === "dark" ? darkTheme : lightTheme)
         : theme;
@@ -79,7 +82,8 @@ export default function CodeAppearanceCard({
             {/* A sample of the editor rather than a control standing beside a label. */}
             <CardSection className="code-theme-sample" filterRole="companion">
                 <CodeSample
-                    className={clsx(codeOptions === CODE_BLOCK_OPTIONS && "code-block-sample")}
+                    className={clsx(isCodeBlock && "code-block-sample")}
+                    code={isCodeBlock ? codeBlockSample : codeNoteSample}
                     themeName={effectiveTheme}
                     {...sampleSettings}
                 />
@@ -107,13 +111,14 @@ interface CodeSampleSettings {
 
 interface CodeSampleProps extends CodeSampleSettings {
     className?: string;
+    code: string;
     themeName: string;
 }
 
 const SAMPLE_MIME = "application/typescript";
 
 function CodeSample({
-    className, themeName, wordWrapping, lineNumbers, indentSize
+    className, code, themeName, wordWrapping, lineNumbers, indentSize
 }: CodeSampleProps) {
     const editorRef = useRef<CodeMirror>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -124,9 +129,9 @@ function CodeSample({
         }
 
         const editor = new CodeMirror({
-            parent: containerRef.current
+            parent: containerRef.current,
+            phrases: getCodeEditorPhrases()
         });
-        editor.setText(codeSample);
         editor.setMimeType(SAMPLE_MIME);
         editorRef.current = editor;
 
@@ -145,8 +150,8 @@ function CodeSample({
         const editor = editorRef.current;
         if (!editor) return;
         editor.setIndentSize(indentSize);
-        editor.setText(reindentSample(codeSample, indentSize));
-    }, [ indentSize ]);
+        editor.setText(reindentSample(code, indentSize));
+    }, [ code, indentSize ]);
 
     useEffect(() => {
         if (themeName?.startsWith(DEFAULT_PREFIX)) {
@@ -166,7 +171,9 @@ const SAMPLE_BASE_INDENT = 4;
 
 function reindentSample(sample: string, indentSize: number): string {
     return sample.replace(/^( +)/gm, (match) => {
-        const level = match.length / SAMPLE_BASE_INDENT;
-        return " ".repeat(Math.round(level) * indentSize);
+        const level = Math.floor(match.length / SAMPLE_BASE_INDENT);
+        // Such as the space before each `*` of a comment.
+        const alignment = match.length % SAMPLE_BASE_INDENT;
+        return " ".repeat(level * indentSize + alignment);
     });
 }

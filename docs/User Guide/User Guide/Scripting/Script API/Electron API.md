@@ -29,7 +29,7 @@ The runtime value lives in `apps/desktop/src/preload.ts`; this interface is the 
 | `dialog` | [`DialogApi`](#type-DialogApi)  <br>Native OS pickers that hand the renderer a location the user chose themselves. |
 | `restore` | [`RestoreApi`](#type-RestoreApi)  <br>Choosing a backup to restore during setup, read where it lies rather than uploaded. |
 | `transcription` | [`TranscriptionApi`](#type-TranscriptionApi)  <br>Meeting transcription: starting and stopping a recording, and following its state. |
-| `notifications` | [`NotificationsApi`](#type-NotificationsApi)  <br>System notifications: their state, a test, their presses and their icons. |
+| `notifications` | [`NotificationsApi`](#type-NotificationsApi)  <br>System notifications: their state, a test, their presses, icons and render hooks. |
 
 ## <a id="type-WindowApi"></a>`WindowApi`
 
@@ -679,7 +679,7 @@ Meeting transcription, recorded and transcribed on this computer by the main pro
 
 ## <a id="type-NotificationsApi"></a>`NotificationsApi`
 
-The system notifications of the desktop application. The main process shows them, and a window runs their presses and draws their icons.
+The system notifications of the desktop application. The main process shows them, and a window runs their presses, draws their icons and applies its render hooks to them.
 
 <table>
     <thead>
@@ -691,7 +691,7 @@ The system notifications of the desktop application. The main process shows them
     <tbody>
         <tr>
             <td><code>reportState</code></td>
-            <td><pre><code class="language-application-typescript">reportState(state: { handlers: string[] }): void</code></pre><p>Tells the main process which handlers this window has. The first call starts the presses.</p></td>
+            <td><pre><code class="language-application-typescript">reportState(state: { handlers: string[]; renderFilters: NotificationRenderFilter[] }): void</code></pre><p>Tells the main process which handlers this window has, and which notifications its render hooks select. The first call starts the presses.</p></td>
         </tr>
         <tr>
             <td><code>onPress</code></td>
@@ -712,6 +712,14 @@ The system notifications of the desktop application. The main process shows them
         <tr>
             <td><code>sendIcon</code></td>
             <td><pre><code class="language-application-typescript">sendIcon(requestId: string, dataUrl: string | null): void</code></pre><p>Answers a request of <code>onIconRequest</code> with a <code>data:image/png</code> URL, or <code>null</code>.</p></td>
+        </tr>
+        <tr>
+            <td><code>onRenderRequest</code></td>
+            <td><pre><code class="language-application-typescript">onRenderRequest(callback: (request: NotificationRenderRequest) =&gt; void): () =&gt; void</code></pre><p>Subscribes to the notifications that the main process asks this window to render.</p><p><strong>Returns</strong> <code>() =&gt; void</code>: A function that removes the listener.</p></td>
+        </tr>
+        <tr>
+            <td><code>sendRenderPatch</code></td>
+            <td><pre><code class="language-application-typescript">sendRenderPatch(requestId: string, patch: NotificationRenderPatch | null): void</code></pre><p>Answers a request of <code>onRenderRequest</code> with what the render hooks changed of the base, or with <code>null</code> when they changed nothing.</p></td>
         </tr>
         <tr>
             <td><code>getStatus</code></td>
@@ -869,6 +877,16 @@ Where an utterance was heard: the local speaker's microphone, or everyone else o
 type TranscriptSource = "microphone" | "system"
 ```
 
+### <a id="type-NotificationRenderFilter"></a>`NotificationRenderFilter`
+
+Selects the notifications of a hook. A notification matches every field that is given.
+
+| Property | Description |
+| --- | --- |
+| `tag`  <br>_optional_ | `string`  <br>The whole tag of the notification. |
+| `tagPrefix`  <br>_optional_ | `string`  <br>The start of the tag, for tags that contain data. Not together with `tag`. |
+| `handler`  <br>_optional_ | `string`  <br>The name of the action handler that the notification gives. |
+
 ### <a id="type-RelayedPress"></a>`RelayedPress`
 
 A press on a system notification, which the main process passes to one window to run.
@@ -891,6 +909,32 @@ The picture of an icon that the main process asks a window to draw for a system 
 | `color` | `string`  <br>The color of the disc behind the glyph, as a CSS color. |
 | `isNoteColor`  <br>_optional_ | `boolean`  <br>Whether `color` is the color of a note. The disc and the glyph then take its hue, with the saturation and the lightness of a note's icon in the light TriliumNext theme. |
 | `size` | `number`  <br>The width and the height of the picture, in pixels. |
+
+### <a id="type-NotificationRenderRequest"></a>`NotificationRenderRequest`
+
+A notification that the main process asks a window to pass through its render hooks.
+
+| Property | Description |
+| --- | --- |
+| `requestId` | `string` |
+| `id` | `string` |
+| `raisedAt` | `string`  <br>Names the generation of the notification, together with `id`. |
+| `revision` | `string`  <br>The revision that the main process read, which the window has to answer for. |
+| `base` | [`NotificationRendition`](#type-NotificationRendition)  <br>What the system notification shows without a render hook. |
+
+### <a id="type-NotificationRenderPatch"></a>`NotificationRenderPatch`
+
+The fields that a hook changes. `null` or an empty text removes one that is optional.
+
+| Property | Description |
+| --- | --- |
+| `title`  <br>_optional_ | `string` |
+| `description`  <br>_optional_ | `string \| null` |
+| `icon`  <br>_optional_ | `string` |
+| `progress`  <br>_optional_ | `number \| null` |
+| `progressLabel`  <br>_optional_ | `string \| null` |
+| `titleClass`  <br>_optional_ | `string` |
+| `descriptionClass`  <br>_optional_ | `string` |
 
 ### <a id="type-SystemNotificationStatus"></a>`SystemNotificationStatus`
 
@@ -959,6 +1003,20 @@ A button of a generation: its place among the actions, and its ID as a check.
 | `index` | `number` |
 | `id` | `string` |
 | `revision`  <br>_optional_ | `string`  <br>The `revision` of the notification that showed the button. A press by a ref needs it. |
+
+### <a id="type-NotificationRendition"></a>`NotificationRendition`
+
+What one surface shows of a notification, apart from its buttons. Nothing stores it.
+
+| Property | Description |
+| --- | --- |
+| `title` | `string` |
+| `description`  <br>_optional_ | `string` |
+| `icon` | `string`  <br>The classes of the icon, such as `bx bx-alarm`. |
+| `progress`  <br>_optional_ | `number`  <br>From 0 to 1. A negative value shows an indeterminate bar. |
+| `progressLabel`  <br>_optional_ | `string` |
+| `titleClass`  <br>_optional_ | `string`  <br>Classes that the card of the panel adds to the element of its title. |
+| `descriptionClass`  <br>_optional_ | `string`  <br>Classes that the card of the panel adds to the element of its description. |
 
 ### <a id="type-SystemNotificationUnavailableReason"></a>`SystemNotificationUnavailableReason`
 

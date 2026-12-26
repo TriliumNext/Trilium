@@ -1,12 +1,12 @@
 import { LOCALES, normalizeLocale } from "@triliumnext/commons/src/lib/i18n.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import {
     createDateTextFormat, formatTime, getDateTextFormat, getDateValueLimits, getDateValueTimestamp, getLimitProblem,
     getTimeLimitsOfDay, getTimeValueLimits, joinDateValue, limitTime, narrowLimits, parseDateText,
-    parseTimeText, readTimeValue, splitDateValue
+    parseTimeText, readTimeValue, splitDateValue, withTime
 } from "./date_text";
 import { formatDateText, formatTimeText } from "./formatters";
 
@@ -297,6 +297,18 @@ describe("date values", () => {
         expect(joinDateValue({ date: "2026-12-17", time: "14:30" })).toBe("2026-12-17T14:30");
         expect(joinDateValue({ date: "2026-12-17", time: undefined })).toBe("2026-12-17");
         expect(joinDateValue({ date: undefined, time: "14:30" })).toBeUndefined();
+    });
+
+    it("gives a time without a date today, and keeps the date of any other", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ], now: new Date(2026, 11, 17, 23, 59) });
+        onTestFinished(() => { vi.useRealTimers(); });
+        expect(withTime({}, "14:30")).toEqual({ date: "2026-12-17", time: "14:30" });
+        expect(withTime({ date: undefined, time: "09:00" }, undefined))
+            .toEqual({ date: undefined, time: undefined });
+        for (const time of [ "14:30", undefined ]) {
+            expect(withTime({ date: "2026-12-20", time: "09:00" }, time))
+                .toEqual({ date: "2026-12-20", time });
+        }
     });
 
     it("reads a value with an offset in the local zone", () => {

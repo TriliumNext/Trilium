@@ -7,7 +7,13 @@
  * mark: the reading happens from the one timer, a second after the last mark, in slices.
  */
 
-import { NOTIFICATION_LIVE_LIMIT, type WebSocketMessage } from "@triliumnext/commons";
+import {
+    NOTIFICATION_LIVE_LIMIT,
+    NOTIFICATION_NOTICE_ROWS,
+    type WebSocketMessage
+} from "@triliumnext/commons";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -20,8 +26,11 @@ import {
     CandidateQueue,
     type CardEntry,
     collectMarkedNotes,
+    collectPausableNotes,
     collectReminderNotes,
+    createSharedRowTest,
     LabelReach,
+    type MarkedRow,
     readCardEntry,
     WakeQueue
 } from "./candidates.js";
@@ -46,10 +55,9 @@ import {
     getFaultNoticeId,
     REMINDER_PRODUCER
 } from "./payload.js";
+import { readSnoozedReminders } from "./status.js";
 import ReminderAnnouncements from "./summary.js";
 import { isReminderReadRow, type SyncWait, type SyncWaitEvent } from "./sync_wait.js";
-import { parseReminderTag } from "./tags.js";
-import { getReminderZone } from "./zone.js";
 
 /** Marked notes are read after this long without another mark. */
 export const MARK_QUIET_MS = 1000;
@@ -137,6 +145,10 @@ export default class ReminderService {
     /** Of each note, the IDs that the last read found with their keys, for cards and states. */
     private readonly found = new Map<string, Map<string, string>>();
     private readonly marked = new Map<string, MarkReason>();
+    /** The notes that `markPausableNotes()` marked, whose status the clients read again. */
+    private readonly pausableMarks = new Set<string>();
+    /** What marked them since the last slice, `null` for nothing. */
+    private pausableMarkedBy: MarkKind | null = null;
     private lastMarkMs = -Infinity;
     /** Notes to read at the next slice. */
     private readonly pending = new Set<string>();
@@ -149,9 +161,13 @@ export default class ReminderService {
     };
     /** The notes whose writes wait for the pace and need no slot, by the earliest due time. */
     private readonly paced = new WakeQueue();
+    /** What took away the reminder of each card whose withdrawal waits for the pace or a retry. */
+    private readonly takenAwayBy = new Map<string, MarkKind>();
     /** The notes that hold the notice of a label that defines no reminder. */
     private readonly faultNotices = new Set<string>();
     private retryAtMs = 0;
+    /** The ID whose commit runs, during which the listeners hear of its writes. */
+    private committingId: string | null = null;
     private readonly erasedUpTo = new Map<string, number>();
     private heldSince = new Map<string, number>();
     private isHeldSinceChanged = false;
@@ -252,6 +268,7 @@ export default class ReminderService {
             this.deps.getSyncWait().subscribe((event) => this.onSyncWait(event)),
             this.deps.notifications.subscribeToChanges(() => this.onNotificationsChanged()));
         this.indexCards();
+        this.countSlots(nowMs);
         // A card erased while the service was stopped holds nothing any more.
         for (const id of [ ...this.heldSince.keys() ]) {
             if (!this.cards.has(id)) {
@@ -285,12 +302,15 @@ export default class ReminderService {
         this.cardsByNote.clear();
         this.found.clear();
         this.marked.clear();
+        this.pausableMarks.clear();
+        this.pausableMarkedBy = null;
         this.pending.clear();
         this.converged.clear();
         for (const notes of Object.values(this.deferred)) {
             notes.clear();
         }
         this.paced.clear();
+        this.takenAwayBy.clear();
         this.faultNotices.clear();
         this.erasedUpTo.clear();
         this.build = null;
@@ -302,10 +322,10 @@ export default class ReminderService {
         this.markRows("attributes", [ before, after ], "local");
     }
 
-    /** A local change of a branch, a note or an option, from its event. */
-    onLocalEntityChange(entityName: string, entity: { noteId?: string; name?: string }) {
-        if (entityName === "branches") {
-            this.markRows("branches", [ entity ], "local");
+    /** A local change of a branch, of an order, of a note or of an option, from its event. */
+    onLocalEntityChange(entityName: string, entity: MarkedRow) {
+        if (entityName === "branches" || entityName === "note_reordering") {
+            this.markRows(entityName, [ entity ], "local");
         } else if (entityName === "notes" && entity.noteId) {
             this.markNotes([ entity.noteId ], "local");
         } else if (entityName === "options") {
@@ -360,8 +380,9 @@ export default class ReminderService {
 
     private onSyncWait(event: SyncWaitEvent) {
         if (event.kind === "applied") {
+            const getSharedSource = createSharedRowTest();
             for (const { entityName, before, after } of event.changes) {
-                this.markRows(entityName, [ before, after ], "sync");
+                this.markRows(entityName, [ before, after ], "sync", getSharedSource);
             }
         } else if (event.kind === "grew") {
             const nowMs = Date.now();
@@ -387,21 +408,22 @@ export default class ReminderService {
         }
     }
 
-    /** After a committed change of notifications: the cards that others wrote are read again. */
+    /**
+     * After a committed change of notifications: the cards that others wrote are read again. The
+     * card of the running commit is not, as `commit()` takes it into the index itself.
+     */
     private onNotificationsChanged() {
         const before = new Map(this.cards);
         const storedBefore = this.storedCount;
         this.indexCards();
 
         const changed = new Set<string>();
-        for (const [ id, card ] of this.cards) {
-            if (before.get(id)?.notificationId !== card.notificationId) {
+        for (const [ id, card ] of [ ...before, ...this.cards ]) {
+            const isChanged = before.get(id)?.notificationId !== this.cards.get(id)?.notificationId;
+            if (isChanged && id !== this.committingId) {
                 changed.add(card.noteId);
             }
-        }
-        for (const [ id, card ] of before) {
             if (!this.cards.has(id)) {
-                changed.add(card.noteId);
                 this.setHeldSince(id, null);
             }
         }
@@ -412,12 +434,36 @@ export default class ReminderService {
         this.markNotes([ ...changed ], "cards");
     }
 
-    private markRows(entityName: string, rows: (object | null)[], kind: MarkKind) {
+    private markRows(
+        entityName: string, rows: (MarkedRow | null)[], kind: MarkKind,
+        getSharedSource = createSharedRowTest()
+    ) {
         const reach = new LabelReach();
         for (const row of rows) {
             collectMarkedNotes(entityName, row, isReminderReadRow, reach);
         }
         this.markNotes([ ...reach.noteIds ], kind);
+        if (rows.some((row) => getSharedSource(entityName, row) !== null)) {
+            this.markPausableNotes(kind);
+        }
+    }
+
+    /**
+     * Marks every note whose reminders a changed definition of a task state can hold back or let
+     * go, once between two slices: a definition is written row by row. A synced row marks them
+     * again after a local one, since it turns an erasure into a hold.
+     */
+    private markPausableNotes(kind: MarkKind) {
+        const known = this.pausableMarkedBy;
+        if (!this.isStarted || (known !== null && MARK_RANK[known] >= MARK_RANK[kind])) {
+            return;
+        }
+        this.pausableMarkedBy = kind;
+        const noteIds = collectPausableNotes();
+        for (const noteId of noteIds) {
+            this.pausableMarks.add(noteId);
+        }
+        this.markNotes(noteIds, kind);
     }
 
     /** Marks notes for reading, and takes the vouching from their cards at once (design 6.6). */
@@ -509,7 +555,7 @@ export default class ReminderService {
         }
         // A raise parked at the cap is woken only while a slot is free.
         if (this.paced.size > 0 || (this.limits.hasParked("cap") && this.limits.hasFreeSlot())) {
-            times.push(this.limits.getNextPaceMs(nowMs, RAISES_PER_COMMIT));
+            times.push(this.getNextRaiseMs(nowMs));
         }
         if (this.deferred.retry.size > 0) {
             times.push(this.retryAtMs);
@@ -571,6 +617,7 @@ export default class ReminderService {
             }
         }
         this.finishSlice(nowMs, elapsedMs);
+        this.updateCapNotice(nowMs);
         this.payOwedSummary(nowMs);
         return this.pending.size > 0;
     }
@@ -626,6 +673,7 @@ export default class ReminderService {
             for (const noteId of this.marked.keys()) {
                 this.pending.add(noteId);
             }
+            this.pausableMarkedBy = null;
         }
         if (nowMs >= this.retryAtMs) {
             this.moveDeferred("retry");
@@ -643,8 +691,6 @@ export default class ReminderService {
     /** Reads a note, and runs the commit for each of its notification IDs. */
     private readNote(noteId: string, nowMs: number, settings: SliceSettings, pass: LabelWalkPass) {
         const reason = this.marked.get(noteId) ?? null;
-        // Cards alone show no change of a definition, so the read holds what it finds missing.
-        const removedBy = reason === "cards" ? "sync" : reason;
         this.marked.delete(noteId);
         const canEndUnresolved = !this.deps.hasSyncServer() || this.converged.has(noteId);
         for (const notes of Object.values(this.deferred)) {
@@ -662,7 +708,7 @@ export default class ReminderService {
             getLog().info(`Reminders: note ${noteId} is in a group of templates past its `
                 + "limits: groupTooLarge.");
         }
-        const targets = this.getTargets(noteId, read.reminders, removedBy);
+        const targets = this.getTargets(noteId, read.reminders, reason);
         const candidatesBefore = this.queue.getOfNote(noteId);
         for (const { notificationId } of candidatesBefore) {
             this.queue.delete(notificationId);
@@ -687,7 +733,9 @@ export default class ReminderService {
         } else {
             this.found.delete(noteId);
         }
-        if (isChanged || isDueUnsent) {
+        // A changed definition writes nothing to a note without a card, so no write tells of it.
+        const isPausable = this.pausableMarks.delete(noteId);
+        if (isChanged || isDueUnsent || isPausable) {
             this.changedNotes.add(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
@@ -709,14 +757,19 @@ export default class ReminderService {
 
     /** The IDs of a note: what it gives now, what the last read found, and its cards. */
     private getTargets(
-        noteId: string, reminders: ReminderDefinition[], removedBy: MarkKind | null
+        noteId: string, reminders: ReminderDefinition[], reason: MarkReason | null
     ): CommitTarget[] {
         const found = this.found.get(noteId) ?? new Map<string, string>();
         const targets = new Map<string, CommitTarget>();
+        // Cards alone show no change of a definition, so the read holds what it finds missing.
+        const removedBy = reason === "cards" ? "sync" : reason;
         const add = (id: string, key: string, definition: ReminderDefinition | null) => {
             if (!targets.has(id)) {
+                // A sync that changed the note since then outranks the change made here.
+                const takenAwayBy = reason === "sync" ? undefined : this.takenAwayBy.get(id);
                 targets.set(id, {
-                    noteId, id, key, definition, wasFound: found.has(id), removedBy
+                    noteId, id, key, definition, wasFound: found.has(id) || !!takenAwayBy,
+                    removedBy: takenAwayBy ?? removedBy
                 });
             }
         };
@@ -740,6 +793,7 @@ export default class ReminderService {
         { canEndUnresolved, isNoteWaiting }: { canEndUnresolved: boolean; isNoteWaiting: boolean }
     ) {
         const { id, noteId } = target;
+        this.committingId = id;
         const result = commitReminder(target, {
             nowMs,
             notifications: this.deps.notifications,
@@ -749,14 +803,16 @@ export default class ReminderService {
                 hasFreeSlot: this.limits.hasFreeSlot(),
                 isStoreFull: this.storedCount >= NOTIFICATION_LIVE_LIMIT,
                 isParkedAtStore: this.limits.hasParked("store"),
-                paceLeft: this.limits.getPaceLeft(nowMs)
+                paceLeft: this.getRaisesLeft(nowMs)
             },
+            holdsSlot: this.limits.hasSlot(id),
             isNoteWaiting,
             isFirstSyncPending: this.isFirstSyncPending,
             heldSinceMs: this.heldSince.get(id) ?? null,
             canEndUnresolved,
             erasedUpToMs: this.erasedUpTo.get(id) ?? null
         });
+        this.committingId = null;
         const { decision, refusal } = result;
         const isWritten = decision.writes.length > 0 && !refusal;
         this.limits.drawPace(nowMs, result.raises);
@@ -776,8 +832,7 @@ export default class ReminderService {
                 this.wakeParkedAtStore();
             }
         }
-        const holdsSlot = refusal ? result.live !== null : decision.holdsSlot;
-        this.limits.setSlot(id, holdsSlot);
+        this.limits.setSlot(id, result.holdsSlot);
 
         this.limits.unpark(id);
         const block = refusal === "full" ? "store"
@@ -794,6 +849,11 @@ export default class ReminderService {
         } else if (block) {
             this.deferred[block].add(noteId);
             this.retryAtMs = block === "retry" ? nowMs + RETRY_MS : this.retryAtMs;
+        }
+        if (target.wasFound && target.removedBy && (block === "pace" || block === "retry")) {
+            this.takenAwayBy.set(id, target.removedBy);
+        } else {
+            this.takenAwayBy.delete(id);
         }
         return {
             isWritten, hasState: result.hasState, isOver: result.isOver,
@@ -885,6 +945,10 @@ export default class ReminderService {
     }
 
     private raiseNotice(input: ReturnType<typeof buildCapNotice>, nowMs: number) {
+        // The store refuses it then, and tells every window of each refusal.
+        if (this.storedCount >= NOTIFICATION_LIVE_LIMIT + NOTIFICATION_NOTICE_ROWS) {
+            return;
+        }
         try {
             const { outcome } = this.deps.notifications.create(input, REMINDER_PRODUCER,
                 { whenOverBudget: "refuse", whenStored: "return", nowMs });
@@ -907,16 +971,32 @@ export default class ReminderService {
      * the writes that need no slot, then the raises parked at the cap, as many as slots are free.
      */
     private wakePaced(nowMs: number) {
-        const paceLeft = this.limits.getPaceLeft(nowMs);
-        if (paceLeft < RAISES_PER_COMMIT) {
+        const raisesLeft = this.getRaisesLeft(nowMs);
+        if (raisesLeft < RAISES_PER_COMMIT) {
             return;
         }
-        const woken = this.paced.take(paceLeft);
+        const woken = this.paced.take(raisesLeft);
         const forSlots = this.limits.takeParked("cap",
-            Math.min(paceLeft - woken.length, this.limits.getFreeSlots()));
+            Math.min(raisesLeft - woken.length, this.limits.getFreeSlots()));
         for (const { noteId } of [ ...woken, ...forSlots ]) {
             this.pending.add(noteId);
         }
+    }
+
+    /**
+     * How many raises the service can start now: by its pace, and by the budget of the producer,
+     * from which the entries of the answers draw too.
+     */
+    private getRaisesLeft(nowMs: number) {
+        return Math.min(this.limits.getPaceLeft(nowMs),
+            this.deps.notifications.getBudgetLeft(REMINDER_PRODUCER, nowMs));
+    }
+
+    /** When the pace and the budget both allow the raises of one commit. */
+    private getNextRaiseMs(nowMs: number) {
+        const waitMs = this.deps.notifications
+            .getBudgetWait(REMINDER_PRODUCER, nowMs, RAISES_PER_COMMIT);
+        return Math.max(this.limits.getNextPaceMs(nowMs, RAISES_PER_COMMIT), nowMs + waitMs);
     }
 
     private moveDeferred(deferral: Deferral) {
@@ -935,7 +1015,7 @@ export default class ReminderService {
 
     /**
      * Sends the notes whose reminder status the slice can have changed, and writes the record of
-     * holds, the notice at the cap, and the log line of a finished build.
+     * holds and the log line of a finished build.
      */
     private finishSlice(nowMs: number, elapsedMs: number) {
         if (this.changedNotes.size > 0) {
@@ -953,7 +1033,6 @@ export default class ReminderService {
                 getLog().error("Reminders: the record of holds could not be written: internal.");
             }
         }
-        this.updateCapNotice(nowMs);
 
         const build = this.build;
         if (!build) {
@@ -974,10 +1053,18 @@ export default class ReminderService {
         }
     }
 
-    /** Raises the notice at the cap while more reminders wait there than slots are free. */
+    /**
+     * Raises the notice at the cap while more reminders wait there than slots are free, or while
+     * some wait for a row of the store. It stays as it is while notes are left to read or the first
+     * sync is pending, since the reminders that wait are not all counted then.
+     */
     private updateCapNotice(nowMs: number) {
+        if (this.pending.size > 0 || this.isFirstSyncPending) {
+            return;
+        }
         const isShown = store.getGenerations(CAP_NOTICE_ID).length > 0;
-        const isWaiting = this.limits.getParkedCount("cap") > this.limits.getFreeSlots();
+        const isWaiting = this.limits.getParkedCount("cap") > this.limits.getFreeSlots()
+            || this.limits.hasParked("store");
         if (isWaiting && !isShown) {
             this.raiseNotice(buildCapNotice(nowMs), nowMs);
         } else if (!isWaiting && isShown) {
@@ -994,6 +1081,22 @@ export default class ReminderService {
         this.storedCount = stored.length;
         for (const row of stored) {
             this.indexCard(row);
+        }
+    }
+
+    /**
+     * Gives the live cards and the snoozes their slots before the first note is read, since the
+     * read raises overdue reminders while a slot is free. The read of a note corrects its slots.
+     */
+    private countSlots(nowMs: number) {
+        for (const { id, isLive } of this.cards.values()) {
+            this.limits.setSlot(id, isLive);
+        }
+        const { zone, allDayTime } = this.readSettings().commit;
+        if (zone) {
+            for (const { definition } of readSnoozedReminders({ zone, allDayTime, nowMs })) {
+                this.limits.setSlot(definition.notificationId, true);
+            }
         }
     }
 

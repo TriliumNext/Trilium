@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Component from "../../components/component";
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
 import bulk_action, { ACTION_GROUPS } from "../../services/bulk_action";
+import dialog from "../../services/dialog";
 import froca from "../../services/froca";
 import noteAttributeCache from "../../services/note_attribute_cache";
+import toast from "../../services/toast";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
@@ -296,6 +298,49 @@ describe("BulkActionsDialog", () => {
         await act(async () => respond(300));
         expect(button?.textContent).toContain("bulk_actions.execute_bulk_actions:300");
         expect(button?.disabled).toBe(false);
+    });
+
+    it("asks before a conversion, and leaves the notes alone when refused", async () => {
+        buildNote({
+            id: "_bulkAction", title: "Bulk action",
+            "#action": JSON.stringify({ name: "convertNote", conversion: "markdownToHtml" })
+        });
+        server.post.mockResolvedValue({ affectedNoteCount: 1 });
+        vi.spyOn(toast, "showMessage").mockReturnValue(undefined);
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValueOnce(false);
+        await open([ "n1" ]);
+        const submit = () => act(async () => {
+            container.querySelector("form")
+                ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+        const executions = () =>
+            server.post.mock.calls.filter(([ url ]) => url === "bulk-action/execute");
+        await submit();
+        expect(confirm).toHaveBeenCalledExactlyOnceWith("convert_note.warning");
+        expect(executions()).toEqual([]);
+
+        confirm.mockResolvedValueOnce(true);
+        await submit();
+        expect(executions()).toEqual([ [ "bulk-action/execute", {
+            noteIds: [ "n1" ], includeDescendants: false,
+            actions: [ { name: "convertNote", conversion: "markdownToHtml" } ]
+        } ] ]);
+    });
+
+    it("keeps the count of the latest selection when an earlier one answers late", async () => {
+        const answers: ((count: number) => void)[] = [];
+        server.post.mockImplementation(() => new Promise((resolve) => {
+            answers.push((affectedNoteCount) => resolve({ affectedNoteCount }));
+        }));
+        await open([ "n1", "n2" ]);
+        await open([ "n1" ]);
+        const label = () => container
+            .querySelector("button[name='execute-bulk-actions']")?.textContent;
+        await act(async () => answers.at(-1)?.(5));
+        expect(label()).toContain("bulk_actions.execute_bulk_actions:5");
+        await act(async () => answers[0](9));
+        expect(answers.length).toBeGreaterThan(1);
+        expect(label()).toContain("bulk_actions.execute_bulk_actions:5");
     });
 
     it("runs the actions once, however often the execute button is pressed", async () => {

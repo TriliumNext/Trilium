@@ -88,9 +88,12 @@ export type DateInputCommit =
 export interface DateInputHandle {
     /** Sets the date and keeps the time, as a click on a day does. */
     pickDate(date: string): void;
-    /** Sets the time, or removes it with `undefined`, as a time column does. */
+    /**
+     * Sets the time, or removes it with `undefined`, as a time column does. A time in an empty
+     * field also gets a date: today, or in a range mode the day of the other end.
+     */
     pickTime(time: string | undefined): void;
-    /** Empties the field, as the Clear button does. */
+    /** Empties the field, as _No date_ does. */
     clear(): void;
     /** Gives a required time that is missing the time that the calendar shows, as _Done_ does. */
     confirmTime(): void;
@@ -285,8 +288,8 @@ function createDatePicks(editor: FieldEditor<DateInputProps, DateInputDraft>) {
             editor.setPick({ date, time });
         },
         /**
-         * Sets the time, or removes it with `undefined`, as a time column does. In a range mode, a
-         * time picked in an empty field takes the day of the other end, moved into the limits.
+         * Sets the time, or removes it with `undefined`, as a time column does. A time picked in an
+         * empty field gets the day of `getDayForTime()`, and moves into the limits of that day.
          */
         pickTime(time: string | undefined) {
             const props = editor.getProps();
@@ -299,9 +302,9 @@ function createDatePicks(editor: FieldEditor<DateInputProps, DateInputDraft>) {
                 editor.setPick({ date: reading.date, time });
                 return;
             }
-            const otherEnd = getOtherEnd(props);
-            if (time && reading.problem === "empty" && otherEnd) {
-                editor.setPick({ date: otherEnd, time: limitTime(otherEnd, time, rules.limits) });
+            const day = getDayForTime(props, rules.limits);
+            if (time && reading.problem === "empty" && day) {
+                editor.setPick({ date: day, time: limitTime(day, time, rules.limits) });
                 return;
             }
             // The time waits in the draft for a date. Text that is not a date gets the mark.
@@ -368,6 +371,15 @@ function getOtherEnd({ mode, startDate, endDate }: DateInputProps) {
     if (mode === "rangeEnd") date = startDate;
     else if (mode === "rangeStart") date = endDate;
     return date && isDateValue(date) ? date : undefined;
+}
+
+/**
+ * The day that a time picked in an empty field gets: that of the other end of a range, or else
+ * today, if `limits` allow it.
+ */
+function getDayForTime(props: DateInputProps, limits: DateValueLimits) {
+    const today = getToday();
+    return getOtherEnd(props) ?? (getTimeLimitsOfDay(today, limits) ? today : undefined);
 }
 
 function readFieldText(text: string, rules: FieldRules): TextReading {

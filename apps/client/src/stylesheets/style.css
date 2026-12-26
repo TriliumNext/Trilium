@@ -32,6 +32,10 @@
 :where(:root) {
     --tree-item-light-theme-max-color-lightness: 50;
     --tree-item-dark-theme-min-color-lightness: 75;
+    --tree-reminder-scheduled-color: var(--admonition-tip-accent-color, #40c025);
+    --tree-reminder-due-color: var(--admonition-caution-accent-color, #ff2e2e);
+    --tree-reminder-snoozed-color: var(--admonition-warning-accent-color, #e2aa03);
+    --tree-reminder-dismissed-color: var(--muted-text-color);
 }
 
 body#trilium-app.motion-disabled *,
@@ -1395,11 +1399,14 @@ figure.captioned-content-embed {
 }
 
 /* Includes in a series share flush edges, as link previews and collapsible blocks do. */
-.include-note:not([data-position^="wrap-"]) + .include-note:not([data-position^="wrap-"]) {
+.include-note:not([data-position^="wrap-"], .extended-code-block)
+    + .include-note:not([data-position^="wrap-"], .extended-code-block) {
     --_include-note-top-border-radius: 0px;
 }
 
-.include-note:not([data-position^="wrap-"]):has(+ .include-note:not([data-position^="wrap-"])) {
+.include-note:not([data-position^="wrap-"], .extended-code-block):has(
+    + .include-note:not([data-position^="wrap-"], .extended-code-block)
+) {
     --_include-note-bottom-border-radius: 0px;
     margin-bottom: 3px;
 }
@@ -1935,12 +1942,27 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
 :where(:root) {
     --code-block-background-vs-code-light: #f6f6f6;
     --code-block-background-vs-code-dark: #1c1b1b;
+
+    --code-block-indent-marker-color-vs-code-light: #d3d3d3;
+    --code-block-indent-marker-active-color-vs-code-light: #bbbbbb;
+
+    /* The height of the badge, and the padding above and below the code. */
+    --code-language-badge-height: 19px;
+
+    /* As `--left-pane-text-color` of the light and the dark theme. */
+    --code-block-expander-color-light: #383838;
+    --code-block-expander-color-dark: #aaaaaa;
 }
 
 :root .type-extendedCodeBlock .code-embed-content,
 :root .code-block-sample,
 :root pre.code-preview.code-block-preview {
     font-size: .875em;
+}
+
+.type-extendedCodeBlock .code-embed-content {
+    --vertical-padding-size: var(--code-language-badge-height);
+    --copy-button-margin-size: calc(.35em + 4px);
 }
 
 :root :is(.type-extendedCodeBlock, .code-block-sample) {
@@ -1953,13 +1975,75 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
         padding-inline: 4px;
     }
 
-    /* `.cm-line` adds 6px before each line. */
+    .cm-gutter-lint {
+        order: 1;
+
+        .cm-gutterElement {
+            padding-block: .25em;
+        }
+    }
+
+    .cm-foldGutter {
+        width: 1em;
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    .cm-fold-marker {
+        display: block;
+        padding: 0;
+        text-align: center;
+
+        &::before {
+            margin-inline: -.5em;
+            font: 1.56em/0 "boxicons"; /* 24px, as in the note tree */
+            vertical-align: round(-.205em, 1px);
+            content: "\ea50"; /* bx-chevron-right */
+        }
+
+        &.expanded::before {
+            vertical-align: round(-.17em, 1px);
+            content: "\ea4a"; /* bx-chevron-down */
+        }
+    }
+
+    .cm-editor[data-theme-variant="light"] .cm-fold-marker {
+        color: var(--code-block-expander-color-light);
+    }
+
+    .cm-editor[data-theme-variant="dark"] .cm-fold-marker {
+        color: var(--code-block-expander-color-dark);
+    }
+
+    /* CodeMirror aligns the gutter with the code by the whole pixels of `padding-top`, and
+       `.cm-line` adds 6px before each line. */
     .cm-content {
-        padding-block: var(--padding-size, 1em);
+        padding-block: var(--code-language-badge-height);
         padding-inline-start: calc(var(--padding-size, 1em) - 6px);
     }
 
+    .cm-no-line-numbers {
+        .cm-gutters {
+            padding: 0;
+        }
+
+        .cm-foldGutter {
+            width: calc(var(--padding-size, 1em) + .8em);
+        }
+
+        .cm-fold-marker {
+            margin-inline-start: 6px;
+        }
+
+        .cm-content {
+            padding-inline-start: 0;
+        }
+    }
+
     .cm-editor[data-theme-name="vs-code-light"] {
+        --indent-marker-bg-color: var(--code-block-indent-marker-color-vs-code-light);
+        --indent-marker-active-bg-color: var(--code-block-indent-marker-active-color-vs-code-light);
+
         &, .cm-gutters {
             background-color: var(--code-block-background-vs-code-light);
         }

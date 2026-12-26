@@ -945,6 +945,17 @@ describe("processNoteContent", () => {
         expect(note?.mime).toBe("text/csv");
     });
 
+    it("imports an INI entry as a code note, or as a file with the code option off", async () => {
+        const content = "[server]\nport = 143 ; note";
+        const zipBuffer = await createZipBuffer({ "config.ini": content });
+        for (const type of [ "code", "file" ]) {
+            const { importedNote } = await testImportBuffer(
+                zipBuffer, `import-ini-${type}`, { codeImportedAsCode: type === "code" });
+            expect(importedNote).toMatchObject({ type, mime: "text/x-ini", title: "config.ini" });
+            expect(importedNote.getContent()).toBe(content);
+        }
+    });
+
     it("drops the extension of a font or a recording in a plain archive, as a single-file import does", async () => {
         const zipBuffer = await createZipBuffer({
             "Iosevka-Regular.ttf": Buffer.from("\0\u0001\0\0"),
@@ -2110,6 +2121,24 @@ describe("link and image rewriting on import", () => {
 
         expect(content).not.toContain("<h1>");
         expect(content).toContain("<h2>Another heading</h2>");
+    });
+
+    it("takes the target of a relation map link as text, not as a pattern", async () => {
+        const content = JSON.stringify({ notes: [ { noteId: "relMapXTarget" }, { noteId: "relMap.Target" } ] });
+        const values = [ "", "(", "relMap.Target" ];
+        const buffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [ {
+                noteId: "literalRelMap1", title: "Literal map", type: "relationMap", mime: "application/json",
+                dataFileName: "Literal map.json", attachments: [], isClone: false,
+                attributes: values.map((value) => ({ type: "relation", name: "relationMapLink", value }))
+            } ] }),
+            "Literal map.json": content
+        });
+        const { importedNote } = await testImportBuffer(buffer, "import-relmap-literal", {});
+
+        const [ other, target ] = JSON.parse(String(importedNote.getContent())).notes;
+        expect(other.noteId).toBe("relMapXTarget");
+        expect(target.noteId).toMatch(/^[a-zA-Z0-9]{12}$/);
     });
 
     it("remaps relation map links onto the newly generated note ids", async () => {

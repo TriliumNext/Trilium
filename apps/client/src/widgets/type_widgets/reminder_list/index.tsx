@@ -34,7 +34,9 @@ import Timeline, {
 } from "../../react/Timeline";
 import SettingsSearch from "../options/components/SettingsSearch";
 import type { TypeWidgetProps } from "../type_widget";
-import ReminderEntry, { LastOccurrenceEnds, ReminderListContext } from "./entry";
+import ReminderEntry, {
+    getEntryClass, LastOccurrenceEnds, ReminderListContext
+} from "./entry";
 import { type LonghandSnapshot, openEntryMenu, takeLonghandSnapshot } from "./entry_menu";
 import {
     buildReminderGroups, isNowBelow, NOW_KEY, type ReminderRow, WallClockCache
@@ -74,7 +76,8 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const grouping = TIMELINE_GROUPINGS.find((value) => value === storedGrouping) ?? "month";
     const query = useMemo(() => (isSearchRefused ? null : toQuery(status, search, subtree)),
         [ isSearchRefused, status, search, subtree ]);
-    const { pages, state } = useReminderPages(query, viewScope?.period);
+    const pageRef = useRef<HTMLDivElement>(null);
+    const { pages, state } = useReminderPages(query, viewScope?.period, pageRef);
     const { entries, zone } = state;
     const nowMs = usePageClock(pages, entries);
     const [ range, setRange ] = useState<TimelineRange | null>(null);
@@ -129,7 +132,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const openMenu = useCallback(
         (entry: ReminderListItem, origin: LinkMenuOrigin, menuButton?: HTMLElement) =>
             void openEntryMenu({
-                entry, origin, menuButton, snapshot: snapshots.get(entry.noteId),
+                entry, origin, menuButton, snapshot: snapshots.get(entry.reminder.definition),
                 reload: () => pages.reload()
             }), [ pages, snapshots ]);
     const wallNow = useMemo(() => (zone ? getWallClockNow(zone, nowMs) : 0), [ zone, nowMs ]);
@@ -152,7 +155,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     }
 
     return (
-        <div className="reminder-list-page">
+        <div className="reminder-list-page" ref={pageRef}>
             <div className="reminder-list-header">
                 <SettingsSearch
                     query={searchText}
@@ -365,8 +368,8 @@ function usePageClock(pages: ReminderPages, entries: readonly ReminderListItem[]
 }
 
 /**
- * The longhands of the notes of the loaded entries as froca held them when their page arrived. A
- * replacement of the entries takes them again.
+ * The longhands of the loaded entries as froca held them when their page arrived, by their
+ * definitions, as a note can have one of each class. A replacement of the entries takes them again.
  */
 function useLonghandSnapshots(serial: number, entries: readonly ReminderListItem[]) {
     const ref = useRef({ serial: -1, snapshots: new Map<string, LonghandSnapshot>() });
@@ -374,12 +377,13 @@ function useLonghandSnapshots(serial: number, entries: readonly ReminderListItem
         ref.current = { serial, snapshots: new Map() };
     }
     const { snapshots } = ref.current;
-    for (const { noteId, attributeId } of entries) {
-        const note = attributeId === undefined && !snapshots.has(noteId)
-            ? froca.getNoteFromCache(noteId)
+    for (const entry of entries) {
+        const { definition } = entry.reminder;
+        const note = entry.attributeId === undefined && !snapshots.has(definition)
+            ? froca.getNoteFromCache(entry.noteId)
             : null;
         if (note) {
-            snapshots.set(noteId, takeLonghandSnapshot(note));
+            snapshots.set(definition, takeLonghandSnapshot(note, getEntryClass(entry)));
         }
     }
     return snapshots;

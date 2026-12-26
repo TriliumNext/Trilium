@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../services/i18n", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/i18n")>(),
@@ -147,6 +147,13 @@ describe("TimeInput, dropdown", () => {
             }));
         });
         expect(focusedColumn()).toBe("hours");
+        // Only Tab leads out of the popup.
+        const digit = new KeyboardEvent("keydown", {
+            key: "X", shiftKey: true, bubbles: true, cancelable: true
+        });
+        act(() => { document.activeElement?.dispatchEvent(digit); });
+        expect(digit.defaultPrevented).toBe(false);
+        expect(focusedColumn()).toBe("hours");
         act(() => field.input.focus());
         field.press("ArrowUp", { altKey: true });
         expect(dialog()).toBeNull();
@@ -247,18 +254,40 @@ describe("TimeInput, dropdown", () => {
         expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
     });
 
-    it("clears and commits at Clear, which a required field has not", async () => {
+    it("empties the field at No time and Done, which a required field does not offer", async () => {
         const field = renderField({ value: "14:30" });
         await field.open();
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("false");
         field.clickButton("clear");
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("true");
+        expect([ field.text(), shownTime() ]).toEqual([ "", `${NOT_SET}:${NOT_SET} AM` ]);
+        field.clickButton("cancel");
+        expect(field.text()).toBe("2:30 PM");
+        expect(field.onChange).not.toHaveBeenCalled();
+
+        await field.open();
+        field.clickButton("clear");
+        field.clickButton("done");
         expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
-        expect(field.text()).toBe("");
         expect(dialog()).toBeNull();
 
         const required = renderField({ value: "14:30", isRequired: true });
         await required.open();
         expect(button("clear")).toBeNull();
         expect(button("done")).not.toBeNull();
+    });
+
+    it("drops a minute picked without an hour at No time", async () => {
+        document.body.classList.add("motion-disabled");
+        onTestFinished(() => document.body.classList.remove("motion-disabled"));
+        const field = renderField({ value: null });
+        await field.open();
+        field.clickTime("minutes", 5);
+        expect(shownTime()).toBe(`${NOT_SET}:05 AM`);
+        field.clickButton("clear");
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        field.clickTime("hours", 9);
+        expect(field.text()).toBe("9:00 AM");
     });
 
     it("disables the times outside the limits, and stays open when Done fails", async () => {

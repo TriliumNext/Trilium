@@ -43,7 +43,7 @@ The reminder service writes three labels, on the note of the reminder:
 | Label | Trilium writes it when | One label for each |
 | --- | --- | --- |
 | `reminder:state` | The user answers a card. | Reminder key. |
-| `reminder:activated` | A label or a relation that turned reminders off is removed, such as `#reminder=off` or `#archived`. | Kind of record, and whether the record is inheritable. |
+| `reminder:activated` | A label or a relation that turned reminders off is removed, such as `#reminder=off` or `#archived`. Trilium also writes it when a [closed task](https://docs.triliumnotes.org/developer-guide/interacting-with-reminders#closed-tasks) is opened again. | Kind of record, and whether the record is inheritable. For a closed task, each record. |
 | `reminder:mark` | Trilium withdraws a card that the user marked as seen or read. | Occurrence, line and mark of a reminder key. |
 
 *   Each of these labels has a computed `attributeId`, so every instance that writes the same label writes the same row.
@@ -120,6 +120,7 @@ A card that came back from a snooze, with a `return` tag or a `back` tag that ha
 ```
 value       = kind " " time
 kind        = "longhand" | "all" | "self" | "start" | "end"
+            | "due:longhand" | "due:start"
 time        = YYYY-MM-DDTHH:mm:ss.SSSZ
 
 attributeId = hash([ "v1", "reminder:activated", noteId, kind, isInheritable ])
@@ -132,9 +133,32 @@ attributeId = hash([ "v1", "reminder:activated", noteId, kind, isInheritable ])
 | `#reminder=off` | `longhand` | The reminders of calendar events, about the start and about the end. |
 | `#reminder:notifyBeforeStart=off` | `start` | The reminders of calendar events, about the start. |
 | `#reminder:notifyBeforeEnd=off` | `end` | The reminders of calendar events, about the end. |
+| `#due=off` | `due:longhand` | The due dates that come from the `#dueDate` label. |
+| `#due:notifyBeforeStart=off` | `due:start` | The due dates that come from the `#dueDate` label. |
 | `#archived` | `all` | All the reminders. |
 | `#template` | `self` | The reminders of its own note only. |
 | `~template` or `~inherit` | What the old target gave the note | The same as the kind. |
+
+### The records of a closed task
+
+While a task is closed, its `#taskState` label shows this, and the date of the label shows since when. When the task is opened again, no label shows that the task was closed. Trilium therefore records it, also in the `reminder:activated` label:
+
+```
+value        = "closing-ended " began " " ended
+             | "closing-began " began
+began, ended = YYYY-MM-DDTHH:mm:ss.SSSZ
+
+attributeId  = hash([ "v1", "reminder:activated", noteId, value, false ])
+```
+
+| Record | Meaning |
+| --- | --- |
+| `closing-ended` | The task was closed from `began` to `ended`. Trilium doesn't raise the occurrences that it left out and that ended in this time. A snooze that ended in this time counts as a _Dismiss_. |
+| `closing-began` | The task is closed since `began`, although the label that closes it is older. For example, the user removes the open state of a task, and the task then takes a closed state from its project. |
+
+*   The `attributeId` is computed from the whole value, so each record has a row of its own. No write changes a record, and Trilium doesn't remove the records of earlier times.
+*   These records are never inheritable, and count only on the note that owns them.
+*   Trilium writes a record in the same transaction as the change of the task, and before this change, so a sync sends the record first.
 
 ### The mark label
 
@@ -159,7 +183,7 @@ When a sync brings a row of `reminder:state` or `reminder:activated`, Trilium co
 4.  If the winner also has the later `utcDateChanged`, the date rule agrees. An incoming winner is stored as usual, and a local winner stays.
 5.  Otherwise, Trilium stores the winner under a new date: one millisecond after the date of the other row, or the time of the sync, if that is later. The row and a new entity change of the receiving instance carry this date, so the next push sends the winner to the other instances.
 
-*   The mark labels need no merge: every instance that writes one writes the same value into the same row.
+*   The mark labels and the records of a closed task need no merge: every instance that writes one writes the same value into the same row.
 *   A sync client that never writes these labels can store them by the date rule. The sync server dates a merged value later than the value that it replaced, so the later change is always the merged one.
 *   These rows are hashed like any attribute, so the content check compares them too. A client that keeps another value than the sync server fails the content check of their sector.
 
@@ -167,9 +191,10 @@ When a sync brings a row of `reminder:state` or `reminder:activated`, Trilium co
 
 Half of a sync might bring the new date of an event without the label that turned its reminder off. To avoid raising a reminder from such a state, an instance raises nothing for a note that a sync changed, until the sync is complete. A change of these rows makes a note wait:
 
-*   The labels of reminders: `#reminder` and its `reminder:` parameters, `#notificationGroup`, and the three labels of the reminder service.
+*   The labels of reminders: `#reminder` and its `reminder:` parameters, `#due` and its `due:` parameters, `#notificationGroup`, and the three labels of the reminder service.
 *   `#archived` and `#template`.
 *   The labels of the dates of an event: `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence`, the `#calendar:` labels that rename them, such as `#calendar:startDate`, and the labels that these name, as well as `#recurrenceException`.
+*   The labels of a task: `#dueDate`, `#dueTime`, `#taskRecurrence`, `#taskSeries` and `#taskState`.
 *   The `template` and `inherit` relations.
 *   The branches.
 
@@ -177,7 +202,12 @@ Changes of the `notes` table never make a note wait.
 
 A change makes its _source notes_ wait: the owners of the attribute before and after the change, or the child note of the branch before and after the change. A note also waits while one of its parents waits, or a note that it takes with a `template` or `inherit` relation, and so on upward. For example, when a change of a template waits, every note that uses the template waits too.
 
-On the sync server, a push with such a change holds the reminders of its source notes, and of the notes that wait with them, for up to an hour. The hold ends when the client that pushed sends `POST /api/sync/converged`, with its `instanceId` and its `lastSyncedPush`, after the content check of its run passed. The sync server raises no card for a held note, and holds the cards of that note: no toast, and no send to the notification channels.
+The definitions of the task states are notes under the note `_taskStates`. A change of a definition can close or open many tasks at once. For this reason, `_taskStates` is a source note when one of these changes arrives, and every note with a `#taskState` label, owned or inherited, waits with it:
+
+*   A change of the `#stateId`, `#isCompleted`, `#markdownSymbol`, `#iconClass` or `#archived` label, or of a `template` or `inherit` relation, on a definition or on a note from which a definition takes its labels.
+*   A change of the branches of these notes, or of the order of the definitions.
+
+On the sync server, a push with such a change holds the reminders of its source notes, and of the notes that wait with them, for up to an hour. The hold ends when the client that pushed sends `POST /api/sync/converged`, with the `instanceId` of the push and its `lastSyncedPush`, after the content check of its run passed. The sync server raises no card for a held note, and holds the cards of that note: no toast, and no send to the notification channels.
 
 An answer of `GET /api/sync/changed` has `reminderHolds`, the notes that the pushes of other clients hold:
 
@@ -189,12 +219,12 @@ An answer of `GET /api/sync/changed` has `reminderHolds`, the notes that the pus
 ```
 
 *   `notes` lists each held source note as a pair of its `noteId` and the milliseconds that its hold has left, such as `["U6SdJmLKsbXd", 3540000]`. The pushes of the asking client are left out.
-*   The notes below a listed note, and the notes that take it with a `template` or `inherit` relation, wait too, although the list doesn't name them.
+*   The notes below a listed note, and the notes that take it with a `template` or `inherit` relation, wait too, although the list doesn't name them. When `_taskStates` is in the list, every note with a `#taskState` label waits.
 *   When the `notes` of a later answer leave out a note that an earlier answer listed, the client keeps that note waiting until its own sync is complete, whatever the time left. The rows of the push that the hold covered can still be on their way, in a later answer. An empty `notes` array keeps every note of the earlier list waiting in this way.
 *   With the query parameter `reminderHoldsVersion`, set to the `version` that it received last, a client gets an answer without `notes` while the list doesn't change. Such an answer leaves out no note: the client keeps its list, and the end of each hold.
 *   A sync server of a version without reminders sends no `reminderHolds`, and holds no note.
 *   A client that alerts the user from the data that it synchronizes applies these rules. Otherwise, it can alert on a change that is only partly applied. Without alerts, a client can ignore `reminderHolds`.
-*   A client that pushes changes sends `POST /api/sync/converged` at the end of each run. Otherwise, the sync server raises no reminder of the notes of its pushes for an hour.
+*   A client that pushes changes sends `POST /api/sync/converged` at the end of each run. Otherwise, the sync server raises no reminder of the notes of its pushes for an hour. A client that chooses a new `instanceId` at each start, as Trilium does, keeps the ID of each start that pushed. At the end of the next run, it sends the request once for each of these IDs.
 
 ## See also
 

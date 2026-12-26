@@ -95,22 +95,29 @@ marks the notification read.
 
 A handler that needs a choice before it acts, such as the delay of a snooze, calls
 `pickItemForAction(actionButton, options)` of `notification_presses.ts` with the options of the
-item picker (`ItemPickerOptions`: items or groups, `title`, `placeholder`, `isSearchable`). It
-resolves to the item picked, or `null` when the picker was closed, wherever the picker shows:
+item picker (`ItemPickerOptions`: items or groups, `title`, `placeholder`, `isSearchable`, and a
+`description` and a `notice` above the list). An item can say what it does in its `detail`, a line
+per fact, and mark the current choice with `isCurrent`, as _Mark as..._ of a due date does
+(`services/reminder_mark.ts`). It resolves to the item picked, or `null` when the picker was closed,
+wherever the picker shows:
 
 - **A dropdown below the button**, with an arrow (`ItemPickerPopup` of `dialogs/item_picker.tsx`),
   when the button is one of a card in the notification panel, on a desktop layout. The button has
   no dropdown arrow, since the handler decides whether a picker opens.
 - **The item picker dialog** (`dialog.pickSingleItem()`) for any other press: a toast, a system
   notification, the mobile layout. The dialog closes the open popups (`closeOpenPopups()`), the
-  panel included, since a phone draws every dropdown at z-index 3000, above the dialog's 2000.
+  panel included, since a phone draws every dropdown at z-index 3000, above the dialog's 2000. A
+  request that comes while the dialog is open, as from a toast over it, takes its place, and the one
+  before resolves to `null`. One that comes while the dialog closes shows once it has closed.
 
 The helper decides when it is called. The card registers each action button with
 `hostItemPickers()` while it is mounted, so a call after the panel closed, as after a slow
 request, gets the dialog. The dropdown is a `Popup` drawn inside the panel's popup, so a press in
-it keeps the panel open and Escape closes the dropdown first. A second call for the same button
-while its dropdown is open closes it and answers `null` to both calls, as a second press of a
-dropdown's toggle does. A card that goes, with its panel or its notification, answers `null` too.
+it keeps the panel open and Escape closes the dropdown first. A second press of the button closes
+the dropdown and runs no handler, as for a dropdown's toggle, and a second call for the same button
+while its dropdown is open takes the place of the first, which resolves to `null`. A card that
+goes, with its panel or its notification, answers `null` too. A handler that asks after a request
+checks that no later press took its place, as `markReminderCard()` does.
 
 The helper is not on the script API.
 
@@ -118,14 +125,22 @@ The helper is not on the script API.
 
 A built-in feature registers its handler on the store, which does not check the prefix. The
 reminders do it in `registerReminderHandler()` of `apps/client/src/components/app_startup.ts`, in
-every window, before the store starts:
+every window, before the store starts, under one name for each class of their cards
+(`trilium:reminders` and `trilium:reminders:due`):
 
 ```ts
-notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
-    const { handleReminderAction } = await import("../services/reminder_actions.js");
-    await handleReminderAction(context);
-});
+for (const name of REMINDER_HANDLERS) {
+    notificationStore.registerActionHandler(name, async (context) => {
+        const { handleReminderAction } = await import("../services/reminder_actions.js");
+        await handleReminderAction(context);
+    });
+}
 ```
+
+A name of its own lets a render hook select the cards of a class, since its filter reads the
+`handler` ([render-hooks.md](render-hooks.md)). The desktop application has the buttons of reminders
+before a window reports its handlers, so `ALWAYS_PRESENT_HANDLERS` of its `channel.ts` takes
+`REMINDER_HANDLERS` too.
 
 - A `trilium:` handler runs only for a notification whose `id` starts with `trilium:` **and**
   whose producer is built in. A script's notification that names a `trilium:` handler gets no
@@ -135,12 +150,12 @@ notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
   heavy code inside it with `import()`, as above: `reminder_actions.ts` imports the dialogs, which
   the desktop's start does not load.
 - **A registered handler also takes the default click**, with `action: null`, and the note is not
-  opened for it. The reminders' handler calls `openNotification()` of `notification_display.ts`
-  for it, which opens the note and marks the generation read.
+  opened for it. The cards of reminders are the exception: `runPress()` opens their note itself
+  (`openNotification()`), and their handler gets the buttons alone.
 - **The handler is one of several ways to answer a reminder.** Its buttons call the internal
-  routes under `/api/reminders/`, which call `snoozeCard()` and `dismissCard()` of
+  routes under `/api/reminders/`, which call `snoozeCard()`, `dismissCard()` and `markCard()` of
   `services/reminders/answers.ts`; the ETAPI routes `/etapi/notifications/{id}/snooze` and
-  `.../dismiss` call the same functions for programs ([producers.md](producers.md)). A new way to
+  `.../dismiss` call the first two for programs ([producers.md](producers.md)). A new way to
   answer a card calls them too, and never writes the state or the entry itself.
 - The core side raises with `handler: "trilium:<area>"` and IDs `trilium:<area>:<key>`
   ([producers.md](producers.md)).

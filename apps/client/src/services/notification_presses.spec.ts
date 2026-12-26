@@ -3,7 +3,7 @@ import type {
     TriliumNotification
 } from "@triliumnext/commons";
 import {
-    REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+    REMINDER_HANDLERS, REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -268,15 +268,16 @@ describe("runPress", () => {
             expect(setState).toHaveBeenCalledTimes(2);
         });
 
-    it("opens the note of a reminder card itself, and gives its handler only the actions",
-        async () => {
+    it.each(REMINDER_HANDLERS)(
+        "opens the note of a card of %s itself, and gives its handler only the actions",
+        async (name) => {
             vi.spyOn(notificationStore, "setState").mockImplementation(() => {});
             const handler = vi.fn();
-            notificationStore.registerActionHandler(REMINDER_HANDLER, handler);
+            notificationStore.registerActionHandler(name, handler);
             const tabs = stubTabs(null);
             const snooze = { id: "snooze", caption: "Snooze" };
             const reminder = makeNotification(`${REMINDER_PRODUCER_NAME}:a1`, {
-                category: "reminder", producer: REMINDER_PRODUCER_NAME, handler: REMINDER_HANDLER,
+                category: "reminder", producer: REMINDER_PRODUCER_NAME, handler: name,
                 noteId: "noteAbc1", actions: [ snooze ]
             });
 

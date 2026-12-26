@@ -140,6 +140,44 @@ describe("ReminderPages", () => {
             .toEqual([ [ "backward", undefined ], [ "forward", undefined ] ]);
     });
 
+    it("reads nothing at a message of the revision that it shows", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], [], { revision: "5" });
+        pages.onMessage("5");
+        expect(calls).toHaveLength(2);
+        pages.onMessage("6");
+        expect(calls).toHaveLength(4);
+        // The shown answer is still the one of the first reading.
+        pages.onMessage("5");
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], [], { revision: "6" });
+        expect(calls).toHaveLength(4);
+        pages.onMessage("6");
+        expect(calls).toHaveLength(4);
+    });
+
+    it("waits for the page to show before it reads again, at a message and by the timer",
+        async () => {
+            let isShown = true;
+            const waiting: (() => void)[] = [];
+            const pages = create(() => 5000, (callback) => {
+                if (isShown) {
+                    callback();
+                } else {
+                    waiting.push(callback);
+                }
+            });
+            pages.setQuery(QUERY);
+            await answerReading([], []);
+            isShown = false;
+            pages.onMessage();
+            expect([ calls.length, waiting.length ]).toEqual([ 2, 1 ]);
+            vi.advanceTimersByTime(5000);
+            expect([ calls.length, waiting.length ]).toEqual([ 2, 2 ]);
+            waiting[1]();
+            expect(calls).toHaveLength(4);
+        });
+
     it("reads again when the clock alone changes the answer, at least 1 s after a reading",
         async () => {
             const pages = create(getRefreshDelay);
@@ -204,6 +242,54 @@ describe("ReminderPages", () => {
             vi.advanceTimersByTime(RETRY_FIRST_MS);
             expect(calls.slice(11).map(({ request }) => request.direction)).toEqual([ "backward" ]);
         });
+
+    it("loads nothing without a query, whatever asks for it", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], []);
+        pages.setQuery(null);
+        expect([ pages.getState().phase, pages.getState().entries ]).toEqual([ "ready", [] ]);
+        pages.reanchor(null);
+        pages.retry();
+        pages.reload();
+        pages.onMessage();
+        expect(calls).toHaveLength(2);
+        expect(pages.getState().phase).toBe("ready");
+        pages.setQuery(QUERY);
+        expect(calls).toHaveLength(4);
+    });
+
+    it("loads again after a failed first load when the reminders change", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        calls[0].reject(new Error("timeout"));
+        await flush();
+        expect(pages.getState().phase).toBe("failed");
+        pages.onMessage();
+        expect([ pages.getState().phase, calls.length ]).toEqual([ "loading", 4 ]);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ], []);
+        expect([ pages.getState().phase, ids(pages.getState().entries) ])
+            .toEqual([ "ready", [ "a" ] ]);
+    });
+
+    it("drops a page of an old query, whether it arrives or fails", async () => {
+        const pages = create();
+        pages.setQuery(QUERY);
+        await answerReading([ listItem("a", "2027-03-16T08:00") ],
+            [ listItem("b", "2027-03-16T10:00") ], { hasMore: true });
+        pages.onRangeChange({ firstItem: 0, lastItem: 1, itemCount: 2, reachableCount: 2,
+            firstEntry: null });
+        const [ backward, forward ] = calls.slice(2);
+        pages.setQuery({ ...QUERY, search: "dentist" });
+        expect([ backward, forward ].map(({ signal }) => signal.aborted)).toEqual([ true, true ]);
+        await answerReading([], [ listItem("c", "2027-03-16T11:00") ]);
+        backward.resolve(listPage([ listItem("z", "2027-03-16T07:00") ], NOW));
+        forward.reject(new Error("internal"));
+        await flush();
+        vi.advanceTimersByTime(RETRY_FIRST_MS);
+        expect(ids(pages.getState().entries)).toEqual([ "c" ]);
+        expect(calls).toHaveLength(6);
+    });
 
     it("aborts the loads of an old query and drops their answers, and every load at stop()",
         async () => {
@@ -315,12 +401,16 @@ describe("ReminderPages", () => {
         });
 });
 
-function create(refreshDelay: ReminderPagesDependencies["getRefreshDelay"] = () => null) {
+function create(
+    refreshDelay: ReminderPagesDependencies["getRefreshDelay"] = () => null,
+    whenShown: ReminderPagesDependencies["whenShown"] = (callback) => callback()
+) {
     return new ReminderPages({
         load: (request, signal) => new Promise((resolve, reject) => {
             calls.push({ request, signal, resolve, reject });
         }),
-        getRefreshDelay: refreshDelay
+        getRefreshDelay: refreshDelay,
+        whenShown
     });
 }
 

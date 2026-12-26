@@ -110,6 +110,61 @@ describe("buildRowDefinitions", () => {
         ]);
     });
 
+    it("holds every value of a multi label without the blanks, and the first of a single one",
+        async () => {
+        const parent = buildNote({
+            title: "Collection",
+            "#label:tag(inheritable)": "promoted,multi,text",
+            "#label:owner(inheritable)": "promoted,single,text",
+            children: [
+                { title: "Task", "#tag": "one", "#owner": "Ann" }, { title: "Blank", "#tag": "" }
+            ]
+        });
+
+        const info = getAttributeDefinitionInformation(parent);
+        const { definitions } = await buildRowDefinitions(parent, info, false);
+        expect(definitions.map((def) => def.labels)).toEqual([
+            { tag: [ "one" ], owner: "Ann" }, { tag: [], owner: null }
+        ]);
+    });
+
+    it("nests the rows no deeper than the limit, nor loads the notes below it", async () => {
+        const parent = buildNote({
+            title: "Collection",
+            children: [ { title: "A", children: [ { title: "B", children: [ { title: "C" } ] } ] } ]
+        });
+        const getNotes = vi.spyOn(froca, "getNotes");
+
+        const flat = await buildRowDefinitions(parent, [], false, 0);
+        expect(flat.hasSubtree).toBe(false);
+        expect(flat.definitions[0]).not.toHaveProperty("_children");
+        const askedFor = () => getNotes.mock.calls.flatMap(([ noteIds ]) => [ ...noteIds ]);
+        const [ child ] = parent.children;
+        const [ grandchild ] = froca.notes[child].children;
+        expect(askedFor()).toContain(child);
+        expect(askedFor()).not.toContain(grandchild);
+
+        const nested = await buildRowDefinitions(parent, [], false, 1);
+        expect(nested.hasSubtree).toBe(true);
+        expect(nested.definitions[0]._children?.[0].title).toBe("B");
+        expect(nested.definitions[0]._children?.[0]).not.toHaveProperty("_children");
+        expect(askedFor()).toContain(grandchild);
+        expect(askedFor()).not.toContain(froca.notes[grandchild].children[0]);
+        getNotes.mockRestore();
+    });
+
+    it("asks for no dates while the collection is empty", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue({});
+        const empty = await buildRowDefinitions(buildNote({ title: "Empty" }), [], false);
+        expect(empty.definitions).toEqual([]);
+        expect(post).not.toHaveBeenCalled();
+
+        const filled = buildNote({ title: "Filled", children: [ { title: "Task" } ] });
+        await buildRowDefinitions(filled, [], false);
+        expect(post).toHaveBeenCalledWith("notes/metadata", expect.anything());
+        post.mockRestore();
+    });
+
     it("titles the whole subtree in the one visit, nested rows included", async () => {
         const target = buildNote({ title: "Deep target" });
         const parent = buildNote({

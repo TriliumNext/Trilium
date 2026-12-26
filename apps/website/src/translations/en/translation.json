@@ -101,6 +101,8 @@
     "table_description": "Display and edit information about notes in a tabular structure, with various column types such as text, number, check boxes, date & time, links and colors and support for relations. Optionally, display the notes within a tree hierarchy inside the table.",
     "board_title": "Kanban Board",
     "board_description": "Organize your tasks or project status into a Kanban board with an easy way to create new items and columns and simply changing their status by dragging across the board.",
+    "tasks_title": "Task List",
+    "tasks_description": "Keep your to-dos in one list, grouped by due date or priority. Tasks can repeat, remind you when they are due, and be checked off from the keyboard. Each task is a note, so its details, links and attachments stay with it.",
     "geomap_title": "Geomap",
     "geomap_description": "Plan your vacations or mark your points of interest directly on a geographical map using customizable markers. Display recorded GPX tracks to track itineraries.",
     "presentation_title": "Presentation",

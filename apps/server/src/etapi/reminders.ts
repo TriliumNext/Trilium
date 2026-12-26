@@ -23,6 +23,7 @@ function register(router: Router) {
                 "'range' query parameter is mandatory.");
         }
         const params = {
+            class: parseString(req.query.class),
             includeDismissed: parseBoolean(req.query, "includeDismissed"),
             includeAdvanceNotification: parseBoolean(req.query, "includeAdvanceNotification"),
             startsAfter: parseString(req.query.startsAfter),

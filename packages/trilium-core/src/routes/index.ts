@@ -155,6 +155,8 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/reminders/notification/:id", remindersApiRoute.getPrompt);
     apiRoute(PST, "/api/reminders/snooze", remindersApiRoute.snooze);
     apiRoute(PST, "/api/reminders/dismiss", remindersApiRoute.dismiss);
+    apiRoute(PST, "/api/reminders/mark", remindersApiRoute.mark);
+    apiRoute(PST, "/api/reminders/mark/undo", remindersApiRoute.undoMark);
     apiRoute(PST, "/api/reminders/summary", remindersApiRoute.summary);
     apiRoute(PST, "/api/reminders/create", remindersApiRoute.create);
     apiRoute(PST, "/api/reminders/search", remindersApiRoute.search);
@@ -513,10 +515,10 @@ export function buildSharedApiRoutes({
     //#endregion
 
     //#region Password and protected session
-    asyncApiRoute(PST, "/api/password/change", passwordApiRoute.changePassword);
+    asyncRoute(PST, "/api/password/change", [checkApiAuth, csrfMiddleware, loginRateLimiter], passwordApiRoute.changePassword, apiResultHandler);
     apiRoute(PST, "/api/password/reset", passwordApiRoute.resetPassword);
 
-    asyncApiRoute(PST, "/api/login/protected", loginApiRoute.loginToProtectedSession);
+    asyncRoute(PST, "/api/login/protected", [checkApiAuth, csrfMiddleware, loginRateLimiter], loginApiRoute.loginToProtectedSession, apiResultHandler);
     apiRoute(PST, "/api/login/protected/touch", loginApiRoute.touchProtectedSession);
     apiRoute(PST, "/api/logout/protected", loginApiRoute.logoutFromProtectedSession);
     //#endregion
@@ -527,11 +529,8 @@ export function convertEntitiesToPojo(result: unknown) {
     if (result instanceof AbstractBeccaEntity) {
         result = result.getPojo();
     } else if (Array.isArray(result)) {
-        for (const idx in result) {
-            if (result[idx] instanceof AbstractBeccaEntity) {
-                result[idx] = result[idx].getPojo();
-            }
-        }
+        // The array can be one that the Becca keeps, such as the cached attributes of a note.
+        result = result.map((item) => (item instanceof AbstractBeccaEntity ? item.getPojo() : item));
     } else if (result && typeof result === "object") {
         if ("note" in result && result.note instanceof AbstractBeccaEntity) {
             result.note = result.note.getPojo();

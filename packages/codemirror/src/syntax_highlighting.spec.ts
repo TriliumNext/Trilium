@@ -1,5 +1,6 @@
 import {
-    ensureSyntaxTree, LanguageSupport, StreamLanguage, type StreamParser, syntaxHighlighting
+    ensureSyntaxTree, foldable, LanguageSupport, StreamLanguage, type StreamParser,
+    syntaxHighlighting
 } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -66,19 +67,6 @@ describe("byMimeType", () => {
     });
 
     it("ends a quoted XQuery name at the end of its line, also in Markdown", async () => {
-        const load = async (mime: string) => {
-            const language = await loadLanguage(mime);
-            if (!language) throw new Error(`Expected a language for ${mime}.`);
-            return (code: string) => {
-                const tokens: [string, string][] = [];
-                const tree = language.parser.parse(code);
-                highlightTree(tree, classHighlighter, (from, to, classes) => {
-                    tokens.push([ code.slice(from, to), classes ]);
-                });
-                return tokens;
-            };
-        };
-
         const getTokens = await load("application/xquery");
         const variable = "tok-variableName";
         expect(getTokens(`$"open ; 1\n"a"`))
@@ -94,6 +82,39 @@ describe("byMimeType", () => {
         const getMarkdownTokens = await load("text/x-markdown");
         await vi.waitFor(() => expect(getMarkdownTokens("```xquery\nlet $\"a\n1\n```"))
             .toEqual(expect.arrayContaining([ [ `$"a`, variable ], [ "1", "tok-atom" ] ])));
+    });
+
+    it("highlights INI with its own tokenizer, and folds its sections", async () => {
+        expect((await loadLanguage("text/x-ini"))?.name).toBe("ini");
+
+        const syntax = await byMimeType["text/x-ini"]?.();
+        expect(syntax).toBeTruthy();
+        if (!syntax) return;
+        expect(foldable(stateFor(syntax, "[a]\nk = 1\n[b]"), 0, 3)).toEqual({ from: 3, to: 9 });
+    });
+
+    it.each(MARKDOWN_MIMES)("highlights INI code blocks in %s", async (mime) => {
+        const getTokens = await load(mime);
+        // The language of a code block in Markdown loads on its first use.
+        await vi.waitFor(() => expect(getTokens("```ini\nport = 143 ; note\n```"))
+            .toEqual(expect.arrayContaining([
+                [ "port", "tok-propertyName" ], [ "143", "tok-number" ], [ "; note", "tok-comment" ]
+            ])));
+    });
+
+    it("highlights regular expressions with their own tokenizer", async () => {
+        expect((await loadLanguage("text/x-regex"))?.name).toBe("regex");
+    });
+
+    it.each(MARKDOWN_MIMES)("highlights RegEx code blocks in %s", async (mime) => {
+        const getTokens = await load(mime);
+        for (const name of [ "regex", "regexp" ]) {
+            // The language of a code block in Markdown loads on its first use.
+            await vi.waitFor(() => expect(getTokens(`\`\`\`${name}\n^\\d+\n\`\`\``))
+                .toEqual(expect.arrayContaining([
+                    [ "^", "tok-keyword" ], [ "\\d", "tok-className" ], [ "+", "tok-number" ]
+                ])));
+        }
     });
 
     it("highlights PEG.js with its grammar and Literate Haskell as Haskell", async () => {
@@ -146,6 +167,20 @@ describe("byMimeType", () => {
         });
     });
 });
+
+/** Loads the language of `mime`, and returns a function that reads the tokens of a code. */
+async function load(mime: string) {
+    const language = await loadLanguage(mime);
+    if (!language) throw new Error(`Expected a language for ${mime}.`);
+    return (code: string) => {
+        const tokens: [string, string][] = [];
+        const tree = language.parser.parse(code);
+        highlightTree(tree, classHighlighter, (from, to, classes) => {
+            tokens.push([ code.slice(from, to), classes ]);
+        });
+        return tokens;
+    };
+}
 
 /**
  * Builds an editor state from whatever shape a loader returned — a legacy `StreamParser`, a

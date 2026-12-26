@@ -10,7 +10,9 @@ export interface StaticEditorOptions
 }
 
 /** The attributes that lay out and color an editor. The others make it take input. */
-const KEPT_ATTRIBUTES = [ "aria-hidden", "class", "data-theme-name", "style" ];
+const KEPT_ATTRIBUTES = [
+    "aria-hidden", "class", "data-theme-name", "data-theme-variant", "style"
+];
 
 /** The elements of an editor without text, by the options that it was created with. */
 const templates = new Map<string, Promise<HTMLElement>>();

@@ -193,4 +193,17 @@ describe("SyncStatus", () => {
         act(() => { mocks.onMessage?.({ type: "sync-finished", lastSyncedPush: 0 }); });
         expect(bar()).toBeNull();
     });
+
+    it("says that the sync failed, without the progress of the pull that stopped", () => {
+        mount();
+        act(() => {
+            mocks.onMessage?.({
+                type: "sync-pull-in-progress", lastSyncedPush: 0, progress: { pulled: 5, total: 10 }
+            });
+        });
+        expect(container.querySelector(".sync-status-progress")).not.toBeNull();
+        act(() => { mocks.onMessage?.({ type: "sync-failed", lastSyncedPush: 0 }); });
+        expect(container.querySelector(".sync-status-progress")).toBeNull();
+        expect(icon()?.classList.contains("sync-status-disconnected-no-changes")).toBe(true);
+    });
 });

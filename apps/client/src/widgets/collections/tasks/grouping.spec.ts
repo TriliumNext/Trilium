@@ -6,7 +6,7 @@ import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js
 
 import { buildNote } from "../../../test/easy-froca";
 import { useTimeZone } from "../../../test/time_zone";
-import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
+import { groupTasks, parseTaskGrouping, parseTaskSortOrder, TASK_GROUPINGS, type TaskSortOrder } from "./grouping";
 
 /** The default states, with one more that counts as completed. */
 const STATES = [
@@ -41,6 +41,17 @@ describe("groupTasks", () => {
             [ "completed", "tasks_view.group-completed", [ "gDone", "gShipped" ] ]
         ]);
         expect(groupTasks([], "2026-12-21", "2026-12-22", STATES)).toEqual([]);
+    });
+
+    it("puts a cancelled task with the completed ones, under every grouping and without its definition", () => {
+        const cancelled = buildNote({ id: "gCancelled", title: "Cancelled", "#dueDate": "2026-12-01",
+            "#taskPriority": "high", "#taskState": "cancelled" });
+        for (const groupBy of TASK_GROUPINGS) {
+            for (const states of [ STATES, STATES.filter(({ name }) => name !== "cancelled") ]) {
+                const groups = groupTasks([ cancelled ], "2026-12-21", "2026-12-22", states, { groupBy });
+                expect(groups.map(({ id }) => id), groupBy).toEqual([ "completed" ]);
+            }
+        }
     });
 
     it("sorts the completed tasks by when they were completed, the latest first, then those without a date", () => {

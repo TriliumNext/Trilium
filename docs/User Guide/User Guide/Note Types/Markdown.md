@@ -25,7 +25,7 @@ Even if Markdown is now specially treated by having a preview mechanism, Trilium
 The following features are supported by Trilium's Markdown format and will show up in the preview pane:
 
 *   All standard and GitHub-flavored syntax (basic formatting, tables, blockquotes).
-*   Basic HTML is also supported (e.g. collapsible blocks using `<details>` and `<summary>`).
+*   Basic HTML is also supported (e.g. collapsible blocks using `<details>` and `<summary>`). Scripts, `<style>` blocks and forms are left out.
 *   Code blocks with syntax highlight.
     
     *   The language must be specified for syntax highlight to be applied (e.g. ` ```js `).

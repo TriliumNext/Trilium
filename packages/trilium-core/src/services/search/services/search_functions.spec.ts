@@ -17,7 +17,7 @@ const CLOCK: ProcessClock = {
 const FUNCTIONS = [ ...SEARCH_FUNCTIONS.values() ];
 const ERRORS = {
     unknown: (name: string) => `"${name}" is not a search function. `
-        + "The search functions are: note.isEditedOn(), note.hasReminderFor().",
+        + "The search functions are: note.isEditedOn(), note.hasReminderFor(), note.isDueOn().",
     notCalled: (name: string, example: string) =>
         `"${name}" is a search function, so its value goes in parentheses. Example: ${example}`,
     compared: (name: string, token: string) =>

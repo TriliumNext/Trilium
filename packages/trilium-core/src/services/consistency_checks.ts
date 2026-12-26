@@ -17,7 +17,7 @@ import ws from "./ws.js";
 import { default as eraseService } from "./erase.js";
 import becca_loader from "../becca/becca_loader.js";
 
-class ConsistencyChecks {
+export class ConsistencyChecks {
     private autoFix: boolean;
     private unrecoveredConsistencyErrors: boolean;
     private fixedIssues: boolean;
@@ -71,9 +71,12 @@ class ConsistencyChecks {
             childToParents[childNoteId].push(parentNoteId);
         }
 
+        /** The notes above which every path is walked already. */
+        const checkedNoteIds = new Set<string>();
+
         /** @returns true if cycle was found and we should try again */
         const checkTreeCycle = (noteId: string, path: string[]) => {
-            if (noteId === "root") {
+            if (noteId === "root" || checkedNoteIds.has(noteId)) {
                 return false;
             }
 
@@ -103,6 +106,7 @@ class ConsistencyChecks {
                 }
             }
 
+            checkedNoteIds.add(noteId);
             return false;
         };
 

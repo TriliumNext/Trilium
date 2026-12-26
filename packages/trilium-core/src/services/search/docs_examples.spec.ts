@@ -842,7 +842,7 @@ describe("Search documentation examples", () => {
             });
     });
 
-    describe("Search by reminder date", () => {
+    describe("Search by reminder date and by due date", () => {
         beforeEach(() => {
             // A Tuesday in the middle of a month, so that the next seven days stay in it.
             vi.useFakeTimers({ now: new Date(2027, 2, 16, 10, 0), toFake: [ "Date" ] });
@@ -860,6 +860,15 @@ describe("Search documentation examples", () => {
             }
             rootNote.child(builder);
             return builder.note;
+        }
+
+        /** A task of a task list, under the root, with a due date and other labels. */
+        function taskNote(title: string, dueDate: string, labels: Record<string, string> = {}) {
+            const builder = note(title).label("dueDate", dueDate);
+            for (const [ name, value ] of Object.entries(labels)) {
+                builder.label(name, value);
+            }
+            rootNote.child(builder);
         }
 
         function titlesFound(query: string) {
@@ -1005,7 +1014,8 @@ describe("Search documentation examples", () => {
         it("still finds a reminder that was dismissed", () => {
             const dismissed = reminderNote("Dismissed", "2027-03-16 09:00");
             const key = getReminderKey({
-                anchorId: null, start: "2027-03-16T09:00", recurrence: null,
+                reminderClass: "reminder", anchorId: null, start: "2027-03-16T09:00",
+                recurrence: null,
                 leadTime: { days: 0, minutes: 0 }, end: null
             });
             const atMs = Date.UTC(2027, 2, 16, 7, 1);
@@ -1018,6 +1028,66 @@ describe("Search documentation examples", () => {
             });
 
             expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([ "Dismissed" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", a reminder of a task that is done
+        it("still finds the reminder of a task that is done, and no due date", () => {
+            const done = reminderNote("Done", "2027-03-16 09:00");
+            new BAttribute({ attributeId: "doneState", noteId: done.noteId, type: "label",
+                name: "taskState", value: "done" });
+            taskNote("Due", "2027-03-16", { due: "" });
+
+            expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([ "Done" ]);
+        });
+
+        // Docs: Search.md § "Search by due date", `note.isDueOn(TODAY)`, `note.isDueOn(2027-03-16)`
+        it("`note.isDueOn(TODAY)` and `note.isDueOn(2027-03-16)` find the notes due then", () => {
+            taskNote("Task", today());
+            taskNote("Task with a time", today(), { dueTime: "17:00" });
+            taskNote("Tomorrow", today(1), { "due:notifyBeforeStart": "1d", due: "" });
+            rootNote.child(note("Invoice").label("due", `${today()} | Pay the invoice`));
+            reminderNote("Reminder", today());
+
+            const expected = [ "Invoice", "Task", "Task with a time" ];
+            expect(titlesFound("note.isDueOn(TODAY)")).toEqual(expected);
+            expect(titlesFound("note.isDueOn(2027-03-16)")).toEqual(expected);
+        });
+
+        // Docs: Search.md § "Search by due date", `note.isDueOn(TODAY -> TODAY+6)`,
+        // `note.isDueOn(MONTH)`
+        it("`note.isDueOn(TODAY -> TODAY+6)` and `note.isDueOn(MONTH)` find the notes due then",
+            () => {
+                taskNote("Today", today());
+                taskNote("Sixth day", today(6));
+                taskNote("Seventh day", today(7));
+                taskNote("Next month", "2027-04-01");
+
+                expect(titlesFound("note.isDueOn(TODAY -> TODAY+6)"))
+                    .toEqual([ "Sixth day", "Today" ]);
+                expect(titlesFound("note.isDueOn(MONTH)"))
+                    .toEqual([ "Seventh day", "Sixth day", "Today" ]);
+            });
+
+        // Docs: Search.md § "Search by due date",
+        // `note.isDueOn(TODAY -> TODAY+6) and not(#taskState=done)`
+        it("leaves out the tasks that are done with `and not(#taskState=done)`", () => {
+            taskNote("Open", today(1));
+            taskNote("Doing", today(1), { taskState: "doing" });
+            taskNote("Done", today(1), { taskState: "done" });
+
+            expect(titlesFound("note.isDueOn(TODAY -> TODAY+6)"))
+                .toEqual([ "Doing", "Done", "Open" ]);
+            expect(titlesFound("note.isDueOn(TODAY -> TODAY+6) and not(#taskState=done)"))
+                .toEqual([ "Doing", "Open" ]);
+        });
+
+        // Docs: Search.md § "Search by due date", what the search finds
+        it("finds a repeating due date on each date, and one that shows no notification", () => {
+            taskNote("Weekly", "2027-03-01", { taskRecurrence: "RRULE:FREQ=WEEKLY" });
+            taskNote("Off", "2027-03-15", { due: "off" });
+
+            expect(titlesFound("note.isDueOn(2027-03-15)")).toEqual([ "Off", "Weekly" ]);
+            expect(titlesFound("note.isDueOn(2027-03-22)")).toEqual([ "Weekly" ]);
         });
     });
 });

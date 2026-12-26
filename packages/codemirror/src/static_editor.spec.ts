@@ -36,6 +36,7 @@ describe("renderStaticEditor", () => {
             const { dom, contentDOM } = editor;
             expect([ ...element.classList ]).toEqual(expect.arrayContaining([ ...dom.classList ]));
             expect(element.dataset.themeName).toBe(theme?.id);
+            expect(element.dataset.themeVariant).toBe(theme?.variant);
             expect(getClasses(element)).toEqual(getClasses(dom));
             const content = element.querySelector<HTMLElement>(".cm-content");
             expect(content?.style.tabSize).toBe(contentDOM.style.tabSize);

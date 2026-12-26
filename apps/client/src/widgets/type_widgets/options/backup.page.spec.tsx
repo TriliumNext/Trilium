@@ -10,7 +10,14 @@ const mocks = vi.hoisted(() => ({
     stored: {} as Record<string, boolean>,
     saved: [] as [ string, boolean ][],
     post: vi.fn(async (_url: string) => ({ backupFile: "/data/backups/now.db" })),
-    showMessage: vi.fn()
+    showMessage: vi.fn(),
+    electron: false,
+    canBootToSetup: false
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    isElectron: () => mocks.electron
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -44,7 +51,7 @@ vi.mock("../../../services/database_files", () => ({
 }));
 
 vi.mock("../../../services/setup_mode", () => ({
-    canBootToSetup: () => false,
+    canBootToSetup: () => mocks.canBootToSetup,
     bootToSetup: vi.fn()
 }));
 
@@ -64,12 +71,15 @@ vi.mock("./components/OptionsPageHeader", () => ({
     default: ({ below }: { below?: preact.ComponentChildren }) => <div className="header-stub">{below}</div>
 }));
 
+import { FilterProvider } from "../../react/filter";
 import BackupSettings from "./backup";
 
 let host: HTMLElement;
 
 beforeEach(() => {
     mocks.downloadSupported = false;
+    mocks.electron = false;
+    mocks.canBootToSetup = false;
     mocks.backups = { backups: [], backupFolderPath: "/data/backups" } as ExistingBackupsResponse;
     mocks.stored = {};
     mocks.saved = [];
@@ -155,5 +165,33 @@ describe("the automatic backups", () => {
 
         await act(async () => void toggles[1].dispatchEvent(new Event("input", { bubbles: true })));
         expect(mocks.saved).toContainEqual([ "weeklyBackupEnabled", true ]);
+    });
+});
+
+describe("what depends on the build", () => {
+    it("offers the format of the backups on the desktop only", async () => {
+        const compression = () => host.querySelector("input[id^='backup-compression']");
+        await open();
+        expect(compression()).toBeNull();
+
+        mocks.electron = true;
+        await open();
+        expect(compression()).not.toBeNull();
+    });
+
+    it("lets the search find a restore only where the app can start in its setup", async () => {
+        const search = async () => {
+            await act(async () => {
+                render(null, host);
+                render(
+                    <FilterProvider query="restore_backup"><BackupSettings /></FilterProvider>,
+                    host);
+            });
+            return [ ...host.querySelectorAll(".tn-card button") ]
+                .filter((button) => button.textContent?.includes("backup.restore_backup")).length;
+        };
+        expect(await search()).toBe(0);
+        mocks.canBootToSetup = true;
+        expect(await search()).toBe(1);
     });
 });

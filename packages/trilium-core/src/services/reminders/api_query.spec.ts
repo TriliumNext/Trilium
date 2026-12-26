@@ -1,5 +1,6 @@
 import type { OptionNames } from "@triliumnext/commons";
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -14,7 +15,6 @@ import { readNoteReminders } from "./definitions.js";
 import { getStateAttributeId } from "./identity.js";
 import * as schedule from "./schedule.js";
 import { formatReminderState } from "./state.js";
-import { getReminderZone } from "./zone.js";
 
 const T0 = Date.UTC(2026, 0, 1);
 const ZONE = "Europe/Bucharest";

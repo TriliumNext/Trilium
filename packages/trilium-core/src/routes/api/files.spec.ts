@@ -566,6 +566,8 @@ describe("Files API (core)", () => {
             const noteId = await createRtfNote();
 
             const res = await api.get<string>(`/api/notes/${noteId}/office-preview`);
+            // Opened by its address, the HTML of the document must not run in the app's origin.
+            expect(res.headers).toMatchObject({ "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff" });
             expect(res.status).toBe(200);
             expect(res.body).toContain("Hello");
             expect(res.body).toContain("World");

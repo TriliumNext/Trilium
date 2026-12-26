@@ -20,6 +20,10 @@ vi.mock("./file/MediaPreview", () => ({ default: () => <div class="media-preview
 vi.mock("./file/FontPreview", () => ({ default: () => <div class="font-preview-stub" /> }));
 vi.mock("./file/Office", () => ({ default: () => <div class="office-preview-stub" /> }));
 vi.mock("./file/Pdf", () => ({ default: () => <div class="pdf-preview-stub" /> }));
+vi.mock("./file/GpxPreview", () => ({
+    default: ({ blob }: { blob?: { content: string } }) =>
+        <div class="gpx-preview-stub">{blob?.content}</div>
+}));
 const spreadsheetProps = vi.hoisted(() => [] as { onError: () => void; isVisible?: boolean }[]);
 vi.mock("./spreadsheet/Spreadsheet", () => ({
     SpreadsheetFile: (props: { onError: () => void; isVisible?: boolean }) => {
@@ -87,6 +91,18 @@ describe("FileTypeWidget", () => {
         mount("application/octet-stream");
         expect(container.querySelector(".media-preview-stub")).toBeNull();
         expect(container.querySelector(".alert")).not.toBeNull();
+    });
+
+    it("draws a GPX track on its map instead of as the text it also is", () => {
+        vi.mocked(useNoteBlob)
+            .mockReturnValue({ content: "<gpx/>" } as ReturnType<typeof useNoteBlob>);
+        mount("application/gpx+xml");
+        expect(container.querySelector(".gpx-preview-stub")?.textContent).toBe("<gpx/>");
+        expect(container.querySelector("pre.file-preview-content")).toBeNull();
+
+        mount("application/xml");
+        expect(container.querySelector(".gpx-preview-stub")).toBeNull();
+        expect(container.querySelector("pre.file-preview-content")).not.toBeNull();
     });
 
     it("routes office documents to OfficePreview without fetching the blob", () => {

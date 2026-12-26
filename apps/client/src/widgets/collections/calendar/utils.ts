@@ -1,8 +1,10 @@
 import {
+    DEFAULT_REMINDER_CLASS, type ReminderClass
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
     EVENT_LABELS,
     type EventLabelReaders,
-    readEventLabels,
-    RECURRENCE_EXCEPTION_LABEL
+    readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     createLabelReader,
@@ -173,10 +175,16 @@ export function drawnEventLabels(note: FNote): string[] {
 /**
  * The dates whose occurrence the note's recurrence skips, from its own and inherited
  * `#recurrenceException` labels: sorted, without repeats, and without values that are not an
- * existing `YYYY-MM-DD` date, which `withExceptions()` of commons ignores too.
+ * existing `YYYY-MM-DD` date, which `withExceptions()` of commons ignores too. None for a class of
+ * reminders whose rule skips no date.
  */
-export function readRecurrenceExceptions(note: FNote): string[] {
-    const dates = note.getLabels(RECURRENCE_EXCEPTION_LABEL)
+export function readRecurrenceExceptions(
+    note: FNote, { exceptionLabel }: ReminderClass = DEFAULT_REMINDER_CLASS
+): string[] {
+    if (exceptionLabel === null) {
+        return [];
+    }
+    const dates = note.getLabels(exceptionLabel)
         .map(({ value }) => value.trim())
         .filter((value) => parseExistingDate(value) !== null);
     return [ ...new Set(dates) ].sort();
@@ -207,9 +215,13 @@ export function getEventLabelReaders(
 /**
  * The longest lead time of a notification about the end of `note`, in minutes. `null` for an
  * event without an end.
+ *
+ * @param reminderClass the class of reminders whose dates count.
  */
-export function readEndLeadLimit(note: FNote): number | null {
-    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read));
+export function readEndLeadLimit(
+    note: FNote, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+): number | null {
+    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read, reminderClass));
 }
 
 // Bounds for a FullCalendar slot duration / label interval, in seconds.

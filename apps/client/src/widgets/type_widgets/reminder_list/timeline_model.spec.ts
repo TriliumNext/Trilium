@@ -14,10 +14,16 @@ vi.mock("@triliumnext/commons/src/lib/reminders/local_time.js", async (importOri
     };
 });
 
+vi.mock("../../../utils/formatters", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../../utils/formatters")>();
+    return { ...original, formatDateTime: vi.fn(original.formatDateTime) };
+});
+
 import type { ReminderListItem } from "../../../services/reminder_list";
 import options from "../../../services/options";
 import { listItem } from "../../../test/reminder_list_fixtures";
 import { withTimeZone } from "../../../test/time_zone";
+import { formatDateTime } from "../../../utils/formatters";
 import type { TimelineGroup, TimelineGrouping } from "../../react/Timeline";
 import {
     buildReminderGroups, findNowIndex, getReminderDotClass, isNowBelow, NOW_KEY,
@@ -126,6 +132,21 @@ describe("buildReminderGroups", () => {
             expect([ now.key, plain(now.time), now.dotClass, now.className ])
                 .toEqual([ NOW_KEY, "3:10 AM", "reminder-dot-now", "reminder-list-now" ]);
         });
+    });
+
+    it("writes the times of an entry when its row reads them", () => {
+        options.set("formattingLocale", "en-US");
+        const entries = Array.from({ length: 50 }, (_, index) =>
+            listItem(`e${index}`, `2027-03-16T08:${String(index).padStart(2, "0")}`));
+        const format = vi.mocked(formatDateTime);
+        format.mockClear();
+        const [ { items } ] = build(entries, at("2027-03-16T07:00"), ENDS);
+        expect(items).toHaveLength(51);
+        // The label of the group is the one text that every load needs.
+        expect(format).toHaveBeenCalledTimes(1);
+        expect([ items[1].time, items[1].timeTitle ].map(plain))
+            .toEqual([ "10:00 AM", "Tuesday, March 16, 2027 at 10:00 AM" ]);
+        expect(format).toHaveBeenCalledTimes(3);
     });
 
     it("marks the entry that a jump went to", () => {

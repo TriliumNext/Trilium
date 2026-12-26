@@ -11,12 +11,12 @@ import type {
     ShownNotification, TransientNotification
 } from "@triliumnext/commons";
 import { checkPress } from "@triliumnext/commons/src/lib/notification_core_channels.js";
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import { REMINDER_HANDLERS } from "@triliumnext/commons/src/lib/notifications.js";
 
 import appContext from "../components/app_context.js";
 import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import dialog from "./dialog.js";
-import { parseNavigationStateFromUrl } from "./navigation_state.js";
+import { parseNavigationStateFromUrl, type ViewScope } from "./navigation_state.js";
 import { getRunnableHandler } from "./notification_core_channels.js";
 import {
     type ClientTransientHandle, NotificationRequestError, type NotificationStore
@@ -51,7 +51,8 @@ export async function runPress(
 
     const { notification, action } = checked;
     const handler = getRunnableHandler(store, notification);
-    if (!handler || (action === null && notification.handler === REMINDER_HANDLER)) {
+    const isReminder = REMINDER_HANDLERS.some((name) => name === notification.handler);
+    if (!handler || (action === null && isReminder)) {
         if (action === null && await openNotification(store, notification)) {
             return { outcome: "opened" };
         }
@@ -95,18 +96,28 @@ export async function openNotification(store: NotificationStore, notification: S
     if (notification.type !== "transient") {
         store.setState([ notification ], "read");
     }
+    const shown = await openNoteTab(noteId, notePath, viewScope);
+    // Sets the note again for a link with parameters, such as a block, to show its place.
+    if (link?.includes("?")) {
+        await shown?.setNote(notePath, { viewScope });
+    }
+    return true;
+}
+
+/**
+ * Activates a tab that already shows a note, or else opens the note in a new one.
+ *
+ * @returns the context of the tab that already showed the note.
+ */
+export async function openNoteTab(noteId: string, notePath = noteId, viewScope?: ViewScope) {
     const { tabManager } = appContext;
     const shown = tabManager.getNoteContexts().find((context) => context.note?.noteId === noteId);
     if (shown) {
         await tabManager.activateNoteContext(shown.ntxId);
-        // Sets the note again for a link with parameters, such as a block, to show its place.
-        if (link?.includes("?")) {
-            await shown.setNote(notePath, { viewScope });
-        }
     } else {
         await tabManager.openTabWithNoteWithHoisting(notePath, { activate: true, viewScope });
     }
-    return true;
+    return shown;
 }
 
 /**

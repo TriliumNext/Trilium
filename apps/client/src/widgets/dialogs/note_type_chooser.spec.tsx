@@ -20,6 +20,7 @@ vi.mock("../../services/i18n", () => ({
 
 /** The note types as the menus lay them out: a submenu of languages and one of templates. */
 const noteTypeItems = vi.hoisted(() => {
+    const configure = vi.fn();
     const items = [
         { title: "Text", type: "text", uiIcon: "bx bx-note" },
         {
@@ -29,13 +30,18 @@ const noteTypeItems = vi.hoisted(() => {
             ]
         },
         { kind: "separator" },
-        { title: "note_types.book", uiIcon: "bx bx-book", items: [ { title: "Board", type: "book", templateNoteId: "_template_board" } ] }
+        {
+            title: "note_types.book", uiIcon: "bx bx-book",
+            items: [ { title: "Board", type: "book", templateNoteId: "_template_board" } ]
+        },
+        { title: "Languages", uiIcon: "bx bx-cog", handler: configure }
     ];
     let resolveItems: (value: typeof items) => void = () => {};
     let promise = Promise.resolve(items);
     let loads = 0;
 
     return {
+        configure,
         get loads() {
             return loads;
         },
@@ -68,6 +74,9 @@ vi.mock("../react/NoteAutocomplete", () => ({
     }
 }));
 
+/** Reports the dialog as shown, as Bootstrap does once its animation ends. */
+let reportShown: (() => void) | undefined;
+
 vi.mock("../react/Modal", () => ({
     default: function ModalStub({
         show, children, onShown, modalRef, className
@@ -84,6 +93,7 @@ vi.mock("../react/Modal", () => ({
             if (modalRef) {
                 modalRef.current = ref.current;
             }
+            reportShown = onShown;
             if (show) {
                 onShown?.();
             }
@@ -170,6 +180,24 @@ describe("NoteTypeChooserDialog", () => {
         expect(document.activeElement).toBe(input);
     });
 
+    it("takes the focus from the dialog after a press in the menu, not beside it", async () => {
+        await openChooser();
+        await resolveNoteTypes();
+        await vi.waitFor(() => expect(document.activeElement).toBe(menu()));
+        const pressAndShow = (target: Element | null) => {
+            target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            reportShown?.();
+        };
+
+        const divider = menu()?.querySelector(".dropdown-divider") ?? null;
+        expect(divider).not.toBeNull();
+        pressAndShow(divider);
+        expect(document.activeElement).toBe(menu());
+        pressAndShow(parentPathInput());
+        expect(document.activeElement).not.toBe(menu());
+    });
+
     it("loads the templates again each time it opens, so a new one is listed", async () => {
         await openChooser();
         const loadsAfterFirstOpen = noteTypeItems.loads;
@@ -229,6 +257,19 @@ describe("NoteTypeChooserDialog", () => {
         await openChooser();
         await vi.waitFor(() => expect(activeRow()).toBe("Text"));
         key("Escape");
+        await vi.waitFor(() => expect(menu()).toBeNull());
+    });
+
+    it("runs a row with an action of its own instead of creating a note, and closes", async () => {
+        const callback = await openChooser();
+        await resolveNoteTypes();
+        await vi.waitFor(() => expect(activeRow()).toBe("Text"));
+        const row = [ ...menu()?.querySelectorAll<HTMLElement>("li") ?? [] ]
+            .find((candidate) => candidate.textContent?.trim() === "Languages");
+        if (!row) throw new Error("The menu has no row for the languages.");
+        await act(async () => row.click());
+        expect(noteTypeItems.configure).toHaveBeenCalledOnce();
+        expect(callback).not.toHaveBeenCalled();
         await vi.waitFor(() => expect(menu()).toBeNull());
     });
 

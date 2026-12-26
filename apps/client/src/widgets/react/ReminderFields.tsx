@@ -1,4 +1,9 @@
+import "./ReminderFields.css";
+
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    getReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     formatReminderDuration,
     type ReminderDuration,
@@ -9,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import { t } from "../../services/i18n";
+import { REMINDER_CLASS_CAPTIONS } from "../../services/reminder_classes";
 import {
     AT_THE_TIME,
     type EdgeDraft,
@@ -23,7 +29,9 @@ import {
     UNIT_MINUTES
 } from "../collections/reminder_model";
 import { OptionCardSection } from "./Card";
+import ContextualHelp from "./ContextualHelp";
 import DurationInput from "./DurationInput";
+import FormDropdownList from "./FormDropdownList";
 import FormSelect from "./FormSelect";
 import FormToggle from "./FormToggle";
 import { useSpacedUpdate } from "./hooks/dom";
@@ -42,6 +50,13 @@ export const PRIORITY_TITLES: Record<ReminderPriority, () => string> = {
     high: () => t("reminders.priority_high"),
     medium: () => t("reminders.priority_medium"),
     low: () => t("reminders.priority_low")
+};
+
+/** What the notifications of each priority do, shown under its title in a list. */
+export const PRIORITY_DESCRIPTIONS: Record<ReminderPriority, () => string> = {
+    high: () => t("reminders.priority_high_description"),
+    medium: () => t("reminders.priority_medium_description"),
+    low: () => t("reminders.priority_low_description")
 };
 
 /**
@@ -143,6 +158,8 @@ export function isPresetLeadTime(leadTime: ReminderDuration) {
 
 interface LeadTimeSelectProps {
     edge: ReminderEdge;
+    /** The class whose words name the start itself, `reminder` by default. */
+    reminderClass?: ReminderClassName;
     draft: EdgeDraft;
     lock: EdgeReminder["lock"];
     isDisabled: boolean;
@@ -170,11 +187,17 @@ interface LeadTimeChoice {
  * times and _Custom_.
  */
 export function LeadTimeSelect({
-    edge, draft, lock, isDisabled, limit, hasOff, isCustom, onCustomChange, onChange
+    edge, reminderClass = "reminder", draft, lock, isDisabled, limit, hasOff, isCustom,
+    onCustomChange, onChange
 }: LeadTimeSelectProps) {
     const choices: LeadTimeChoice[] = [
         ...(hasOff ? [ { key: OFF_KEY, title: t("reminders.off") } ] : []),
-        { key: AT_THE_TIME_KEY, title: AT_THE_TIME_TITLES[edge]() },
+        {
+            key: AT_THE_TIME_KEY,
+            title: edge === "start"
+                ? REMINDER_CLASS_CAPTIONS[reminderClass].atStart()
+                : t("reminders.at_end")
+        },
         ...LEAD_TIME_PRESETS.map((preset) => ({
             key: formatReminderDuration(preset),
             title: describeLeadTime(preset),
@@ -234,6 +257,41 @@ export function LeadTimeSelect({
     );
 }
 
+interface PrioritySelectProps {
+    priority: ReminderPriority;
+    /** The ID of the toggle, for a `<label for>`. */
+    id?: string;
+    onChange(priority: ReminderPriority): void;
+}
+
+/** The list of the priorities, each with its description. */
+export function PrioritySelect({ priority: current, id, onChange }: PrioritySelectProps) {
+    return (
+        <FormDropdownList
+            id={id}
+            className="reminder-priority-select"
+            dropdownContainerClassName="reminder-priority-menu"
+            placement="bottom-end"
+            mobileBottomSheet
+            values={PRIORITIES.map((priority) => ({
+                priority,
+                title: PRIORITY_TITLES[priority](),
+                description: PRIORITY_DESCRIPTIONS[priority]()
+            }))}
+            keyProperty="priority"
+            titleProperty="title"
+            descriptionProperty="description"
+            currentValue={current}
+            onChange={(picked) => {
+                const priority = PRIORITIES.find((candidate) => candidate === picked);
+                if (priority) {
+                    onChange(priority);
+                }
+            }}
+        />
+    );
+}
+
 interface ReminderDurationInputProps {
     duration: ReminderDuration;
     /** The longest duration, in minutes. Longer amounts are disabled. */
@@ -283,26 +341,51 @@ export function ReminderDurationInput({
 }
 
 interface ReminderFlagSectionsProps {
+    /** `reminder` by default. */
+    reminderClass?: ReminderClassName;
     draft: ReminderParameters;
+    /** Adds a help icon, whose text is about a single reminder and not the defaults of many. */
+    hasHelp?: boolean;
     onChange(changes: Partial<ReminderParameters>): void;
 }
 
-/** The card sections of the progress flag and of the request for a new date after Dismiss. */
-export function ReminderFlagSections({ draft, onChange }: ReminderFlagSectionsProps) {
+/** Whether the reminders of a class can show the progress of an ongoing event. */
+export function canTrackProgress(reminderClass: ReminderClassName) {
+    return getReminderClass(reminderClass).parameters.includes("trackOngoingProgress");
+}
+
+/**
+ * The card sections of the progress flag, for a class that has it, and of the request for a new
+ * date after Dismiss.
+ */
+export function ReminderFlagSections({
+    reminderClass = "reminder", draft, hasHelp, onChange
+}: ReminderFlagSectionsProps) {
     return (
         <>
-            <OptionCardSection
-                name="reminder-track-progress"
-                label={t("reminders.track_progress")}
-            >
-                <FormToggle
-                    currentValue={draft.tracksOngoingProgress}
-                    onChange={(tracksOngoingProgress) => onChange({ tracksOngoingProgress })}
-                />
-            </OptionCardSection>
+            {/* TODO: Show the switch once the progress of an event is implemented.
+            {canTrackProgress(reminderClass) && (
+                <OptionCardSection
+                    name="reminder-track-progress"
+                    label={t("reminders.track_progress")}
+                >
+                    <FormToggle
+                        currentValue={draft.tracksOngoingProgress}
+                        onChange={(tracksOngoingProgress) => onChange({ tracksOngoingProgress })}
+                    />
+                </OptionCardSection>
+            )}
+            */}
             <OptionCardSection
                 name="reminder-reschedule"
-                label={t("reminders.request_reschedule")}
+                label={(
+                    <>
+                        {t("reminders.request_reschedule")}
+                        {hasHelp && (
+                            <ContextualHelp helpMessage={t("reminders.request_reschedule_help")} />
+                        )}
+                    </>
+                )}
             >
                 <FormToggle
                     currentValue={draft.asksForReschedule}
@@ -337,11 +420,6 @@ const OFF_KEY = "off";
 const AT_THE_TIME_KEY = formatReminderDuration(AT_THE_TIME);
 const PRESET_KEYS = new Set(LEAD_TIME_PRESETS.map(formatReminderDuration));
 const SEVERAL_KEY = "several";
-
-const AT_THE_TIME_TITLES: Record<ReminderEdge, () => string> = {
-    start: () => t("reminders.at_start"),
-    end: () => t("reminders.at_end")
-};
 
 const LEAD_TIME_TITLES: Record<ReminderEdge, () => string> = {
     start: () => t("reminders.start_lead_time"),

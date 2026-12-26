@@ -1,7 +1,7 @@
 # Code blocks
 <figure class="image image-style-align-center"><img style="aspect-ratio:873/261;" src="Code blocks_image.png" width="873" height="261"></figure>
 
-Code blocks display pieces of code in <a class="reference-link" href="../../Text.md">Text</a> notes, with syntax highlighting, line numbers and code folding.
+Code blocks display pieces of code in <a class="reference-link" href="../../Text.md">Text</a> notes, with syntax highlighting, code folding and optional line numbers.
 
 They are meant for generally small snippets of code. For larger files such as an entire log, see the <a class="reference-link" href="../../Code.md">Code</a> note type instead.
 
@@ -45,7 +45,7 @@ In <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/N
 
 ## Syntax highlighting
 
-The colors of the code depend on the language of the code block. To change the language, use the first button in the toolbar of the code block. With _Plain text_, there is no syntax highlighting.
+The colors of the code depend on the language of the code block. To change the language, press its name in the top-right corner of the code block, or use the first button in the toolbar of the code block. With _Plain text_, there is no syntax highlighting.
 
 Some code blocks have no language, for example the ones that were created as _Auto-detected_ in an earlier version of Trilium, or the ones in an imported note. When the note is opened for editing, Trilium detects the language of such a code block and saves it. The language is detected only once, so it remains the same until you change it. If no language matches the code, the code block becomes _Plain text_.
 
@@ -59,12 +59,14 @@ The following can be changed for all the code blocks in <a class="reference-lin
 
 *   The color scheme. By default, there is one for the light and one for the dark theme of the application. It is also possible to always use the same one, by selecting _Always use one theme_.
 *   _Word wrapping_, which is disabled by default.
-*   _Line numbers_, which are enabled by default.
+*   _Line numbers_, which are disabled by default.
 *   _Tab width_.
 
 These settings also apply to the code in <a class="reference-link" href="../../Markdown.md">Markdown</a> notes and in the <a class="reference-link" href="../../../AI.md">AI</a> chats. The color scheme is not synced, so it can be different on each device.
 
 ## Adjusting the list of languages
+
+Syntax highlighting is available for the following languages: ABAP (SAP), APL, ASN.1, Asterisk, Batch file (DOS), Brainfuck, C, C#, C++, Clojure, ClojureScript, Closure Stylesheets (GSS), CMake, Cobol, CoffeeScript, Common Lisp, CQL, Crystal, CSS, Cypher, Cython, D, Dart, diff, Dockerfile, DTD, Dylan, EBNF, ECL, edn, Eiffel, Elixir, Elm, Erlang, Esper, F#, Factor, FCL, Forth, Fortran, Gas, GDScript (Godot), Gherkin, GitHub Flavored Markdown, Go, Groovy, Haskell, Haskell (Literate), Haxe, HTML, HTTP, HXML, IDL, INI, Java, JavaScript, Jinja2, JSON, JSON-LD, JSX, Julia, Kotlin, LaTeX, LESS, LiveScript, Lua, MariaDB SQL, Markdown, Mathematica, mbox, mIRC, Modelica, MS SQL, mscgen, msgenny, MUMPS, MySQL, Nginx, Nim, Nix, NSIS, NTriples, Objective-C, OCaml, Octave, Oz, Pascal, PEG.js, Perl, PGP, PHP, Pig, PLSQL, PostgreSQL, PowerShell, Properties files, ProtoBuf, Pug, Puppet, Python, Q, R, RegEx, RPM Changes, RPM Spec, Ruby, Rust, SAS, Sass, Scala, Scheme, SCSS, Shell (bash), Sieve, Smalltalk, Smarty, SML, Solr, SPARQL, Spreadsheet, SQL, SQLite, SQLite (Trilium), Squirrel, sTeX, Stylus, Swift, SystemVerilog, Tcl, Terraform (HCL), Textile, TiddlyWiki, Tiki wiki, TOML, Trilium Log, Trilium Search Query, troff, TTCN, TTCN\_CFG, Turtle, Twig, TypeScript, TypeScript-JSX, VB.NET, VBScript, Velocity, Verilog, VHDL, Vue.js Component, Web IDL, XML, XQuery, xu, Yacas, YAML, Z80.
 
 The code blocks feature shares the list of languages with the <a class="reference-link" href="../../Code.md">Code</a> note type.
 

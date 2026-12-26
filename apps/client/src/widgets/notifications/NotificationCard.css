@@ -1,8 +1,16 @@
 :where(:root) {
     --notification-card-hover-background-color: var(--hover-item-background-color);
+    --notification-card-hover-surface-color:
+        var(--menu-background-color-no-backdrop, var(--menu-background-color));
     --notification-card-muted-text-color: var(--muted-text-color);
     --notification-card-unread-dot-color: var(--admonition-note-accent-color, #0d6efd);
     --notification-card-high-icon-color: var(--admonition-caution-accent-color, #ff2e2e);
+    --notification-card-due-now-color: color-mix(
+        in srgb, var(--admonition-warning-accent-color, #e2aa03) 60%, var(--menu-text-color)
+    );
+    --notification-card-overdue-color: color-mix(
+        in srgb, var(--admonition-caution-accent-color, #ff2e2e) 60%, var(--menu-text-color)
+    );
     --notification-card-progress-color: var(--main-text-color);
     --notification-card-open-action-background-color: var(--icon-button-hover-background);
     --notification-card-focus-outline-color: var(--input-focus-outline-color);
@@ -41,7 +49,10 @@
     border-radius: 6px;
 
     &:is(:hover, :focus-visible) {
-        background-color: var(--notification-card-hover-background-color);
+        background:
+            linear-gradient(var(--notification-card-hover-background-color) 0 0),
+            linear-gradient(var(--menu-background-color) 0 0)
+            var(--notification-card-hover-surface-color);
     }
 
     &:focus-visible {
@@ -121,6 +132,14 @@
         overflow-wrap: anywhere;
         white-space: pre-wrap;
         unicode-bidi: plaintext;
+
+        &.reminder-due-now > .notification-card-description-lead {
+            color: var(--notification-card-due-now-color);
+        }
+
+        &.reminder-overdue > .notification-card-description-lead {
+            color: var(--notification-card-overdue-color);
+        }
     }
 
     .notification-card-progress {

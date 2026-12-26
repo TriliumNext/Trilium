@@ -159,6 +159,39 @@ describe("plugin frame", () => {
         vi.unstubAllGlobals();
     });
 
+    it("drops the files of a font that load after the next font was chosen", async () => {
+        const registered = new Set<{ family: string }>();
+        const settle = new Map<string, () => void>();
+        vi.stubGlobal("FontFace", class {
+            constructor(public family: string) {}
+            load() {
+                return new Promise((resolve) => settle.set(this.family, () => resolve(this)));
+            }
+        });
+        Object.defineProperty(document, "fonts", {
+            configurable: true,
+            value: {
+                add: (face: never) => registered.add(face),
+                delete: (face: never) => registered.delete(face)
+            }
+        });
+        const Sheet = () => <div class="sheet" />;
+        for (const family of [ "slow", "fast" ]) {
+            startFrame(Sheet, { state: { themeFont: {
+                family, size: "14px", faces: [ { family, data: new Blob([ "font" ]) } ]
+            } } });
+            await vi.waitFor(() => expect(settle.has(family)).toBe(true));
+        }
+
+        settle.get("fast")?.();
+        await vi.waitFor(() => expect([ ...registered ].map(({ family }) => family))
+            .toEqual([ "fast" ]));
+        settle.get("slow")?.();
+        await new Promise((resolve) => setTimeout(resolve));
+        expect([ ...registered ].map(({ family }) => family)).toEqual([ "fast" ]);
+        vi.unstubAllGlobals();
+    });
+
     it("shows the note type the failure of one note only, and renders it again for the next", async () => {
         function Sheet() {
             const { useNote, useResource } = ui();

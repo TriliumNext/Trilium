@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect } from "preact/hooks";
 import { type CommandMappings } from "../../../components/app_context.js";
 import FNote from "../../../entities/fnote.js";
 import contextMenu, { type MenuItem } from "../../../menus/context_menu.js";
+import { getArchiveMenuItems } from "../../../menus/context_menu_utils.js";
 import NoteColorPicker from "../../../menus/custom-items/NoteColorPicker.jsx";
 import linkContextMenu from "../../../menus/link_context_menu.js";
 import { copyTextWithToast } from "../../../services/clipboard_ext.js";
@@ -86,6 +87,7 @@ export function openContextMenu(noteId: string, e: GeoMouseEvent, { isEditable, 
             ...items,
             { kind: "separator" },
             ...buildRelocateItem(noteId, onRelocate, space),
+            ...(note ? getArchiveMenuItems<keyof CommandMappings>([ note ]) : []),
             {
                 // A track is named for what removing it does, which is delete the note: its line is
                 // drawn from the note's own file rather than from a location written on it, so there

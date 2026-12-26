@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import becca from "../../becca/becca.js";
+import BAttribute from "../../becca/entities/battribute.js";
 import { getContext } from "../../services/context.js";
+import events from "../../services/events.js";
 import { getStateAttributeId } from "../../services/reminders/identity.js";
 import { parseReminderState, writeState } from "../../services/reminders/state.js";
 import { getSql } from "../../services/sql/index.js";
@@ -28,6 +31,19 @@ describe("Attributes API (core)", () => {
             expect(res.status).toBe(200);
             expect(Array.isArray(res.body)).toBe(true);
             expect(res.body.some((a) => a.name === "docName")).toBe(true);
+        });
+
+        it("leaves the cached attributes of the note as they are", async () => {
+            const [ note, target ] = [ await createTextNote(api), await createTextNote(api) ];
+            getContext().init(() => becca.getNoteOrThrow(note.noteId).setRelation("reviewer", target.noteId));
+            const res = await api.get<AttrRow[]>(`/api/notes/${note.noteId}/attributes`);
+            expect(res.body).toMatchObject([ { name: "reviewer", value: target.noteId } ]);
+
+            getContext().init(() => {
+                const cached = becca.getNoteOrThrow(note.noteId);
+                expect(cached.getAttributes()[0]).toBeInstanceOf(BAttribute);
+                expect(cached.getRelationTarget("reviewer")?.noteId).toBe(target.noteId);
+            });
         });
 
         it("returns attribute names filtered by type and query", async () => {
@@ -115,8 +131,37 @@ describe("Attributes API (core)", () => {
             expect(owned.find((attr) => attr.name === "state")?.attributeId).toBe(stateId);
         });
 
+        it("changes the attribute that a change names by its ID among several of one name", async () => {
+            const { noteId } = await createTextNote(api);
+            for (const value of [ "a", "b", "c" ]) {
+                await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name: "tag", value } });
+            }
+            const readTags = async () => (await api.get<AttrRow[]>(`/api/notes/${noteId}/attributes`)).body
+                .filter((attr) => attr.name === "tag");
+            const idOf = (tags: AttrRow[], value: string) => tags.find((tag) => tag.value === value)?.attributeId;
+            const before = await readTags();
+            const [ second, third ] = [ idOf(before, "b"), idOf(before, "c") ];
+            expect(second && third).toBeTruthy();
+
+            const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [
+                { type: "label", name: "tag", attributeId: second, value: "moved" },
+                { type: "label", name: "tag", attributeId: third, value: null }
+            ] });
+
+            expect(res.status).toBe(204);
+            const after = await readTags();
+            expect(after.map(({ value }) => value).sort()).toEqual([ "a", "moved" ]);
+            expect(idOf(after, "moved")).toBe(second);
+        });
+
         it("writes none of the attributes when one of them is refused", async () => {
             const { noteId } = await createTextNote(api);
+            const other = await createTextNote(api);
+            await api.post(`/api/notes/${other.noteId}/attributes`, { body: { type: "label", name: "a", value: "" } });
+            await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name: "b", value: "" } });
+            const foreignId = labelRows(other.noteId)[0]?.attributeId;
+            const ownId = labelRows(noteId)[0]?.attributeId;
+            expect(foreignId && ownId).toBeTruthy();
             const before = labelRows(noteId);
             const valid = { type: "label", name: "color", value: "red" };
             const refused = [
@@ -126,6 +171,11 @@ describe("Attributes API (core)", () => {
                 { type: "label", name: "a" },
                 { type: "label", name: "a", value: 5 },
                 { type: "relation", name: "a", value: "noSuchNote" },
+                { type: "label", name: "a", value: "x", attributeId: "noSuchAttribute" },
+                { type: "label", name: "a", value: "x", attributeId: foreignId },
+                { type: "label", name: "a", value: "x", attributeId: ownId },
+                { type: "label", name: "a", value: "x", attributeId: 5 },
+                { type: "label", name: "b", value: "x", attributeId: [ ownId ] },
                 { type: "label", name: "reminder:state", value: "x" },
                 { type: "label", name: "reminder:state", value: null }
             ];
@@ -137,6 +187,53 @@ describe("Attributes API (core)", () => {
             expect((await api.patch(`/api/notes/${noteId}/attributes`, { body: valid })).status).toBe(400);
             expect((await api.patch("/api/notes/noSuchNote/attributes", { body: [ valid ] })).status).toBe(404);
             expect(labelRows(noteId)).toEqual(before);
+        });
+
+        it("refuses a change to an attribute that an earlier change of the request removes", async () => {
+            const { noteId } = await createTextNote(api);
+            await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name: "tag", value: "a" } });
+            const attributeId = labelRows(noteId)[0]?.attributeId;
+            expect(attributeId).toBeTruthy();
+            const before = labelRows(noteId);
+            const named = { type: "label", name: "tag", attributeId };
+
+            for (const removal of [ { type: "label", name: "tag", value: null }, { ...named, value: null } ]) {
+                for (const value of [ "b", null ]) {
+                    const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [ removal, { ...named, value } ] });
+                    expect(res.status).toBe(400);
+                    expect(labelRows(noteId)).toEqual(before);
+                    const cached = (await api.get<AttrRow[]>(`/api/notes/${noteId}/attributes`)).body;
+                    expect(cached.filter(({ name }) => name === "tag").map(({ value }) => value)).toEqual([ "a" ]);
+                }
+            }
+        });
+
+        it("leaves out a named attribute that a listener removes while the request is written", async () => {
+            const { noteId } = await createTextNote(api);
+            for (const [ name, value ] of [ [ "date", "old" ], [ "reminder", "old" ] ]) {
+                await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name, value } });
+            }
+            const attributeId = labelRows(noteId).find(({ name }) => name === "reminder")?.attributeId;
+            expect(attributeId).toBeTruthy();
+            // Stands in for a `~runOnAttributeChange` script that replaces the reminder.
+            let hasReplaced = false;
+            events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
+                if (hasReplaced || entityName !== "attributes" || entity.noteId !== noteId || entity.name !== "date") return;
+                hasReplaced = true;
+                const note = becca.getNoteOrThrow(noteId);
+                note.removeLabel("reminder");
+                note.addLabel("reminder", "script");
+            });
+
+            const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [
+                { type: "label", name: "date", value: "new" },
+                { type: "label", name: "reminder", attributeId, value: "new" }
+            ] });
+
+            expect(hasReplaced).toBe(true);
+            expect(res.status).toBe(204);
+            const labels = becca.getNoteOrThrow(noteId).getOwnedAttributes("label").map(({ name, value }) => [ name, value ]);
+            expect(labels).toEqual([ [ "date", "new" ], [ "reminder", "script" ] ]);
         });
 
         it("creates a relation between two notes", async () => {

@@ -6,10 +6,11 @@
  * reminder object of scripts and ETAPI, and the definition that names the labels of a reminder.
  */
 
+import type { TaskStateMeaning } from "../task_states.js";
 import { normalize } from "../utils.js";
+import { findReminderClass, type ReminderClassName } from "./classes.js";
 import { getReminderMode, type ReminderPriority } from "./shorthand.js";
 
-const DEFINITION_PREFIX = "reminder:";
 /** The longest search of the list of reminders, in characters, after trimming. */
 export const REMINDER_SEARCH_MAX_LENGTH = 1000;
 /** The most distinct words of a search of the list of reminders. */
@@ -20,6 +21,8 @@ export type ReminderEdge = "start" | "end";
 
 /** `GET /api/reminders/notification/:id`: what the prompts of a card need. */
 export interface ReminderPromptInfo {
+    /** The class of the reminder, `null` while this instance lacks it: a card tells no class. */
+    class: ReminderClassName | null;
     /** The delay that _Custom_ of the Snooze picker starts from: the reminder's own, else 10m. */
     snooze: string;
     /** Whether Dismiss asks for a new date: the reminder asks for one and does not repeat. */
@@ -33,6 +36,24 @@ export interface ReminderPromptInfo {
      * both. Left out for a reminder without an end.
      */
     end?: string;
+    /**
+     * Only for a request with the `raisedAt` of the generation that the view shows. Left out for a
+     * card that takes no state, which `POST /api/reminders/mark` refuses.
+     */
+    mark?: ReminderMarkInfo;
+}
+
+/** What a choice of a state needs from the card of a task's own due date. */
+export interface ReminderMarkInfo {
+    /** The current day of the reminder zone on the backend's clock, `YYYY-MM-DD`. */
+    day: string;
+    /** The other cards of the task's own due date that wait, about this date or another one. */
+    otherCards: ReminderWaitingCard[];
+    /**
+     * When the same date notifies again if the task stays open: at a later notification time, or
+     * at the end of a snooze. In UTC to the millisecond, and left out for never.
+     */
+    nextAt?: string;
 }
 
 /** The generation of a card that an answer is about, as the notification API names it. */
@@ -41,6 +62,12 @@ export interface ReminderCardRef {
     id: string;
     /** The `raisedAt` of the generation, to the millisecond. */
     raisedAt: string;
+}
+
+/** A card that waits for an answer. */
+export interface ReminderWaitingCard extends ReminderCardRef {
+    /** The occurrence of the card in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
 }
 
 /** `POST /api/reminders/snooze`. */
@@ -72,9 +99,15 @@ export interface ReminderCardInfo {
     /** The generation that an answer names. */
     raisedAt: string;
     noteId: string;
+    /** The class of the reminder, `null` while this instance lacks it: a card tells no class. */
+    class: ReminderClassName | null;
     /** The occurrence of the card in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
     occurrence: string;
-    /** Whether a program can answer the generation: it is a card that no stored answer covers. */
+    /**
+     * Whether a program can answer the generation: it is a card that no stored answer covers, and
+     * its occurrence still counts. It does not once its task is closed or moves on, or its series
+     * lost it.
+     */
     isWaiting: boolean;
     /** How the occurrence was answered, while `isWaiting` is false. */
     answer?: "snoozed" | "dismissed";
@@ -96,6 +129,99 @@ export interface ReminderCardInfo {
     zone: string;
 }
 
+/**
+ * The labels that setting the state of a task writes, in the order of the writes: the due date with
+ * its rule, the label that keeps the series of a due date that moved, the reminder of the task, the
+ * time at which it was completed, and the state.
+ */
+export const TASK_STATE_LABELS = [
+    "dueDate", "taskRecurrence", "taskSeries", "reminder", "taskCompletedDate", "taskState"
+] as const;
+
+/**
+ * The labels that the state of a task is planned from: those that it writes, the time of the due
+ * date, and the flag of the notifications about that date.
+ */
+export const TASK_PLAN_LABELS = [ ...TASK_STATE_LABELS, "dueTime", "due" ] as const;
+
+export type TaskStateLabelName = typeof TASK_STATE_LABELS[number];
+export type TaskPlanLabelName = typeof TASK_PLAN_LABELS[number];
+
+/** A label that a plan was made from, with every field that a write can change. */
+export interface TaskPlanLabel {
+    attributeId: string;
+    name: TaskPlanLabelName;
+    value: string;
+    position: number;
+    isInheritable: boolean;
+    /** Whether the task owns the label, and does not take it from a parent or a template. */
+    isOwned: boolean;
+}
+
+/** One change of a plan. */
+export interface TaskPlanChange {
+    name: TaskStateLabelName;
+    /** The new value, or `null` to remove the labels of the name that the task owns. */
+    value: string | null;
+    /** The label to write, for the reminder of a task, which can have several of them. */
+    attributeId?: string;
+}
+
+/**
+ * `POST /api/reminders/mark`: sets the state of a task from the card of its own due date. The
+ * request has what the choice was made from, and is `stale` where any of it has changed.
+ */
+export interface ReminderMarkRequest extends ReminderCardRef {
+    /** The state that the task has. */
+    from: TaskStateMeaning;
+    /** The chosen state. */
+    to: TaskStateMeaning;
+    /** The other cards that waited, as `ReminderMarkInfo` gave them. */
+    otherCards: ReminderCardRef[];
+    /**
+     * Only with a state that leaves the task open: `nextAt` of `ReminderMarkInfo`, or `null`
+     * where it had none.
+     */
+    nextAt?: string | null;
+    /** Every label that the plan was made from, in the order of the walk. */
+    labels: TaskPlanLabel[];
+    /** The changes of the plan in the order of their writes, each label once. Can be empty. */
+    changes: TaskPlanChange[];
+    /** Only with a change of the due date: `day` of `ReminderMarkInfo`, from which it counts. */
+    day?: string;
+}
+
+/** The answer of `POST /api/reminders/mark`. */
+export interface ReminderMarkResponse {
+    /** The body of the request that takes the labels back. */
+    undo: ReminderMarkUndoRequest;
+}
+
+/**
+ * `POST /api/reminders/mark/undo`: gives a task the labels back that it had before
+ * `POST /api/reminders/mark`. The answer of the notification stays. `stale` where the labels of
+ * the task have changed since.
+ */
+export interface ReminderMarkUndoRequest {
+    noteId: string;
+    /** The labels of the task that a state is planned from, after the writes. */
+    labels: TaskPlanLabel[];
+    /** The labels that the writes changed or removed, as they were before. */
+    restore: TaskPlanLabel[];
+    /** The IDs of the labels that the writes added. */
+    added: string[];
+}
+
+/** What an answer with a state does to the due date of the task. */
+export interface AnsweredDueDate {
+    /** The occurrence that the pressed card is about. */
+    occurrence: string;
+    /** Whether the state closes a task, as `isClosingState()` tells it. */
+    isClosing: boolean;
+    /** The new due date, `YYYY-MM-DD`, where the state moves the task instead of closing it. */
+    nextDate?: string | null;
+}
+
 /** What an answer of a program did. */
 export interface ReminderAnswerResult {
     answer: "snoozed" | "dismissed";
@@ -110,11 +236,11 @@ export interface ReminderAnswerResult {
 /**
  * Why a reminder route refused: a field of the request has the wrong type or form
  * (`invalid-input`), the database has not opened yet (`not-initialized`) or is read-only
- * (`read-only`), the card of a Dismiss with a new start no longer waits, since another device
- * answered it or the reminder changed (`stale`), the new start has passed (`date-passed`), the
- * reminder cannot take the new start (`date-unwritable`), it takes no new start
- * (`no-reschedule`), the programs answered too often (`budget`), or another error, such as a
- * failed write (`internal`).
+ * (`read-only`), the card or its task is not as the request takes it to be (`stale`): the card of a
+ * Dismiss with a new start or of a state no longer waits, that of a snooze counts no more, or the
+ * task changed since a state or its undo was planned. The new start has passed (`date-passed`), the
+ * reminder cannot take it (`date-unwritable`) or takes none (`no-reschedule`), the programs
+ * answered too often (`budget`), or another error, such as a failed write (`internal`).
  */
 export type ReminderErrorCode =
     "invalid-input" | "not-initialized" | "read-only" | "stale" | "date-passed"
@@ -127,9 +253,15 @@ export interface ReminderErrorBody {
 
 /**
  * The fields of a reminder as `createReminder()` takes them: dates and times as text, and
- * durations as whole numbers of minutes.
+ * durations as whole numbers of minutes. A due date takes no end, no notification before one and
+ * no `trackOngoingProgress`.
  */
 export interface ReminderFields {
+    /**
+     * `reminder`, the default, or `due` for the due date of a task. A result leaves the default
+     * out.
+     */
+    class?: ReminderClassName;
     /** `YYYY-MM-DD`; for a repeating reminder, its first date. */
     startDate: string;
     /** `HH:mm`. */
@@ -177,12 +309,19 @@ export interface ReminderInfo extends ReminderFields {
     notifyBefore: ReminderEdge;
     /** The labels that define the reminder: see `formatReminderDefinition()`. */
     definition: string;
+    /**
+     * Set while the note is a task that is done or cancelled, and no date of the reminder is left
+     * that notifies until the task is reopened. Read only.
+     */
+    isSuppressed?: true;
     /** What a query found; absent in every other result. */
     occurrence?: ReminderOccurrenceInfo;
 }
 
 /** The parameters of a query of reminders. A name that is not listed here is ignored. */
 export interface ReminderSearchParams {
+    /** Only the reminders of this class; those of every class without it. */
+    class?: ReminderClassName;
     includeDismissed?: boolean;
     includeAdvanceNotification?: boolean;
     ancestorNoteId?: string;
@@ -287,7 +426,7 @@ export interface ReminderListEntry {
     snoozedUntil?: string;
     /** The card that waits, as the view shows it and the answer routes find it. Only `overdue`. */
     card?: ReminderCardRef;
-    /** The `#reminder` label of a shorthand reminder; absent for the longhand. */
+    /** The label of a shorthand reminder; absent for the longhand of its class. */
     attributeId?: string;
     /** The `#notificationGroup` of the reminder. */
     group?: string;
@@ -329,6 +468,8 @@ export interface ReminderListPage {
 
 /** The status of a note's reminders, as the reminder icon of the note tree shows it. */
 export interface ReminderStatusInfo {
+    /** The class of the reminder that has the status, left out for `reminder`. */
+    class?: ReminderClassName;
     status: ReminderStatus;
     /** When the notification of the status is due, in UTC to the millisecond. */
     time: string;
@@ -344,15 +485,22 @@ export type ReminderStatuses = Record<string, ReminderStatusInfo>;
 
 /**
  * `GET /api/reminders/note/:noteId/answers`: a notification of a reminder of the note whose
- * answer counts now. A dismissal counts until a later occurrence comes, a snooze until it ends.
+ * answer counts now, or that its closed task keeps back. A dismissal counts until a later
+ * occurrence comes, a snooze until it ends.
  */
 export interface ReminderNoteAnswer {
-    /** The `#reminder` label of a shorthand reminder, or `null` for the longhand. */
+    /** The class of the reminder, left out for `reminder`. */
+    class?: ReminderClassName;
+    /** The label of a shorthand reminder, or `null` for the longhand of its class. */
     attributeId: string | null;
     notifyBefore: ReminderEdge;
-    answer: "dismissed" | "snoozed";
-    /** The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
-    occurrence: string;
+    /** `suppressed` for a reminder with `isSuppressed`, whatever its last answer. */
+    answer: "dismissed" | "snoozed" | "suppressed";
+    /**
+     * The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. Left out
+     * for `suppressed`.
+     */
+    occurrence?: string;
     /** When the snooze ends, in UTC to the millisecond. */
     until?: string;
 }
@@ -366,8 +514,9 @@ export interface ReminderRemoveRequest {
      */
     isUnscheduledIncluded?: boolean;
     /**
-     * For a longhand: the labels of `REMINDER_GRANT_LABELS` that reach the note, in the order of the
-     * walk, as the client saw them. A longhand whose labels differ is not removed.
+     * For a longhand: the labels that define the reminders of its class (`grantLabels`) and
+     * `#notificationGroup` that reach the note, in the order of the walk, as the client saw them.
+     * A longhand whose labels differ is not removed.
      */
     expectedLabels?: SeenReminderLabel[];
 }
@@ -409,21 +558,38 @@ export interface ReminderApiErrorBody {
     code: ReminderApiErrorCode;
 }
 
-/** What a definition names: the longhand of a note, or its shorthand labels of one value. */
+/**
+ * Whether an answer with a state also answers another card of the task's own due date, one about
+ * `occurrence`: a state that leaves the task open answers the cards of the same date, a state that
+ * moves the task those of every date before the next one, and a state that closes it every card.
+ */
+export function isCoveredByAnswer(
+    occurrence: string, { occurrence: answered, isClosing, nextDate = null }: AnsweredDueDate
+): boolean {
+    if (!isClosing) {
+        return occurrence === answered;
+    }
+    // An occurrence starts with its date, so it sorts before a later date and not before its own.
+    return nextDate === null || occurrence < nextDate;
+}
+
+/** What a definition names: the longhand of a class, or its shorthand labels of one value. */
 export interface ReminderDefinitionRef {
+    reminderClass: ReminderClassName;
     noteId: string;
-    /** The value of the shorthand labels, `null` for the longhand. */
+    /** The value of the shorthand labels, `null` for the longhand of the class. */
     value: string | null;
 }
 
 /**
  * The definition of a reminder: `reminder:<noteId>` for the longhand of a note, and
- * `reminder:<noteId>@<value>` for the `#reminder` labels of the note with that value.
+ * `reminder:<noteId>@<value>` for the `#reminder` labels of the note with that value. The prefix
+ * is the name of the class.
  */
-export function formatReminderDefinition(noteId: string, value: string | null): string {
-    return value === null
-        ? `${DEFINITION_PREFIX}${noteId}`
-        : `${DEFINITION_PREFIX}${noteId}@${value}`;
+export function formatReminderDefinition(
+    reminderClass: ReminderClassName, noteId: string, value: string | null
+): string {
+    return value === null ? `${reminderClass}:${noteId}` : `${reminderClass}:${noteId}@${value}`;
 }
 
 /**
@@ -442,18 +608,19 @@ export function readReminderSearch(text: string): string[] | null {
 
 /**
  * Reads a definition. The note ID ends at the first `@`, and the value is the rest, as it is.
- * Returns `null` without the prefix, for an empty note ID, and for a value that is no shorthand.
+ * Returns `null` without the prefix of a class, for an empty note ID, and for a value that is no
+ * shorthand.
  */
 export function parseReminderDefinition(text: string): ReminderDefinitionRef | null {
-    if (!text.startsWith(DEFINITION_PREFIX)) {
-        return null;
-    }
-    const rest = text.substring(DEFINITION_PREFIX.length);
+    const colon = text.indexOf(":");
+    const reminderClass = colon < 0 ? null : findReminderClass(text.substring(0, colon));
+    const rest = text.substring(colon + 1);
     const at = rest.indexOf("@");
     const noteId = at < 0 ? rest : rest.substring(0, at);
     const value = at < 0 ? null : rest.substring(at + 1);
-    if (noteId === "" || (value !== null && getReminderMode(value) !== "shorthand")) {
+    if (!reminderClass || noteId === ""
+        || (value !== null && getReminderMode(value) !== "shorthand")) {
         return null;
     }
-    return { noteId, value };
+    return { reminderClass: reminderClass.name, noteId, value };
 }

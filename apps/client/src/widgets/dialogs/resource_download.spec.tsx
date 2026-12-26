@@ -226,6 +226,34 @@ describe("ResourceDownloadDialog", () => {
         expect(results).toEqual([ false ]);
     });
 
+    it("cancels nothing when the download ended before its start returned", async () => {
+        let respond = (_value: ResourceDownloadProgress) => {};
+        mocks.post.mockReturnValueOnce(new Promise((resolve) => respond = resolve));
+        await open();
+        await click("resource_download.download");
+        await hidden();
+        await act(async () => respond(progress({ status: "failed", error: "offline" })));
+        expect(mocks.post).toHaveBeenCalledOnce();
+        expect(results).toEqual([ false ]);
+    });
+
+    it("ignores the download of other resources", async () => {
+        mocks.post.mockResolvedValue(progress());
+        await open();
+        await click("resource_download.download");
+        const bar = () => container.querySelector("[role=progressbar]")
+            ?.getAttribute("aria-valuenow");
+        const resources = (id: string, receivedBytes: number) =>
+            [ { id, receivedBytes, totalBytes: 700, done: false } ];
+        await send(progress({ resources: resources("transcription.model", 300) }));
+        expect(bar()).toBe("300");
+        await send(progress({
+            downloadId: "d2", resourceIds: [ "other.model" ], status: "failed", error: "offline",
+            resources: resources("other.model", 10)
+        }));
+        expect(bar()).toBe("300");
+    });
+
     it("downloads nothing more once closed while it checks a finished download", async () => {
         let respond = (_value: ResourcesStatusResponse) => {};
         mocks.post.mockResolvedValue(progress());

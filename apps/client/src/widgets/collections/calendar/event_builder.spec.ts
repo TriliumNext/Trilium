@@ -4,13 +4,16 @@ import {
     EVENT_DATE_FIXTURES,
     EVENT_TREE_FIXTURES
 } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
-import { Calendar, EventInput } from "fullcalendar";
+import { Calendar, EventInput, EventSourceFuncInfo } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
 import themePlugin from "fullcalendar/themes/forma";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import server from "../../../services/server.js";
 import { buildEventTree, buildNote, buildNotes } from "../../../test/easy-froca.js";
-import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
+import {
+    buildEvent, buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay
+} from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
 import { serializeRecurrence } from "./recurrence_model.js";
 import { occurrenceKey } from "./selection.js";
@@ -135,6 +138,21 @@ describe("Building events", () => {
         expect(events[1]).toMatchObject({ title: "Note 2", start: "2025-05-07" });
     });
 
+    it("follows a relation of a custom title only once", async () => {
+        const noteIds = buildNotes([
+            { id: "farTitle", title: "Far" },
+            {
+                id: "nearTitle", title: "Near", "~myTitle": "farTitle", "#calendar:title": "myTitle"
+            },
+            {
+                title: "Note 1", "~myTitle": "nearTitle", "#startDate": "2025-05-05",
+                "#calendar:title": "myTitle"
+            }
+        ]);
+        const events = await buildEvents(noteIds);
+        expect(events.map(({ title }) => title)).toEqual([ "Near" ]);
+    });
+
     it("supports events without an end time", async () => {
         const noteIds = buildNotes([
             { title: "Note 1", "#startDate": "2025-05-05", "#endDate": "2025-05-05", "#startTime": "13:30" },
@@ -178,6 +196,48 @@ describe("Building events", () => {
     it("draws nothing for a start date that is no date", async () => {
         const noteIds = buildNotes([ { title: "Someday", "#startDate": "soon" } ]);
         expect(await buildEvents(noteIds)).toEqual([]);
+    });
+});
+
+describe("Building the events of a calendar root", () => {
+    it("draws the day notes of every month in range, and their children on the same day",
+        async () => {
+        const calendar = buildNote({ title: "Journal", "#calendarRoot": "" });
+        buildNotes([
+            {
+                id: "dec31", title: "Dec 31", "#dateNote": "2025-12-31",
+                children: [
+                    { id: "party", title: "Party" },
+                    { id: "dinner", title: "Dinner", "#startDate": "2020-01-01" }
+                ]
+            },
+            { id: "jan1", title: "Jan 1", "#dateNote": "2026-01-01" },
+            { id: "undated", title: "Undated", children: [ { id: "lost", title: "Lost" } ] }
+        ]);
+        const months: Record<string, Record<string, string>> = {
+            "2025-12": { "2025-12-31": "dec31" },
+            "2026-01": { "2026-01-01": "jan1", "2026-01-02": "undated" }
+        };
+        const get = vi.spyOn(server, "get").mockImplementation(async (url) =>
+            months[/notes-for-month\/([\d-]+)/.exec(url)?.[1] ?? ""] ?? {});
+
+        try {
+            const events = await buildEventsForCalendar(calendar, {
+                startStr: "2025-11-30T00:00:00", endStr: "2026-01-04T00:00:00"
+            } as EventSourceFuncInfo);
+
+            expect(get.mock.calls.map(([ url ]) => url)).toEqual(
+                [ "2025-11", "2025-12", "2026-01" ].map((month) =>
+                    `special-notes/notes-for-month/${month}?calendarRoot=${calendar.noteId}`));
+            expect(events.map(({ id, start, end, allDay }) => [ id, start, end, allDay ])).toEqual([
+                [ "dec31", "2025-12-31", "2026-01-01", true ],
+                [ "jan1", "2026-01-01", "2026-01-02", true ],
+                [ "party", "2025-12-31", "2026-01-01", true ],
+                [ "dinner", "2025-12-31", "2026-01-01", true ]
+            ]);
+        } finally {
+            get.mockRestore();
+        }
     });
 });
 

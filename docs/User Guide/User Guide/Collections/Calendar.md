@@ -324,7 +324,7 @@ To be notified about the end of the event as well, turn on _Remind at end_, belo
 
 The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list of _Remind_ opens a menu with the other settings. They can be changed while _Remind_ or _Remind at end_ is on:
 
-*   _Track ongoing progress_: meant for showing how far an event has run. It has no effect yet.
+*   _Track ongoing progress_: an upcoming feature, which will show how far an event has run. The menu doesn't have it yet.
 *   _Request reschedule_: after you press _Dismiss_ on the notification, Trilium asks for a new date and moves the event to it. This doesn't apply to a repeating event.
 *   _Priority_: how much attention the notifications ask for: _High_, _Normal_ or _Low_.
 
@@ -335,7 +335,7 @@ To be reminded of every event of a calendar, turn on _Start of every event_ or _
 In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the _Reminder defaults_ section has the same switches, named _Remind at the start of every event_ and _Remind at the end of every event_. _Notify_ below a switch sets the time of its notifications, with the same choices as in the popup. For a custom time, select _Custom_ and enter the number and the unit after the list. The _Notify_ of the start stays while its switch is off, and then sets the time for the events that turn on their own reminder in their popup. The _Notify_ of the end shows only while its switch is on. The section also sets the other settings for all the events:
 
 *   _Notification title prefix_: the text before the title of each notification, such as _Birthday_ in _Birthday: John Smith_. It is stored in the `#notificationGroup` label.
-*   _Priority_, _Track ongoing progress_ and _Request reschedule_: the same settings as in the popup.
+*   _Priority_ and _Request reschedule_: the same settings as in the popup. The upcoming _Track ongoing progress_ is not available here yet either.
 *   _Snooze duration_: the duration that _Custom_ starts from, in the list that _Snooze_ opens. _Default_ is 10 minutes.
 
 These settings are written as inheritable labels of the calendar note. Turning off both switches keeps the other settings and the time of the start, so they still apply to an event that turns on its own reminder in its popup. An event that also has a time of its own is notified at both times.

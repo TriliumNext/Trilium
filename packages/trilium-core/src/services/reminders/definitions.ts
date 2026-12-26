@@ -1,16 +1,24 @@
 /**
  * @module
  *
- * The reminders of a note (design 5): the longhand reminder, one per lead time, and the shorthand
- * reminders of the labels that the note owns, each with its key, its notification ID and
- * `effectiveSince` (design 6.1), and the faults of the labels that define no reminder (design
- * 5.4). Every label is read through the walk of `label_walk.ts`, in the order of design 5.1.
+ * The reminders of a note (design 5): the longhand reminder of each class, one per lead time, and
+ * the shorthand reminders of the labels that the note owns, each with its key, its notification
+ * ID and `effectiveSince` (design 6.1), and the faults of the labels that define no reminder
+ * (design 5.4). Every label is read through the walk of `label_walk.ts`, in the order of design
+ * 5.1, under the names that the class gives it (`classes.ts` of commons).
  */
 
 import {
     formatReminderDefinition,
     type ReminderEdge
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    findReminderClass,
+    getReminderClass,
+    REMINDER_CLASSES,
+    type ReminderClass,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     parseNoticeLabel,
     parseReminderDuration,
@@ -21,10 +29,10 @@ import {
     checkEventDates,
     EVENT_LABELS,
     type EventDates,
+    type EventLabelName,
     type EventTimes,
     getAnchorDistance,
-    readEventLabels,
-    RECURRENCE_EXCEPTION_LABEL
+    readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
@@ -35,13 +43,18 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
     getLastOccurrence,
-    parseSimpleRule,
     type SimpleRule,
     withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
+    findSeriesIdentity,
+    readSeriesForm,
+    type SeriesIdentity
+} from "@triliumnext/commons/src/lib/reminders/series_identity.js";
+import {
     getReminderMode,
     parseReminderPriority,
+    parseReminderRule,
     parseReminderShorthand,
     type ReminderPriority
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -49,8 +62,11 @@ import {
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
 import optionService from "../options.js";
-import { RECORD_LABEL, readActivationRecord } from "./activation.js";
-import { getReminderKey, getReminderNotificationId } from "./identity.js";
+import { type ActivationRecord, readActivationRecord, RECORD_LABEL } from "./activation.js";
+import { readPauses } from "./closings.js";
+import {
+    getReminderKey, getReminderNotificationId, type ReminderKeyInput
+} from "./identity.js";
 import {
     createLabelWalkPass,
     type LabelWalkPass,
@@ -58,17 +74,14 @@ import {
     readDateMs,
     walkNoteAttributes
 } from "./label_walk.js";
-import type { ScheduleDefinition } from "./schedule.js";
+import type { ReminderPause, ScheduleDefinition } from "./schedule.js";
 
-/** The most shorthand labels, and the most lead times of the longhand, that a note reads. */
+/** The most shorthand labels of a class, and lead times of its longhand, that a note reads. */
 export const MAX_REMINDERS_PER_KIND = 50;
 /** The time of day of a start without a time when the option cannot be read: 09:00. */
 const DEFAULT_ALL_DAY_TIME = 9 * 60;
 /** The most last occurrences of counted rules that `lastOccurrences` keeps. */
 const LAST_OCCURRENCES_KEPT = 10_000;
-/** The labels of the lead times of the start: the new name, and its alias until the release. */
-const START_NOTICE_LABELS = [ "reminder:notifyBeforeStart", "reminder:notifyInAdvance" ];
-const END_NOTICE_LABELS = [ "reminder:notifyBeforeEnd" ];
 const NO_LEAD: ReminderDuration = { days: 0, minutes: 0 };
 
 /**
@@ -91,8 +104,8 @@ export class LastOccurrenceMemo {
         // A rule with `COUNT` has no `UNTIL`, and the order of `BYDAY` changes no occurrence.
         const weekdays = [ ...new Set(rule.weekdays) ].sort().join(",");
         const exceptions = [ ...rule.exceptions ?? [] ].sort((a, b) => a - b).join(",");
-        const key =
-            `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count} ${exceptions}`;
+        const key = `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count} `
+            + `${!!rule.countsStart} ${exceptions}`;
         let last = this.kept.get(key);
         if (last === undefined) {
             last = this.step(rule, start);
@@ -116,9 +129,15 @@ export const lastOccurrences = new LastOccurrenceMemo(LAST_OCCURRENCES_KEPT);
 /** One reminder of a note. */
 export interface ReminderDefinition {
     noteId: string;
+    reminderClass: ReminderClassName;
     key: string;
+    /**
+     * The key that the dates and the rule of the reminder give. Another than `key` only for a
+     * series that moved, whose `key` stays that of its first dates (`series_identity.ts`).
+     */
+    fieldsKey: string;
     notificationId: string;
-    /** The `#reminder` label of a shorthand reminder, `null` for the longhand one. */
+    /** The label of a shorthand reminder, `null` for the longhand of the class. */
     shorthandAttributeId: string | null;
     /** The value of that label, `null` for the longhand reminder. */
     shorthandValue: string | null;
@@ -214,6 +233,7 @@ export interface LocatedNoteReminders {
 export interface KeptLastOccurrence {
     /** The notification ID of the entry, or the `off:` ID of a reminder that is off. */
     id: string;
+    reminderClass: ReminderClassName;
     sourceId: string | null;
     isLonghand: boolean;
     lastOccurrence: number;
@@ -222,16 +242,24 @@ export interface KeptLastOccurrence {
 /**
  * The last occurrences that the entries of a note kept, which a read takes in place of a count:
  * by source while the rows that the reader reads hash as they did, and otherwise only for the same
- * `#reminder` label under the same ID.
+ * shorthand label under the same ID.
  */
 export interface KeptLastOccurrences {
     isSameSource: boolean;
     entries: readonly KeptLastOccurrence[];
 }
 
+/** What a read of reminders can take from another one. */
+interface ReadOptions {
+    /** Gives what the callbacks of the classes read for every note. */
+    pass?: LabelWalkPass;
+    kept?: KeptLastOccurrences;
+}
+
 /** A reminder of the list by the label that gives it and its ID. */
 export interface ReminderLocator {
     id: string;
+    reminderClass: ReminderClassName;
     sourceId: string | null;
     isLonghand: boolean;
     isOff: boolean;
@@ -259,14 +287,34 @@ interface NoteLabels {
     list: ReminderRow[];
     /** The first label of each name, as `createLabelReader()` reads it. */
     first: Map<string, ReminderRow>;
+    /** The labels named as each class, its flags and its shorthands, in the order of the walk. */
+    flags: Map<string, ReminderRow[]>;
+    pass: LabelWalkPass;
+    /** The pauses of each class, read for its first reminder. */
+    pauses: Map<ReminderClassName, ReminderPause[]>;
 }
 
-/** What a longhand or a shorthand reminder gives before its identity. */
-interface ParsedReminder {
+/** The dates and the rule of a reminder. */
+interface ParsedDates {
     dates: EventDates;
     times: EventTimes;
     rule: SimpleRule | null;
     recurrence: string | null;
+}
+
+/** The dates of the longhand of a class, with the rows that gave them. */
+interface LonghandDates extends ParsedDates {
+    /** The rows that the key of every reminder reads. */
+    keyRows: ReminderRow[];
+    /** The rows that the key of a reminder of the end also reads. */
+    endRows: ReminderRow[];
+}
+
+/** What a longhand or a shorthand reminder gives before its identity. */
+interface ParsedReminder extends ParsedDates {
+    reminderClass: ReminderClassName;
+    /** The start and the rule that the key hashes for a series that moved, else `null`. */
+    identity: SeriesIdentity | null;
     leadTime: ReminderDuration;
     edge: ReminderEdge;
     priority: ReminderPriority;
@@ -290,7 +338,7 @@ interface ParsedReminder {
 type ReminderBase = Omit<ParsedReminder, "edge" | "leadTime" | "notices" | "datedRows"
     | "sourceId">;
 
-/** The longhand of a note before its definitions: its base and the lead times of both edges. */
+/** The longhand of a class before its definitions: its base and the lead times of both edges. */
 interface LonghandParts {
     base: ReminderBase;
     starts: LonghandNotice[];
@@ -302,7 +350,7 @@ interface LonghandParts {
     flags: ReminderRow[];
 }
 
-/** The reminders of one `#reminder` label, or the reminder that is off for one that gives none. */
+/** The reminders of one shorthand label, or the reminder that is off for one that gives none. */
 interface ShorthandParts {
     reminders: ParsedReminder[];
     off: ParsedReminder | null;
@@ -315,7 +363,7 @@ export function readNoteReminders(
     pass: LabelWalkPass = createLabelWalkPass()
 ): NoteReminders {
     const list = walkReminderNote(noteId, pass);
-    return typeof list === "string" ? skip(list) : readRemindersFrom(noteId, list, settings);
+    return typeof list === "string" ? skip(list) : readRemindersFrom(noteId, list, settings, pass);
 }
 
 /** The attributes that reach a note in the order of the walk, or why its reminders are not read. */
@@ -323,7 +371,7 @@ export function walkReminderNote(
     noteId: string,
     pass: LabelWalkPass = createLabelWalkPass()
 ): ReachingAttribute[] | "missing" | "hidden" | "unread" {
-    const note = becca.notes[noteId];
+    const note = becca.getNote(noteId);
     if (!note) {
         return "missing";
     }
@@ -333,27 +381,35 @@ export function walkReminderNote(
     return walkNoteAttributes(noteId, pass) ?? "unread";
 }
 
-/** The reminders of a note from its walked attributes: `readNoteReminders()` after the walk. */
+/**
+ * The reminders of a note from its walked attributes: `readNoteReminders()` after the walk.
+ *
+ * @param pass gives what the callbacks of the classes read for every note.
+ */
 export function readRemindersFrom(
     noteId: string,
     list: ReminderRow[],
-    settings: DefinitionSettings
+    settings: DefinitionSettings,
+    pass: LabelWalkPass = createLabelWalkPass()
 ): NoteReminders {
-    const { reminders, faults, skipped } = readLocatedReminders(noteId, list, settings);
+    const { reminders, faults, skipped } = readLocatedReminders(noteId, list, settings, { pass });
     return { reminders: reminders.map(({ definition }) => definition), faults, skipped };
 }
 
 /**
  * The reminders of a note from its walked attributes, each with the label that gives it, and the
- * reminders whose two notifications are off. Of two definitions with one key, the first counts.
+ * reminders whose two notifications are off: the longhand of each class in the order of the
+ * table, then the note's own shorthand labels in the order of the walk. Of two definitions that
+ * share one of their two keys, the first counts, so a label with the dates of a series that moved
+ * defines nothing beside it.
  */
 export function readLocatedReminders(
     noteId: string,
     list: ReminderRow[],
     settings: DefinitionSettings,
-    kept?: KeptLastOccurrences
+    { pass = createLabelWalkPass(), kept }: ReadOptions = {}
 ): LocatedNoteReminders {
-    const labels = indexLabels(noteId, list);
+    const labels = indexLabels(noteId, list, pass);
     if (labels.first.has("template")) {
         return { ...skip("template"), reminders: [], off: [] };
     }
@@ -362,9 +418,13 @@ export function readLocatedReminders(
     }
 
     const faults: DefinitionFault[] = [];
-    const longhand = readLonghandParts(labels, faults);
-    const parsed = longhand ? toLonghandReminders(longhand) : [];
-    const offParsed = longhand?.isOff ? [ toOffLonghand(longhand) ] : [];
+    const parsed: ParsedReminder[] = [];
+    const offParsed: ParsedReminder[] = [];
+    for (const reminderClass of REMINDER_CLASSES) {
+        const longhand = readLonghandParts(labels, faults, reminderClass);
+        parsed.push(...longhand ? toLonghandReminders(longhand) : []);
+        offParsed.push(...longhand?.isOff ? [ toOffLonghand(longhand) ] : []);
+    }
     for (const label of getOwnShorthands(labels)) {
         const parts = readShorthand(labels, label, faults);
         parsed.push(...parts.reminders);
@@ -378,7 +438,8 @@ export function readLocatedReminders(
     for (const reminder of parsed) {
         const definition = toDefinition(labels, reminder, settings, kept);
         if (!keys.has(definition.key)) {
-            keys.add(definition.key);
+            // Only a longhand has another `fieldsKey`, and the longhands come first.
+            keys.add(definition.key).add(definition.fieldsKey);
             reminders.push({ definition, sourceId: reminder.sourceId });
         }
     }
@@ -396,32 +457,37 @@ export function readLocatedReminders(
 }
 
 /**
- * The definitions of the located reminders alone, by their source: for a shorthand, its
- * `#reminder` label; for the longhand, its base once, then the located notice. A located reminder
- * whose source no longer gives its ID is left out. Which source owns a key comes from the read
- * that located the reminders.
+ * The definitions of the located reminders alone, by their source: for a shorthand, its label; for
+ * the longhand of a class, its base once, then the located notice. A located reminder whose
+ * source no longer gives its ID is left out. Which source owns a key comes from the read that
+ * located the reminders.
  */
 export function readSourceDefinitions(
     noteId: string,
     list: ReminderRow[],
     settings: DefinitionSettings,
     locators: readonly ReminderLocator[],
-    kept?: KeptLastOccurrences
+    { pass = createLabelWalkPass(), kept }: ReadOptions = {}
 ): Map<string, ReminderDefinition> {
-    const labels = indexLabels(noteId, list);
+    const labels = indexLabels(noteId, list, pass);
     const found = new Map<string, ReminderDefinition>();
     if (labels.first.has("template") || labels.first.has("archived")) {
         return found;
     }
 
     const faults: DefinitionFault[] = [];
-    const longhand = locators.some(({ isLonghand }) => isLonghand)
-        ? readLonghandParts(labels, faults)
-        : null;
+    const longhands = new Map<string, LonghandParts | null>();
+    for (const { isLonghand, reminderClass } of locators) {
+        if (isLonghand && !longhands.has(reminderClass)) {
+            longhands.set(reminderClass,
+                readLonghandParts(labels, faults, getReminderClass(reminderClass)));
+        }
+    }
     const shorthands = new Map(getOwnShorthands(labels)
         .map((label) => [ label.attribute.attributeId, label ]));
     for (const locator of locators) {
         let parsed: ParsedReminder[] = [];
+        const longhand = longhands.get(locator.reminderClass);
         if (locator.isLonghand && longhand) {
             parsed = locator.isOff
                 ? (longhand.isOff ? [ toOffLonghand(longhand) ] : [])
@@ -443,6 +509,38 @@ export function readSourceDefinitions(
         }
     }
     return found;
+}
+
+/** A place that gives reminders: a shorthand label, or the longhand of one class on a note. */
+export type ReminderSource = Pick<ReminderDefinition, "reminderClass" | "shorthandAttributeId">;
+
+/** Whether two reminders of one note come from one source. */
+export function isSameSource(a: ReminderSource, b: ReminderSource) {
+    return a.reminderClass === b.reminderClass
+        && a.shorthandAttributeId === b.shorthandAttributeId;
+}
+
+/**
+ * The dates that a class reads of a note, whether they notify or not: those of its longhand,
+ * whatever its flag and its notices say, and those of each shorthand label of the note. Dates or
+ * a rule at fault give none. A template has none.
+ */
+export function readNoteDates(
+    noteId: string, list: ReminderRow[], reminderClass: ReminderClass
+): ScheduleDefinition[] {
+    const labels = indexLabels(noteId, list, createLabelWalkPass());
+    if (labels.first.has("template")) {
+        return [];
+    }
+    const longhand = readLonghandDates(labels, [], reminderClass);
+    const shorthands = getOwnShorthands(labels)
+        .filter(({ attribute }) => attribute.name === reminderClass.name)
+        .flatMap((label) => {
+            const { reminders: [ reminder ], off } = readShorthand(labels, label, []);
+            return reminder ?? off ?? [];
+        });
+    return [ ...longhand ? [ longhand ] : [], ...shorthands ]
+        .map((dates) => toSchedule(dates, { leadTime: NO_LEAD, edge: "start" }));
 }
 
 /** The minutes after midnight of `reminderAllDayTime`, or 09:00 for a value that is no time. */
@@ -476,7 +574,8 @@ export function isTakenAsTemplate(noteId: string) {
 
 /**
  * Whether the five labels of an event read the same over the planned rows as over the walked
- * ones, so that a write moves no date and no rule of a calendar entry.
+ * ones, so that a write moves no date and no rule of a calendar entry. The dates of a task have
+ * fixed names, which no write of a reminder has.
  */
 export function keepsEventLabels(list: ReminderRow[], planned: ReminderRow[]) {
     const read = (rows: ReminderRow[]) =>
@@ -490,36 +589,102 @@ function skip(skipped: SkipReason): NoteReminders {
     return { reminders: [], faults: [], skipped };
 }
 
-function indexLabels(noteId: string, list: ReminderRow[]): NoteLabels {
+function indexLabels(noteId: string, list: ReminderRow[], pass: LabelWalkPass): NoteLabels {
     const first = new Map<string, ReminderRow>();
+    const flags = new Map<string, ReminderRow[]>(
+        REMINDER_CLASSES.map(({ name }): [ string, ReminderRow[] ] => [ name, [] ]));
     for (const entry of list) {
-        if (entry.attribute.type === "label" && !first.has(entry.attribute.name)) {
-            first.set(entry.attribute.name, entry);
+        const { type, name } = entry.attribute;
+        if (type === "label") {
+            flags.get(name)?.push(entry);
+            if (!first.has(name)) {
+                first.set(name, entry);
+            }
         }
     }
-    return { noteId, list, first };
+    return { noteId, list, first, flags, pass, pauses: new Map() };
 }
 
 /**
- * The longhand of a note (design 5.2): an empty `#reminder` reaches the note and no
- * `#reminder=off` does, and the note has a start date. `null` without one, or for one at fault.
+ * The longhand of a class on a note (design 5.2): an empty flag of the class reaches the note and
+ * none with `off` does, and the note has the start date of the class. `null` without one, or for
+ * one at fault. The callback of the class is no part of this: a reminder that it holds back is
+ * defined.
  */
-function readLonghandParts(labels: NoteLabels, faults: DefinitionFault[]): LonghandParts | null {
-    const flags = getLabels(labels, "reminder");
+function readLonghandParts(
+    labels: NoteLabels, faults: DefinitionFault[], reminderClass: ReminderClass
+): LonghandParts | null {
+    const { name, noticeLabels } = reminderClass;
+    /* v8 ignore next -- `indexLabels()` gives each class a list */
+    const flags = labels.flags.get(name) ?? [];
     const modes = flags.map(({ attribute }) => getReminderMode(attribute.value));
     if (!modes.includes("longhand") || modes.includes("off")) {
         return null;
     }
+    const read = readLonghandDates(labels, faults, reminderClass);
+    if (!read) {
+        return null;
+    }
 
-    const startDate = readEventLabel(labels, "startDate");
+    const parameters = reminderClass.labels;
+    const snoozeLabel = getFirst(labels, parameters.snooze);
+    const snooze = snoozeLabel?.attribute.value
+        ? parseReminderDuration(snoozeLabel.attribute.value, "snooze")
+        : null;
+    if (snoozeLabel?.attribute.value && !snooze) {
+        addFault(labels, faults, "unreadable", [ snoozeLabel ]);
+        return null;
+    }
+
+    let priority: ReminderPriority = "medium";
+    const priorityLabel = getFirst(labels, parameters.priority);
+    if (priorityLabel?.attribute.value.trim()) {
+        const value = parseReminderPriority(priorityLabel.attribute.value);
+        if (!value) {
+            addFault(labels, faults, "unreadable", [ priorityLabel ]);
+            return null;
+        }
+        priority = value;
+    }
+
+    const { keyRows, endRows, ...dates } = read;
+    const starts = readNoticeLabels(labels, faults, noticeLabels.start, NO_LEAD);
+    const ends = getEndAnchor(dates.times) === null
+        ? { notices: [], isOff: true }
+        : readNoticeLabels(labels, faults, noticeLabels.end, null);
+    const base: ReminderBase = {
+        ...dates,
+        reminderClass: name,
+        identity: readIdentity(labels, reminderClass),
+        priority,
+        hasStartNotification: starts.notices.length > 0,
+        hasEndNotification: ends.notices.length > 0,
+        snooze,
+        asksForReschedule: readFlag(labels, parameters.askForReschedule),
+        tracksOngoingProgress: readFlag(labels, parameters.trackOngoingProgress),
+        description: getFirst(labels, parameters.description)?.attribute.value || null,
+        anchorId: null,
+        shorthandAttributeId: null,
+        shorthandValue: null
+    };
+    return {
+        base, starts: starts.notices, ends: ends.notices, isOff: starts.isOff && ends.isOff,
+        keyRows, endRows, flags
+    };
+}
+
+/** The dates and the rule of the longhand of a class, whether it notifies or not. */
+function readLonghandDates(
+    labels: NoteLabels, faults: DefinitionFault[], reminderClass: ReminderClass
+): LonghandDates | null {
+    const startDate = readEventLabel(labels, "startDate", reminderClass);
     if (!startDate) {
         return null;
     }
-    const dateRows = [ startDate ];
-    const startTime = readEventLabel(labels, "startTime");
-    const endDate = readEventLabel(labels, "endDate");
-    const endTime = readEventLabel(labels, "endTime");
-    const recurrence = readEventLabel(labels, "recurrence");
+    const startTime = readEventLabel(labels, "startTime", reminderClass);
+    const endDate = readEventLabel(labels, "endDate", reminderClass);
+    const endTime = readEventLabel(labels, "endTime", reminderClass);
+    const recurrence = readEventLabel(labels, "recurrence", reminderClass);
     const dates: EventDates = {
         startDate: startDate.value,
         startTime: startTime?.value ?? null,
@@ -533,66 +698,38 @@ function readLonghandParts(labels: NoteLabels, faults: DefinitionFault[]): Longh
             [ startDate, startTime, endDate, endTime ].flatMap((row) => row?.rows ?? []));
         return null;
     }
-    const parsedRule = recurrence ? parseSimpleRule(recurrence.value) : null;
+    const parsedRule = recurrence ? parseReminderRule(recurrence.value, reminderClass) : null;
     if (recurrence && !parsedRule) {
         addFault(labels, faults, "unsupported", recurrence.rows);
         return null;
     }
     // Not among the dated rows: skipping one occurrence must not move `effectiveSince` past the
     // start of the current one.
-    const exceptions = parsedRule ? getLabels(labels, RECURRENCE_EXCEPTION_LABEL) : [];
+    const { exceptionLabel } = reminderClass;
+    const exceptions = parsedRule && exceptionLabel ? getLabels(labels, exceptionLabel) : [];
     const rule = parsedRule && withExceptions(parsedRule,
         exceptions.map(({ attribute }) => attribute.value));
 
-    const snoozeLabel = labels.first.get("reminder:snooze");
-    const snooze = snoozeLabel?.attribute.value
-        ? parseReminderDuration(snoozeLabel.attribute.value, "snooze")
-        : null;
-    if (snoozeLabel?.attribute.value && !snooze) {
-        addFault(labels, faults, "unreadable", [ snoozeLabel ]);
-        return null;
-    }
-
-    let priority: ReminderPriority = "medium";
-    const priorityLabel = labels.first.get("reminder:priority");
-    if (priorityLabel?.attribute.value.trim()) {
-        const value = parseReminderPriority(priorityLabel.attribute.value);
-        if (!value) {
-            addFault(labels, faults, "unreadable", [ priorityLabel ]);
-            return null;
-        }
-        priority = value;
-    }
-
-    const keyRows = [ ...dateRows, startTime, recurrence ]
-        .flatMap((row) => row?.rows ?? []);
-    // The key of the end reads the end date, and the end time only for a start with a time.
-    const endRows = [ endDate, checked.times.isAllDay ? null : endTime ]
-        .flatMap((row) => row?.rows ?? []);
-    const starts = readNoticeLabels(labels, faults, START_NOTICE_LABELS, NO_LEAD);
-    const ends = getEndAnchor(checked.times) === null
-        ? { notices: [], isOff: true }
-        : readNoticeLabels(labels, faults, END_NOTICE_LABELS, null);
-    const base: ReminderBase = {
+    return {
         dates: padTimes(dates),
         times: checked.times,
         rule,
         recurrence: recurrence?.value.trim() ?? null,
-        priority,
-        hasStartNotification: starts.notices.length > 0,
-        hasEndNotification: ends.notices.length > 0,
-        snooze,
-        asksForReschedule: readFlag(labels, "reminder:askForReschedule"),
-        tracksOngoingProgress: readFlag(labels, "reminder:trackOngoingProgress"),
-        description: labels.first.get("reminder:description")?.attribute.value || null,
-        anchorId: null,
-        shorthandAttributeId: null,
-        shorthandValue: null
+        keyRows: [ startDate, startTime, recurrence ].flatMap((row) => row?.rows ?? []),
+        // The key of the end reads the end date, and the end time only for a start with a time.
+        endRows: [ endDate, checked.times.isAllDay ? null : endTime ]
+            .flatMap((row) => row?.rows ?? [])
     };
-    return {
-        base, starts: starts.notices, ends: ends.notices, isOff: starts.isOff && ends.isOff,
-        keyRows, endRows, flags
-    };
+}
+
+/** The identity that a series keeps from before it moved, by the note's own label of the class. */
+function readIdentity(labels: NoteLabels, reminderClass: ReminderClass): SeriesIdentity | null {
+    const { seriesLabel } = reminderClass;
+    const values = seriesLabel === null ? [] : getLabels(labels, seriesLabel)
+        .filter(({ attribute }) => attribute.noteId === labels.noteId)
+        .map(({ attribute }) => attribute.value);
+    return values.length === 0 ? null : findSeriesIdentity(values, readSeriesForm(
+        (name) => labels.first.get(name)?.attribute.value ?? null, reminderClass));
 }
 
 /** The longhand reminders: one per lead time of each edge. */
@@ -644,7 +781,7 @@ interface LonghandNotice {
  * by default from one whose labels are at fault.
  */
 function readNoticeLabels(
-    labels: NoteLabels, faults: DefinitionFault[], names: string[],
+    labels: NoteLabels, faults: DefinitionFault[], names: readonly string[],
     fallback: ReminderDuration | null
 ): { notices: LonghandNotice[]; isOff: boolean } {
     const rows = labels.list.filter(({ attribute }) =>
@@ -671,11 +808,18 @@ function readNoticeLabels(
     return { notices: result, isOff: false };
 }
 
-/** The first 50 `#reminder` labels of the shorthand form that the note owns (design 5.3). */
-function getOwnShorthands(labels: NoteLabels): ReminderRow[] {
-    return labels.list.filter(({ attribute }) => attribute.noteId === labels.noteId
-        && attribute.type === "label" && attribute.name === "reminder"
-        && getReminderMode(attribute.value) === "shorthand").slice(0, MAX_REMINDERS_PER_KIND);
+/**
+ * The labels of the shorthand form that the note owns (design 5.3), the first 50 of each class, in
+ * the order of the walk.
+ */
+function getOwnShorthands({ noteId, list, flags }: NoteLabels): ReminderRow[] {
+    const own = [ ...flags.values() ].map((rows) => rows.filter(({ attribute }) =>
+        attribute.noteId === noteId && getReminderMode(attribute.value) === "shorthand"));
+    const counted = own.flatMap((rows) => rows.slice(0, MAX_REMINDERS_PER_KIND));
+    // Labels of one class are in their order already.
+    return own.filter((rows) => rows.length > 0).length < 2
+        ? counted
+        : list.filter((row) => counted.includes(row));
 }
 
 /**
@@ -685,7 +829,12 @@ function getOwnShorthands(labels: NoteLabels): ReminderRow[] {
 function readShorthand(
     labels: NoteLabels, label: ReminderRow, faults: DefinitionFault[]
 ): ShorthandParts {
-    const result = parseReminderShorthand(label.attribute.value);
+    const reminderClass = findReminderClass(label.attribute.name);
+    /* v8 ignore next 3 -- `getOwnShorthands()` gives the labels of the classes alone */
+    if (!reminderClass) {
+        return { reminders: [], off: null };
+    }
+    const result = parseReminderShorthand(label.attribute.value, reminderClass);
     if ("fault" in result) {
         addFault(labels, faults,
             result.fault === "unsupported-rule" ? "unsupported" : "unreadable", [ label ]);
@@ -704,6 +853,8 @@ function readShorthand(
         : null;
     const notices: ReminderNotices = { start: notifyBeforeStart, end: endLead ?? "off" };
     const base = {
+        reminderClass: reminderClass.name,
+        identity: null,
         dates: padTimes(reminder.dates),
         times: checked.times,
         rule: reminder.rule,
@@ -736,8 +887,11 @@ function readShorthand(
 }
 
 /** The ID of a reminder whose notifications are off: `off:` and its definition. */
-function toOffId(noteId: string, reminder: Pick<ParsedReminder, "shorthandValue">) {
-    return `off:${formatReminderDefinition(noteId, reminder.shorthandValue)}`;
+function toOffId(
+    noteId: string, { reminderClass, shorthandValue }: Pick<ParsedReminder, "reminderClass"
+        | "shorthandValue">
+) {
+    return `off:${formatReminderDefinition(reminderClass, noteId, shorthandValue)}`;
 }
 
 /**
@@ -759,45 +913,36 @@ function toDefinition(
     kept?: KeptLastOccurrences, offId?: string
 ): ReminderDefinition {
     const { noteId } = labels;
-    const { times, rule, edge } = reminder;
+    const { times, edge, identity, reminderClass } = reminder;
     const start = formatLocalDateTime(times.start, !times.isAllDay);
-    const key = getReminderKey({
-        anchorId: reminder.anchorId, start, recurrence: reminder.recurrence,
+    const fields: ReminderKeyInput = {
+        reminderClass, anchorId: reminder.anchorId, start, recurrence: reminder.recurrence,
         leadTime: reminder.leadTime, end: edge === "end" ? getEndAnchor(times) : null
-    });
+    };
+    const fieldsKey = getReminderKey(fields);
+    const key = identity
+        ? getReminderKey({ ...fields, start: identity.start, recurrence: identity.rule })
+        : fieldsKey;
     const notificationId = offId ?? getReminderNotificationId({
         noteId, key, zone: settings.zone,
         allDayTime: times.isAllDay ? settings.allDayTime : null
     });
-    let lastOccurrence: number | undefined;
 
     return {
         noteId,
+        reminderClass,
         key,
+        fieldsKey,
         notificationId,
         shorthandAttributeId: reminder.shorthandAttributeId,
         shorthandValue: reminder.shorthandValue,
         start,
         dates: reminder.dates,
-        schedule: {
-            start: times.start,
-            isAllDay: times.isAllDay,
-            // A start without a time ends at the midnight after its last day, whatever its end time.
-            end: times.isAllDay && times.end !== null
-                ? (getLastDay(times.end) + 1) * MINUTES_PER_DAY
-                : times.end,
-            rule,
-            // Stepped to at the first read: a search reads it only for a range that can pass it.
-            get lastOccurrence() {
-                lastOccurrence ??= rule
-                    ? findKept(kept, reminder, notificationId) ?? lastOccurrences.get(rule,
-                        times.start)
-                    : times.start;
-                return lastOccurrence;
-            },
+        schedule: toSchedule(reminder, {
             leadTime: reminder.leadTime,
-            edge
-        },
+            edge,
+            pauses: readNotePauses(labels, reminderClass)
+        }, () => findKept(kept, reminder, notificationId)),
         recurrence: reminder.recurrence,
         snooze: reminder.snooze,
         asksForReschedule: reminder.asksForReschedule,
@@ -815,9 +960,50 @@ function toDefinition(
 }
 
 /**
+ * The schedule of dates and a rule.
+ *
+ * @param findLast gives a last occurrence that was kept from an earlier read.
+ */
+function toSchedule(
+    { times, rule }: ParsedDates,
+    options: Pick<ScheduleDefinition, "leadTime" | "edge" | "pauses">,
+    findLast?: () => number | undefined
+): ScheduleDefinition {
+    const { start, end, isAllDay } = times;
+    let lastOccurrence: number | undefined;
+    return {
+        ...options,
+        start,
+        isAllDay,
+        // A start without a time ends at the midnight after its last day, whatever its end time.
+        end: isAllDay && end !== null ? (getLastDay(end) + 1) * MINUTES_PER_DAY : end,
+        rule,
+        // Stepped to at the first read: a search reads it only for a range that can pass it.
+        get lastOccurrence() {
+            lastOccurrence ??= rule
+                ? findLast?.() ?? lastOccurrences.get(rule, start)
+                : start;
+            return lastOccurrence;
+        }
+    };
+}
+
+/** The pauses of a class on the note, read once for all of its reminders. */
+function readNotePauses(labels: NoteLabels, reminderClass: ReminderClassName) {
+    let pauses = labels.pauses.get(reminderClass);
+    if (!pauses) {
+        const { noteId, list, first, pass } = labels;
+        pauses = readPauses(reminderClass,
+            { noteId, list, getFirst: (name) => first.get(name) }, pass);
+        labels.pauses.set(reminderClass, pauses);
+    }
+    return pauses;
+}
+
+/**
  * The last occurrence that an entry kept for a counted rule: under the same source, that of an
  * entry of the same source, which shares the start and the rule; across a changed source, only
- * that of the same `#reminder` label under the same ID, since a shorthand has no exceptions.
+ * that of the same shorthand label under the same ID, since a shorthand has no exceptions.
  */
 function findKept(kept: KeptLastOccurrences | undefined, reminder: ParsedReminder, id: string) {
     if (!kept || reminder.rule?.count === null) {
@@ -825,10 +1011,13 @@ function findKept(kept: KeptLastOccurrences | undefined, reminder: ParsedReminde
     }
     const isLonghand = reminder.shorthandAttributeId === null;
     for (const entry of kept.entries) {
+        if (entry.reminderClass !== reminder.reminderClass) {
+            continue;
+        }
         const isSameLabel = !isLonghand && !entry.isLonghand
             && entry.sourceId === reminder.shorthandAttributeId;
-        const isSameSource = isLonghand ? entry.isLonghand : isSameLabel;
-        if (kept.isSameSource ? isSameSource : isSameLabel && entry.id === id) {
+        const isOfSource = isLonghand ? entry.isLonghand : isSameLabel;
+        if (kept.isSameSource ? isOfSource : isSameLabel && entry.id === id) {
             return entry.lastOccurrence;
         }
     }
@@ -838,11 +1027,17 @@ function findKept(kept: KeptLastOccurrences | undefined, reminder: ParsedReminde
 /**
  * The newest date among the rows that make a reminder apply (design 6.1): its own rows, every
  * `template` and `inherit` relation of the walk, and the times of the activation records of its
- * kinds. A row's date is the date of the way that carried it first. A record of the kind `start`
- * or `end` counts for the longhand notifications of that edge.
+ * kinds. A row's date is the date of the way that carried it first. A record of a class counts for
+ * its longhand, and one of the kind `start` or `end` for the longhand notifications of that edge.
  */
 function getEffectiveSince(labels: NoteLabels, reminder: ParsedReminder) {
-    const isLonghand = reminder.shorthandAttributeId === null;
+    const isCounted = ({ scope, reminderClass }: ActivationRecord, isOwn: boolean) => {
+        if (reminderClass === null) {
+            return scope === "all" || isOwn;
+        }
+        return reminder.shorthandAttributeId === null && reminderClass === reminder.reminderClass
+            && (scope === "longhand" || scope === reminder.edge);
+    };
     let sinceMs = Math.max(-Infinity, ...reminder.datedRows.map((row) => row.sinceMs));
     for (const { attribute, sinceMs: rowMs } of labels.list) {
         if (attribute.type === "relation"
@@ -853,11 +1048,7 @@ function getEffectiveSince(labels: NoteLabels, reminder: ParsedReminder) {
         const record = attribute.type === "label" && attribute.name === RECORD_LABEL
             ? readActivationRecord(attribute)
             : null;
-        const isCounted = record?.kind === "all"
-            || (record?.kind === "longhand" && isLonghand)
-            || (record?.kind === reminder.edge && isLonghand)
-            || (record?.kind === "self" && attribute.noteId === labels.noteId);
-        if (record && isCounted) {
+        if (record && isCounted(record, attribute.noteId === labels.noteId)) {
             sinceMs = Math.max(sinceMs, record.timeMs);
         }
     }
@@ -870,18 +1061,26 @@ function getLabels(labels: NoteLabels, name: string) {
         attribute.type === "label" && attribute.name === name);
 }
 
+/** The first label of a parameter, `undefined` also for a parameter that the class lacks. */
+function getFirst(labels: NoteLabels, name: string | undefined) {
+    return name === undefined ? undefined : labels.first.get(name);
+}
+
 /**
- * A label of an event as `readEventLabels()` reads it: the label that `#calendar:<name>` names,
- * else the stock one, each by its first label and only with a value. `rows` are the labels that
- * gave the value, the `calendar:` label among them.
+ * A label of the dates of a class as `readEventLabels()` reads it: the label that
+ * `#calendar:<name>` names, for a class with such names, else the one of the class, each by its
+ * first label and only with a value. `rows` are the labels that gave the value, the `calendar:`
+ * label among them.
  */
-function readEventLabel(labels: NoteLabels, name: string) {
-    const rename = labels.first.get(`calendar:${name}`);
+function readEventLabel(
+    labels: NoteLabels, name: EventLabelName, { dates, hasCalendarNames }: ReminderClass
+) {
+    const rename = hasCalendarNames ? labels.first.get(`calendar:${name}`) : undefined;
     const custom = rename?.attribute.value ? labels.first.get(rename.attribute.value) : undefined;
     if (rename && custom?.attribute.value) {
         return { value: custom.attribute.value, rows: [ rename, custom ] };
     }
-    const stock = labels.first.get(name);
+    const stock = getFirst(labels, dates[name] ?? undefined);
     return stock?.attribute.value ? { value: stock.attribute.value, rows: [ stock ] } : null;
 }
 
@@ -900,8 +1099,8 @@ function padTimes(dates: EventDates): EventDates {
 }
 
 /** A flag of the longhand: empty or any value but `false`. */
-function readFlag(labels: NoteLabels, name: string) {
-    const label = labels.first.get(name);
+function readFlag(labels: NoteLabels, name: string | undefined) {
+    const label = getFirst(labels, name);
     return !!label && label.attribute.value.trim().toLowerCase() !== "false";
 }
 

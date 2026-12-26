@@ -318,7 +318,9 @@ describe("ink document", () => {
         const unread = [
             { o: "note", id: "a", noteId: "bad id", x: 0, y: 0, w: 100, h: 100 },
             { o: "note", id: "b", x: 0, y: 0, w: 100, h: 100 },
-            { o: "note", id: "c", noteId: "abc", x: 0, y: 0, w: 0, h: 100 }
+            { o: "note", id: "c", noteId: "abc", x: 0, y: 0, w: 0, h: 100 },
+            { o: "note", id: "d", noteId: "abc", x: "left", y: 0, w: 100, h: 100 },
+            { o: "note", id: "e", noteId: "abc", x: 0, y: 0, w: 100 }
         ];
         const doc = parseInkDocument(JSON.stringify({ version: 2, objects: unread }));
         expect(doc.notes).toEqual([]);
@@ -384,7 +386,7 @@ describe("ink document", () => {
     });
 
     it("falls back to an empty ruled page for missing or broken content", () => {
-        for (const content of [ "", null, "{", "{}", JSON.stringify({ objects: [ { p: [ 1 ] } ] }) ]) {
+        for (const content of [ "", null, "{", "{}", "[]", "null", "7", JSON.stringify({ objects: [ { p: [ 1 ] } ] }) ]) {
             expect(parseInkDocument(content)).toMatchObject({ paper: "ruled", layout: "pages", strokes: [], images: [], texts: [] });
         }
         expect(parseInkDocument(JSON.stringify({ paper: "plaid", objects: [] })).paper).toBe("ruled");
@@ -426,6 +428,23 @@ describe("ink document", () => {
         expect(builder.points).toHaveLength(before);
         expect(preview).toHaveLength(1);
         expect(preview[0].point).not.toEqual(finished[finished.length - 1].point);
+    });
+
+    it("leaves out samples that repeat the start, and predicted ones that do not move away from it", () => {
+        const look = { size: 10, simulatePressure: false };
+        const points = [ 0, 0, 0.5, 40, 0, 0.5, 80, 0, 0.5 ];
+        expect(buildStrokePoints({ ...look, points: [ 0, 0, 0.5, ...points ] }))
+            .toEqual(buildStrokePoints({ ...look, points }));
+        // A tap whose two samples lie on one place is a dot.
+        expect(buildStrokePoints({ ...look, points: [ 7, 8, 0.5, 7, 8, 0.5 ] }).map(({ point }) => point)).toEqual([ [ 7, 8 ] ]);
+
+        const builder = new StrokeBuilder(look);
+        builder.add(0, 0, 0.5);
+        expect(builder.preview([ 0, 0, 0.5, 1, 0, 0.5 ])).toEqual([]);
+        const [ ahead, ...others ] = builder.preview([ 1, 0, 0.5, 100, 0, 0.9 ]);
+        expect(others).toEqual([]);
+        expect(ahead.point[0]).toBeGreaterThan(10);
+        expect(builder.points).toHaveLength(1);
     });
 
     it("draws the curl at the end of a stroke instead of a ball beside it", () => {
@@ -724,6 +743,7 @@ describe("PageLayout", () => {
 
         const parse = (sheets: unknown) => parseInkDocument(JSON.stringify({ version: 2, objects: [], sheets })).sheets;
         expect(parse([ [ 500, 500 ], [ 0, 500 ], [ 600, 600 ] ])).toEqual([ { width: 500, height: 500 } ]);
+        expect(parse([ [ 500, 500 ], null, [ 600, 600 ] ])).toEqual([ { width: 500, height: 500 } ]);
         expect(parse([ [ 500, 1e9 ] ])).toBeUndefined();
         expect(parse("A4")).toBeUndefined();
     });
@@ -804,6 +824,25 @@ describe("splitStroke", () => {
         const dot = createStroke({ ...stroke, points: [ 5, 5, 0.5 ] });
         expect(splitStroke(dot, 12, 5, 12, 5, 8)).toEqual([]);
         expect(splitStroke(dot, 20, 5, 20, 5, 8)).toBeUndefined();
+        // A dot is as wide as the pen pressed.
+        const [ light, hard ] = [ 0.1, 1 ].map((pressure) =>
+            createStroke({ ...stroke, size: 20, sensitivity: 100, points: [ 5, 5, pressure ] }));
+        expect(splitStroke(light, 20, 5, 20, 5, 8)).toBeUndefined();
+        expect(splitStroke(hard, 20, 5, 20, 5, 8)).toEqual([]);
+    });
+
+    it("keeps the parts of a bent stroke that the eraser passes beside, and cuts where the pen rested", () => {
+        const look = { tool: "pen", color: AUTO_COLOR, size: 4, simulatePressure: false, sensitivity: 0, order: 0 } as const;
+        const bent = createStroke({ ...look, points: [ 0, 0, 0.5, 100, 0, 0.5, 100, 80, 0.5 ] });
+        // Level, across the part that goes down and 40 below the level one.
+        expect(splitStroke(bent, 80, 40, 120, 40, 8)?.map(({ points }) => points)).toEqual([
+            [ 0, 0, 0.5, 100, 0, 0.5, 100, 30, 0.5 ], [ 100, 50, 0.5, 100, 80, 0.5 ]
+        ]);
+
+        // The pen rested at 50, which leaves the same sample twice.
+        const rested = createStroke({ ...look, points: [ 0, 0, 0.5, 50, 0, 0.5, 50, 0, 0.5, 100, 0, 0.5 ] });
+        expect(splitStroke(rested, 50, 0, 50, 0, 8)?.map(xsOf)).toEqual([ [ 0, 40 ], [ 60, 100 ] ]);
+        expect(splitStroke(rested, 20, 0, 20, 0, 8)?.map(xsOf)).toEqual([ [ 0, 10 ], [ 30, 50, 50, 100 ] ]);
     });
 
     it("ends each piece where its round end meets the eraser, however hard the pen pressed", () => {

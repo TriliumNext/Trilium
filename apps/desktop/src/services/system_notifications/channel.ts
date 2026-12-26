@@ -7,16 +7,22 @@
  * and releases it when the system did not, so that the windows show their toast. It follows the
  * feed: it closes a system notification once its notification is read, removed or replaced, and
  * shows the progress of the feed on the taskbar, also while its option is off. A click or a button
- * goes to a window, which runs it as a press on the card in the panel. A window draws the icons.
+ * goes to a window, which runs it as a press on the card in the panel. A window draws the icons,
+ * and its render hooks change what a system notification shows when it shows and when its
+ * notification changes.
  */
 import type {
     ActionOutcome, NotificationAlert, NotificationFeed, NotificationFeedChange,
-    SystemNotificationFailure, SystemNotificationStatus, SystemNotificationTestOutcome,
-    SystemNotificationUnavailableReason, TriliumNotification
+    NotificationRenderFilter, NotificationRendition, SystemNotificationFailure,
+    SystemNotificationStatus, SystemNotificationTestOutcome, SystemNotificationUnavailableReason,
+    TriliumNotification
 } from "@triliumnext/commons";
 import { canRunHandler } from "@triliumnext/commons";
+import {
+    checkRenderFilter, isSameRendition, MAX_RENDER_FILTERS
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import { REMINDER_HANDLERS } from "@triliumnext/commons/src/lib/notifications.js";
 import { becca, cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
 import type {
     BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
@@ -32,13 +38,14 @@ import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
 import { NotificationIcons } from "./icons.js";
 import {
-    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed,
-    isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
-    type PresentedNote, presentNotification, presentSummary, presentTest, type ToastActivation,
-    toNativeOptions
+    getBaseRendition, getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed,
+    isSamePresentation, isSensitive, parseToastArguments, type Presentation,
+    type PresentedButton, type PresentedNote, presentNotification, presentSummary, presentTest,
+    type ToastActivation, toNativeOptions
 } from "./presentation.js";
 import { NativeNotification } from "./presenter.js";
 import { type Press, PressGate, PressRelay } from "./press_relay.js";
+import { NotificationRenditions, type WindowRendition } from "./renditions.js";
 
 export const DESKTOP_CHANNEL_ID = "trilium:desktop";
 /** After a display that failed, the channel claims nothing for this long. */
@@ -57,7 +64,7 @@ const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
     "opened", "handled", "no-handler", "not-found", "stale", "failed"
 ]);
 /** Every window registers these handlers before its companion reports, so they always count. */
-const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set([ REMINDER_HANDLER ]);
+const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set(REMINDER_HANDLERS);
 /** Electron shows a value above 1 as a progress without a known end. Linux shows nothing then. */
 const INDETERMINATE_PROGRESS = 2;
 /** The folder of the pictures of icons on Windows, in the Electron profile. */
@@ -69,6 +76,9 @@ export type ChannelRelay = Pick<PressRelay,
 
 /** What the channel needs of the pictures of icons. */
 export type ChannelIcons = Pick<NotificationIcons, "get" | "load">;
+
+/** What the channel needs of the render hooks of the windows. */
+export type ChannelRenditions = Pick<NotificationRenditions, "isWanted" | "load">;
 
 /** A claim of `isShown` that the channel made in a turn. */
 interface Claim {
@@ -83,6 +93,45 @@ interface Claim {
 /** The generation of a notification, or `null` for the summary of the reminders. */
 type Target = { id: string; raisedAt: string } | null;
 
+/** A notification that a window can be asked about, with what shows without a render hook. */
+interface RenderSource {
+    notification: TriliumNotification;
+    note: PresentedNote | null;
+    base: NotificationRendition;
+}
+
+/** What the channel reads before it shows a notification, or the summary of the reminders. */
+interface Reading {
+    target: Target;
+    /** The handler of the notification, when a window can run it. */
+    handler?: string;
+    /** What shows without a render hook. */
+    base: Presentation;
+    /** `null` for the summary, which no window renders. */
+    source: RenderSource | null;
+}
+
+/** What a display waited for so far. */
+interface Waited {
+    /** What a window made of the notification, when one was asked. */
+    answer?: WindowRendition;
+    /** Whether the picture of the icon was asked for: the display takes what the cache has. */
+    isIconAwaited?: boolean;
+}
+
+/** What one system notification shows, and the base that it was made from. */
+interface PresentationPair {
+    base: Presentation;
+    /** The base itself, or the presentation of what a window made of it. */
+    presentation: Presentation;
+}
+
+/** The object of a system notification, with what it shows. */
+interface ShownObject {
+    object: NativeNotification;
+    pair: PresentationPair;
+}
+
 /** The system notification of a notification or of the summary, from before its first `show()`. */
 interface NotificationRecord {
     key: string;
@@ -92,12 +141,14 @@ interface NotificationRecord {
     handler?: string;
     /** The claim of the alert until the first presentation ends it. */
     claim: Claim | null;
-    /** The newest presentation that did not fail. */
-    presentation: Presentation;
-    /** The object that the system shows, with its presentation. */
-    current: { object: NativeNotification; presentation: Presentation } | null;
-    /** The object of a newer presentation, until the system shows it. */
-    next: NativeNotification | null;
+    /** The newest pair that did not fail, also once its object is hidden. */
+    pair: PresentationPair;
+    /** The object that the system shows. */
+    current: ShownObject | null;
+    /** The object of a newer pair, until the system shows it. */
+    next: ShownObject | null;
+    /** What the refresh that waits was started for. A newer refresh takes its place. */
+    preparation: { base: NotificationRendition } | null;
     /** The number of presentations so far, which their native IDs count. */
     count: number;
     /** When the last presentation was shown, on the clock of `performance.now()`. */
@@ -140,7 +191,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         /** Why this device cannot show system notifications, from the checks before Electron. */
         private readonly unavailableReason: SystemNotificationUnavailableReason | undefined,
         private readonly relay: ChannelRelay,
-        private readonly icons: ChannelIcons
+        private readonly icons: ChannelIcons,
+        private readonly renditions: ChannelRenditions
     ) {
         relay.onHandlersChanged((changed) =>
             this.guard("handlers", () => this.onHandlersChanged(changed)));
@@ -268,35 +320,30 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     }
 
     /**
-     * Shows a claimed alert, after the turn, from a new read of the public view. When the cache
-     * lacks the picture of its icon, a window draws it first, and the alert is read again.
-     *
-     * @param isIconAwaited whether the picture was asked for: the display takes what the cache has.
+     * Shows a claimed alert, after the turn, from a new read of the public view. After each wait
+     * of {@link prepare}, the alert is read again, until the host counts the claim as released.
      */
-    private display(alert: NotificationAlert, claim: Claim, isIconAwaited = false) {
+    private display(alert: NotificationAlert, claim: Claim, waited: Waited = {}) {
         const port = this.port;
-        if (!port) {
+        if (!port || performance.now() >= claim.settlesAtMs) {
             return;
         }
 
-        const found = this.isEnabled() ? this.readAlert(port, alert, claim.key) : null;
-        if (!found) {
+        const reading = this.isEnabled() ? this.readAlert(port, alert, claim.key) : null;
+        if (!reading) {
             // Withdrawn: the claim gives its place back, and the channel does not pause.
             port.releaseAlert(claim.key);
             this.recentClaims.delete(claim);
             return;
         }
-        const { icon } = found.presentation;
-        if (icon && !isIconAwaited && !this.icons.get(icon)) {
-            void this.icons.load(icon).then(() =>
-                this.guard("display", () => this.display(alert, claim, true)));
-            return;
-        }
-        if (performance.now() >= claim.settlesAtMs) {
+        const pair = this.prepare(reading, waited);
+        if (pair instanceof Promise) {
+            void pair.then((next) =>
+                this.guard("display", () => this.display(alert, claim, next)));
             return;
         }
 
-        if (!found.target) {
+        if (!reading.target) {
             for (const record of [ ...this.records.values() ]) {
                 if (!record.target) {
                     this.closeRecord(record);
@@ -306,74 +353,116 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         const record: NotificationRecord = {
             key: claim.key,
             port,
-            target: found.target,
-            handler: found.handler,
+            target: reading.target,
+            handler: reading.handler,
             claim,
-            presentation: found.presentation,
+            pair,
             current: null,
             next: null,
+            preparation: null,
             count: 0,
             shownAtMs: 0,
             timer: undefined
         };
         this.addRecord(record);
-        this.showPresentation(record, found.presentation, claim.isSilent);
+        this.showPresentation(record, pair, claim.isSilent);
     }
 
     /** What a claimed alert shows now, or `null` once its generation is gone or not pending. */
-    private readAlert(port: BackendNotificationPort, alert: NotificationAlert, key: string) {
+    private readAlert(
+        port: BackendNotificationPort,
+        alert: NotificationAlert,
+        key: string
+    ): Reading | null {
         if (alert.kind !== "notification") {
             return readSummary(port, alert.count);
         }
 
         const notification = port.find(alert.notification.id);
-        if (notification?.notificationId !== key || notification.state !== "pending") {
-            return null;
-        }
+        return notification?.notificationId === key && notification.state === "pending"
+            ? this.readNotification(notification)
+            : null;
+    }
+
+    /** What a notification shows without a render hook, with the note that it refers to. */
+    private readNotification(notification: TriliumNotification) {
+        const note = findNote(notification);
+        const base = getBaseRendition(notification, note);
         return {
             target: { id: notification.id, raisedAt: notification.raisedAt },
             handler: canRunHandler(notification) ? notification.handler : undefined,
-            presentation: this.present(notification)
-        };
-    }
-
-    /** The presentation of a notification, with the note that it refers to. */
-    private present(notification: TriliumNotification) {
-        return presentNotification(notification, this.hasHandler, findNote(notification));
+            base: presentNotification(notification, this.hasHandler, note, base),
+            source: { notification, note, base }
+        } satisfies Reading;
     }
 
     /**
-     * Shows a presentation of a record, with the picture of its icon that the cache has. Only the
-     * first one can make a sound.
+     * What shows for a reading, once nothing is left to wait for: the answer of a window whose
+     * render hooks select the notification, then the picture of the icon, when the cache lacks it.
+     * An answer about another content is dropped, and the waits start over.
+     *
+     * @param shown what the system shows already. Its picture is not asked for again.
+     * @returns the pair to show, or a wait, after which the caller reads the notification again.
+     */
+    private prepare(
+        { base, source }: Reading,
+        waited: Waited,
+        shown?: Presentation
+    ): PresentationPair | Promise<Waited> {
+        const answer = source && waited.answer && isAnswerAbout(waited.answer, source)
+            ? waited.answer
+            : undefined;
+        if (source && !answer && this.renditions.isWanted(source.notification, source.note)) {
+            return this.renditions.load(source.notification, source.base)
+                .then((loaded) => ({ answer: loaded }));
+        }
+
+        const presentation = source && answer
+            ? presentNotification(source.notification, this.hasHandler, source.note,
+                answer.rendition)
+            : base;
+        const { icon } = presentation;
+        const isIconAwaited = waited.isIconAwaited && waited.answer === answer;
+        if (icon && !isIconAwaited && !this.icons.get(icon)
+            && !(shown && this.isSame(shown, presentation))) {
+            return this.icons.load(icon).then(() => ({ answer, isIconAwaited: true }));
+        }
+        return { base, presentation };
+    }
+
+    /**
+     * Shows a pair of a record, with the picture of its icon that the cache has. Only the first one
+     * can make a sound.
      */
     private showPresentation(
         record: NotificationRecord,
-        presentation: Presentation,
+        pair: PresentationPair,
         isSilent: boolean
     ) {
+        const { icon } = pair.presentation;
         record.count++;
         record.shownAtMs = performance.now();
-        record.presentation = presentation;
-        const object: NativeNotification = new NativeNotification(toNativeOptions(presentation, {
+        const object = new NativeNotification(toNativeOptions(pair.presentation, {
             nativeId: `${record.key}.${record.count}`,
             isSilent,
             platform: process.platform,
-            picture: presentation.icon ? this.icons.get(presentation.icon) : null
+            picture: icon ? this.icons.get(icon) : null
         }), {
-            onShown: () => this.guard("shown", () => this.onShown(record, object)),
+            onShown: () => this.guard("shown", () => this.onShown(record, shown)),
             onFailed: (failure) => this.guard("failed", () => this.onFailed(record, failure)),
-            onClick: () => this.guard("click",
-                () => this.onPressed(record, object, presentation, null)),
-            onAction: (position) => this.guard("action",
-                () => this.onPressed(record, object, presentation, position)),
+            onClick: () => this.guard("click", () => this.onPressed(record, shown, null)),
+            onAction: (position) =>
+                this.guard("action", () => this.onPressed(record, shown, position)),
             onClose: (isByUser) => this.guard("close", () => this.onClose(record, isByUser))
         });
-        record.next = object;
+        const shown: ShownObject = { object, pair };
+        record.next = shown;
+        record.pair = pair;
         object.show();
     }
 
-    /** The system showed a presentation: it ends the claim, and replaces the older one. */
-    private onShown(record: NotificationRecord, object: NativeNotification) {
+    /** The system showed an object: it ends the claim, and the object replaces the older one. */
+    private onShown(record: NotificationRecord, shown: ShownObject) {
         const { claim } = record;
         if (claim) {
             record.claim = null;
@@ -385,8 +474,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.recordSuccess();
         }
         record.current?.object.close();
-        // The object that shows has the newest presentation, with any newer revision.
-        record.current = { object, presentation: record.presentation };
+        record.current = shown;
         record.next = null;
     }
 
@@ -397,9 +485,9 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             record.port.releaseAlert(record.claim.key);
             record.claim = null;
         }
-        // A presentation that replaced another one leaves the older one on screen.
+        // A replacement that failed leaves the older object on screen, with its own pair.
         if (record.current) {
-            record.presentation = record.current.presentation;
+            record.pair = record.current.pair;
         } else {
             this.deleteRecord(record);
         }
@@ -411,15 +499,12 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
      */
     private onPressed(
         record: NotificationRecord,
-        object: NativeNotification,
-        own: Presentation,
+        { object, pair }: ShownObject,
         position: number | null
     ) {
-        /* v8 ignore next -- only the object that shows reports a press */
-        const presentation = record.current?.object === object ? record.current.presentation : own;
         this.deleteRecord(record);
-        this.gate.accept(object.nativeId, position !== null, () =>
-            this.relay.relay(toPress(record.target, record.handler, presentation, position)));
+        this.gate.accept(object.nativeId, position !== null, () => this.relay.relay(
+            toPress(record.target, record.handler, pair.presentation, position)));
     }
 
     /**
@@ -440,15 +525,14 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
 
     /**
      * The press of an activation. A button needs the digest of the buttons that its notification
-     * shows now: of the record, or of the generation after a restart. A press on `record.next`,
-     * which the system can show before its `show` grace ends, uses the newest presentation.
+     * shows now: of the record, or of the generation after a restart. A press can name
+     * `record.next`, which the system can show before its `show` grace ends.
      */
     private resolveActivation({ nativeId, key, position, digest }: ToastActivation): Press {
         const record = this.records.get(key);
         if (record) {
-            const presentation = record.next?.nativeId === nativeId
-                ? record.presentation
-                : record.current?.presentation ?? record.presentation;
+            const shown = record.next?.object.nativeId === nativeId ? record.next : record.current;
+            const { presentation } = shown?.pair ?? record.pair;
             return toPress(record.target, record.handler, presentation, position, digest);
         }
 
@@ -509,20 +593,43 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 this.closeRecord(record);
                 continue;
             }
-            const presentation = this.present(notification);
-            if (isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
-                takeRevision(record, presentation, this.isProgressCompared);
-                continue;
+            const { base } = this.readNotification(notification);
+            this.revoke(record, base);
+            const shown = this.findShown(record, base);
+            if (shown) {
+                takeBase(record, shown, base);
+            } else {
+                this.scheduleRefresh(record, target, 0);
             }
-            // A notification that became sensitive closes now: what it showed can be private text.
-            if (presentation.isSensitive && !record.presentation.isSensitive) {
-                this.hide(record);
-            }
-            this.scheduleRefresh(record, target, 0);
         }
     }
 
-    /** Shows a notification again with its new presentation, at most once in the throttle time. */
+    /**
+     * Closes what a record shows once its notification became sensitive. It comes before any
+     * comparison, as the public text can look the same as the private text or the text of a hook.
+     */
+    private revoke(record: NotificationRecord, base: Presentation) {
+        const isPlain = [ record.current, record.next ].some((shown) =>
+            shown && !shown.pair.base.isSensitive);
+        if (base.isSensitive && isPlain) {
+            this.hide(record);
+        }
+    }
+
+    /**
+     * The newest object of a record, if it was made from a base that shows the same. There is none
+     * after a {@link hide}.
+     */
+    private findShown(record: NotificationRecord, base: Presentation) {
+        const shown = record.next ?? record.current;
+        return shown && this.isSame(shown.pair.base, base) ? shown : null;
+    }
+
+    private isSame(a: Presentation, b: Presentation) {
+        return isSamePresentation(a, b, this.isProgressCompared);
+    }
+
+    /** Refreshes a record after the throttle time of its last display. */
     private scheduleRefresh(
         record: NotificationRecord,
         target: NonNullable<Target>,
@@ -533,26 +640,33 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
 
         const waitMs = Math.max(delayMs, record.shownAtMs + THROTTLE_MS - performance.now());
-        record.timer = setTimeout(() => this.guard("refresh", () => {
-            record.timer = undefined;
-            this.refresh(record, target);
-        }), waitMs);
+        record.timer = setTimeout(
+            () => this.guard("refresh", () => this.refresh(record, target)), waitMs);
     }
 
     /**
-     * Shows a notification again from a new read of the feed. When the cache lacks the picture of
-     * its icon, a window draws it first, and the notification is read again.
+     * Shows a notification again from a new read of the feed, unless what the system shows was made
+     * from the same base. After each wait of {@link prepare}, the notification is read again.
      *
-     * @param isIconAwaited whether the picture was asked for: the refresh takes what the cache has.
+     * The newest content owns the preparation of a record. A refresh for the content that is being
+     * prepared ends, and one for another content takes its place, so that the older wait ends
+     * without a display.
      */
     private refresh(
         record: NotificationRecord,
         target: NonNullable<Target>,
-        isIconAwaited = false
+        waited: Waited = {}
     ) {
+        clearTimeout(record.timer);
+        record.timer = undefined;
         // The system has not shown the last presentation yet: try again after the throttle.
         if (record.next) {
             this.scheduleRefresh(record, target, THROTTLE_MS);
+            return;
+        }
+        // The host counts the claim as released, and the windows show the toast in its place.
+        if (record.claim && performance.now() >= record.claim.settlesAtMs) {
+            this.deleteRecord(record);
             return;
         }
 
@@ -561,29 +675,35 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.closeRecord(record);
             return;
         }
-        const presentation = this.present(notification);
-        // After a hide, the replacement shows even when its presentation is the same.
-        if (record.current
-            && isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
-            takeRevision(record, presentation, this.isProgressCompared);
+        const reading = this.readNotification(notification);
+        this.revoke(record, reading.base);
+        const unchanged = this.findShown(record, reading.base);
+        if (unchanged) {
+            takeBase(record, unchanged, reading.base);
             return;
         }
-        // The host counts the claim as released, and the windows show the toast in its place.
-        if (record.claim && performance.now() >= record.claim.settlesAtMs) {
-            this.deleteRecord(record);
+        if (record.preparation && isSameRendition(record.preparation.base, reading.source.base)) {
             return;
         }
-        const { icon } = presentation;
-        if (icon && !isIconAwaited && !this.icons.get(icon)) {
-            void this.icons.load(icon).then(() => this.guard("refresh", () => {
-                if (this.records.get(record.key) === record) {
-                    this.refresh(record, target, true);
+
+        record.preparation = null;
+        const { current } = record;
+        const pair = this.prepare(reading, waited, current?.pair.presentation);
+        if (pair instanceof Promise) {
+            const preparation = { base: reading.source.base };
+            record.preparation = preparation;
+            void pair.then((next) => this.guard("refresh", () => {
+                if (record.preparation === preparation) {
+                    record.preparation = null;
+                    this.refresh(record, target, next);
                 }
             }));
-            return;
+        } else if (current && this.isSame(current.pair.presentation, pair.presentation)) {
+            takePair(record, current, pair);
+        } else {
+            // A replacement that takes over the claim of a revoked object is the first display.
+            this.showPresentation(record, pair, record.claim?.isSilent ?? true);
         }
-        // A replacement that takes over the claim of a revoked object is the first display.
-        this.showPresentation(record, presentation, record.claim?.isSilent ?? true);
     }
 
     /**
@@ -593,7 +713,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     private hide(record: NotificationRecord) {
         record.current?.object.close();
         record.current = null;
-        record.next?.close();
+        record.next?.object.close();
         record.next = null;
     }
 
@@ -617,8 +737,9 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
 
     private deleteRecord(record: NotificationRecord) {
         clearTimeout(record.timer);
+        record.preparation = null;
         record.current?.object.close();
-        record.next?.close();
+        record.next?.object.close();
         this.records.delete(record.key);
     }
 
@@ -752,14 +873,16 @@ export function setupSystemNotifications() {
     const icons = new NotificationIcons(relay, process.platform === "win32"
         ? path.join(electron.app.getPath("userData"), ICON_FOLDER)
         : null);
-    const channel = new DesktopNotificationChannel(getStaticUnavailableReason(), relay, icons);
+    const renditions = new NotificationRenditions(relay);
+    const channel = new DesktopNotificationChannel(getStaticUnavailableReason(), relay, icons,
+        renditions);
 
     electron.ipcMain.on("notification-surface-state", (event, state: unknown) => {
         try {
             const handlers = readHandlerNames(state);
             const window = electron.BrowserWindow.fromWebContents(event.sender);
             if (handlers && window) {
-                relay.report(event.sender, window, handlers);
+                relay.report(event.sender, window, handlers, readRenderFilters(state));
                 channel.prefetchIcons();
             }
         } catch (e) {
@@ -772,6 +895,14 @@ export function setupSystemNotifications() {
                 icons.receive(event.sender.id, requestId, dataUrl);
             } catch (e) {
                 logFailure("notification-icon-result", e);
+            }
+        });
+    electron.ipcMain.on("notification-render-result",
+        (event, requestId: unknown, patch: unknown) => {
+            try {
+                renditions.receive(event.sender.id, requestId, patch);
+            } catch (e) {
+                logFailure("notification-render-result", e);
             }
         });
     electron.ipcMain.on("notification-press-start", (event, pressId: unknown) => {
@@ -800,6 +931,7 @@ export function setupSystemNotifications() {
         channel.end();
         relay.dispose();
         icons.dispose();
+        renditions.dispose();
     });
     electron.app.on("browser-window-created", (_event, window) => {
         // A window gets its taskbar button when it shows, so it gets the progress then.
@@ -905,28 +1037,37 @@ function toPress(
     return { target, handler, action: { index: button.index, id: button.id, revision } };
 }
 
-/**
- * Gives a record the revision of a presentation that shows the same. The shown object takes it
- * too when it shows that presentation, so that its buttons stay current.
- *
- * @param isProgressCompared whether a presentation with another progress shows something else.
- */
-function takeRevision(
-    record: NotificationRecord,
-    presentation: Presentation,
-    isProgressCompared: boolean
+/** Whether a window was asked about a notification as it is now, which is not sensitive. */
+function isAnswerAbout(
+    answer: WindowRendition,
+    { notification, note, base }: RenderSource
 ) {
-    const { current } = record;
-    if (current && isSamePresentation(current.presentation, presentation, isProgressCompared)) {
-        record.current = { object: current.object, presentation };
-    }
-    record.presentation = presentation;
+    return answer.notificationId === notification.notificationId
+        && answer.revision === notification.revision && isSameRendition(answer.base, base)
+        && !isSensitive(notification, note);
+}
+
+/**
+ * Gives the newest object of a record a base that shows the same, with its revision, so that its
+ * buttons stay current. What it shows stays.
+ */
+function takeBase(record: NotificationRecord, shown: ShownObject, base: Presentation) {
+    takePair(record, shown, {
+        base, presentation: { ...shown.pair.presentation, revision: base.revision }
+    });
+}
+
+/** Gives the newest object of a record a pair that shows the same, which ends a preparation. */
+function takePair(record: NotificationRecord, shown: ShownObject, pair: PresentationPair) {
+    shown.pair = pair;
+    record.pair = pair;
+    record.preparation = null;
 }
 
 /** The summary of the reminders while one waits. */
-function readSummary(port: BackendNotificationPort, count: number) {
+function readSummary(port: BackendNotificationPort, count: number): Reading | null {
     return hasPendingReminder(port.getFeed())
-        ? { target: null, handler: undefined, presentation: presentSummary(count) }
+        ? { target: null, base: presentSummary(count), source: null }
         : null;
 }
 
@@ -967,6 +1108,20 @@ function readHandlerNames(state: unknown): string[] | null {
         && handlers.every(isToken)
         ? handlers
         : null;
+}
+
+/**
+ * The filters of the render hooks in a report of a window. A list of another form counts as no
+ * filter, so that the handlers of the report still count.
+ */
+function readRenderFilters(state: unknown): NotificationRenderFilter[] {
+    const { renderFilters } = state as { renderFilters?: unknown };
+    if (Array.isArray(renderFilters) && renderFilters.length <= MAX_RENDER_FILTERS
+        && renderFilters.every(checkRenderFilter)) {
+        return renderFilters;
+    }
+    getLog().info("System notifications: no filters of the render hooks of a window: invalid.");
+    return [];
 }
 
 function isPressOutcome(value: unknown): value is ActionOutcome["outcome"] {

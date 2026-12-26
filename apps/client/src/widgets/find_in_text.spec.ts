@@ -266,6 +266,80 @@ describe("FindInText", () => {
  * A `contentEmbed` with a caption, as the editor saves an embed. The caption is a nested editable,
  * as captions and table cells are in the app.
  */
+describe("FindInText while there is nothing to act on", () => {
+    const invalidateResults = vi.fn();
+    const createFind = (textEditor: CKTextEditor | null) => new FindInText({
+        noteContext: { getTextEditor: async () => textEditor }, invalidateResults
+    } as unknown as FindWidget);
+    const NOTHING = { isDropped: false, result: null };
+
+    it("finds and replaces nothing without an editor", async () => {
+        const find = createFind(null);
+        expect(await find.performFind("needle", false, false))
+            .toEqual({ totalFound: 0, currentFound: 0 });
+        expect(find.canReplace()).toBe(false);
+        expect(find.getMatchTargets({ isStale: false })).toEqual([]);
+        expect(await find.replace("pin")).toEqual(NOTHING);
+        expect(await find.replaceAll("pin")).toEqual(NOTHING);
+    });
+
+    it("leaves the note alone once its search or its write is no longer wanted", async () => {
+        const find = createFind(asTextEditor(editor));
+        expect(await find.performFind("needle", false, false, () => false)).toBeNull();
+        expect(highlightedText()).toBeNull();
+        expect(find.canReplace()).toBe(false);
+
+        const before = editor.getData();
+        await find.performFind("needle", false, false);
+        expect(find.canReplace()).toBe(true);
+        const refused = { start: () => false, show: () => true };
+        const dropped = { isDropped: true, result: null };
+        expect(await find.replace("pin", refused)).toEqual(dropped);
+        expect(await find.replaceAll("pin", refused)).toEqual(dropped);
+        expect(editor.getData()).toBe(before);
+
+        // A write that has begun ends, but its result is not shown.
+        const overtaken = { start: () => true, show: () => false };
+        expect(await find.replace("pin", overtaken)).toEqual(NOTHING);
+        expect(await find.replaceAll("pin", overtaken)).toEqual(NOTHING);
+        expect(editor.getData()).not.toBe(before);
+        await find.findBoxClosed(() => false);
+    });
+
+    it("keeps the last match as the current one through the writes, and closes on it", async () => {
+        const find = createFind(asTextEditor(editor));
+        vi.spyOn(editor.editing.view, "scrollToTheSelection").mockImplementation(() => {});
+        await find.performFind("needle", false, false);
+        await find.findNext(1, 0, 2);
+        // The match after the last one is the first.
+        expect((await find.replace("pin")).result).toEqual({ totalFound: 2, currentFound: 1 });
+
+        await find.findNext(1, 0, 1);
+        await find.findBoxClosed();
+        const selected = editor.model.document.selection.getFirstRange();
+        expect(selected?.start.path).toEqual([ 1, 0, 0 ]);
+        expect(selected?.end.path).toEqual([ 1, 0, 6 ]);
+
+        // Replacing every match leaves none.
+        await find.performFind("needle", false, false);
+        expect((await find.replaceAll("pin")).result).toEqual({ totalFound: 0, currentFound: 0 });
+        expect(find.canReplace()).toBe(false);
+        await find.performFind("one", false, false);
+        expect((await find.replace("two")).result).toEqual({ totalFound: 0, currentFound: 0 });
+    });
+
+    it("returns the focus to the editor on a close without a match, unless it moved on",
+        async () => {
+            const find = createFind(asTextEditor(editor));
+            const focus = vi.spyOn(editor, "focus").mockImplementation(() => {});
+            await find.performFind("absent", false, false);
+            await find.findBoxClosed(() => false);
+            expect(focus).not.toHaveBeenCalled();
+            await find.findBoxClosed();
+            expect(focus).toHaveBeenCalledOnce();
+        });
+});
+
 function EmbedSchema(target: Editor) {
     target.model.schema.register("contentEmbed", { inheritAllFrom: "$blockObject" });
     target.model.schema.register("caption", {

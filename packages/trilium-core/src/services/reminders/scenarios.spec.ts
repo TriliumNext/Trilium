@@ -5,6 +5,8 @@ import {
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -32,8 +34,6 @@ import { MARK_LABEL, parseReminderMark } from "./marks.js";
 import { buildLiveCard, REMINDER_PRODUCER } from "./payload.js";
 import { FIRST_SYNC_WAIT_MS } from "./service.js";
 import { parseReminderState, STATE_LABEL } from "./state.js";
-import { parseReminderTag } from "./tags.js";
-import { ReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const HONOLULU = "Pacific/Honolulu";
@@ -278,6 +278,18 @@ describe("a recurrence exception", () => {
         expect(liveCardsOf(server, noteId)).toEqual([]);
         moveTo(DUE + 2 * DAY, [ server ]);
         expect(occurrences().at(-1)).toBe("due 2026-12-16T09:00");
+
+        // The snooze of a skipped occurrence ends too.
+        const [ card ] = liveCardsOf(server, noteId);
+        answerOn(server, (context) => snoozeCard(refOf(card), { duration: "3h" }, context));
+        instances.run(server, () =>
+            becca.getNoteOrThrow(noteId).addLabel("recurrenceException", "2026-12-16"));
+        for (let hours = 0; hours < 24; hours++) {
+            moveTo(DUE + 2 * DAY + hours * HOUR, [ server ]);
+            expect(liveCardsOf(server, noteId), `${hours} h`).toEqual([]);
+        }
+        moveTo(DUE + 3 * DAY, [ server ]);
+        expect(occurrences().at(-1)).toBe("due 2026-12-17T09:00");
     });
 });
 
@@ -1262,7 +1274,8 @@ describe("a card withdrawn and brought back often", () => {
         instances.run(server, () => {
             const { notifications } = instances.getServices(server);
             notifications.create(buildLiveCard({
-                id: card.id, raisedAtMs: DUE + 998, noteId, description: null, group: null,
+                id: card.id, raisedAtMs: DUE + 998, noteId, reminderClass: "reminder",
+                isLonghand: false, description: null, group: null,
                 tag: { form: "back", key, occurrence: "2026-12-14T09:00", atMs: null, lineMs: DUE },
                 note: { isProtected: false, title: "Dentist" },
                 occurrence: parseLocalDateTime("2026-12-14T09:00") ?? 0, durationMinutes: null,

@@ -315,6 +315,26 @@ describe("FormListToggleableItem", () => {
         expect(help.open).toHaveBeenCalledExactlyOnceWith("R9pX4DGra2Vt");
         expect(onChange).not.toHaveBeenCalled();
     });
+
+    it("keeps its value and the menu open when a help icon after its name is pressed", () => {
+        const [ onChange, pageHeard ] = [ vi.fn(), vi.fn() ];
+        const container = mount(
+            <menu role="none" onClick={pageHeard}>
+                <FormListToggleableItem
+                    title="Shared"
+                    currentValue={false}
+                    onChange={onChange}
+                    afterName={<span className="contextual-help-icon" />}
+                />
+            </menu>
+        );
+        const icon = container.querySelector<HTMLElement>(".switch-name + .contextual-help-icon");
+        if (!icon) throw new Error("expected the icon after the name");
+
+        icon.click();
+        expect(onChange).not.toHaveBeenCalled();
+        expect(pageHeard).not.toHaveBeenCalled();
+    });
 });
 
 describe("FormList keyboard activation", () => {

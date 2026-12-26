@@ -1,5 +1,7 @@
 import type { OptionNames } from "@triliumnext/commons";
 
+import { t } from "../../services/i18n";
+
 /** What the options that name a code theme put before its ID. */
 export const CODE_THEME_DEFAULT_PREFIX = "default:";
 
@@ -27,3 +29,13 @@ export const CODE_BLOCK_OPTIONS = {
 
 /** The names of the options that a view of code follows. */
 export type CodeOptions = typeof CODE_NOTE_OPTIONS | typeof CODE_BLOCK_OPTIONS;
+
+/** Translates the folding texts of a code editor, for its `phrases`. */
+export function getCodeEditorPhrases() {
+    return {
+        "Fold line": t("code_editor.fold_line"),
+        "Unfold line": t("code_editor.unfold_line"),
+        "unfold": t("code_editor.unfold_line"),
+        "folded code": t("code_editor.folded_code")
+    };
+}

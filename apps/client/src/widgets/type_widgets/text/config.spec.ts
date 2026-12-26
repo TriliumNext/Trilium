@@ -54,13 +54,8 @@ vi.mock("i18next", () => ({
     }
 }));
 
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
 vi.mock("../../../services/catalogue_requests.js", () => ({
     takeCatalogue: async (lng: string, ns: string) => (lng === "en" && ns === "translation" ? catalogState.bundle : {})
-}));
-
-vi.mock("../../../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
 }));
 
 vi.mock("../../../services/options.js", () => ({
@@ -198,7 +193,6 @@ async function buildDynamicConfig(overrides: Partial<BuildEditorOptions> = {}) {
 beforeEach(() => {
     optionsState.map = {};
     optionsState.json = {};
-    experimentalState.enabled.clear();
     imageState.copySupported = false;
     catalogState.bundle = undefined;
     catalogState.language = "en";
@@ -210,6 +204,35 @@ afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+});
+
+describe("CK config host callbacks", () => {
+    interface HostConfig {
+        insertMedia: { showPrompt(request: unknown): unknown };
+        inlineIcon: { showPicker(request: unknown): unknown };
+        internalLink: { showDialog(request: unknown): unknown };
+        imageToDrawing: { convert(src: string): Promise<string | null> };
+    }
+
+    it("answers null where the editor has no host for a dialog or no note", async () => {
+        const bare = await buildConfig(baseOpts()) as unknown as HostConfig;
+        expect(bare.insertMedia.showPrompt({})).toBeNull();
+        expect(bare.inlineIcon.showPicker({})).toBeNull();
+        expect(bare.internalLink.showDialog({})).toBeNull();
+        expect(await bare.imageToDrawing.convert("a.png")).toBeNull();
+        expect(convertImageToDrawing).not.toHaveBeenCalled();
+
+        const prompt = { close() {} };
+        const showInsertMediaPrompt = vi.fn(() => prompt);
+        const hosted = await buildConfig(baseOpts({
+            showInsertMediaPrompt, getNoteId: () => "note", getComponentId: () => "comp"
+        } as unknown as Partial<BuildEditorOptions>)) as unknown as HostConfig;
+        const request = { kind: "video" };
+        expect(hosted.insertMedia.showPrompt(request)).toBe(prompt);
+        expect(showInsertMediaPrompt).toHaveBeenCalledExactlyOnceWith(request);
+        expect(await hosted.imageToDrawing.convert("a.png")).toBe("d1");
+        expect(convertImageToDrawing).toHaveBeenCalledExactlyOnceWith("note", "a.png", "comp");
+    });
 });
 
 describe("CK config", () => {

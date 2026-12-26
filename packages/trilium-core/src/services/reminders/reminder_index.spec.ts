@@ -6,6 +6,7 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -17,12 +18,15 @@ import cloningService from "../cloning.js";
 import { getContext } from "../context.js";
 import entityChangesService from "../entity_changes.js";
 import eventService from "../events.js";
+import hiddenSubtreeService from "../hidden_subtree.js";
 import { getNotificationService } from "../notifications/index.js";
 import type { NotificationProducer } from "../notifications/service.js";
-import { eraseNotifications } from "../notifications/store.js";
+import { eraseNotifications, writeMark } from "../notifications/store.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
+import { createTaskStateNote } from "../task_states.js";
+import { NOTIFY_CALLBACKS } from "./class_behavior.js";
 import { readScheduleFacts } from "./commit.js";
 import {
     lastOccurrences,
@@ -36,7 +40,6 @@ import { type IndexedReminder, ReminderIndex, setReminderIndex } from "./reminde
 import { TICK_MAX_MS } from "./service.js";
 import { findShownCard, readListReading, readOffReading, toTarget } from "./status.js";
 import { getSyncWait, type SyncWait } from "./sync_wait.js";
-import { getReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
@@ -44,6 +47,7 @@ const STATUSES: ReminderListStatus[] = [ "upcoming", "overdue", "dismissed", "of
 const EARLIEST = "0001-01-01 00:00:00.000Z";
 const OTHER_PRODUCER: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
 
+let stateCount = 0;
 let index: ReminderIndex;
 let messages: WebSocketMessage[];
 let folder: BNote;
@@ -138,6 +142,102 @@ describe("ReminderIndex", () => {
             expect(messages).toEqual([]);
         });
 
+    it("sends no message for a save that changes nothing that an answer took from the note",
+        async () => {
+            const note = createNote("Dentist", { reminder: "2027-03-16 09:00 | Visit" });
+            const search = createNote("Saved search", { type: "search" });
+            expect(await entriesOf({})).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            messages.length = 0;
+            // No search has read the title yet.
+            saveNote(note, { title: "Plumber" });
+            saveNote(search, { title: "Renamed search" });
+            await expectNoMessage();
+
+            expect(await entriesOf({ search: "plumber" })).toHaveLength(1);
+            saveNote(note, { mime: "text/plain" });
+            await expectNoMessage();
+            saveNote(note, { title: "Baker" });
+            await expectMessage();
+            // The list has not read the title again since the message.
+            saveNote(note, { title: "Butcher" });
+            await expectNoMessage();
+
+            // A synced row that protects the note, then one that ends its protection.
+            expect(await entriesOf({ search: "butcher" })).toHaveLength(1);
+            note.isProtected = true;
+            index.onSyncedChange("notes", { noteId: note.noteId });
+            await expectMessage();
+            expect(await entriesOf({ search: "butcher" })).toEqual([]);
+            note.isProtected = false;
+            index.onSyncedChange("notes", { noteId: note.noteId });
+            await expectMessage();
+            expect(await entriesOf({ search: "butcher" })).toHaveLength(1);
+        });
+
+    it("sends no message for a mark, nor for a notification that is no card of a reminder",
+        async () => {
+            const service = getNotificationService();
+            const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            const [ card ] = raiseReminderCards(note,
+                { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-16T09:01")).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            messages.length = 0;
+            const change = (write: () => void) => {
+                getContext().init(write);
+                service.notifyChanged();
+            };
+            const raiseOther = () => change(() => void service.create(
+                { id: "trilium:spec:other", title: "Other", noteId: note.noteId },
+                OTHER_PRODUCER));
+
+            change(() => void writeMark(card.notificationId, "read"));
+            raiseOther();
+            await expectNoMessage();
+
+            // More changes than one look reads can name a card.
+            const filler = createNote("Filler");
+            await expectMessage();
+            getContext().init(() => getSql().transactional(() => {
+                for (let count = 0; count < 1000; count++) {
+                    filler.addLabel(`filler${count}`, "");
+                }
+            }));
+            await expectNoMessage();
+            raiseOther();
+            await expectMessage();
+            raiseOther();
+            await expectNoMessage();
+
+            change(() => eraseNotifications([ card.notificationId ]));
+            await expectMessage();
+
+            // The entity changes went back, as after a restore.
+            getContext().init(() => getSql().execute("DELETE FROM entity_changes WHERE id >= ?",
+                [ entityChangesService.getMaxEntityChangeId() - 2 ]));
+            entityChangesService.recalculateMaxEntityChangeId();
+            service.notifyChanged();
+            await expectMessage();
+        });
+
+    it("names the revision of an answer that has read the change", async () => {
+        const note = createNote("First", { reminder: "2027-03-16 09:00 | First" });
+        const first = await list({});
+        await vi.advanceTimersByTimeAsync(5000);
+        messages.length = 0;
+        getContext().init(() => note.addLabel("reminder", "2027-03-17 09:00 | Second"));
+        const { revision } = await list({});
+        expect(revision).not.toBe(first.revision);
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toEqual([ { type: "reminder-list-changed", revision } ]);
+
+        getContext().init(() => note.addLabel("reminder", "2027-03-18 09:00 | Third"));
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toHaveLength(2);
+        expect(messages[1]).not.toEqual(messages[0]);
+    });
+
     it("takes a child's entry away while its parent is a saved search, and brings it back",
         async () => {
             const parent = createNote("Calendar", { labels: [ [ "reminder", "", true ] ] });
@@ -148,6 +248,12 @@ describe("ReminderIndex", () => {
             setType(parent, "search");
             await expectMessage();
             expect(await entriesOf({})).toEqual([]);
+            setType(parent, "text");
+            await expectMessage();
+            expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 " ]);
+
+            // A type that comes back before the next reading leaves the entry.
+            setType(parent, "search");
             setType(parent, "text");
             await expectMessage();
             expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 " ]);
@@ -369,7 +475,8 @@ describe("ReminderIndex", () => {
         await vi.advanceTimersByTimeAsync(5000);
         expect(messages).toEqual([]);
 
-        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+        expect(await entriesOf({ search: "dentist" }))
+            .toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
         index.onSyncedChange("notes", {});
         index.onSyncedChange("branches", { noteId: note.noteId });
         index.onSyncedChange("options", { name: "locale" });
@@ -379,7 +486,10 @@ describe("ReminderIndex", () => {
         expect(messages).toEqual([]);
 
         for (const send of [
-            () => index.onSyncedChange("notes", { noteId: note.noteId }),
+            () => {
+                note.title = "Plumber";
+                index.onSyncedChange("notes", { noteId: note.noteId });
+            },
             () => index.onSyncedChange("options", { name: "notificationDisabledCategories" }),
             () => index.onSyncedChange("options", { name: "reminderAllDayTime" }),
             () => index.onProtectedSession(true),
@@ -548,8 +658,8 @@ describe("ReminderIndex", () => {
     it("reads a protected title in a session, a date by its alias, and no off series without dates",
         async () => {
             const secret = createNote("Secret", { reminder: "2027-03-16 09:00 | Plan" });
-            createNote("Aliased", { labels: [ [ "reminder", "" ], [ "calendar:startDate", "due" ],
-                [ "due", "2027-03-17" ] ] });
+            createNote("Aliased", { labels: [ [ "reminder", "" ],
+                [ "calendar:startDate", "deadline" ], [ "deadline", "2027-03-17" ] ] });
             createNote("Unused", { labels: [ [ "startDate", "2027-03-20" ],
                 [ "recurrence", "RRULE:FREQ=DAILY;COUNT=1" ],
                 [ "recurrenceException", "2027-03-20" ], [ "reminder", "" ],
@@ -834,6 +944,102 @@ describe("ReminderIndex", () => {
         expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
     });
 
+    it("follows the state of a task, own, inherited or by its definition, with the message",
+        async () => {
+            getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+            const name = `paid${++stateCount}`;
+            const definition = getContext().init(() => createTaskStateNote({ name, title: name,
+                markdownSymbol: "", isCompleted: false, color: "", icon: "bx bx-check" }));
+            const project = createNote("Project");
+            createNote("Own",
+                { parent: project.noteId, labels: [ [ "due", "2027-03-16 | One" ] ] });
+            createNote("Series", { parent: project.noteId,
+                labels: [ [ "due", "2027-03-12 RRULE:FREQ=WEEKLY | Series" ] ] });
+            createNote("Event", { parent: project.noteId, reminder: "2027-03-16 09:00 | Event" });
+            const open = [ "upcoming 2027-03-12T09:00 Series", "upcoming 2027-03-16T09:00 Event",
+                "upcoming 2027-03-16T09:00 One" ];
+            const closed = [ "upcoming 2027-03-19T09:00 Series" ];
+            const read = async () => (await entriesOf({})).sort();
+            expect(await read()).toEqual(open);
+
+            const writes: [ () => void, string[] ][] = [
+                [ () => project.addLabel("taskState", "done", true), closed ],
+                [ () => project.removeLabel("taskState"), open ],
+                [ () => project.addLabel("taskState", name, true), open ],
+                [ () => definition.setLabel("isCompleted", "true"), closed ],
+                [ () => definition.setLabel("isCompleted", "false"), open ],
+                [ () => definition.setLabel("isCompleted", "true"), closed ],
+                [ () => definition.setLabel("archived", ""), open ]
+            ];
+            messages.length = 0;
+            for (const [ step, [ write, expected ] ] of writes.entries()) {
+                vi.setSystemTime(Date.now() + 60_000);
+                getContext().init(write);
+                await expectMessage();
+                expect(await read(), String(step)).toEqual(expected);
+                await expectFreshRead(String(step));
+            }
+        });
+
+    it("reads the tasks again for a definition that alone changes, as in a sync", async () => {
+        getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+        let takeRows: (changes: TouchedChange[]) => void = () => {};
+        index.stop();
+        index = createIndex({ getSyncWait: () => ({ subscribeRows: (listener) => {
+            takeRows = listener;
+            return () => {};
+        } }) as SyncWait });
+        setReminderIndex(index);
+        const name = `alone${++stateCount}`;
+        const [ first, second ] = getContext().init(() => [ false, true ].map((isCompleted) =>
+            createTaskStateNote({ name, title: name, markdownSymbol: "", isCompleted, color: "",
+                icon: "bx bx-check" })));
+        createNote("Task", { labels: [ [ "due", "2027-03-16 | One" ], [ "taskState", name ] ] });
+        const open = [ "upcoming 2027-03-16T09:00 One" ];
+        expect(await entriesOf({})).toEqual(open);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        /** Changes Becca alone and tells the index, which then sends its message. */
+        const change = async (write: () => void, tell: () => void, expected: string[]) => {
+            messages.length = 0;
+            write();
+            tell();
+            await expectMessage();
+            expect(await entriesOf({})).toEqual(expected);
+            await vi.advanceTimersByTimeAsync(5000);
+        };
+        const [ label ] = first.getOwnedLabels("isCompleted");
+        for (const [ value, expected ] of [ [ "true", [] ], [ "false", open ] ] as const) {
+            const before = label.getPojo() as StoredAttributeRow;
+            await change(() => {
+                label.value = value;
+            }, () => takeRows([ { entityName: "attributes", before,
+                after: label.getPojo() as StoredAttributeRow } ]), [ ...expected ]);
+        }
+        const [ branch, otherBranch ] = [ first, second ].map((note) =>
+            note.getParentBranches()[0]);
+        const swap = () => {
+            [ branch.notePosition, otherBranch.notePosition ] =
+                [ otherBranch.notePosition, branch.notePosition ];
+        };
+        const after = { parentNoteId: "_taskStates" };
+        await change(swap, () => takeRows([ { entityName: "note_reordering", before: null,
+            after } ]), []);
+        await change(swap, () => index.onEntityEvent("changed", "note_reordering", after), open);
+    });
+
+    it("reads the definitions of the states once per task of the index, not for each note",
+        async () => {
+            getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+            for (let count = 0; count < 100; count++) {
+                createNote(`Task ${count}`, { labels: [ [ "due", "2027-03-16 | One" ],
+                    [ "taskState", "doing" ] ] });
+            }
+            const read = vi.spyOn(NOTIFY_CALLBACKS[0].shared, "read");
+            expect((await list({ limit: 500, anchor: EARLIEST })).entries).toHaveLength(100);
+            expect(read.mock.calls.length).toBeLessThan(50);
+        });
+
     it("equals a fresh read of every note after random changes", async () => {
         for (const seed of [ 1, 2, 3 ]) {
             await runRandomChanges(seed);
@@ -847,8 +1053,43 @@ async function runRandomChanges(seed: number) {
     const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
     const folders = [ createNote(`Seed ${seed}`) ];
     const reminderNotes: BNote[] = [];
+    getContext().init(() => hiddenSubtreeService.checkHiddenSubtree());
+    const state = `random${++stateCount}`;
+    const definition = getContext().init(() => createTaskStateNote({ name: state, title: state,
+        markdownSymbol: "", isCompleted: true, color: "", icon: "bx bx-check" }));
     let nowMs = at("2027-03-10T10:00");
-    for (let step = 0; step < 40; step++) {
+    /** A change of the state of a task or of its due date, as an own or an inherited one. */
+    const changeTask = () => {
+        const choice = random();
+        const isInherited = random() < 0.4;
+        const note = pick(isInherited ? folders : reminderNotes);
+        const day = String(8 + Math.floor(random() * 10)).padStart(2, "0");
+        const [ stateLabel ] = note.getOwnedLabels("taskState");
+        if (choice < 0.35) {
+            stateLabel?.markAsDeleted();
+            note.addLabel("taskState", pick([ "done", "cancelled", state, "doing" ]), isInherited);
+        } else if (choice < 0.5) {
+            stateLabel?.markAsDeleted();
+        } else if (choice < 0.65) {
+            definition.setLabel("isCompleted", pick([ "true", "false" ]));
+        } else if (choice < 0.8) {
+            note.setLabel("due", `2027-03-${day}${pick([ "", " RRULE:FREQ=WEEKLY" ])}`
+                + `${pick([ "", " notifyBeforeStart=1d", " notifyBeforeStart=off" ])} | Due`);
+        } else {
+            note.setLabel("dueDate", `2027-03-${day}`);
+            note.setLabel("taskRecurrence", pick([ "", "RRULE:FREQ=DAILY;COUNT=4" ]));
+            if (!note.getOwnedLabels("due").length) {
+                note.addLabel("due", pick([ "", "off" ]), isInherited);
+            }
+        }
+    };
+    for (let step = 0; step < 60; step++) {
+        if (reminderNotes.length > 0 && random() < 0.4) {
+            vi.setSystemTime(nowMs);
+            getContext().init(changeTask);
+            await expectFreshRead(`seed ${seed}, task step ${step}`);
+            continue;
+        }
         const choice = random();
         const day = 8 + Math.floor(random() * 10);
         const hour = String(8 + Math.floor(random() * 4)).padStart(2, "0");
@@ -972,8 +1213,14 @@ function createIndex(
 /** Asserts that the message comes within the five seconds of the quiet timer, then forgets it. */
 async function expectMessage() {
     await vi.advanceTimersByTimeAsync(5000);
-    expect(messages).toContainEqual({ type: "reminder-list-changed" });
+    expect(messages).toContainEqual({ type: "reminder-list-changed",
+        revision: expect.any(String) });
     messages.length = 0;
+}
+
+async function expectNoMessage() {
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(messages).toEqual([]);
 }
 
 /** Drives the keys of counted rules out of the memo with 10,000 others. */
@@ -996,8 +1243,12 @@ function createRing(size: number) {
 }
 
 function setType(note: BNote, type: "search" | "text") {
+    saveNote(note, { type });
+}
+
+function saveNote(note: BNote, changes: { title?: string; mime?: string; type?: BNote["type"] }) {
     getContext().init(() => {
-        note.type = type;
+        Object.assign(note, changes);
         note.save();
     });
 }

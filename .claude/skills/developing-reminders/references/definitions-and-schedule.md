@@ -1,9 +1,13 @@
 # Definitions and the schedule
 
+What this file says of `#reminder` and of the labels of an event holds for every class of
+reminders under its own names, except for what a class lacks or declares
+([classes.md](classes.md)).
+
 How labels become reminders (`definitions.ts`, `label_walk.ts`, commons `label_order.ts`,
 `shorthand.ts`, `durations.ts`, `recurrence_rules.ts`, `event_dates.ts`) and which occurrence is
-due (`schedule.ts`, `zone.ts`). Everything here is computed by every instance alike, so a change
-of a rule after a release is a change of the sync protocol ([contracts.md](contracts.md)).
+due (`schedule.ts`, commons `zone.ts`). Everything here is computed by every instance alike, so a
+change of a rule after a release is a change of the sync protocol ([contracts.md](contracts.md)).
 
 Local times are minutes since 1970 on the wall clock of the reminder zone, and dates are day
 numbers (`local_time.ts`). Instants are milliseconds. Only `zone.ts` turns one into the other.
@@ -58,7 +62,8 @@ template's `#template` and `#workspaceTemplate` are not given to the notes that 
   read: `null` for its notes and for every note that takes from them. Any writer of attributes can
   build such a group (`template` relations need no grant), and the walk runs inside a write and a
   sync batch, so it must stay bounded.
-- **One pass per reading.** A pass keeps every list that it computed: the service makes one
+- **One pass per reading.** A pass keeps every list that it computed, and what the callbacks of the
+  classes read for every note (`shared`): the service makes one
   `createLabelWalkPass()` per slice, the calendar one `createWalkPass()` per build of its events.
 - **`createLabelReader(list)`** reads the first label of a name, the reader that
   `event_dates.ts` takes.
@@ -85,6 +90,7 @@ the walk:
 
 - `#reminder:trackOngoingProgress` (and the shorthand flag `trackOngoingProgress`) is read into
   the definition; nothing uses it yet: it is the place of a later milestone's progress bar.
+  Until then its switches are commented out, in `ReminderEditor.tsx` and `ReminderFields.tsx`.
 - The dates go through `checkEventDates()` (below); a fault is `unreadable`. A `#recurrence` that
   `parseSimpleRule()` refuses is `unsupported`. A notice that does not read is a fault of that
   notification alone.
@@ -93,8 +99,8 @@ the walk:
   reminder, and the other labels of the edge are not read. So a calendar can give every event a
   notification about the end and one event opts out with its own `#reminder:notifyBeforeEnd=off`;
   an event cannot switch on an edge that its calendar switches off, but a shorthand on it can.
-  Removing such an `off` writes an activation record of the kind `start` or `end` (the classes
-  `start-off` and `end-off` of `activation.ts`; see [contracts.md](contracts.md)).
+  Removing such an `off` writes an activation record of the kind `start` or `end` (`OFF_LABELS` of
+  `activation.ts`; see [contracts.md](contracts.md)).
 - A longhand without a notification time (the start `off`, no end) defines nothing and is no
   fault.
 - One reminder per key: two lead times that format alike (`1h30m`, `90m`) are one reminder, and
@@ -131,9 +137,9 @@ notice   = "on" | "off" | duration     ; any case, trimmed; "on" is 0m
 priority = "low" | "medium" | "high"   ; any case, trimmed
 ```
 
-- `notifyInAdvance` is the alias of `notifyBeforeStart` (`ALIASES` of `shorthand.ts`), read until
-  it goes, written by nothing. A bare `notifyBeforeStart` or `notifyBeforeEnd` reads as `on`.
-  Without the items, `ShorthandReminder` has `notifyBeforeStart` `0m`, `notifyBeforeEnd` `off`
+- `notifyInAdvance` is the alias of `notifyBeforeStart` (`aliases` of the class in `classes.ts`),
+  read until it goes, written by nothing. A bare `notifyBeforeStart` or `notifyBeforeEnd` reads as
+  `on`. Without the items, `ShorthandReminder` has `notifyBeforeStart` `0m`, `notifyBeforeEnd` `off`
   and `priority` `medium`.
 - An item twice is `duplicate`; the alias counts as `notifyBeforeStart` and the bare word as its
   item, so `notifyInAdvance=1d notifyBeforeStart=2d` and `notifyBeforeEnd notifyBeforeEnd=10m` are
@@ -164,15 +170,16 @@ priority = "low" | "medium" | "high"   ; any case, trimmed
 
 ## One reminder per key
 
-`readRemindersFrom()` reads the longhand first, then the note's own shorthand labels in the order
-of the walk, and keeps the first definition of each key. A shorthand notification with the key of
-a longhand one is therefore dropped, and the longhand's description, priority and snooze count.
-The other notification of the same label still counts when its key differs. Beside the longhand
-of a meeting on 16 March 2027 from 09:00 to 10:00, the label
-`#reminder="2027-03-16 09:00 -> 11:00 notifyBeforeEnd"` keeps its notification about the end and
-loses the one about the start. `anchorId=` gives a label other keys. The methods of scripts refuse
-a write that would take a key from another source (`already-defined`), and a read object of such a
-label keeps the dropped edge in its fields ([answers-and-client.md](answers-and-client.md)).
+`readRemindersFrom()` reads the longhand of each class first, then the note's own shorthand labels
+of every class in the order of the walk, and keeps the first definition of each key. The class is in
+the key, so a reminder and a due date never take one from each other. A shorthand notification with
+the key of a longhand one is therefore dropped, and the longhand's description, priority and snooze
+count. The other notification of the same label still counts when its key differs. Beside the
+longhand of a meeting on 16 March 2027 from 09:00 to 10:00, the label `#reminder="2027-03-16 09:00
+-> 11:00 notifyBeforeEnd"` keeps its notification about the end and loses the one about the start.
+`anchorId=` gives a label other keys. The methods of scripts refuse a write that would take a key
+from another source (`already-defined`), and a read object of such a label keeps the dropped edge in
+its fields ([answers-and-client.md](answers-and-client.md)).
 
 ## Durations
 
@@ -193,7 +200,8 @@ anything else is a lead duration, or `null`. `true`, `false`, `yes` and `no` are
 and `COUNT` (1 to 10,000) or `UNTIL` (years 1900 to 9999, a `Z` read as local time). Anything
 else (a rule set, another parameter, a second line) is `null`. Occurrences are local times at the
 start's time of day, as `rrule` gives them: a date that does not exist is skipped, and a start
-that the rule does not match is no occurrence. Each question takes constant time, except
+that the rule does not match is no occurrence, except for a class with `countsStart`
+(`withCountedStart()`). Each question takes constant time, except
 `getLastOccurrence()` of a rule with `COUNT`, which steps through every occurrence: up to about
 10 ms for a monthly rule of 10,000. So `schedule.lastOccurrence` of a definition is a getter,
 which steps at its first read and keeps the value, and `lastOccurrences` of `definitions.ts`
@@ -253,9 +261,9 @@ of the search read it.
 
 ## The zone and the all-day time
 
-`zone.ts`. `getReminderZone(name)` keeps one `ReminderZone` per name, or answers `null` for an
-empty name or one that the runtime does not know: then the schedule is `null` and nothing is
-raised. `reminderTimeZone` is empty until a client writes the browser's zone
+Commons `reminders/zone.ts`. `getReminderZone(name)` keeps one `ReminderZone` per name, or answers
+`null` for an empty name or one that the runtime does not know: then the schedule is `null` and
+nothing is raised. `reminderTimeZone` is empty until a client writes the browser's zone
 ([answers-and-client.md](answers-and-client.md)).
 
 - One `Intl.DateTimeFormat` per zone. The offset of a UTC day is kept when its first and its last
@@ -283,12 +291,16 @@ all-day time, the answer, `effectiveSince` and now:
    all-day time for a whole day; for the edge `end`, `end - start` for a timed start, and for a
    whole day the all-day time of the last day, `lastDay * MINUTES_PER_DAY - start + allDayTime`.
    `getDueTime(definition, occurrence, { zone, allDayTime })` gives the due time of one
-   occurrence, which `isScheduledLast()` of `answers.ts` compares.
+   occurrence, which `isScheduledLast()` of `answers.ts` compares. The commit raises it later only
+   after a newer generation of an earlier occurrence ([service.md](service.md)).
 5. The next wake is the earliest due time ahead that can change the current occurrence: the next
    occurrence, or the `until` of a snooze that has not ended.
 6. A reminder with nothing current and nothing ahead is finished.
 7. A finished reminder whose last occurrence has ended is over. The service keeps such a reminder
    only for its card: its state decides no raise.
+8. A pause of the callback of a class silences occurrences: a silent one is never current, and the
+   next wake is that of a later one. A snooze that counts no more, as a pause ended it or the
+   series lacks its occurrence, counts as a Dismiss ([classes.md](classes.md)).
 
 - **The end of an occurrence**: its end when the event has one (a whole day always has one, at the
   midnight after its last day), else its start. It is about the event, not the notification, so
@@ -360,6 +372,8 @@ all-day time, the answer, `effectiveSince` and now:
   second value after a comma and brackets inside the value are each an error of the query.
 - **Share pages** (`noteFilter` set) refuse the function (`buildHasReminderFor()`), and with it
   the whole query.
+- `note.isDueOn(<range>)` finds the due dates of notes, those that do not notify among them
+  ([classes.md](classes.md)). It shares the range and the state of the query.
 
 A change of the schedule, the definitions, the walk or the candidates changes what the search
 finds as well as what the service raises (see [checklists.md](checklists.md)).

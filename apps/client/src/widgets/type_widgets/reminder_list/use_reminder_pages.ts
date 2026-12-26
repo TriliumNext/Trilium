@@ -3,19 +3,22 @@
  *
  * The loaded entries of one query of the list of reminders: two pages around an anchor, another
  * page as the view nears an end, and a reading again around the first entry in view at a message,
- * at the time when the clock alone changes the answer, and after a write of the page. Pages join
- * only under one revision of the backend, so no entry is in two pages or in neither.
+ * at the time when the clock alone changes the answer, and after a write of the page. A page in a
+ * hidden tab reads again once it is shown. Pages join only under one revision of the backend, so no
+ * entry is in two pages or in neither.
  */
 
 import type {
     ReminderListRequest, ReminderListStatus
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { RefObject } from "preact";
 import { useSyncExternalStore } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import {
     getRefreshDelay, loadReminderList, type ReminderListItem, type ReminderListPageInfo
 } from "../../../services/reminder_list";
+import { useWhenShown } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
 import type { TimelineRange } from "../../react/Timeline";
 import { findNowIndex } from "./timeline_model";
@@ -85,6 +88,8 @@ export interface ReminderPagesState {
 export interface ReminderPagesDependencies {
     load(request: ReminderListRequest, signal: AbortSignal): Promise<ReminderListPageInfo>;
     getRefreshDelay(page: ReminderListPageInfo): number | null;
+    /** Runs the last callback that it got once the page is shown, at once while it is. */
+    whenShown(callback: () => void): void;
 }
 
 /** A load that replaces the entries, with its tries so far. */
@@ -143,9 +148,7 @@ export class ReminderPages {
     private lastReadingAnsweredAt = -Infinity;
     private isStopped = false;
 
-    constructor(private readonly deps: ReminderPagesDependencies = {
-        load: loadReminderList, getRefreshDelay
-    }) {}
+    constructor(private readonly deps: ReminderPagesDependencies) {}
 
     readonly subscribe = (listener: () => void) => {
         this.listeners.add(listener);
@@ -212,9 +215,14 @@ export class ReminderPages {
         }
     }
 
-    /** A change of the list on the backend: `reminder-list-changed`. */
-    onMessage() {
-        this.requestReading();
+    /**
+     * A change of the list on the backend: `reminder-list-changed`, with the revision of the list,
+     * which a reconnect does not know. The answer of a revision has every change up to it.
+     */
+    onMessage(revision?: string) {
+        if (revision !== this.revision) {
+            this.requestReading();
+        }
     }
 
     onRangeChange(range: ReminderViewRange) {
@@ -237,8 +245,12 @@ export class ReminderPages {
         this.cancelAll();
     }
 
-    /** A reading now, after the one that runs, or the reading that waits for its retry at once. */
     private requestReading() {
+        this.deps.whenShown(() => this.readAgain());
+    }
+
+    /** A reading now, after the one that runs, or the reading that waits for its retry at once. */
+    private readAgain() {
         if (!this.query || this.isStopped) {
             return;
         }
@@ -495,11 +507,16 @@ export class ReminderPages {
 
 /**
  * The entries of `query` and the loads behind them, with the actions of the page. A new `period`
- * loads around its start, and a later query from the clock. A message of the backend reads again,
- * and the loads end when the page unmounts.
+ * loads around its start, and a later query from the clock. A message of the backend reads again
+ * once the element of `pageRef` is shown, and the loads end when the page unmounts.
  */
-export function useReminderPages(query: ReminderQuery | null, period?: string) {
-    const [ pages ] = useState(() => new ReminderPages());
+export function useReminderPages(
+    query: ReminderQuery | null, period: string | undefined, pageRef: RefObject<Element | null>
+) {
+    const whenShown = useWhenShown(pageRef);
+    const [ pages ] = useState(() => new ReminderPages({
+        load: loadReminderList, getRefreshDelay, whenShown
+    }));
     const state = useSyncExternalStore(pages.subscribe, pages.getState);
     const queryKey = query && JSON.stringify(query);
     const loadedPeriod = useRef<string | undefined>(undefined);
@@ -509,7 +526,7 @@ export function useReminderPages(query: ReminderQuery | null, period?: string) {
         pages.setQuery(query, isNewPeriod ? { period } : undefined);
     }, [ pages, queryKey, period ]);
     useEffect(() => () => pages.stop(), [ pages ]);
-    useTriliumEvent("reminderListChanged", () => pages.onMessage());
+    useTriliumEvent("reminderListChanged", ({ revision }) => pages.onMessage(revision));
 
     return useMemo(() => ({ pages, state }), [ pages, state ]);
 }

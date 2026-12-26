@@ -253,7 +253,8 @@ It's possible to press the right mouse button to display a contextual menu.
     2.  <span class="tn-icon bx bx-map-alt"></span> Open the location using an external application (if the operating system supports it).
     3.  Open the note in a new tab, split or window.
     4.  <span class="tn-icon bx bx-move"></span> Move the marker to another location.
-    5.  <span class="tn-icon bx bx-trash"></span> Button to remove the marker from the map, which can optionally delete its corresponding note. Removing a marker without deleting the note will only remove its `#geolocation` attribute (case in which the coordinates have to be manually added back in in order to get the note to show on the map again).
+    5.  <span class="tn-icon bx bx-archive"></span> Archive the note, or unarchive it if it's already archived. An [archived note](../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md) is hidden from the map unless archived notes are shown (see _Included notes_ in the _Geo map properties_ dialog).
+    6.  <span class="tn-icon bx bx-trash"></span> Button to remove the marker from the map, which can optionally delete its corresponding note. Removing a marker without deleting the note will only remove its `#geolocation` attribute (case in which the coordinates have to be manually added back in in order to get the note to show on the map again).
 3.  Shapes can also be right-clicked and the menu is similar to markers except they cannot be moved.
 
 ### Icon and color

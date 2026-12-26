@@ -3,6 +3,12 @@ import {
     formatLocalDateTime,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    formatReminderTag,
+    parseReminderTag,
+    type ReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone, type ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -39,8 +45,6 @@ import {
     type ShownCardValues,
     toTarget
 } from "./status.js";
-import { formatReminderTag, parseReminderTag, type ReminderTag } from "./tags.js";
-import { getReminderZone, type ReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const ALL_DAY_TIME = 9 * 60;
@@ -461,6 +465,124 @@ describe("readListReading", () => {
             expect(readListReading(definition, facts, null,
                 { zone: zoneOf(), allDayTime: ALL_DAY_TIME, nowMs })).toBeNull();
         }
+    });
+});
+
+describe("a reminder of a closed task", () => {
+    /** Fridays from 19 March 2027, at 09:00, and the 26th alone. */
+    const WEEKLY = "2027-03-19 RRULE:FREQ=WEEKLY";
+
+    /** A `#due` label with the state of its task, each written at a time. */
+    function createDue(value: string, ...states: [ string | null, string ][]) {
+        const note = createNote("off");
+        getContext().init(() => note.setLabel("due", value));
+        for (const [ state, writtenAt ] of states) {
+            vi.setSystemTime(at(writtenAt));
+            getContext().init(() => state === null
+                ? note.removeLabel("taskState") : note.setLabel("taskState", state));
+        }
+        return note;
+    }
+
+    it("has no status and no entry where none of its dates is left to notify", () => {
+        const single = createDue("2027-03-26 | One", [ "done", "2027-03-20T10:00" ]);
+        const off = createDue("2027-03-26 notifyBeforeStart=off | Off",
+            [ "done", "2027-03-20T10:00" ]);
+        const event = createNote("2027-03-19 09:00 RRULE:FREQ=WEEKLY | Own");
+        getContext().init(() => event.setLabel("taskState", "cancelled"));
+        // Its answer from before the closing does not count either.
+        const dismissed = createDue("2027-03-19 | Dismissed");
+        const [ card ] = raise(dismissed, "2027-03-19T09:00");
+        answer(() => dismissCard(refOf(card), {},
+            { source: "user", nowMs: at("2027-03-19T09:10") }));
+        expect(iconAt(dismissed, "2027-03-20T09:00")).toMatchObject([ { status: "dismissed" } ]);
+        getContext().init(() => dismissed.setLabel("taskState", "done"));
+        for (const now of [ "2027-03-21T10:00", "2027-03-26T10:00", "2027-04-30T10:00" ]) {
+            for (const task of [ single, dismissed ]) {
+                expect(readAt(task, now), now).toEqual([ null ]);
+                expect(iconAt(task, now), now).toEqual([ null ]);
+            }
+            expect(readOffAt(off, now), now).toEqual([ null ]);
+            expect(readAt(event, now), now).toEqual([ null ]);
+        }
+    });
+
+    it("goes on at the date after the silent one, with its notifications on or off", () => {
+        const time = { occurrence: "2027-03-26", time: "2027-03-26T09:00" };
+        const cancelled = createDue(`${WEEKLY} | On`, [ "cancelled", "2027-03-17T12:00" ]);
+        const off = createDue(`${WEEKLY} notifyBeforeStart=off | Off`,
+            [ "cancelled", "2027-03-17T12:00" ]);
+        for (const now of [ "2027-03-17T13:00", "2027-03-19T09:00", "2027-03-25T09:00" ]) {
+            expect(readAt(cancelled, now), now).toEqual([ { status: "upcoming", ...time,
+                validUntil: "2027-03-26T09:00" } ]);
+            expect(iconAt(cancelled, now), now).toEqual([ { status: "scheduled",
+                time: "2027-03-26T09:00" } ]);
+            expect(readOffAt(off, now), now).toEqual([ { status: "off", ...time,
+                validUntil: "2027-03-27T00:00" } ]);
+        }
+        expect(readAt(cancelled, "2027-03-26T09:00")).toMatchObject([ { status: "overdue" } ]);
+        // The last date of a series is silent, so nothing is left.
+        const last = createDue("2027-03-19 RRULE:FREQ=WEEKLY;COUNT=2 notifyBeforeStart=off",
+            [ "done", "2027-03-26T12:00" ]);
+        expect(readOffAt(last, "2027-03-26T13:00")).toEqual([ null ]);
+    });
+
+    it("shows no card and no snooze of a silent date, and both of a later one", () => {
+        const note = createDue(`${WEEKLY} | Weekly`);
+        const [ card ] = raise(note, "2027-03-19T09:00");
+        const until = "2027-03-22T09:10";
+        const snoozed = createDue(`${WEEKLY} | Snoozed`);
+        const [ snoozedCard ] = raise(snoozed, "2027-03-19T09:00");
+        answer(() => snoozeCard(refOf(snoozedCard), { duration: "3d" },
+            { source: "user", nowMs: at("2027-03-19T09:10") }));
+        expect(readAt(note, "2027-03-20T10:00")).toMatchObject([ { status: "overdue",
+            card: "2027-03-19T09:00" } ]);
+        expect(readAt(snoozed, "2027-03-20T10:00")).toMatchObject([ { status: "upcoming",
+            snoozedUntil: until } ]);
+
+        for (const task of [ note, snoozed ]) {
+            vi.setSystemTime(at("2027-03-20T12:00"));
+            getContext().init(() => task.setLabel("taskState", "done"));
+            expect(readAt(task, "2027-03-20T12:01")).toEqual([ { status: "upcoming",
+                time: "2027-03-26T09:00", occurrence: "2027-03-26",
+                validUntil: "2027-03-26T09:00" } ]);
+            expect(iconAt(task, "2027-03-20T12:01")).toEqual([ { status: "scheduled",
+                time: "2027-03-26T09:00" } ]);
+        }
+        // The card of the 19th is still stored, as before the service has read the note.
+        expect(findShownCard(card.id, at("2027-03-20T12:01"))).not.toBeNull();
+
+        raise(note, "2027-03-26T09:00");
+        expect(readAt(note, "2027-03-26T10:00")).toMatchObject([ { status: "overdue",
+            card: "2027-03-26T09:00", occurrence: "2027-03-26" } ]);
+    });
+
+    it("reads a series that moved past the date of its card as upcoming, without the card", () => {
+        const note = createNote("off");
+        getContext().init(() => {
+            for (const [ name, value ] of [ [ "due", "" ], [ "dueDate", "2027-03-19" ],
+                [ "taskRecurrence", "RRULE:FREQ=WEEKLY" ] ]) {
+                note.setLabel(name, value);
+            }
+        });
+        const [ card ] = raise(note, "2027-03-19T09:00");
+        const series = "2027-03-19 RRULE:FREQ=WEEKLY 2027-03-26 RRULE:FREQ=WEEKLY";
+        const move = (dueDate: string, value: string) => getContext().init(() => {
+            note.setLabel("dueDate", dueDate);
+            note.setLabel("taskSeries", value);
+        });
+        vi.setSystemTime(at("2027-03-19T10:00"));
+        move("2027-03-26", series);
+        expect(definitionsOf(note)[0].notificationId).toBe(card.id);
+        expect(readAt(note, "2027-03-19T10:01")).toEqual([ { status: "upcoming",
+            time: "2027-03-26T09:00", occurrence: "2027-03-26",
+            validUntil: "2027-03-26T09:00" } ]);
+        expect(iconAt(note, "2027-03-19T10:01")).toEqual([ { status: "scheduled",
+            time: "2027-03-26T09:00" } ]);
+        // A card on the new start is as any card.
+        raise(note, "2027-03-26T09:00");
+        expect(readAt(note, "2027-03-26T10:00")).toMatchObject([ { status: "overdue",
+            card: "2027-03-26T09:00" } ]);
     });
 });
 

@@ -1,6 +1,6 @@
 import type {
     AlertOffer, AlertPresentation, ElectronApi, NotificationAlert, NotificationCounts,
-    NotificationFeedChange, NotificationListResponse, TransientNotification, TriliumNotification,
+    NotificationListResponse, NotificationRendition, TransientNotification, TriliumNotification,
     WebSocketMessage
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,8 +38,8 @@ import "../widgets/notifications/panel_channel.js";
 
 import appContext from "../components/app_context.js";
 import {
-    CoreChannelHost, type FrontendNotificationChannel, type FrontendNotificationPort,
-    getCoreChannels, registerCoreChannel, startCoreChannels
+    CoreChannelHost, type FrontendFeedChange, type FrontendNotificationChannel,
+    type FrontendNotificationPort, getCoreChannels, registerCoreChannel, startCoreChannels
 } from "./notification_core_channels.js";
 import notificationStore, { NotificationStore } from "./notifications.js";
 import options from "./options.js";
@@ -148,7 +148,7 @@ function connect(
     channel: Partial<FrontendNotificationChannel> & { id: string }
 ) {
     const connected: { port?: FrontendNotificationPort } = {};
-    const changes: NotificationFeedChange[] = [];
+    const changes: FrontendFeedChange[] = [];
     const remove = host.register({
         actor: "user",
         text: "session",
@@ -327,7 +327,7 @@ describe("the feeds of a window", () => {
         await store.reload();
         expect(panel.changes).toEqual([ {
             feed: before, cause: "failed", isViewWake: true, notifications: [], transients: [],
-            areHandlersChanged: false, error: failure
+            areHandlersChanged: false, areRenderHooksChanged: false, error: failure
         } ]);
         expect(panel.changes[0].feed).toBe(before);
     });
@@ -573,21 +573,60 @@ describe("the ports of a window", () => {
             expect(await port.invoke(transient, null)).toEqual({ outcome: "not-found" });
         });
 
-    it("describe a notification in the text scope of the channel, and save Silent", async () => {
+    it("describe and render a notification in the text scope of the channel", async () => {
+        const secrets = [ "private title", "private description" ];
         const sensitive = makeNotification("sensitive", 1, {
-            title: undefined, sensitive: true, protectedTitle: "Bank"
+            title: undefined, sensitive: true, handler: "spec:handler",
+            protectedTitle: secrets[0], protectedDescription: secrets[1]
         });
-        const { host } = await createHost([ sensitive ]);
+        const { store, host } = await createHost([ sensitive ]);
         const panel = connect(host, { id: "spec:panel" });
         const device = connect(host, { id: "spec:device", text: "public" });
+        const [ inSession ] = panel.port.getFeed().notifications;
+        const base: NotificationRendition = { title: "Base", icon: "bx bx-bell" };
 
-        expect(await panel.port.describe(panel.port.getFeed().notifications[0]))
-            .toMatchObject({ title: "Bank", isClickable: false, actions: [] });
-        expect(await device.port.describe(device.port.getFeed().notifications[0]))
-            .toMatchObject({
-                title: "notifications.category-title.general", isPrivateTextHidden: true
-            });
+        expect(await panel.port.describe(inSession))
+            .toMatchObject({ title: secrets[0], isClickable: false, actions: [] });
+        expect(await device.port.describe(inSession)).toMatchObject({
+            title: "notifications.category-title.general", isPrivateTextHidden: true
+        });
+        expect(await panel.port.render(inSession, base)).toEqual(base);
 
+        // The hooks of the host's store see what the scope of the channel allows, although both
+        // ports get the object with the private text.
+        const seen: unknown[] = [];
+        store.registerRenderHook({
+            name: "spec:copy", filter: { handler: "spec:handler" },
+            render: ({ notification, scope }) => {
+                seen.push(notification);
+                const { protectedTitle, protectedDescription } = notification;
+                return { icon: `bx ${scope}`, title: protectedTitle ?? "Nothing private",
+                    progressLabel: protectedDescription };
+            }
+        });
+        store.registerRenderHook({
+            name: "spec:live", filter: { handler: "spec:handler" }, isLiveOnly: true,
+            render: () => ({ title: "Lost" })
+        });
+        const inPublic = [
+            await device.port.describe(inSession), await device.port.render(inSession, base)
+        ];
+        expect(inPublic).toEqual([
+            expect.objectContaining({ title: "Nothing private", icon: "bx public" }),
+            { title: "Nothing private", icon: "bx public" }
+        ]);
+        for (const secret of secrets) {
+            expect(JSON.stringify([ inPublic, seen ])).not.toContain(secret);
+        }
+        expect(await panel.port.describe(inSession))
+            .toMatchObject({ title: secrets[0], icon: "bx session" });
+        expect(await panel.port.render(inSession, base)).toEqual(
+            { title: secrets[0], icon: "bx session", progressLabel: secrets[1] });
+    });
+
+    it("save Silent, and log a refusal", async () => {
+        const { host } = await createHost([]);
+        const panel = connect(host, { id: "spec:panel" });
         const save = vi.spyOn(options, "save").mockResolvedValue();
         await panel.port.setSilent(true);
         expect(save).toHaveBeenCalledWith("notificationsSilent", "true");
@@ -597,6 +636,28 @@ describe("the ports of a window", () => {
             "A notification request failed: silent, internal.");
         expect(await panel.port.whenComplete()).toBeUndefined();
     });
+
+    it("tell when a render hook registers or goes, and give the filters of a system surface",
+        async () => {
+            const { store, host } = await createHost([]);
+            const { port, changes } = connect(host, { id: "spec:companion", text: "public" });
+            expect(port.getRenderHookFilters()).toEqual([]);
+            const filter = { handler: "spec:handler" };
+            const remove = store.registerRenderHook(
+                { name: "spec:one", filter, render: () => null });
+            store.registerRenderHook({ name: "spec:two", filter, render: () => null });
+            store.registerRenderHook(
+                { name: "spec:live", filter: { tag: "a" }, isLiveOnly: true, render: () => null });
+            expect(port.getRenderHookFilters()).toEqual([ filter ]);
+
+            store.registerActionHandler("spec:handler", () => {});
+            remove();
+            expect(changes.map(({ areRenderHooksChanged, areHandlersChanged, isViewWake }) =>
+                [ areRenderHooksChanged, areHandlersChanged, isViewWake ])).toEqual([
+                [ true, false, false ], [ true, false, false ], [ true, false, false ],
+                [ false, true, false ], [ true, false, false ]
+            ]);
+        });
 
     it("name the handlers that the window has registered", async () => {
         const { store, host } = await createHost([]);

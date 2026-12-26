@@ -2,6 +2,7 @@ import { indentUnit, language as languageFacet } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { AttributeEditor, EmbedHistory, type InlineEmbedSource } from "@triliumnext/ckeditor5";
 import VanillaCodeMirror from "@triliumnext/codemirror";
+import { Tooltip } from "bootstrap";
 import moveVerticalIcon from "boxicons/svg/regular/bx-move-vertical.svg?raw";
 import { render } from "preact";
 import { act } from "preact/test-utils";
@@ -691,6 +692,13 @@ describe("CodeEmbed", () => {
         });
         const attachmentView = await findView(attachmentFigure);
         attachment.getBlob = async () => buildBlob("b");
+        const otherSaved = new LoadResults([]);
+        otherSaved.addAttachmentRow({ attachmentId: "another" } as never, "any");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults: otherSaved });
+            await new Promise((resolve) => setTimeout(resolve));
+        });
+        expect(attachmentView.state.doc.toString()).toBe("a");
         const attachmentSaved = new LoadResults([]);
         attachmentSaved.addAttachmentRow({ attachmentId: attachment.attachmentId } as never, "any");
         await act(async () => {
@@ -828,8 +836,12 @@ describe("CodeEmbed", () => {
 });
 
 describe("InlineCodeEmbed", () => {
+    function getBadge(figure: HTMLElement) {
+        return figure.querySelector<HTMLElement>("pre.code-embed-editor > .code-language-badge");
+    }
+
     function getLabel(figure: HTMLElement) {
-        return figure.querySelector("pre.code-embed-editor")?.getAttribute("data-language");
+        return getBadge(figure)?.textContent?.trim() ?? null;
     }
 
     it("shows the code in the language of its embed", async () => {
@@ -1104,6 +1116,73 @@ describe("InlineCodeEmbed", () => {
         expect(copyButton(shown)).not.toBeNull();
     });
 
+    it("opens the language menu of its toolbar from the badge, with an arrow", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const focusTracker = { add: vi.fn(), remove: vi.fn() };
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        Object.assign(textEditor, { ui: { focusTracker } });
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true, container: editable
+        });
+        await findView(figure);
+        const badge = getBadge(figure);
+        if (!badge) throw new Error("Expected a language badge.");
+        expect(badge.querySelector(".bx-chevron-down")).not.toBeNull();
+        getContentEmbedTools(figure)?.openMenu?.("codeLanguage", document.createElement("button"));
+        act(() => badge.click());
+
+        const [ [ toolbarMenu ], [ menu ] ] = show.mock.calls;
+        expect(menu).toMatchObject({
+            anchor: badge, centered: true, hasArrow: true, filterable: true, focusFilter: true
+        });
+        expect(menu.items).toBe(toolbarMenu.items);
+
+        // The text editor stays focused while the menu is up, so the block keeps its outline.
+        const container = document.createElement("div");
+        expect(badge.getAttribute("aria-expanded")).toBe("false");
+        await vi.waitFor(() => expect(Tooltip.getInstance(badge)).not.toBeNull());
+        act(() => menu.onShow?.(container));
+        expect(badge.getAttribute("aria-expanded")).toBe("true");
+        expect(Tooltip.getInstance(badge)).toBeNull();
+        expect(focusTracker.add).toHaveBeenCalledExactlyOnceWith(container);
+        act(() => menu.onHide?.());
+        expect(badge.getAttribute("aria-expanded")).toBe("false");
+        expect(focusTracker.remove).toHaveBeenCalledExactlyOnceWith(container);
+
+        // The press that closes the menu opens no other one.
+        vi.spyOn(contextMenu, "dismissedByLastPress", "get").mockReturnValue(true);
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledTimes(2);
+    });
+
+    it("focuses the code and the filter of its menu from the badge, except on a phone", async () => {
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const { figure } = await mountInline("pass", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        const view = await findView(figure);
+        const badge = getBadge(figure);
+        if (!badge) throw new Error("Expected a language badge.");
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        badge.dispatchEvent(press);
+        expect([ press.defaultPrevented, badge.tabIndex ]).toEqual([ true, -1 ]);
+
+        const device = glob.device;
+        onTestFinished(() => {
+            glob.device = device;
+        });
+        glob.device = "mobile";
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledOnce();
+        expect(show.mock.lastCall?.[0].focusFilter).toBe(false);
+        expect(document.activeElement).not.toBe(view.contentDOM);
+
+        glob.device = device;
+        act(() => badge.click());
+        expect(show).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(view.contentDOM);
+    });
+
     it("scrolls with the arrow keys while read-only, unlike a code note", async () => {
         const pressDown = (view: EditorView) => {
             const scrollBy = vi.spyOn(view.scrollDOM, "scrollBy");
@@ -1129,6 +1208,16 @@ describe("InlineCodeEmbed", () => {
         const { figure: codeNote } = await mount(buildCodeNote("a\nb"), buildEditor());
         expect(pressDown(await findView(codeNote, true)))
             .toEqual({ isScrolled: false, isCursorMoved: true });
+    });
+
+    it("translates the folding texts of its editor", async () => {
+        const { figure } = await mountInline("a", buildEditor(), { language: "text-x-python" });
+        const { state } = await findView(figure, true);
+        const texts = [ "Fold line", "Unfold line", "unfold", "folded code" ];
+        expect(texts.map((text) => state.phrase(text))).toEqual([
+            "code_editor.fold_line", "code_editor.unfold_line", "code_editor.unfold_line",
+            "code_editor.folded_code"
+        ]);
     });
 
     it("shows the code as its embed sets it before the first paint", async () => {

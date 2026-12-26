@@ -392,6 +392,62 @@ describe("geo map SearchBox", () => {
         expect(labels()).toEqual([ "geo-map.search-failed" ]);
     });
 
+    it("waits for the geocoder on a row of its own, and drops an answer it no longer needs",
+        async () => {
+        const answers: {
+            resolve: (results: GeoSearchResult[]) => void; reject: (e: Error) => void
+        }[] = [];
+        mockGeocoder([]).mockImplementation(() =>
+            new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+        const container = renderSearchBox(fakeMap(), []);
+
+        await type(container, "tokyo");
+        await pick(0);
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+
+        // Neither the late answer nor the late failure touches what the newer query shows.
+        await type(container, "berlin");
+        await act(async () => answers[0].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.search-online(berlin)" ]);
+
+        await pick(0);
+        await type(container, "paris");
+        await act(async () => answers[1].reject(new Error("rate limited")));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.search-online(paris)" ]);
+
+        await pick(0);
+        await act(async () => answers[2].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toContain("Tokyo");
+    });
+
+    it("drops the outcome of a search that another one replaced", async () => {
+        const answers: {
+            resolve: (results: GeoSearchResult[]) => void; reject: (e: Error) => void
+        }[] = [];
+        mockGeocoder([]).mockImplementation(() =>
+            new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+        const container = renderSearchBox(fakeMap(), []);
+        for (const query of [ "tokyo", "berlin", "paris" ]) {
+            await type(container, query);
+            await pick(0);
+        }
+        expect(answers).toHaveLength(3);
+
+        await act(async () => answers[0].resolve([ TOKYO ]));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+        await act(async () => answers[1].reject(new Error("rate limited")));
+        await settle();
+        expect(labels()).toEqual([ "geo-map.searching-online" ]);
+
+        await act(async () => answers[2].resolve([ UNBOUNDED ]));
+        await settle();
+        expect(labels()).toEqual([ "Somewhere" ]);
+    });
+
     it("offers the geocoder again once the query moves on from what it answered", async () => {
         mockGeocoder([ { id: "2", label: "Berlin, Germany", name: "Berlin", lat: 52.52, lng: 13.405 } ]);
         const container = renderSearchBox(fakeMap(), []);

@@ -257,6 +257,30 @@ describe("SwipePages", () => {
         expect(onSwipe).not.toHaveBeenCalled();
     });
 
+    it("follows a finger from its first small moves, and keeps the page it brings back", () => {
+        const onSwipe = showSwipeable();
+        // Too short to be a swipe or a scroll yet.
+        send("pointerdown", 300, 0);
+        send("pointermove", 296, 10);
+        expect(pages()).toEqual([ "0" ]);
+        send("pointermove", 200, 60);
+        expect(offset()).toBeCloseTo(-25);
+
+        // Two moves of one timestamp give no speed, so the one before counts for the flick.
+        send("pointermove", 180, 70);
+        send("pointermove", 185, 70);
+        send("pointerup", 185, 75);
+        expect(onSwipe).toHaveBeenCalledExactlyOnceWith(1);
+        settle();
+
+        // Back exactly where it touched, even fast, the finger leaves the page as it was.
+        swipe(300, [ [ 200, 10 ], [ 300, 30 ] ], 5);
+        settle();
+        expect(pages()).toEqual([ "1" ]);
+        expect(offset()).toBe(0);
+        expect(onSwipe).toHaveBeenCalledOnce();
+    });
+
     it("moves to no page before the first or after the last", () => {
         const onSwipe = showSwipeable({ min: 0, max: 1 });
 

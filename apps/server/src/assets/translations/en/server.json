@@ -574,6 +574,7 @@
       "regex-not-allowed": "The regular expression operator \"%=\" is not available here.",
       "reminder-end-before-start": "The range \"{{- value}}\" ends before it starts.",
       "reminder-not-available": "Reminders cannot be searched here.",
+      "due-date-not-available": "Due dates cannot be searched here.",
       "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)",
       "function-unknown": "\"{{- name}}\" is not a search function. The search functions are: {{- functions}}.",
       "function-not-called": "\"{{- name}}\" is a search function, so its value goes in parentheses. Example: {{- example}}",
@@ -770,12 +771,14 @@
     "starts-on": "Starts on {{- start}}.",
     "ends-at": "Ends at {{- end}}.",
     "ends-on": "Ends on {{- end}}.",
+    "due-text": "Due on {{- start}}.",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "Snoozed until {{- until}}",
     "dismissed": "Dismissed",
     "withdrawn": "This reminder changed",
     "fault-unreadable": "A reminder of this note could not be read",
     "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
-    "more-due": "More reminders are due"
+    "more-due": "More reminders are due",
+    "mark-as": "Mark as..."
   }
 }

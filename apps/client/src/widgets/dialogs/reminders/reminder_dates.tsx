@@ -1,8 +1,9 @@
 import "./reminder_dates.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
+import clsx from "clsx";
 import type { RefObject, TargetedFocusEvent } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import { type DateInputDraft, splitDateValue } from "../../../utils/date_text";
@@ -13,22 +14,30 @@ import DatePicker from "../../react/DatePicker";
 import { useUniqueName } from "../../react/hooks/dom";
 import { isInsideOrOwned, usePressOutside } from "../../react/open_popups";
 
+/** The props of the date field of the start and of the end, `null` without an end. */
+export interface ReminderDateFields {
+    start: DateInputProps;
+    end: DateInputProps | null;
+}
+
 interface ReminderDatesProps {
-    /** The props of the date field of the start and of the end. */
-    fields: Record<ReminderEdge, DateInputProps>;
-    /** The field that the calendar edits. */
+    fields: ReminderDateFields;
+    startLabel: string;
+    /** The field that the calendar edits: the start without an end. */
     activeEdge: ReminderEdge;
     /** Called when a field takes the focus. */
     onActivate(edge: ReminderEdge): void;
 }
 
 /**
- * The start and the end of a reminder in the desktop layout: their fields side by side, and a
- * calendar under them that edits the active field. A pick in the calendar commits the field at
- * once. Typed text commits on Enter, when the other field takes the focus, and when the focus
- * leaves the fields and the calendar.
+ * The start and the end of a reminder in the desktop layout: their fields side by side, or the
+ * start alone, and a calendar under them that edits the active field. A pick in the calendar
+ * commits the field at once. Typed text commits on Enter, when the other field takes the focus,
+ * and when the focus leaves the fields and the calendar.
  */
-export default function ReminderDates({ fields, activeEdge, onActivate }: ReminderDatesProps) {
+export default function ReminderDates({
+    fields, startLabel, activeEdge, onActivate
+}: ReminderDatesProps) {
     const rootRef = useRef<HTMLDivElement>(null);
     const handles: Record<ReminderEdge, RefObject<DateInputHandle | null>> = {
         start: useRef<DateInputHandle>(null),
@@ -41,13 +50,23 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
     // Each field reports every change of its draft and of its check, so these copies stay current.
     const [ drafts, setDrafts ] = useState<Record<ReminderEdge, DateInputDraft>>(() => ({
         start: splitDateValue(fields.start.value),
-        end: splitDateValue(fields.end.value)
+        end: splitDateValue(fields.end?.value)
     }));
     const [ checks, setChecks ] = useState<Record<ReminderEdge, DateInputCommit>>({
         start: { isValid: false },
         end: { isValid: false }
     });
-    const active = fields[activeEdge];
+    // An end field that is mounted again reports its check, but not its draft.
+    const hasEnd = fields.end !== null;
+    useLayoutEffect(() => {
+        if (!hasEnd) {
+            setDrafts((current) => ({ ...current, end: splitDateValue(null) }));
+        }
+    }, [ hasEnd ]);
+    const labels: Record<ReminderEdge, string> = {
+        start: startLabel, end: t("reminder_dialog.end_date_optional")
+    };
+    const active = fields[activeEdge] ?? fields.start;
     const draft = drafts[activeEdge];
     // The calendar shows the draft of the active field, and the other field as it would commit.
     const shownStart = activeEdge === "start" ? drafts.start : toRangeBound(checks.start);
@@ -76,13 +95,13 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
         commitActive();
     }
 
-    const renderField = (edge: ReminderEdge) => (
+    const renderField = (edge: ReminderEdge, field: DateInputProps) => (
         <>
             <label className={`reminder-dates-${edge}-label`} htmlFor={ids[edge]}>
-                {FIELD_LABELS[edge]()}
+                {labels[edge]}
             </label>
             <DateInput
-                {...fields[edge]}
+                {...field}
                 id={ids[edge]}
                 className={`reminder-dates-${edge}`}
                 hasDropdown={false}
@@ -91,7 +110,7 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
                 onActivate={() => activate(edge)}
                 onDraftChange={(next) => setDrafts((current) => ({ ...current, [edge]: next }))}
                 onCheck={(result) => {
-                    fields[edge].onCheck?.(result);
+                    field.onCheck?.(result);
                     setChecks((current) => ({ ...current, [edge]: result }));
                 }}
             />
@@ -100,12 +119,17 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
 
     return (
         <div ref={rootRef} className="reminder-dates" onFocusOut={onFocusOut}>
-            <div className="reminder-dates-fields">
-                {renderField("start")}
-                <span className="bx bx-right-arrow-alt reminder-dates-arrow" aria-hidden="true" />
-                {renderField("end")}
+            <div className={clsx("reminder-dates-fields", !hasEnd && "is-start-alone")}>
+                {renderField("start", fields.start)}
+                {fields.end && <>
+                    <span
+                        className="bx bx-right-arrow-alt reminder-dates-arrow"
+                        aria-hidden="true"
+                    />
+                    {renderField("end", fields.end)}
+                </>}
             </div>
-            <div role="group" aria-label={FIELD_LABELS[activeEdge]()}>
+            <div role="group" aria-label={labels[activeEdge]}>
                 <DatePicker
                     mode={active.mode}
                     value={draft.date}
@@ -113,9 +137,9 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
                     time={draft.time}
                     isTimeRequired={active.isTimeRequired}
                     startDate={shownStart.date}
-                    endDate={shownEnd.date}
+                    endDate={hasEnd ? shownEnd.date : undefined}
                     startTime={shownStart.time}
-                    endTime={shownEnd.time}
+                    endTime={hasEnd ? shownEnd.time : undefined}
                     minDate={active.minDate}
                     maxDate={active.maxDate}
                     enableScrollWheel
@@ -127,11 +151,6 @@ export default function ReminderDates({ fields, activeEdge, onActivate }: Remind
         </div>
     );
 }
-
-const FIELD_LABELS: Record<ReminderEdge, () => string> = {
-    start: () => t("calendar.dates.start_date"),
-    end: () => t("reminder_dialog.end_date_optional")
-};
 
 /** The other end of the range in the calendar: its value, or else the date of its text. */
 function toRangeBound(result: DateInputCommit): DateInputDraft {

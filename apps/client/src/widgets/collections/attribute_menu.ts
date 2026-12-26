@@ -5,7 +5,7 @@ import type { CustomMenuItem, MenuCommandItem, MenuItem } from "../../menus/cont
 import { t } from "../../services/i18n";
 import { clearLabelOnNotes, setLabelOnNotes, type Shared, shared } from "../../services/note_set";
 import { isMobile, menuName, NARROW_LAYOUT } from "../../services/utils";
-import { joinDateValue, readTimeValue, splitDateValue } from "../../utils/date_text";
+import { joinDateValue, readTimeValue, splitDateValue, withTime } from "../../utils/date_text";
 import { promotedAttributeIcon } from "../attribute_widgets/attribute_types";
 import DatePicker from "../react/DatePicker";
 import { useMediaQuery } from "../react/hooks/dom";
@@ -220,7 +220,8 @@ interface MenuPickerProps {
 /**
  * The {@link DatePicker} of a `datetime`. Picks wait for _Done_, which passes the shown date and
  * time to `onDone` when they differ from `value`. A day without a time gets the midnight that the
- * columns show. _Done_ without a day and _Cancel_ change nothing.
+ * columns show, and a time without a day gets today. _Done_ without a pick and _Cancel_ change
+ * nothing.
  */
 function DateTimeMenuPicker({ value, onDone }: MenuPickerProps) {
     const held = splitDateValue(value);
@@ -232,7 +233,7 @@ function DateTimeMenuPicker({ value, onDone }: MenuPickerProps) {
         onChange: (date) => setDraft((current) => ({ ...current, date })),
         hasTime: true,
         time: draft.time,
-        onTimeChange: (time) => setDraft((current) => ({ ...current, time })),
+        onTimeChange: (time) => setDraft((current) => withTime(current, time)),
         // The bottom sheet of a phone has no room for the time beside the days.
         isTimeSeparate: isMobile() && isNarrow,
         onDone: () => {

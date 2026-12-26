@@ -167,19 +167,21 @@ curl -G "$SERVER/etapi/reminders" \
 *   The range is written the same way as the value of `note.hasReminderFor()` in the search, such as `2027-03-16`, `2027-03` or `TODAY -> TODAY+6`. `TODAY` and `NOW` follow the clock of the server.
 *   `--data-urlencode` encodes the arrow and the `+` sign. A `+` that is sent as it is arrives as a space.
 *   Each result is a reminder with the same fields as in scripts, and with the date that was found in `occurrence`. A reminder that notifies about the start and about the end of its event is returned as two results, one for each notification, and `notifyBefore` is `start` or `end`. Each result has the calculated date and time of its own notification in `occurrence.notifyDate` and `occurrence.notifyTime`. For the fields and the options `includeAdvanceNotification` and `startsAfter`, see the _Reminders in scripts_ section of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+*   The results include the due dates that notify, which have `"class": "due"`. To get only these, add the parameter `class=due`, and to get only the other reminders, `class=reminder`.
+*   A result with `"isSuppressed": true` belongs to a task that is done or canceled. It shows no notification until the task is open again.
 *   The parameters `ancestorNoteId`, `ancestorDepth`, `orderBy`, `orderDirection` and `limit` work as in the search for notes. `limit` counts reminders, not notes.
 
-A program creates a reminder by adding a `#reminder` label to a note with `POST /etapi/attributes`, and removes it by deleting that label.
+A program creates a reminder by adding a `#reminder` label to a note with `POST /etapi/attributes`, and removes it by deleting that label. For a due date, it uses the `#due` label.
 
 ## Answering reminders
 
 A program can answer the notifications of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>, the same as with the _Snooze_ and _Dismiss_ buttons. For example, a program can show your reminders on a watch, and snooze them from there.
 
-A reminder that waits for an answer has `"handler": "trilium:reminders"`. To list them:
+A reminder that waits for an answer has a `handler` that starts with `trilium:reminders`. To list these notifications:
 
 ```sh
 curl -s "$SERVER/etapi/notifications?category=reminder" -H "Authorization: $TOKEN" \
-    | jq '.notifications[] | select(.handler == "trilium:reminders") | {id, raisedAt, title}'
+    | jq '.notifications[] | select(.handler // "" | startswith("trilium:reminders")) | {id, raisedAt, title}'
 ```
 
 To answer a reminder, send its `id` in the address and its `raisedAt` in the request. In the examples below, `ID` holds the `id` of the reminder:
@@ -203,7 +205,7 @@ curl -X POST "$SERVER/etapi/notifications/$ID/snooze" \
 { "answer": "snoozed", "occurrence": "2026-12-14T09:00", "until": "2026-12-14 08:00:01.000Z" }
 ```
 
-*   Write `duration` as in the label, such as `10m`, `1h30m` or `2d`. Without it, the reminder is snoozed for the duration that the _Snooze_ button suggests.
+*   Write `duration` as in the label, such as `10m`, `1h30m` or `2d`. Without it, the reminder is snoozed for its own snooze duration, or for 10 minutes if it has none.
 *   `until` is the time when the reminder comes back.
 
 ### Dismissing a reminder
@@ -227,8 +229,12 @@ curl -X POST "$SERVER/etapi/notifications/$ID/dismiss" \
 *   Write `start` as the date in the label, `YYYY-MM-DD`, with a time, `HH:mm`, if needed. The time zone is the one of the reminders, set in the _Reminders_ card of the settings.
 *   The new date must be in the future, and the reminder must be able to take it. For example, a calendar event whose start and end dates are kept in the same label can't be moved so that it ends on another day. If the date is refused, the reminder is not dismissed, so the program can ask for another date.
 *   If `start` is the date that the reminder already has, the reminder is only dismissed, and the answer has no `start`.
-*   A repeating reminder, or one without `askForReschedule`, doesn't accept `start`. Neither does a calendar event whose dates other notes also use: one that has child notes and keeps its dates in inheritable labels, or one that another note uses with the `template` or `inherit` relation. A new date would move those notes too. Right after the reminder was changed, for example when its date was edited, `start` is refused too until Trilium has updated the notification. Read the reminder again: if it still waits, it can be dismissed without a new date.
+*   A repeating reminder, or one without `askForReschedule`, doesn't accept `start`. Neither does a calendar event or a task whose dates other notes also use: one that has child notes and keeps its dates in inheritable labels, or one that another note uses with the `template` or `inherit` relation. A new date would move those notes too. Right after the reminder was changed, for example when its date was edited, `start` is refused too until Trilium has updated the notification. Read the reminder again: if it still waits, it can be dismissed without a new date.
 *   For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts `start`, which is usually the one about the end. A snooze of the other one doesn't change this. To check a notification, read its `asksForReschedule`.
+
+### Setting the state of a task
+
+The notification about the due date of a task also has the _Mark as…_ button, listed as `mark` in its `actions`. A program can't press this button through ETAPI. Instead, dismiss the reminder, and then set the `#taskState` label of the note, for example to `done`. In the opposite order, Trilium refuses to dismiss the reminder, because a task that is done shows no notification.
 
 ### Reading a reminder
 
@@ -243,6 +249,7 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
     "id": "trilium:reminders:Xb7qkK2mWcZ1aP0yT4sE",
     "raisedAt": "2026-12-14 07:00:00.000Z",
     "noteId": "Kq2PSoZsLnPx",
+    "class": "reminder",
     "occurrence": "2026-12-14T09:00",
     "isWaiting": true,
     "isHeld": false,
@@ -257,12 +264,13 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
 
 | Field | Description |
 | --- | --- |
-| `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived. |
+| `class` | `reminder`, or `due` for a due date. `null` if the reminder was changed or removed after it was shown. |
+| `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived, when the task of the reminder was just completed, or when the reminder just lost this date, for example through `#recurrenceException`. |
 | `snooze` | The duration used when a snooze request has no `duration`. |
 | `asksForReschedule` | `true` if a dismiss request accepts `start`. For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts it. |
 | `start` | The current date of the reminder. |
 | `notifyBefore` | `start` or `end`: whether the notification is about the start or about the end of the event. |
-| `isEntryDate` | `true` if the date belongs to a calendar event. A new date then moves the event and all of its reminders. |
+| `isEntryDate` | `true` if the date belongs to a calendar event or is the due date of a task. A new date then moves the event or the due date, with all of its reminders. |
 | `answer`, `until` | For a reminder that was already answered: `snoozed` with the time when it comes back, or `dismissed`. |
 | `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. A reminder that was answered always has `true`. |
 
