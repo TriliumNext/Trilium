@@ -323,6 +323,28 @@ function getWeekNumberStr(date: Dayjs): string {
     return `${weekYear}-W${weekNumber.toString().padStart(2, "0")}`;
 }
 
+/**
+ * Whether the given string names a week that exists under the user's week settings, in the format `2024-W04`.
+ * Week 0, or a week past the last one of the year (which is week 1 of the next year), is not valid.
+ */
+function isValidWeekStr(weekStr: string): boolean {
+    const match = /^(\d{4})-W(\d{2})$/.exec(weekStr);
+    if (!match) {
+        return false;
+    }
+
+    const weekYear = parseInt(match[1], 10);
+    const weekNumber = parseInt(match[2], 10);
+    if (weekNumber < 1) {
+        return false;
+    }
+
+    const settings = getWeekSettings();
+    const startDate = getFirstDayOfWeek1(weekYear, settings, true).add(weekNumber - 1, "week");
+    const weekInfo = getWeekInfo(startDate, settings);
+    return weekInfo.weekYear === weekYear && weekInfo.weekNumber === weekNumber;
+}
+
 function getWeekFirstDayNote(dateStr: string, rootNote: BNote | null = null) {
     const weekStartDate = getWeekStartDate(dayjs.utc(dateStr));
     return getDayNote(weekStartDate.format("YYYY-MM-DD"), rootNote);
@@ -451,6 +473,7 @@ export default {
     getQuarterNote,
     getMonthNote,
     getWeekNote,
+    isValidWeekStr,
     getWeekFirstDayNote,
     getDayNote,
     getTodayNote,
