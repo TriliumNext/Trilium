@@ -1,6 +1,6 @@
 import {
     _getModelData as getModelData, _setModelData as setModelData, ButtonView, ClassicEditor,
-    CodeBlock, Essentials, LinkEditing, Paragraph
+    Essentials, HorizontalLine, LinkEditing, Paragraph
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
@@ -16,7 +16,7 @@ describe("ChildNotePlugin", () => {
         create = vi.fn(async () => undefined);
         open = vi.fn();
         editor = await createTestEditor(
-            [ Essentials, Paragraph, CodeBlock, LinkEditing, ChildNotePlugin ],
+            [ Essentials, Paragraph, HorizontalLine, LinkEditing, ChildNotePlugin ],
             { childNote: { create, open } }
         );
     });
@@ -90,7 +90,7 @@ describe("ChildNotePlugin", () => {
         setModelData(editor.model, "<paragraph>foo[]bar</paragraph>");
         expect(command?.isEnabled).toBe(true);
 
-        setModelData(editor.model, "<codeBlock language=\"plaintext\">foo[]bar</codeBlock>");
+        setModelData(editor.model, "[<horizontalLine></horizontalLine>]");
         expect(command?.isEnabled).toBe(false);
     });
 

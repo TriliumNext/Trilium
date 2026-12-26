@@ -1,7 +1,7 @@
-import { type Diagnostic, linter } from "@codemirror/lint";
+import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import {
-    allowedSearchOperators, NO_SEARCH_OPERATORS, TEXT_SEARCH_OPERATORS
+    allowedSearchOperators, FUNCTION_SEARCH_OPERATORS, NO_SEARCH_OPERATORS, TEXT_SEARCH_OPERATORS
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 
 import { type SearchToken, tokenizeSearchQuery } from "./trilium_search_highlighter.js";
@@ -17,6 +17,8 @@ export interface SearchLintMessages {
     textNeedsContains: string;
     /** `note.content > hello`: content is matched rather than ordered. */
     contentNotOrdered: string;
+    /** `note.isEditedOn = TODAY`: a search function takes its value in parentheses. */
+    functionNeedsParentheses: string;
     /** Names the fix that compares the related note's title. */
     compareTheTitle: string;
     /** Names the fix that writes `operator` in place of the one already there. */
@@ -163,18 +165,29 @@ function diagnose(
         };
     }
 
+    if (allowed === FUNCTION_SEARCH_OPERATORS) {
+        return { ...at, message: messages.functionNeedsParentheses };
+    }
+
     const isText = allowed === TEXT_SEARCH_OPERATORS;
 
     return {
         ...at,
         message: isText ? messages.textNeedsContains : messages.contentNotOrdered,
-        actions: [ {
-            name: messages.useOperator(CONTAINS),
-            apply: (view) => view.dispatch({
-                changes: { from: operator.from, to: operator.to, insert: CONTAINS },
-                selection: { anchor: operator.from + CONTAINS.length }
-            })
-        } ]
+        actions: [ useOperator(operator, CONTAINS, messages) ]
+    };
+}
+
+/** The fix that writes `replacement` in place of the operator, with the cursor after it. */
+function useOperator(
+    operator: SearchToken, replacement: string, messages: SearchLintMessages
+): Action {
+    return {
+        name: messages.useOperator(replacement),
+        apply: (view) => view.dispatch({
+            changes: { from: operator.from, to: operator.to, insert: replacement },
+            selection: { anchor: operator.from + replacement.length }
+        })
     };
 }
 

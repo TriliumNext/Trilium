@@ -133,6 +133,25 @@ describe("FontPreview", () => {
         expect(registeredFonts.size).toBe(0);
     });
 
+    it("drops a font that loads after another replaced it", async () => {
+        const answers: ((response: Response) => void)[] = [];
+        fetchMock.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+        await act(async () => mount({ noteId: "first" }));
+        await act(async () => mount({ noteId: "second" }));
+        expect(answers).toHaveLength(2);
+        const font = () => new Response(new Uint8Array([ 0x00, 0x01 ]));
+
+        await act(async () => answers[1](font()));
+        await waitForSpecimen();
+        const wasAdded = vi.spyOn(registeredFonts, "add");
+        await act(async () => answers[0](font()));
+        await vi.waitFor(() => expect(wasAdded).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect([ ...registeredFonts ].map(({ family }) => family))
+            .toEqual([ "trilium-font-preview-second" ]));
+        expect(container.querySelector<HTMLElement>(".font-preview")?.style
+            .getPropertyValue("--font-preview-family")).toBe('"trilium-font-preview-second"');
+    });
+
     it("falls back to the no-preview notice for a file the engine will not rasterize, and registers nothing", async () => {
         fetchMock.mockResolvedValue(new Response(new Uint8Array([ 0xff, 0xff ])));
         mount();

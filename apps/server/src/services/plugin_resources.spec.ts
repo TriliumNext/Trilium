@@ -1,4 +1,5 @@
 import type { InstalledPlugin, PluginDownloadedResourceManifest, PluginResourceManifest } from "@triliumnext/commons";
+import type { PluginFile } from "@triliumnext/core";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,7 +15,7 @@ const core = vi.hoisted(() => ({
     hasPluginsNote: true,
     errors: [] as string[],
     /** The files of the plugin package, by their path, as `getPluginFile()` finds them. */
-    files: new Map<string, { blobId: string, getContent(): Uint8Array }>()
+    files: new Map<string, PluginFile>()
 }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
@@ -60,12 +61,15 @@ afterEach(async () => {
 
 describe("plugin resources", () => {
     it("registers the resources of the installed plugins, and follows a plugin that changes", async () => {
+        const register = vi.spyOn(manager, "register");
         syncPluginResources(manager);
         const [ info ] = (await manager.getStatus()).resources;
         expect(info).toMatchObject({
             id: "plugin.my-plugin.big-editor", title: "Editor", description: "Edits offline.", icon: "bx bx-shape-square",
             license: "Apache-2.0", author: "Example Ltd", sources: [ "example.com" ], size: archive.length, installed: false
         });
+
+        expect(register.mock.calls[0][0]).toMatchObject({ isUntrusted: true });
 
         // The same plugins are not read again.
         const unchanged = core.plugins;
@@ -177,7 +181,7 @@ describe("bundled plugin resources", () => {
         expect(getPluginResourceAccess("my_plugin", "editor", root, manager)?.installed).toBe(false);
         expect(await find("index.html", getPluginResourceKey("my_plugin", "editor", "", root))).toBeNull();
 
-        core.files.set(bundled.file, { blobId: "blob1", getContent: () => new Uint8Array(archive) });
+        core.files.set(bundled.file, { version: "blob1", getContent: () => new Uint8Array(archive) });
         const access = getPluginResourceAccess("my_plugin", "editor", root, manager);
         expect(access).toEqual({ installed: true, key: getPluginResourceKey("my_plugin", "editor", "blob1", root) });
         expect(await readAll(await find("js/app.min.js", access?.key ?? ""))).toBe("run();");
@@ -186,7 +190,7 @@ describe("bundled plugin resources", () => {
 
         // A new archive is a new blob: the old key opens nothing, and the new one opens the new files.
         core.files.set(bundled.file, {
-            blobId: "blob2", getContent: () => new Uint8Array(fs.readFileSync(path.join(baseDir, "next.zip")))
+            version: "blob2", getContent: () => new Uint8Array(fs.readFileSync(path.join(baseDir, "next.zip")))
         });
         fs.writeFileSync(path.join(baseDir, "next.zip"), await buildZip({ "js/app.min.js": "next();" }));
         expect(await find("js/app.min.js", access?.key ?? "")).toBeNull();
@@ -195,12 +199,12 @@ describe("bundled plugin resources", () => {
         expect(await find("index.html", next)).toBeNull();
 
         // An attachment without content, as one whose blob has not synced, holds no file.
-        core.files.set(bundled.file, { blobId: "blob3", getContent: () => new Uint8Array() });
+        core.files.set(bundled.file, { version: "blob3", getContent: () => new Uint8Array() });
         const empty = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
         expect(await find("js/app.min.js", empty)).toBeNull();
 
         // One that is no zip archive is reported on every request for a file of it.
-        core.files.set(bundled.file, { blobId: "blob4", getContent: () => new TextEncoder().encode("not a zip archive") });
+        core.files.set(bundled.file, { version: "blob4", getContent: () => new TextEncoder().encode("not a zip archive") });
         const broken = getPluginResourceAccess("my_plugin", "editor", root, manager)?.key ?? "";
         await expect(find("js/app.min.js", broken)).rejects.toThrow();
         await expect(find("js/app.min.js", broken)).rejects.toThrow();

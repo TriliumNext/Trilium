@@ -53,6 +53,34 @@ describe("TextBoxMeasurer", () => {
         expect(ctx.textBaseline).toBe("middle");
     });
 
+    it("measures a turned box upright, and draws its text turned around its top left corner", () => {
+        const element = addElement("a", `<p style="font: 16px serif">alpha</p>`);
+        element.style.transform = "rotate(90deg)";
+        restore = stubTextLayout(element);
+        const measureRect = element.getBoundingClientRect.bind(element);
+        const transforms: string[] = [];
+        element.getBoundingClientRect = () => {
+            transforms.push(element.style.transform);
+            return measureRect();
+        };
+        const [ measured ] = new TextBoxMeasurer(() => layer).measure([ { ...box, rotation: Math.PI / 2 } ]);
+        expect(transforms.length).toBeGreaterThan(0);
+        expect(transforms.every((transform) => transform === "")).toBe(true);
+        expect(element.style.transform).toBe("rotate(90deg)");
+        expect(measured.bounds).toEqual({ minX: 60, minY: 200, maxX: 100, maxY: 280 });
+
+        const calls: string[] = [];
+        const ctx = {
+            font: "", fillStyle: "", textBaseline: "",
+            save: () => calls.push("save"), restore: () => calls.push("restore"),
+            translate: (x: number, y: number) => calls.push(`translate ${x} ${y}`),
+            rotate: (angle: number) => calls.push(`rotate ${angle}`),
+            fillText: (text: string) => calls.push(text)
+        };
+        drawTextBox(ctx as unknown as CanvasRenderingContext2D, measured, "#000");
+        expect(calls).toEqual([ "save", "translate 100 200", `rotate ${Math.PI / 2}`, "translate -100 -200", "alpha", "restore" ]);
+    });
+
     it("reads a box again only once its text, its width or its font size has changed", () => {
         const element = addElement("a", "<p>alpha</p>");
         restore = stubTextLayout(element);

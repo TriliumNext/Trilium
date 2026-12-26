@@ -1,6 +1,9 @@
 name: Checks
 on:
   push:
+    branches:
+      - main
+      - stable
   pull_request_target:
     types: [synchronize]
 

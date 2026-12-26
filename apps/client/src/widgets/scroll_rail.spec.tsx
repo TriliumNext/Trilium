@@ -324,11 +324,12 @@ describe("ScrollRail", () => {
     it("rebuilds a native bar that disagrees with the class where the engine keeps its style",
         () => {
             let nativeWidth = 10;
-            const overflowAtReads: string[] = [];
+            // A layout read while `overflow-y` is `hidden` is a rebuild.
+            let rebuilds = 0;
             Object.defineProperty(scroller, "offsetWidth", {
                 configurable: true,
                 get: () => {
-                    overflowAtReads.push(scroller.style.overflowY);
+                    if (scroller.style.overflowY === "hidden") rebuilds++;
                     return 300;
                 }
             });
@@ -339,15 +340,16 @@ describe("ScrollRail", () => {
             scroller.style.overflowY = "auto";
             mountRail();
 
-            // An engine without `::-webkit-scrollbar` reads nothing.
+            // An engine without `::-webkit-scrollbar` rebuilds nothing.
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([]);
+            expect(rebuilds).toBe(0);
             nativeWidth = 0;
             scrollerBox.scrollHeight = 400;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(false);
+            expect(rebuilds).toBe(0);
 
             // The note overflows, and the native bar keeps its width once the class is set.
             supported.add("-webkit-box-reflect");
@@ -355,27 +357,56 @@ describe("ScrollRail", () => {
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([ "auto", "hidden" ]);
+            expect(rebuilds).toBe(1);
             expect(scroller.style.overflowY).toBe("auto");
 
             // The class and the native bar agree.
-            overflowAtReads.length = 0;
+            rebuilds = 0;
             nativeWidth = 0;
             scrollerBox.scrollHeight = 400;
             act(() => resize(scroller));
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([ "auto", "auto" ]);
+            expect(rebuilds).toBe(0);
 
             // The split stops being owned while the note overflows, and no native bar comes back.
-            overflowAtReads.length = 0;
+            rebuilds = 0;
             scroller.classList.remove(OWNED_CLASS);
             act(() => mutate(scroller, "attributes", "class"));
             expect(hasHandleClass()).toBe(false);
-            expect(overflowAtReads).toEqual([ "auto", "hidden" ]);
+            expect(rebuilds).toBe(1);
             expect(scroller.style.overflowY).toBe("auto");
         });
+
+    it("keeps the width of the native bar it hides, so the note does not rewrap", () => {
+        // A 10px native bar while the class is off; `scroll_rail.css` pads the scroller by
+        // `--scroll-rail-native-width` while it is on. One line unwraps at the full 300px.
+        const nativeBar = () => (hasHandleClass() ? 0 : 10);
+        const reserved = () => (hasHandleClass()
+            ? parseFloat(scroller.style.getPropertyValue("--scroll-rail-native-width")) || 0
+            : 0);
+        Object.defineProperty(scroller, "offsetWidth", { configurable: true, get: () => 300 });
+        Object.defineProperty(scroller, "clientWidth", {
+            configurable: true,
+            get: () => 300 - nativeBar()
+        });
+        Object.defineProperty(scrollerBox, "scrollHeight", {
+            configurable: true,
+            get: () => (300 - nativeBar() - reserved() < 300 ? 412 : 400)
+        });
+        supported.add("-webkit-box-reflect");
+        scroller.style.overflowY = "auto";
+        mountRail();
+
+        const states: boolean[] = [];
+        for (let i = 0; i < 4; i++) {
+            act(() => resize(scroller));
+            states.push(hasHandleClass());
+        }
+        expect(states).toEqual([ true, true, true, true ]);
+        expect(scroller.style.getPropertyValue("--scroll-rail-native-width")).toBe("10px");
+    });
 
     it("takes over in the callback that reports the native bar, before any scroll", () => {
         mountRail();
@@ -576,6 +607,45 @@ describe("ScrollRail", () => {
         expect(scroller.scrollTop).toBe(347);
     });
 
+    it("follows the primary button of one pointer at a time", () => {
+        scrollerBox.scrollHeight = 4000;
+        document.body.classList.add("motion-disabled");
+        mountRail();
+
+        pointer("pointerdown", 300, { button: 2 });
+        advance(1000);
+        expect(scroller.scrollTop).toBe(0);
+
+        // The second finger neither starts a press nor ends that of the first one.
+        pointer("pointerdown", 200, { pointerId: 1 });
+        expect(scroller.scrollTop).toBe(350);
+        pointer("pointerdown", 10, { pointerId: 2 });
+        pointer("pointermove", 10, { pointerId: 2 });
+        pointer("pointerup", 10, { pointerId: 2 });
+        pointer("pointercancel", 10, { pointerId: 2 });
+        expect(scroller.scrollTop).toBe(350);
+        advance(250);
+        expect(scroller.scrollTop).toBe(700);
+        pointer("pointercancel", 200, { pointerId: 1 });
+        advance(1000);
+        expect(scroller.scrollTop).toBe(700);
+    });
+
+    it("pages a held press on from where another scroll left the note", () => {
+        scrollerBox.scrollHeight = 4000;
+        mountRail();
+
+        pointer("pointerdown", 380);
+        advance(40);
+        scroller.scrollTop = 1000;
+        advance(100);
+        expect(scroller.scrollTop).toBe(1000);
+        advance(130);
+        pointer("pointerup", 380);
+        advance(1000);
+        expect(scroller.scrollTop).toBe(1350);
+    });
+
     it("gives way to a scroll from elsewhere", () => {
         scrollerBox.scrollHeight = 4000;
         mountRail();
@@ -611,13 +681,23 @@ describe("ScrollRail", () => {
         expect(scrollCalls).toHaveLength(pageWrites);
         pointer("pointerup", 300);
 
+        // A held press between two pages, with the motion off.
+        document.body.classList.add("motion-disabled");
+        pointer("pointerdown", 300);
+        expect(scroller.scrollTop).toBe(350);
+        noteContext.notePath = "root/another";
+        advance(1000);
+        expect(scroller.scrollTop).toBe(350);
+        document.body.classList.remove("motion-disabled");
+        scroller.scrollTop = 0;
+
         // A drag of the handle held across a note switch.
         const release = vi.spyOn(rail(), "releasePointerCapture");
         vi.spyOn(rail(), "hasPointerCapture").mockReturnValue(true);
         pointer("pointerdown", 20);
         pointer("pointermove", 100);
         const dragWrites = scrollCalls.length;
-        expect(dragWrites).toBeGreaterThan(pageWrites);
+        expect(dragWrites).toBeGreaterThan(pageWrites + 1);
         noteContext.notePath = "root/third";
         scroller.scrollTop = 0;
         pointer("pointermove", 200);
@@ -685,6 +765,16 @@ describe("ScrollRail", () => {
             pointer("pointerup", 300);
         }
 
+        // The wheel stops a page that settles after the release as well.
+        scroller.scrollTop = 0;
+        click(300);
+        advance(40);
+        const settling = scroller.scrollTop;
+        expect(settling).toBeGreaterThan(0);
+        act(() => { scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); });
+        advance(1000);
+        expect(scroller.scrollTop).toBe(settling);
+
         // The click that ends a press on the track, and a modifier alone, leave the page running.
         scroller.scrollTop = 0;
         click(300);
@@ -707,12 +797,12 @@ describe("ScrollRail", () => {
         pointer("pointerup", 200);
         expect(scroller.scrollTop).toBeCloseTo(1850);
 
-        // Each of the five pagings added a listener per input, and removed it again.
+        // Each of the six pagings added a listener per input, and removed it again.
         const listener = added.mock.calls.find(([ type, , options ]) => type === "wheel"
             && typeof options === "object" && options.capture)?.[1];
         const countOf = (spy: typeof added) => spy.mock.calls
             .filter(([ , call ]) => call === listener).length;
-        expect(countOf(added)).toBe(5 * inputs.length);
+        expect(countOf(added)).toBe(6 * inputs.length);
         expect(countOf(removed)).toBe(countOf(added));
     });
 
@@ -896,13 +986,20 @@ describe("ScrollRail lines", () => {
         });
 
     it("measures nothing in a hidden split, and measures once it shows", async () => {
+        scrollerBox.scrollHeight = 4000;
         mountRail();
+        expect(hasHandleClass()).toBe(true);
         const readTargets = vi.fn(() => [ append(content, "p", { top: 100, height: 20 }) ]);
         scroller.style.display = "none";
         await publish({ readTargets });
         afterPaint();
+        // A box without layout has no height, which is no reason to give the scrollbar back.
+        scrollerBox.scrollHeight = 0;
+        act(() => resize(scroller));
+        expect(hasHandleClass()).toBe(true);
         expect(readTargets).not.toHaveBeenCalled();
 
+        scrollerBox.scrollHeight = 4000;
         scroller.style.display = "";
         act(() => resize(scroller));
         expect(readTargets).toHaveBeenCalledTimes(1);
@@ -1292,6 +1389,41 @@ describe("ScrollRail lines", () => {
         press(10, 100);
         expect(onClick).toHaveBeenCalledTimes(2);
         expect(scroller.scrollTop).toBe(900);
+    });
+
+    it("takes a press near a line for one on it, from farther away under a finger", async () => {
+        mountRail();
+        const onClick = vi.fn();
+        await publish({
+            readTargets: () => [ append(content, "p", { top: 200, height: 20 }) ], onClick
+        });
+        afterPaint();
+
+        click(203);
+        expect(onClick).toHaveBeenCalledTimes(1);
+        click(206);
+        expect(onClick).toHaveBeenCalledTimes(1);
+        for (const [ y, count ] of [ [ 206, 2 ], [ 210, 2 ] ]) {
+            pointer("pointerdown", y, { pointerType: "touch" });
+            pointer("pointerup", y, { pointerType: "touch" });
+            expect(onClick).toHaveBeenCalledTimes(count);
+        }
+    });
+
+    it("drops a press on a line once the split shows another note", async () => {
+        mountRail();
+        const onClick = vi.fn();
+        await publish({
+            readTargets: () => [ append(content, "p", { top: 200, height: 20 }) ], onClick
+        });
+        afterPaint();
+
+        pointer("pointerdown", 200);
+        noteContext.notePath = "root/other";
+        pointer("pointerup", 200);
+        expect(onClick).not.toHaveBeenCalled();
+        click(200);
+        expect(onClick).toHaveBeenCalledOnce();
     });
 
     it("ends a drag when the note stops overflowing, while lines keep the rail", async () => {

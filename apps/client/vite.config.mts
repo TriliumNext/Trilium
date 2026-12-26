@@ -174,6 +174,7 @@ export default defineConfig(() => ({
                     // Univer's components and the React libraries under them run on preact/compat
                     // in the app, so specs bundle them to apply the same `react` alias.
                     /@univerjs\/design/,
+                    /@univerjs\/icons/,
                     /@radix-ui\//,
                     /@floating-ui\/react-dom/,
                     /react-remove-scroll/,

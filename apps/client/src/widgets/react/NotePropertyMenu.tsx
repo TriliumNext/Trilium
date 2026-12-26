@@ -5,15 +5,15 @@ import { useContext, useEffect, useState } from "preact/hooks";
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
 import NoteContextAwareWidget from "../note_context_aware_widget";
-import { OptionCardSection } from "./Card";
+import { Card, OptionCardSection } from "./Card";
 import {
-    FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem
+    FormDropdownDivider, FormDropdownSubmenu, FormListHeader, FormListItem, FormListToggleableItem
 } from "./FormList";
 import FormSelect, { FormSelectWithGroups } from "./FormSelect";
 import FormToggle from "./FormToggle";
 import HelpTooltipButton from "./HelpTooltipButton";
 import FormTextBox from "./FormTextBox";
-import { useNoteLabel, useNoteLabelBoolean } from "./hooks/note";
+import { useAttributeRevision, useNoteLabel, useNoteLabelBoolean } from "./hooks/note";
 import { NoteContextContext, ParentComponent } from "./react_utils";
 
 export interface ClickContext {
@@ -38,6 +38,24 @@ export interface CheckBoxProperty {
     reverseValue?: boolean;
     /** What the setting does, shown on hover beside the label. */
     helpTooltip?: string;
+}
+
+/** A switch that no single boolean label gives, which reads and writes the note itself. */
+export interface ToggleProperty {
+    type: "toggle";
+    label: string;
+    icon?: string;
+    /** When provided, the switch is only rendered if this returns true for the current note. */
+    isVisible?: (note: FNote) => boolean;
+    /** Reads the switch, again on each change of an attribute that affects the note. */
+    read(note: FNote): ToggleState;
+    write(note: FNote, isOn: boolean): Promise<void>;
+}
+
+export interface ToggleState {
+    isOn: boolean;
+    /** Why the switch can't be changed, or `null` when it can. */
+    disabledReason: string | null;
 }
 
 export interface ButtonProperty {
@@ -103,6 +121,18 @@ export interface SubmenuProperty {
     children: BookProperty[];
 }
 
+/**
+ * Properties under a heading of their own: after a divider in the menu, and on a card of their own
+ * in a properties dialog.
+ */
+export interface GroupProperty {
+    type: "group";
+    label: string;
+    /** When provided, the group is only rendered if this returns true for the current note. */
+    isVisible?: (note: FNote) => boolean;
+    children: BookProperty[];
+}
+
 /** A labelled group of radio-style options rendered inline (e.g. inside a {@link SubmenuProperty}), bound to its own label. */
 export interface OptionGroupProperty {
     type: "option-group";
@@ -113,8 +143,8 @@ export interface OptionGroupProperty {
 }
 
 export type BookProperty = (
-    CheckBoxProperty | ButtonProperty | NumberProperty | ComboBoxProperty
-    | SplitButtonProperty | SubmenuProperty | OptionGroupProperty | Separator
+    CheckBoxProperty | ToggleProperty | ButtonProperty | NumberProperty | ComboBoxProperty
+    | SplitButtonProperty | SubmenuProperty | GroupProperty | OptionGroupProperty | Separator
 ) & PropertyHelp;
 
 /** Whether a property should render for the given note, honouring an optional `isVisible` predicate. */
@@ -144,12 +174,24 @@ export function ViewProperty({ note, property }: { note: FNote, property: BookPr
             return <SplitButtonPropertyView note={note} property={property} />;
         case "checkbox":
             return <CheckBoxPropertyView note={note} property={property} />;
+        case "toggle":
+            return <TogglePropertyView note={note} property={property} />;
         case "number":
             return <NumberPropertyView note={note} property={property} />;
         case "combobox":
             return <ComboBoxPropertyView note={note} property={property} />;
         case "submenu":
             return <SubmenuPropertyView note={note} property={property} />;
+        case "group":
+            return (
+                <>
+                    <FormDropdownDivider />
+                    <FormListHeader text={property.label} />
+                    {property.children.map((child, index) => (
+                        <ViewProperty key={index} note={note} property={child} />
+                    ))}
+                </>
+            );
         case "option-group":
             return <OptionGroupPropertyView note={note} property={property} />;
         case "separator":
@@ -159,13 +201,15 @@ export function ViewProperty({ note, property }: { note: FNote, property: BookPr
 
 /**
  * A property as a row of a settings card, for a dialog that offers what the collection's settings
- * dropdown does. Covers switches, numbers, option groups, comboboxes and the submenus holding them;
- * buttons and the other kinds that only make sense in a menu render nothing.
+ * dropdown does. Covers switches, numbers, option groups, comboboxes and the submenus and groups
+ * holding them; buttons and the other kinds that only make sense in a menu render nothing.
  */
 export function ViewPropertySection({ note, property }: { note: FNote, property: BookProperty }) {
     switch (property.type) {
         case "checkbox":
             return <CheckBoxPropertySection note={note} property={property} />;
+        case "toggle":
+            return <TogglePropertySection note={note} property={property} />;
         case "number":
             return <NumberPropertySection note={note} property={property} />;
         case "option-group":
@@ -173,6 +217,7 @@ export function ViewPropertySection({ note, property }: { note: FNote, property:
         case "combobox":
             return <ComboBoxPropertySection note={note} property={property} />;
         case "submenu":
+        case "group":
             return (
                 <OptionCardSection
                     label={property.label}
@@ -186,6 +231,36 @@ export function ViewPropertySection({ note, property }: { note: FNote, property:
         default:
             return null;
     }
+}
+
+/**
+ * The properties of a collection's settings dropdown as cards of a properties dialog: the ones
+ * outside a group on a card headed `heading`, and each group on a card of its own after it.
+ */
+export function ViewPropertyCards({ note, heading, className, properties }: {
+    note: FNote;
+    heading: string;
+    className: string;
+    properties: BookProperty[];
+}) {
+    const groups = properties.filter((property): property is GroupProperty & PropertyHelp =>
+        property.type === "group");
+    return (
+        <>
+            <Card className={className} heading={heading}>
+                {properties.filter((property) => property.type !== "group").map((property, index) => (
+                    <ViewPropertySection key={index} note={note} property={property} />
+                ))}
+            </Card>
+            {groups.filter((group) => isPropertyVisible(group, note)).map((group) => (
+                <Card key={group.label} heading={group.label}>
+                    {group.children.map((child, index) => (
+                        <ViewPropertySection key={index} note={note} property={child} />
+                    ))}
+                </Card>
+            ))}
+        </>
+    );
 }
 
 function SubmenuPropertyView({ note, property }: { note: FNote, property: SubmenuProperty }) {
@@ -344,6 +419,23 @@ function CheckBoxPropertyView({ note, property }: { note: FNote, property: Check
     );
 }
 
+function TogglePropertyView({ note, property }: {
+    note: FNote, property: ToggleProperty & PropertyHelp
+}) {
+    const { isOn, disabledReason } = useToggleState(note, property);
+    return (
+        <FormListToggleableItem
+            icon={property.icon}
+            title={property.label}
+            helpTooltip={property.helpTooltip}
+            currentValue={isOn}
+            disabled={disabledReason !== null}
+            disabledTooltip={disabledReason ?? undefined}
+            onChange={(newValue) => property.write(note, newValue)}
+        />
+    );
+}
+
 function CheckBoxPropertySection({ note, property }: { note: FNote, property: CheckBoxProperty }) {
     const [ value, setValue ] = useNoteLabelBoolean(note, property.bindToLabel);
     return (
@@ -355,6 +447,24 @@ function CheckBoxPropertySection({ note, property }: { note: FNote, property: Ch
             <FormToggle
                 currentValue={property.reverseValue ? !value : value}
                 onChange={(newValue) => setValue(property.reverseValue ? !newValue : newValue)}
+            />
+        </OptionCardSection>
+    );
+}
+
+function TogglePropertySection({ note, property }: {
+    note: FNote, property: ToggleProperty & PropertyHelp
+}) {
+    const { isOn, disabledReason } = useToggleState(note, property);
+    return (
+        <OptionCardSection
+            label={property.label}
+            description={disabledReason ?? property.helpTooltip}
+        >
+            <FormToggle
+                currentValue={isOn}
+                disabled={disabledReason !== null}
+                onChange={(newValue) => property.write(note, newValue)}
             />
         </OptionCardSection>
     );
@@ -424,6 +534,12 @@ function ComboBoxPropertySection({ note, property }: {
             />
         </OptionCardSection>
     );
+}
+
+/** Reads `property` from `note`, again on each change of an attribute that affects the note. */
+function useToggleState(note: FNote, property: ToggleProperty) {
+    useAttributeRevision(note);
+    return property.read(note);
 }
 
 /**

@@ -51,7 +51,6 @@ class ChildNoteCommand extends Command {
 
         this.isEnabled = !!this.editor.config.get("childNote")
             && !!position
-            && !position.findAncestor("codeBlock")
             && model.schema.checkChild(position, "reference");
     }
 

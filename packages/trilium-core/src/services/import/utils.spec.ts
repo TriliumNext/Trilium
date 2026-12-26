@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import importUtils from "./utils.js";
+
+import { getContext } from "../context.js";
+import noteService from "../notes.js";
+import importUtils, { addImportedAttribute, importedAttributeName } from "./utils.js";
 
 type TestCase<T extends (...args: any) => any> = [desc: string, fnParams: Parameters<T>, expected: ReturnType<T>];
 
@@ -129,5 +132,52 @@ describe("#handleH1", () => {
             const actual = importUtils.handleH1(...fnParams);
             expect(actual).toStrictEqual(expected);
         });
+    });
+});
+
+describe("#importedAttributeName", () => {
+    it("drops the labels of the reminder service, whoever imports", () => {
+        for (const rules of [
+            undefined, null, {}, { safeImport: true }, { canSetReminders: false }
+        ]) {
+            expect(importedAttributeName("label", "reminder:state", rules)).toBeNull();
+            expect(importedAttributeName("label", "child:Reminder:Mark", rules)).toBeNull();
+        }
+    });
+
+    it("disables code with Safe import, and reminders for an importer that cannot set them", () => {
+        expect([
+            importedAttributeName("label", "run", { safeImport: true }),
+            importedAttributeName("label", "run", { canSetReminders: false }),
+            importedAttributeName("label", "reminder", { safeImport: true }),
+            importedAttributeName("label", "child:reminder:description", { safeImport: true }),
+            importedAttributeName("label", "notificationGroup", { canSetReminders: false }),
+            importedAttributeName("relation", "reminder", { canSetReminders: false }),
+            importedAttributeName("label", "reminder", { canSetReminders: true }),
+            importedAttributeName("label", "reminder", undefined)
+        ]).toStrictEqual([
+            "disabled:run", "run", "disabled:reminder", "disabled:child:reminder:description",
+            "disabled:notificationGroup", "reminder", "reminder", "reminder"
+        ]);
+    });
+});
+
+describe("#addImportedAttribute", () => {
+    it("adds an attribute under its imported name, and nothing for one that is dropped", () => {
+        const note = getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root", title: "imported attributes", content: "", type: "text"
+        }).note);
+
+        getContext().init(() => {
+            addImportedAttribute(note, "label", "reminder", "2026-12-16", { safeImport: true });
+            addImportedAttribute(note, "label", "reminder:state", "x", {});
+            addImportedAttribute(note, "relation", "template", note.noteId, {});
+        });
+
+        expect(note.getOwnedAttributes().map(({ type, name, value }) => [ type, name, value ]))
+            .toStrictEqual([
+                [ "label", "disabled:reminder", "2026-12-16" ],
+                [ "relation", "template", note.noteId ]
+            ]);
     });
 });

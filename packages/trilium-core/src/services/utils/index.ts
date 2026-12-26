@@ -1,6 +1,10 @@
 import { isFontMimeType } from "@triliumnext/commons/src/lib/font_mimes.js";
-import { blobIdFromDigest } from "@triliumnext/commons/src/lib/utils.js";
-import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons/src/lib/notes.js";
+import {
+    blobIdFromDigest, normalize, removeDiacritic
+} from "@triliumnext/commons/src/lib/utils.js";
+import {
+    CANVAS_ATTACHMENT_MIME, getNoteFileExtension as getKnownNoteFileExtension
+} from "@triliumnext/commons/src/lib/notes.js";
 
 import { getCrypto } from "../encryption/crypto";
 import { getPlatform } from "../platform";
@@ -11,7 +15,7 @@ import { basename, extname } from "./path";
 import { stripTags } from "./strip_tags";
 import { NoteMeta } from "../../meta";
 
-export { escapeHtml } from "@triliumnext/commons/src/lib/utils.js";
+export { escapeHtml, isValidEntityId } from "@triliumnext/commons/src/lib/utils.js";
 export { stripTags };
 
 export function isDev() { return getPlatform().getEnv("TRILIUM_ENV") === "dev"; }
@@ -19,6 +23,8 @@ export function isElectron() { return getPlatform().isElectron; }
 export function isMac() { return getPlatform().isMac; }
 export function isWindows() { return getPlatform().isWindows; }
 export function isLinux() { return getPlatform().isLinux; }
+/** Whether the app runs on an e-paper tablet: the mobile app sets `TRILIUM_EINK_DEVICE` on a Boox. */
+export function isEInkDevice() { return getPlatform().getEnv("TRILIUM_EINK_DEVICE") === "true"; }
 
 // render and book are string note in the sense that they are expected to contain empty string
 const STRING_NOTE_TYPES = new Set(["text", "code", "relationMap", "search", "render", "book", "mermaid", "canvas", "webView", "plugin"]);
@@ -53,14 +59,6 @@ export function newEntityId() {
     return randomString(12);
 }
 
-/**
- * Link parsing (`link.ts` on the client, `findInternalLinks()` on the server) matches only this
- * character set, so a note ID outside it cannot be the target of a link.
- */
-export function isValidEntityId(id: string) {
-    return /^[A-Za-z0-9_]{4,128}$/.test(id);
-}
-
 export function hashedBlobId(content: string | Uint8Array) {
     if (content === null || content === undefined) {
         content = "";
@@ -80,19 +78,7 @@ export function replaceAll(string: string, replaceWhat: string, replaceWith: str
     return string.replace(new RegExp(quotedReplaceWhat, "g"), replaceWith);
 }
 
-export function removeDiacritic(str: string) {
-    if (!str) {
-        return "";
-    }
-    str = str.toString();
-    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
-    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
-    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
-}
-
-export function normalize(str: string) {
-    return removeDiacritic(str).toLowerCase();
-}
+export { normalize, removeDiacritic };
 
 /**
  * Diacritic-stripping + lowercasing normalizer that is GUARANTEED to preserve the
@@ -246,12 +232,19 @@ export function getContentDisposition(filename: string) {
     return `attachment; filename="${uriEncodedFilename}"; filename*=UTF-8''${uriEncodedFilename}`;
 }
 
-export function formatDownloadTitle(fileName: string, type: string | null, mime: string) {
+/**
+ * The name of the file that a download of a note, an attachment or a revision gives it.
+ * `typeExtension` names the file of a note type that this module cannot know, such as one of a
+ * plugin.
+ */
+export function formatDownloadTitle(fileName: string, type: string | null, mime: string, typeExtension?: string) {
     const fileNameBase = !fileName ? "untitled" : sanitizeFileName(fileName);
 
     const getExtension = () => {
-        if (type === "text") return ".html";
-        if (type === "relationMap" || type === "canvas" || type === "search") return ".json";
+        const ext = extname(fileName).toLowerCase().replace(".", "");
+
+        const noteTypeExtension = getNoteFileExtension(type, mime) ?? typeExtension;
+        if (noteTypeExtension) return ext === noteTypeExtension ? "" : `.${noteTypeExtension}`;
         if (!mime) return "";
 
         const mimeLc = mime.toLowerCase();
@@ -261,7 +254,6 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
         if (mimeLc === "application/octet-stream") return "";
 
         // if fileName has an extension matching the mime already - reuse it
-        const ext = extname(fileName).toLowerCase().replace(".", "");
         if (ext && extToMime[ext] === mimeLc) return "";
 
         // as last resort try to get extension from mimeType
@@ -270,6 +262,38 @@ export function formatDownloadTitle(fileName: string, type: string | null, mime:
     };
 
     return `${fileNameBase}${getExtension()}`;
+}
+
+/**
+ * The extension, without the dot, of a file holding the content of a note of the given type, as
+ * both the download and the single-note export name it: the one `@triliumnext/commons` knows,
+ * or for a code note the one `mime-types` gives its MIME type; `null` for a type whose file is
+ * named by its MIME type alone, such as a file or an image note.
+ */
+export function getNoteFileExtension(type: string | null, mime: string): string | null {
+    const known = getKnownNoteFileExtension(type, mime);
+    if (known) return known;
+
+    return type === "code" ? (mimeToExt[mime]?.[0] ?? null) : null;
+}
+
+/**
+ * Extension fallback for MIME types the `mime-types` package doesn't recognize —
+ * mostly Trilium's `text/x-` custom MIMEs.
+ */
+export function mapCodeMimeToExtension(mime: string): string | null {
+    switch (mime) {
+        case "text/x-markdown":
+        case "text/markdown":
+        case "text/x-gfm":
+            return "md";
+        case "text/x-ini":
+            return "ini";
+        case "text/x-regex":
+            return "txt";
+        default:
+            return null;
+    }
 }
 
 export function toMap<T extends Record<string, any>>(list: T[], key: keyof T) {
@@ -361,6 +385,13 @@ export function safeExtractMessageAndStackFromError(err: unknown): [errMessage: 
     return ["Unknown Error", undefined] as const;
 }
 
+/** The frames of an error's stack, each on a new line, without its message. */
+export function getStackFrames(error: unknown) {
+    const stack = error instanceof Error ? error.stack ?? "" : "";
+    const frames = stack.split("\n").filter((line) => line.trimStart().startsWith("at "));
+    return frames.map((frame) => `\n${frame}`).join("");
+}
+
 export function isEmptyOrWhitespace(str: string | null | undefined) {
     if (!str) return true;
     return str.match(/^ *$/) !== null;
@@ -369,6 +400,22 @@ export function isEmptyOrWhitespace(str: string | null | undefined) {
 export function escapeRegExp(str: string) {
     return str.replace(/([.*+?^=!:${}()|\[\]\/\\])/g, "\\$1");
 }
+
+/** The longest text that `toLogText()` keeps. */
+export const LOG_TEXT_MAX_LENGTH = 10_000;
+
+/**
+ * Text from outside the instance as one line of a log: each control character but the tab is
+ * written as its code point, `[U+000A]`, and what goes past `maxLength` is cut. A line feed would
+ * start a line that looks like one of the instance's own.
+ */
+export function toLogText(text: string, maxLength = LOG_TEXT_MAX_LENGTH) {
+    const cut = text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+    return cut.replace(CONTROL_CHARACTERS, (character) =>
+        `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+}
+
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u2028\u2029]/g;
 
 export function removeFileExtension(filePath: string, mime?: string) {
     const extension = extname(filePath).toLowerCase();
@@ -393,6 +440,10 @@ export function removeFileExtension(filePath: string, mime?: string) {
         case ".csv":
         case ".gpx":
         case ".triliumsheet":
+        case ".triliummind":
+        case ".triliumrelmap":
+        case ".triliumink":
+        case ".triliumchat":
             return filePath.substring(0, filePath.length - extension.length);
         default:
             return filePath;

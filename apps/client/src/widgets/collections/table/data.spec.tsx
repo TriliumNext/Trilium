@@ -6,6 +6,7 @@ import type Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import type LoadResults from "../../../services/load_results";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import useData from "./data";
@@ -101,6 +102,31 @@ describe("useData", () => {
         await act(async () => handlers.get("entitiesReloaded")?.({ loadResults: reload as unknown as LoadResults }));
         await settle();
     }
+
+    it("adds an option typed into a select cell to the definition, as its own change", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const { note, noteIds } = collection();
+        await mount(note, noteIds);
+        const column = captured?.columnDefs?.find(({ field }) => field === "labels.status");
+        const editorParams = column?.editorParams as () => {
+            onCreateOption(option: string): Promise<void>
+        };
+        const { onCreateOption } = editorParams();
+
+        await onCreateOption("Todo");
+        expect(put).not.toHaveBeenCalled();
+        await onCreateOption("Blocked");
+        expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${note.noteId}/attribute`,
+            expect.objectContaining({
+                name: "label:status",
+                value: expect.stringContaining("options=Todo;Done;Blocked")
+            }), "table-cid");
+
+        // The definition was deleted while the editor was open: there is nothing to add it to.
+        note.getAttributeDefinitions = () => [];
+        await onCreateOption("Later");
+        expect(put).toHaveBeenCalledTimes(1);
+    });
 
     it("builds the columns the definitions ask for and a row per child", async () => {
         const { note, noteIds } = collection();
@@ -218,6 +244,28 @@ describe("useData", () => {
         // The same change made elsewhere rebuilds the columns.
         await fire({ getAttributeRows: () => definitionRows });
         expect(captured?.columnDefs).not.toBe(columnsBefore);
+    });
+
+    it("follows a note added under a row, except in a print page", async () => {
+        const { note, noteIds } = collection();
+        await mount(note, noteIds);
+        const rowsBefore = captured?.rowData;
+        const addedUnderRow = { getBranchRows: () => [ { parentNoteId: noteIds[1] } ] };
+
+        await fire({ getBranchRows: () => [ { parentNoteId: "elsewhere" } ] });
+        expect(captured?.rowData).toBe(rowsBefore);
+
+        const { device } = glob;
+        glob.device = "print";
+        try {
+            await fire(addedUnderRow);
+            expect(captured?.rowData).toBe(rowsBefore);
+        } finally {
+            glob.device = device;
+        }
+
+        await fire(addedUnderRow);
+        expect(captured?.rowData).not.toBe(rowsBefore);
     });
 
     it("rebuilds the rows for a cell changed elsewhere, but not for its own edit", async () => {

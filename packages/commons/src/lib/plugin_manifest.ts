@@ -37,6 +37,25 @@ export interface PluginManifest {
     noteTypes?: PluginNoteTypeManifest[];
     /** The zip archives of files that the plugin serves to itself at run time, such as an editor it embeds. */
     resources?: PluginResourceManifest[];
+    /** What the plugin may do beyond displaying its notes. A plugin that leaves one out is refused it. */
+    permissions?: PluginPermission[];
+}
+
+/**
+ * The permissions that a plugin can ask for in its manifest:
+ *
+ * - `downloads`: hand files to Trilium, which saves them to the device of the user, such as an
+ *   export of a diagram. The frame of a plugin can never start a download itself.
+ *
+ * Must match the `permissions` items in `packages/plugin-sdk/manifest.schema.json`.
+ */
+export const PLUGIN_PERMISSIONS = [ "downloads" ] as const;
+
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
+
+/** Whether the manifest of a plugin asks for the given permission. */
+export function hasPluginPermission(manifest: PluginManifest, permission: PluginPermission) {
+    return manifest.permissions?.includes(permission) ?? false;
 }
 
 /**
@@ -98,6 +117,12 @@ export interface PluginNoteTypeManifest {
     title: string;
     /** A Boxicons class without the `bx ` prefix, for example `bx-extension`. */
     icon?: string;
+    /**
+     * The extensions of the files that hold a note of this type, lowercase and without the dot,
+     * such as `drawio`. Trilium imports such a file as a note of this type, and names the file of
+     * an exported or downloaded note with the first one.
+     */
+    extensions?: string[];
     /**
      * Whether a note of this type can be printed and exported as PDF, as the picture that the
      * note type saves of the note. A note type that names a {@link print} script is printable
@@ -200,6 +225,9 @@ export const PLUGIN_URL_PATTERN = /^https:\/\/[^\s/]+\/\S*$/;
 /** Must match the `icon` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_ICON_PATTERN = /^bx[sl]?-[a-z0-9-]+$/;
 
+/** Must match the pattern of the `extensions` items in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_EXTENSION_PATTERN = /^[a-z0-9]+$/;
+
 /**
  * Validates the parsed content of a manifest.
  *
@@ -210,7 +238,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error("The plugin manifest must be a JSON object.");
     }
 
-    const { id, name, version, apiVersion, noteTypes, resources } = value as Record<string, unknown>;
+    const { id, name, version, apiVersion, noteTypes, resources, permissions } = value as Record<string, unknown>;
     if (typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) {
         throw new Error("The plugin manifest needs an 'id' of 3 to 64 lowercase letters, digits or underscores, starting with a letter.");
     }
@@ -227,8 +255,31 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     return {
         id, name, version, apiVersion,
         ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) }),
-        ...(resources !== undefined && { resources: parseResources(resources) })
+        ...(resources !== undefined && { resources: parseResources(resources) }),
+        ...(permissions !== undefined && { permissions: parsePermissions(permissions) })
     };
+}
+
+function parsePermissions(value: unknown): PluginPermission[] {
+    if (!Array.isArray(value)) {
+        throw new Error("The plugin manifest needs 'permissions' to be a list.");
+    }
+
+    const permissions: PluginPermission[] = [];
+    for (const item of value) {
+        if (!isPluginPermission(item)) {
+            throw new Error(`The plugin manifest asks for the permission '${String(item)}', which this version of Trilium does not know. It knows ${PLUGIN_PERMISSIONS.map((known) => `'${known}'`).join(", ")}.`);
+        }
+        if (permissions.includes(item)) {
+            throw new Error(`The plugin manifest asks for the permission '${item}' more than once.`);
+        }
+        permissions.push(item);
+    }
+    return permissions;
+}
+
+function isPluginPermission(value: unknown): value is PluginPermission {
+    return (PLUGIN_PERMISSIONS as readonly unknown[]).includes(value);
 }
 
 function parseResources(value: unknown): PluginResourceManifest[] {
@@ -303,7 +354,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly, fullWidth, editor, highlight, print } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, extensions, printable, readOnly, fullWidth, editor, highlight, print } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -315,6 +366,9 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         }
         if (icon !== undefined && (typeof icon !== "string" || !PLUGIN_ICON_PATTERN.test(icon))) {
             throw new Error(`The note type '${mime}' in the plugin manifest needs an 'icon' such as 'bx-extension'.`);
+        }
+        if (extensions !== undefined && !isExtensionList(extensions)) {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'extensions' to be a list of distinct lowercase extensions without the dot, such as [ "drawio" ].`);
         }
         if (printable !== undefined && typeof printable !== "boolean") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'printable' to be true or false.`);
@@ -340,11 +394,17 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'print' and 'highlight' to be two scripts.`);
         }
         noteTypes.push({
-            mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
+            mime, title, ...(icon !== undefined && { icon }), ...(extensions !== undefined && { extensions }),
+            ...(printable !== undefined && { printable }),
             ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth }),
             ...(editor !== undefined && { editor }), ...(highlight !== undefined && { highlight }),
             ...(print !== undefined && { print })
         });
     }
     return noteTypes;
+}
+
+function isExtensionList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
+        && value.every((extension) => typeof extension === "string" && PLUGIN_EXTENSION_PATTERN.test(extension));
 }

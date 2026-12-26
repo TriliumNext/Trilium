@@ -122,6 +122,26 @@ describe("prepareEmbedBoxes", () => {
         expect(loadEmbeddedAttachment).not.toHaveBeenCalled();
     });
 
+    it("leaves the embed of a deleted attachment around it as it is", async () => {
+        const container = buildContent(
+            `<figure class="include-note" data-attachment-id="gone"></figure>`);
+        vi.mocked(getAttachmentHref).mockResolvedValue(null);
+        const load = prepareEmbedBoxes(container, { seenNoteIds: new Set([ "gone" ]) }, false);
+        await load();
+        expect(getAttachmentHref).toHaveBeenCalledExactlyOnceWith("gone");
+        expect(container.querySelector("figure.include-note")).not.toBeNull();
+        expect(container.querySelector("a")).toBeNull();
+    });
+
+    it("breaks the lines of a code block, but not of a diagram, at a <br>", async () => {
+        const container = buildContent(
+            `<pre><code class="language-text-plain">npm install<br>npm start</code></pre>`
+            + `<pre><code class="language-mermaid">pie title A<br>B</code></pre>`);
+        await prepareEmbedBoxes(container, { seenNoteIds: new Set() })();
+        expect(vi.mocked(loadInlineEmbed).mock.calls.map(([ source ]) => source.getSource()).sort())
+            .toEqual([ "npm install\nnpm start", "pie title AB" ]);
+    });
+
     it("draws diagrams in place while the content changes as it is typed", async () => {
         const html = `<pre data-box-size="resizable">`
             + `<code class="language-mermaid">graph TD;</code></pre>`;

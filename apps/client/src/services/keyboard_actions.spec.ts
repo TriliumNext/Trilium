@@ -168,6 +168,27 @@ describe("keyboard_actions", () => {
         expect(appContext.triggerCommand).toHaveBeenCalledWith("winA", { ntxId: "ntx-active" });
     });
 
+    it("leaves the open popups to an action that toggles one of them", async () => {
+        const { kb } = await loadModule([
+            action({ actionName: "winA", scope: "window", effectiveShortcuts: [ "ctrl+1" ] }),
+            action({
+                actionName: "toggleNotificationPanel", scope: "window",
+                effectiveShortcuts: [ "ctrl+2" ]
+            })
+        ]);
+        const $el = $("<div></div>");
+        const [ other, toggle ] = await kb.default.setupWindowShortcutsForElement($el);
+        vi.mocked(closeOpenPopups).mockClear();
+
+        toggle.handler(new KeyboardEvent("keydown"));
+        expect(appContext.triggerCommand)
+            .toHaveBeenLastCalledWith("toggleNotificationPanel", { ntxId: "ntx-active" });
+        expect(closeOpenPopups).not.toHaveBeenCalled();
+
+        other.handler(new KeyboardEvent("keydown"));
+        expect(closeOpenPopups).toHaveBeenCalledOnce();
+    });
+
     it("setupActionsForElement returns [] for an empty jQuery element", async () => {
         const { kb } = await loadModule([action({ actionName: "a", scope: "text-detail", effectiveShortcuts: ["ctrl+a"] })]);
         const $empty = $(); // length 0 -> $el[0] undefined

@@ -6,10 +6,10 @@
  */
 
 import {
-    HANDWRITING_MIME, type OneNoteFolderRef, type OneNoteSectionSelection, type SerializedImage,
+    extractYouTubeVideoId, HANDWRITING_MIME, type OneNoteFolderRef, type OneNoteSectionSelection, type SerializedImage,
     serializeImportedHandwriting, type SerializedTextBox, TEXT_BOX_PADDING
 } from "@triliumnext/commons";
-import { becca, type BNote, cls, date_utils, getLog, imageService, note_service as noteService, protected_session as protectedSession, TaskContext } from "@triliumnext/core";
+import { becca, type BNote, cls, date_utils, getLog, imageService, note_service as noteService, protected_session as protectedSession, resolveYouTubePreview, TaskContext } from "@triliumnext/core";
 import { t } from "i18next";
 import { parse } from "node-html-parser";
 
@@ -233,7 +233,10 @@ export async function importSelection({ getAccessToken, parentNoteId, sections, 
         }
 
         // Phase 2: create the note tree.
-        const rootNoteId = sql.transactional(() => createNotes(parentNoteId, fetched, debug, shrinkImages, startedAtMs));
+        const { rootNoteId, videoPages } = sql.transactional(() => createNotes(parentNoteId, fetched, debug, shrinkImages, startedAtMs));
+
+        // Phase 3: the previews of videos are stored as attachments, so they wait for their notes.
+        await resolveVideoPreviews(videoPages);
 
         taskContext.taskSucceeded({ parentNoteId, importedNoteId: rootNoteId });
     } catch (e: unknown) {
@@ -269,7 +272,7 @@ function buildPlaceholderPage(page: OneNotePage, error: string): FetchedPage {
     return { id: page.id, title: page.title, level: page.level, pageId: page.pageId, html: "", rawHtml: "", rawInkml: "", resources: [], failedResourceCount: 0, fetchError: error, createdDateTime: page.createdDateTime, lastModifiedDateTime: page.lastModifiedDateTime };
 }
 
-function createNotes(parentNoteId: string, sections: FetchedSection[], debug: boolean, shrinkImages: boolean, startedAtMs: number): string {
+function createNotes(parentNoteId: string, sections: FetchedSection[], debug: boolean, shrinkImages: boolean, startedAtMs: number) {
     const parentNote = becca.getNoteOrThrow(parentNoteId);
     const isProtected = parentNote.isProtected && protectedSession.isProtectedSessionAvailable();
 
@@ -455,7 +458,41 @@ function createNotes(parentNoteId: string, sections: FetchedSection[], debug: bo
     };
     rootNote.setContent(renderImportReport(reportData));
 
-    return rootNote.noteId;
+    const videoPages = createdPages.filter(({ page }) => !page.handwriting && page.html.includes(YOUTUBE_EMBED_MARKER));
+    return { rootNoteId: rootNote.noteId, videoPages };
+}
+
+const YOUTUBE_EMBED_MARKER = `data-embed-type="youtube"`;
+
+/**
+ * Gives each YouTube video of `pages` the thumbnail, title and favicon of its preview, which
+ * `resolveYouTubePreview()` stores as attachments of the note, as the text editor does for a pasted
+ * video. A video whose preview cannot be fetched keeps a player without a thumbnail.
+ */
+async function resolveVideoPreviews(pages: { note: BNote; page: FetchedPage }[]) {
+    for (const { note, page } of pages) {
+        const root = parse(note.getContent().toString());
+        let isChanged = false;
+        for (const section of root.querySelectorAll(`section.link-embed[${YOUTUBE_EMBED_MARKER}]`)) {
+            const url = section.getAttribute("data-url") ?? "";
+            const videoId = extractYouTubeVideoId(url);
+            if (!videoId) continue;
+            try {
+                const { title, favicon, siteName, image } = await resolveYouTubePreview(note.noteId, url, videoId);
+                const fields = { "data-title": title, "data-favicon": favicon, "data-site-name": siteName, "data-image": image };
+                for (const [ name, value ] of Object.entries(fields)) {
+                    if (value) section.setAttribute(name, value);
+                }
+                isChanged = true;
+            } catch (e: unknown) {
+                getLog().info(`OneNote import: could not resolve the preview of the video ${url} on page '${page.title}': ${e instanceof Error ? e.message : String(e)}`);
+            }
+        }
+        if (isChanged) {
+            note.setContent(root.toString());
+            applyOriginalDates(note, page.createdDateTime, page.lastModifiedDateTime);
+        }
+    }
 }
 
 /** The body of a placeholder note standing in for a page whose content could not be fetched. */

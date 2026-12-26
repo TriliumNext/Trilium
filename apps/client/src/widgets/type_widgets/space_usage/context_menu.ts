@@ -1,14 +1,13 @@
 import appContext from "../../../components/app_context";
-import type FNote from "../../../entities/fnote";
 import contextMenu, {
     type ContextMenuEvent,
     type MenuItem
 } from "../../../menus/context_menu";
+import { buildExportMenuItems } from "../../../menus/export_menu_items";
 import branches from "../../../services/branches";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
-import { downloadFileNote } from "../../../services/open";
 import options from "../../../services/options";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
@@ -57,7 +56,7 @@ export async function openSpaceUsageContextMenu(
         return;
     }
 
-    // The root has no parent, so no path the export dialog can resolve into a branch. Note that
+    // The root has no parent, so no path an export can resolve into a branch. Note that
     // `getBranchId` answers the placeholder "none_root" for the root rather than nothing, so the
     // root is recognised by its ID and never by the absence of a branch.
     const isRoot = noteId === ROOT_NOTE_ID;
@@ -101,23 +100,7 @@ export async function openSpaceUsageContextMenu(
 
         { kind: "separator" },
 
-        ...(isDownloadable(note) ? [ {
-            title: t("file_properties.download"),
-            uiIcon: "bx bx-download",
-            enabled: note.isContentAvailable(),
-            handler: () => downloadFileNote(note, null, null)
-        } ] : []),
-        {
-            title: t("tree-context-menu.export"),
-            uiIcon: "bx bx-export",
-            enabled: !!parentNoteId,
-            handler: () => {
-                void appContext.triggerCommand("showExportDialog", {
-                    notePath: notePathString,
-                    defaultType: "subtree"
-                });
-            }
-        },
+        ...buildExportMenuItems<never>(note, notePathString, !!parentNoteId),
 
         // The root cannot be deleted at all, so it is left out rather than shown struck through —
         // and its separator goes with it, or the menu would end on a dangling divider.
@@ -261,11 +244,6 @@ export function openNoteInNewTab(noteId: string) {
         activate: true,
         hoistedNoteId: appContext.tabManager.getActiveContext()?.hoistedNoteId ?? null
     });
-}
-
-/** Note types whose content is a saveable file — the same ones the note actions offer Download for. */
-function isDownloadable(note: FNote) {
-    return note.type === "file" || note.type === "image";
 }
 
 /**

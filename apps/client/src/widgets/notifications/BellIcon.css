@@ -1,0 +1,73 @@
+:where(:root) {
+    --bell-icon-progress-color: color-mix(in srgb, currentColor 50%, transparent);
+    --bell-icon-segment-color: color-mix(in srgb, currentColor 23%, white);
+}
+
+.bell-icon {
+    /* The descent of boxicons, 64 of 1024 units: the box sits on the baseline as the glyph's does. */
+    vertical-align: -0.0625em;
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+    overflow: visible;
+
+    .bell-icon-fill {
+        /* The visible interior spans 5 to 17 units of the view box. */
+        clip-path: inset(calc(17px - 12px * var(--bell-icon-progress)) 0 0) view-box;
+        opacity: 0;
+        fill: var(--bell-icon-progress-color);
+        transition: opacity 750ms ease-out;
+    }
+
+    &.has-progress .bell-icon-fill {
+        opacity: 1;
+        transition: none;
+    }
+
+    .bell-icon-segment {
+        fill: none;
+        stroke: var(--bell-icon-segment-color);
+        /* Reaches the handle's top, 2 units above the track. The clip trims it to the outline. */
+        stroke-width: 4px;
+        /* Adds up to the `pathLength` of the track in `BellIcon.tsx`. */
+        stroke-dasharray: 10px 42.5px;
+
+        path {
+            animation: bell-icon-segment 1500ms linear infinite;
+
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
+        }
+    }
+
+    .bell-icon-fill,
+    .bell-icon-body,
+    .bell-icon-segment {
+        --bell-icon-swing-angle: 8deg;
+    }
+
+    .bell-icon-clapper {
+        --bell-icon-swing-angle: -4deg;
+    }
+
+    &.is-shaking :is(.bell-icon-fill, .bell-icon-body, .bell-icon-segment, .bell-icon-clapper) {
+        transform-box: view-box;
+        /* The top of the handle. */
+        transform-origin: 12px 2px;
+        animation: bell-icon-swing 500ms ease-in-out;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+        }
+    }
+}
+
+@keyframes bell-icon-swing {
+    12.5%, 62.5% { rotate: var(--bell-icon-swing-angle); }
+    37.5%, 87.5% { rotate: calc(-1 * var(--bell-icon-swing-angle)); }
+}
+
+@keyframes bell-icon-segment {
+    to { stroke-dashoffset: -52.5px; }
+}

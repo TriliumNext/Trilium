@@ -1,16 +1,19 @@
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { useEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import FAttachment from "../../entities/fattachment";
+import imageContextMenu from "../../menus/image_context_menu";
 import froca from "../../services/froca";
+import image from "../../services/image";
 import LoadResults from "../../services/load_results";
 import options from "../../services/options";
+import protected_session_holder from "../../services/protected_session_holder";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
-import type { TocDocumentContext } from "../sidebar/CachedToCProvider";
+import type { ClientTocBuild, TocDocumentContext } from "../sidebar/CachedToCProvider";
 import type { PdfReading } from "./file/PdfViewer";
 
 const CANVAS_MIME = "application/vnd.excalidraw+json";
@@ -60,12 +63,28 @@ vi.mock("./canvas/CanvasDrawing", () => ({
 }));
 // Bootstrap's dropdown and the note link both reach well past this widget; the compression dialog only
 // exists to be opened from a menu that is stubbed out anyway.
-vi.mock("../react/Dropdown", () => ({ default: () => <div class="dropdown-stub" /> }));
+vi.mock("../react/Dropdown", () => ({
+    default: ({ children }: { children: ComponentChildren }) =>
+        <div class="dropdown-stub">{children}</div>
+}));
 vi.mock("../react/NoteLink", () => ({ default: () => <span class="note-link-stub" /> }));
+// Its zoom library needs React's own runtime and a layout.
+vi.mock("../react/ImageViewer", () => ({
+    default: ({ src }: { src: string }) => <img src={src} />
+}));
 vi.mock("../dialogs/image_compression/image_compression_dialog", () => ({ showImageCompressionDialog: vi.fn() }));
+const { copyAttachmentReference } = vi.hoisted(() => ({
+    copyAttachmentReference: vi.fn(async () => {})
+}));
+vi.mock("../../services/attachment_actions", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../services/attachment_actions")>()),
+    copyAttachmentReference
+}));
 vi.mock("../../services/import", () => ({ default: { uploadFiles } }));
 
 const { AttachmentDetail, AttachmentList } = await import("./Attachment");
+const { showImageCompressionDialog } =
+    await import("../dialogs/image_compression/image_compression_dialog");
 
 describe("AttachmentList", () => {
     it("lists what the reader placed, with nothing to unfold where the app has made nothing", async () => {
@@ -88,6 +107,14 @@ describe("AttachmentList", () => {
         await vi.waitFor(() => expect(cards(container)).toHaveLength(3));
         expect(disclosure?.getAttribute("aria-expanded")).toBe("true");
         expect(container.querySelectorAll(".attachment-system-group .attachment-detail-widget")).toHaveLength(2);
+
+        // Folded again, they stay built.
+        getRenderedContent.mockClear();
+        await act(async () => disclosure?.click());
+        expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
+        expect(cards(container)).toHaveLength(3);
+        await act(async () => disclosure?.click());
+        expect(getRenderedContent).not.toHaveBeenCalled();
     });
 
     it("stays folded on a note whose attachments are all the app's, saying so in its place", async () => {
@@ -118,6 +145,86 @@ describe("AttachmentList", () => {
         await vi.waitFor(() => expect(container.querySelector(".file-preview-content")).not.toBeNull());
         expect(container.querySelectorAll(".file-preview-content")).toHaveLength(1);
         expect(drawingBlob).not.toHaveBeenCalled();
+    });
+
+    it("uploads to the note and compresses its images from the header", async () => {
+        const parent = new Component();
+        const trigger = vi.spyOn(parent, "triggerCommand").mockReturnValue(undefined);
+        const container = await mount([ role("image") ], "text", parent);
+        const buttons = container.querySelectorAll<HTMLButtonElement>(
+            ".attachment-actions-toolbar button");
+
+        buttons[0]?.click();
+        expect(trigger)
+            .toHaveBeenCalledExactlyOnceWith("showUploadAttachmentsDialog", { noteId: "note1" });
+        expect(showImageCompressionDialog).not.toHaveBeenCalled();
+        buttons[1]?.click();
+        expect(showImageCompressionDialog)
+            .toHaveBeenCalledExactlyOnceWith({ type: "note", noteId: "note1" });
+    });
+
+    it("counts down to the erasure of an unused attachment, and follows its schedule", async () => {
+        vi.spyOn(options, "getInt").mockReturnValue(3600);
+        const ago = (seconds: number) =>
+            new Date(Date.now() - seconds * 1000).toISOString().replace("T", " ");
+        const unused = {
+            ...role("image"), utcDateScheduledForErasureSince: ago(600)
+        } as FAttachment;
+        const parent = new Component();
+        const container = await mount([ unused, role("image") ], "text", parent);
+        const badges = () => [ ...container.querySelectorAll(".attachment-deletion-badge") ]
+            .map(({ textContent }) => textContent?.trim());
+        const scheduledCards = () => container.querySelectorAll(".scheduled-for-deletion");
+        expect(badges()).toEqual([ "attachment_detail_2.deletion_badge" ]);
+        expect(scheduledCards()).toHaveLength(1);
+
+        // Without the option, an unused attachment is kept for 30 days.
+        vi.mocked(options.getInt).mockReturnValue(null);
+        unused.utcDateScheduledForErasureSince = ago(29 * 86400);
+        await reloadAttachment(parent, unused.attachmentId, "elsewhere");
+        expect(badges()).toEqual([ "attachment_detail_2.deletion_badge" ]);
+        vi.mocked(options.getInt).mockReturnValue(3600);
+
+        // Less than a minute is left of the hour.
+        unused.utcDateScheduledForErasureSince = ago(3590);
+        await reloadAttachment(parent, unused.attachmentId, "elsewhere");
+        expect(badges()).toEqual([ "attachment_detail_2.deletion_badge_soon" ]);
+
+        // The note uses it again.
+        unused.utcDateScheduledForErasureSince = undefined as unknown as string;
+        await reloadAttachment(parent, unused.attachmentId, "elsewhere");
+        expect(badges()).toEqual([]);
+        expect(scheduledCards()).toHaveLength(0);
+    });
+
+    it("copies an image itself as the reference to it, and a link to any other file", async () => {
+        const copyImage = vi.spyOn(image, "copyImageReferenceToClipboard")
+            .mockReturnValue(undefined);
+        const picture = document.createElement("div");
+        picture.innerHTML = "<img src=\"picture.png\">";
+        getRenderedContent.mockImplementation(async (attachment) => ({
+            $renderedContent: (attachment as FAttachment).role === "image" ? [ picture ] : []
+        }));
+        const container = await mount([ role("image"), role("file") ]);
+        await vi.waitFor(() => expect(container.querySelector("img")).not.toBeNull());
+        const copy = (card: Element) => act(async () => {
+            [ ...card.querySelectorAll<HTMLElement>(".attachment-actions-container li") ]
+                .find(({ textContent }) =>
+                    textContent?.includes("attachments_actions.copy_link_to_clipboard"))?.click();
+        });
+
+        const [ imageCard, fileCard ] = cards(container);
+        await copy(imageCard);
+        expect(copyImage).toHaveBeenCalledOnce();
+        expect(copyImage.mock.calls[0][0].get(0)).toBe(picture);
+        expect(copyAttachmentReference).not.toHaveBeenCalled();
+
+        await copy(fileCard);
+        expect(copyAttachmentReference)
+            .toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "file.dat" }));
+        expect(copyImage).toHaveBeenCalledOnce();
+        getRenderedContent.mockReset();
+        getRenderedContent.mockImplementation(async () => ({ $renderedContent: [] }));
     });
 
     it("previews only the corner of a workbook in the list", async () => {
@@ -221,6 +328,56 @@ describe("AttachmentDetail", () => {
         getRenderedContent.mockReset();
         getRenderedContent.mockImplementation(async () => ({ $renderedContent: [] }));
         disposeInteractiveContent.mockClear();
+    });
+
+    it("edits a protected canvas drawing only in a protected session", async () => {
+        const drawing = { ...role("file"), mime: CANVAS_MIME, isProtected: true } as FAttachment;
+        const session = vi.spyOn(protected_session_holder, "isProtectedSessionAvailable")
+            .mockReturnValue(false);
+        getRenderedContent.mockClear();
+        const container = await showDetail(drawing);
+        await vi.waitFor(() => expect(getRenderedContent).toHaveBeenCalledOnce());
+        expect(container.querySelector(".drawing-detail-stub")).toBeNull();
+
+        session.mockReturnValue(true);
+        const unlocked = await showDetail(drawing);
+        await vi.waitFor(() =>
+            expect(unlocked.querySelector(".drawing-detail-stub")).not.toBeNull());
+        expect(getRenderedContent).toHaveBeenCalledOnce();
+        session.mockRestore();
+    });
+
+    it("copies the image of the viewer as the reference to it, also from its own menu", async () => {
+        const setupMenu = vi.spyOn(imageContextMenu, "setupContextMenu");
+        const copyImage = vi.spyOn(image, "copyImageReferenceToClipboard")
+            .mockReturnValue(undefined);
+        const container = await showDetail(role("image"));
+        const viewerImage = await vi.waitFor(() => {
+            const shown = container.querySelector(".attachment-image-viewer img");
+            if (!shown) throw new Error("Expected the image.");
+            return shown;
+        });
+        await act(async () => {
+            [ ...container.querySelectorAll<HTMLElement>(".attachment-actions-container li") ]
+                .find(({ textContent }) =>
+                    textContent?.includes("attachments_actions.copy_link_to_clipboard"))?.click();
+        });
+        expect(copyImage).toHaveBeenCalledOnce();
+        expect(copyImage.mock.calls[0][0].find("img").get(0)).toBe(viewerImage);
+        await vi.waitFor(() => expect(setupMenu).toHaveBeenCalledOnce());
+        expect(setupMenu.mock.calls[0][0].find("img").get(0)).toBe(viewerImage);
+    });
+
+    it("plays a recording or a video opened on its own, without a preview of the renderer", async () => {
+        // The waveform of an audio file, which is read from its content.
+        vi.spyOn(window, "fetch").mockRejectedValue(new Error("offline"));
+        for (const mime of [ "audio/mpeg", "video/mp4" ]) {
+            getRenderedContent.mockClear();
+            const container = await showDetail({ ...role("file"), mime } as FAttachment);
+            await vi.waitFor(() => expect(container.querySelector(
+                `.attachment-media-player ${mime.split("/")[0]}`)).not.toBeNull());
+            expect(getRenderedContent).not.toHaveBeenCalled();
+        }
     });
 
     it("edits a canvas drawing in an editor that stays mounted through every save", async () => {
@@ -373,6 +530,7 @@ describe("AttachmentDetail", () => {
         function reports() {
             return getRenderedContent.mock.calls.at(-1)?.[1] as {
                 onDocumentState(state: object): void;
+                onTocBuild(build: ClientTocBuild): void;
                 onReadingChange(reading: PdfReading): void;
             };
         }
@@ -447,6 +605,24 @@ describe("AttachmentDetail", () => {
                 position: { pageNumber: 2, x: 0, y: 750 }, rotations: [ 0, 0 ]
             });
             expect(shown().findActiveHeading(headings)).toBe("p1");
+        });
+
+        it("offers the outline that the PDF viewer builds, from the latest render", async () => {
+            const { attachment, renders, noteContext } = await openDetail("application/pdf", {});
+            await renders.finish(0);
+            const older = reports();
+            older.onDocumentState({ status: "shown", blobId: "blob1" });
+            const shown = () => noteContext.contextData.get("tocDocument");
+            expect(shown()).toMatchObject({ clientBuild: undefined });
+            const build: ClientTocBuild = { status: "idle", request: vi.fn() };
+            older.onTocBuild(build);
+            expect(shown()).toMatchObject({ clientBuild: build });
+
+            await reloadAttachment(renders.component, attachment.attachmentId, "otherComponent");
+            older.onTocBuild({ ...build, status: "failed" });
+            await renders.finish(1);
+            reports().onDocumentState({ status: "shown", blobId: "blob2" });
+            expect(shown()).toMatchObject({ renderedBlobId: "blob2", clientBuild: undefined });
         });
 
         it("stays where it is for a heading that the preview does not mark", async () => {
@@ -718,7 +894,21 @@ function role(role: string) {
 }
 
 /** Renders the list for a note carrying the given attachments, once the asynchronous load has settled. */
-async function mount(attachments: FAttachment[], type = "text") {
+/** Shows `attachment` alone, as opened from the list. */
+async function showDetail(attachment: FAttachment) {
+    vi.spyOn(froca, "getAttachment").mockResolvedValue(attachment);
+    const props = {
+        note: { noteId: "note1" },
+        viewScope: { viewMode: "attachments", attachmentId: attachment.attachmentId }
+    } as unknown as Parameters<typeof AttachmentDetail>[0];
+    let container = document.createElement("div");
+    await act(async () => {
+        container = renderInto(<AttachmentDetail {...props} />);
+    });
+    return container;
+}
+
+async function mount(attachments: FAttachment[], type = "text", parent: Component | null = null) {
     const props = {
         note: {
             noteId: "note1",
@@ -726,7 +916,11 @@ async function mount(attachments: FAttachment[], type = "text") {
             getAttachments: async () => attachments
         }
     } as unknown as Parameters<typeof AttachmentList>[0];
-    const container = renderInto(<AttachmentList {...props} />);
+    const container = renderInto(
+        <ParentComponent.Provider value={parent}>
+            <AttachmentList {...props} />
+        </ParentComponent.Provider>
+    );
 
     // The load is asynchronous, and its first render — before anything has arrived — is indistinguishable
     // from a note with no attachments at all: which is why waiting for something that first render

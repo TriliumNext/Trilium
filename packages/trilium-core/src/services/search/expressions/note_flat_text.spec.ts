@@ -9,13 +9,14 @@ import NoteFlatTextExp from "./note_flat_text.js";
 
 /**
  * Minimal SearchContext stand-in. execute() only reads `autocomplete`,
- * `enableFuzzyMatching` and `highlightedTokens`, so a plain object suffices.
+ * `enableFuzzyMatching`, `highlightedTokens` and `canRead()`, so a plain object suffices.
  */
 function searchContext(overrides: Record<string, unknown> = {}) {
     return {
         autocomplete: false,
         enableFuzzyMatching: false,
         highlightedTokens: [] as string[],
+        canRead: () => true,
         ...overrides
     } as any;
 }
@@ -111,6 +112,22 @@ describe("NoteFlatTextExp", () => {
         // even though one of the two tokens does match.
         const partial = new NoteFlatTextExp(["austria", "africa"]);
         expect(execute(partial).result.notes).toHaveLength(0);
+    });
+
+    it("matches nothing on an ancestor the query cannot read, but walks past it", () => {
+        const world = note("World");
+        const europe = note("Europe").label("continent", "yes");
+        const austria = note("Austria");
+        rootNote.child(world.child(europe.child(austria)));
+        const ctx = searchContext({ canRead: (n: BNote) => n.noteId !== europe.note.noteId });
+
+        const find = (...tokens: string[]) => (
+            noteIds(execute(new NoteFlatTextExp(tokens), ctx).result)
+        );
+
+        expect(find("world", "austria")).toEqual([ austria.note.noteId ]);
+        expect(find("europe", "austria")).toEqual([]);
+        expect(find("continent", "austria")).toEqual([]);
     });
 
     it("matches by attribute name and value", () => {

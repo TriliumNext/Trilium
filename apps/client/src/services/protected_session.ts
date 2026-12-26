@@ -1,3 +1,5 @@
+import type { PasswordFailureCode } from "@triliumnext/commons";
+
 import server from "./server.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 import toastService from "./toast.js";
@@ -12,8 +14,15 @@ let protectedSessionDeferred: JQuery.Deferred<any, any, any> | null = null;
 
 // TODO: Deduplicate with server when possible.
 interface Response {
+    /** `false` only for a right password whose data key cannot be read, with the `code` of it. */
     success: boolean;
+    code?: PasswordFailureCode;
 }
+
+/**
+ * Whether a right password failed to open the data key of protected notes since the page loaded.
+ */
+let isDataKeyUnreadable = false;
 
 interface Message {
     taskId: string;
@@ -51,10 +60,17 @@ function enterProtectedSession() {
 
 /** Resolves with `false` when the password is wrong, after showing an error toast. */
 async function setupProtectedSession(password: string) {
-    const response = await server.post<Response>("login/protected", { password: password });
+    let response: Response;
+    try {
+        response = await server.post<Response>("login/protected", { password: password });
+    } catch {
+        // The server's message, such as that of a wrong password, is already shown as a toast.
+        return false;
+    }
 
     if (!response.success) {
-        toastService.showError(t("protected_session.wrong_password"), 3000);
+        isDataKeyUnreadable = true;
+        toastService.showError(t("protected_session.data_key_unreadable"), 15000);
         return false;
     }
 
@@ -122,5 +138,6 @@ export default {
     protectNote,
     enterProtectedSession,
     leaveProtectedSession,
-    setupProtectedSession
+    setupProtectedSession,
+    wasDataKeyUnreadable: () => isDataKeyUnreadable
 };

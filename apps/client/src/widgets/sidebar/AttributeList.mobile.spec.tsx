@@ -12,6 +12,14 @@ vi.mock("../../services/utils", async (importOriginal) => ({
     isMobile: () => true
 }));
 
+// A phone shows the panel in the note panel's master-detail modal; a tablet shows it in the right pane,
+// outside of one.
+const masterDetail = vi.hoisted(() => ({ isMasterDetail: true }));
+vi.mock("../react/master_detail", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/master_detail")>()),
+    useMasterDetail: () => ({ isMasterDetail: masterDetail.isMasterDetail, showPage: () => {} })
+}));
+
 const shownNote = vi.hoisted(() => ({ current: null as FNote | null }));
 vi.mock("../react/hooks/tree", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../react/hooks/tree")>()),
@@ -23,6 +31,7 @@ vi.mock("../../menus/context_menu", () => ({ default: { show: showContextMenu } 
 vi.mock("../../services/dialog", () => ({ default: { confirm: vi.fn(async () => true) } }));
 vi.mock("../../services/toast", () => ({ default: { showMessage: vi.fn(), showError: vi.fn() } }));
 
+import appContext from "../../components/app_context";
 import FAttribute, { FAttributeRow } from "../../entities/fattribute";
 import { holdAttributes } from "../../services/attribute_clipboard";
 import froca from "../../services/froca";
@@ -41,12 +50,14 @@ describe("AttributeList on a phone", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        masterDetail.isMasterDetail = true;
         options.set("rightPaneCollapsedItems", "[]");
         // What Trilium last copied outlives a render, so each test says for itself whether there is
         // anything to paste.
         holdAttributes([]);
         put = vi.fn(async () => ({}));
         server.put = put as unknown as typeof server.put;
+        appContext.tabManager = { getActiveContext: () => null } as typeof appContext.tabManager;
         server.post = (async () => ({ results: [], count: 0 })) as unknown as typeof server.post;
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -164,6 +175,72 @@ describe("AttributeList on a phone", () => {
         expect(toolbar()?.compareDocumentPosition(section("attributes")))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
+
+    it("draws the right pane's cards on a tablet, keeping the touch behaviors", () => {
+        masterDetail.isMasterDetail = false;
+        renderPanel(noteWithRuns());
+
+        expect(container.querySelector(".options-section")).toBeNull();
+        const cards = [ ...container.querySelectorAll<HTMLElement>(".card.widget") ];
+        expect(cards).toHaveLength(3);
+
+        const rowList = cards[0].querySelector(".attribute-rows");
+        expect(rowList).not.toBeNull();
+        expect(rowList?.className).not.toContain("dropdown-menu");
+        const row = cards[0].querySelector(".attribute-row");
+        expect(row).not.toBeNull();
+        expect(row?.className).not.toContain("dropdown-item");
+
+        // Still touch: no hover row to add from, the headers add instead.
+        expect(container.querySelector(".attribute-add-row")).toBeNull();
+        expect(iconsIn(cards[2].querySelector(".card-header-buttons"))).toContain("bx bx-plus");
+    });
+
+    it("takes the release of a long press for a part of it, picking or not", async () => {
+        vi.useFakeTimers();
+        renderPanel(noteWithRuns());
+        const row = section("attributes").querySelectorAll<HTMLElement>(".attribute-row")[0];
+        const longPress = () => {
+            act(() => { row.dispatchEvent(new Event("touchstart", { bubbles: true })); });
+            act(() => void vi.advanceTimersByTime(600));
+        };
+        const release = () => act(async () => {
+            row.dispatchEvent(new Event("touchend", { bubbles: true }));
+            row.click();
+        });
+
+        longPress();
+        await release();
+        expect(row.className).toContain("selected");
+        longPress();
+        await release();
+        expect(row.className).not.toContain("selected");
+        expect(openedName()).toBeNull();
+
+        // With nothing picked, a tap opens the attribute.
+        await release();
+        expect(openedName()?.value).toBe("author");
+        expect(row.className).not.toContain("selected");
+    });
+
+    it("adds a label and a relation on a page of their own, under a name to replace", async () => {
+        for (const [ index, name ] of [ "myLabel", "myRelation" ].entries()) {
+            render(null, container);
+            renderPanel(noteWithRuns());
+            act(() => toolbar()?.querySelector<HTMLElement>(".bx-plus")?.click());
+            const [ menu ] = showContextMenu.mock.lastCall as unknown as
+                [ { items: { handler?: () => void }[] } ];
+            await act(async () => menu.items[index].handler?.());
+            expect(openedName()?.value).toBe(name);
+            expect(namesIn(section("attributes"))).toContain(name);
+        }
+    });
+
+    /** The name in the page of the attribute being edited. */
+    function openedName() {
+        return container.querySelector<HTMLInputElement>(
+            ".attribute-detail-page .attr-input-name");
+    }
 
     function renderPanel(note: FNote) {
         shownNote.current = note;

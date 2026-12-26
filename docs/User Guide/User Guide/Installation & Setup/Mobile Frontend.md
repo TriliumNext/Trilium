@@ -5,6 +5,12 @@ Trilium has a mobile web frontend which is optimized for touch based devices - s
 
 Mobile frontend is limited in features compared to the full desktop version. See below for more details on this.
 
+## Android app
+
+Trilium is available as an Android app on [Google Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium). The app shows the mobile frontend described on this page, but keeps a full copy of the notes on the device, so it works offline. To share notes with the desktop application or a server, set up <a class="reference-link" href="Synchronization.md">Synchronization</a> with a server running the same version of Trilium.
+
+The APK of each version is also attached to its [GitHub release](https://github.com/TriliumNext/Trilium/releases/latest), for devices without Google Play.
+
 ## Layout basics
 
 Unlike the desktop version, the mobile version has a slightly different UI meant to better fit the constrained screens of a mobile phone.
@@ -25,6 +31,7 @@ Here is a non-exhaustive list of differences between the desktop version and the
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a> is shorter: _New window_ and _Keyboard shortcuts_ are left out, and _Switch to desktop version_ is under _Advanced_.
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> is displayed at the bottom of the screen. On wider screens, such as a tablet in landscape, it is a vertical bar on the left side of the screen instead, with the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a> at its top.
     *   On a phone, the launch bar uses a different configuration for icons than the desktop version. A tablet shows the desktop launch bar. See the dedicated page for more information on how to configure it.
+    *   On a phone, the launch bar also holds the <span class="tn-icon bx bx-bell"></span> bell of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a>. On a tablet, the bell is in the tab bar.
 *   Most of the note-related actions are grouped in the horizontal dots icon on the top-right of the note.
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a> is replaced by the note panel, a sheet that opens from the bottom of the screen with the <span class="tn-icon bx bx-dock-bottom"></span> button to the left of those dots. Its tabs (outline, attributes, connections, AI chat and widgets) are switched from a bar at the bottom of the sheet.
     *   On wider screens, such as a tablet in either orientation, the right sidebar of the desktop version is shown instead, over the note: the <span class="tn-icon bx bx-dock-right"></span> button to the left of those dots shows it, as does the <span class="tn-icon bx bx-chevron-left"></span> strip on the right edge of the screen. Tap the note to hide it again.
@@ -47,6 +54,7 @@ In a text note, the formatting toolbar sits at the bottom of the screen as a sin
 *   The <span class="tn-icon cke cke-trilium-block-type"></span> block type button, <span class="tn-icon cke cke-plus"></span> to insert content, and <span class="tn-icon cke cke-text"></span> for the formatting applied to text.
 *   <span class="tn-icon cke cke-link"></span> to add a link and <span class="tn-icon cke cke-paper-clip"></span> to attach a file.
 *   The indentation buttons, then <span class="tn-icon cke cke-arrow-up"></span> and <span class="tn-icon cke cke-arrow-down"></span>, which move the current block, or the selected blocks, up or down, as <kbd>Alt</kbd>+<kbd>↑</kbd> and <kbd>Alt</kbd>+<kbd>↓</kbd> do on a keyboard. Inside a table they move the row instead.
+*   <span class="tn-icon bx bx-sort-alt-2"></span> to sort a list, the selected paragraphs or the rows of a table, see <a class="reference-link" href="../Note%20Types/Text/Sorting.md">Sorting</a>.
 *   The <span class="tn-icon cke cke-trilium-ai"></span> AI assistant button, shown once a provider is configured, which opens its quick actions as a menu at the bottom of the screen, with _Ask AI…_ at its top.
 
 While the keyboard is open, the <span class="tn-icon bx bxs-keyboard"></span> button at the right end of the toolbar hides it.
@@ -81,7 +89,7 @@ The <span class="tn-icon cke cke-trilium-block-type"></span> block type button o
 *   Bulleted list, numbered list and to-do list.
 *   Code block, block quote and admonition.
 
-Picking a paragraph or a heading in a list turns the item back into plain text, and the same goes for a code block. Block quote and admonition wrap the current block rather than replace it, so they are highlighted alongside it; pick one again to remove it.
+Picking a paragraph or a heading in a list turns the item back into plain text. Block quote and admonition wrap the current block rather than replace it, so they are highlighted alongside it; pick one again to remove it.
 
 Typing `-` , `1.` or `[ ]` at the start of a line also starts a list.
 
@@ -89,7 +97,7 @@ Typing `-` , `1.` or `[ ]` at the start of a line also starts a list.
 
 While the cursor is in a list, a _List ›_ button follows _Undo_ and _Redo_. Its row holds:
 
-*   The indentation buttons and the buttons that move the item up or down, as on the main row.
+*   The indentation buttons, the buttons that move the item up or down and the <span class="tn-icon bx bx-sort-alt-2"></span> button that sorts the list, as on the main row.
 *   _List type_, which opens the to-do list and the markers of bulleted and numbered lists (such as squares or roman numerals) as tiles, the markers under the kind of each, with the current one highlighted. Picking a tile of another kind also turns the list into that kind, such as a bulleted list into a numbered one or a to-do list back into a bulleted one.
 *   In a numbered list, _Start at_, which asks for the number the list starts at, and <span class="tn-icon bx bx-sort-down"></span> _Reversed order_, which is highlighted while the list counts down.
 *   In a to-do list, a button for each task state, followed by <span class="tn-icon bx bx-pencil"></span> to edit the states.
@@ -101,6 +109,8 @@ Starting a list, from the block type button, the insert menu or by typing `-` , 
 While the cursor is in a table, an image, a code block, a link or another element that has a toolbar of its own on desktop, a highlighted button naming that element, such as _Table ›_, follows _Undo_ and _Redo_. It replaces the formatting toolbar with the element's toolbar, which starts with a back button that closes it again, followed by the element's name ahead of its tools. The button goes away when the cursor leaves the element.
 
 Selecting an element as a whole, such as an image, or tapping a link shows its toolbar right away; tap the back button to return to the formatting toolbar.
+
+The toolbar of a code block also has buttons that decrease and increase the indentation of the selected lines.
 
 Buttons of the element's toolbar with a list of choices, such as the column and row actions of a table, open that list as a menu at the bottom of the screen, where an option that is on or off, such as a table's header row, is a switch.
 
@@ -124,6 +134,9 @@ The <span class="tn-icon cke cke-paper-clip"></span> button opens _Image_, _Came
 ## Installing as a PWA
 
 The mobile view can be set up as a PWA. While this does not offer any offline capabilities, it will display the application in full-screen and makes it easy to access via your mobile phone's home screen.
+
+> [!TIP]
+> On Android, consider the [Android app](#android-app) instead, which also works offline.
 
 === "<span class="tn-icon bx bxl-apple"></span> iOS with Safari"
 

@@ -1,7 +1,4 @@
 # Sorting
-> [!IMPORTANT]
-> Sorting the selection is experimental, and it changes as it matures. To use it, turn on _Sort selection in text editor_ in <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_ → _Experimental Options_.
-
 Trilium can sort the items of a list, a group of paragraphs or the rows of a table in a text note, comparing numbers, dates and times by their value.
 
 ## Sorting
@@ -22,4 +19,5 @@ Values are compared the same way as table rows, see _How values are compared_ in
 
 ## Limitations
 
-*   The lines of a code block, or of a paragraph split with <kbd>Shift</kbd>+<kbd>Enter</kbd>, are not sorted one by one. A <a class="reference-link" href="../Code.md">Code</a> note can sort its lines, see _Transforming text_ there.
+*   The lines of a paragraph split with <kbd>Shift</kbd>+<kbd>Enter</kbd> are not sorted one by one.
+*   The _Sort_ button does not sort the lines of a code block. To sort them, select the lines, right-click the selection and open _Transform_. For more information, see _Transforming text_ in <a class="reference-link" href="../Code.md">Code</a>.

@@ -5,19 +5,22 @@ import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
-import type { PluginOptions, PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { PluginOptions, PluginResource, ThemeColors, ThemeFont } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
+import { readInterfaceFont } from "../../services/custom_fonts";
+import { onFontChange } from "../../services/font";
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
 import {
-    PluginNoteContext, useLanguage, useNoteContent, useNotePreview, usePluginOptions, useResource
+    downloadPluginFile, PluginNoteContext, useLanguage, useNoteContent, useNotePreview, usePluginOptions, useResource
 } from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
+import { useTriliumEvent } from "../react/hooks/events";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import { useColorScheme } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
@@ -88,9 +91,13 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
     });
     const scheduleSaveRef = useRef(scheduleSave);
     scheduleSaveRef.current = scheduleSave;
+    const [ isLoading, setLoading ] = useState(false);
+    const [ isRendered, setRendered ] = useState(false);
 
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "scheduleSave") scheduleSaveRef.current();
+        if (message.type === "loading") setLoading(message.isLoading === true);
+        if (message.type === "rendered") setRendered(true);
         if (message.type === "content") contentRequests.current.get(message.id)?.(message);
     }, []));
     frameRef.current = frame;
@@ -98,7 +105,37 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
         if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
     }, [ frame.isConnected ]);
 
-    return <>{frame.failure}{frame.element}</>;
+    const { restart } = frame;
+    const retry = useCallback(() => {
+        setLoading(false);
+        setRendered(false);
+        restart();
+    }, [ restart ]);
+
+    const isShownLoading = (isLoading || !isRendered) && !frame.failure;
+    usePluginLoadState(isShownLoading, retry);
+
+    return (
+        <div className={`plugin-note-frame ${isShownLoading ? "loading" : ""}`}>
+            {frame.failure}
+            {frame.element}
+        </div>
+    );
+}
+
+/**
+ * Shows the note as loading in the note detail, with the overlay of every note type, while the
+ * frame has not rendered the note type yet or the plugin asks for it. `retry` is what the
+ * overlay's Retry button calls once the loading stalls.
+ */
+function usePluginLoadState(isLoading: boolean, retry: () => void) {
+    const { note: { noteId }, noteContext, isVisible } = usePluginNote();
+    const isPublished = isLoading && isVisible !== false;
+    useEffect(() => {
+        if (!noteContext || !isPublished) return;
+        noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: true, retry });
+        return () => noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: false });
+    }, [ noteContext, noteId, isPublished, retry ]);
 }
 
 // Loaded on demand, as the split editor brings in the code editor.
@@ -232,6 +269,8 @@ interface Frame {
     /** Whether the frame has loaded and has been given the port, so that {@link post} reaches it. */
     isConnected: boolean;
     post(message: HostMessage): void;
+    /** Replaces the frame with a new one, which loads the plugin from the start. */
+    restart(): void;
 }
 
 /**
@@ -250,6 +289,8 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const [ isConnected, setConnected ] = useState(false);
     const [ failure, setFailure ] = useState<Failure>();
     const [ frameDocument, setFrameDocument ] = useState<{ html: string, script: string }>();
+    const [ generation, setGeneration ] = useState(0);
+    const restart = useCallback(() => setGeneration((known) => known + 1), []);
 
     useEffect(() => {
         let stale = false;
@@ -266,7 +307,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             portRef.current = undefined;
             setConnected(false);
         };
-    }, [ plugin ]);
+    }, [ plugin, generation ]);
 
     // What the frame is told at its start, and again whenever a part of it changes.
     const stateRef = useRef<Partial<FrameState>>({});
@@ -280,8 +321,12 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const title = useNoteProperty(note, "title");
     useFrameState("note", useMemo(() => ({ noteId: note.noteId, title: note.title, type: note.type, mime: note.mime }), [ note, title ]));
     const colorScheme = useColorScheme();
+    const themeRevision = useThemeRevision();
+    // The colors go first, so a plugin that reads them when the color scheme changes gets the new ones.
+    useFrameState("themeColors", useMemo(() => readThemeColors(), [ themeRevision ]));
+    useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ themeRevision ]));
     useFrameState("colorScheme", colorScheme);
-    useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
+    useFrameState("themeFont", useInterfaceFont(themeRevision));
     useFrameState("language", useLanguage());
     useFrameState("readOnly", readOnly);
     useFrameState("preview", usePreviewPicture());
@@ -332,6 +377,15 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
                 console.error(`The sandboxed plugin '${manifest.id}' failed`, message.message);
                 setFailure({ message: message.message, noteId: message.noteId });
                 break;
+            case "downloadFile":
+                try {
+                    await downloadPluginFile(manifest, message.file);
+                    post({ type: "fileDownloaded", id: message.id });
+                } catch (e) {
+                    console.error(`The sandboxed plugin '${manifest.id}' could not save a file`, e);
+                    post({ type: "fileDownloaded", id: message.id, error: e instanceof Error ? e.message : String(e) });
+                }
+                break;
             case "download": {
                 const installed = await resourceHandles.current.get(message.resourceId)?.download() ?? false;
                 post({ type: "downloaded", id: message.id, installed });
@@ -340,7 +394,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             default:
                 onMessage(message);
         }
-    }, [ manifest.id, post, onMessage ]);
+    }, [ manifest, post, onMessage ]);
 
     const onLoad = useCallback((event: Event) => {
         // The document of the frame loads once. A second load means that it went elsewhere.
@@ -376,6 +430,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             ))}
             {frameDocument && (
                 <iframe
+                    key={generation}
                     className="plugin-frame"
                     title={manifest.name}
                     sandbox={FRAME_SANDBOX}
@@ -391,8 +446,8 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         ? <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />
         : undefined;
     return useMemo(() => (
-        { element, failure: failureElement, isConnected, post }
-    ), [ element, failureElement, isConnected, post ]);
+        { element, failure: failureElement, isConnected, post, restart }
+    ), [ element, failureElement, isConnected, post, restart ]);
 }
 
 /** Follows one resource of the manifest, which the frame cannot ask the server about itself. */
@@ -413,6 +468,43 @@ function OptionsLink({ scope, report }: {
     const handle = usePluginOptions(scope);
     useEffect(() => report(scope, handle), [ scope, handle, report ]);
     return null;
+}
+
+/**
+ * A number that changes on each `themeChanged` event, which fires once the stylesheets of a new
+ * theme apply, including a switch between two themes of the same color scheme.
+ */
+function useThemeRevision() {
+    const [ revision, setRevision ] = useState(0);
+    useTriliumEvent("themeChanged", useCallback(() => setRevision((known) => known + 1), []));
+    return revision;
+}
+
+/**
+ * The font of the interface with its files, read again when the fonts change and when the theme
+ * does, which can bring another font. It has no files until they have loaded.
+ */
+function useInterfaceFont(themeRevision: number) {
+    const [ font, setFont ] = useState<ThemeFont>(() => {
+        const { fontFamily, fontSize } = getComputedStyle(document.body);
+        return { family: fontFamily, size: fontSize, faces: [] };
+    });
+    useEffect(() => {
+        let latest = 0;
+        const read = () => {
+            const id = ++latest;
+            readInterfaceFont().then((read) => {
+                if (id === latest) setFont(read);
+            }).catch((e) => console.warn("The font of the interface could not be read for a plugin", e));
+        };
+        read();
+        const removeListener = onFontChange(read);
+        return () => {
+            latest = -1;
+            removeListener();
+        };
+    }, [ themeRevision ]);
+    return font;
 }
 
 /** The picture that the note saved, read here since its address needs the session, which the frame lacks. */
@@ -439,6 +531,52 @@ function usePreviewPicture() {
 /** The addresses under which the files of the plugin's resources are served, which are all that the plugin can request. */
 function getResourceRoots({ manifest }: InstalledPlugin) {
     return (manifest.resources ?? []).map(({ id }) => new URL(`api/plugins/${manifest.id}/resources/${id}/`, document.baseURI).href);
+}
+
+/**
+ * The custom properties that each color of `ThemeColors` is read from, the first that the theme
+ * declares. The legacy themes declare no toolbar button colors, and the menus of the Next theme
+ * are translucent over a blur that a frame does not have, so popups take the modal background.
+ */
+const THEME_COLOR_PROPERTIES: Record<keyof ThemeColors, string[]> = {
+    background: [ "--main-background-color" ],
+    panelBackground: [ "--left-pane-background-color", "--main-background-color" ],
+    popupBackground: [ "--modal-background-color", "--main-background-color" ],
+    text: [ "--main-text-color" ],
+    mutedText: [ "--muted-text-color", "--main-text-color" ],
+    border: [ "--main-border-color" ],
+    hoverBackground: [ "--hover-item-background-color" ],
+    hoverText: [ "--hover-item-text-color", "--main-text-color" ],
+    selectedBackground: [ "--ck-editor-toolbar-button-on-background", "--active-item-background-color" ],
+    selectedText: [ "--ck-editor-toolbar-button-on-color", "--active-item-text-color", "--main-text-color" ],
+    fieldBackground: [ "--input-background-color", "--main-background-color" ],
+    fieldText: [ "--input-text-color", "--main-text-color" ],
+    focusOutline: [ "--input-focus-outline-color" ]
+};
+
+/**
+ * The colors of the theme of the moment, each resolved to a plain color by an element of the page,
+ * so the frame gets no reference to a variable or a `light-dark()` that would mean something else
+ * in its own document.
+ */
+export function readThemeColors(): ThemeColors {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    document.body.append(probe);
+    try {
+        const declared = getComputedStyle(document.body);
+        const resolved = getComputedStyle(probe);
+        const read = (properties: string[]) => {
+            const property = properties.find((name) => declared.getPropertyValue(name).trim());
+            if (!property) return "";
+            probe.style.color = `var(${property})`;
+            return resolved.color;
+        };
+        return Object.fromEntries(Object.entries(THEME_COLOR_PROPERTIES)
+            .map(([ key, properties ]) => [ key, read(properties) ])) as unknown as ThemeColors;
+    } finally {
+        probe.remove();
+    }
 }
 
 /** The names of the custom properties that the stylesheets of the app declare, which do not change with the theme. */

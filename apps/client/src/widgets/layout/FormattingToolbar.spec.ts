@@ -124,6 +124,14 @@ describe("Formatting toolbar logic", () => {
             ], 1)).toBe("disabled");
         });
 
+        it("should be disabled on a read-only text note beside an editable one", async () => {
+            const splits: NoteContextInfo[] = [
+                { type: "text" }, { type: "text", isReadOnly: true }
+            ];
+            expect(await testSplit(splits, 1)).toBe("disabled");
+            expect(await testSplit(splits, 0)).toBe("visible");
+        });
+
         it("should be hidden for all non-text notes", async () => {
             expect(await testSplit([
                 { type: "code" },

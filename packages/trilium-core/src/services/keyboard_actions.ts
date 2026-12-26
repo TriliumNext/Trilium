@@ -556,6 +556,22 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            friendlyName: t("keyboard_action_names.show-reminder-list"),
+            actionName: "showReminderList",
+            iconClass: "bx bx-alarm-exclamation",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.show-reminder-list"),
+            scope: "window"
+        },
+        {
+            friendlyName: t("keyboard_action_names.toggle-notification-panel"),
+            actionName: "toggleNotificationPanel",
+            iconClass: "bx bx-bell",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.toggle-notification-panel"),
+            scope: "window"
+        },
+        {
             friendlyName: t("keyboard_action_names.show-help"),
             actionName: "showHelp",
             iconClass: "bx bx-help-circle",
@@ -785,6 +801,14 @@ function getDefaultKeyboardActions() {
             friendlyName: t("keyboard_action_names.export-active-note-as-pdf"),
             iconClass: "bx bxs-file-pdf",
             defaultShortcuts: [],
+            scope: "window"
+        },
+        {
+            actionName: "copyNoteLink",
+            friendlyName: t("keyboard_action_names.copy-note-link"),
+            iconClass: "bx bx-link",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.copy-note-link"),
             scope: "window"
         },
         {

@@ -4,6 +4,7 @@ import type express from "express";
 import session, { Store } from "express-session";
 
 import config from "../services/config.js";
+import { isInteractiveSession } from "../services/login_session.js";
 import sessionSecret from "../services/session_secret.js";
 import sql from "../services/sql.js";
 import sqlInit from "../services/sql_init.js";
@@ -23,6 +24,16 @@ export const SESSION_COOKIE_EXPIRY = 24 * 60 * 60 * 1000; // 24 hours
 
 export class SQLiteSessionStore extends Store {
 
+    /** The sessions of the running requests that have a row in the store, or had one. */
+    private storedSessions = new WeakSet<object>();
+
+    /** Called by `express-session` with what `get()` read. */
+    createSession(req: express.Request, data: session.SessionData) {
+        const session = super.createSession(req, data);
+        this.storedSessions.add(session);
+        return session;
+    }
+
     get(sid: string, callback: (err: any, session?: session.SessionData | null) => void): void {
         if (!sqlInit.isDbInitialized()) {
             return callback(null, null);
@@ -41,6 +52,10 @@ export class SQLiteSessionStore extends Store {
         }
     }
 
+    /**
+     * Only a new session gets a row. One that was stored before is updated, so that a request which
+     * was running when its session was revoked does not store it again.
+     */
     set(id: string, session: session.SessionData, callback?: (err?: any) => void): void {
         if (!sqlInit.isDbInitialized()) {
             return callback?.();
@@ -52,11 +67,16 @@ export class SQLiteSessionStore extends Store {
                 : Date.now() + SESSION_COOKIE_EXPIRY;
             const data = JSON.stringify(session);
 
-            sql.upsert("sessions", "id", {
-                id,
-                expires,
-                data
-            });
+            if (this.storedSessions.has(session)) {
+                sql.execute(/*sql*/`UPDATE sessions SET expires = ?, data = ? WHERE id = ?`, [expires, data, id]);
+            } else {
+                sql.upsert("sessions", "id", {
+                    id,
+                    expires,
+                    data
+                });
+                this.storedSessions.add(session);
+            }
             callback?.();
         } catch (e) {
             getLog().error(e);
@@ -199,7 +219,7 @@ function isLoggedInSessionCookie(pair: string) {
 
     const data = sql.getValue<string>(/*sql*/`SELECT data FROM sessions WHERE id = ?`, sid);
     try {
-        return !!data && JSON.parse(data).loggedIn === true;
+        return !!data && isInteractiveSession(JSON.parse(data));
     } catch {
         return false;
     }
@@ -220,17 +240,32 @@ export function startSessionCleanup() {
  * Logs out every session when `passwordVerificationHash` changes, whether the password is changed
  * or reset here or the new hash arrives by sync. A changed password must also cut off a stolen
  * session cookie, including its open WebSocket connection.
+ *
+ * A row with the hash last seen logs nobody out: sync applies every row of the same date, so a
+ * repair of the options sector or a sync peer would otherwise log everyone out.
  */
 export function startSessionRevocationOnPasswordChange() {
+    let lastSeenHash = sqlInit.isDbInitialized()
+        ? sql.getValue<string>(
+            /*sql*/`SELECT value FROM options WHERE name = 'passwordVerificationHash'`
+        )
+        : undefined;
+    const revokeOnAnotherHash = (hash: string) => {
+        if (hash !== lastSeenHash) {
+            lastSeenHash = hash;
+            revokeAllSessions();
+        }
+    };
+
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
         if (entityName === "options" && entity.name === "passwordVerificationHash") {
-            revokeAllSessions();
+            revokeOnAnotherHash(entity.value);
         }
     });
 
     events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
         if (entityName === "options" && entityRow.name === "passwordVerificationHash") {
-            revokeAllSessions();
+            revokeOnAnotherHash(entityRow.value);
         }
     });
 }
@@ -242,6 +277,14 @@ function revokeAllSessions() {
     const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
     if (messaging && isHttpAttachableMessagingProvider(messaging)) {
         messaging.disconnectAllClients("password changed");
+    }
+}
+
+/** Drops the WebSocket connections of a session that ended, and has its pages reload. */
+export function disconnectSession(sessionId: string, reason: string) {
+    const messaging = isMessagingInitialized() ? getMessagingProvider() : null;
+    if (messaging && isHttpAttachableMessagingProvider(messaging)) {
+        messaging.disconnectSessionClients(sessionId, reason);
     }
 }
 

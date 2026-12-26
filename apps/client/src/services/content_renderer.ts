@@ -9,11 +9,11 @@ import {
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import { hasCompactContent } from "@triliumnext/commons/src/lib/content_embeds.js";
 import { isAcceptedImageMime } from "@triliumnext/commons/src/lib/image_mimes.js";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.js";
 import {
     getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
 } from "@triliumnext/commons/src/lib/notes.js";
-import DOMPurify from "dompurify";
 import { h, type JSX, render } from "preact";
 
 import type Component from "../components/component.js";
@@ -45,9 +45,10 @@ import openService from "./open.js";
 import { waitForPendingRenders } from "./pending_renders.js";
 import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
+import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
-import { getErrorMessage } from "./utils.js";
+import { getErrorMessage, loadOnce } from "./utils.js";
 
 let idCounter = 1;
 
@@ -131,6 +132,11 @@ export interface RenderOptions {
      * media session), which the renderer has no access to, so its hosts mount {@link MediaPreview} themselves.
      */
     mediaEnvironment?: "preview" | "embedded" | "native";
+    /**
+     * The theme that Mermaid diagrams are drawn in, here and in the embeds of the content, over the
+     * `--mermaid-theme` of the page. A presentation passes the one that suits its slide theme.
+     */
+    mermaidTheme?: MermaidTheme;
     /**
      * If enabled, PDFs render with the pdf.js toolbar (zoom, page navigation, print, download).
      * Off by default so that lightweight previews (attachment list, tooltips, embeds) stay bare;
@@ -504,7 +510,7 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
 
     const { renderToHtml } = await CONTENT_RENDERERS.markdown();
     const html = renderToHtml(source, note.title, {
-        sanitize: (dirty) => DOMPurify.sanitize(dirty),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` }
     });
     const $content = $('<div class="ck-content">').html(html);
@@ -750,8 +756,11 @@ function getContentEditor(
 
 /** Whether a plugin note has the picture that its plugin drew of it, which only some plugin note types save. */
 async function hasPluginPicture(note: FNote) {
-    const attachments = await note.getAttachments();
-    return attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
+    return (await note.getAttachments()).some(isPluginPicture);
+}
+
+function isPluginPicture(attachment: FAttachment) {
+    return attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin;
 }
 
 async function renderImage(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
@@ -848,7 +857,7 @@ async function renderSourceEmbed(
     if (!options.interactive) {
         const container = document.createElement("div");
         container.className = "source-embed";
-        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container);
+        await sourceType.renderPreview((await entity.getBlob())?.content ?? "", container, options);
         $renderedContent.append(container);
         return;
     }
@@ -1266,11 +1275,9 @@ const INTERACTIVE_MOUNT_ATTR = "data-interactive-mount";
  * written onto its parent component, and `AppContext.triggerCommand` never looks there.
  */
 export async function mountInteractiveWidget(vnode: JSX.Element, container: HTMLElement) {
-    const [ { renderReactWidgetAtElement }, { default: appContext }, { default: Component } ] = await Promise.all([
-        import("../widgets/react/react_utils"),
-        import("../components/app_context"),
-        import("../components/component")
-    ]);
+    const [
+        { renderReactWidgetAtElement }, { default: appContext }, { default: Component }
+    ] = await loadWidgetModules();
     const component = new Component();
     appContext.child(component);
     addContentDisposer(container, () => appContext.removeChild(component));
@@ -1291,6 +1298,12 @@ export async function mountInteractiveWidget(vnode: JSX.Element, container: HTML
         }
     }
 }
+
+const loadWidgetModules = loadOnce(() => Promise.all([
+    import("../widgets/react/react_utils"),
+    import("../components/app_context"),
+    import("../components/component")
+]));
 
 /**
  * Unmounts any interactive widgets (web views, collections) that {@link getRenderedContent} mounted
@@ -1402,7 +1415,7 @@ async function showRenderError($content: JQuery<HTMLElement>, error: unknown, no
 
 /**
  * The box size a new embed of `entity` starts with: Compact when the embed shows no preview of
- * it and for audio, Full for code and Resizable for the rest.
+ * it and for audio, Full for code and the picture of a plugin note, and Resizable for the rest.
  */
 export function getEmbedBoxSize(entity: FNote | FAttachment): BoxSize {
     return getBoxSize(getContentType(entity), hasRenderedPreview(entity));
@@ -1437,9 +1450,20 @@ export function getEmbedContentInfo(entity: FNote | FAttachment) {
  */
 export function hasRenderedPreview(entity: FNote | FAttachment) {
     const type = getContentType(entity);
-    return type === "webView"
-        ? entity instanceof FNote && entity.hasLabel("webViewSrc")
-        : PREVIEWED_TYPES.has(type);
+    if (type === "webView") return entity instanceof FNote && entity.hasLabel("webViewSrc");
+    if (type === "plugin") {
+        return entity instanceof FNote && !!entity.attachments?.some(isPluginPicture);
+    }
+    return PREVIEWED_TYPES.has(type);
+}
+
+/**
+ * Loads what the box defaults of `entity` read besides the note itself: the attachments of a
+ * plugin note, which hold the picture its plugin saved. Call it before `getEmbedBoxDefaults()`
+ * and the other box helpers, which only read the cache.
+ */
+export async function loadEmbedBoxInputs(entity: FNote | FAttachment) {
+    if (entity instanceof FNote && entity.type === "plugin") await entity.getAttachments();
 }
 
 /** How a new embed of a file being uploaded starts, from the attachment it becomes. */
@@ -1455,7 +1479,7 @@ function getBoxDefaults(type: string, hasPreview: boolean): EmbedBoxDefaults {
 
 function getBoxSize(type: string, hasPreview: boolean): BoxSize {
     if (!hasPreview || hasCompactContent(type)) return "compact";
-    if (type === "code") return "full";
+    if (type === "code" || type === "plugin") return "full";
     return "resizable";
 }
 

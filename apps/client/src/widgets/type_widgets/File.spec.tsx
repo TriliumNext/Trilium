@@ -3,13 +3,8 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const applySingleBlockSyntaxHighlight = vi.fn(async (_codeBlock: unknown, _normalizedMimeType: string) => {});
-const isSyntaxHighlightEnabled = vi.fn(() => true);
-
-vi.mock("../../services/syntax_highlight", () => ({
-    applySingleBlockSyntaxHighlight,
-    isSyntaxHighlightEnabled
-}));
+const showCodeBlock = vi.fn(async (_code: HTMLElement, _view: { mime: string }) => {});
+vi.mock("../../services/syntax_highlight", () => ({ showCodeBlock }));
 
 vi.mock("../../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn() }));
 
@@ -25,6 +20,10 @@ vi.mock("./file/MediaPreview", () => ({ default: () => <div class="media-preview
 vi.mock("./file/FontPreview", () => ({ default: () => <div class="font-preview-stub" /> }));
 vi.mock("./file/Office", () => ({ default: () => <div class="office-preview-stub" /> }));
 vi.mock("./file/Pdf", () => ({ default: () => <div class="pdf-preview-stub" /> }));
+vi.mock("./file/GpxPreview", () => ({
+    default: ({ blob }: { blob?: { content: string } }) =>
+        <div class="gpx-preview-stub">{blob?.content}</div>
+}));
 const spreadsheetProps = vi.hoisted(() => [] as { onError: () => void; isVisible?: boolean }[]);
 vi.mock("./spreadsheet/Spreadsheet", () => ({
     SpreadsheetFile: (props: { onError: () => void; isVisible?: boolean }) => {
@@ -39,9 +38,6 @@ const { default: FileTypeWidget, TextPreview } = await import("./File");
 let container: HTMLDivElement;
 
 beforeEach(() => {
-    // TextPreview's CodeBlock hands the <code> element to jQuery before delegating to the
-    // highlighter; the identity wrapper is enough since the helper itself is mocked.
-    (globalThis as unknown as { $: (el: unknown) => unknown }).$ = (el) => el;
     container = document.createElement("div");
     document.body.appendChild(container);
 });
@@ -52,20 +48,24 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
+/** The MIME type of each code block that was shown. */
+function getShownMimes() {
+    return showCodeBlock.mock.calls.map(([ , view ]) => view.mime);
+}
+
 describe("FileTypeWidget", () => {
     const mount = (mime: string, noteContext?: unknown) => {
         const props = { note: { noteId: "note1", mime }, noteContext } as unknown as Parameters<typeof FileTypeWidget>[0];
         render(<FileTypeWidget {...props} />, container);
     };
 
-    it("previews text content through TextPreview, forwarding the note's mime to the highlighter", async () => {
+    it("previews text content through TextPreview, colored by the note's mime", () => {
         vi.mocked(useNoteBlob).mockReturnValue({ content: "<ink/>" } as ReturnType<typeof useNoteBlob>);
         mount("application/inkml+xml");
 
         expect(container.querySelector("pre.file-preview-content > code")?.textContent).toBe("<ink/>");
         // The mime reached TextPreview: the +xml suffix resolves to the base XML syntax.
-        await vi.waitFor(() => expect(applySingleBlockSyntaxHighlight).toHaveBeenCalledTimes(1));
-        expect(applySingleBlockSyntaxHighlight.mock.calls[0][1]).toBe("text-xml");
+        expect(getShownMimes()).toEqual([ "text/xml" ]);
     });
 
     it("routes non-text blobs by mime: PDF, media, fonts, and a no-preview fallback", () => {
@@ -91,6 +91,18 @@ describe("FileTypeWidget", () => {
         mount("application/octet-stream");
         expect(container.querySelector(".media-preview-stub")).toBeNull();
         expect(container.querySelector(".alert")).not.toBeNull();
+    });
+
+    it("draws a GPX track on its map instead of as the text it also is", () => {
+        vi.mocked(useNoteBlob)
+            .mockReturnValue({ content: "<gpx/>" } as ReturnType<typeof useNoteBlob>);
+        mount("application/gpx+xml");
+        expect(container.querySelector(".gpx-preview-stub")?.textContent).toBe("<gpx/>");
+        expect(container.querySelector("pre.file-preview-content")).toBeNull();
+
+        mount("application/xml");
+        expect(container.querySelector(".gpx-preview-stub")).toBeNull();
+        expect(container.querySelector("pre.file-preview-content")).not.toBeNull();
     });
 
     it("routes office documents to OfficePreview without fetching the blob", () => {
@@ -154,34 +166,28 @@ describe("FileTypeWidget", () => {
 });
 
 describe("TextPreview", () => {
-    it("renders the content as text in a code block and highlights it with the normalized MIME type", async () => {
+    it("renders the content as text in a code block, colored by its MIME type", () => {
         render(<TextPreview content={"<p>hello</p>"} mime="text/html" />, container);
 
         const code = container.querySelector("pre.file-preview-content > code");
         expect(code?.textContent).toBe("<p>hello</p>");
         // Rendered verbatim rather than parsed — no element was created from it.
         expect(container.querySelector("p")).toBeNull();
-
-        await vi.waitFor(() => expect(applySingleBlockSyntaxHighlight).toHaveBeenCalledTimes(1));
-        expect(applySingleBlockSyntaxHighlight.mock.calls[0][1]).toBe("text-html");
+        expect(getShownMimes()).toEqual([ "text/html" ]);
     });
 
-    it("highlights structured-syntax suffixes (+xml, +json) as their base syntax", async () => {
+    it("colors structured-syntax suffixes (+xml, +json) as their base syntax", () => {
         render(<TextPreview content={"<ink/>"} mime="application/inkml+xml" />, container);
-        await vi.waitFor(() => expect(applySingleBlockSyntaxHighlight).toHaveBeenCalledTimes(1));
-        expect(applySingleBlockSyntaxHighlight.mock.calls[0][1]).toBe("text-xml");
-
         render(null, container);
         render(<TextPreview content={"{}"} mime="application/fhir+json" />, container);
-        await vi.waitFor(() => expect(applySingleBlockSyntaxHighlight).toHaveBeenCalledTimes(2));
-        expect(applySingleBlockSyntaxHighlight.mock.calls[1][1]).toBe("application-json");
+        expect(getShownMimes()).toEqual([ "text/xml", "application/json" ]);
     });
 
-    it("does not highlight without a MIME type, but still renders the content", () => {
+    it("shows content without a MIME type as plain text", () => {
         render(<TextPreview content={"plain"} />, container);
 
         expect(container.querySelector("pre.file-preview-content > code")?.textContent).toBe("plain");
-        expect(applySingleBlockSyntaxHighlight).not.toHaveBeenCalled();
+        expect(getShownMimes()).toEqual([ "text/plain" ]);
     });
 
     it("truncates oversized content, shows the size warning and drops the copy button", () => {

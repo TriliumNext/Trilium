@@ -115,6 +115,81 @@ export declare const Button: FunctionComponent<ButtonProps>;
 export declare function useColorScheme(): "light" | "dark";
 
 /**
+ * The colors of the theme of the app at the moment, each as a CSS color such as `rgb(36, 36, 36)`,
+ * for a plugin that embeds another app and gives it the look of Trilium. A color can be
+ * translucent, such as {@link selectedBackground}, which is meant to be drawn over a panel.
+ */
+export interface ThemeColors {
+    /** The background of the content of a note. */
+    background: string;
+    /** The background of a panel or toolbar next to the content, such as the note tree. */
+    panelBackground: string;
+    /** The background of a dialog, a menu or another element that floats over the content. */
+    popupBackground: string;
+    /** The color of text. */
+    text: string;
+    /** The color of secondary text, such as a hint or a placeholder. */
+    mutedText: string;
+    /** The color of borders and separators. */
+    border: string;
+    /** The background of a button or an item of a list under the pointer. */
+    hoverBackground: string;
+    /** The text of a button or an item of a list under the pointer. */
+    hoverText: string;
+    /** The background of a button that is switched on, or of a selected item. */
+    selectedBackground: string;
+    /** The text of a button that is switched on, or of a selected item. */
+    selectedText: string;
+    /** The background of a text box. */
+    fieldBackground: string;
+    /** The text of a text box. */
+    fieldText: string;
+    /** The outline of the element that has the focus. */
+    focusOutline: string;
+}
+
+/**
+ * The colors of the theme of the app. The component renders again when they change, together
+ * with {@link useColorScheme} when the theme switches between light and dark.
+ */
+export declare function useThemeColors(): ThemeColors;
+
+/** A file of a font that the app loads itself, as {@link ThemeFont.faces} gives it. */
+export interface ThemeFontFace {
+    /** The family that the file is a face of, as {@link ThemeFont.family} names it. */
+    family: string;
+    /** The font file, such as a WOFF2 file. */
+    data: Blob;
+    /** The CSS descriptors of the face, where its `@font-face` rule gives them, such as `100 900` for `weight`. */
+    style?: string;
+    weight?: string;
+    stretch?: string;
+    unicodeRange?: string;
+}
+
+/** The font of the interface of the app, which the user can choose, as {@link useThemeFont} gives it. */
+export interface ThemeFont {
+    /** The families of the font, as a CSS `font-family` list. */
+    family: string;
+    /** The size of the text of the interface, such as `14px`. */
+    size: string;
+    /**
+     * The files of the families of {@link family} that the app loads itself: the font of its theme
+     * and a font that the user added. A family that is installed on the device has none. The
+     * frame of the plugin registers them in its own document. A plugin that embeds another
+     * document registers them there, as that document cannot load them:
+     * `new FontFace(face.family, await face.data.arrayBuffer(), { weight: face.weight, … })`.
+     */
+    faces: ThemeFontFace[];
+}
+
+/**
+ * The font of the interface of the app. The component renders again when the user chooses
+ * another one, and once its files have loaded, which can be after the first render.
+ */
+export declare function useThemeFont(): ThemeFont;
+
+/**
  * The language that Trilium displays, as a BCP 47 tag such as `de`, `zh-CN` or `pt-BR`. A change
  * of language reloads the app, so it does not change while a component is mounted.
  */
@@ -164,6 +239,34 @@ export interface NoteContentHandle {
  * with the save indicator, the conflict handling and the save on leaving of Trilium's own editors.
  */
 export declare function useNoteContent(editor: NoteContentEditor): NoteContentHandle;
+
+/**
+ * Shows the note as loading while `isLoading` is `true`, such as while an editor in a frame
+ * starts: Trilium covers it with the spinner that it shows while the content of any note loads,
+ * and offers to load the content again when that takes long. What the component draws stays
+ * hidden, but keeps its size and keeps loading.
+ */
+export declare function useLoadingSpinner(isLoading: boolean): void;
+
+/** A file that {@link downloadFile} saves to the device of the user. */
+export interface DownloadedFile {
+    /** The name of the file, such as `Diagram.png`. A path in it is reduced to its last part. */
+    name: string;
+    /** The MIME type of the file, such as `image/png`. */
+    mime: string;
+    /** The content of the file: a `Blob` for binary content, or text. */
+    data: Blob | string;
+}
+
+/**
+ * Saves a file to the device of the user, as the browser saves a download. A plugin cannot start
+ * a download itself: its frame is sandboxed without that permission, so it hands the file to
+ * Trilium. The plugin needs the `downloads` permission in its manifest.
+ *
+ * @throws when the manifest of the plugin does not ask for `downloads`, or the file is larger
+ * than Trilium saves for a plugin.
+ */
+export declare function downloadFile(file: DownloadedFile): Promise<void>;
 
 /** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
 export interface NotePreview {

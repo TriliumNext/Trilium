@@ -14,6 +14,7 @@ import type { Suggestion } from "../../services/note_autocomplete";
 import options from "../../services/options";
 import server from "../../services/server";
 import toast from "../../services/toast";
+import * as ws from "../../services/ws";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import Modal from "../react/Modal";
@@ -455,6 +456,13 @@ describe("EditLinkDialog", () => {
         await submit();
         expect(addLink).toHaveBeenLastCalledWith(`root/${note.noteId}`, null);
 
+        // The same note picked again keeps the text.
+        await open(edited);
+        await act(async () => autocomplete.onChange?.({ notePath: `root/${note.noteId}` }));
+        expect(field("text")?.value).toBe("See there");
+        await submit();
+        expect(addLink).toHaveBeenLastCalledWith(`root/${note.noteId}`, "See there");
+
         // Another note drops the text, and the link mirrors that note's title.
         const other = buildNote({ title: "Other" });
         await open(edited);
@@ -525,20 +533,32 @@ describe("EditLinkDialog", () => {
         expect(field("url")?.value).toBe("https://typed.example");
 
         await open();
-        const paste = new Event("paste", { bubbles: true, cancelable: true });
-        const clipboardData = { getData: () => " https://pasted.example " };
-        Object.defineProperty(paste, "clipboardData", { value: clipboardData });
-        await act(async () => {
-            container.querySelector(".note-autocomplete")?.dispatchEvent(paste);
-        });
-        expect(paste.defaultPrevented).toBe(true);
+        const paste = async (text: string) => {
+            const e = new Event("paste", { bubbles: true, cancelable: true });
+            Object.defineProperty(e, "clipboardData", { value: { getData: () => text } });
+            await act(async () => {
+                container.querySelector(".note-autocomplete")?.dispatchEvent(e);
+            });
+            return e.defaultPrevented;
+        };
+        // Other text is what to look for.
+        expect(await paste("meeting notes")).toBe(false);
+        expect(current()).toBe("add_link.note");
+        expect(await paste(" https://pasted.example ")).toBe(true);
         expect(current()).toBe("add_link.web_link");
         expect(field("url")?.value).toBe("https://pasted.example");
     });
 
     it("enables its button only once the side shown has a note, an address or an anchor", async () => {
+        const logged = vi.spyOn(ws, "logError").mockReturnValue(undefined);
+        onTestFinished(() => logged.mockRestore());
         await open({ anchors: [ "intro" ] });
         expect(button()?.disabled).toBe(true);
+        // Enter submits the form, whatever the state of its button.
+        await submit();
+        expect(logged).toHaveBeenCalledOnce();
+        await open({ anchors: [ "intro" ] });
+        expect(addLink).not.toHaveBeenCalled();
         const note = buildNote({ title: "Note" });
         await act(async () => autocomplete.onChange?.({ notePath: `root/${note.noteId}` }));
         expect(button()?.disabled).toBe(false);
@@ -657,6 +677,13 @@ describe("EditLinkDialog", () => {
 
             await act(async () => {
                 choice().find((button) => button.textContent?.includes("add_link.web_link"))?.click();
+            });
+            expect(field("url")).not.toBeNull();
+            expect(document.activeElement).not.toBe(field("url"));
+
+            await open({ target: "url" });
+            await act(async () => {
+                container.querySelector(".modal")?.dispatchEvent(new Event("shown.bs.modal"));
             });
             expect(field("url")).not.toBeNull();
             expect(document.activeElement).not.toBe(field("url"));
@@ -902,6 +929,36 @@ describe("EditLinkDialog", () => {
         await nextFrame();
         await submit();
         expect(addLink).toHaveBeenLastCalledWith("https://example.org", "Other", true);
+    });
+
+    it("keeps the title typed over that of the page, and waits for the address shown", async () => {
+        options.set("textNoteLinkTitleRetrievalEnabled", "true");
+        fetchPageDetails.mockResolvedValueOnce({ title: "Example" });
+        await open({ target: "url" });
+        await type(field("url"), "example.com");
+        await leave(field("url"));
+        expect(field("text")?.value).toBe("Example");
+        await type(field("text"), "Mine");
+        await type(field("url"), "example.org");
+        expect(field("text")?.value).toBe("Mine");
+
+        await type(field("text"), "");
+        const [ left, shown ] = [ deferred<PageDetails | null>(), deferred<PageDetails | null>() ];
+        fetchPageDetails.mockReturnValueOnce(left.promise).mockReturnValueOnce(shown.promise);
+        await leave(field("url"));
+        await type(field("url"), "example.net");
+        await leave(field("url"));
+        left.resolve({ title: "Left" });
+        await settle();
+        expect(spinner("text")).not.toBeNull();
+        expect(field("text")?.value).toBe("");
+        shown.resolve({ title: "Shown" });
+        await settle();
+        expect(spinner("text")).toBeNull();
+        expect(field("text")?.value).toBe("Shown");
+        await nextFrame();
+        await submit();
+        expect(addLink).toHaveBeenLastCalledWith("https://example.net", "Shown", true);
     });
 
     it("shows the spinner on the web page's title alone, filling it in the background", async () => {
@@ -1614,13 +1671,27 @@ describe("EditLinkBalloon", () => {
     });
 
     it("takes the focus from a modal around the editor", async () => {
-        renderInto(
+        const host = renderInto(
             <Modal className="host-modal" size="md" show onHidden={() => {}}><input /></Modal>
         );
+        const hostModal = document.querySelector(".host-modal");
+        if (!hostModal) throw new Error("The host modal did not render.");
+        const shown = new Promise((resolve) => {
+            hostModal.addEventListener("shown.bs.modal", resolve, { once: true });
+        });
         await vi.waitFor(() => expect(document.querySelector(".host-modal.show")).not.toBeNull());
 
         const form = await show({ target: "url" });
         expect(document.activeElement).toBe(form.querySelector(".edit-link-url input"));
+
+        // Bootstrap focuses the modal once it has opened, and `Modal` restores the focus once it
+        // has closed, so both run here rather than in a later test.
+        await shown;
+        const hidden = new Promise((resolve) => {
+            hostModal.addEventListener("hidden.bs.modal", resolve, { once: true });
+        });
+        await act(async () => render(null, host));
+        await hidden;
     });
 
     it("pastes the clipboard over the address, selects it and applies it", async () => {

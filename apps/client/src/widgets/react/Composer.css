@@ -1,0 +1,78 @@
+.composer-card {
+    border: 1px solid var(--card-border-color, var(--main-border-color));
+    border-radius: 10px;
+    background: var(--card-background-color, var(--accented-background-color));
+    box-shadow: var(--card-box-shadow, none);
+    outline: 2px solid transparent;
+    transition: outline-color 100ms linear;
+}
+
+/* The selector repeats the theme's own for a combo box, to win over it. */
+.composer-card .composer-toggle.select-button.dropdown-toggle.btn {
+    --dropdown-arrow: var(--select-arrow-svg) right 0.4em center/10px 14px no-repeat;
+
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 15rem;
+    height: 2em;
+    padding: 0 0.5em;
+    padding-inline-end: calc(10px + 0.8em);
+    font-family: inherit;
+    font-size: 0.85rem;
+    text-align: start;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+body[dir=rtl] .composer-card .composer-toggle.select-button.dropdown-toggle.btn {
+    background-position: left 0.4em center;
+}
+
+.composer-toggle-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    * + & {
+        margin-inline-start: 0.35em;
+    }
+}
+
+.composer-card .composer-submit.icon-action {
+    --icon-button-size: 32px;
+    --icon-button-icon-ratio: 0.65;
+    --icon-button-color: var(--main-background-color);
+    --icon-button-hover-color: var(--main-background-color);
+    --icon-button-hover-background: var(--main-text-color);
+
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--main-text-color);
+
+    &:hover:not(.disabled) {
+        opacity: 0.85;
+    }
+
+    &.disabled {
+        --icon-button-color: var(--muted-text-color);
+
+        background: var(--accented-background-color);
+        opacity: 1;
+
+        &::before {
+            opacity: 1;
+        }
+    }
+
+    &.composer-stop {
+        --icon-button-color: #fff;
+        --icon-button-hover-color: #fff;
+        --icon-button-hover-background: var(--danger-color, #dc3545);
+
+        background: var(--danger-color, #dc3545);
+    }
+}

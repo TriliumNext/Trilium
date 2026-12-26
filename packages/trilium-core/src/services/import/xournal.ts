@@ -1,6 +1,7 @@
 import {
-    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxWidth, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH,
-    type SerializedImage, serializeImportedHandwriting, type SerializedStroke, type SerializedTextBox, TEXT_BOX_PADDING
+    buildImportedStroke, colorSpan, estimateTextWidth, EVEN_PRESSURE, getTextBoxCorner, getTextBoxWidth, PAGE_GAP,
+    PAGE_HEIGHT, PAGE_WIDTH, readImportedTransform, type SerializedImage, serializeImportedHandwriting,
+    type SerializedStroke, type SerializedTextBox
 } from "@triliumnext/commons";
 import { gunzipSync } from "fflate";
 
@@ -36,7 +37,10 @@ export interface XournalPdf {
     filename: string;
 }
 
-/** A PNG or JPEG picture and the rectangle it covers, in world units. */
+/**
+ * A PNG or JPEG picture and the rectangle it covers, in world units, turned around its middle by
+ * `rotation` degrees clockwise.
+ */
 export interface XournalImage {
     data: Uint8Array;
     extension: "png" | "jpg";
@@ -44,6 +48,7 @@ export interface XournalImage {
     y: number;
     width: number;
     height: number;
+    rotation?: number;
 }
 
 /**
@@ -107,9 +112,9 @@ export function serializeXournal(
     { paper, sheets, strokes, images, texts }: XournalConversion, imageUrls: (string | undefined)[] = [], pdfUrl?: string
 ) {
     const savedImages: SerializedImage[] = [];
-    for (const [ index, { x, y, width, height } ] of images.entries()) {
+    for (const [ index, { x, y, width, height, rotation } ] of images.entries()) {
         const url = imageUrls[index];
-        if (url) savedImages.push({ url, x, y, w: width, h: height });
+        if (url) savedImages.push({ url, x, y, w: width, h: height, ...(rotation && { r: rotation }) });
     }
     const savedSheets = sheets.map(({ width, height, pdfPage }) => ({
         width, height, ...(pdfUrl && pdfPage !== undefined && { source: { url: pdfUrl, page: pdfPage } })
@@ -311,17 +316,21 @@ function convertStroke(page: Page, attributes: Record<string, string>, coordinat
 
 /**
  * Returns a text box whose text starts where it does on the page, as one paragraph with its line
- * breaks. A bold or italic font makes the text bold or italic, and a color other than black
+ * breaks. Since version 1.4, Xournal++ places turned or stretched text with a `matrix` from the
+ * start of the text, the text keeping its `size`; the box keeps the turn and the smaller stretch. A bold or italic font makes the text bold or italic, and a color other than black
  * becomes a span that carries it both as `color` and as `--tn-color`, so it adapts to the theme.
  * The box is as wide as its longest line at its font size.
  */
 function convertText(
     page: Page, attributes: Record<string, string>, text: string, number: number
 ): XournalConversion["texts"][number] | undefined {
-    const x = Number(attributes.x);
-    const y = Number(attributes.y);
-    if (!text.trim() || !Number.isFinite(x) || !Number.isFinite(y)) return undefined;
-    const fontSize = (parsePositive(attributes.size) ?? 12) * UNITS_PER_POINT;
+    const matrix = readMatrix(attributes.matrix) ?? [ 1, 0, 0, 1, Number(attributes.x), Number(attributes.y) ];
+    const [ a, b, c, d, x, y ] = matrix;
+    if (!text.trim() || !matrix.every(Number.isFinite)) return undefined;
+    const { rotation, scaleX, scaleAcross } = readImportedTransform(a, b, c, d);
+    const scale = Math.min(scaleX, scaleAcross);
+    if (!(scale > 0)) return undefined;
+    const fontSize = (parsePositive(attributes.size) ?? 12) * scale * UNITS_PER_POINT;
 
     const lines = text.split(/\r\n|\r|\n/);
     let html = lines.map(escapeHtml).join("<br>");
@@ -333,26 +342,47 @@ function convertText(
 
     return {
         id: `xournal${number}`,
-        x: page.x + x * UNITS_PER_POINT - TEXT_BOX_PADDING.x,
-        y: page.y + y * UNITS_PER_POINT - TEXT_BOX_PADDING.y,
+        ...getTextBoxCorner(page.x + x * UNITS_PER_POINT, page.y + y * UNITS_PER_POINT, rotation),
         w: getTextBoxWidth(estimateTextWidth(text, fontSize)),
         s: fontSize,
+        ...(rotation && { r: rotation }),
         html: `<p>${html}</p>`
     };
 }
 
 /**
  * Returns a picture and the rectangle it covers on the page. A LaTeX formula is one too when
- * Xournal++ saved it as a PNG; since version 1.1 it saves a PDF, which is left out.
+ * Xournal++ saved it as a PNG; since version 1.1 it saves a PDF, which is left out. Since version
+ * 1.4, Xournal++ places a turned or stretched picture with a `matrix` from its pixels to the page,
+ * so the size of the picture gives the size it covers.
  */
 function convertImage(page: Page, attributes: Record<string, string>, base64: string): XournalImage | undefined {
-    const [ left, top, right, bottom ] = [ attributes.left, attributes.top, attributes.right, attributes.bottom ].map(Number);
-    if (![ left, top, right, bottom ].every(Number.isFinite) || right <= left || bottom <= top) return undefined;
-
     const data = decodeStrictBase64(base64.replace(/\s+/g, ""));
     if (!data) return undefined;
     const extension = startsWith(data, PNG_MAGIC) ? "png" : startsWith(data, JPEG_MAGIC) ? "jpg" : undefined;
     if (!extension) return undefined;
+
+    if (attributes.matrix !== undefined) {
+        const matrix = readMatrix(attributes.matrix);
+        const size = getPictureSize(data);
+        if (!matrix || !size) return undefined;
+        const [ a, b, c, d, tx, ty ] = matrix;
+        const { rotation, scaleX, scaleY } = readImportedTransform(a, b, c, d);
+        const width = size.width * scaleX * UNITS_PER_POINT;
+        const height = size.height * scaleY * UNITS_PER_POINT;
+        if (!(width > 0) || !(height > 0)) return undefined;
+        const middleX = a * size.width / 2 + c * size.height / 2 + tx;
+        const middleY = b * size.width / 2 + d * size.height / 2 + ty;
+        return {
+            data, extension, width, height,
+            x: page.x + middleX * UNITS_PER_POINT - width / 2,
+            y: page.y + middleY * UNITS_PER_POINT - height / 2,
+            ...(rotation && { rotation })
+        };
+    }
+
+    const [ left, top, right, bottom ] = [ attributes.left, attributes.top, attributes.right, attributes.bottom ].map(Number);
+    if (![ left, top, right, bottom ].every(Number.isFinite) || right <= left || bottom <= top) return undefined;
     return {
         data,
         extension,
@@ -361,6 +391,64 @@ function convertImage(page: Page, attributes: Record<string, string>, base64: st
         width: (right - left) * UNITS_PER_POINT,
         height: (bottom - top) * UNITS_PER_POINT
     };
+}
+
+/**
+ * Reads a `matrix` of Xournal++: `xx yx xy yy x0 y0`, as cairo orders it, from the coordinates of
+ * an element to those of the page. Returns `undefined` for one that cannot be read.
+ */
+function readMatrix(value: string | undefined) {
+    const numbers = value?.trim().split(/\s+/).map(Number);
+    return numbers?.length === 6 && numbers.every(Number.isFinite) ? numbers : undefined;
+}
+
+/**
+ * Returns the size of a PNG or a JPEG in pixels, as Xournal++ shows it: a JPEG turned by a quarter
+ * by its EXIF orientation swaps its sides. Returns `undefined` for a picture whose size cannot be read.
+ */
+function getPictureSize(data: Uint8Array): { width: number, height: number } | undefined {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (startsWith(data, PNG_MAGIC)) {
+        return data.length >= 24 ? { width: view.getUint32(16), height: view.getUint32(20) } : undefined;
+    }
+
+    // A JPEG is a list of segments, each a marker and a length; the frame header holds the size.
+    let orientation = 1;
+    let offset = 2;
+    while (offset + 4 <= data.length && data[offset] === 0xff) {
+        const marker = data[offset + 1];
+        const length = view.getUint16(offset + 2);
+        const body = offset + 4;
+        if (marker === 0xe1 && decodeUtf8(data.subarray(body, body + 6)) === "Exif\0\0") {
+            orientation = readExifOrientation(view, body + 6) ?? orientation;
+        } else if (JPEG_FRAME_MARKERS.has(marker) && body + 5 <= data.length) {
+            const height = view.getUint16(body + 1);
+            const width = view.getUint16(body + 3);
+            return orientation >= 5 && orientation <= 8 ? { width: height, height: width } : { width, height };
+        }
+        offset = body + length - 2;
+    }
+    return undefined;
+}
+
+/** The start-of-frame markers of a JPEG, leaving out those of other segments in their range. */
+const JPEG_FRAME_MARKERS = new Set([ 0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf ]);
+/** The EXIF tag of the orientation. */
+const EXIF_ORIENTATION = 0x0112;
+
+/** Reads the orientation from the first directory of the TIFF data at `start`, in either byte order. */
+function readExifOrientation(view: DataView, start: number) {
+    if (start + 8 > view.byteLength) return undefined;
+    const littleEndian = view.getUint16(start) === 0x4949;
+    const directory = start + view.getUint32(start + 4, littleEndian);
+    if (directory + 2 > view.byteLength) return undefined;
+    const count = view.getUint16(directory, littleEndian);
+    for (let i = 0; i < count; i++) {
+        const entry = directory + 2 + i * 12;
+        if (entry + 12 > view.byteLength) return undefined;
+        if (view.getUint16(entry, littleEndian) === EXIF_ORIENTATION) return view.getUint16(entry + 8, littleEndian);
+    }
+    return undefined;
 }
 
 /** Returns a color of Xournal++ (`#rrggbbaa`) or of Xournal (a name) as `#rrggbb`, or `undefined` for black and for no color. */

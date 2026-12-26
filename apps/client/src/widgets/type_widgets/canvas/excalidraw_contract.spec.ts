@@ -7,13 +7,12 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@excalidraw/excalidraw", () => ({ MainMenu: {}, useI18n: vi.fn() }));
 
 const {
-    DEFAULT_SIDEBAR, EXTRA_TOOLS, HISTORY_ACTIONS, LOCK, MAIN_TOOLS, MENU_COMMANDS, SEARCH_TAB,
-    ZOOMS
+    DEFAULT_SIDEBAR, HISTORY_ACTIONS, INSERT_TOOLS, LOCK, MAIN_TOOLS, MENU_COMMANDS,
+    MERMAID_COMMAND, SEARCH_TAB, ZOOMS
 } = await import("./CanvasEmbedTools");
 const { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } = await import("./drawing_view");
-const {
-    FITTED_MENU_STYLES, PICKER_SELECTOR, PROPERTIES_PANEL_CLASS
-} = await import("./CanvasDrawing");
+const { PICKER_SELECTOR } = await import("./Canvas");
+const { FITTED_MENU_STYLES, PROPERTIES_PANEL_CLASS } = await import("./CanvasDrawing");
 const { FOOTER_ACTIONS, SELECTED_BUTTON_CLASS, SHOWN_BUTTON_CLASS } =
     await import("./CanvasDrawingRail");
 const { DRAWING_DARK_FILTER, IMAGE_DARK_FILTER } = await import("./persistence");
@@ -74,9 +73,9 @@ describe("Excalidraw contract of the canvas drawing", () => {
     it("names every button of the toolbar with Excalidraw's own translations", () => {
         const source = readBundle(developmentDir, [ ".js" ]);
         const keys = [
-            ...[ ...MAIN_TOOLS, ...EXTRA_TOOLS, LOCK, "extraTools" ].map((id) => `toolBar.${id}`),
+            ...[ ...MAIN_TOOLS, ...INSERT_TOOLS, LOCK ].map((id) => `toolBar.${id}`),
             ...[ ...HISTORY_ACTIONS, ...Object.keys(ZOOMS) ].map((id) => `buttons.${id}`),
-            ...MENU_COMMANDS.map((command) => command.label),
+            ...[ MERMAID_COMMAND, ...MENU_COMMANDS ].map((command) => command.label),
             ...FOOTER_ACTIONS.map((action) => action.label)
         ];
 

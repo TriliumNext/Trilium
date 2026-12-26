@@ -14,7 +14,7 @@ import type { HTMLElement } from "node-html-parser";
 
 import type BNote from "../../../becca/entities/bnote.js";
 import { attachmentReferenceLink, buildPromotedDefinition, saveFileAttachment, stripUrlScheme, toAttributeName } from "../collection_utils.js";
-import { importedAttributeName } from "../utils.js";
+import { addImportedAttribute } from "../utils.js";
 import type { LinkTarget, NotionProperty, ParsedPage } from "./model.js";
 import { getNotionId, stripNotionId } from "./notion_id.js";
 import { baseName, internalPageId, ownedFolderKey, parentFolderKey, removeExtension, resolveResourcePath } from "./paths.js";
@@ -379,7 +379,8 @@ export function applyOwnedProperties(note: BNote, page: ParsedPage, resources: M
                 fileLinks.push(`<p>${attachmentReferenceLink(note.noteId, attachment.attachmentId, attachment.title)}</p>`);
             }
         } else if (property.kind !== "relation") {
-            note.addLabel(importedAttributeName("label", toAttributeName(property.name), safeImport), property.value);
+            addImportedAttribute(note, "label", toAttributeName(property.name), property.value,
+                { safeImport });
         }
     }
     return fileLinks.join("");
@@ -394,7 +395,8 @@ export function applyRelationProperties(note: BNote, page: ParsedPage, resolve: 
         if (property.kind === "relation") {
             const target = resolve(property.value);
             if (target) {
-                note.addRelation(importedAttributeName("relation", toAttributeName(property.name), safeImport), target.noteId);
+                addImportedAttribute(note, "relation", toAttributeName(property.name),
+                    target.noteId, { safeImport });
             }
         }
     }

@@ -1,6 +1,8 @@
 import type { UserFont } from "@triliumnext/commons";
+import type { ThemeFont, ThemeFontFace } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { customFontFamily, customFontNoteId } from "@triliumnext/commons/src/lib/custom_fonts.js";
 
+import { notifyFontChange } from "./font.js";
 import froca from "./froca.js";
 import type LoadResults from "./load_results.js";
 import options from "./options.js";
@@ -92,6 +94,7 @@ export async function applyCustomFontsFromOptions() {
             logError(`Could not load the font stored in note '${noteId}': ${e}`);
         }
     }));
+    notifyFontChange();
 }
 
 /**
@@ -125,10 +128,7 @@ export async function getCustomFonts() {
  * replaced file from being served from the cache of the one it replaced.
  */
 export async function registerFontNote(noteId: string, family: string, version: string) {
-    // Resolved against the host document's base URL, which also covers Electron's `trilium-app://`.
-    const url = new URL(`api/notes/${noteId}/open?v=${encodeURIComponent(version)}`, document.baseURI).href;
-
-    const response = await fetch(url);
+    const response = await fetch(getFontNoteUrl(noteId, version));
     if (!response.ok) {
         throw new Error(`Font request failed with HTTP ${response.status}.`);
     }
@@ -137,6 +137,103 @@ export async function registerFontNote(noteId: string, family: string, version: 
     document.fonts.add(face);
 
     return face;
+}
+
+/**
+ * The font of the interface, with the files of its families that the app loads itself: the faces
+ * that an `@font-face` rule of the app's stylesheets declares (the font of the theme) and the
+ * user's own fonts that the options name. A family installed on the device has no file. The files
+ * are for a document that cannot load them, such as the frame of a plugin, which registers them
+ * from their bytes.
+ */
+export async function readInterfaceFont(): Promise<ThemeFont> {
+    const { fontFamily, fontSize } = getComputedStyle(document.body);
+    const sources = splitFontFamilies(fontFamily).flatMap(findFontSources);
+    const faces = await Promise.all(sources.map(async ({ url, ...face }) => {
+        try {
+            return { ...face, data: await loadFontFile(url) };
+        } catch (e) {
+            logError(`Could not load the font file '${url}' of the family '${face.family}': ${e}`);
+            return null;
+        }
+    }));
+    return { family: fontFamily, size: fontSize, faces: faces.filter((face) => face !== null) };
+}
+
+/** The address of the file of a font note. `version`, a blobId, keeps a replaced file out of the cache. */
+function getFontNoteUrl(noteId: string, version: string) {
+    // Resolved against the host document's base URL, which also covers Electron's `trilium-app://`.
+    return new URL(`api/notes/${noteId}/open?v=${encodeURIComponent(version)}`, document.baseURI).href;
+}
+
+/** The names of a CSS `font-family` list, unquoted. */
+export function splitFontFamilies(fontFamily: string) {
+    const names: string[] = [];
+    for (const match of fontFamily.matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(?:,|$)/g)) {
+        const name = match[1].trim();
+        const quoted = /^(["'])(.*)\1$/s.exec(name);
+        names.push(quoted ? quoted[2].replace(/\\(.)/g, "$1") : name);
+    }
+    return names.filter(Boolean);
+}
+
+type FontSource = Omit<ThemeFontFace, "data"> & { url: string };
+
+/** Where the files of `family` are, if the app loads them itself. */
+function findFontSources(family: string): FontSource[] {
+    for (const [ noteId, { blobId } ] of registeredFonts) {
+        if (customFontFamily(noteId) === family) {
+            return [ { family, url: getFontNoteUrl(noteId, blobId) } ];
+        }
+    }
+
+    const sources: FontSource[] = [];
+    const visit = (rules: CSSRuleList, base: string) => {
+        for (const rule of rules) {
+            if ("styleSheet" in rule) {
+                const { styleSheet } = rule as CSSImportRule;
+                if (styleSheet) visitSheet(styleSheet);
+            } else if (rule instanceof CSSFontFaceRule) {
+                const { style } = rule;
+                if (splitFontFamilies(style.getPropertyValue("font-family"))[0]?.toLowerCase() !== family.toLowerCase()) continue;
+                const url = /url\(\s*(["']?)(.*?)\1\s*\)/.exec(style.getPropertyValue("src"))?.[2];
+                if (!url) continue;
+                const descriptor = (name: string) => style.getPropertyValue(name).trim() || undefined;
+                sources.push({
+                    family, url: new URL(url, base).href,
+                    style: descriptor("font-style"), weight: descriptor("font-weight"),
+                    stretch: descriptor("font-stretch"), unicodeRange: descriptor("unicode-range")
+                });
+            } else if ("cssRules" in rule) {
+                visit((rule as CSSGroupingRule).cssRules, base);
+            }
+        }
+    };
+    const visitSheet = (sheet: CSSStyleSheet) => {
+        try {
+            visit(sheet.cssRules, sheet.href ?? document.baseURI);
+        } catch {
+            // The rules of a stylesheet from another origin cannot be read.
+        }
+    };
+    for (const sheet of document.styleSheets) visitSheet(sheet);
+    return sources;
+}
+
+/** The font files read for {@link readInterfaceFont}, by address, which changes with the file. */
+const fontFiles = new Map<string, Promise<Blob>>();
+
+function loadFontFile(url: string) {
+    let file = fontFiles.get(url);
+    if (!file) {
+        file = fetch(url).then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.blob();
+        });
+        file.catch(() => fontFiles.delete(url));
+        fontFiles.set(url, file);
+    }
+    return file;
 }
 
 /** The notes the font options name, without the families the browser resolves for itself. */

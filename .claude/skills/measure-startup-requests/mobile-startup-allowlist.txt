@@ -38,8 +38,10 @@
 /api/notes/*/attachments
 /api/notes/*/blob
 /api/notes/*/metadata
+/api/notifications
 /api/plugins
 /api/recent-notes
+/api/reminders/summary
 /api/script/startup?mobile=true
 /api/script/widgets
 /api/tree
@@ -55,6 +57,7 @@
 /packages/codemirror/src/extensions/trilium_search_highlighter.ts
 /packages/codemirror/src/extensions/trilium_search_lint.ts
 /packages/codemirror/src/field_editor.ts
+/packages/commons/src/lib/app_links.ts
 /packages/commons/src/lib/attachment_roles.ts
 /packages/commons/src/lib/attribute_names.ts
 /packages/commons/src/lib/block_reference.ts
@@ -73,12 +76,18 @@
 /packages/commons/src/lib/mermaid_config.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
+/packages/commons/src/lib/notification_core_channels.ts
+/packages/commons/src/lib/notification_render_hooks.ts
+/packages/commons/src/lib/notification_rules.ts
+/packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
 /packages/commons/src/lib/promoted_attribute_definition_parser.ts
+/packages/commons/src/lib/reminders/classes.ts
 /packages/commons/src/lib/rows.ts
 /packages/commons/src/lib/scroll_fade.ts
 /packages/commons/src/lib/search_syntax.ts
 /packages/commons/src/lib/shared_constants.ts
+/packages/commons/src/lib/step_timer.ts
 /packages/commons/src/lib/utils.ts
 /packages/splitjs/src/split.js
 /src/assets/icon-color.svg?import&url
@@ -107,12 +116,15 @@
 /src/layouts/MobileLayout.phone.css
 /src/layouts/MobileLayout.tablet.css
 /src/layouts/MobileLayout.tsx
+/src/layouts/TabBar.css
 /src/layouts/layout_commons.css
 /src/layouts/layout_commons.tsx
 /src/layouts/render_layout.ts
 /src/menus/context_menu.ts
+/src/menus/export_menu_items.ts
 /src/menus/image_context_menu.ts
 /src/mobile.ts
+/src/plugins/plugins.ts
 /src/services/appearance.ts
 /src/services/attributes.ts
 /src/services/backend_scripting.ts
@@ -164,12 +176,13 @@
 /src/services/note_autocomplete.ts
 /src/services/note_create.ts
 /src/services/note_presets.ts
+/src/services/notification_core_channels.ts
+/src/services/notifications.ts
 /src/services/oauth_status.ts
 /src/services/office_renderer.ts
 /src/services/open.ts
 /src/services/options.ts
 /src/services/pending_renders.ts
-/src/plugins/plugins.ts
 /src/services/protected_session.ts
 /src/services/protected_session_holder.ts
 /src/services/resizer.ts
@@ -304,6 +317,11 @@
 /src/widgets/note_title.tsx
 /src/widgets/note_types.tsx
 /src/widgets/note_wrapper.ts
+/src/widgets/notifications/BellIcon.css
+/src/widgets/notifications/BellIcon.tsx
+/src/widgets/notifications/NotificationBell.css
+/src/widgets/notifications/NotificationBell.tsx
+/src/widgets/notifications/panel_channel.ts
 /src/widgets/promoted_attribute_cells.ts
 /src/widgets/quick_search.css
 /src/widgets/quick_search.tsx
@@ -361,6 +379,7 @@
 /src/widgets/react/hooks/legacy.tsx
 /src/widgets/react/hooks/note.ts
 /src/widgets/react/hooks/note_context.ts
+/src/widgets/react/hooks/notifications.ts
 /src/widgets/react/hooks/options.ts
 /src/widgets/react/hooks/shortcuts.ts
 /src/widgets/react/hooks/tooltip.ts
@@ -381,6 +400,7 @@
 /src/widgets/shortcut_hints/shortcut_hint_button.css
 /src/widgets/shortcut_hints/shortcut_hint_button.tsx
 /src/widgets/shortcut_hints/shortcut_hints_kbd.css
+/src/widgets/type_widgets/constants.ts
 /src/widgets/type_widgets/file/media_environment.ts
 /src/widgets/type_widgets/helpers/split_editor_mode.ts
 /src/widgets/type_widgets/options/components/OptionsRow.css
@@ -396,14 +416,19 @@ ws://*/
 ? /api/attachments/*/image/*
 ? /api/branches/*/expanded/*
 ? /api/notes/download/*
+? /api/options
 ? /api/search?searchString=%23workspace%20%23!template
 ? /api/tree?subTreeNoteId=*
 ? /api/tree?subTreeNoteId=root
+? /packages/commons/src/lib/font_css.ts
 ? /packages/commons/src/lib/note_type_ids.ts
+? /packages/commons/src/lib/options_interface.ts
 ? /repos/TriliumNext/Trilium/releases/latest
 ? /src/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.woff2
 ? /src/services/note_save.ts
 ? /src/services/note_types.ts
+? /src/services/reminder_classes.ts
+? /src/services/reminders.ts
 ? /src/widgets/layout/NoteTypeSwitcher.css
 ? /src/widgets/layout/NoteTypeSwitcher.tsx
 ? /src/widgets/react/NoteStore.ts

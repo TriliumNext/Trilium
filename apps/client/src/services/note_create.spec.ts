@@ -65,7 +65,7 @@ vi.mock("./i18n.js", () => ({
     t: (key: string, opts?: Record<string, unknown>) => `${key}:${JSON.stringify(opts ?? {})}`
 }));
 
-import noteCreateService from "./note_create.js";
+import noteCreateService, { type CreateNoteOpts } from "./note_create.js";
 
 // Build a real note + parent branch in froca so getNote/getBranch resolve.
 const parentNote = buildNote({
@@ -273,6 +273,23 @@ describe("createNote", () => {
             expect.objectContaining({ title: "Plain", content: "" }),
             undefined
         );
+    });
+
+    it("gives a note the attributes of its template, before those of the caller", async () => {
+        setActiveContext(false);
+        const due = { type: "label", name: "due", value: "", isInheritable: true };
+        const color = { type: "label" as const, name: "color", value: "red" };
+
+        const cases: [ CreateNoteOpts, unknown[] ][] = [
+            [ { templateNoteId: "_template_tasks", attributes: [ color ] }, [ due, color ] ],
+            [ { templateNoteId: "_template_board", attributes: [ color ] }, [ color ] ],
+            [ { templateNoteId: "_template_tasks" }, [ due ] ]
+        ];
+        for (const [ options, attributes ] of cases) {
+            await noteCreateService.createNote("root", options);
+            expect(server.post).toHaveBeenLastCalledWith(
+                expect.anything(), expect.objectContaining({ attributes }), undefined);
+        }
     });
 
     it("honors an explicit target and targetBranchId in the URL", async () => {

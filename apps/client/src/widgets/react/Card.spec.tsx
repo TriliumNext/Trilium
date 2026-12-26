@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import contextMenu, { type ContextMenuOptions, type MenuItem } from "../../menus/context_menu";
 import { renderInto } from "../../test/render";
 import {
-    Card, CardFrame, CardSection, ChoiceCardSection, ItemCreationRow, OptionCardSection
+    Card, CardFrame, CardSection, ChoiceCardSection, ExpandableCardSection, ItemCreationRow,
+    OptionCardSection
 } from "./Card";
 import { FilterProvider } from "./filter";
 
@@ -34,6 +35,54 @@ describe("Card", () => {
         const bare = renderInto(<Card><CardSection>body</CardSection></Card>);
         expect(bare.querySelector(".tn-card-heading")).toBeNull();
         expect(bare.querySelector(".tn-card-body")).not.toBeNull();
+    });
+
+    it("folds its body under a heading that asks its host to toggle it", () => {
+        const onCollapsedChange = vi.fn();
+        const container = document.createElement("div");
+        const renderCard = (isCollapsed: boolean) => act(() => render(
+            <Card heading="Completed" description="Done tasks." isCollapsed={isCollapsed} onCollapsedChange={onCollapsedChange}>
+                <CardSection className="child">body</CardSection>
+            </Card>, container));
+
+        renderCard(false);
+        const toggle = container.querySelector<HTMLButtonElement>(".tn-card-heading button.tn-card-heading-toggle");
+        const body = container.querySelector(".tn-card-body");
+        expect([ toggle?.type, toggle?.textContent, toggle?.getAttribute("aria-expanded") ])
+            .toStrictEqual([ "button", "Completed", "true" ]);
+        expect(toggle?.getAttribute("aria-controls")).toBe(body?.id);
+        expect(container.querySelector(".child")).not.toBeNull();
+
+        act(() => toggle?.click());
+        expect(onCollapsedChange).toHaveBeenLastCalledWith(true);
+
+        renderCard(true);
+        expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(toggle?.hasAttribute("aria-controls")).toBe(false);
+        expect(container.querySelector(".tn-card")?.classList.contains("collapsed")).toBe(true);
+        expect([ container.querySelector(".tn-card-body"), container.querySelector(".tn-card-description") ])
+            .toStrictEqual([ null, null ]);
+
+        act(() => toggle?.click());
+        expect(onCollapsedChange).toHaveBeenLastCalledWith(false);
+
+        const plain = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
+        expect(plain.querySelector(".tn-card-heading button")).toBeNull();
+    });
+
+    it("counts what it holds after its heading, inside the toggle when it folds", () => {
+        const plain = renderInto(<Card heading="Backups" count={3}><CardSection>body</CardSection></Card>);
+        expect(plain.querySelector(".tn-card-heading .tn-card-heading-count")?.textContent).toBe("3");
+
+        const folding = renderInto(
+            <Card heading="Completed" count={0} isCollapsed onCollapsedChange={() => {}}>
+                <CardSection>body</CardSection>
+            </Card>
+        );
+        expect(folding.querySelector(".tn-card-heading-toggle .tn-card-heading-count")?.textContent).toBe("0");
+
+        const uncounted = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
+        expect(uncounted.querySelector(".tn-card-heading-count")).toBeNull();
     });
 });
 
@@ -85,6 +134,18 @@ describe("OptionCardSection", () => {
         const input = bound.querySelector("input");
         expect(bound.querySelector("label")?.getAttribute("for")).toBe(input?.id);
         expect(input?.id).toBeTruthy();
+
+        // Buttons acting on the option go before its control, which stays tied to the label.
+        const withActions = renderInto(
+            <OptionCardSection name="sound" label="Sound" actions={<button>Test</button>}>
+                <input type="checkbox" />
+            </OptionCardSection>
+        );
+        const toggle = withActions.querySelector("input");
+        expect(withActions.querySelector("label")?.getAttribute("for")).toBe(toggle?.id);
+        expect(toggle?.id).toBeTruthy();
+        expect([ ...withActions.querySelectorAll(".tn-card-option-actions > *") ]
+            .map(({ tagName }) => tagName)).toEqual([ "BUTTON", "INPUT" ]);
 
         // Nothing to point at: a set of buttons, not one control.
         const loose = renderInto(
@@ -175,6 +236,65 @@ describe("OptionCardSection", () => {
             <OptionCardSection label="Density" inline><input type="text" /></OptionCardSection>
         );
         expect(draw(inline)).not.toContain("tn-card-option-wide");
+    });
+});
+
+describe("ExpandableCardSection", () => {
+    it("is a collapsed button that a click, Enter or Space toggles, showing its sections nested",
+        () => {
+            const container = renderInto(
+                <Card>
+                    <ExpandableCardSection label="More options">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </Card>
+            );
+            const row = container.querySelector<HTMLElement>(".tn-card-expandable");
+            const isChevronDown = () => !!row?.querySelector(".bx-chevron-down");
+            expect([ row?.getAttribute("role"), row?.tabIndex, row?.textContent ])
+                .toStrictEqual([ "button", 0, "More options" ]);
+            expect([ row?.getAttribute("aria-expanded"), isChevronDown() ])
+                .toStrictEqual([ "false", false ]);
+            expect(container.querySelector(".child")).toBeNull();
+
+            act(() => row?.click());
+            expect([ row?.getAttribute("aria-expanded"), isChevronDown() ])
+                .toStrictEqual([ "true", true ]);
+            const child = container.querySelector(".child");
+            expect(child?.className).toContain("tn-card-section-nested");
+            expect(child?.getAttribute("style")).toContain("--tn-card-section-nesting-level: 1");
+
+            const press = (key: string) => {
+                let isPrevented = false;
+                act(() => {
+                    isPrevented = !row?.dispatchEvent(
+                        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+                });
+                return isPrevented;
+            };
+            expect(press("Enter")).toBe(true);
+            expect(container.querySelector(".child")).toBeNull();
+            expect(press(" ")).toBe(true);
+            expect(container.querySelector(".child")).not.toBeNull();
+            expect(press("a")).toBe(false);
+            expect(container.querySelector(".child")).not.toBeNull();
+        });
+
+    it("is marked a level deeper inside another one, along with what it holds", () => {
+        const container = renderInto(
+            <Card>
+                <ExpandableCardSection label="Outer">
+                    <ExpandableCardSection label="Inner" className="inner">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </ExpandableCardSection>
+            </Card>
+        );
+        const levelOf = (selector: string) => container.querySelector(selector)
+            ?.getAttribute("style")?.match(/nesting-level: (\d)/)?.[1];
+        act(() => container.querySelector<HTMLElement>(".tn-card-expandable")?.click());
+        act(() => container.querySelector<HTMLElement>(".inner")?.click());
+        expect([ levelOf(".inner"), levelOf(".child") ]).toEqual([ "1", "2" ]);
     });
 });
 

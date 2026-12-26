@@ -34,6 +34,10 @@
         justify-content: space-evenly;
     }
 
+    body.mobile #mobile-bottom-bar .launcher-slot > :is(.launcher-button, .right-dropdown-widget) {
+        margin-inline: min(var(--launcher-pane-button-margin, 0px), 4px);
+    }
+
     body.mobile > .tn-dropdown-portal > .tn-dropdown-backdrop,
     body.mobile .tn-popover-backdrop {
         background-color: var(--mobile-backdrop-color);
@@ -67,6 +71,12 @@
         margin: 0 !important;
         max-height: 85vh;
         display: flex;
+    }
+
+    body.mobile .modal .modal-dialog {
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100%;
     }
 
     body.mobile .modal-dialog.modal-dialog-full-page-on-mobile {
@@ -111,7 +121,7 @@
         font-size: 1rem !important;
     }
 
-    body.mobile .modal-dialog.modal-dialog-scrollable {
+    body.mobile .modal-dialog.modal-dialog-scrollable:not(.modal-dialog-full-page-on-mobile) {
         height: unset;
     }
 }

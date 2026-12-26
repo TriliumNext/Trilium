@@ -46,21 +46,6 @@ describe("#newEntityId", () => {
     });
 });
 
-describe("#isValidEntityId", () => {
-    it("accepts only letters, digits and underscores with a length of 4 to 128", () => {
-        const accepted = [ "root", "_hidden", "abcDEF012345", "a".repeat(128) ];
-        for (const id of accepted) {
-            expect(utils.isValidEntityId(id), id).toBe(true);
-        }
-
-        const dashedId = "0d8949e4-6fe3-4f4b-82c1-679baf64fccb";
-        const rejected = [ "", "abc", "a".repeat(129), dashedId, "bad/id01", "bad id01" ];
-        for (const id of rejected) {
-            expect(utils.isValidEntityId(id), id).toBe(false);
-        }
-    });
-});
-
 describe("#randomString", () => {
     it("should return a string with a length as per argument", () => {
         const stringLength = 5;
@@ -630,6 +615,23 @@ describe("#safeExtractMessageAndStackFromError", () => {
     });
 });
 
+describe("#getStackFrames", () => {
+    it("keeps the frames of a stack, each on a new line, and drops the message", () => {
+        const error = new Error("secret text");
+        const frames = "\n    at first (a.ts:1:1)\n    at second (b.ts:2:2)";
+        error.stack = `Error: secret text\nsecond line${frames}`;
+        expect(utils.getStackFrames(error)).toBe(frames);
+    });
+
+    it("is empty for an error without a stack and for a value that is no error", () => {
+        const error = new Error("no stack");
+        error.stack = undefined;
+        for (const value of [ error, "at text", { stack: "    at frame" }, null, undefined ]) {
+            expect(utils.getStackFrames(value)).toBe("");
+        }
+    });
+});
+
 describe("#formatDownloadTitle", () => {
     //prettier-ignore
     const testCases: [fnValue: Parameters<typeof utils.formatDownloadTitle>, expectedValue: ReturnType<typeof utils.formatDownloadTitle>][] = [
@@ -641,7 +643,7 @@ describe("#formatDownloadTitle", () => {
         ],
         [
             [ "", "canvas", "" ],
-            "untitled.json"
+            "untitled.excalidraw"
         ],
         [
             [ "", null, "" ],
@@ -651,12 +653,66 @@ describe("#formatDownloadTitle", () => {
 
         // json extension from type tests
         [
+            [ "drawing", "code", "application/vnd.triliumnotes.handwriting+json" ],
+            "drawing.triliumink"
+        ],
+        [
+            [ "drawing.triliumink", "code", "application/vnd.triliumnotes.handwriting+json" ],
+            "drawing.triliumink"
+        ],
+        [
             [ "test_file", "canvas", "" ],
-            "test_file.json"
+            "test_file.excalidraw"
+        ],
+        [
+            [ "test_file", "mindMap", "application/json" ],
+            "test_file.triliummind"
+        ],
+
+
+        // the extension of the note type's own format, as the single-note export names it
+        [
+            [ "sheet", "spreadsheet", "application/json" ],
+            "sheet.triliumsheet"
+        ],
+        [
+            [ "diagram", "mermaid", "text/vnd.mermaid" ],
+            "diagram.mermaid"
+        ],
+        [
+            [ "page.html", "text", "text/html" ],
+            "page.html"
+        ],
+
+
+        // the extension of a code note's language
+        [
+            [ "script", "code", "text/x-python" ],
+            "script.py"
+        ],
+        [
+            [ "script.py", "code", "text/x-python" ],
+            "script.py"
+        ],
+        [
+            [ "notes", "code", "text/x-markdown" ],
+            "notes.md"
+        ],
+        [
+            [ "query", "code", "text/x-sqlite;schema=trilium" ],
+            "query.sql"
+        ],
+        [
+            [ "snippet", "code", "text/x-unknown-language" ],
+            "snippet"
         ],
         [
             [ "test_file", "relationMap", "" ],
-            "test_file.json"
+            "test_file.triliumrelmap"
+        ],
+        [
+            [ "Planning", "llmChat", "application/json" ],
+            "Planning.triliumchat"
         ],
         [
             [ "test_file", "search", "" ],
@@ -1182,5 +1238,14 @@ describe("#escapeInlineStylesheet", () => {
     it("leaves a stylesheet without a closing style tag byte-identical", () => {
         const css = `.bx.bx-ball::before { content: ""; }\n@media (width > 40em) { .a { color: red; } }`;
         expect(utils.escapeInlineStylesheet(css)).toBe(css);
+    });
+});
+
+describe("#toLogText", () => {
+    it("writes text on one line and cuts it", () => {
+        expect(utils.toLogText("a\r\nb\tc\u001b[31m\u0085\u2028é"))
+            .toBe("a[U+000D][U+000A]b\tc[U+001B][31m[U+0085][U+2028]é");
+        expect(utils.toLogText("abcdef", 3)).toBe("abc…");
+        expect(utils.toLogText("a".repeat(utils.LOG_TEXT_MAX_LENGTH))).toHaveLength(utils.LOG_TEXT_MAX_LENGTH);
     });
 });

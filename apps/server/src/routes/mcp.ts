@@ -10,7 +10,7 @@
 
 import { getLog, options as optionService } from "@triliumnext/core";
 import type express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 import etapiTokenService from "../services/etapi_tokens.js";
 

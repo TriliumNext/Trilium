@@ -53,6 +53,29 @@ describe("etapi/attachment-content", () => {
         expect(response.text).toStrictEqual(text);
     });
 
+    it("stores JSON content verbatim and refuses an unsupported type", async () => {
+        const json = '{"foo":"bar","n":[1,2]}';
+        await supertest(app)
+            .put(`/etapi/attachments/${createdAttachmentId}/content`)
+            .auth(USER, token, { "type": "basic"})
+            .set("Content-Type", "application/json")
+            .send(json)
+            .expect(204);
+
+        const response = await supertest(app)
+            .get(`/etapi/attachments/${createdAttachmentId}/content`)
+            .auth(USER, token, { "type": "basic"});
+        expect(response.text).toStrictEqual(json);
+
+        const refused = await supertest(app)
+            .put(`/etapi/attachments/${createdAttachmentId}/content`)
+            .auth(USER, token, { "type": "basic"})
+            .set("Content-Type", "application/xml")
+            .send("<a/>")
+            .expect(400);
+        expect(refused.body.code).toStrictEqual("UNSUPPORTED_CONTENT_TYPE");
+    });
+
     it("stores binary content uploaded to an attachment created without content", async() => {
         const created = await supertest(app)
             .post(`/etapi/attachments`)

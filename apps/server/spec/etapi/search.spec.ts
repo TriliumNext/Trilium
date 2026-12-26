@@ -1,4 +1,4 @@
-import { search as searchService } from "@triliumnext/core";
+import { becca, cls, search as searchService } from "@triliumnext/core";
 import { Application } from "express";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import supertest from "supertest";
@@ -129,6 +129,35 @@ describe("etapi/search", () => {
                 .expect(500);
             expect(response.body.code).toStrictEqual("GENERIC");
         });
+    });
+
+    it("finds no note for a query with a search function that reports an error", async () => {
+        const scoped = await createNoteWithLabel(app, token, "reminderScope", "");
+        const outside = await createNote(app, token, randomUUID());
+        const now = new Date();
+        const today = [ now.getFullYear(), now.getMonth() + 1, now.getDate() ]
+            .map((part) => String(part).padStart(2, "0")).join("-");
+        cls.init(() => becca.getNoteOrThrow(outside).setLabel("reminder", `${today} 23:59`));
+
+        const find = async (query: string) => {
+            const response = await supertest(app)
+                .get(`/etapi/notes?search=${encodeURIComponent(query)}`)
+                .auth(USER, token, { "type": "basic" })
+                .expect(200);
+            return response.body.results.map((result: { noteId: string }) => result.noteId);
+        };
+        expect(await find("#reminderScope")).toStrictEqual([ scoped ]);
+        expect(await find("note.hasReminderFor(TODAY)")).toContain(outside);
+        expect(await find("note.isEditedOn(TODAY)")).toContain(outside);
+
+        for (const query of [
+            "#reminderScope and not(note.hasReminderFor(2026-02-30))",
+            "#reminderScope and not(note.hasReminderFor(TODAY)",
+            "#reminderScope and not(note.isEditedOn(2026-02-30))",
+            "#reminderScope or note.isEditedOn(TODAY, TODAY)"
+        ]) {
+            expect(await find(query), query).toStrictEqual([]);
+        }
     });
 });
 

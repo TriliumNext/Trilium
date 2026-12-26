@@ -157,6 +157,33 @@ describe("FindInHtml", () => {
 });
 
 describe("FindInHtml checks", () => {
+    it("follows the case and the word options", async () => {
+        const { finder } = setup("<p>Alpha alphabet alpha</p>");
+        const count = async (matchCase: boolean, wholeWord: boolean) =>
+            (await finder.performFind("alpha", matchCase, wholeWord))?.totalFound;
+        expect([ await count(false, false), await count(true, false), await count(false, true),
+            await count(true, true) ]).toEqual([ 3, 2, 2, 1 ]);
+    });
+
+    it("finds nothing before the note shows its content, or without a match in it", async () => {
+        const getContentElement = vi.fn().mockResolvedValue(null);
+        const finder = new FindInHtml({
+            noteContext: { getContentElement }, invalidateResults: vi.fn()
+        } as unknown as FindWidget);
+        const nothing = { totalFound: 0, currentFound: 0 };
+        expect(await finder.performFind("alpha", false, false)).toEqual(nothing);
+        expect(finder.getMatchTargets({ isStale: false })).toEqual([]);
+
+        const content = document.createElement("div");
+        content.textContent = "beta";
+        document.body.append(content);
+        getContentElement.mockResolvedValue($(content));
+        expect(await finder.performFind("alpha", false, false)).toEqual(nothing);
+        expect(highlightedTexts("find-result-selected", content)).toEqual([]);
+        expect(await finder.performFind("beta", false, false))
+            .toEqual({ totalFound: 1, currentFound: 1 });
+    });
+
     it("changes nothing once its check fails after the content arrives or the search", async () => {
         const { finder, container } = setup("<p>alpha beta alpha</p>");
 

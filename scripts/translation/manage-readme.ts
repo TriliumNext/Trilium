@@ -10,7 +10,7 @@ const docsDir = join(rootDir, "docs");
 async function rewriteLanguageBar(readme: string) {
     // Filter languages by their availability.
     const languageStats = await getLanguageStats("readme");
-    const languagesWithCoverage: any[] = languageStats.results.filter(language => language.translated_percent > 75);
+    const languagesWithCoverage: any[] = languageStats.results.filter(language => language.translated_percent > 60);
     const languageLinks = languagesWithCoverage
         .map(language => `[${language.language.name}](./${language.filename})`)
         .toSorted((a, b) => a.localeCompare(b));

@@ -120,6 +120,7 @@ let router: BrowserRouter | null = null;
 let initPromise: Promise<void> | null = null;
 let initError: Error | null = null;
 let queryString = "";
+let workerEnv: Record<string, string> = {};
 let useNativeHttp = false;
 
 /**
@@ -242,12 +243,18 @@ async function initialize(): Promise<void> {
 
     initPromise = (async () => {
         try {
+            // From the time origin, so the first step covers fetching and evaluating this script.
+            const { StepTimer } = await import("@triliumnext/commons/src/lib/step_timer.js");
+            const timer = new StepTimer("Worker startup", "worker script", 0);
+
+            timer.step("modules");
             // First, load all modules dynamically
             await loadModules();
 
             // Before the database, and before anything that can take time: the window in which
             // this file is locked by nobody is the window in which a page that outlived the
             // previous worker could write it, so it is made as short as this boot allows.
+            timer.step("security settings");
             const { acquireSecuritySettings, toCoreConfig } = await import('./lightweight/security_settings.js');
             securityStore = await acquireSecuritySettings();
             const securityConfig = toCoreConfig(securityStore.read());
@@ -258,17 +265,20 @@ async function initialize(): Promise<void> {
             // Running installSahPool() against files another context still holds is worse than
             // not booting: installOpfsSAHPoolVfs() answers the acquisition failure by deleting
             // the pool directory, and a lock covering only part of it takes the rest with it.
+            timer.step("OPFS release");
             if (!await waitForSahPoolRelease()) {
                 throw opfsAccessError("another context still holds the database files");
             }
 
             // Initialize log service as early as possible so subsequent
             // initialization steps are persisted to the OPFS log file.
+            timer.step("log");
             const logService = new StandaloneLogService();
             await logService.initialize();
             logService.info("[Worker] Log service initialized with OPFS");
 
             reportStartupPhase("sqlite");
+            timer.step("sqlite");
             logService.info("[Worker] Initializing SQLite WASM...");
             await sqlProvider!.initWasm();
 
@@ -288,6 +298,7 @@ async function initialize(): Promise<void> {
             // restore cannot rename an entry, so it writes the new database in beside the old one
             // and changes this. Unrestored instances read the name they have always used.
             reportStartupPhase("database");
+            timer.step("database");
             const { readCurrentDatabaseName } = await import('./lightweight/database_restore.js');
             const dbName = await readCurrentDatabaseName();
 
@@ -314,6 +325,7 @@ async function initialize(): Promise<void> {
             }
 
             reportStartupPhase("core");
+            timer.step("core import");
             logService.info("[Worker] Loading @triliumnext/core...");
             const schemaModule = await import("@triliumnext/core/src/assets/schema.sql?raw");
             coreModule = await import("@triliumnext/core");
@@ -324,6 +336,7 @@ async function initialize(): Promise<void> {
                 writeSetupMarker
             } = await import('./lightweight/setup_marker.js');
 
+            timer.step("core init");
             await coreModule.initializeCore({
                 executionContext: new BrowserExecutionContext(),
                 crypto: new BrowserCryptoProvider(),
@@ -331,7 +344,7 @@ async function initialize(): Promise<void> {
                 zipExportProviderFactory: (await import("./lightweight/zip_export_provider_factory.js")).standaloneZipExportProviderFactory,
                 messaging: messagingProvider!,
                 request: useNativeHttp ? new BridgedRequestProvider() : new FetchRequestProvider(),
-                platform: new StandalonePlatformProvider(queryString),
+                platform: new StandalonePlatformProvider(queryString, workerEnv),
                 log: logService,
                 backup: new StandaloneBackupService(coreModule!.options),
                 translations: translationProvider,
@@ -372,26 +385,31 @@ async function initialize(): Promise<void> {
             // Nothing can read a help page before the routes are up, and by then this has long
             // since resolved; awaited so a slow network delays the first page rather than
             // silently serving it empty.
+            timer.step("help");
             await inAppHelpLoaded;
 
             // This build's half of the LLM stack, mirroring what the server
             // contributes in registerServerLlmExtensions. Imported here rather than
             // at the top of the file so the skill sheets it inlines travel in a
             // chunk of their own instead of the worker's startup bundle.
+            timer.step("llm");
             (await import("./lightweight/llm_skills.js")).registerStandaloneLlmExtensions();
 
             logService.info(`[Worker] Supported routes: ${Object.keys(coreModule.routes).join(", ")}`);
 
+            timer.step("router");
             // Create and configure the router
             router = createConfiguredRouter();
             logService.info("[Worker] Router configured");
 
+            timer.step("connection");
             // initializeDb runs initDbConnection inside an execution context,
             // which resolves dbReady — required before beccaLoaded can settle.
             coreModule.sql_init.initializeDb();
 
             if (coreModule.sql_init.isDbInitialized()) {
                 reportStartupPhase("becca");
+                timer.step("becca");
                 logService.info("[Worker] Database already initialized, loading becca...");
                 await coreModule.becca_loader.beccaLoaded;
 
@@ -421,10 +439,18 @@ async function initialize(): Promise<void> {
                 // `syncInProgress` bootstrap flag. No explicit trigger needed here.
             }
 
+            timer.step("services");
             coreModule.sync.startSyncTimer();
             coreModule.scheduler.startScheduler();
+            const { becca_loader, notifications, reminders } = coreModule;
+            const { default: SlotRecordPort } = await import("./lightweight/delivery_record_slots.js");
+            notifications.initDeliveryRecordPort(new SlotRecordPort());
+            void becca_loader.beccaLoaded.then(() => {
+                notifications.startNotifications();
+                reminders.startReminders();
+            });
 
-            logService.info("[Worker] Initialization complete");
+            logService.info(`[Worker] Initialization complete in ${timer.finish()}`);
             // Past this point an escaped error is one background task's problem
             // rather than the application's — see `workerStarted`.
             workerStarted = true;
@@ -679,6 +705,7 @@ self.onmessage = async (event) => {
 
     if (msg.type === "INIT") {
         queryString = msg.queryString || "";
+        workerEnv = msg.env ?? {};
         useNativeHttp = msg.useNativeHttp || false;
         adoptSecurityPort(msg.securityPort);
         if (!initReceived) {

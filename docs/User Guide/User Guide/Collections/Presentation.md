@@ -151,6 +151,7 @@ At slide level:
 *   Try using more than just text notes, the presentation uses the same mechanism as [shared notes](../Advanced%20Usage/Sharing.md) and <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20List.md">Note List</a> so it should be able to display <a class="reference-link" href="../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../Note%20Types/Canvas.md">Canvas</a> and <a class="reference-link" href="../Note%20Types/Mind%20Map.md">Mind Map</a> in full-screen (without the interactivity).
     *   A <a class="reference-link" href="../Note%20Types/Canvas.md">Canvas</a> takes on the light or dark style of the theme, or of the slide's own background color.
     *   A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note fills the width of the slide, highlighted as in the note. With the code theme following the app's, the slide uses the light or the dark code theme to match the presentation's theme. Long code is zoomed out to fit the slide.
+    *   A Mermaid diagram in the text of a slide is drawn in Mermaid's dark theme when the presentation's theme is dark, whichever theme the app uses.
     *   For <a class="reference-link" href="../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, some of them have a predefined background which can be changed via the frontmatter. For example, for XY-charts:
         
         ```

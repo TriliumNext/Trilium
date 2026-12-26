@@ -1,8 +1,9 @@
 import { EditorConfig, default as VanillaCodeMirror } from "@triliumnext/codemirror";
-import { Ref } from "preact";
+import type { ComponentChildren, Ref } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { useSyncedRef } from "../../react/hooks/dom";
+import { getCodeEditorPhrases } from "../constants";
 import { codeCompletions } from "./code_completions";
 import type { CodeSnippet } from "./snippets";
 
@@ -22,31 +23,37 @@ export interface CodeMirrorProps extends Omit<EditorConfig, "parent"> {
     bulkActionNote?: boolean;
     /** The snippets the completion list offers after a `/`, read each time the list opens. */
     getSnippets?: () => CodeSnippet[];
+    /** Elements beside the editor in its `<pre>`, such as a badge in the corner. */
+    children?: ComponentChildren;
     /**
-     * The name of the language, which a text editor around the code shows in its corner, as on its
-     * code blocks.
+     * Whether to create the editor as the component mounts, so that the first frame shows the
+     * text in the colors of its language. Otherwise it is created after the first frame, when
+     * content that mounts outside the page has joined it.
      */
-    languageLabel?: string;
+    isCreatedOnMount?: boolean;
 }
 
 export default function CodeMirror({
     className, content, mime, editorRef: externalEditorRef, containerRef: externalContainerRef,
     onInitialized, lineWrapping, lineNumbers = true, customRequestHandler, bulkActionNote,
-    allowKeyboardSuggestions, getSnippets, languageLabel, ...extraOpts
+    allowKeyboardSuggestions, getSnippets, children, isCreatedOnMount, ...extraOpts
 }: CodeMirrorProps) {
     const parentRef = useSyncedRef(externalContainerRef);
     const codeEditorRef = useRef<VanillaCodeMirror | undefined>(undefined);
     const getSnippetsRef = useRef(getSnippets);
     getSnippetsRef.current = getSnippets;
+    const useCreationEffect = isCreatedOnMount ? useLayoutEffect : useEffect;
 
     // Create CodeMirror instance.
-    useEffect(() => {
+    useCreationEffect(() => {
         if (!parentRef.current) return;
 
         const codeEditor = new VanillaCodeMirror({
             parent: parentRef.current,
             allowKeyboardSuggestions,
+            lineWrapping,
             lineNumbers,
+            phrases: getCodeEditorPhrases(),
             ...extraOpts
         });
         codeEditorRef.current = codeEditor;
@@ -58,16 +65,17 @@ export default function CodeMirror({
         return () => codeEditor.destroy();
     }, []);
 
-    // React to text changes.
+    // React to text changes, unless the parent loads the text itself.
     useEffect(() => {
+        if (content === undefined) return;
         const codeEditor = codeEditorRef.current;
-        codeEditor?.loadText(content ?? "");
+        codeEditor?.loadText(content);
         codeEditor?.setMimeType(mime);
         codeEditor?.clearHistory();
     }, [content]);
 
     // React to language change.
-    useEffect(() => {
+    useCreationEffect(() => {
         codeEditorRef.current?.setMimeType(mime);
     }, [ mime ]);
 
@@ -107,6 +115,6 @@ export default function CodeMirror({
     }, [ extraOpts.indentSize, extraOpts.useTabs ]);
 
     return (
-        <pre ref={parentRef} className={className} data-language={languageLabel} />
+        <pre ref={parentRef} className={className}>{children}</pre>
     )
 }

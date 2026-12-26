@@ -1,4 +1,4 @@
-import { CANVAS_ATTACHMENT_MIME } from "@triliumnext/commons";
+import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME } from "@triliumnext/commons";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
 import { gzipSync, strToU8 } from "fflate";
@@ -202,6 +202,42 @@ describe("processNoteContent", () => {
             title: "Budget"
         });
         expect(importedNote.getContent().toString()).toBe(workbookJson);
+    });
+
+    it("imports a .triliummind file as a mind map note, preserving content verbatim", async () => {
+        const mapJson = JSON.stringify({ nodeData: { id: "root", topic: "Ideas", children: [] }, arrows: [] });
+
+        const { importedNote } = await testImport("Ideas.triliummind", "application/octet-stream", Buffer.from(mapJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "mindMap", title: "Ideas" });
+        expect(importedNote.getContent().toString()).toBe(mapJson);
+    });
+
+    it("imports a .triliumrelmap file as a relation map note, preserving content verbatim", async () => {
+        const mapJson = JSON.stringify({ notes: [ { noteId: "abc", x: 10, y: 20 } ], transform: { x: 0, y: 0, scale: 1 } });
+
+        const { importedNote } = await testImport("Family.triliumrelmap", "application/octet-stream", Buffer.from(mapJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "relationMap", title: "Family" });
+        expect(importedNote.getContent().toString()).toBe(mapJson);
+    });
+
+    it("imports a .triliumchat file as an AI chat note, preserving content verbatim", async () => {
+        const chatJson = JSON.stringify({ version: 1, messages: [ { role: "user", content: "Hello" } ] });
+
+        const { importedNote } = await testImport("Planning.triliumchat", "application/octet-stream", Buffer.from(chatJson));
+
+        expect(importedNote).toMatchObject({ mime: "application/json", type: "llmChat", title: "Planning" });
+        expect(importedNote.getContent().toString()).toBe(chatJson);
+    });
+
+    it("imports a .triliumink file as a handwriting note, preserving content verbatim", async () => {
+        const inkJson = JSON.stringify({ version: 2, paper: "ruled", layout: "pages", objects: [] });
+
+        const { importedNote } = await testImport("Sketch.triliumink", "application/octet-stream", Buffer.from(inkJson));
+
+        expect(importedNote).toMatchObject({ mime: HANDWRITING_MIME, type: "code", title: "Sketch" });
+        expect(importedNote.getContent().toString()).toBe(inkJson);
     });
 
     it("imports .xlsx as a spreadsheet note", async () => {
@@ -423,6 +459,26 @@ describe("importSingleFile dispatch", () => {
 
         const code = await testImport("Off.py", "text/x-python", Buffer.from("print(1)"), { codeImportedAsCode: false });
         expect(code.importedNote).toMatchObject({ type: "file", mime: "text/x-python" });
+    });
+
+    // `testImport()` keeps one task per file name, so each combination of options has its own.
+    it.each([
+        [ "both.ini", { textImportedAsText: true, codeImportedAsCode: true }, "code" ],
+        [ "code_only.ini", { textImportedAsText: false, codeImportedAsCode: true }, "code" ],
+        [ "text_only.ini", { textImportedAsText: true, codeImportedAsCode: false }, "file" ],
+        [ "neither.ini", { textImportedAsText: false, codeImportedAsCode: false }, "file" ]
+    ])("imports %s with its whole text, whatever its encoding", async (fileName, options, type) => {
+        const text = "[server]\r\nport = 143 ; note\r\nname = caf\u{e9} <b>\r\n";
+        for (const [ encoding, buffer ] of [
+            [ "UTF-8", Buffer.from(text) ],
+            [ "UTF-8 with a mark", Buffer.from(`\u{feff}${text}`) ],
+            [ "UTF-16LE with a mark", Buffer.from(`\u{feff}${text}`, "utf16le") ]
+        ] as const) {
+            const { importedNote } = await testImport(fileName, "text/plain", buffer, options);
+            expect(importedNote, encoding)
+                .toMatchObject({ type, mime: "text/x-ini", title: fileName });
+            expect(importedNote.getContent(), encoding).toBe(text);
+        }
     });
 
     it("falls back to the upload's own mimetype for a code note with an unrecognized extension", async () => {

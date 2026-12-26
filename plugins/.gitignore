@@ -1,0 +1,9 @@
+node_modules
+dist
+.trilium-dev
+.trilium-test
+test-output
+.trilium-test-resources
+drawio/vendor/.cache
+drawio/vendor/dist
+music-sheet/vendor/.cache

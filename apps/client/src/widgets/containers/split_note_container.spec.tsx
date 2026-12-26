@@ -2,10 +2,11 @@ import { useLayoutEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import appContext from "../../components/app_context";
+import appContext, { type EventData } from "../../components/app_context";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
 import LoadResults from "../../services/load_results";
+import resizer from "../../services/resizer";
 import { buildNote } from "../../test/easy-froca";
 import NoteWrapperWidget from "../note_wrapper";
 import { useNoteContext } from "../react/hooks/note_context";
@@ -84,6 +85,7 @@ describe("SplitNoteContainer", () => {
         expect(openHandler).toHaveBeenCalledOnce();
         expect(closedHandler).not.toHaveBeenCalled();
         expect(container.children).toHaveLength(1);
+        expect(resizer.delNoteSplitResizer).toHaveBeenLastCalledWith([ "split-b" ]);
     });
 
     it("unmounts the React widgets of a split once its tab is closed", async () => {
@@ -197,8 +199,15 @@ describe("SplitNoteContainer", () => {
             const readProbes = () => tabs.map(({ ntxId }) => container.$widget.find(`[data-ntx-id="${ntxId}"] .probe`).text());
             expect(readProbes()).toEqual([ "first-note", "", "", "" ]);
 
+            // Another activation starts the wait again.
             await act(async () => {
-                await vi.advanceTimersByTimeAsync(1000);
+                await vi.advanceTimersByTimeAsync(900);
+                await container.handleEvent("activeContextChanged", { noteContext: tabs[0] });
+                await vi.advanceTimersByTimeAsync(900);
+            });
+            expect(readProbes()).toEqual([ "first-note", "", "", "" ]);
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
             });
             expect(readProbes()).toEqual([ "first-note", "second-note", "", "" ]);
             await act(async () => {
@@ -217,6 +226,25 @@ describe("SplitNoteContainer", () => {
         }
     });
 
+    it("hands each pane its note once, however often its tab is shown", async () => {
+        const container = await openSplits([ "split-a", "split-b" ]);
+        const background = new NoteContext("background");
+        noteContexts.push(background);
+        await container.newNoteContextCreatedEvent({ noteContext: background });
+        const panes = container.children as NoteWrapperWidget[];
+        const received = panes.map((pane) => vi.spyOn(pane, "handleEvent"));
+        const events = () => received.map((spy) => spy.mock.calls.map(([ name ]) => name));
+
+        // The panes of the active tab got theirs as they were created.
+        for (const noteContext of [ noteContexts[1], background, background ]) {
+            await container.handleEvent("activeContextChanged", { noteContext });
+        }
+        expect(events()).toEqual([
+            [ "activeContextChanged" ], [ "activeContextChanged" ],
+            [ "setNoteContext", "activeContextChanged" ]
+        ]);
+    });
+
     it("leaves the background tabs alone on desktop", async () => {
         vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
         try {
@@ -231,6 +259,135 @@ describe("SplitNoteContainer", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe("opening a split", () => {
+        const activateNoteContext = vi.fn();
+        const openEmptyTab = vi.fn();
+        let container: SplitNoteContainer;
+
+        beforeEach(async () => {
+            vi.clearAllMocks();
+            container = await openSplits([ "split-a", "split-b" ]);
+            openEmptyTab.mockImplementation(async (
+                _ntxId: null, hoistedNoteId: string, mainNtxId: string
+            ) => {
+                const noteContext = new NoteContext("created", hoistedNoteId, mainNtxId);
+                vi.spyOn(noteContext, "setNote").mockResolvedValue(undefined);
+                noteContexts.push(noteContext);
+                await container.newNoteContextCreatedEvent({ noteContext });
+                return noteContext;
+            });
+            Object.assign(appContext.tabManager, {
+                activateNoteContext, openEmptyTab, children: noteContexts,
+                getActiveContext: () => ({ hoistedNoteId: "activeHoist" })
+            });
+        });
+
+        const paneIds = () => container.$widget.children("[data-ntx-id]").toArray()
+            .map((pane) => pane.getAttribute("data-ntx-id"));
+
+        it("places it after the pane that asks for it, with the note in it", async () => {
+            const triggerCommand = vi.spyOn(container, "triggerCommand");
+            const viewScope = { viewMode: "source" } as const;
+            await container.openNewNoteSplitEvent({
+                ntxId: "split-a", notePath: "root/note", viewScope
+            });
+
+            expect(openEmptyTab).toHaveBeenCalledExactlyOnceWith(null, "activeHoist", "split-a");
+            expect(paneIds()).toEqual([ "split-a", "created", "split-b" ]);
+            expect(triggerCommand).toHaveBeenCalledWith("noteContextReorder",
+                { ntxIdsInOrder: [ "split-a", "created", "split-b" ] });
+            expect(activateNoteContext).toHaveBeenCalledExactlyOnceWith("created");
+            expect(noteContexts[2].setNote)
+                .toHaveBeenCalledExactlyOnceWith("root/note", { viewScope });
+            expect(resizer.setupNoteSplitResizer)
+                .toHaveBeenLastCalledWith([ "split-a", "created" ]);
+        });
+
+        it("opens an empty one without a note, in the hoisting it is given", async () => {
+            await container.openNewNoteSplitEvent({
+                ntxId: "split-b", notePath: null, hoistedNoteId: "ownHoist"
+            } as unknown as EventData<"openNewNoteSplit">);
+            expect(openEmptyTab).toHaveBeenCalledWith(null, "ownHoist", "split-a");
+            expect(paneIds()).toEqual([ "split-a", "split-b", "created" ]);
+            expect(noteContexts[2].setNote).not.toHaveBeenCalled();
+            expect(noteContexts[2].isEmpty()).toBe(true);
+        });
+
+        it("reuses the other split on mobile, which has room for two", async () => {
+            const { device } = window.glob;
+            window.glob.device = "mobile";
+            try {
+                const setNote = vi.spyOn(noteContexts[1], "setNote").mockResolvedValue(undefined);
+                await container.openNewNoteSplitEvent({ ntxId: "split-a", notePath: "root/note" });
+                expect(openEmptyTab).not.toHaveBeenCalled();
+                expect(activateNoteContext).toHaveBeenCalledExactlyOnceWith("split-b");
+                expect(setNote).toHaveBeenCalledOnce();
+
+                // A tab with a single pane gets its second one.
+                container.noteContextRemovedEvent({ ntxIds: [ "split-b" ] });
+                noteContexts.length = 1;
+                await container.openNewNoteSplitEvent({ ntxId: "split-a", notePath: "root/note" });
+                expect(openEmptyTab).toHaveBeenCalledOnce();
+            } finally {
+                window.glob.device = device;
+            }
+        });
+
+        it("opens nothing without an active tab", async () => {
+            vi.spyOn(console, "warn").mockReturnValue(undefined);
+            noteContexts.length = 0;
+            await container.openNewNoteSplitEvent({ ntxId: "split-a", notePath: "root/note" });
+            expect(openEmptyTab).not.toHaveBeenCalled();
+            expect(activateNoteContext).not.toHaveBeenCalled();
+        });
+    });
+
+    it("activates a pane on a click in it", async () => {
+        const container = await openSplits([ "split-a", "split-b" ]);
+        const activate = vi.spyOn(appContext.tabManager, "activateNoteContext")
+            .mockResolvedValue(undefined);
+        container.$widget.find("[data-ntx-id=split-b]").trigger("click");
+        expect(activate).toHaveBeenCalledExactlyOnceWith("split-b");
+    });
+
+    it("puts reopened panes back where they were", async () => {
+        const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+        const paneIds = () => container.$widget.children("[data-ntx-id]").toArray()
+            .map((pane) => pane.getAttribute("data-ntx-id"));
+
+        container.contextsReopenedEvent({
+            ntxId: "split-c", mainNtxId: "split-a", tabPosition: 0, afterNtxId: "split-a"
+        });
+        expect(paneIds()).toEqual([ "split-a", "split-c", "split-b" ]);
+
+        // A whole tab goes before the pane that follows it in the tab manager.
+        noteContexts.unshift(...noteContexts.splice(2, 1));
+        container.contextsReopenedEvent({ mainNtxId: "split-c", tabPosition: 0 });
+        expect(paneIds()).toEqual([ "split-c", "split-a", "split-b" ]);
+
+        // The last one stays at the end.
+        container.contextsReopenedEvent({ mainNtxId: "split-b", tabPosition: 2 });
+        expect(paneIds()).toEqual([ "split-c", "split-a", "split-b" ]);
+    });
+
+    it("hands the tab over to the next split when its main one is closed", async () => {
+        const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+        const triggerCommand = vi.spyOn(container, "triggerCommand");
+        await container.closeThisNoteSplitCommand({ ntxId: "split-a" });
+        expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("noteContextReorder", {
+            ntxIdsInOrder: [ "split-a", "split-b", "split-c" ],
+            oldMainNtxId: "split-a", newMainNtxId: "split-b"
+        });
+        expect(removeNoteContext).toHaveBeenCalledExactlyOnceWith("split-a");
+
+        // The pane of a pinned tab stays, and keeps its place as the main one.
+        noteContexts[0].pinned = true;
+        await container.closeThisNoteSplitCommand({ ntxId: "split-a" });
+        await container.closeThisNoteSplitCommand({ ntxId: "gone" });
+        expect(triggerCommand).toHaveBeenCalledOnce();
+        expect(removeNoteContext).toHaveBeenCalledOnce();
     });
 
     describe("keyboard actions", () => {
@@ -269,6 +426,39 @@ describe("SplitNoteContainer", () => {
             // other-tab is the last pane of all, so there is no neighbour to read, let alone swap
             await container.moveActiveNoteSplitRightEvent({ ntxId: "other-tab" });
             expect(triggerCommand).not.toHaveBeenCalled();
+        });
+
+        it("activates the moved split, and names the panes only of a new main one", async () => {
+            const container = await openSplits([ "split-a", "split-b", "split-c" ]);
+            const activate = vi.spyOn(appContext.tabManager, "activateNoteContext")
+                .mockResolvedValue(undefined);
+            const triggerCommand = vi.spyOn(container, "triggerCommand");
+            vi.mocked(resizer.moveNoteSplitResizer).mockClear();
+            const paneIds = () => container.$widget.children("[data-ntx-id]").toArray()
+                .map((pane) => pane.getAttribute("data-ntx-id"));
+
+            // Two empty splits look the same in either order.
+            await container.moveActiveNoteSplitRightEvent({ ntxId: "split-b" });
+            expect(triggerCommand).not.toHaveBeenCalled();
+
+            noteContexts[1].noteId = "note";
+            await container.moveActiveNoteSplitRightEvent({ ntxId: "split-b" });
+            expect(triggerCommand).toHaveBeenLastCalledWith("noteContextReorder", {
+                ntxIdsInOrder: [ "split-a", "split-c", "split-b" ],
+                oldMainNtxId: null, newMainNtxId: null
+            });
+            expect(paneIds()).toEqual([ "split-a", "split-c", "split-b" ]);
+            expect(activate).toHaveBeenLastCalledWith("split-b");
+            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledOnce();
+
+            // The model is unchanged here, as nothing answers the reorder.
+            await container.moveActiveNoteSplitLeftEvent({ ntxId: "split-b" });
+            expect(triggerCommand).toHaveBeenLastCalledWith("noteContextReorder", {
+                ntxIdsInOrder: [ "split-b", "split-a", "split-c" ],
+                oldMainNtxId: "split-a", newMainNtxId: "split-b"
+            });
+            expect(activate).toHaveBeenLastCalledWith("split-b");
+            expect(resizer.moveNoteSplitResizer).toHaveBeenCalledTimes(2);
         });
 
         it("reports a move aimed at a pane that is not open", async () => {

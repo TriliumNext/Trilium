@@ -150,9 +150,16 @@ describe("ink thumbnail", () => {
         expect(await encoding).toBeUndefined();
     });
 
+    it("fails when the browser cannot encode the picture, and tries again on the next export", async () => {
+        draw(100, 100, "#ff0000");
+        vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementationOnce((callback) => callback(null));
+        await expect(thumbnail.export()).rejects.toThrow();
+        expect((await thumbnail.export())?.svg).toContain(btoa("png"));
+    });
+
     it("draws the text of the text boxes over the ink of the first page", async () => {
         const textBox = (text: string, y: number, color?: string): MeasuredTextBox => ({
-            bounds: { minX: 100, minY: y, maxX: 400, maxY: y + 40 },
+            bounds: { minX: 100, minY: y, maxX: 400, maxY: y + 40 }, x: 100, y,
             runs: [ { text, x: 108, y: y + 12, font: "16px serif", ...(color && { color }) } ]
         });
         draw(100, 500, "#ff0000");
@@ -177,7 +184,7 @@ describe("ink thumbnail", () => {
 
     it("fits the text boxes of a canvas without bounds, with or without ink", async () => {
         thumbnail.reset("infinite");
-        texts = [ { bounds: { minX: 1000, minY: 2000, maxX: 1200, maxY: 2100 }, runs: [ { text: "typed", x: 1008, y: 2012, font: "16px serif" } ] } ];
+        texts = [ { bounds: { minX: 1000, minY: 2000, maxX: 1200, maxY: 2100 }, x: 1000, y: 2000, runs: [ { text: "typed", x: 1008, y: 2012, font: "16px serif" } ] } ];
         thumbnail.markChanged(texts[0]);
         const exported = await thumbnail.export();
         expect(askedWithin).toBeUndefined();
@@ -243,6 +250,15 @@ describe("ink thumbnail", () => {
             layers: [ "themed", "as is", "themed" ], types: [ "image/webp", "image/webp", "image/png" ]
         });
         expect(drawn).toEqual([ "picture", "picture", "#ff0000", "#00ff00" ]);
+
+        // Without images, the ink goes on the layer of that page.
+        const added = images;
+        images = [];
+        thumbnail.invalidate();
+        drawn = [];
+        expect(await exportLayers()).toEqual({ layers: [ "themed" ], types: [ "image/webp" ] });
+        expect(drawn).toEqual([ "picture", "#ff0000", "#00ff00" ]);
+        images = added;
 
         // Paper that is always light is never darkened.
         lightPaper = true;

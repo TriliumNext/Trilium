@@ -154,7 +154,7 @@ keep in sync. `src/index.ts` imports `ckeditor5/ckeditor5.css` and the Trilium t
 `apps/client/src/widgets/type_widgets/text/`:
 
 - `config.ts` builds the `EditorConfig` (toolbar from `toolbar.ts`, language, feature config such as
-  `syntaxHighlighting`, `moveBlockUp/Down`, the `mention.hostedFeeds` whose lists
+  `contentEmbed`, `moveBlockUp/Down`, the `mention.hostedFeeds` whose lists
   `mention_list_view.tsx` draws, etc.).
 - `CKEditor.tsx` creates the editor, rebuilds it when an option it bakes in at creation changes
   (content language, transformations, HTML support, …), and serializes builds on one container.

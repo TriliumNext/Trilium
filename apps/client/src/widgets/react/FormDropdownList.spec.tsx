@@ -33,6 +33,7 @@ interface Entry {
     title: string;
     shortcut?: string;
     icon?: string;
+    iconClass?: string;
     hint?: string;
     startsGroup?: boolean;
     unavailable?: string;
@@ -80,7 +81,11 @@ describe("FormDropdownList", () => {
 
         const items = [ ...document.querySelectorAll(".dropdown-item") ];
         expect(items.map((item) => item.textContent?.replace(/\s+/g, " ").trim()))
-            .toEqual([ "Text abcAny text", "Number", "Relation" ]);
+            .toEqual([ "TextAny textabc", "Number", "Relation" ]);
+        // In a row, the suffix is the trailing text at its end, apart from the title.
+        expect(items.map((item) => item.querySelector(".menu-trailing-text")?.textContent ?? null))
+            .toEqual([ "abc", null, null ]);
+        expect(items[0].querySelector("small")).toBeNull();
         // A check mark would take the icon's slot, so the current item is highlighted instead.
         expect(items[0].className).toContain("active");
         expect(items[0].querySelector(".bx-check")).toBeNull();
@@ -141,6 +146,24 @@ describe("FormDropdownList", () => {
         expect(items.map((item) => item.classList.contains("disabled"))).toEqual([ false, true ]);
         act(() => items[1].click());
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("gives the icon of each item, and the button's, the class that the item names", () => {
+        renderOpened(
+            <FormDropdownList
+                values={[ { ...ENTRIES[0], iconClass: "tinted" }, ENTRIES[1] ]}
+                keyProperty="value"
+                titleProperty="title"
+                iconProperty="icon"
+                iconClassNameProperty="iconClass"
+                currentValue="text"
+                onChange={() => {}}
+            />);
+
+        expect(container.querySelector("button .bx-text")?.classList.contains("tinted")).toBe(true);
+        const items = [ ...document.querySelectorAll(".dropdown-item") ];
+        expect(items[0].querySelector(".bx-text")?.classList.contains("tinted")).toBe(true);
+        expect(items[1].querySelector(".bx-hash")?.classList.contains("tinted")).toBe(false);
     });
 
     /** The menu only renders its items once Bootstrap reports it open, which nothing does here. */

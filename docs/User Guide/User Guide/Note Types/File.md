@@ -85,6 +85,7 @@ If the file could not be identified as any of the supported file types from abov
     *   <span class="tn-icon bx bx-download"></span> (Download), which will download the file for local use.
     *   <span class="tn-icon bx bx-link-external"></span> (Open), will will open the file with the system-default application.
     *   <span class="tn-icon bx bx-folder-open"></span> (Upload new revision) to replace the file with a new one.
+*   _Download_ is also in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> and in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, in the place of _Export_. For a file note with children, it is under _Export_ → _Only this note_, as _File_. On mobile, it is there only, instead of among the buttons above.
 *   It is **not** possible to change the note type of a _File_ note.
 *   Convert into an [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) from the [note menu](../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md).
 

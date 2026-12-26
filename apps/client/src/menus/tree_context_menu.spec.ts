@@ -7,7 +7,7 @@ import type FNote from "../entities/fnote";
 import attributes from "../services/attributes";
 import { executeBulkActions } from "../services/bulk_action";
 import clipboard from "../services/clipboard";
-import { copyTextWithToast } from "../services/clipboard_ext";
+import { copyNoteLinkWithToast, copyTextWithToast } from "../services/clipboard_ext";
 import dialogService from "../services/dialog";
 import froca from "../services/froca";
 import noteCreateService from "../services/note_create";
@@ -36,7 +36,7 @@ const appContextMock = vi.hoisted(() => ({
 vi.mock("../services/clipboard", () => ({ default: { getContents: vi.fn(() => null) } }));
 vi.mock("../components/app_context", () => ({ default: appContextMock }));
 vi.mock("../services/bulk_action", () => ({ executeBulkActions: vi.fn() }));
-vi.mock("../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn() }));
+vi.mock("../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn(), copyNoteLinkWithToast: vi.fn() }));
 vi.mock("../widgets/dialogs/image_compression/image_compression_dialog", () => ({ showImageCompressionDialog: vi.fn() }));
 vi.mock("./custom-items/NoteColorPicker", () => ({ default: vi.fn(() => null) }));
 vi.mock("../services/i18n", () => ({
@@ -124,12 +124,55 @@ describe("buildTreeContextMenuItems", () => {
         ]);
     });
 
-    it("ends with Advanced, right after Search in subtree", async () => {
-        const { build } = setUp();
-        const [ search, advanced ] = (await build()).slice(-2);
+    it("ends with the Reminders submenu, Search in subtree and Advanced", async () => {
+        const { child, build } = setUp();
+        const [ reminders, search, advanced ] = (await build()).slice(-3);
+        if (!reminders || "kind" in reminders) throw new Error("expected the reminders submenu");
 
+        expect([ reminders.title, reminders.uiIcon, reminders.enabled ])
+            .toStrictEqual([ "tree-context-menu.reminders", "bx bx-alarm", true ]);
+        const [ set, list ] = (reminders.items ?? []) as MenuCommandItem<TreeCommandNames>[];
+        expect([ set?.title, set?.uiIcon, set?.enabled ])
+            .toStrictEqual([ "reminder_dialog.set_reminder", "bx bx-alarm", true ]);
+        expect([ list?.title, list?.uiIcon, list?.enabled ])
+            .toStrictEqual([ "tree-context-menu.reminders-in-subtree", "bx bx-alarm-exclamation", true ]);
+        set?.handler?.(set, {} as MouseEvent);
+        expect(appContextMock.triggerCommand)
+            .toHaveBeenCalledWith("showReminderDialog", { noteId: child.noteId });
+        list?.handler?.(list, {} as MouseEvent);
+        expect(appContextMock.triggerCommand)
+            .toHaveBeenCalledWith("showReminderList", { ancestorNoteId: child.noteId });
         expect(search && "command" in search && search.command).toBe("searchInSubtree");
         expect(advanced && "uiIcon" in advanced && advanced.uiIcon).toBe("bx bxs-wrench");
+
+        // Advanced ends with the two copies of an address, then a separator and the recent changes.
+        const advancedItems = advanced && "items" in advanced ? advanced.items ?? [] : [];
+        expect(advancedItems.slice(-4).map((item) => ("kind" in item ? item.kind : "command" in item && item.command)))
+            .toStrictEqual([ "copyNoteLink", "copyNotePathToClipboard", "separator", "recentChangesInSubtree" ]);
+    });
+
+    it("offers no reminder for several selected notes, an options or a help page, and no list "
+        + "of the subtree of a saved search", async () => {
+        const { child } = setUp();
+        const [ branch ] = child.getParentBranches();
+        if (!branch) throw new Error("expected the branch of the child");
+        type Context = Parameters<typeof buildTreeContextMenuItems>[0];
+        const enabledStates = async (context: Partial<Context>) => {
+            const items = await buildTreeContextMenuItems({
+                note: child, branch, notePath: child.noteId, component: {} as Component, ...context
+            });
+            const submenu = items.find((item): item is MenuCommandItem<TreeCommandNames> =>
+                !("kind" in item) && item.title === "tree-context-menu.reminders");
+            const itemStates = submenu?.items?.map((item) => "enabled" in item && item.enabled);
+            return [ submenu?.enabled, itemStates ];
+        };
+
+        expect(await enabledStates({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))
+            .toStrictEqual([ false, [ false, false ] ]);
+        const help = buildNote({ id: "_help_reminders", title: "Help" });
+        expect(await enabledStates({ note: help })).toStrictEqual([ false, [ false, false ] ]);
+        const search = buildNote({ title: "Search", type: "search" });
+        expect(await enabledStates({ note: search })).toStrictEqual([ true, [ true, false ] ]);
     });
 
     it("protects or unprotects the subtree after Archive, as the note stands, with both in its submenu", async () => {
@@ -170,7 +213,7 @@ describe("buildTreeContextMenuItems on system notes", () => {
             return item.enabled;
         };
         return {
-            exportNote: enabled("exportNote"),
+            exportNote: rows.find((row): row is MenuCommandItem<TreeCommandNames> => "uiIcon" in row && row.uiIcon === "bx bx-export")?.enabled,
             importIntoNote: enabled("importIntoNote"),
             branchCommands: (
                 [ "cutNotesToClipboard", "copyNotesToClipboard", "moveNotesTo", "cloneNotesTo" ] as const
@@ -313,7 +356,8 @@ describe("buildTreeContextMenuItems by note state", () => {
         const underText = await buildTreeContextMenuItems({ ...family({ type: "search" }), component: {} as Component });
         expect(rowWith(underText, byCommand("insertNoteAfter"))).toMatchObject({ items: [ { title: "insertNoteAfter-types" } ], enabled: true });
         expect(rowWith(underText, byCommand("insertChildNote"))).toMatchObject({ items: null, enabled: false });
-        for (const command of [ "toggleNoteHoisting", "importIntoNote", "exportNote", "searchInSubtree", "sortChildNotes" ] as const) {
+        expect(rowWith(underText, byIcon("bx bx-export")).enabled).toBe(false);
+        for (const command of [ "toggleNoteHoisting", "importIntoNote", "searchInSubtree", "sortChildNotes" ] as const) {
             expect(rowWith(underText, byCommand(command)).enabled, command).toBe(false);
         }
 
@@ -525,6 +569,11 @@ describe("handleTreeContextMenuSelect commands", () => {
         await copy.done;
         expect(copyTextWithToast).toHaveBeenCalledWith(`#${copy.notePath}`);
         expect(copy.triggerCommand).not.toHaveBeenCalled();
+
+        const copyLink = select("copyNoteLink");
+        await copyLink.done;
+        expect(copyNoteLinkWithToast).toHaveBeenCalledWith(copyLink.notePath);
+        expect(copyLink.triggerCommand).not.toHaveBeenCalled();
 
         const sort = select("sortChildNotes");
         await sort.done;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
     applyDrawingView, type DrawingView, getBoundedView, getCenteredView, getFrame, getFrameView,
-    getFrameViewAt, getWidenedFrame, getZoomToFitView, takeAppliedView
+    getFrameViewAt, getRootElements, getWidenedFrame, getZoomToFitView, takeAppliedView
 } from "./drawing_view";
 
 interface Box {
@@ -54,6 +54,21 @@ describe("getBoundedView", () => {
         expect(bound([ rectangle, IMAGE ], 0.25, 0, 0)).toBeNull();
         expect(bound([], 0.25, 0, 0)).toBeNull();
         expect(bound([ IMAGE ], 0.25, 0, 0, 0)).toBeNull();
+    });
+});
+
+describe("getRootElements", () => {
+    it("leaves out what a frame holds, but not a shape whose frame is gone", () => {
+        const elements = [
+            { id: "frame", type: "frame", frameId: null },
+            { id: "magic", type: "magicframe", frameId: null },
+            { id: "framed", type: "rectangle", frameId: "frame" },
+            { id: "generated", type: "text", frameId: "magic" },
+            { id: "orphan", type: "rectangle", frameId: "deleted" },
+            { id: "free", type: "rectangle", frameId: null }
+        ];
+        expect(getRootElements(elements as never).map(({ id }) => id))
+            .toEqual([ "frame", "magic", "orphan", "free" ]);
     });
 });
 
@@ -139,12 +154,23 @@ describe("getZoomToFitView", () => {
     it("fits the shapes between the panels that cover the drawing", () => {
         const shape = { x: 0, y: 0, width: 1200, height: 100 };
         const fitBetween = (left: number, right: number) =>
-            getZoomToFitView([ shape ] as never, 1000, 500, { left, right });
+            getZoomToFitView([ shape ] as never, 1000, 500, { left, right, bottom: 0 });
 
         // 600 of the 1000 are free, from 0 to 600 and from 200 to 800.
         expect(fitBetween(0, 400)).toEqual({ zoom: { value: 0.5 }, scrollX: 0, scrollY: 450 });
         expect(fitBetween(200, 200)).toEqual({ zoom: { value: 0.5 }, scrollX: 400, scrollY: 450 });
         // Panels across the whole width leave the whole width.
         expect(fitBetween(600, 400)).toEqual(fit([ shape ]));
+    });
+
+    it("fits the shapes above a sheet that covers the bottom of the drawing", () => {
+        const shape = { x: 0, y: 0, width: 100, height: 400 };
+        const fitAbove = (bottom: number) =>
+            getZoomToFitView([ shape ] as never, 1000, 500, { left: 0, right: 0, bottom });
+
+        // 200 of the 500 are free, above the sheet.
+        expect(fitAbove(300)).toEqual({ zoom: { value: 0.5 }, scrollX: 950, scrollY: 0 });
+        // A sheet over the whole height leaves the whole height.
+        expect(fitAbove(500)).toEqual(fit([ shape ]));
     });
 });

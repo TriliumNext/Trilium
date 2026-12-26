@@ -893,6 +893,30 @@ describe("ContentEmbed", () => {
         }
     });
 
+    it("marks the focus of the code that the keyboard gives, not a press", () => {
+        const content = element(`<div class="rendered-content">`
+            + `<div class="cm-content" tabindex="0"></div><button>Copy</button></div>`);
+        renderBox({
+            title: undefined, notePath: undefined, contentType: "extendedCodeBlock", content
+        });
+        const code = content.querySelector<HTMLElement>(".cm-content");
+        const button = content.querySelector("button");
+        const body = contentBox().parentElement;
+        if (!code || !button || !body) throw new Error("Expected the code and its button.");
+        const states = () => [ "active", "keyboard-focus" ]
+            .map((name) => body.classList.contains(name));
+
+        act(() => code.focus());
+        expect(states()).toEqual([ true, true ]);
+        act(() => button.focus());
+        expect(states()).toEqual([ true, false ]);
+        act(() => {
+            code.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            code.focus();
+        });
+        expect(states()).toEqual([ true, false ]);
+    });
+
     it("runs the window shortcuts from its content, whose keys the editor keeps to itself", async () => {
         renderBox();
         const box = contentBox();

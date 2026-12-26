@@ -8,6 +8,7 @@ import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
+import { isPictureNote } from "../../menus/export_menu_items";
 import { t } from "../../services/i18n";
 import { getHelpUrlForNote } from "../../services/in_app_help";
 import server from "../../services/server";
@@ -111,7 +112,7 @@ function FileActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewFileRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
         </>
     );
 }
@@ -121,7 +122,7 @@ function ImageActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewImageRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
             <CompressImageButton {...props} />
         </>
     );
@@ -219,7 +220,7 @@ const loadImageService = () => import("../../services/image");
  * copy runs within the click, which the clipboard requires.
  */
 function CopyReferenceToClipboardButton({ note, noteType, isDefaultViewMode }: NoteActionsCustomInnerProps) {
-    const isEnabled = ["mermaid", "canvas", "mindMap", "image"].includes(noteType)
+    const isEnabled = (noteType === "image" || (isPictureNote(note) && !note.isHandwriting()))
         && note.isContentAvailable() && isDefaultViewMode;
 
     return isEnabled && (
@@ -327,7 +328,10 @@ function InAppHelpButton({ note, ntxId }: NoteActionsCustomInnerProps) {
 //#endregion
 
 /** A toolbar action: a button on desktop and a menu row on mobile, where the toolbar is a menu. */
-export function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand" | "active"> & {
+export function NoteAction({ text, active, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand" | "active"
+> & {
+    icon: string;
     onClick?: ((e: MouseEvent) => void) | undefined;
 }) {
     return (cachedIsMobile
@@ -336,7 +340,9 @@ export function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "
     );
 }
 
-function NoteActionWithFileUpload({ text, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand"> & Pick<FormFileUploadProps, "onChange">) {
+function NoteActionWithFileUpload({ text, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand"
+> & Pick<FormFileUploadProps, "onChange"> & { icon: string }) {
     return (cachedIsMobile
         ? <FormFileUploadFormListItem {...props}>{text}</FormFileUploadFormListItem>
         : <FormFileUploadActionButton text={text} {...props} />

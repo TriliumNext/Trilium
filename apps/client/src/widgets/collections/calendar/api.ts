@@ -1,16 +1,35 @@
-import type { AttributeRow } from "@triliumnext/commons";
+import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
+import {
+    DEFAULT_REMINDER_CLASS, type ReminderClass
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
+import {
+    EVENT_DATE_LABELS,
+    EVENT_LABELS,
+    type EventDateLabelName,
+    planEventDateWrites,
+    readEventLabels,
+    RECURRENCE_EXCEPTION_LABEL
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import FNote from "../../../entities/fnote";
-import { setAttribute } from "../../../services/attributes";
+import attributes, {
+    removeOwnedAttributesByNameOrType, setAttribute
+} from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import { type NoteTypeOption } from "../../../services/note_types";
+import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
-import { EventLabelName, getCustomisableLabel } from "./utils";
+import {
+    planReminderWrites, readNewEventReminder, readReminderLabels, type ReminderDraft,
+    writeReminderLabels
+} from "../reminder_model";
+import { parseRecurrence } from "./recurrence_model";
+import { type EventDates, getEventLabelReaders, readEndLeadLimit } from "./utils";
 
 /** What the calendar stores in its view config. */
 export interface CalendarViewData extends TemplateChoiceConfig {
@@ -21,57 +40,26 @@ export interface CalendarViewData extends TemplateChoiceConfig {
 /** What a calendar offers to make its events from until the reader picks for it. */
 export const DEFAULT_EVENT_TEMPLATES = [ buildNoteTypeId("text", "text/html") ];
 
-interface NewEventOpts {
+interface NewEventOpts extends EventDates {
     /** Left out, the note is named the way any new child of the calendar is — by the calendar's
      *  `#titleTemplate` where one is set (see getNewNoteTitle in trilium-core). */
     title?: string;
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
     componentId?: string;
     /** What the note is made from, a text note where absent. */
     template?: NoteTypeOption;
+    /** The reminder to give the note once it exists. Left out, the note gets only the reminder
+     *  that the calendar and the template give. */
+    reminder?: ReminderDraft;
 }
 
-interface ChangeEventOpts {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
+interface ChangeEventOpts extends EventDates {
     componentId?: string;
 }
 
 export async function newEvent(parentNote: FNote, {
-    title, startDate, endDate, startTime, endTime, componentId, template
+    title, startDate, endDate, startTime, endTime, componentId, template, reminder
 }: NewEventOpts) {
-    const attributes: Omit<AttributeRow, "noteId" | "attributeId">[] = [];
-    attributes.push({
-        type: "label",
-        name: "startDate",
-        value: startDate
-    });
-    if (endDate) {
-        attributes.push({
-            type: "label",
-            name: "endDate",
-            value: endDate
-        });
-    }
-    if (startTime) {
-        attributes.push({
-            type: "label",
-            name: "startTime",
-            value: startTime
-        });
-    }
-    if (endTime) {
-        attributes.push({
-            type: "label",
-            name: "endTime",
-            value: endTime
-        });
-    }
+    const dates: EventDates = { startDate, endDate, startTime, endTime };
 
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {
@@ -80,41 +68,30 @@ export async function newEvent(parentNote: FNote, {
         content: "",
         type: "text",
         ...(template?.options ?? {}),
-        attributes,
+        attributes: EVENT_DATE_LABELS.flatMap((name) => {
+            const value = dates[name];
+            return value ? [ { type: "label" as const, name, value } ] : [];
+        }),
         activate: false
     }, componentId);
 
+    // The draft goes over the dates and times that the note takes from its template.
     if (template?.options.templateNoteId && note) {
-        await overrideTemplateDates(note, { startDate, endDate, startTime, endTime }, componentId);
+        await writeEventDates(note, dates, componentId, { skipsUnchanged: true });
+    }
+
+    // Planned from the labels that the note got from the calendar and the template.
+    if (reminder && note) {
+        const { draft } = readNewEventReminder(
+            parentNote, template?.options.templateNoteId, dates, reminder);
+        try {
+            await writeEventReminder(note, draft);
+        } catch {
+            // The note exists, so the creation succeeds. `server` shows the error of the request.
+        }
     }
 
     return note;
-}
-
-/**
- * Writes the draft over the dates and times `note` inherits from its template, including under a
- * label the template renames (`#calendar:startDate=due`). An empty draft field writes an empty
- * label, since an inherited label cannot be removed from the note.
- */
-async function overrideTemplateDates(
-    note: FNote,
-    draft: Record<"startDate" | "endDate" | "startTime" | "endTime", string | null | undefined>,
-    componentId?: string
-) {
-    for (const [ name, value ] of Object.entries(draft)) {
-        if ((getCustomisableLabel(note, name, `calendar:${name}`) ?? "") === (value ?? "")) {
-            continue;
-        }
-
-        const customName = note.getLabelValue(`calendar:${name}`);
-        if (value) {
-            await setAttribute(note, "label", customName || name, value, componentId);
-        } else {
-            for (const label of customName ? [ customName, name ] : [ name ]) {
-                await setAttribute(note, "label", label, "", componentId);
-            }
-        }
-    }
 }
 
 /**
@@ -149,12 +126,118 @@ export async function removeFromCalendar(note: FNote, calendarNote: FNote) {
         await deleteNoteOrBranch(note.noteId, branchId);
     } else {
         // Only the start date goes — the label the calendar draws the event by, under whatever
-        // name the note draws it by (see setEventLabel). Whatever else the note holds about its
+        // name the note draws it by (see writeEventDates). Whatever else the note holds about its
         // dates keeps: an end or a time without a start puts nothing on the calendar.
-        await setEventLabel(note, "startDate", null);
+        await writeEventDates(note, { startDate: null });
     }
 
     return true;
+}
+
+/** Skips the occurrence of a recurring event on `date` (`YYYY-MM-DD`), for the calendar and
+ *  for reminders alike. */
+export async function skipOccurrence(note: FNote, date: string) {
+    if (note.getLabels(RECURRENCE_EXCEPTION_LABEL).some(({ value }) => value.trim() === date)) {
+        return;
+    }
+    await attributes.addLabel(note.noteId, RECURRENCE_EXCEPTION_LABEL, date);
+}
+
+/** Brings back a skipped occurrence. Only the note's own exceptions can be removed. */
+export async function restoreOccurrence(note: FNote, date: string) {
+    await removeOwnedAttributesByNameOrType(note, "label", RECURRENCE_EXCEPTION_LABEL, date);
+}
+
+/**
+ * Moves one occurrence of a recurring event: a child of the series note takes the occurrence at
+ * `dates` (see {@link createSeriesPart}), and the series skips `occurrence` (`YYYY-MM-DD`). The
+ * date is skipped only once the child exists, so a failure leaves the series as it was.
+ */
+export async function moveOccurrence(
+    note: FNote, occurrence: string, dates: EventDates, componentId?: string
+) {
+    const part = await createSeriesPart(note, dates, componentId);
+    await skipOccurrence(note, occurrence);
+    return part;
+}
+
+/**
+ * Creates a child of the series note `source` that carries one occurrence on its own. The child
+ * takes the title and the non-inheritable attributes that `source` owns, except the dates, the
+ * recurrence, its exceptions and the labels of the reminder service. Inheritable attributes reach
+ * it from `source`, its parent.
+ */
+export async function createSeriesPart(source: FNote, dates: EventDates, componentId?: string) {
+    const { read } = getEventLabelReaders(source);
+    const seriesLabels = new Set<string>([ RECURRENCE_EXCEPTION_LABEL ]);
+    for (const name of EVENT_LABELS) {
+        seriesLabels.add(name);
+        const renamed = read(`calendar:${name}`);
+        if (renamed) seriesLabels.add(renamed);
+    }
+
+    const copied = source.getOwnedAttributes()
+        .filter(({ type, name, isInheritable }) => !isInheritable
+            && !(type === "label" && (seriesLabels.has(name) || isReminderServiceLabel(name))))
+        .map(({ type, name, value, isInheritable }) => ({ type, name, value, isInheritable }));
+
+    const { note } = await note_create.createNote(source.noteId, {
+        title: source.title,
+        isProtected: source.isProtected,
+        content: "",
+        type: "text",
+        attributes: copied,
+        activate: false
+    }, componentId);
+    if (!note) {
+        throw new Error(`The part of the series ${source.noteId} could not be created.`);
+    }
+
+    await writeEventDates(note, {
+        startDate: dates.startDate,
+        endDate: dates.endDate === dates.startDate ? null : dates.endDate ?? null,
+        startTime: dates.startTime ?? null,
+        endTime: dates.endTime ?? null
+    }, componentId, { skipsUnchanged: true });
+
+    // The child is one occurrence, so a rule it inherits from `source` or a template is emptied.
+    await writeEventRecurrence(note, null, componentId);
+    return note;
+}
+
+/**
+ * Whether the series of `note` can be split at `occurrence` (`YYYY-MM-DD`): only a rule that
+ * the recurrence editor can show in its fields, after the first occurrence.
+ */
+export function canSplitSeries(note: FNote, occurrence: string) {
+    const { startDate, recurrence } = readEventLabels(getEventLabelReaders(note).read);
+    return !!startDate && occurrence > startDate && parseRecurrence(recurrence).kind === "simple";
+}
+
+/**
+ * Splits the series of `note` at `occurrence`: a duplicate placed after it takes that occurrence
+ * and the ones after it, and the series ends the day before (see `splitSeries()` in core). The
+ * duplicate goes under the parent through which `calendar` shows the note.
+ */
+export async function splitSeries(note: FNote, occurrence: string, calendar: FNote) {
+    const parent = note.getParentNotes().find((candidate) =>
+        candidate.noteId === calendar.noteId || candidate.hasAncestor(calendar.noteId)) ?? calendar;
+    const { note: part } = await server.post<{ note: { noteId: string } }>(
+        `notes/${note.noteId}/calendar/split-series`, { occurrence, parentNoteId: parent.noteId });
+    return part.noteId;
+}
+
+/**
+ * Gives `note` the reminder of `draft` with the writes of `planReminderWrites()`, one after the
+ * other, and waits until Froca has them.
+ */
+export async function writeEventReminder(
+    note: FNote, draft: ReminderDraft, reminderClass: ReminderClass = DEFAULT_REMINDER_CLASS
+) {
+    const labels = readReminderLabels(note, reminderClass);
+    const hasEnd = readEndLeadLimit(note, reminderClass) !== null;
+    const writes = planReminderWrites(labels, draft, hasEnd, false, reminderClass);
+    await writeReminderLabels(note, writes, false);
 }
 
 export async function changeEvent(note: FNote, { startDate, endDate, startTime, endTime, componentId }: ChangeEventOpts) {
@@ -163,23 +246,45 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
         endDate = undefined;
     }
 
-    await setEventLabel(note, "startDate", startDate, componentId);
-    await setEventLabel(note, "endDate", endDate ?? null, componentId);
-    await setEventLabel(note, "startTime", startTime ?? null, componentId);
-    await setEventLabel(note, "endTime", endTime ?? null, componentId);
+    await writeEventDates(note, {
+        startDate, endDate: endDate ?? null, startTime: startTime ?? null, endTime: endTime ?? null
+    }, componentId);
 }
 
 /**
- * Writes one of the labels the calendar draws an event by, honouring the note's own renaming of it
- * (`#calendar:startDate=$foo` and kin): where a renaming names a label, that label is the one
- * written, as it is the one the event builder reads (see getCustomisableLabel in utils.ts).
- * Clearing clears the stock label too — a value left there would put the event straight back
- * through the builder's fallback.
+ * Writes the rule of an event under the name that `#calendar:recurrence` gives it, or the rule of
+ * another class of reminders under its own name. `null` clears the renamed and the stock rule as
+ * `planEventDateWrites()` clears a date: it removes a label that only the note has, and writes an
+ * empty label over one that the note inherits.
  */
-export async function setEventLabel(note: FNote, defaultName: EventLabelName, value: string | null, componentId?: string) {
-    const customName = note.getLabelValue(`calendar:${defaultName}`);
-    await setAttribute(note, "label", customName || defaultName, value, componentId);
-    if (customName && value === null) {
-        await setAttribute(note, "label", defaultName, null, componentId);
+export async function writeEventRecurrence(
+    note: FNote, value: string | null, componentId?: string,
+    { dates, hasCalendarNames }: ReminderClass = DEFAULT_REMINDER_CLASS
+) {
+    const labels = getEventLabelReaders(note);
+    const customName = hasCalendarNames ? labels.read("calendar:recurrence") : null;
+    if (value !== null) {
+        await setAttribute(note, "label", customName || dates.recurrence, value, componentId);
+        return;
+    }
+    for (const name of customName ? [ customName, dates.recurrence ] : [ dates.recurrence ]) {
+        const inherited = labels.readInherited(name);
+        await setAttribute(note, "label", name, inherited === null ? null : "", componentId);
+    }
+}
+
+/**
+ * Writes the dates of `draft` as `planEventDateWrites()` of commons plans them: under the names
+ * that the note renames them to, or those of another class of reminders, and as an empty label
+ * over one that the note inherits.
+ */
+export async function writeEventDates(
+    note: FNote,
+    draft: Partial<Record<EventDateLabelName, string | null>>,
+    componentId?: string,
+    options?: { skipsUnchanged?: boolean; reminderClass?: ReminderClass }
+) {
+    for (const { name, value } of planEventDateWrites(getEventLabelReaders(note), draft, options)) {
+        await setAttribute(note, "label", name, value, componentId);
     }
 }

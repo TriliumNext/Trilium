@@ -215,7 +215,10 @@ describe("ajax error handling", () => {
             opts.error({ status: 500, responseText: "boom" });
         };
         await expect(server.postWithSilentInternalServerError("url", {})).rejects.toBeDefined();
+        await expect(server.postWithTimeout("url", 1000, {}, undefined,
+            { silentInternalServerError: true })).rejects.toBe("boom");
         expect((window as any).logError).not.toHaveBeenCalled();
+        expect(toastMock.showError).not.toHaveBeenCalled();
     });
 
     it("stays silent on 401 when silentUnauthorized is set, still rejecting with the body", async () => {
@@ -250,6 +253,19 @@ describe("ajax error handling", () => {
 
         await expect(server.post("url", {})).rejects.toBe(responseText);
         expect(toastMock.showErrorTitleAndMessage).toHaveBeenCalledOnce();
+    });
+
+    it("stays silent on every failure when silentAllErrors is set", async () => {
+        for (const status of [ 400, 401, 404, 409, 500, 502 ]) {
+            (window as any).$.ajax = (opts: AjaxOptions) => {
+                opts.error({ status, responseText: "failed" });
+            };
+            await expect(server.get("url", undefined, false, { silentAllErrors: true }))
+                .rejects.toBe("failed");
+        }
+        expect(toastMock.showError).not.toHaveBeenCalled();
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
+        expect((window as any).logError).not.toHaveBeenCalled();
     });
 
     it("reports validation errors (400) and still rejects when reportError throws", async () => {
@@ -325,6 +341,86 @@ describe("CSRF token handling", () => {
         expect(fetchMock).toHaveBeenCalledWith("./bootstrap?x=1", { cache: "no-store" });
         expect((window as any).glob.csrfToken).toBe("fresh-token");
         expect(attempt).toBe(2);
+    });
+
+    it("keeps the credential headers of a guarded request on its retry", async () => {
+        (window as any).fetch = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({ csrfToken: "fresh-token" })
+        }));
+        (window as any).location = { search: "" } as any;
+
+        const sent: AjaxOptions[] = [];
+        (window as any).$.ajax = (opts: AjaxOptions) => {
+            sent.push(opts);
+            if (sent.length === 1) {
+                opts.error({
+                    status: 403,
+                    responseText: JSON.stringify({ message: "Invalid CSRF token" })
+                });
+            } else {
+                opts.success({ success: true }, "success", fakeJqXhr(""));
+            }
+        };
+
+        await server.withCredentials(
+            "POST",
+            "totp/reset",
+            {},
+            { password: "pässword", code: "123456" }
+        );
+
+        const [ first, retry ] = sent.map((opts) => opts.headers as Record<string, string>);
+        // The server decodes the header as UTF-8.
+        expect(new TextDecoder().decode(
+            Uint8Array.from(atob(first["trilium-cred"]), (c) => c.charCodeAt(0))
+        )).toBe("user:pässword");
+        expect(first["trilium-totp"]).toBe("123456");
+        expect(retry).toMatchObject({
+            "trilium-cred": first["trilium-cred"],
+            "trilium-totp": "123456",
+            "x-csrf-token": "fresh-token"
+        });
+    });
+
+    it("sends no code header where no code is given", async () => {
+        let headers: Record<string, string> = {};
+        (window as any).$.ajax = (opts: AjaxOptions) => {
+            headers = opts.headers as Record<string, string>;
+            opts.success({ success: true }, "success", fakeJqXhr(""));
+        };
+
+        await server.withCredentials(
+            "PUT",
+            "totp/method",
+            { method: "totp" },
+            { password: "p", code: "" }
+        );
+
+        expect(headers["trilium-cred"]).toBe(btoa("user:p"));
+        expect(headers).not.toHaveProperty("trilium-totp");
+    });
+
+    it("sends a guarded DELETE with its body, and no toast for a silenced refusal", async () => {
+        let sent: AjaxOptions | undefined;
+        (window as any).$.ajax = (opts: AjaxOptions) => {
+            sent = opts;
+            opts.error({ status: 409, responseText: JSON.stringify({ code: "stale-revision" }) });
+        };
+
+        await expect(server.withCredentials(
+            "DELETE",
+            "notification-channels/c1/secret",
+            { expected: 3 },
+            { password: "p", code: "" },
+            { silentConflict: true }
+        )).rejects.toBe(JSON.stringify({ code: "stale-revision" }));
+
+        expect(sent?.type).toBe("DELETE");
+        expect(sent?.data).toBe(JSON.stringify({ expected: 3 }));
+        expect((sent?.headers as Record<string, string>)["trilium-cred"]).toBe(btoa("user:p"));
+        expect(toastMock.showError).not.toHaveBeenCalled();
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
     });
 
     it("does not retry when the 403 is not a csrf error (bad json / wrong message)", async () => {
@@ -657,6 +753,18 @@ describe("localFetch transport", () => {
         await expect(server.get("retry-forever/url")).rejects.toBe(refusal);
         // The retry carries `csrfRetried`, so its own refusal reports rather than retrying again.
         expect(localFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("stays silent on every failure when silentAllErrors is set", async () => {
+        for (const status of [ 409, 502 ]) {
+            answerWith("failed", { status });
+            await expect(server.get("url", undefined, false, { silentAllErrors: true }))
+                .rejects.toBe("failed");
+        }
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
+        answerWith("failed", { status: 502 });
+        await expect(server.get("url")).rejects.toBe("failed");
+        expect(toastMock.showErrorTitleAndMessage).toHaveBeenCalledOnce();
     });
 
     it("lets a worker failure through instead of reading a response out of it", async () => {

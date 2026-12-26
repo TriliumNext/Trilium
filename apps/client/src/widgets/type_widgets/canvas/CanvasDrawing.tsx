@@ -26,7 +26,7 @@ import {
     useContentEmbedResizing, useContentEmbedSize
 } from "../text/content_embed_tools";
 import { findTextEditorAround, useEditableEmbed } from "../text/editable_embed";
-import { CanvasEditor } from "./Canvas";
+import { CanvasEditor, PICKER_SELECTOR, setTopLayer } from "./Canvas";
 import CanvasDrawingMenu from "./CanvasDrawingMenu";
 import CanvasDrawingRail from "./CanvasDrawingRail";
 import CanvasEmbedTools, { CanvasTools, isNoTool, NO_TOOL } from "./CanvasEmbedTools";
@@ -1133,21 +1133,6 @@ function placePickers(root: HTMLElement) {
     }
 }
 
-/**
- * Moves `element` into the top layer, or back into the drawing. The `popover` attribute is present
- * exactly while the element is in the top layer; removing it hides the popover.
- */
-function setTopLayer(element: HTMLElement, isMoved: boolean) {
-    if (isMoved === element.hasAttribute("popover")) return;
-
-    if (isMoved) {
-        element.setAttribute("popover", "manual");
-        element.showPopover();
-    } else {
-        element.removeAttribute("popover");
-    }
-}
-
 interface VisibleArea {
     left: number;
     top: number;
@@ -1204,8 +1189,6 @@ const SHEET_MAX_HEIGHT_SHARE = 0.5;
 const BOTTOM_ISLAND_SELECTOR = ".App-bottom-bar > .Island";
 /** The properties panel of Excalidraw's phone layout, inside the bottom island. */
 export const PROPERTIES_PANEL_CLASS = "App-mobile-menu";
-/** The wrapper in which Radix renders the pickers of the properties (colors, fonts). */
-export const PICKER_SELECTOR = "[data-radix-popper-content-wrapper]";
 /**
  * The custom property on `body` with the distance from the bottom of the window to the top of the
  * properties sheet. `CanvasDrawingRail.css` keeps the rail above the sheet with it.

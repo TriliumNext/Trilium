@@ -45,6 +45,50 @@ describe("renderHandwritingPrint", () => {
 
     const pageRules = () => [ ...document.head.querySelectorAll("style") ].map((style) => style.textContent);
 
+    it("turns a rotated image around its middle", async () => {
+        const url = "api/attachments/abc/image/cat.png";
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            images: [
+                createImage({ id: "upright", order: 0, url, x: 0, y: 0, width: 150, height: 100 }),
+                createImage({ id: "turned", order: 1, url, x: 200, y: 0, width: 150, height: 100, rotation: Math.PI / 2 })
+            ]
+        }));
+        const images = [ ...container.querySelectorAll("svg.handwriting-print image") ];
+        expect(images.map((image) => image.getAttribute("transform"))).toEqual([ null, "rotate(90 275 50)" ]);
+    });
+
+    it("shows only the part of a cropped image, turned around its middle", async () => {
+        const url = "api/attachments/abc/image/cat.png";
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            images: [ createImage({
+                id: "cropped", order: 0, url, x: 200, y: 0, width: 150, height: 100, rotation: Math.PI / 2,
+                crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.25 }
+            }) ]
+        }));
+        // A frame of the size of the image shows the part of the whole picture that the crop names.
+        const frame = container.querySelector("svg.handwriting-print g > svg");
+        expect([ "x", "y", "width", "height", "viewBox", "preserveAspectRatio" ].map((name) => frame?.getAttribute(name)))
+            .toEqual([ "200", "0", "150", "100", "0.25 0.5 0.5 0.25", "none" ]);
+        expect(frame?.parentElement?.getAttribute("transform")).toBe("rotate(90 275 50)");
+        const image = frame?.querySelector("image");
+        expect([ "href", "x", "y", "width", "height", "preserveAspectRatio" ].map((name) => image?.getAttribute(name)))
+            .toEqual([ url, "0", "0", "1", "1", "none" ]);
+    });
+
+    it("turns a rotated text box around its top left corner", async () => {
+        await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            texts: [
+                { id: "upright", order: 0, x: 0, y: 0, width: 100, html: "<p>a</p>" },
+                { id: "turned", order: 1, x: 200, y: 50, width: 100, rotation: Math.PI / 2, html: "<p>b</p>" }
+            ]
+        }));
+        const texts = [ ...container.querySelectorAll("svg.handwriting-print foreignObject") ];
+        expect(texts.map((text) => text.getAttribute("transform"))).toEqual([ null, "rotate(90 200 50)" ]);
+    });
+
     it("draws a canvas without bounds as one page of its content", async () => {
         const content = serializeInkDocument({
             paper: "grid",
@@ -80,8 +124,11 @@ describe("renderHandwritingPrint", () => {
         expect([ "href", "x", "y", "width", "height" ].map((name) => image?.getAttribute(name)))
             .toEqual([ "api/attachments/abc/image/cat.png", "-200", "0", "150", "100" ]);
         const paths = [ ...svg?.querySelectorAll(":scope > path") ?? [] ];
-        expect(paths.map((path) => [ path.getAttribute("fill"), path.getAttribute("fill-opacity") ]))
-            .toEqual([ [ "#000", null ], [ "#ff0", "0.35" ] ]);
+        // The highlighter's ink is half opaque and keeps the darker of it and what is under it.
+        const look = (path: Element) =>
+            [ "fill", "fill-opacity", "style" ].map((name) => path.getAttribute(name));
+        expect(paths.map(look))
+            .toEqual([ [ "#000", null, null ], [ "#ff0", "0.5", "mix-blend-mode: darken" ] ]);
         for (const path of paths) expect(path.getAttribute("d")).toMatch(/^M[-\d.]+ [-\d.]+Q.*Z$/);
 
         const texts = [ ...svg?.querySelectorAll("foreignObject") ?? [] ];
@@ -108,11 +155,18 @@ describe("renderHandwritingPrint", () => {
         };
 
         // A page is rounded down to whole points, 4 CSS pixels each: 50 by 50 is 48 by 48.
-        const blank = await draw("blank", [ stroke("pen", [ 0, 0, 10, 10 ], 4, { color: "red" }) ]);
+        // Near-white ink prints dark on the white page, as a light theme shows it; other ink keeps its color.
+        const blank = await draw("blank", [
+            stroke("red", [ 0, 0, 10, 10 ], 4, { color: "red" }),
+            stroke("white", [ 0, 0, 10, 10 ], 4, { color: "#fff" }),
+            stroke("pale", [ 0, 0, 10, 10 ], 4, { color: "#f0f8ff" }),
+            stroke("yellow", [ 0, 0, 10, 10 ], 4, { color: "#ffff80" })
+        ]);
         expect(blank.drawn).toEqual({ pageSizes: [ { width: 48, height: 48 } ] });
         expect([ blank.svg?.getAttribute("width"), blank.svg?.getAttribute("height") ]).toEqual([ "48", "48" ]);
         expect(blank.svg?.querySelector(".handwriting-paper")).toBeNull();
-        expect(blank.svg?.querySelector("path")?.getAttribute("fill")).toBe("red");
+        expect([ ...blank.svg?.querySelectorAll("path") ?? [] ].map((path) => path.getAttribute("fill")))
+            .toEqual([ "red", "#000000", "#00080f", "#ffff80" ]);
 
         // An empty canvas prints on the chosen paper.
         const empty = await draw("grid", []);
@@ -212,6 +266,40 @@ describe("renderHandwritingPrint", () => {
         const grid = (page: SVGSVGElement) => page.querySelector(".handwriting-paper > path")?.getAttribute("d");
         expect(grid(pages[0])).toMatch(/^M197 32H597M197 64H597/);
         expect(grid(pages[1])).toMatch(/^M0 356H794M0 388H794/);
+    });
+
+    it("prints no page for ink above the first one, and a sheet whose PDF page cannot be encoded without it", async () => {
+        expect(await render(serializeInkDocument({
+            paper: "blank", layout: "pages", strokes: [ stroke("above", [ 100, -80, 200, -40 ], 4) ]
+        }))).toEqual({ pageSizes: [ { width: 792, height: 1120 } ] });
+        expect(container.querySelectorAll("path")).toHaveLength(0);
+
+        const picture = document.createElement("canvas");
+        const pdf = { pageCount: 1, sizes: [], render: async () => ({ picture, width: 400, height: 300 }), destroy: vi.fn() };
+        h.openPdf.mockResolvedValue(pdf);
+        const withPdf = serializeInkDocument({
+            paper: "blank", layout: "pages", strokes: [ stroke("ink", [ 250, 50, 300, 100 ], 4) ],
+            sheets: [ { width: 400, height: 300, source: { url: "api/attachments/abc/open", page: 0 } } ]
+        });
+        for (const [ blob, pictures ] of [ [ null, 0 ], [ new Blob([ "png" ]), 1 ] ] as const) {
+            picture.toBlob = (callback) => callback(blob);
+            expect(await render(withPdf)).toEqual({ pageSizes: [ { width: 400, height: 300 } ] });
+            expect(container.querySelectorAll("image")).toHaveLength(pictures);
+            expect(container.querySelectorAll("path")).toHaveLength(1);
+        }
+    });
+
+    it("prints the formulas of a text box as KaTeX shows them", async () => {
+        const print = await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            texts: [ {
+                id: "a", order: 1, x: 0, y: 0, width: 100,
+                html: "<p>Area: <span class=\"math-tex\">\\(\\pi r^2\\)</span></p>"
+            } ]
+        }));
+        expect(print.pageSizes).toHaveLength(1);
+        expect(container.querySelector("foreignObject .katex")).not.toBeNull();
+        expect(container.querySelector("foreignObject")?.textContent).not.toContain("\\(");
     });
 
     it("prints one page of a note laid out in pages without content, and skips a PDF it cannot read", async () => {

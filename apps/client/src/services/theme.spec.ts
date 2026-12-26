@@ -11,12 +11,13 @@ import {
 const { triggerEvent } = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 vi.mock("../components/app_context.js", () => ({ default: { triggerEvent } }));
 
-const { optionsGet, serverGet, syncNativeWindowWithTheme } = vi.hoisted(() => ({
+const { optionsGet, optionsIs, serverGet, syncNativeWindowWithTheme } = vi.hoisted(() => ({
     optionsGet: vi.fn(),
+    optionsIs: vi.fn((_name: string) => false),
     serverGet: vi.fn(),
     syncNativeWindowWithTheme: vi.fn()
 }));
-vi.mock("./options.js", () => ({ default: { get: optionsGet } }));
+vi.mock("./options.js", () => ({ default: { get: optionsGet, is: optionsIs } }));
 vi.mock("./server.js", () => ({ default: { get: serverGet } }));
 vi.mock("./native_window.js", () => ({ syncNativeWindowWithTheme }));
 
@@ -82,6 +83,8 @@ describe("getThemeStyle", () => {
         expect(getThemeStyle()).toBe("light");
         setTheme("next-dark");
         expect(getThemeStyle()).toBe("dark");
+        setTheme("eink");
+        expect(getThemeStyle()).toBe("light");
 
         // None of the explicit branches should fall through to computed styles.
         expect(computed).not.toHaveBeenCalled();
@@ -165,6 +168,10 @@ describe("getConfiguredThemeStylesheets", () => {
         ]);
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "next-dark")).toEqual([
             { href: `${STYLESHEETS_PATH}/theme-next-dark.css` }
+        ]);
+        expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "eink")).toEqual([
+            { href: `${STYLESHEETS_PATH}/theme-next-light.css` },
+            { href: `${STYLESHEETS_PATH}/theme-eink.css` }
         ]);
     });
 
@@ -339,6 +346,8 @@ describe("applyThemeFromOptions", () => {
         win.glob = { ...(win.glob ?? {}), assetPath: "/assets" };
         document.head.innerHTML = "";
         optionsGet.mockReset();
+        optionsIs.mockReset();
+        optionsIs.mockReturnValue(false);
         serverGet.mockReset();
     });
 
@@ -354,6 +363,20 @@ describe("applyThemeFromOptions", () => {
         expect(serverGet).not.toHaveBeenCalled();
         expect(win.glob?.theme).toBe("next-dark");
         expect(themeStylesheetHrefs()).toEqual([ `${STYLESHEETS_PATH}/theme-next-dark.css` ]);
+    });
+
+    it("applies the e-ink theme over the chosen one while the E-ink mode is on", async () => {
+        optionsGet.mockReturnValue("mine");
+        optionsIs.mockImplementation((name: string) => name === "eInkMode");
+
+        await applyThemeFromOptions();
+
+        expect(serverGet).not.toHaveBeenCalled();
+        expect(win.glob?.theme).toBe("eink");
+        expect(themeStylesheetHrefs()).toEqual([
+            `${STYLESHEETS_PATH}/theme-next-light.css`,
+            `${STYLESHEETS_PATH}/theme-eink.css`
+        ]);
     });
 
     it("resolves a custom theme to its note and base", async () => {
@@ -389,6 +412,19 @@ describe("applyThemeFromOptions", () => {
 
         await applyThemeFromOptions();
 
+        expect(win.glob?.theme).toBe("dark");
+        expect(themeStylesheetHrefs()).toEqual([]);
+    });
+
+    it("drops a custom theme when the E-ink mode turns on while it is being looked up", async () => {
+        setTheme("dark");
+        optionsGet.mockReturnValue("mine");
+        optionsIs.mockReturnValueOnce(false).mockImplementation((name: string) => name === "eInkMode");
+        serverGet.mockResolvedValue([ { val: "mine", title: "Mine", noteId: "n1", icon: "" } ]);
+
+        await applyThemeFromOptions();
+
+        expect(serverGet).toHaveBeenCalledWith("options/user-themes");
         expect(win.glob?.theme).toBe("dark");
         expect(themeStylesheetHrefs()).toEqual([]);
     });

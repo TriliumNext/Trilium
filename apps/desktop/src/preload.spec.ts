@@ -256,6 +256,17 @@ describe("preload script", () => {
             listeners[0]({}, "abc123");
             expect(callback).toHaveBeenCalledWith("abc123");
         });
+
+        it("onOpenAppLink forwards open-app-link, then reports that the window listens", () => {
+            const callback = vi.fn();
+            win().onOpenAppLink(callback);
+            const listeners = ipcRendererListeners.get("open-app-link") ?? [];
+            expect(listeners).toHaveLength(1);
+            expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
+            const target = { kind: "note", notePath: "root/abc123", viewScope: { block: "s1" } };
+            listeners[0]({}, target);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(target);
+        });
     });
 
     describe("clipboard", () => {
@@ -783,6 +794,92 @@ describe("preload script", () => {
 
             unsubscribe();
             expect(ipcRendererListeners.has("transcription-level")).toBe(false);
+        });
+    });
+
+    describe("notifications", () => {
+        const notifications = () => getGroup("notifications");
+
+        it("sends the state, the start and the result of a press, an icon and a render patch, and "
+            + "invokes the status and the test", async () => {
+                const state = {
+                    handlers: [ "trilium:reminders" ], renderFilters: [ { tag: "build" } ]
+                };
+                notifications().reportState(state);
+                notifications().reportPressStarted("press-1");
+                notifications().reportPressResult("press-1", "handled");
+                notifications().sendIcon("icon-1", "data:image/png;base64,AA==");
+                notifications().sendIcon("icon-2", null);
+                notifications().sendRenderPatch("render-1", { title: "T", description: null });
+                notifications().sendRenderPatch("render-2", null);
+                await notifications().getStatus();
+                await notifications().sendTest();
+                expect(ipcRendererSent).toEqual([
+                    { channel: "notification-surface-state", args: [ state ] },
+                    { channel: "notification-press-start", args: [ "press-1" ] },
+                    { channel: "notification-press-result", args: [ "press-1", "handled" ] },
+                    {
+                        channel: "notification-icon-result",
+                        args: [ "icon-1", "data:image/png;base64,AA==" ]
+                    },
+                    { channel: "notification-icon-result", args: [ "icon-2", null ] },
+                    {
+                        channel: "notification-render-result",
+                        args: [ "render-1", { title: "T", description: null } ]
+                    },
+                    { channel: "notification-render-result", args: [ "render-2", null ] }
+                ]);
+                expect(ipcRendererInvoked).toEqual([
+                    { channel: "notification-surface-status", args: [] },
+                    { channel: "notification-surface-test", args: [] }
+                ]);
+            });
+
+        it("onPress relays each press until unsubscribed", () => {
+            const callback = vi.fn();
+            const unsubscribe = notifications().onPress(callback);
+
+            const listeners = ipcRendererListeners.get("notification-press") ?? [];
+            expect(listeners).toHaveLength(1);
+            const press = {
+                pressId: "press-1", id: "a", raisedAt: "2026-12-10 10:00:00.000Z", action: null
+            };
+            listeners[0]({}, press);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(press);
+
+            unsubscribe();
+            expect(ipcRendererListeners.has("notification-press")).toBe(false);
+        });
+
+        it("onIconRequest relays each request until unsubscribed", () => {
+            const callback = vi.fn();
+            const unsubscribe = notifications().onIconRequest(callback);
+
+            const listeners = ipcRendererListeners.get("notification-icon-request") ?? [];
+            expect(listeners).toHaveLength(1);
+            const request = { requestId: "icon-1", iconClass: "bx bx-bell", color: "red", size: 8 };
+            listeners[0]({}, request);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(request);
+
+            unsubscribe();
+            expect(ipcRendererListeners.has("notification-icon-request")).toBe(false);
+        });
+
+        it("onRenderRequest relays each request until unsubscribed", () => {
+            const callback = vi.fn();
+            const unsubscribe = notifications().onRenderRequest(callback);
+
+            const listeners = ipcRendererListeners.get("notification-render-request") ?? [];
+            expect(listeners).toHaveLength(1);
+            const request = {
+                requestId: "render-1", id: "a", raisedAt: "2026-12-24 10:00:00.000Z",
+                revision: "r1", base: { title: "T", icon: "bx bx-bell" }
+            };
+            listeners[0]({}, request);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(request);
+
+            unsubscribe();
+            expect(ipcRendererListeners.has("notification-render-request")).toBe(false);
         });
     });
 });

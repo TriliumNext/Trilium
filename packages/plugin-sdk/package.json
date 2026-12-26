@@ -22,13 +22,13 @@
     "example:dev": "node src/cli.ts dev examples/hello-note-type"
   },
   "dependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@triliumnext/commons": "workspace:*",
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",
     "esbuild": "0.28.2",
-    "fflate": "0.8.3",
-    "preact": "11.2.0",
-    "tsx": "4.23.15"
+    "fflate": "0.8.4",
+    "preact": "11.3.0",
+    "tsx": "4.23.16"
   }
 }

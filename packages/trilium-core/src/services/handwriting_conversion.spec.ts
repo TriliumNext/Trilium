@@ -1,4 +1,4 @@
-import { decodePoints, HANDWRITING_MIME, type SerializedStroke } from "@triliumnext/commons";
+import { CROPPED_IMAGE_VERSION, decodePoints, HANDWRITING_MIME, type SerializedStroke } from "@triliumnext/commons";
 import { describe, expect, it, vi } from "vitest";
 
 import type BAttachment from "../becca/entities/battachment.js";
@@ -128,7 +128,7 @@ describe("convertCanvasToHandwriting", () => {
         expect(wrapped.html).toContain("wrapped by width");
     });
 
-    it("keeps the images that have an attachment, uncropped and upright", () => {
+    it("keeps the images that have an attachment, cropped as on the canvas and upright", () => {
         const image = (props: Record<string, unknown>) => ({
             type: "image", x: 10, y: 20, width: 100, height: 50, angle: 1, opacity: 100, isDeleted: false,
             fileId: "abc", crop: null,
@@ -149,7 +149,9 @@ describe("convertCanvasToHandwriting", () => {
             [ "image", "i1" ], [ "image", "i2" ], [ undefined, "s1" ]
         ]);
         expect(objects[0]).toMatchObject({ url: "api/attachments/att1/image/abc", x: 10, y: 20, w: 100, h: 50 });
-        expect(objects[1]).toMatchObject({ x: -90, y: 20, w: 200, h: 50 });
+        expect(objects[0]).not.toHaveProperty("c");
+        expect(objects[1]).toMatchObject({ x: 10, y: 20, w: 100, h: 50, c: [ 0.5, 0, 0.5, 1 ] });
+        expect(JSON.parse(content).version).toBe(CROPPED_IMAGE_VERSION);
     });
 
     it("falls back on missing styles and leaves out the elements it cannot read", () => {

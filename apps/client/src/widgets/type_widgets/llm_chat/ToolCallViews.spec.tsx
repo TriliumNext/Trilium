@@ -17,10 +17,14 @@ describe("getToolCallView", () => {
             call("create_note", undefined, { type: 1, content: "x" }),
             call("set_note_content", undefined, { noteId: "n1", content: "  " }),
             call("append_to_note", undefined, { noteId: 1, content: "x" }),
+            call("edit_note_data", undefined),
+            call("edit_note_data", undefined, { operations: [] }),
             call("set_attribute", "not json", { type: "label" }),
             call("get_attributes", "{}"),
             call("get_attribute", "{\"type\":\"label\"}"),
             call("delete_attribute", "not json"),
+            call("delete_attribute", undefined, { noteId: "n1" }),
+            call("rename_note", undefined, { noteId: "n1" }),
             call("search_notes", "{\"totalResults\":\"many\",\"results\":[]}"),
             call("search_notes", "null"),
             call("search_help", "not json"),
@@ -43,6 +47,12 @@ describe("getToolCallView", () => {
         expect(unreadable.map(tc => [ tc.toolName, getToolCallView(tc) ])).toEqual(unreadable.map(tc => [ tc.toolName, null ]));
     });
 
+    it("previews the operations before a structured note write is approved", () => {
+        const operations = [{ kind: "write_range", sheet: "Sheet1", range: "A1", values: [["pending"]] }];
+        const view = getToolCallView(call("edit_note_data", undefined, { noteId: "n1", operations }));
+        expect(view?.body).toBeDefined();
+    });
+
     it("counts what a result lists when it gives no count of its own, and leaves out an empty body", () => {
         const toc = getToolCallView(call("get_help_toc", JSON.stringify({ toc: "Basics (_help_a)\nNotes (_help_b)" })));
         expect(toc?.summary).toBe("llm_chat.search_help_count{\"count\":2}");
@@ -58,6 +68,8 @@ describe("getToolCallView", () => {
         expect(getToolCallView(call("search_help", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("search_icons", JSON.stringify({ totalResults: 0, results: [] })))?.body).toBeUndefined();
         expect(getToolCallView(call("get_child_notes", "[]"))?.body).toBeUndefined();
+        expect(getToolCallView(call("get_help_toc", JSON.stringify({ toc: "" }))))
+            .toEqual({ summary: "llm_chat.search_help_count{\"count\":0}", body: undefined });
     });
 });
 

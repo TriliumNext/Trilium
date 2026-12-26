@@ -9,6 +9,11 @@ import type { ActionKeyboardShortcut } from "@triliumnext/commons";
 
 const keyboardActionRepo: Record<string, ActionKeyboardShortcut> = {};
 
+/** The actions that toggle a popup. Their handlers close the other popups. */
+const POPUP_TOGGLE_ACTIONS = new Set<ActionKeyboardShortcut["actionName"]>([
+    "toggleNotificationPanel"
+]);
+
 // Skip on the login / set-password pre-auth screens, where an unauthenticated
 // GET /api/keyboard-actions would 401 (#10589), and on shared pages, which have no API; neither
 // binds shortcuts.
@@ -95,7 +100,9 @@ async function setupWindowShortcutsForElement($el: JQuery<HTMLElement>) {
 
 function runWindowAction(actionName: ActionKeyboardShortcut["actionName"]) {
     // Otherwise an open menu stays over a dialog that the action opens.
-    closeOpenPopups();
+    if (!POPUP_TOGGLE_ACTIONS.has(actionName)) {
+        closeOpenPopups();
+    }
     return appContext.triggerCommand(actionName, { ntxId: appContext.tabManager.activeNtxId });
 }
 

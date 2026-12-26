@@ -1,6 +1,6 @@
 "use strict";
 
-import { parseSortCriteria, type SortCriterion } from "@triliumnext/commons";
+import { parseSortCriteria, type SortCriterion, TASK_STATES_CONTAINER_ID } from "@triliumnext/commons";
 
 import { getLog } from "./log.js";
 import { compareSortValues } from "./utils/sort_values.js";
@@ -8,6 +8,7 @@ import BBranch from "../becca/entities/bbranch.js";
 import entityChangesService from "./entity_changes.js";
 import becca from "../becca/becca.js";
 import type BNote from "../becca/entities/bnote.js";
+import reminderHooks from "./reminders/hooks.js";
 import { getSql } from "./sql/index.js";
 
 export interface ValidationResponse {
@@ -188,7 +189,7 @@ function sortNotes(
         }
 
         let position = 10;
-        let someBranchUpdated = false;
+        const moved: { branch: BBranch, position: number }[] = [];
 
         for (const note of notes) {
             const branch = note.getParentBranches().find((b) => b.parentNoteId === parentNoteId);
@@ -202,16 +203,28 @@ function sortNotes(
             }
 
             if (branch.notePosition !== position) {
-                sql.execute("UPDATE branches SET notePosition = ? WHERE branchId = ?", [position, branch.branchId]);
-
-                branch.notePosition = position;
-                someBranchUpdated = true;
+                moved.push({ branch, position });
             }
 
             position += 10;
         }
 
-        if (someBranchUpdated) {
+        // The order of the task states decides which of two with one name counts.
+        if (parentNoteId === TASK_STATES_CONTAINER_ID) {
+            reminderHooks.recordStateChange({
+                branches: moved.map(({ branch, position: notePosition }) => ({
+                    before: branch.getPojo(), after: { ...branch.getPojo(), notePosition }
+                })),
+                changedAt: undefined
+            });
+        }
+
+        for (const { branch, position: notePosition } of moved) {
+            sql.execute("UPDATE branches SET notePosition = ? WHERE branchId = ?", [notePosition, branch.branchId]);
+            branch.notePosition = notePosition;
+        }
+
+        if (moved.length > 0) {
             entityChangesService.putNoteReorderingEntityChange(parentNoteId);
         }
     });

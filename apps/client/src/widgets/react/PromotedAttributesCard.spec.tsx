@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
     removeOwned: vi.fn(async () => {}),
     confirm: vi.fn(async () => true),
     bulk: vi.fn(async () => {}),
+    /** Whether a reported attribute change is one the card should answer to. */
+    isAffecting: true,
     /** The editor the card opens, which the test drives through the callbacks it was given. */
     detail: { opts: null as AttributeDetailOpts | null, callbacks: {} as Record<string, Function> }
 }));
@@ -34,8 +36,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../services/attributes", () => ({
     default: {
         setLabel: mocks.setLabel,
-        // Every change in these tests is one the card should answer to.
-        isAffecting: () => true
+        isAffecting: () => mocks.isAffecting
     },
     removeOwnedAttributesByNameOrType: mocks.removeOwned
 }));
@@ -105,6 +106,7 @@ describe("PromotedAttributesCard", () => {
         defined = [ definition("label:dueDate", { alias: "Due" }), definition("label:owner") ];
         mocks.detail.opts = null;
         mocks.confirm.mockResolvedValue(true);
+        mocks.isAffecting = true;
         host = new Component();
         container = document.body.appendChild(document.createElement("div"));
     });
@@ -190,6 +192,21 @@ describe("PromotedAttributesCard", () => {
         expect(names()).toEqual([ unnamed("owner"), "Due" ]);
         expect(locked()).toEqual([ false, true ]);
         expect(shown()).toEqual([ true, false ]);
+    });
+
+    it("lists what the collection no longer draws itself, for a collection that omits it", () => {
+        drawnByCollection = [ "owner" ];
+        omitDrawn = true;
+        draw();
+        expect(names()).toEqual([ "Due" ]);
+
+        drawnByCollection = [ "dueDate" ];
+        draw();
+        expect(names()).toEqual([ unnamed("owner") ]);
+
+        drawnByCollection = undefined;
+        draw();
+        expect([ ...names() ].sort()).toEqual([ "Due", unnamed("owner") ]);
     });
 
     it("follows the order the settings give, and turns off what they hide", () => {
@@ -499,6 +516,29 @@ describe("PromotedAttributesCard", () => {
             await reported();
 
             expect(names()).toEqual([ "Due", unnamed("owner"), unnamed("priority") ]);
+        });
+
+        it("ignores a change to an attribute of another note", async () => {
+            draw();
+            defined = [ ...defined, definition("label:priority") ];
+            mocks.isAffecting = false;
+            await reported();
+            expect(names()).toEqual([ "Due", unnamed("owner") ]);
+            mocks.isAffecting = true;
+            await reported();
+            expect(names()).toEqual([ "Due", unnamed("owner"), unnamed("priority") ]);
+        });
+
+        it("deletes nothing when the editor discards a definition not made yet", async () => {
+            draw();
+            act(() => { adder()?.click(); });
+            await act(async () => {
+                mocks.detail.callbacks.onDelete();
+                await flush();
+            });
+            expect(mocks.detail.opts).toBeNull();
+            expect(mocks.bulk).not.toHaveBeenCalled();
+            expect(mocks.removeOwned).not.toHaveBeenCalled();
         });
 
         /** A definition the reader left unpromoted is not one the items can show. */

@@ -1,3 +1,45 @@
 .note-detail-spreadsheet > .spreadsheet {
     height: 100%;
 }
+
+.spreadsheet-dark-mode-filter {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+/* Univer darkens the colors of cells, so its swatches darken them the same way (`dark_mode.ts`).
+   A swatch inside a spreadsheet follows that spreadsheet; a picker under `body` follows
+   `spreadsheet-dark-cells`. */
+html.univer-dark .spreadsheet:not(.always-light),
+html.univer-dark.spreadsheet-dark-cells {
+    :is(
+        :is([data-u-comp="color-picker"], [data-u-comp="color-picker-panel"]) span,
+        button[aria-pressed] > span
+    )[style*="background-color"]:not(.spreadsheet.always-light *) {
+        position: relative;
+        background-clip: text;
+
+        &::before {
+            content: "";
+            position: absolute;
+            inset: -1px;
+            border: inherit;
+            border-color: transparent;
+            border-radius: inherit;
+            background-color: inherit;
+            background-clip: padding-box;
+            filter: url("#spreadsheet-dark-mode-colors");
+        }
+    }
+
+    :is(.univerjs-icon-paint-bucket-double-icon, .univerjs-icon-font-color-double-icon)
+        rect:not([fill^="var"], [fill="colorChannel1"], .spreadsheet.always-light *) {
+        filter: url("#spreadsheet-dark-mode-colors");
+    }
+}
+
+html.univer-dark .spreadsheet.always-light [data-range-selector]:not(footer *) {
+    background-color: #fff !important;
+}

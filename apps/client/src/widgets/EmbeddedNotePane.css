@@ -25,6 +25,18 @@
     }
 }
 
+.tn-overlay-panel.tn-embedded-note-panel-docked {
+    flex-shrink: 0;
+    width: var(--embedded-note-sidebar-width, 380px);
+    max-width: 50%;
+    border: 0;
+    border-inline-start: 1px solid var(--main-border-color);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--main-background-color);
+    backdrop-filter: none;
+}
+
 .tn-embedded-note-actions {
     display: flex;
     align-items: center;
@@ -44,6 +56,7 @@
 
     .promoted-attribute-cell {
         > .input-group,
+        > .picker-input,
         > .promoted-attribute-values {
             flex: 1;
             min-width: 0;

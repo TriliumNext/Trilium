@@ -4,6 +4,7 @@ import server from "./server.js";
 import ws from "./ws.js";
 import froca from "./froca.js";
 import linkService from "./link.js";
+import { openUrlExternally } from "./open.js";
 import { handleSystemBack } from "./system_back.js";
 
 function setupGlobs() {
@@ -45,7 +46,7 @@ function setupGlobs() {
     });
 
     $("body").on("click", "a.external", function () {
-        window.open($(this).attr("href"), "_blank");
+        openUrlExternally($(this).attr("href"));
 
         return false;
     });

@@ -1,4 +1,6 @@
-import { type AttributeRow, BUILTIN_ATTRIBUTES } from "@triliumnext/commons";
+import {
+    type AttributeRow, BUILTIN_ATTRIBUTES, isReminderServiceLabel
+} from "@triliumnext/commons";
 
 import searchService from "./search/services/search.js";
 import becca from "../becca/becca.js";
@@ -87,7 +89,10 @@ function completeAttributeNames(foundNames: string[], type: string, nameLike: st
         }
     }
 
-    names = names.filter((name) => !["internalLink", "imageLink", "includeNoteLink", "relationMapLink", "internalBookmark"].includes(name));
+    const linkNames = [
+        "internalLink", "imageLink", "includeNoteLink", "relationMapLink", "internalBookmark"
+    ];
+    names = names.filter((name) => !linkNames.includes(name) && !isReminderServiceLabel(name));
 
     names.sort((a, b) => {
         const aPrefix = a.toLowerCase().startsWith(nameLike);

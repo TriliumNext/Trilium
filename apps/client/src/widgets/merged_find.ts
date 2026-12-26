@@ -1,7 +1,10 @@
 import { scrollRectIntoView } from "../services/highlight_matches";
 import type { FindResult } from "./find";
 import type { ScrollRailTarget } from "./scroll_rail_markers";
-import { getEmbedFindTarget, revealContentEmbed } from "./type_widgets/text/content_embed_tools";
+import {
+    type FindChangeReason, getEmbedFindTarget, revealContentEmbed, watchEmbedFindTargets
+} from "./type_widgets/text/content_embed_tools";
+import { mountWaitingEmbeds } from "./type_widgets/text/mount_turns";
 
 /** The options of a search of "Search in note". */
 export interface FindOptions {
@@ -91,13 +94,23 @@ export default class MergedFind implements FindTarget {
     private total = 0;
     private current: Run | null = null;
     private searchId = 0;
+    /** Whether a search waits for embeds to mount. It searches the targets that they add. */
+    private isMounting = false;
 
     constructor(readonly host: HostFindTarget) {}
 
     async find(term: string, options: FindOptions, check?: FindCheck) {
         const searchId = ++this.searchId;
         this.highlight(null);
-        const embeds = this.host.getEmbeds().flatMap((embed) => {
+        const hostEmbeds = this.host.getEmbeds();
+        this.isMounting = true;
+        const mounting = mountWaitingEmbeds(hostEmbeds);
+        if (mounting) await mounting;
+        this.isMounting = false;
+        if (mounting && (searchId !== this.searchId || check?.() === false)) {
+            return this.total;
+        }
+        const embeds = hostEmbeds.flatMap((embed) => {
             const target = getEmbedFindTarget(embed);
             return target ? [ { embed, target, count: 0 } ] : [];
         });
@@ -252,6 +265,16 @@ export default class MergedFind implements FindTarget {
     /** Watches the content of the host. The embeds are targets of their own. */
     watchContent(callback: () => void) {
         return this.host.watchContent?.(callback) ?? (() => {});
+    }
+
+    /**
+     * Calls `callback` as `watchEmbedFindTargets()` does for the embeds inside `container`, apart
+     * from the targets that a search waits for.
+     */
+    watchEmbeds(container: HTMLElement, callback: (reason: FindChangeReason) => void) {
+        return watchEmbedFindTargets(container, (reason) => {
+            if (!this.isMounting) callback(reason);
+        });
     }
 
     /** Counts the matches of every target anew, which rebuilds their lists, then lays them out. */

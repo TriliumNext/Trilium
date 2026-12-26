@@ -53,4 +53,15 @@ describe("editorHtmlToMarkdown", () => {
         expect(editorHtmlToMarkdown("<p><br></p>")).toBe("");
         expect(editorHtmlToMarkdown("")).toBe("");
     });
+
+    it("keeps the text of what Markdown has no form for here, and drops what is not text", () => {
+        expect(editorHtmlToMarkdown("<p><strong>bold</strong> <a>no target</a><!-- note --></p>"))
+            .toBe("bold no target");
+        expect(editorHtmlToMarkdown("<pre>bare<br>block</pre>")).toBe("```\nbare\nblock\n```");
+    });
+
+    it("numbers the items nested in a bulleted list", () => {
+        expect(editorHtmlToMarkdown("<ul><li>a<ol><li>b</li><li>c</li></ol></li></ul>"))
+            .toBe("- a\n  1. b\n  2. c");
+    });
 });

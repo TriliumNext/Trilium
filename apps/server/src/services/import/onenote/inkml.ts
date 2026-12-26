@@ -9,7 +9,7 @@
  * measures in those pixels, so the ink keeps its place next to the text.
  */
 
-import { dropRepeatedPoints, encodePoints, MAX_STROKE_SIZE, type SerializedStroke } from "@triliumnext/commons";
+import { dropRepeatedPoints, encodePoints, MAX_STROKE_SIZE, pathToPoints, polygonToPoints, type SerializedStroke } from "@triliumnext/commons";
 import { HTMLElement, parse } from "node-html-parser";
 
 import { parseColor } from "./converter.js";
@@ -89,7 +89,7 @@ function convertTrace(text: string, brush: Brush, format: TraceFormat): Serializ
             : EVEN_PRESSURE;
         points.push(x * format.scale, y * format.scale, pressure);
     }
-    const kept = dropRepeatedPoints(points);
+    const kept = format.maxPressure === undefined ? straightenShape(dropRepeatedPoints(points)) : dropRepeatedPoints(points);
     if (!kept.length) return undefined;
 
     // A pen has a round tip. The tip of a highlighter is a tall rectangle, which is as wide a swath
@@ -105,6 +105,35 @@ function convertTrace(text: string, brush: Brush, format: TraceFormat): Serializ
         p: encodePoints(kept)
     };
 }
+
+/**
+ * Returns the points of a shape (a line, a rectangle or another polygon that OneNote draws from its
+ * vertices alone) along straight sides with sharp corners, through `pathToPoints()` or, for a closed
+ * shape, `polygonToPoints()`; the client's `StrokeBuilder` would round its few points into curves.
+ * Other ink is returned as it is. A trace is a shape when no two of its points lie closer than
+ * `SHAPE_MIN_SIDE` pixels, which handwritten ink never does.
+ */
+function straightenShape(points: number[]) {
+    const vertices: number[][] = [];
+    for (let index = 0; index < points.length; index += 3) {
+        vertices.push([ points[index], points[index + 1] ]);
+    }
+    if (vertices.length < 2) return points;
+    for (let index = 1; index < vertices.length; index++) {
+        const [ fromX, fromY ] = vertices[index - 1];
+        const [ toX, toY ] = vertices[index];
+        if (Math.hypot(toX - fromX, toY - fromY) < SHAPE_MIN_SIDE) return points;
+    }
+
+    const pressure = points[2];
+    const [ first ] = vertices;
+    const last = vertices[vertices.length - 1];
+    const isClosed = vertices.length > 3 && first[0] === last[0] && first[1] === last[1];
+    return isClosed ? polygonToPoints(vertices.slice(0, -1), pressure) : pathToPoints(vertices, pressure);
+}
+
+/** The shortest side of a shape, in pixels. */
+const SHAPE_MIN_SIDE = 16;
 
 /** Returns the color as `#rrggbb`, or `undefined` for ink that takes the text color of the theme. */
 function convertColor(color: string) {

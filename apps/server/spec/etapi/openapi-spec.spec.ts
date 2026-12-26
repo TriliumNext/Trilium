@@ -12,6 +12,7 @@ import etapiBackupRoute from "../../src/etapi/backup.js";
 import etapiBranchRoutes from "../../src/etapi/branches.js";
 import etapiMetricsRoute from "../../src/etapi/metrics.js";
 import etapiNoteRoutes from "../../src/etapi/notes.js";
+import etapiNotificationRoutes from "../../src/etapi/notifications.js";
 import etapiRevisionsRoutes from "../../src/etapi/revisions.js";
 import etapiSpecialNoteRoutes from "../../src/etapi/special_notes.js";
 
@@ -68,6 +69,7 @@ function collectEtapiRoutes() {
     etapiBranchRoutes.register(router);
     etapiMetricsRoute.register(router);
     etapiNoteRoutes.register(router);
+    etapiNotificationRoutes.register(router);
     etapiRevisionsRoutes.register(router);
     etapiSpecialNoteRoutes.register(router);
 

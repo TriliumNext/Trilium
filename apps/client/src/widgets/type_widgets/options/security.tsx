@@ -113,9 +113,7 @@ function WhereToEnableHint({ configKey, envVar }: { configKey: string; envVar: s
         <CardSection>
             <Collapsible title={t("security.how_to_enable")}>
                 <p>{t("security.server_config_hint")}</p>
-                {/* `text/x-toml` is Trilium's entry for INI-family files — it is backed by
-                    highlight.js's `ini` grammar, which is what config.ini actually is. */}
-                <CodeBlock mimeType="text/x-toml" code={`[Security]\n${configKey}=true`} />
+                <CodeBlock mimeType="text/x-ini" code={`[Security]\n${configKey}=true`} />
                 <p>{t("security.server_env_hint")}</p>
                 <CodeBlock mimeType="text/x-sh" code={`${envVar}=true`} />
             </Collapsible>

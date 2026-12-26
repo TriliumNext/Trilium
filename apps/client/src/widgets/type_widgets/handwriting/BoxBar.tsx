@@ -1,4 +1,3 @@
-import type { TargetedPointerEvent } from "preact";
 import { useRef } from "preact/hooks";
 
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
@@ -12,32 +11,27 @@ export interface BoxBarAction {
 
 interface BoxBarProps {
     actions: BoxBarAction[];
-    /**
-     * Called for a press on the bar outside its buttons, which moves the box. Without it, the
-     * press goes on to the surface, which moves its selection for a press on the bar.
-     */
-    onMoveStart?(e: TargetedPointerEvent<HTMLElement>): void;
+    /** Whether the bar starts with the grip that moves the selection. */
+    grip?: boolean;
 }
 
 /**
- * The bar over a box on the paper: a grip that moves the box, and the buttons that act on it. A
- * text box, a note box and the selection of the surface each have one.
+ * The bar over the selection of the surface: a grip, which a drag moves the selection by, and the
+ * buttons that act on it.
  *
  * A button acts when the pointer that pressed it is lifted, and on `click` only from the keyboard:
  * iOS sends no `click` after the surface cancels a `touchstart`, as it does under the selection.
  */
-export default function BoxBar({ actions, onMoveStart }: BoxBarProps) {
+export default function BoxBar({ actions, grip = true }: BoxBarProps) {
     const pressedRef = useRef<{ pointerId: number, button: HTMLButtonElement } | undefined>(undefined);
 
     return (
         <div
             className="handwriting-box-bar"
             onPointerDown={(e) => {
+                // A press outside the buttons goes on to the surface, which moves the selection.
                 const button = getButton(e.target);
-                if (!button) {
-                    onMoveStart?.(e);
-                    return;
-                }
+                if (!button) return;
                 // A press on a button is not the start of a drag.
                 e.stopPropagation();
                 pressedRef.current = { pointerId: e.pointerId, button };
@@ -55,7 +49,7 @@ export default function BoxBar({ actions, onMoveStart }: BoxBarProps) {
             }}
         >
             <OverlayControlGroup titlePosition="top">
-                <span className="handwriting-box-grip bx bx-move" aria-hidden="true" />
+                {grip && <span className="handwriting-box-grip bx bx-move" aria-hidden="true" />}
                 {actions.map(({ icon, title, run }) => (
                     <OverlayControlButton
                         key={icon}

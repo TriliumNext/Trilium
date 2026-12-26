@@ -8,7 +8,7 @@ import type FNote from "../entities/fnote.js";
 import attributes from "../services/attributes.js";
 import { executeBulkActions } from "../services/bulk_action.js";
 import clipboard from "../services/clipboard.js";
-import { copyTextWithToast } from "../services/clipboard_ext.js";
+import { copyNoteLinkWithToast, copyTextWithToast } from "../services/clipboard_ext.js";
 import dialogService from "../services/dialog.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
@@ -22,6 +22,7 @@ import utils from "../services/utils.js";
 import { showImageCompressionDialog } from "../widgets/dialogs/image_compression/image_compression_dialog.jsx";
 import type NoteTreeWidget from "../widgets/note_tree.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
+import { buildExportMenuItems } from "./export_menu_items.js";
 import NoteColorPicker from "./custom-items/NoteColorPicker.jsx";
 
 // TODO: Deduplicate once client/server is well split.
@@ -315,9 +316,31 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
         { title: t("tree-context-menu.import-into-note"), command: "importIntoNote", uiIcon: "bx bx-import", enabled: notSearch && noSelectedNotes && notOptionsOrHelp },
 
-        { title: t("tree-context-menu.export"), command: "exportNote", uiIcon: "bx bx-export", enabled: notSearch && noSelectedNotes && notOptions },
+        ...buildExportMenuItems<TreeCommandNames>(note, resolved.notePath, notSearch && noSelectedNotes && notOptions),
 
         { kind: "separator" },
+
+        {
+            title: t("tree-context-menu.reminders"),
+            uiIcon: "bx bx-alarm",
+            enabled: noSelectedNotes && notOptionsOrHelp,
+            items: [
+                {
+                    title: t("reminder_dialog.set_reminder"),
+                    uiIcon: "bx bx-alarm",
+                    enabled: noSelectedNotes && notOptionsOrHelp,
+                    handler: () => appContext.triggerCommand("showReminderDialog",
+                        { noteId: note.noteId })
+                },
+                {
+                    title: t("tree-context-menu.reminders-in-subtree"),
+                    uiIcon: "bx bx-alarm-exclamation",
+                    enabled: noSelectedNotes && notOptionsOrHelp && notSearch,
+                    handler: () => appContext.triggerCommand("showReminderList",
+                        { ancestorNoteId: note.noteId })
+                }
+            ]
+        },
 
         {
             title: t("tree-context-menu.search-in-subtree"),
@@ -380,7 +403,11 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
                 { kind: "separator" },
 
+                { title: t("tree-context-menu.copy-link-to-note"), command: "copyNoteLink", keyboardShortcut: "copyNoteLink", uiIcon: "bx bx-link", enabled: true },
                 { title: t("tree-context-menu.copy-note-path-to-clipboard"), command: "copyNotePathToClipboard", uiIcon: "bx bx-directions", enabled: true },
+
+                { kind: "separator" },
+
                 { title: t("tree-context-menu.recent-changes-in-subtree"), command: "recentChangesInSubtree", uiIcon: "bx bx-history", enabled: noSelectedNotes && notOptionsOrHelp }
             ].filter(Boolean) as MenuItem<TreeCommandNames>[]
         }
@@ -468,6 +495,8 @@ export async function handleTreeContextMenuSelect(
         // Not `navigator.clipboard`: it is undefined outside secure contexts, and Trilium is
         // routinely served over plain HTTP on a LAN. Matches the breadcrumb's copy of this command.
         copyTextWithToast(`#${notePath}`);
+    } else if (command === "copyNoteLink") {
+        void copyNoteLinkWithToast(notePath);
     } else if (command) {
         component.triggerCommand<TreeCommandNames>(command, {
             node: resolved.node,

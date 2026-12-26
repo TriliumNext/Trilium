@@ -1,3 +1,4 @@
+import type { InlineEmbedSource } from "@triliumnext/ckeditor5";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ renderMermaidSvg: vi.fn<(source: string) => Promise<string>>() }));
@@ -17,6 +18,21 @@ describe("getInlineEmbedType", () => {
         expect(codeBlock.contentType).toBe("extendedCodeBlock");
         expect(await codeBlock.load()).toBe(InlineCodeEmbed);
     });
+
+    it("has a placeholder for the code editor only, which a note can hold many of", async () => {
+        const source: InlineEmbedSource = {
+            language: "text-x-python",
+            getSource: () => "pass",
+            setSource: () => {},
+            subscribe: () => () => {},
+            isReadOnly: () => false
+        };
+        const embed = document.createElement("figure");
+        const placeholder = await getInlineEmbedType(source.language)
+            .renderPlaceholder?.(source, embed);
+        expect(placeholder?.querySelector("pre .cm-content")?.textContent).toBe("pass\n");
+        expect(getInlineEmbedType("mermaid").renderPlaceholder).toBeUndefined();
+    });
 });
 
 describe("Mermaid source embed", () => {
@@ -32,8 +48,8 @@ describe("Mermaid source embed", () => {
         const container = document.createElement("div");
 
         mocks.renderMermaidSvg.mockResolvedValueOnce("<svg class=\"diagram\"></svg>");
-        await mermaid?.renderPreview("graph TD", container);
-        expect(mocks.renderMermaidSvg).toHaveBeenCalledWith("graph TD");
+        await mermaid?.renderPreview("graph TD", container, { mermaidTheme: "dark" });
+        expect(mocks.renderMermaidSvg).toHaveBeenCalledWith("graph TD", "dark");
         expect(container.querySelector("svg.diagram")).not.toBeNull();
 
         mocks.renderMermaidSvg.mockRejectedValueOnce(new Error("parse error"));
