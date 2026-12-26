@@ -24,6 +24,7 @@ import { consumeBookmark } from "../../../services/bookmark_jump";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import { applyNoteImageVersions } from "../../../services/image_urls";
 import link, { parseNavigationStateFromUrl, type ViewScope } from "../../../services/link";
 import {
     createEditorHeadings, findTarget, type LinkTarget, splitTargetParameters
@@ -397,6 +398,8 @@ export default function EditableText({
         if (editor?.plugins.has("ImageEditingSource")) {
             editor.plugins.get("ImageEditingSource").refresh();
         }
+        // Included previews are rendered outside CKEditor's image model.
+        containerRef.current?.querySelectorAll(".include-note[data-note-id]").forEach(applyNoteImageVersions);
     });
 
     useTriliumEvent("executeWithTextEditor", async ({ callback, resolve, ntxId: eventNtxId }) => {
