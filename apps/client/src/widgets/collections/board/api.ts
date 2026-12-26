@@ -260,6 +260,7 @@ export default class BoardApi {
                 isProtected: this.parentNote.isProtected,
                 ...(template?.options ?? {}),
                 attributes: this.attributesFor(column, icon),
+                unsetLabels: this.unsetLabelsFor(column),
                 ...(first ? { target: "before", targetBranchId: first } : {})
             });
 
@@ -332,6 +333,11 @@ export default class BoardApi {
             value: column,
             isInheritable: false
         } ];
+    }
+
+    /** Keeps the default of the grouping label from moving a new inbox card to another column. */
+    private unsetLabelsFor(column: string) {
+        return column === INBOX_COLUMN && !this.isRelationMode ? [ this.statusAttribute ] : undefined;
     }
 
     /**
@@ -1458,10 +1464,12 @@ export default class BoardApi {
 
         // An existing definition is updated as it stands, so a board deliberately left unpromoted —
         // by the user, or by migration 0240 where it had no field to begin with — does not gain one.
+        const existing = this.statusDefinition?.definition ?? created;
         const definition = {
-            ...(this.statusDefinition?.definition ?? created),
+            ...existing,
             labelType: "select" as const,
-            selectOptions: columns
+            selectOptions: columns,
+            defaultValue: this.defaultAmong(columns, existing.defaultValue)
         };
 
         // Written by name rather than by attribute id, so that two syncs which overlap — a column
@@ -1479,6 +1487,17 @@ export default class BoardApi {
         );
     }
 
+    /** The default for `columns`: renamed with its column, and dropped once the column is deleted. */
+    private defaultAmong(columns: string[], defaultValue: string | undefined) {
+        if (defaultValue === undefined || columns.includes(defaultValue)
+            || !this.statusDefinition?.options.includes(defaultValue)) {
+            return defaultValue;
+        }
+
+        const renamed = this.pending.renames.get(defaultValue);
+        return renamed !== undefined && columns.includes(renamed) ? renamed : undefined;
+    }
+
     /** Creates a card beside another one, which is what a field between two cards makes. */
     async insertRowAtPosition(
         column: string,
@@ -1494,7 +1513,8 @@ export default class BoardApi {
             title,
             isProtected: this.parentNote.isProtected,
             ...(template?.options ?? {}),
-            attributes: this.attributesFor(column, icon)
+            attributes: this.attributesFor(column, icon),
+            unsetLabels: this.unsetLabelsFor(column)
         });
 
         if (!note || !branch) {

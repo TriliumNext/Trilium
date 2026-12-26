@@ -682,6 +682,21 @@ export function AttributeForm({ opts, attrType: initialAttrType, currentNoteId, 
                     </OptionsRow>
                 )}
 
+                {attrType === "label-definition" && (
+                    <OptionsRow
+                        name="attr-default-value"
+                        label={t("attribute_detail.default_value")}
+                        description={t("attribute_detail.default_value_title")}
+                    >
+                        <FormTextBox
+                            className="attr-input-default-value"
+                            currentValue={definition.defaultValue ?? ""}
+                            disabled={!isOwned}
+                            onChange={(defaultValue) => commitDefinition({ defaultValue })}
+                        />
+                    </OptionsRow>
+                )}
+
                 {/* What is filled in comes first, what is switched on after it, so that the toggles read
                     as one block rather than as interruptions between the fields. */}
                 {isDefinition(attrType) && !opts.hideMultiplicity && (

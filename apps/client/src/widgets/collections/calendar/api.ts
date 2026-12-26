@@ -7,6 +7,7 @@ import {
     EVENT_DATE_LABELS,
     EVENT_LABELS,
     type EventDateLabelName,
+    listEventDateWriteNames,
     planEventDateWrites,
     readEventLabels,
     RECURRENCE_EXCEPTION_LABEL
@@ -25,8 +26,8 @@ import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
 import {
-    planReminderWrites, readNewEventReminder, readReminderLabels, type ReminderDraft,
-    writeReminderLabels
+    getNewChildLabelReader, planReminderWrites, readNewEventReminder, readReminderLabels,
+    type ReminderDraft, writeReminderLabels
 } from "../reminder_model";
 import { parseRecurrence } from "./recurrence_model";
 import { type EventDates, getEventLabelReaders, readEndLeadLimit } from "./utils";
@@ -60,6 +61,9 @@ export async function newEvent(parentNote: FNote, {
     title, startDate, endDate, startTime, endTime, componentId, template, reminder
 }: NewEventOpts) {
     const dates: EventDates = { startDate, endDate, startTime, endTime };
+    const givenNames = new Set<string>(EVENT_DATE_LABELS.filter((name) => dates[name]));
+    const dateNames = listEventDateWriteNames(await getNewChildLabelReader(
+        parentNote, template?.options.type ?? "text", template?.options.templateNoteId));
 
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {
@@ -72,6 +76,10 @@ export async function newEvent(parentNote: FNote, {
             const value = dates[name];
             return value ? [ { type: "label" as const, name, value } ] : [];
         }),
+        // A default would lengthen the event or give it a time. The calendar reads a label that
+        // `#calendar:startDate` or similar names before the stock one, so its default would also
+        // replace a given date.
+        unsetLabels: dateNames.filter((name) => !givenNames.has(name)),
         activate: false
     }, componentId);
 

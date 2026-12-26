@@ -79,6 +79,13 @@ export interface NoteParams {
     target?: "into";
     /** Attributes to be set on the note. These are set atomically on note creation, so entity changes are not sent for attributes defined here. */
     attributes?: Omit<AttributeRow, "noteId" | "attributeId">[];
+    /**
+     * Gives the note the `default=` of the label definitions it sees. Off unless the caller asks, as an
+     * import, a script or an ETAPI client can add its own labels after the note is created.
+     */
+    appliesLabelDefaults?: boolean;
+    /** Labels that don't get the `default=` of their definition, for a caller to which "no value" means something. */
+    unsetLabels?: string[];
 }
 
 function getNewNotePosition(parentNote: BNote) {
@@ -214,18 +221,26 @@ function getTemplateTitleTemplate(templateNote: BNote) {
         .find((label) => sourceNoteIds.has(label.noteId))?.value ?? null;
 }
 
+/**
+ * The values a creation-time template (`#titleTemplate`, a label definition's `default=`) can read:
+ * - now
+ * - parentNote
+ */
+function getCreationTemplateVariables(parentNote: BNote) {
+    const localNow = date_utils.localNowDateTime();
+    const now = dayjs(localNow);
+    // `dayjs()` converts to the time zone of the server, which can be on another day than the client.
+    const offset = localNow.match(/[+-]\d{2}:?\d{2}$/)?.[0];
+    return { now: offset ? now.utcOffset(offset) : now, parentNote };
+}
+
 function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, source: string) {
     let title = t("notes.new-note");
 
     if (titleTemplate !== null) {
-        const now = dayjs(date_utils.localNowDateTime());
-
-        // "officially" injected values:
-        // - now
-        // - parentNote
         title = evaluateTemplateSafe(
             titleTemplate,
-            { now, parentNote },
+            getCreationTemplateVariables(parentNote),
             title,
             source
         );
@@ -237,6 +252,69 @@ function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, 
     title = sanitizeHtml(title);
 
     return title;
+}
+
+/** Matches a template that reads what a protected parent note encrypts. Attribute values are stored as plain text. */
+const ENCRYPTED_PARENT_FIELD = /\$\{\s*parentNote\.(?:title|content)\b/;
+
+/**
+ * Gives a new note the `default=` of each label definition it sees (owned, inherited from a parent
+ * or lent by a template) whose label it does not hold yet, so a value passed on creation, copied by
+ * `child:` or lent by a template always wins. A default that fails to evaluate or comes out empty
+ * sets nothing. As in the promoted attributes, only the first definition of a label counts.
+ *
+ * A definition in `params.attributes` describes the notes below or made from the new note, not the
+ * note itself, so its label gets no default. One copied by `child:` is meant for the note and applies.
+ */
+function applyLabelDefaults(
+    note: BNote, parentNote: BNote, params: Pick<NoteParams, "attributes" | "unsetLabels"> = {}
+) {
+    // Entity events are held back during creation, so the branch hasn't invalidated the cache yet: a
+    // cache filled while saving the passed attributes would lack the inherited definitions.
+    note.invalidateThisCache();
+
+    // A template would otherwise keep the value it was created with and lend it to every note made from it.
+    if (note.isInHiddenSubtree() || [ note, ...note.getAncestors() ].some(isTemplate)) {
+        return;
+    }
+
+    const handledNames = new Set(params.unsetLabels);
+    for (const { type, name } of params.attributes ?? []) {
+        if (type === "label" && name.startsWith("label:")) {
+            handledNames.add(name.substring("label:".length));
+        }
+    }
+
+    for (const definition of note.getLabels()) {
+        if (!definition.name.startsWith("label:")) {
+            continue;
+        }
+
+        const name = definition.getDefinedName();
+        if (!name.trim() || isReminderServiceLabel(name) || handledNames.has(name) || note.hasLabel(name)) {
+            continue;
+        }
+        handledNames.add(name);
+
+        const { defaultValue } = definition.getDefinition();
+        if (!defaultValue || (parentNote.isProtected && ENCRYPTED_PARENT_FIELD.test(defaultValue))) {
+            continue;
+        }
+
+        const value = evaluateTemplateSafe(
+            defaultValue,
+            getCreationTemplateVariables(parentNote),
+            "",
+            `default of label definition '${definition.name}' on note '${definition.noteId}'`
+        );
+        if (value !== "") {
+            note.setLabel(name, value);
+        }
+    }
+}
+
+function isTemplate(note: BNote) {
+    return note.hasOwnedLabel("template") || note.hasOwnedLabel("workspaceTemplate");
 }
 
 interface GetValidateParams {
@@ -398,6 +476,10 @@ function createNewNote(params: NoteParams): {
         if (templateTitle !== null) {
             note.title = templateTitle;
             note.save();
+        }
+
+        if (params.appliesLabelDefaults) {
+            applyLabelDefaults(note, parentNote, params);
         }
 
         eventService.emit(eventService.ENTITY_CREATED, { entityName: "notes", entity: note });
@@ -1925,6 +2007,7 @@ function getNoteIdMapping(origNote: BNote) {
 export default {
     createNewNote,
     createNewNoteWithTarget,
+    applyLabelDefaults,
     updateNoteData,
     getNamedAttachments,
     getPortableContent,

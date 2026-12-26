@@ -110,6 +110,7 @@ function renameInDefinition(board: BNote, attribute: string, oldValue: string, n
 
     definition.value = promotedAttributeDefinitionParser.serialize({
         ...parsed,
+        defaultValue: parsed.defaultValue === oldValue ? newValue : parsed.defaultValue,
         // In place, so the column keeps the position it is drawn in.
         selectOptions: parsed.selectOptions.map(option => option === oldValue ? newValue : option)
     }, "label");
