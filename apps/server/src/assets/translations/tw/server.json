@@ -773,6 +773,7 @@
     "fault-unreadable": "無法讀取此筆記的提醒",
     "fault-unsupported": "尚未支援此筆記提醒的重複週期設定",
     "more-due": "還有更多已到期的提醒",
-    "due-text": "截止日期為 {{- start}}。"
+    "due-text": "截止日期為 {{- start}}。",
+    "mark-as": "標記為..."
   }
 }
