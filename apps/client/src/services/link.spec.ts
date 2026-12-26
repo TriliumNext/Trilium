@@ -663,6 +663,24 @@ describe("goToLinkExt", () => {
         return { type: "click", which: 1, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...extra } as any;
     }
 
+    function editableTextLink() {
+        const split = $("<div data-ntx-id='ntx1'>"
+            + "<div class='ck-content note-detail-editable-text-editor'>"
+            + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
+        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+        return {
+            openSpy,
+            follow(evt: ReturnType<typeof leftClick>, href: string) {
+                goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
+            },
+            cleanup() {
+                openSpy.mockRestore();
+                split.remove();
+            }
+        };
+    }
+
     it("returns true immediately for data: links without navigating", () => {
         expect(goToLinkExt(null, "data:text/plain;base64,AAAA")).toBe(true);
         expect(triggerCommand).not.toHaveBeenCalled();
@@ -960,28 +978,21 @@ describe("goToLinkExt", () => {
         $editor.remove();
     });
 
-    it("follows a link in an editable text note on a ctrl+click or a double click", async () => {
-        const split = $("<div data-ntx-id='ntx1'>"
-            + "<div class='ck-content note-detail-editable-text-editor'>"
-            + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
-        const follow = (evt: ReturnType<typeof leftClick>, href: string) =>
-            goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
-        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    it("follows a link in an editable text note on a double click", async () => {
+        const { follow, openSpy, cleanup } = editableTextLink();
 
-        for (const evt of [ leftClick({ ctrlKey: true }), leftClick({ type: "dblclick" }) ]) {
-            follow(evt, "#root/aaaaaaaaaaaa");
-            follow(evt, "https://example.com");
-        }
-        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(2);
+        follow(leftClick({ type: "dblclick" }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ type: "dblclick" }), "https://example.com");
+        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(1);
         expect(openInCurrentNoteContext).toHaveBeenLastCalledWith(
             expect.anything(), "root/aaaaaaaaaaaa", expect.anything());
-        expect(openSpy).toHaveBeenCalledTimes(2);
+        expect(openSpy).toHaveBeenCalledTimes(1);
         expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
 
         // A link to blocks of the note it is in jumps to them.
-        follow(leftClick({ ctrlKey: true }), "#root/abcdefghijkl?block=h");
+        follow(leftClick({ type: "dblclick" }), "#root/abcdefghijkl?block=h");
         await vi.waitFor(() => expect(showBlockReference).toHaveBeenCalledOnce());
-        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(2);
+        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(1);
 
         // Shift and the middle button still open the note elsewhere.
         follow(leftClick({ ctrlKey: true, shiftKey: true }), "#root/aaaaaaaaaaaa");
@@ -991,8 +1002,51 @@ describe("goToLinkExt", () => {
             "root/aaaaaaaaaaaa", expect.objectContaining({ activate: true }));
         expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(2);
         expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("openInWindow", expect.anything());
-        openSpy.mockRestore();
-        split.remove();
+        cleanup();
+    });
+
+    it("opens a link in an editable text note in a new tab on a ctrl+click", async () => {
+        const { follow, openSpy, cleanup } = editableTextLink();
+
+        // A Ctrl+click opens a note link in a new tab and an external link in a new window.
+        follow(leftClick({ ctrlKey: true }), "#root/aaaaaaaaaaaa");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledExactlyOnceWith(
+            "root/aaaaaaaaaaaa", expect.objectContaining({ activate: false, placement: "afterCurrent" }));
+        expect(openInCurrentNoteContext).not.toHaveBeenCalled();
+
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true }), "https://example.com");
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
+        expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
+
+        // A link to blocks of the note it is in opens the note in a new tab,
+        // keeping the target block in its view scope.
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true }), "#root/abcdefghijkl?block=h");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledExactlyOnceWith(
+            "root/abcdefghijkl", expect.objectContaining({
+                activate: false,
+                placement: "afterCurrent",
+                viewScope: expect.objectContaining({ block: "h" })
+            }));
+        expect(showBlockReference).not.toHaveBeenCalled();
+        expect(openInCurrentNoteContext).not.toHaveBeenCalled();
+
+        // A Ctrl+double click is one gesture: only its first click opens a tab.
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true, detail: 1 }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ ctrlKey: true, detail: 2 }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ type: "dblclick", ctrlKey: true, detail: 2 }), "#root/aaaaaaaaaaaa");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledExactlyOnceWith(
+            "root/aaaaaaaaaaaa", expect.objectContaining({ activate: false, placement: "afterCurrent" }));
+        expect(openInCurrentNoteContext).not.toHaveBeenCalled();
+
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true, detail: 1 }), "https://example.com");
+        follow(leftClick({ ctrlKey: true, detail: 2 }), "https://example.com");
+        follow(leftClick({ type: "dblclick", ctrlKey: true, detail: 2 }), "https://example.com");
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
+        cleanup();
     });
 
     it("opens a note in place from the preview button of the link toolbar", () => {

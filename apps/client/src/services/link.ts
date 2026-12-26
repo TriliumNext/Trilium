@@ -240,8 +240,14 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
     const isDoubleClick = isLeftClick && evt?.type === "dblclick";
     const isPlainLeftClick = isLeftClick && !ctrlKey && !shiftKey && !isDoubleClick;
     const isInEditor = !!$link && isInEditableText($link);
-    // In the text being edited, these follow the link as the first button of its toolbar does.
-    const isFollowClick = isInEditor && isLeftClick && !shiftKey && (ctrlKey || isDoubleClick);
+    // In the text being edited, a double click follows the link as the first button of its toolbar does.
+    const isFollowClick = isInEditor && isDoubleClick && !shiftKey && !ctrlKey;
+    // Ctrl+click opens a note link in a new tab. The second click and the dblclick of a double
+    // click repeat that gesture, so ignore them.
+    const clickCount = evt && "detail" in evt ? evt.detail : 0;
+    if (isInEditor && isLeftClick && ctrlKey && (isDoubleClick || clickCount > 1)) {
+        return true;
+    }
     const openInNewTab = !isFollowClick
         && ((isLeftClick && (ctrlKey || targetIsBlank)) || isDoubleClick || isMiddleClick);
     const activate = (isLeftClick && ctrlKey && shiftKey) || (isMiddleClick && shiftKey);
@@ -332,8 +338,8 @@ function isInEditableText($link: JQuery<HTMLElement>) {
 }
 
 /**
- * Marks the document while Ctrl, or Cmd on macOS, is held: a click with it follows a link in the
- * text being edited, and `EditableText.css` shows a pointer over the link.
+ * Marks the document while Ctrl, or Cmd on macOS, is held: a click with it opens a link in the
+ * text being edited in a new tab, and `EditableText.css` shows a pointer over the link.
  */
 function setFollowLinkKeyHeld(isHeld: boolean) {
     document.documentElement.classList.toggle("follow-link-key-held", isHeld);
