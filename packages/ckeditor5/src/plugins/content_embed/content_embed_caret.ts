@@ -107,6 +107,12 @@ export default class ContentEmbedCaret extends Plugin {
                     : model.createPositionBefore(embed),
                 attributes: model.schema.getAttributesWithProperty(embed, "copyOnReplace", true)
             });
+            // Leaving a list's code block at the end starts the next item, as Enter does in a list.
+            if (edge === "end" && embed.hasAttribute("listItemId")) {
+                const split = editor.commands.get("splitListItemBefore");
+                split?.refresh();
+                if (split?.isEnabled) split.execute();
+            }
         };
         editor.editing.view.focus();
         if (joinsLatestStep && editor.plugins.has(EmbedHistory)) {
