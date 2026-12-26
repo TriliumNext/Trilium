@@ -100,7 +100,9 @@ La nostra documentazione è disponibile in diversi formati:
   [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
   [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
   board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
   location pins and GPX tracks, or a
   [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Navigazione veloce e facile tra le note, ricerca full-text e ancoraggio delle

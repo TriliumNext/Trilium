@@ -83,14 +83,16 @@ Trilium Notes(‘Trillium Notes’로 잘못 표기되기도 함)는 대규모 �
   지도](https://docs.triliumnotes.org/user-guide/note-types/relation-map), [노트
   지도](https://docs.triliumnotes.org/user-guide/note-types/note-map), 내장 [PDF
   뷰어](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)로 볼 수 있는 파일
-* [컬렉션](https://docs.triliumnotes.org/user-guide/collections)은 여러 노트를
-  [캘린더](https://docs.triliumnotes.org/user-guide/collections/calendar),
-  [표](https://docs.triliumnotes.org/user-guide/collections/table), [칸반
-  보드](https://docs.triliumnotes.org/user-guide/collections/kanban-board), 위치 핀과
-  GPX 트랙이 있는 [지도](https://docs.triliumnotes.org/user-guide/collections/geomap),
-  또는
-  [프레젠테이션](https://docs.triliumnotes.org/user-guide/collections/presentation)으로
-  보여 줍니다
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * [노트 간 빠르고 편리한
   탐색](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   전체 텍스트 검색 및 [노트 루트

@@ -98,15 +98,16 @@ Trilium Notes (иногда ошибочно пишется как "Trillium Not
   [карты заметок](https://docs.triliumnotes.org/user-guide/note-types/note-map),
   а также файлы со встроенным [просмотром
   PDF](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
-* [Коллекции](https://docs.triliumnotes.org/user-guide/collections) отображают
-  группу заметок в виде
-  [календаря](https://docs.triliumnotes.org/user-guide/collections/calendar),
-  [таблицы](https://docs.triliumnotes.org/user-guide/collections/table), [доски
-  Канбан](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
-  [географической
-  карты](https://docs.triliumnotes.org/user-guide/collections/geomap) с метками
-  местоположения и треками GPX или
-  [презентации](https://docs.triliumnotes.org/user-guide/collections/presentation)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
+  with due dates and reminders, a [geo
+  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Быстрая и простая [навигация между
   заметками](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   полнотекстовый поиск и [режим фокуса на
