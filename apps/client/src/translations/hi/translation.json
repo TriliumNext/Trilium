@@ -48,7 +48,8 @@
     "scripting-error": "स्क्रिप्ट नोट निष्पादित होने में विफल रहा",
     "unhandled-error": {
       "title": "एक बैकग्राउंड टास्क फ़ेल हो गया",
-      "details-button": "और विवरण देखें…"
+      "details-button": "और विवरण देखें…",
+      "details-title": "तकनीकी जानकारी"
     }
   },
   "code_buttons": {
@@ -65,7 +66,11 @@
     "help_on_links": "लिंक्स पर मदद।",
     "search_note": "नोट को नाम से खोजें",
     "link_title": "लिंक टाइटल",
-    "button_add_link": "लिंक जोड़ें"
+    "button_add_link": "लिंक डालें",
+    "edit_link": "लिंक संपादित करें",
+    "fix_link": "लिंक ठीक करें",
+    "button_fix_link": "लिंक ठीक करें",
+    "web_link": "वेब पेज"
   },
   "bulk_actions": {
     "other": "अन्य",
@@ -2560,5 +2565,10 @@
       "type-the-content-here": "यहाँ कंटेंट टाइप करें..।",
       "undefined-custom-task-state": "अपरिभाषित कस्टम टास्क स्टेट"
     }
+  },
+  "app_links": {
+    "note_not_found": "यह लिंक एक ऐसे नोट की ओर संकेत करता है जो इस डेटाबेस में नहीं है।",
+    "day_note_missing": "जर्नल में {{date}} के लिए कोई नोट नहीं है।",
+    "create_day_note": "बनाएँ"
   }
 }
