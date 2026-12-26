@@ -8,6 +8,7 @@ There are several ways to install Trilium on a server, each with its own advanta
 *   **Recommended**: [Docker Installation](Server%20Installation/1.%20Installing%20the%20server/Using%20Docker.md) - Available for **AMD64** and **ARM** architectures.
 *   [Packaged Server Installation](Server%20Installation/1.%20Installing%20the%20server/Packaged%20version%20for%20Linux.md)
 *   [PikaPods managed hosting](https://www.pikapods.com/pods?run=trilium-next)
+*   [NoctHost one-click VPS](https://nocthost.com/apps/trilium) - self-managed hourly Docker VPS with persistent SQLite storage.
 *   [Manual Installation](Server%20Installation/1.%20Installing%20the%20server/Manually.md)
 *   [Kubernetes](Server%20Installation/1.%20Installing%20the%20server/Using%20Kubernetes.md)
 *   [Cloudron](https://www.cloudron.io/store/com.github.trilium.cloudronapp.html)
