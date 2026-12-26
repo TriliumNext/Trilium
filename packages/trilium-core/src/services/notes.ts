@@ -1295,6 +1295,33 @@ export function saveLinks(note: BNote, content: string | Uint8Array) {
         throw new Error(`Unrecognized type '${note.type}'`);
     }
 
+    const existingLinks = addMissingLinks(note, foundLinks);
+
+    // marking links as deleted if they are not present on the page anymore
+    const unusedLinks = existingLinks.filter((existingLink) => !foundLinks.some((foundLink) => existingLink.value === foundLink.value && existingLink.name === foundLink.name));
+
+    for (const unusedLink of unusedLinks) {
+        unusedLink.markAsDeleted();
+    }
+
+    return { forceFrontendReload, content };
+}
+
+/** Record backlinks on creation without rewriting the supplied content or downloading images. */
+function addInternalLinks(note: BNote, content: string) {
+    const foundLinks: FoundLink[] = [];
+    if (note.type === "text") {
+        findInternalLinks(content, foundLinks);
+    } else if (note.isMarkdown()) {
+        findMarkdownInternalLinks(content, foundLinks);
+    } else {
+        return;
+    }
+
+    addMissingLinks(note, foundLinks);
+}
+
+function addMissingLinks(note: BNote, foundLinks: FoundLink[]) {
     // The links that the note inherits belong to the content of its template.
     const existingLinks = note.getOwnedRelations().filter((rel) => ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(rel.name));
 
@@ -1319,14 +1346,7 @@ export function saveLinks(note: BNote, content: string | Uint8Array) {
         // else the link exists, so we don't need to do anything
     }
 
-    // marking links as deleted if they are not present on the page anymore
-    const unusedLinks = existingLinks.filter((existingLink) => !foundLinks.some((foundLink) => existingLink.value === foundLink.value && existingLink.name === foundLink.name));
-
-    for (const unusedLink of unusedLinks) {
-        unusedLink.markAsDeleted();
-    }
-
-    return { forceFrontendReload, content };
+    return existingLinks;
 }
 
 function saveRevisionIfNeeded(note: BNote) {
@@ -1936,5 +1956,6 @@ export default {
     triggerNoteTitleChanged,
     saveRevisionIfNeeded,
     downloadImages,
+    addInternalLinks,
     asyncPostProcessContent
 };

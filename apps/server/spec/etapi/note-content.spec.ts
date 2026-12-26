@@ -103,6 +103,41 @@ describe("etapi/note-content", () => {
             .expect(204);
     });
 
+    it("records links on creation and preserves the returned blob and date", async () => {
+        const targetId = await createNote(app, token);
+        const utcDateModified = "2024-05-06 08:11:12.456Z";
+        const icon = "data:image/png;base64,"
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            + "+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        const html = `<p><a class="reference-link" href="#root/${targetId}">Target</a></p>`
+            + `<img src="${icon}"><span class="link-mention" data-favicon="${icon}"></span>`;
+
+        const markdown = `[Target](#root/${targetId}) [Again](#root/${targetId}) [[missingTarget]]`;
+
+        for (const note of [
+            { type: "text", content: html },
+            { type: "code", mime: "text/x-markdown", content: markdown }
+        ]) {
+            const created = await supertest(app)
+                .post("/etapi/create-note")
+                .auth(USER, token, { type: "basic" })
+                .send({ parentNoteId: "root", title: "Linker", ...note, utcDateModified })
+                .expect(201);
+            const { noteId, blobId } = created.body.note;
+            const saved = await supertest(app)
+                .get(`/etapi/notes/${noteId}`)
+                .auth(USER, token, { type: "basic" })
+                .expect(200);
+
+            expect.soft(becca.getNoteOrThrow(noteId).getContent(), note.type).toBe(note.content);
+            expect.soft(saved.body, note.type).toMatchObject({
+                utcDateModified,
+                blobId,
+                attributes: [ { type: "relation", name: "internalLink", value: targetId } ]
+            });
+        }
+    });
+
     it("refuses to read and write a protected note's content", async () => {
         const noteId = await createNote(app, token);
         const note = becca.getNoteOrThrow(noteId);
