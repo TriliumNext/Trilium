@@ -31,7 +31,7 @@ describe("todo_lists.css", () => {
         container.className = "ck-content";
         container.innerHTML = UNCHECKED_TASK;
         addParagraphStyles();
-        const checkbox = container.querySelector("input")!;
+        const checkbox = queryRequired<HTMLInputElement>(container, "input");
 
         await expectParagraphStyles(container, "underline", "0.85");
         checkbox.checked = true;
@@ -67,7 +67,7 @@ describe("todo_lists.css", () => {
         container.innerHTML = TODO_LIST;
         style.textContent = ".ck-content ol p { text-decoration: underline; opacity: 0.8; }";
 
-        const paragraph = container.querySelector("ol p")!;
+        const paragraph = queryRequired(container, "ol p");
         const actual = getComputedStyle(paragraph);
         expect(actual.textDecorationLine).toBe("underline");
         expect(actual.opacity).toBe("0.8");
@@ -113,7 +113,17 @@ function addParagraphStyles() {
 /** Query again while the checkbox is reconverted and the opacity transition finishes. */
 async function expectParagraphStyles(root: HTMLElement, line: string, opacity: string) {
     await expect.poll(() => {
-        const style = getComputedStyle(root.querySelector("li > p")!);
+        const paragraph = queryRequired(root, "li > p");
+        const style = getComputedStyle(paragraph);
         return [ style.textDecorationLine, style.opacity ];
     }).toEqual([ line, opacity ]);
+}
+
+/** Query an element that the fixture must contain. */
+function queryRequired<T extends Element>(root: ParentNode, selector: string): T {
+    const element = root.querySelector<T>(selector);
+    if (!element) {
+        throw new Error(`Expected an element matching "${selector}".`);
+    }
+    return element;
 }
