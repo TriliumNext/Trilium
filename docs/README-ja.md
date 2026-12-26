@@ -76,16 +76,13 @@ Trilium Notes（"Trillium Notes"
   描画、[マインドマップ](https://docs.triliumnotes.org/user-guide/note-types/mindmap)、[手書き](https://docs.triliumnotes.org/user-guide/note-types/handwriting)、[リレーションマップ](https://docs.triliumnotes.org/user-guide/note-types/relation-map)、[ノートマップ](https://docs.triliumnotes.org/user-guide/note-types/note-map)、さらに内蔵の
   [PDF ビューア](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
   で閲覧できる各種ファイル
-* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
-  group of notes as a
-  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
-  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
-  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
-  with due dates and reminders, a [geo
-  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks, or a
-  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
+* [コレクション](https://docs.triliumnotes.org/user-guide/collections) では、ノートのグループを
+  [カレンダー](https://docs.triliumnotes.org/user-guide/collections/calendar)、[テーブル](https://docs.triliumnotes.org/user-guide/collections/table)、[カンバンボード](https://docs.triliumnotes.org/user-guide/collections/kanban-board)、期限やリマインダー付きの
+  [タスクリスト](https://docs.triliumnotes.org/user-guide/collections/task-list)、位置ピンや
+  GPX トラック付きの
+  [地図](https://docs.triliumnotes.org/user-guide/collections/geomap)、または
+  [プレゼンテーション](https://docs.triliumnotes.org/user-guide/collections/presentation)
+  として表示できます
 * [ノート間のナビゲーション](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)、全文検索、[ノートのホイスト](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
   が高速かつ簡単に行えます
 * シームレスな
