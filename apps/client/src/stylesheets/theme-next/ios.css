@@ -50,6 +50,20 @@ body.mobile.ios {
         box-shadow: var(--glass-shadow);
     }
 
+    &:not(.eink) {
+        --overlay-button-background: var(--glass-background);
+        --overlay-button-backdrop-filter: var(--dropdown-backdrop-filter);
+        --overlay-button-shadow-color: var(--glass-edge-color);
+
+        /* The right and bottom borders are in OverlayControlGroup.css and OverlayToolbar.css. */
+        .tn-overlay-control-group,
+        .tn-overlay-toolbar {
+            border-top: 1px solid var(--overlay-button-shadow-color);
+            border-left: 1px solid var(--overlay-button-shadow-color);
+            box-shadow: var(--glass-button-drop-shadow);
+        }
+    }
+
     .dropdown-menu {
         --mobile-menu-group-radius: 12px;
     }
