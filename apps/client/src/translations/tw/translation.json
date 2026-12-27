@@ -2569,7 +2569,9 @@
     "tiles-url-description": "單一圖磚的位址，縮放層級與圖磚位置的位置請填入 {z}、{x} 和 {y}。提供高解析度圖磚的伺服器，可在其預期 @2x 的位置填入 {r}。",
     "tiles-url-invalid": "圖磚 URL 須以 http:// 或 https:// 開頭，並包含 {z}、{x} 和 {y}，因此未儲存此變更。",
     "dark-tiles": "深色圖磚集",
-    "dark-tiles-description": "以淺色繪製標記標題，使其在深色圖磚上也能閱讀。"
+    "dark-tiles-description": "以淺色繪製標記標題，使其在深色圖磚上也能閱讀。",
+    "search-notes-placeholder": "在地圖上搜尋備註",
+    "no-notes-found": "未找到筆記"
   },
   "geo-map-context": {
     "open-location": "打開位置",
