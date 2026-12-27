@@ -1360,7 +1360,8 @@
     "convert_to_handwriting_successful": "노트가 손글씨 노트로 변환되었습니다.",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
     "convert_to_handwriting_skipped_other": "{{count}}개의 요소가 손글씨 노트에서 지원되지 않아 제외되었습니다. 변환 전에 저장된 수정 이력에는 캔버스가 원래 상태 그대로 유지됩니다.",
-    "print": "인쇄..."
+    "print": "인쇄...",
+    "create_desktop_shortcut": "바탕 화면에 바로 가기 만들기..."
   },
   "protected_session_status": {
     "active": "보호된 세션이 활성화되어 있습니다. 보호된 세션을 떠나려면 클릭하세요.",
@@ -6586,5 +6587,13 @@
     "unfold_line": "줄 펼치기",
     "fold_line": "줄 접기",
     "folded_code": "접힌 코드"
+  },
+  "note_shortcuts": {
+    "name": "바로 가기 이름",
+    "title": "바탕 화면에 바로 가기 만들기",
+    "name_protected": "바로 가기 이름입니다. 바탕 화면을 볼 수 있는 사람은 누구나 이 이름을 확인할 수 있습니다.",
+    "create": "바로 가기 만들기",
+    "created": "바탕 화면에 바로 가기를 만들었습니다.",
+    "failed": "바로 가기를 만들 수 없습니다. Trilium에 바탕 화면에 대한 쓰기 권한이 있는지 확인하세요."
   }
 }
