@@ -91,6 +91,7 @@ A shortcut on the desktop of the computer opens a note directly, even if Trilium
 *   For a [protected note](../Basic%20Concepts%20and%20Features/Notes/Protected%20Notes.md), choose a name that gives nothing away, because anyone who can see the desktop can read it.
 *   On Windows, an update of Trilium replaces the icon of a shortcut that is pinned to the taskbar.
 *   On Ubuntu, right-click a new shortcut and select _Allow Launching_ before opening it for the first time. Xfce and LXQt ask when it is opened.
+*   If `TRILIUM_DATA_DIR` is set only in a script that starts Trilium, a shortcut uses the default data directory when Trilium is not running. Set the variable for the whole session instead, as described in <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>.
 
 The menu entry is missing in the portable version of Trilium, in the Flathub version, and on Linux desktops that show no files on the desktop, such as GNOME on Fedora.
 
