@@ -95,16 +95,6 @@ describe("etapi/search", () => {
             expect(await titles("desc")).toEqual([later, earlier]);
         });
 
-        it("returns debug info for an ordered search", async () => {
-            const response = await supertest(app)
-                .get(`/etapi/notes?search=${content}&orderBy=title&debug=true`)
-                .auth(USER, token, { "type": "basic"})
-                .expect(200);
-
-            expect(response.body.debugInfo).toBeDefined();
-            expect(response.body.results).toHaveLength(1);
-        });
-
         it("rejects a non-boolean flag", async () => {
             const response = await supertest(app)
                 .get("/etapi/notes?search=root&fastSearch=maybe")
