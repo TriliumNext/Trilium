@@ -75,10 +75,28 @@ describe("applyNotePreset", () => {
 
 describe("the attributes of a note made from a template", () => {
     const DUE = { type: "label", name: "due", value: "", isInheritable: true };
+    const viewType = (value: string) => ({ type: "label", name: "viewType", value });
 
-    it("are none, except for a task list, which notifies when its tasks are due", () => {
-        expect(getTemplateAttributes("_template_tasks")).toEqual([ DUE ]);
-        for (const templateNoteId of [ undefined, "", "_template_calendar", "toString" ]) {
+    it("give a collection its own view type, above an ancestor's inheritable one", () => {
+        // A task list under a `#viewType(inheritable)=list` parent is still drawn as tasks,
+        // and likewise for every other collection template.
+        const collections: [ string, string ][] = [
+            [ "_template_list_view", "list" ],
+            [ "_template_grid_view", "grid" ],
+            [ "_template_calendar", "calendar" ],
+            [ "_template_table", "table" ],
+            [ "_template_geo_map", "geoMap" ],
+            [ "_template_board", "board" ],
+            [ "_template_presentation", "presentation" ],
+            [ "_template_dashboard", "dashboard" ]
+        ];
+        for (const [ templateNoteId, value ] of collections) {
+            expect(getTemplateAttributes(templateNoteId), templateNoteId)
+                .toEqual([ viewType(value) ]);
+        }
+        // A task list also notifies when its tasks are due.
+        expect(getTemplateAttributes("_template_tasks")).toEqual([ viewType("tasks"), DUE ]);
+        for (const templateNoteId of [ undefined, "", "_template_text_snippet", "toString" ]) {
             expect(getTemplateAttributes(templateNoteId), templateNoteId).toEqual([]);
         }
     });
@@ -91,7 +109,8 @@ describe("the attributes of a note made from a template", () => {
         await applyTemplate("someNote", "_template_tasks");
         await applyTemplate("someNote", "_template_calendar");
         expect(put.mock.calls.map(([ url, body ]) => [ url, body ])).toEqual(
-            [ DUE, template("_template_tasks"), template("_template_calendar") ]
+            [ { ...viewType("tasks"), isInheritable: false }, DUE, template("_template_tasks"),
+                { ...viewType("calendar"), isInheritable: false }, template("_template_calendar") ]
                 .map((attribute) => [ "notes/someNote/set-attribute", attribute ]));
     });
 });
