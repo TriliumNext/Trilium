@@ -40,15 +40,19 @@ export default function usePersistence(note: FNote, noteContext: NoteContext | n
             changeListener.current?.dispose();
             changeListener.current = null;
             if (!readOnly) {
+                let calculatingOnLoad = needsInitialCalculation.current;
                 changeListener.current = workbook.onCommandExecuted(command => {
                     if (command.type !== CommandType.MUTATION) return;
 
-                    // Wait for recalculation after value edits; result writes have no trigger.
-                    const params = (command as { params?: { trigger?: string } }).params;
-                    if (command.id === "sheet.mutation.set-range-values" && params?.trigger) {
-                        recalcPending.current = true;
+                    if (command.id === "sheet.mutation.set-range-values") {
+                        const params = (command as { params?: { trigger?: string } }).params;
+                        // Univer fills missing formula results asynchronously after a reload.
+                        // Until the first edit those writes belong to the loaded content.
+                        if (calculatingOnLoad && params && !params.trigger && "sourceFormulaData" in params) return;
+                        if (params?.trigger) recalcPending.current = true;
                     }
 
+                    calculatingOnLoad = false;
                     spacedUpdate.scheduleUpdate();
                 });
             }
