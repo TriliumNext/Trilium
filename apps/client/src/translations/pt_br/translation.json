@@ -19,7 +19,7 @@
     "donate_tooltip": "Doar para apoiar esse projeto",
     "version_label": "Versão:",
     "contributors_label": "Contribuidores:",
-    "version": "{{appVersion}} (bano de dados: {{dbVersion}}, protocolo de sincronização: {{syncVersion}})",
+    "version": "{{appVersion}} (banco de dados: {{dbVersion}}, protocolo de sincronização: {{syncVersion}})",
     "build_info": "Build: {{buildDate}}, revisão: <buildRevision />",
     "role_brief_history": {
       "lead-dev": "Elian Doran fundou o TriliumNext em 2024, um fork da comunidade criado depois que Zadam se afastou do projeto. Posteriormente, Zadam transferiu o repositório original para a equipe do TriliumNext, fundindo os dois projetos em um só.",
@@ -94,7 +94,12 @@
     "title_from_attachment": "Se não estiver definido, sempre refletirá o título do anexo",
     "top_of_note": "Link para a nota (padrão)",
     "select_note_for_targets": "Selecione uma nota para exibir os títulos e âncoras aos quais você pode criar links.",
-    "inspecting_note": "Inspecionando a estrutura da nota"
+    "inspecting_note": "Inspecionando a estrutura da nota",
+    "heading_reference_failed": "Não é possível criar referência para o título fornecido",
+    "link_to_heading": "Link para o título",
+    "link_to_anchor": "Link para uma âncora",
+    "open_file_for_targets": "Abra o arquivo para listar seus títulos.",
+    "listing_changed": "A nota mudou enquanto os títulos eram listados. Selecione o título novamente."
   },
   "branch_prefix": {
     "prefix": "Prefixo",
@@ -179,18 +184,20 @@
   },
   "export": {
     "close": "Fechar",
-    "export_type_subtree": "Esta nota e todos os seus descendentes",
+    "export_type_subtree": "Esta nota e subnotas",
     "export_type_single": "Apenas esta nota, sem seus descendentes",
     "export": "Exportar",
     "choose_export_type": "Por favor, escolha primeiro o tipo de exportação",
     "export_finished_successfully": "Exportação concluída com sucesso.",
     "format_pdf": "PDF – para impressão ou compartilhamento.",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
+    "format_html_name": "Texto como HTML",
+    "format_markdown_name": "Texto como Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML para web",
+    "format_share_name": "Página web estática",
     "preparing_export": "Preparando para exportar…",
-    "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}"
+    "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}",
+    "format_docx_name": "Palavra",
+    "subtree_html_tooltip": "Notas de texto são salvas como HTML com sua formatação. Código, imagens e outros arquivos mantêm seus próprios formatos."
   },
   "help": {
     "noteNavigation": "Navegação de notas",
@@ -3744,5 +3751,13 @@
     "launchbar_command_launcher": "<p>Atalho de teclado para essa ação de inicializador pode ser configurada em Opções -&gt; Atalhos.</p>",
     "launchbar_history_navigation": "<p>Botões de Anterior e Próximo permitem que você se mova no histórico de navegação.</p><p>Esses inicializadores estão ativos apenas na versão desktop e serão ignorados na edição de servidor, onde você pode usar os botões nativos do navegador.</p>",
     "launchbar_intro": "<p>Bem-vindo às configurações da Launchbar.</p><p>Você pode fazer o seguinte aqui:</p><ul><li>Mover inicializadores disponíveis para a lista visível (colocando eles na launchbar) ao arrastá-los</li><li>Mover inicializadores visíveis para a lista de disponíveis (omitindo eles da launchbar) ao arrastá-los.</li><li>Você pode reordenar os itens na lista ao arrastá-los</li><li>Você pode criar novos inicializadores ao clicar com o botão direito na pasta \"Inicializadores visíveis\"</li><li>Se você quiser voltar para as condições padrões, você pode encontrar \"recompor\" no menu contextual.</li></ul>"
+  },
+  "app_links": {
+    "note_not_found": "O link aponta para uma nota que não está no banco de dados.",
+    "day_note_missing": "O periódico não possui nota para a data {{date}}.",
+    "create_day_note": "Criar"
+  },
+  "keyring": {
+    "origin": "Origem"
   }
 }
