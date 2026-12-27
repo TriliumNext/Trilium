@@ -254,6 +254,44 @@ body.mobile.ios {
             }
         }
 
+        :is(.tn-dropdown-portal.global-menu > .dropdown-menu, .dropdown-menu.mobile-bottom-menu).show {
+            --menu-background-color: var(--glass-grouped-background);
+            --card-background-color: var(--glass-card-background);
+
+            :is(.dropdown-item, .dropdown-custom-item):not(
+                :last-of-type, :has(+ .dropdown-divider, + li > .dropdown-header)
+            ) {
+                position: relative;
+                border-bottom: 0 !important;
+
+                /* Starts under the name: the item's padding, the 1.1em icon and the 0.5em gap. */
+                &::after {
+                    content: "";
+                    position: absolute;
+                    inset-block-end: 0;
+                    inset-inline: calc(var(--dropdown-menu-padding-horizontal) + 1.6em) 0;
+                    height: 1px;
+                    background: var(--main-border-color);
+                }
+            }
+
+            .dropdown-item.disabled {
+                opacity: 1;
+
+                > * {
+                    opacity: var(--menu-item-disabled-opacity);
+                }
+            }
+
+            h6 {
+                padding-bottom: 8px;
+
+                &::before {
+                    content: none;
+                }
+            }
+        }
+
         :is(
             .tn-dropdown-portal:is(.global-menu, .right-dropdown-widget) > .dropdown-menu,
             .dropdown-menu.mobile-bottom-menu:not(.keyboard-panel)

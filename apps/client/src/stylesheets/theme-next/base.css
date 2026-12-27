@@ -165,11 +165,13 @@ body.backdrop-effects-disabled {
      * no-backdrop fallback color */
     --menu-background-color: var(--menu-background-color-no-backdrop);
     --glass-background: var(--menu-background-color-no-backdrop);
+    --glass-grouped-background: var(--grouped-background-color);
 }
 
 @media (prefers-reduced-transparency: reduce) {
     body {
         --glass-background: var(--menu-background-color-no-backdrop);
+        --glass-grouped-background: var(--grouped-background-color);
     }
 }
 
