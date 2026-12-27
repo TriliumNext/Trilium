@@ -676,6 +676,16 @@ describe("sync service", () => {
             config.blobs = served;
             await expect(runSync()).resolves.toEqual({ success: true });
             expect(atInitialization.slice(0, 3)).toEqual([ 0, 0, 0 ]);
+            const startupSizes = () => startupIds.map((blobId) => storedContent(blobId).length);
+            await vi.waitFor(() => expect(startupSizes()).toEqual([ 2, 2, 2 ]));
+
+            // A device with a size limit keeps its stubs, as the pull contains every blob below it.
+            isInitialized.mockReturnValue(false);
+            cls.init(() => options.setOption("syncMaxBlobContentSize", "1048576"));
+            empty();
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(setInitialized).toHaveBeenCalledTimes(4);
+            expect(atInitialization.slice(0, 3)).toEqual([ 0, 0, 0 ]);
         });
 
         it("limits a download by its progress, with the sync timeout, rather than by its total time", async () => {
