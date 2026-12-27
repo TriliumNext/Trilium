@@ -1040,7 +1040,8 @@
     "electron_api_docs_button_title": "Abrir a documentação da API do Electron"
   },
   "relation_map_buttons": {
-    "create_child_note_title": "Criar nova nota filha e adicione neste mapa de relação"
+    "create_child_note_title": "Criar nova nota filha e adicione neste mapa de relação",
+    "create_child_note_text": "Adicionar nota"
   },
   "zpetne_odkazy": {
     "no_backlinks": "Nenhuma nota vincula a esta."
@@ -3725,7 +3726,8 @@
   },
   "note_picker": {
     "label": "Nota",
-    "ok": "Escolha"
+    "ok": "Escolha",
+    "title": "Escolha uma nota"
   },
   "search_lint": {
     "relation_needs_property": "Relações apontam para uma anotação, então elas não podem ser checadas para igualdade. Use . ao invés para acessar suas propiedades.",
