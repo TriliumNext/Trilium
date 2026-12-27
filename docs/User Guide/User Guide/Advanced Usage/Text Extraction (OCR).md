@@ -78,10 +78,10 @@ By default, Trilium recognizes images and scanned PDF pages locally with Tessera
 
 PaddleOCR models are multilingual, so the content languages used by Tesseract do not apply. PDFs with a text layer are still read from that layer and never sent to a provider. Switching engines does not re-extract files that already have text; reprocess them individually to use the new engine.
 
-With a PaddleOCR engine, _Fall back to Tesseract on failure_ retries a failed image or page locally instead of recording a failure. It is off by default, and an empty result is not treated as a failure.
+With a remote engine, _Fall back to Tesseract on failure_ retries a failed image or page locally instead of recording a failure. It is off by default, and an empty result is not treated as a failure.
 
 > [!WARNING]
-> Protected notes and attachments are skipped while a PaddleOCR engine is selected, unless _Send protected content to PaddleOCR_ is enabled. With that opt-in, protected images and PDFs are decrypted and sent to the provider, which sees their content. The extracted text is still stored encrypted. Office documents are always extracted locally.
+> Protected notes and attachments are skipped while a remote engine is selected, unless _Send protected content to a remote OCR provider_ is enabled. With that opt-in, protected images and PDFs are decrypted and sent to the provider, which sees their content. The extracted text is still stored encrypted. Office documents are always extracted locally.
 
 ### Minimum confidence
 
