@@ -493,6 +493,19 @@ describe("Modal stacking", () => {
         expect(onInnerShown).toHaveBeenCalledOnce();
         expect(onOuterShown).not.toHaveBeenCalled();
     });
+
+    it("marks only the modal that finished opening, until it is hidden", () => {
+        const { outer, inner } = renderNested();
+
+        fire(inner, "shown.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(true);
+        expect(outer.classList.contains("modal-shown")).toBe(false);
+
+        fire(outer, "shown.bs.modal");
+        fire(inner, "hidden.bs.modal");
+        expect(inner.classList.contains("modal-shown")).toBe(false);
+        expect(outer.classList.contains("modal-shown")).toBe(true);
+    });
 });
 
 describe("Modal focus", () => {

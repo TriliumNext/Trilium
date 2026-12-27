@@ -33,6 +33,8 @@ body.mobile.ios {
         --mobile-screen-corner-radius: 62px;
     }
 
+    --options-header-background-color: color-mix(in srgb, var(--grouped-card-background-color) 60%, var(--grouped-background-color));
+
     --mobile-toolbar-border: 0px;
     --mobile-toolbar-gap: 10px;
     --mobile-toolbar-radius: calc(var(--mobile-toolbar-height) / 2);
@@ -118,7 +120,7 @@ body.mobile.ios {
         --modal-background-color: var(--grouped-background-color);
 
         .modal-header {
-            background-color: color-mix(in srgb, var(--grouped-card-background-color) 60%, var(--grouped-background-color));
+            background-color: var(--options-header-background-color);
         }
 
         .tn-card {
@@ -214,6 +216,22 @@ body.mobile.ios {
                 #background-color-tracker {
                     color: var(--grouped-background-color) !important;
                 }
+            }
+
+            &:has(.modal.options-dialog.show) {
+                background-color: var(--options-header-background-color);
+
+                #background-color-tracker {
+                    color: var(--options-header-background-color) !important;
+                }
+            }
+
+            /* iOS colors the status bar after the sticky element at the top of the page, and looks
+               for it only when an element becomes sticky, so this waits for the slide-in. */
+            .modal.options-dialog.modal-shown > .modal-dialog > .modal-content > .modal-header,
+            .modal.options-dialog.modal-shown > .modal-dialog > .modal-content > .modal-main > .modal-header {
+                position: sticky;
+                top: 0;
             }
         }
 

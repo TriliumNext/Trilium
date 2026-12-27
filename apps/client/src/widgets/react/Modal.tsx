@@ -237,6 +237,25 @@ export default function Modal({
         };
     }, [ onShown, onHide, onHidden ]);
 
+    // Bootstrap adds `show` when the opening animation starts; `modal-shown` marks its end.
+    useEffect(() => {
+        const modalElement = modalRef.current;
+        if (!modalElement) return;
+
+        const markShown = (event: Event) => {
+            if (event.target === modalElement) {
+                modalElement.classList.toggle("modal-shown", event.type === "shown.bs.modal");
+            }
+        };
+
+        modalElement.addEventListener("shown.bs.modal", markShown);
+        modalElement.addEventListener("hidden.bs.modal", markShown);
+        return () => {
+            modalElement.removeEventListener("shown.bs.modal", markShown);
+            modalElement.removeEventListener("hidden.bs.modal", markShown);
+        };
+    }, []);
+
     // While this modal is shown, ensure it is the only modal trapping focus. Bootstrap has no stacked
     // modal support: every underlying modal keeps its own focus-trap active and steals focus from inputs
     // in the modal on top (e.g. the custom-dictionary editor in the quick-edit popup that opens over the
