@@ -160,6 +160,7 @@ vi.mock("./presentation.js", async (importOriginal) => {
     return { ...actual, presentNotification: vi.fn(actual.presentNotification) };
 });
 
+import { NEUTRAL_ICON_COLOR } from "@triliumnext/commons/src/lib/notes.js";
 import type { ActivationArguments, BrowserWindow, NativeImage } from "electron";
 
 import {
@@ -169,7 +170,7 @@ import {
 import { type NotificationPicture, NotificationIcons } from "./icons.js";
 import {
     ATTENTION_ICON_COLOR, getButtons, getButtonsDigest, getCategoryIcons, isSamePresentation,
-    NEUTRAL_ICON_COLOR, type Presentation, type PresentedIcon, presentNotification
+    type Presentation, type PresentedIcon, presentNotification
 } from "./presentation.js";
 import { FAILED_GRACE_MS, SHOW_DEADLINE_MS } from "./presenter.js";
 import { CLICK_HOLD_MS, PressRelay, REPEAT_MS } from "./press_relay.js";

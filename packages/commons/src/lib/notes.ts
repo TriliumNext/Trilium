@@ -29,6 +29,9 @@ export const NOTE_TYPE_ICONS = {
     handwriting: "bx bx-pencil"
 };
 
+/** The disc of an icon whose note has no color. */
+export const NEUTRAL_ICON_COLOR = "#6c757d";
+
 /**
  * Note types that can be embedded as an image but are not images themselves, mapped to the title of
  * the attachment holding their rendered picture. The type widgets write these attachments, the

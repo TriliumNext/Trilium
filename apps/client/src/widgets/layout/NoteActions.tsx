@@ -236,6 +236,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     command={() => parentComponent?.triggerEvent("showCollectionProperties", { ntxId: noteContext?.ntxId })} />}
 
                 <FormDropdownSubmenu icon="bx bx-wrench" title={t("note_actions.advanced")}>
+                    <DesktopShortcutItem note={note} notePath={noteContext?.notePath} />
                     <CommandItem command="openNoteExternally" icon="bx bx-file-find" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_externally")} title={t("note_actions.open_note_externally_title")} />
                     <CommandItem command="openNoteCustom" icon="bx bx-customize" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_custom")} />
                     <CommandItem command="showNoteSource" icon="bx bx-code" disabled={!hasSource} text={t("note_actions.note_source")} />
@@ -463,6 +464,24 @@ export function CommandItem({ icon, text, title, command, disabled }: { icon: st
         onClick={typeof command === "function" ? command : triggerOwnCommand}
         disabled={disabled}
     >{text}</FormListItem>;
+}
+
+/** A component of its own, so that `getIconSizes()` runs only once the submenu is open. */
+function DesktopShortcutItem({ note, notePath }: {
+    note: FNote;
+    notePath: string | null | undefined;
+}) {
+    if (!window.electronApi?.noteShortcuts.getIconSizes().length) {
+        return null;
+    }
+    return <CommandItem icon="bx bx-desktop" text={t("note_actions.create_desktop_shortcut")}
+        disabled={!notePath}
+        command={async () => {
+            if (notePath) {
+                const { createShortcutOnDesktop } = await import("../../services/note_shortcuts");
+                await createShortcutOnDesktop(note, notePath);
+            }
+        }} />;
 }
 
 function ConvertToAttachment({ note }: { note: FNote }) {

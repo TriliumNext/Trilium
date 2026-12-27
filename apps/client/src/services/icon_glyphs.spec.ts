@@ -205,6 +205,15 @@ describe("drawIconGlyph", () => {
         expect(context.fillText).toHaveBeenCalledWith(FILE_GLYPH, 20, 20);
     });
 
+    it("draws a larger glyph on a disc of less than 32 pixels", () => {
+        const fonts = [ 30, 32 ].map((size) => {
+            const { context } = answerWithCanvas();
+            drawIconGlyph(glyph, { size, color: "white", scale: 1, background: "green" });
+            return context.font;
+        });
+        expect(fonts).toEqual([ "21px boxicons", "17.6px boxicons" ]);
+    });
+
     it("says so where there is no canvas to draw on", () => {
         const createElement = document.createElement.bind(document);
         vi.spyOn(document, "createElement").mockImplementation((tagName: string) =>

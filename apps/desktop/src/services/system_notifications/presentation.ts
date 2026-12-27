@@ -12,6 +12,7 @@ import type {
     NotificationCategory, NotificationRendition, TriliumNotification
 } from "@triliumnext/commons";
 import { canRunHandler, readNotificationText } from "@triliumnext/commons";
+import { NEUTRAL_ICON_COLOR } from "@triliumnext/commons/src/lib/notes.js";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
     getCategoryIcon, NOTIFICATION_CATEGORIES
@@ -101,8 +102,6 @@ export type PresentedNotification = Pick<TriliumNotification, "id" | "producer" 
     | "actions" | "revision" | "category" | "attentionLevel" | "progress" | "progressLabel"
     | "icon" | "sensitive" | "title" | "description">;
 
-/** The disc of an icon whose note has no color. */
-export const NEUTRAL_ICON_COLOR = "#6c757d";
 /**
  * The disc of a `high` notification whose note has no color: the default of
  * `--notification-card-high-icon-color`, which colors the icon of a `high` card in the panel.

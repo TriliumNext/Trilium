@@ -780,5 +780,14 @@
     "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
     "more-due": "More reminders are due",
     "mark-as": "Mark as..."
+  },
+  "note_shortcuts": {
+    "description": "Opens the note in Trilium Notes.",
+    "untitled": "Note",
+    "approve_title": "Create shortcut on desktop",
+    "approve_message": "Create the shortcut \"{{- name}}\" on the desktop?",
+    "approve_detail": "If you were not expecting to be asked, cancel: a note or a script may have requested this.",
+    "approve_cancel": "Cancel",
+    "approve_create": "Create"
   }
 }

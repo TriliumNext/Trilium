@@ -24,6 +24,8 @@ export interface PromptDialogOptions {
     shown?: PromptShownDialogCallback;
     callback?: (value: string | null) => void;
     readOnly?: boolean;
+    /** The text of the button that confirms, `OK` by default. */
+    okLabel?: string;
 }
 
 export default function PromptDialog() {
@@ -71,7 +73,8 @@ export default function PromptDialog() {
             }}
             footer={<>
                 <Button text={t("modal.cancel")} onClick={() => setShown(false)} />
-                <Button text={t("prompt.ok")} keyboardShortcut="Enter" kind="primary" />
+                <Button text={opts.current?.okLabel ?? t("prompt.ok")}
+                    keyboardShortcut="Enter" kind="primary" />
             </>}
             show={shown}
             stackable
