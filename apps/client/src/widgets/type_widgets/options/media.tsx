@@ -152,7 +152,7 @@ function OcrSettings() {
     const [ ocrAllowProtectedRemoteOcr, setOcrAllowProtectedRemoteOcr ] =
         useTriliumOptionBool("ocrAllowProtectedRemoteOcr");
     const confidence = Math.round(parseFloat(ocrMinConfidence ?? "0.75") * 100);
-    const isPaddle = ocrEngine === "paddle-self-hosted" || ocrEngine === "paddle-hosted";
+    const isRemote = ocrEngine !== "tesseract";
 
     return (
         <>
@@ -174,15 +174,17 @@ function OcrSettings() {
                         values={[
                             { value: "tesseract", label: t("images.ocr_engine_tesseract") },
                             { value: "paddle-self-hosted", label: t("images.ocr_engine_paddle_self_hosted") },
-                            { value: "paddle-hosted", label: t("images.ocr_engine_paddle_hosted") }
+                            { value: "paddle-hosted", label: t("images.ocr_engine_paddle_hosted") },
+                            { value: "openai-compatible", label: t("images.ocr_engine_openai_compatible") }
                         ]}
                     />
                 </OptionCardSection>
 
                 {ocrEngine === "paddle-self-hosted" && <SelfHostedPaddleSettings />}
                 {ocrEngine === "paddle-hosted" && <HostedPaddleSettings />}
+                {ocrEngine === "openai-compatible" && <OpenAiCompatibleSettings />}
 
-                {isPaddle && <>
+                {isRemote && <>
                     <OptionCardSection
                         name="ocr-fallback-to-tesseract"
                         label={t("images.ocr_fallback_to_tesseract")}
@@ -379,6 +381,90 @@ interface BatchProgress {
     processed: number;
     failed: number;
     percentage?: number;
+}
+
+function OpenAiCompatibleSettings() {
+    const [ baseUrl, setBaseUrl ] = useTriliumOption("ocrOpenAiCompatibleBaseUrl");
+    const [ model, setModel ] = useTriliumOption("ocrOpenAiCompatibleModel");
+    const [ timeoutMs, setTimeoutMs ] = useTriliumOption("ocrOpenAiCompatibleTimeoutMs");
+    const [ localBaseUrl, setLocalBaseUrl ] = useState(baseUrl);
+    const [ localModel, setLocalModel ] = useState(model);
+    const [ localTimeout, setLocalTimeout ] = useState(timeoutMs);
+    const [ localToken, setLocalToken ] = useState("");
+
+    useEffect(() => setLocalBaseUrl(baseUrl), [baseUrl]);
+    useEffect(() => setLocalModel(model), [model]);
+    useEffect(() => setLocalTimeout(timeoutMs), [timeoutMs]);
+
+    return <>
+        <OptionCardSection
+            name="ocr-openai-compatible-base-url"
+            label={t("images.ocr_openai_compatible_base_url")}
+            description={t("images.ocr_openai_compatible_base_url_description")}
+            stacked
+        >
+            <FormTextBox
+                type="url"
+                currentValue={localBaseUrl}
+                onChange={setLocalBaseUrl}
+                onBlur={setBaseUrl}
+                placeholder="https://api.siliconflow.cn/v1"
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-openai-compatible-access-token"
+            label={t("images.ocr_openai_compatible_access_token")}
+            description={t("images.ocr_openai_compatible_access_token_description")}
+            stacked
+        >
+            <FormTextBox
+                type="password"
+                currentValue={localToken}
+                onChange={setLocalToken}
+                onBlur={(value) => {
+                    // The stored token is never shown back, so a blank box means
+                    // "keep it"; only a typed value replaces it.
+                    if (value.trim()) {
+                        void options.save("ocrOpenAiCompatibleAccessToken", value.trim()).then(() => setLocalToken(""));
+                    }
+                }}
+                placeholder={t("images.ocr_openai_compatible_access_token_placeholder")}
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-openai-compatible-model"
+            label={t("images.ocr_openai_compatible_model")}
+            description={t("images.ocr_openai_compatible_model_description")}
+            stacked
+        >
+            <FormTextBox
+                currentValue={localModel}
+                onChange={setLocalModel}
+                onBlur={setModel}
+                placeholder="Qwen/Qwen3-VL-32B-Instruct"
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-openai-compatible-timeout"
+            label={t("images.ocr_openai_compatible_timeout")}
+            description={t("images.ocr_openai_compatible_timeout_description")}
+        >
+            <FormTextBox
+                type="number"
+                currentValue={localTimeout}
+                onChange={setLocalTimeout}
+                onBlur={(value) => {
+                    const parsed = parseInt(value, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                        void setTimeoutMs(String(parsed));
+                    }
+                }}
+            />
+        </OptionCardSection>
+    </>;
 }
 
 function BatchProcessing() {

@@ -524,8 +524,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     ocrLanguage: string;
     ocrAutoProcessImages: boolean;
     ocrMinConfidence: string;
-    /** The OCR engine: local Tesseract, a self-hosted PaddleX server, or the hosted PaddleOCR API. Per device: each runs its own server or holds its own token. */
-    ocrEngine: "tesseract" | "paddle-self-hosted" | "paddle-hosted";
+    /** The OCR engine: local Tesseract, a self-hosted PaddleX server, the hosted PaddleOCR API, or an OpenAI-compatible vision-language model. Per device: each runs its own server or holds its own token. */
+    ocrEngine: "tesseract" | "paddle-self-hosted" | "paddle-hosted" | "openai-compatible";
     /** Base URL of a self-hosted PaddleX OCR server (PaddleX v3 serving). */
     ocrPaddleSelfHostedUrl: string;
     /** Base URL of the hosted PaddleOCR API. */
@@ -538,10 +538,18 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     ocrPaddleTimeoutMs: number;
     /** Overall deadline in milliseconds for a hosted PaddleOCR job. */
     ocrPaddleHostedPollTimeoutMs: number;
-    /** Whether protected content may be sent to a PaddleOCR provider. Off by default: protected content stays on the device. */
+    /** Whether protected content may be sent to a remote OCR provider. Off by default: protected content stays on the device. */
     ocrAllowProtectedRemoteOcr: boolean;
-    /** Whether a failed PaddleOCR recognition is retried locally with Tesseract. Off by default. */
+    /** Whether a failed remote recognition is retried locally with Tesseract. Off by default. */
     ocrFallbackToTesseract: boolean;
+    /** Base URL of an OpenAI-compatible chat API, including the `/v1` path; HTTPS, or HTTP for a local server. */
+    ocrOpenAiCompatibleBaseUrl: string;
+    /** Access token of the OpenAI-compatible API. Write-only: never returned by the options API. */
+    ocrOpenAiCompatibleAccessToken: string;
+    /** OpenAI-compatible vision-language model used to transcribe images, such as `Qwen/Qwen3-VL-32B-Instruct`. */
+    ocrOpenAiCompatibleModel: string;
+    /** Request timeout in milliseconds for an OpenAI-compatible recognition request. */
+    ocrOpenAiCompatibleTimeoutMs: number;
 }
 
 /** One entry of a record that a device keeps for its security records card. */

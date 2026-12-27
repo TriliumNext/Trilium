@@ -37,6 +37,12 @@ vi.mock("./paddle_hosted_recognizer.js", () => ({
     PaddleHostedRecognizer: MockHosted
 }));
 
+const mockOpenAiRecognize = vi.fn();
+const MockOpenAi = vi.fn(function () { return { recognize: mockOpenAiRecognize }; });
+vi.mock("./openai_compatible_recognizer.js", () => ({
+    OpenAiCompatibleRecognizer: MockOpenAi
+}));
+
 let factory: typeof import("./recognizer_factory.js");
 
 beforeEach(async () => {
@@ -51,6 +57,10 @@ beforeEach(async () => {
     optionValues.ocrPaddleHostedModel = "PP-OCRv6";
     optionValues.ocrPaddleTimeoutMs = "120000";
     optionValues.ocrPaddleHostedPollTimeoutMs = "600000";
+    optionValues.ocrOpenAiCompatibleBaseUrl = "https://api.siliconflow.cn/v1";
+    optionValues.ocrOpenAiCompatibleAccessToken = "";
+    optionValues.ocrOpenAiCompatibleModel = "Qwen/Qwen3-VL-32B-Instruct";
+    optionValues.ocrOpenAiCompatibleTimeoutMs = "120000";
     optionValues.ocrFallbackToTesseract = "false";
     vi.resetModules();
     factory = await import("./recognizer_factory.js");
@@ -98,6 +108,20 @@ describe("getOcrRecognizer", () => {
         expect(MockHosted).toHaveBeenCalledTimes(2);
         expect(MockHosted).toHaveBeenLastCalledWith(
             "https://paddleocr.aistudio-app.com", "new-token", "PP-OCRv6", 600_000);
+    });
+
+    it("caches a OpenAI-compatible adapter and rebuilds it when the token changes", () => {
+        optionValues.ocrEngine = "openai-compatible";
+        optionValues.ocrOpenAiCompatibleAccessToken = "sf-token";
+        factory.getOcrRecognizer();
+        factory.getOcrRecognizer();
+        expect(MockOpenAi).toHaveBeenCalledTimes(1);
+        expect(MockOpenAi).toHaveBeenLastCalledWith(
+            "https://api.siliconflow.cn/v1", "sf-token", "Qwen/Qwen3-VL-32B-Instruct", 120_000);
+
+        optionValues.ocrOpenAiCompatibleAccessToken = "sf-token-2";
+        factory.getOcrRecognizer();
+        expect(MockOpenAi).toHaveBeenCalledTimes(2);
     });
 
     it("retries with Tesseract only when fallback is on and the primary throws", async () => {

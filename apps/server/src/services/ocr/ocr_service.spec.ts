@@ -479,6 +479,20 @@ describe('OCRService', () => {
             expect(mockNote.getContent).toHaveBeenCalled();
         });
 
+        it('skips a protected note under the OpenAI-compatible engine the same way', async () => {
+            mockNote.isProtected = true;
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'openai-compatible';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+
+            expect(await ocrService.processNoteOCR('note123')).toBeNull();
+            expect(mockNote.getContent).not.toHaveBeenCalled();
+        });
+
         it('processes a note whose blobId is undefined', async () => {
             (mockNote as any).blobId = undefined;
             mockSql.getRow.mockReturnValue(null);

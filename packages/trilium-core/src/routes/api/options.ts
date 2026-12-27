@@ -203,7 +203,10 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "ocrPaddleTimeoutMs",
     "ocrPaddleHostedPollTimeoutMs",
     "ocrAllowProtectedRemoteOcr",
-    "ocrFallbackToTesseract"
+    "ocrFallbackToTesseract",
+    "ocrOpenAiCompatibleBaseUrl",
+    "ocrOpenAiCompatibleModel",
+    "ocrOpenAiCompatibleTimeoutMs"
 ]);
 
 // Options the client reads but only the backend writes.
@@ -219,7 +222,8 @@ const READ_ONLY_OPTIONS = new Set<OptionNames>([
 const WRITE_ONLY_OPTIONS = new Set<string>([
     "openaiApiKey",
     "anthropicApiKey",
-    "ocrPaddleAccessToken"
+    "ocrPaddleAccessToken",
+    "ocrOpenAiCompatibleAccessToken"
 ]);
 
 /**

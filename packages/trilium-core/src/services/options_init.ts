@@ -450,6 +450,10 @@ const defaultOptions: DefaultOption[] = [
     { name: "ocrPaddleHostedPollTimeoutMs", value: "600000", isSynced: false },
     { name: "ocrAllowProtectedRemoteOcr", value: "false", isSynced: false },
     { name: "ocrFallbackToTesseract", value: "false", isSynced: false },
+    { name: "ocrOpenAiCompatibleBaseUrl", value: "https://api.siliconflow.cn/v1", isSynced: false },
+    { name: "ocrOpenAiCompatibleAccessToken", value: "", isSynced: false },
+    { name: "ocrOpenAiCompatibleModel", value: "Qwen/Qwen3-VL-32B-Instruct", isSynced: false },
+    { name: "ocrOpenAiCompatibleTimeoutMs", value: "120000", isSynced: false },
 ];
 
 /**
@@ -490,7 +494,9 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "mobileTimePickerMinuteStep",
     "ocrEngine", "ocrPaddleSelfHostedUrl", "ocrPaddleHostedBaseUrl", "ocrPaddleAccessToken",
     "ocrPaddleHostedModel", "ocrPaddleTimeoutMs", "ocrPaddleHostedPollTimeoutMs",
-    "ocrAllowProtectedRemoteOcr", "ocrFallbackToTesseract"
+    "ocrAllowProtectedRemoteOcr", "ocrFallbackToTesseract",
+    "ocrOpenAiCompatibleBaseUrl", "ocrOpenAiCompatibleAccessToken", "ocrOpenAiCompatibleModel",
+    "ocrOpenAiCompatibleTimeoutMs"
 ] as const satisfies readonly OptionNames[];
 
 /**

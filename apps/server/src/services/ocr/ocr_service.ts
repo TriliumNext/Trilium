@@ -8,7 +8,7 @@ import { ImageProcessor } from './processors/image_processor.js';
 import { OfficeProcessor } from './processors/office_processor.js';
 import { PDFProcessor } from './processors/pdf_processor.js';
 import { readOcrBool } from './ocr_config.js';
-import { getOcrEngine, isPaddleEngine } from './recognizer_factory.js';
+import { getOcrEngine, isRemoteOcrEngine } from './recognizer_factory.js';
 
 /**
  * One or more Tesseract language codes, such as `eng+chi_sim`. tesseract.js makes a file name in its
@@ -219,7 +219,7 @@ class OCRService {
             return null;
         }
 
-        // A PaddleOCR provider sees the decrypted bytes. Protected images and PDFs are
+        // A remote provider sees the decrypted bytes. Protected images and PDFs are
         // therefore skipped, before `getContent()` decrypts anything, unless the user
         // opted in. Office documents never leave the device, so they are not gated.
         // Like the locked-vault skip this returns null rather than failing, so the
@@ -227,7 +227,7 @@ class OCRService {
         const processor = this.getProcessorForMimeType(mime);
         const goesToRemoteOcr = processor instanceof ImageProcessor || processor instanceof PDFProcessor;
         if (isProtected && goesToRemoteOcr
-            && isPaddleEngine(getOcrEngine()) && !readOcrBool("ocrAllowProtectedRemoteOcr", false)) {
+            && isRemoteOcrEngine(getOcrEngine()) && !readOcrBool("ocrAllowProtectedRemoteOcr", false)) {
             getLog().info(`${entityType} ${entityId} is protected and remote OCR is not allowed for protected content, skipping OCR`);
             return null;
         }
@@ -238,7 +238,7 @@ class OCRService {
                 throw new Error(`Cannot get content for ${entityType} ${entityId}`);
             }
 
-            // PaddleOCR models are multilingual: Tesseract codes mean nothing to them,
+            // Remote models are multilingual: Tesseract codes mean nothing to them,
             // so only Tesseract resolves (and validates) a language.
             const language = getOcrEngine() === "tesseract"
                 ? this.resolveOcrLanguage(languageNoteId, options.language)
