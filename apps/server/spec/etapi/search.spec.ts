@@ -85,9 +85,10 @@ describe("etapi/search", () => {
 
             const titles = async (direction: string) => {
                 const response = await supertest(app)
-                    .get(`/etapi/notes?search=${marker}&orderBy=title&orderDirection=${direction}`)
+                    .get(`/etapi/notes?search=${marker}&orderBy=title&orderDirection=${direction}&debug=true`)
                     .auth(USER, token, { "type": "basic"})
                     .expect(200);
+                expect(response.body.debugInfo).toBeDefined();
                 return response.body.results.map((note: { title: string }) => note.title);
             };
 

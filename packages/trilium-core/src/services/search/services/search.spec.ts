@@ -1411,6 +1411,35 @@ describe("Search", () => {
         });
     });
 
+    describe("saved search notes", () => {
+        it("returns a debug search ordered by its orderBy label without failing to serialize", () => {
+            rootNote
+                .child(note("Alpha").label("tagged"))
+                .child(note("Beta").label("tagged"));
+            const search = note("Debug saved search", { type: "search" })
+                .label("searchString", "#tagged")
+                .label("debug")
+                .label("orderBy", "title")
+                .label("orderDirection", "desc");
+            rootNote.child(search);
+
+            const result = searchService.searchFromNote(search.note);
+            expect(result.error).toBeNull();
+            expect(result.searchResultNoteIds.map((noteId) => becca.notes[noteId].title))
+                .toEqual([ "Beta", "Alpha" ]);
+        });
+
+        it("keeps the debug expression serializable when the query has an orderBy clause", () => {
+            rootNote.child(note("Alpha").label("tagged"));
+            const searchContext = new SearchContext({ debug: true });
+
+            searchService.findResultsWithQuery("#tagged orderBy note.title desc", searchContext);
+
+            expect(() => JSON.stringify(searchContext.debugInfo)).not.toThrow();
+            expect(JSON.stringify(searchContext.debugInfo)).toContain("OrderByAndLimitExp");
+        });
+    });
+
     describe("saved searches backed by a script", () => {
         const originalScriptingEnabled = config.Security.backendScriptingEnabled;
 
