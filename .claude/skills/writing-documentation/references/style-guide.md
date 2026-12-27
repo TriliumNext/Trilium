@@ -173,6 +173,9 @@ A button, menu or toolbar control is named by its icon, never by a cropped scree
 - Tables: 64 GFM tables `| Note Type | Description |` / `| --- | --- |`, first cell a pill or a
   backticked label; `<br>` for line breaks inside a cell. Raw `<table class="ck-table-resized">` with
   `<colgroup>` is what CKEditor writes for merged cells or sized columns — only when needed.
+- A code block of more than 30 lines is in a `<details>` expander, closed by default, whose summary names the
+  code (`SKILL.md`, "Editing a page by hand", has the form and the exceptions). Older pages still have
+  long blocks outside of one.
 - Code fences carry a language tag when one applies (javascript, jsx, css, yaml, html, sh, powershell,
   nginx, diff); attribute snippets and error strings are bare fences. Tabs indent CSS/JS samples.
 

@@ -1,5 +1,5 @@
 # Links in an archive
-In a Trilium document, the content of a note refers to other notes by their identifiers. In text notes and Markdown notes, the export replaces most of these references with relative paths, so that a browser or a Markdown viewer can follow them. The import turns these paths into references again. Embedded notes, and the references in all other types of notes, keep the identifiers.
+In a Trilium document, the content of a note refers to other notes [by their identifiers](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md). In text notes and Markdown notes, the export replaces most of these references with relative paths, so that a browser or a Markdown viewer can follow them. The import turns these paths into references again. Embedded notes, and the references in all other types of notes, keep the identifiers.
 
 ## Links in text notes
 
@@ -18,7 +18,7 @@ In a Trilium document, the content of a note refers to other notes by their iden
 | A picture that is an attachment of another note | `<img src="api/attachments/<attachment ID>/image/<name>">`, as in the document |
 | An embedded note | `<figure class="include-note" data-note-id="<note ID>">`: the identifier. Older notes have a `<section>` with the same attributes. |
 | An embedded attachment | `<figure class="include-note" data-attachment-id="<attachment ID>">`: the identifier |
-| The pictures of [a link preview](https://docs.triliumnotes.org/user-guide/note-types/text/link-previews) | `data-image` and `data-favicon`: the name of an attachment file |
+| The pictures of [a link preview](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md?bookmark=link-previews) | `data-image` and `data-favicon`: the name of an attachment file |
 | Another address, such as `https://example.com` | Unchanged |
 
 A link with the class `reference-link` shows the current title of its target in Trilium. For a place in a note, it also shows the name of this place, as in `Tomato - Planting`. The text in the archive is from the time when the note was last edited.
@@ -43,9 +43,9 @@ The parameters after the `?` lead to a place in the target:
 
 | Parameter | Place |
 | --- | --- |
-| `block` | [A block](../Markdown%20references.md) with this value in the attribute `data-trilium-block-id`, or the blocks from one to another: `block=<first>:<last>` |
+| `block` | [A block](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md?bookmark=anchors-and-block-ids) with this value in the attribute `data-trilium-block-id`, or the blocks from one to another: `block=<first>:<last>` |
 | `bookmark` | In a text note or a Markdown note, an anchor: `<a id="<name>"></a>` |
-| `page`, `annotation`, `heading`, `bookmark` | In a PDF file, an office document or an e-book, a place in the document. For example, `page=3` is the third page of a PDF file. |
+| `page`, `annotation`, `heading`, `bookmark` | In a PDF file, an office document or an e-book, [a place in the document](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md?bookmark=places-in-documents). For example, `page=3` is the third page of a PDF file. |
 
 The values are percent-encoded: `?bookmark=set%20up` leads to `<a id="set up"></a>`. In HTML, `&amp;` separates two parameters. The export leaves out all other parameters, such as the column of a board.
 
@@ -88,7 +88,7 @@ These forms work after the import, in text notes of both formats:
 | An embedded attachment | `<figure class="include-note" data-attachment-id="<attachment ID>" data-box-size="full">&nbsp;</figure>` |
 
 *   A path and `#root/<note ID>` give the same link after the import. Use the path, because it also works in a browser.
-*   `data-box-size="full"` shows the whole content. The other values are `compact`, `resizable` and `expandable`, which [Include Note](https://docs.triliumnotes.org/user-guide/note-types/text/include-note) describes.
+*   `data-box-size="full"` shows the whole content. The other values are `compact`, `resizable` and `expandable`, which [Embeds](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md?bookmark=embeds) describes.
 *   Percent-encode every name in a path, even in `src`, and the value of every parameter. Leave only `A-Z`, `a-z`, `0-9`, `-`, `.`, `_` and `~` as they are.
 *   Write `../` only at the start of a path. A path that starts with `/` doesn't work.
 *   Write names with exactly the same characters as in the metadata. Case matters, and `é` as one character is different from `e` with a combining accent.

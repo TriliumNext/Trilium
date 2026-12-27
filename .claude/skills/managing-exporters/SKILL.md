@@ -28,6 +28,10 @@ diff touches no export code.
 guide. It has the complete rule, a summary of each page, a table that leads from a change to its pages,
 and the steps for recording a change.
 
+Most content goes into the archive as it is in the database, whose format has a guide of its own with the
+same rule. A change of the content updates both: see the
+[index of the database format guide](../evolving-the-data-model/references/database-format-guide.md).
+
 ## The model
 
 An export is one of two scopes:

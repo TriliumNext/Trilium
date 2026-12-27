@@ -218,6 +218,10 @@ finished until the website names it too:
   `import/zip.ts`, `import/markdown.ts`, `import/utils.ts` or the sanitizer does change what becomes of
   an archive, so it updates the ZIP export format guide in the same PR. This is a mandatory acceptance
   criterion: see the [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+- A label that an importer writes to record where a note comes from, such as `#oneNotePageId`, is part of the
+  database format. Add it to _Origin of a note_ on the page _Attribute reference_ of the database format
+  guide, with the version since which it exists. The same criterion applies: see the
+  [index of that guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ## Related
 

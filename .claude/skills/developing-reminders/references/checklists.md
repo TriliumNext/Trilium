@@ -100,6 +100,10 @@ A longhand label, a shorthand item, or both.
       grant labels, because Safe import disables them. Updating it in the same PR is a mandatory
       acceptance criterion
       ([index of the guide](../../managing-exporters/references/zip-export-format-guide.md)).
+- [ ] The database format guide: _Options of a reminder_ on the page _Calendars, tasks and reminders_, and
+      _Reminders_ on the page _Attribute reference_, with the version since which the parameter exists.
+      Updating it in the same PR is a mandatory acceptance criterion too
+      ([index of the guide](../../evolving-the-data-model/references/database-format-guide.md)).
 - [ ] A rename keeps the old name read until the release, in the registry (so the guards still
       cover it, and it has a help entry) and in `aliases` of its class, written by nothing.
 
@@ -132,8 +136,8 @@ another schedule, another key or another state is not one.
 - [ ] Specs that loop over `REMINDER_CLASSES` cover it by themselves; the scenarios of its callback
       need their own.
 - [ ] Docs: the section of the class on the _Reminders_ page, its collection's page, _Search_,
-      _Labels_, and the class table of _Interacting with reminders_. Also the ZIP export format guide,
-      as for a new parameter.
+      _Labels_, and the class table of _Interacting with reminders_. Also the ZIP export format guide and
+      the database format guide, as for a new parameter.
 
 ## A change of what closes a task
 
@@ -164,6 +168,8 @@ records, or the label that carries the state.
 - [ ] `restoreNoteAndDescendants()` passes `REMINDER_WRITE` for every service label already.
 - [ ] The ZIP export and the import leave it out: add it to _Attributes_ on the page _Importing an
       archive_ of the ZIP export format guide, in the same PR, as for a new parameter.
+- [ ] The database keeps it: add it to _Reminders_ on the page _Attribute reference_ of the database format
+      guide, in the same PR, as for a new parameter.
 
 ## A new device record
 

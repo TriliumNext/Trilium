@@ -1,5 +1,5 @@
 # AI chats
-The data file of a note of the type `llmChat` is a chat with an AI model. A new chat has an empty file, which isn't valid JSON.
+The data file of a note of the type `llmChat` is a chat with an AI model. The page about [AI chats in the database format](../../Trilium%20database%20format/Note%20types/AI%20chats.md) explains the meaning of the fields. A new chat has an empty file, which isn't valid JSON.
 
 ## Example
 

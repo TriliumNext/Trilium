@@ -1,5 +1,5 @@
 # Relation maps
-The data file of a note with the type `relationMap` has the positions of other notes on the map. The lines between them are the relations of these notes, and aren't in the file.
+The data file of a note with the type `relationMap` has the positions of other notes on the map. The lines between them are the relations of these notes, and aren't in the file. The page about [relation maps in the database format](../../Trilium%20database%20format/Note%20types/Relation%20maps.md) has more information.
 
 ## Example
 

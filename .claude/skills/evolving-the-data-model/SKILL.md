@@ -1,9 +1,19 @@
 ---
 name: evolving-the-data-model
-description: Use when adding a DB migration or a new column/field to a Becca entity in Trilium ("add a migration", "new column on notes/attributes", "ALTER TABLE", "add a field to BNote/BAttribute/BBranch", schema change). Migrations are NOT dated .sql files — they are integer-versioned entries in the DESCENDING MIGRATIONS array in packages/trilium-core/src/migrations/migrations.ts (dbVersion is auto-derived from MIGRATIONS[0]), and the schema lives at packages/trilium-core/src/assets/schema.sql. Covers the full file chain for a column-add, the hashedProperties cross-instance sync-hash hazard, CLS-wrapped JS migrations, and the spec harness.
+description: Use when adding a DB migration or a new column/field to a Becca entity in Trilium ("add a migration", "new column on notes/attributes", "ALTER TABLE", "add a field to BNote/BAttribute/BBranch", schema change), and for any other change to what a Trilium database contains, such as the stored content of a note type, an attachment or a revision, a label, relation or option with a meaning, a built-in note, the encryption, the hashes, or what is erased or repaired. Each such change must update the database format guide of the Developer Guide in the same PR, name the version since which it applies, and add an item to the guide's version change log with links to the updated sections. This skill has the rule and the index that leads from a change to its pages. Migrations are NOT dated .sql files — they are integer-versioned entries in the DESCENDING MIGRATIONS array in packages/trilium-core/src/migrations/migrations.ts (dbVersion is auto-derived from MIGRATIONS[0]), and the schema lives at packages/trilium-core/src/assets/schema.sql. Covers the full file chain for a column-add, the hashedProperties cross-instance sync-hash hazard, CLS-wrapped JS migrations, and the spec harness.
 ---
 
 # Evolving the Trilium data model
+
+## The database format has a guide
+
+Other programs read and write Trilium databases. The Developer Guide describes the format for them, under _Interoperability_ → _Trilium database format_.
+
+**Every change that affects the database format, or the format of the content stored in the database, updates this guide in the same PR, and names the version since which it applies. This is a mandatory acceptance criterion**, whatever the size of the change. The baseline is Trilium v0.110.0 with version 249 of the database. A change with a migration names the version of the database, and any other change names the version of Trilium. Each one is also listed on the guide's page _Version change log_, with links to all the sections that it updated: see [the form of the list](references/database-format-guide.md#the-version-change-log).
+
+Most of these changes have no migration. A new field in the JSON of a note type, a new attribute in the HTML of the text editor, a new label, a new option or another default value counts, although the diff touches no table.
+
+[references/database-format-guide.md](references/database-format-guide.md) is the index of the guide. It has the complete rule, a summary of each page, a table that leads from a change to its pages, and the steps for recording a change.
 
 ## Migrations are not dated `.sql` files — start here
 
@@ -18,7 +28,7 @@ Verified absent: `Glob apps/server/src/migrations/**` and `Glob apps/server/src/
 
 **Ground truth:**
 
-- **Migrations** — `packages/trilium-core/src/migrations/migrations.ts`. One `MIGRATIONS` array of `{ version, sql, ignoreErrors? }` (SQL) or `{ version, module }` (JS) objects, kept in **DESCENDING** version order (newest first). Top entry today is `version: 240` (`migrations.ts:15`).
+- **Migrations** — `packages/trilium-core/src/migrations/migrations.ts`. One `MIGRATIONS` array of `{ version, sql, ignoreErrors? }` (SQL) or `{ version, module }` (JS) objects, kept in **DESCENDING** version order (newest first). Top entry today is `version: 249` (`migrations.ts:16`).
 - **Schema for fresh installs** — `packages/trilium-core/src/assets/schema.sql`.
 - **`dbVersion` is auto-derived**, never hand-bumped: `getMaxMigrationVersion()` returns `MIGRATIONS[0].version` (`migrations.ts:6-8`) → `appInfo.dbVersion` (`app_info.ts:11`) → `isDbUpToDate()` compares `dbVersion >= appInfo.dbVersion` (`migration.ts:120-130`, the comparison at `:123`).
 
@@ -44,15 +54,16 @@ A new field of a note, a branch, an attribute or an attachment also needs a deci
 
 ## Recipe: add a migration (SQL)
 
-1. Append a new object at the **TOP** of `MIGRATIONS` with `version: <current MIGRATIONS[0].version + 1>` (so today, `241`).
+1. Append a new object at the **TOP** of `MIGRATIONS` with `version: <current MIGRATIONS[0].version + 1>` (so today, `250`).
 2. For `ALTER TABLE ... ADD COLUMN`, set `ignoreErrors: true` (re-running over an already-patched DB must not halt the whole transaction — see `238`/`236`, the only two entries that set it, and the `ignoreErrors` doc at `migrations.ts:370-371`).
 3. **Mirror** the column/table change into `schema.sql` so fresh installs match.
 4. No `appInfo` bump — `dbVersion` reads `MIGRATIONS[0]` automatically.
+5. Update the database format guide in the same PR (mandatory): the pages of the change, the statements about the version, and an item for the new version in the _Version change log_, with links to all the updated sections. See [Recording a change](references/database-format-guide.md#recording-a-change). A JS migration needs it too.
 
 ```ts
 // migrations.ts — TOP of the MIGRATIONS array
 {
-    version: 241,
+    version: 250,
     sql: /*sql*/`
         ALTER TABLE notes ADD COLUMN color TEXT DEFAULT '' NOT NULL;
     `,
@@ -94,6 +105,7 @@ For writing the assertions themselves, see the **writing-unit-tests** skill (rea
 
 | File | When to open |
 |---|---|
+| [references/database-format-guide.md](references/database-format-guide.md) | Any change to what the database contains, with or without a migration: the mandatory rule, how to name the version, the summary of all pages of the guide, and the table from a change to its pages. |
 | [references/column-add-checklist.md](references/column-add-checklist.md) | Adding a column/field to notes/attributes/branches — the exact 5-file chain + the `SELECT` ↔ `update([...])` positional diagram, with a full worked `attributes` example. |
 | [references/sync-hash-hazard.md](references/sync-hash-hazard.md) | Touching `hashedProperties`, or deciding whether a new column should sync-hash. `generateHash()` → entity_changes → cross-instance content-hash break, with every entity's current `hashedProperties` list. |
 | [assets/sql-migration.snippet.md](assets/sql-migration.snippet.md) | Copy-paste SQL `MIGRATIONS` entries (ALTER ADD COLUMN + generic DDL/data) and the paired `schema.sql` reminder. |
