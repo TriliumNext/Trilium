@@ -1,4 +1,5 @@
 import {
+	_WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
 	ButtonView,
 	Command,
 	ContextualBalloon,
@@ -2028,9 +2029,12 @@ function preventCKEditorHandling( domElement: HTMLElement, editor: Editor ) {
 		// its widget as a press does, which shows its toolbar. The focus stays in the content.
 		const modelElement = getContentEmbedAt( editor, domElement );
 		const selection = editor.model.document.selection;
-		if ( modelElement && selection.getSelectedElement() !== modelElement ) {
+		if ( modelElement && ( selection.getSelectedElement() !== modelElement
+			|| selection.hasAttribute( TYPE_AROUND_ATTRIBUTE ) ) ) {
 			editor.model.enqueueChange( { isUndoable: false }, writer => {
 				writer.setSelection( modelElement, 'on' );
+				// The caret is in the content now, not beside the widget.
+				writer.removeSelectionAttribute( TYPE_AROUND_ATTRIBUTE );
 			} );
 		}
 	}, { capture: true } );
@@ -2262,6 +2266,11 @@ export interface ContentEmbedHost {
 	 * returns whether it did.
 	 */
 	enter( embed: HTMLElement, edge: EmbedEdge ): boolean;
+	/**
+	 * Focuses the editor that `embed` shows and replaces its selection with `text`, and returns
+	 * whether it did.
+	 */
+	insertText( embed: HTMLElement, text: string ): boolean;
 	/**
 	 * What the host knows of the note or attachment that an embed shows, from its content type,
 	 * or `null` until the host has loaded it.

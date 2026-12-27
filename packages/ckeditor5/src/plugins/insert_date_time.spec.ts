@@ -1,10 +1,13 @@
 import {
-    _getModelData, _setModelData, Bold, ButtonView, ClassicEditor, DropdownView, Essentials, HorizontalLine, ListItemView,
-    Paragraph, SplitButtonView
+    _getModelData, _setModelData, _WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
+    Bold, ButtonView, ClassicEditor, DropdownView, Essentials, HorizontalLine, ListItemView,
+    Paragraph, SplitButtonView, Widget
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../test/editor-kit.js";
+import ContentEmbedCaret from "./content_embed/content_embed_caret.js";
+import ExtendedCodeBlock from "./content_embed/extended_code_block.js";
 import InsertDateTimePlugin, { COMMAND_NAME, DATE_TIME_PRESETS } from "./insert_date_time.js";
 
 describe("InsertDateTimePlugin", () => {
@@ -77,6 +80,98 @@ describe("InsertDateTimePlugin", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe("on a code block, whose code the host shows in an editor", () => {
+        const CODE_BLOCK = "<contentEmbed boxSize=\"full\" editable=\"true\" hideTitle=\"true\""
+            + " language=\"text-x-python\" source=\"print(1)\"></contentEmbed>";
+        let insertText: ReturnType<typeof vi.fn<(embed: HTMLElement, text: string) => boolean>>;
+        let codeEditor: HTMLElement;
+
+        beforeEach(async () => {
+            codeEditor = document.createElement("div");
+            codeEditor.contentEditable = "true";
+            insertText = vi.fn((_embed: HTMLElement, text: string) => {
+                codeEditor.append(text);
+                codeEditor.focus();
+                return true;
+            });
+            editor = await createTestEditor([
+                Essentials, Paragraph, Bold, HorizontalLine, Widget, ExtendedCodeBlock,
+                ContentEmbedCaret, InsertDateTimePlugin
+            ], {
+                toolbar: [ "dateTime" ],
+                formatDateTime,
+                contentEmbed: {
+                    inlineLanguages: [ "mermaid" ],
+                    loadInline: (_source, wrapper) => wrapper.append(codeEditor),
+                    insertText
+                }
+            });
+            editor.setData("<pre><code class=\"language-text-x-python\">print(1)</code></pre>");
+        });
+
+        it("inserts the date in the editor of the block, which keeps the focus", () => {
+            codeEditor.focus();
+            expect(_getModelData(editor.model)).toBe(`[${CODE_BLOCK}]`);
+            const embed = editor.editing.view.getDomRoot()?.querySelector("figure.include-note");
+
+            const button = editor.ui.view.element
+                ?.querySelector<HTMLElement>(".ck-splitbutton__action");
+            button?.click();
+
+            expect(_getModelData(editor.model)).toBe(`[${CODE_BLOCK}]`);
+            expect(insertText).toHaveBeenCalledExactlyOnceWith(embed, "2026-09-25 10:30");
+            expect(document.activeElement).toBe(codeEditor);
+        });
+
+        it("takes the focus back from the list of formats", () => {
+            codeEditor.focus();
+            editor.ui.view.element
+                ?.querySelector<HTMLElement>(".ck-splitbutton__arrow")?.click();
+            const item = editor.ui.view.element
+                ?.querySelectorAll<HTMLElement>(".ck-dropdown__panel .ck-list .ck-button")[1];
+            item?.focus();
+            expect(document.activeElement).toBe(item);
+            item?.click();
+
+            expect(_getModelData(editor.model)).toBe(`[${CODE_BLOCK}]`);
+            expect(codeEditor.textContent).toBe(`<${DATE_TIME_PRESETS[0].format}>`);
+            expect(document.activeElement).toBe(codeEditor);
+        });
+
+        it("inserts the date in the code after the caret left the block and came back", () => {
+            codeEditor.focus();
+            editor.plugins.get(ContentEmbedCaret).leaveEmbed(codeEditor, "end");
+            const selection = editor.model.document.selection;
+            expect(selection.getAttribute(TYPE_AROUND_ATTRIBUTE)).toBe("after");
+
+            codeEditor.focus();
+            editor.ui.view.element
+                ?.querySelector<HTMLElement>(".ck-splitbutton__action")?.click();
+
+            expect(_getModelData(editor.model)).toBe(`[${CODE_BLOCK}]`);
+            expect(codeEditor.textContent).toBe("2026-09-25 10:30");
+        });
+
+        it("inserts a paragraph at the fake caret beside the block", () => {
+            editor.model.change((writer) => {
+                writer.setSelectionAttribute(TYPE_AROUND_ATTRIBUTE, "before");
+            });
+            editor.execute(COMMAND_NAME);
+
+            expect(insertText).not.toHaveBeenCalled();
+            expect(_getModelData(editor.model))
+                .toBe(`<paragraph>2026-09-25 10:30[]</paragraph>${CODE_BLOCK}`);
+        });
+
+        it("replaces an embed that shows no editor, as any other widget", () => {
+            insertText.mockReturnValue(false);
+            editor.execute(COMMAND_NAME);
+
+            expect(insertText).toHaveBeenCalledOnce();
+            expect(_getModelData(editor.model)).toBe("<paragraph>2026-09-25 10:30[]</paragraph>");
+        });
     });
 
     describe("split button", () => {

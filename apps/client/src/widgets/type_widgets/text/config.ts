@@ -514,7 +514,8 @@ function bindContentEmbedHandlers(
             (await getHandlers()?.getAttachmentHref(attachmentId)) ?? null,
         openMenu: (embed, anchor) => getHandlers()?.openMenu(embed, anchor),
         getTools: (embed) => getHandlers()?.getTools(embed) ?? null,
-        enter: (embed, edge) => getHandlers()?.enter(embed, edge) ?? false
+        enter: (embed, edge) => getHandlers()?.enter(embed, edge) ?? false,
+        insertText: (embed, text) => getHandlers()?.insertText(embed, text) ?? false
     };
 }
 

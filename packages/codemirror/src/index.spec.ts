@@ -884,6 +884,18 @@ describe("CodeMirror", () => {
             expect(editor.state.selection.main.head).toBe(0);
         });
 
+        it("replaces the selection with text, with the cursor after it", () => {
+            editor = build();
+            editor.setText("due: later");
+            editor.dispatch({ selection: { anchor: 5, head: 10 } });
+
+            editor.insertText("10:30");
+            editor.insertText("!");
+            expect(editor.getText()).toBe("due: 10:30!");
+            expect(editor.state.selection.main.toJSON()).toEqual({ anchor: 11, head: 11 });
+            expect(document.activeElement).toBe(editor.contentDOM);
+        });
+
         it("tells the end of the document that an arrow key moves the cursor past", () => {
             const instance = build();
             editor = instance;

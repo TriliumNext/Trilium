@@ -51,14 +51,15 @@ export default class InsertDateTimePlugin extends Plugin {
                 }
             });
 
+            // The command runs last, as it can focus the editor of an embed.
             dropdownView.buttonView.on('execute', () => {
-                editor.execute(COMMAND_NAME);
                 editor.editing.view.focus();
+                editor.execute(COMMAND_NAME);
             });
             dropdownView.on('execute', evt => {
                 const { format } = evt.source as { format?: string };
-                editor.execute(COMMAND_NAME, { format });
                 editor.editing.view.focus();
+                editor.execute(COMMAND_NAME, { format });
             });
 
             return dropdownView;
@@ -67,8 +68,8 @@ export default class InsertDateTimePlugin extends Plugin {
 }
 
 /**
- * Inserts the current date and time, formatted by the `formatDateTime` config entry, in place of
- * the selection. The text takes the selection's attributes, so it stays bold inside bold text.
+ * Replaces the selection with the current date and time, formatted by `formatDateTime`, and keeps
+ * its attributes, such as bold. In an embed that shows an editor, the text goes in that editor.
  */
 class InsertDateTimeCommand extends Command {
 
@@ -80,6 +81,11 @@ class InsertDateTimeCommand extends Command {
         const model = this.editor.model;
         const selection = model.document.selection;
         const text = formatNow(this.editor, format);
+
+        if (this.editor.plugins.has('ContentEmbedCaret')
+            && this.editor.plugins.get('ContentEmbedCaret').insertTextIntoSelectedEmbed(text)) {
+            return;
+        }
 
         model.change(writer => {
             const attributes = selection.getAttributes();

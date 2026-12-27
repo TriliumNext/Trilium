@@ -143,6 +143,23 @@ export default class ContentEmbedCaret extends Plugin {
         return true;
     }
 
+    /**
+     * Has the host replace the selection in the editor of the selected embed with `text`. Returns
+     * `false` when there is no such editor or the fake caret shows beside the embed.
+     */
+    insertTextIntoSelectedEmbed(text: string): boolean {
+        const editor = this.editor;
+        const selection = editor.model.document.selection;
+        const embed = selection.getSelectedElement();
+        if (!isContentEmbed(embed) || selection.hasAttribute(TYPE_AROUND_ATTRIBUTE)) {
+            return false;
+        }
+
+        const domElement = getContentEmbedDom(editor, embed);
+        return !!domElement
+            && !!editor.config.get("contentEmbed")?.insertText?.(domElement, text);
+    }
+
     /** Focuses this editor with the caret at `edge` of its content. */
     focusAt(edge: EmbedEdge) {
         const editor = this.editor;

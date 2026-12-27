@@ -342,7 +342,8 @@ A change to a storage form reaches every reader, most of them outside the client
    implements the loaders and actions as `contentEmbedHandlers`: `loadNote()`, `loadAttachment()`,
    `loadInline(source, wrapper, boxSize, { isFocused })`, `flushInline()` (the editor calls it
    before copy, cut and drag), `loadUnknown()`, `loadMedia()`, `focusAttachment()`,
-   `getAttachmentHref()`, `openMenu()`, `getTools()` and `enter()`. `CKEditor.tsx` hands them to
+   `getAttachmentHref()`, `openMenu()`, `getTools()`, `enter()` and `insertText()`, which puts the
+   date and time in the editor of the selected embed. `CKEditor.tsx` hands them to
    `buildConfig()` through a getter, and `bindContentEmbedHandlers()` in `text/config.ts` forwards
    each one **by name**: a member missing there is never called, and nothing fails.
    `buildConfig()` sets the rest itself: `pickNote()`, `inlineLanguages`, `detectLanguage()`,
@@ -569,8 +570,9 @@ any other block. An editor takes part by opting in; without it, the caret steps 
 - **The editor** implements `EmbeddedCaretEditor` (`text/editable_embed.tsx`): `focusAt(edge)`
   puts the caret at the start or end of its content; `getEdgeLeftBy(event)` returns the edge an
   arrow key leaves by, or `null` while the caret stays or a list of the editor (its completions)
-  takes the key; `prepareToLeave?()` runs before it leaves. `CodeMirror` (`packages/codemirror`)
-  and the `ContentEmbedCaret` plugin of a nested text editor implement it.
+  takes the key; `prepareToLeave?()` runs before it leaves; `insertText?()` replaces its
+  selection with a text. `CodeMirror` (`packages/codemirror`) and the `ContentEmbedCaret` plugin of
+  a nested text editor, which leaves `insertText?()` out, implement it.
 - **Wire it** with `useEmbedCaretNavigation(() => editor)` inside the content and
   `hasCaretNavigation` on its `EditableEmbedContent`. The hook handles the arrow keys in the
   capture phase and registers the content with `registerEmbedCaretTarget()`; the host's `enter()`

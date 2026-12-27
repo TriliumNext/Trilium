@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, MountedEmbedContext,
-    registerContentEmbedTools, registerEmbedCaretTarget, registerEmbedFindTarget,
-    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
+    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget,
+    insertTextIntoContentEmbed, MountedEmbedContext, registerContentEmbedTools,
+    registerEmbedCaretTarget, registerEmbedFindTarget, useContentEmbedDisplayMode,
+    watchContentEmbedTools, watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -55,13 +56,14 @@ describe("the targets of an embed", () => {
         const [ innerTarget, outerTarget, otherTarget ] = [ target(), target(), target() ];
         const enter = vi.fn(() => true);
         const enterOther = vi.fn(() => true);
+        const insertText = vi.fn(() => true);
         const outer = second.children[0] as HTMLElement;
         const cleanups = [
             registerEmbedFindTarget(other, otherTarget),
             registerEmbedFindTarget(outer, outerTarget),
             registerEmbedFindTarget(inner, innerTarget),
             registerEmbedCaretTarget(other, { enter: enterOther }),
-            registerEmbedCaretTarget(inner, { enter })
+            registerEmbedCaretTarget(inner, { enter, insertText })
         ];
 
         expect(getEmbedFindTarget(second)).toBe(innerTarget);
@@ -74,6 +76,11 @@ describe("the targets of an embed", () => {
         expect(enter).toHaveBeenCalledExactlyOnceWith("end");
         expect(enterOther).not.toHaveBeenCalled();
         expect(enterContentEmbed(empty, "end")).toBe(false);
+        expect(insertTextIntoContentEmbed(second, "10:30")).toBe(true);
+        expect(insertText).toHaveBeenCalledExactlyOnceWith("10:30");
+        // The first embed has an editor that does not take text, and the last one has none.
+        expect(insertTextIntoContentEmbed(first, "10:30")).toBe(false);
+        expect(insertTextIntoContentEmbed(empty, "10:30")).toBe(false);
 
         for (const cleanup of cleanups) cleanup();
         expect(getEmbedFindTarget(second)).toBeNull();

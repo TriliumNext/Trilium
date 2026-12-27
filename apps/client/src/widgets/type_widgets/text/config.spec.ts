@@ -626,7 +626,8 @@ describe("CK config - tables", () => {
             getAttachmentHref: vi.fn(async () => "#root/n1?viewMode=attachments&attachmentId=a1"),
             openMenu: vi.fn(),
             getTools: vi.fn(() => tools),
-            enter: vi.fn(() => true)
+            enter: vi.fn(() => true),
+            insertText: vi.fn(() => true)
         };
         const second = { ...first, loadNote: vi.fn() };
         let handlers: typeof first | undefined = first;
@@ -662,11 +663,14 @@ describe("CK config - tables", () => {
         expect(host?.getTools?.(embed)).toBe(tools);
         expect(host?.enter?.(embed, "end")).toBe(true);
         expect(first.enter).toHaveBeenCalledWith(embed, "end");
+        expect(host?.insertText?.(embed, "10:30")).toBe(true);
+        expect(first.insertText).toHaveBeenCalledWith(embed, "10:30");
 
         handlers = undefined;
         expect(await host?.getAttachmentHref?.("a1")).toBeNull();
         expect(host?.getTools?.(embed)).toBeNull();
         expect(host?.enter?.(embed, "start")).toBe(false);
+        expect(host?.insertText?.(embed, "10:30")).toBe(false);
         expect(() => host?.loadNote?.("n1", wrapper, undefined, undefined, onBlockChange)).not.toThrow();
         expect(() => host?.flushInline?.()).not.toThrow();
     });

@@ -135,6 +135,8 @@ export interface EmbeddedCaretEditor {
      * its completions, takes the key.
      */
     getEdgeLeftBy(event: KeyboardEvent): EmbedEdge | null;
+    /** Focuses the editor and replaces its selection with `text`, with the caret after it. */
+    insertText?(text: string): void;
     /** Runs before the caret leaves the editor past an edge, while the editor has the focus. */
     prepareToLeave?(): void;
     /**
@@ -208,6 +210,13 @@ export function useEmbedCaretNavigation(
                 if (!editor || root.closest("[hidden]")) return false;
 
                 editor.focusAt(edge);
+                return true;
+            },
+            insertText(text) {
+                const editor = getEditorRef.current();
+                if (!editor?.insertText || root.closest("[hidden]")) return false;
+
+                editor.insertText(text);
                 return true;
             }
         });

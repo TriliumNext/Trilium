@@ -11,7 +11,8 @@ import options from "../../../services/options";
 import { buildCodeViewTextEditor, buildVimPlugin } from "../../../test/content_embed";
 import { buildNote } from "../../../test/easy-froca";
 import {
-    type ContentEmbedToolProvider, enterContentEmbed, getContentEmbedTools
+    type ContentEmbedToolProvider, enterContentEmbed, getContentEmbedTools,
+    insertTextIntoContentEmbed
 } from "./content_embed_tools";
 import {
     EditableEmbedContent, type EditableEmbedOptions, type EmbeddedCaretEditor, EmbedPreview,
@@ -319,6 +320,24 @@ describe("useEmbedCaretNavigation", () => {
         const notReady = mountCaretProbe(null);
         expect(enterContentEmbed(notReady.figure, "start")).toBe(false);
         notReady.unmount();
+    });
+
+    it("inserts text in an editor that takes it, unless its content is hidden", () => {
+        const editor = { ...buildCaretEditor(null), insertText: vi.fn() };
+        const { figure, unmount } = mountCaretProbe(editor);
+        expect(insertTextIntoContentEmbed(figure, "10:30")).toBe(true);
+        expect(editor.insertText).toHaveBeenCalledExactlyOnceWith("10:30");
+
+        figure.hidden = true;
+        expect(insertTextIntoContentEmbed(figure, "10:30")).toBe(false);
+        expect(editor.insertText).toHaveBeenCalledOnce();
+        unmount();
+
+        for (const other of [ buildCaretEditor(null), null ]) {
+            const probe = mountCaretProbe(other);
+            expect(insertTextIntoContentEmbed(probe.figure, "10:30")).toBe(false);
+            probe.unmount();
+        }
     });
 
     it("leaves through the text editor around the embed, at the edge the editor reports", () => {
