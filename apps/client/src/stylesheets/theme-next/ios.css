@@ -325,7 +325,7 @@ body.mobile.ios {
                 border-radius: 50%;
                 background: var(--glass-background);
                 backdrop-filter: var(--dropdown-backdrop-filter);
-                box-shadow: var(--glass-shadow);
+                box-shadow: var(--glass-button-shadow);
                 transition: scale 250ms cubic-bezier(0.3, 1.6, 0.5, 1);
 
                 &:active {

@@ -156,6 +156,9 @@ body {
     --glass-shadow:
         var(--glass-edge),
         0 8px 24px rgba(0, 0, 0, calc(var(--dropdown-shadow-opacity) * 0.75));
+    --glass-button-shadow:
+        var(--glass-edge),
+        0 2px 6px rgba(0, 0, 0, calc(var(--dropdown-shadow-opacity) * 0.3));
 }
 
 body.backdrop-effects-disabled {
