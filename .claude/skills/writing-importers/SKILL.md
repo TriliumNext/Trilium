@@ -214,6 +214,10 @@ finished until the website names it too:
   _Supported features_, _Limitations_, _Reporting issues_. Write the app's menu labels as the user
   confirms them, not from memory.
 - `docs.mjs sync`, `docs.mjs check`; one changelog entry for the importer, extended as it grows.
+- An importer for another application doesn't change Trilium's own ZIP format. A change of
+  `import/zip.ts`, `import/markdown.ts`, `import/utils.ts` or the sanitizer does change what becomes of
+  an archive, so it updates the ZIP export format guide in the same PR. This is a mandatory acceptance
+  criterion: see the [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
 
 ## Related
 

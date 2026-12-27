@@ -96,6 +96,10 @@ A longhand label, a shorthand item, or both.
       an answer is involved.
 - [ ] Docs: the table of options of the _Reminders_ page, and the _Search_, ETAPI, _Calendar_ and
       AI pages where they name the parameters.
+- [ ] The ZIP export format guide: _Disabled attributes_ on the page _Importing an archive_ lists the
+      grant labels, because Safe import disables them. Updating it in the same PR is a mandatory
+      acceptance criterion
+      ([index of the guide](../../managing-exporters/references/zip-export-format-guide.md)).
 - [ ] A rename keeps the old name read until the release, in the registry (so the guards still
       cover it, and it has a help entry) and in `aliases` of its class, written by nothing.
 
@@ -128,7 +132,8 @@ another schedule, another key or another state is not one.
 - [ ] Specs that loop over `REMINDER_CLASSES` cover it by themselves; the scenarios of its callback
       need their own.
 - [ ] Docs: the section of the class on the _Reminders_ page, its collection's page, _Search_,
-      _Labels_, and the class table of _Interacting with reminders_.
+      _Labels_, and the class table of _Interacting with reminders_. Also the ZIP export format guide,
+      as for a new parameter.
 
 ## A change of what closes a task
 
@@ -157,6 +162,8 @@ records, or the label that carries the state.
       and the steps of the merge ([contracts.md](contracts.md)).
 - [ ] Who removes it, and when: only a change made on this instance, never what sync brought.
 - [ ] `restoreNoteAndDescendants()` passes `REMINDER_WRITE` for every service label already.
+- [ ] The ZIP export and the import leave it out: add it to _Attributes_ on the page _Importing an
+      archive_ of the ZIP export format guide, in the same PR, as for a new parameter.
 
 ## A new device record
 

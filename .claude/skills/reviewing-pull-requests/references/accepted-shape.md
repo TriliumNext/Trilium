@@ -181,6 +181,7 @@ written beside the codebase rather than in it. Run them in the verify worktree
 | the client never imports core | `git diff --name-only $R -- 'apps/client/**' \| xargs grep -l '@triliumnext/core'` is empty |
 | core specs run in both runtimes | a core change is verified by `verify` under `apps/server` **and** `apps/standalone` |
 | generated help never alone | `doc_notes/**` or `help_meta.json` changed ⇔ `docs/User Guide/**` changed |
+| a change to the content of a ZIP export updates its guide (**mandatory: this one holds the merge**) | `git diff --name-only $R -- packages/trilium-core/src/meta.ts 'packages/trilium-core/src/services/export/*' 'packages/trilium-core/src/services/import/*' packages/trilium-core/src/services/sanitizer.ts packages/turndown-plugin-gfm/src packages/ckeditor5/src ':!*.spec.*'` lists the usual places; find a changed format of a note type or an attachment by eye. When the content changes, `git diff --name-only $R \| grep 'Trilium ZIP export format'` isn't empty (`managing-exporters` skill, `references/zip-export-format-guide.md`) |
 | only the `en` catalogues edited | `git diff --name-only $R \| grep -P 'translations/(?!en/)'` is empty |
 | `en-GB` twin for US spellings | an added `en` string with `color\|center\|meter\|recogni[sz]e\|labell?ed\|cancell?ed` needs the `en-GB` entry |
 | comment style | added comment lines with `—`, ` may `, `was \|previously\|no longer\|moved from\|removed\|intentionally not`; any added CSS `/* … */` that is not a browser workaround, a value shared with another file or a `z-index` contract |

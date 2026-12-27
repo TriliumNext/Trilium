@@ -417,3 +417,7 @@ need both the server and the standalone runner; client specs run in happy-dom.
   under `text-editor.ck`; the server's under `content_renderer.*`.
 - `/api/notes/:noteId/blocks` is documented in `apps/server/internal.openapi.yaml`, which generates
   the API Reference page of the User Guide. A change to the routes updates it, then `docs.mjs sync`.
+- Exported ZIPs have the block IDs, `data-block` and the `?block=` links. A change of their form updates
+  _Markdown references_ and the ZIP export format guide (_Links in an archive_) in the Developer Guide,
+  in the same PR. This is a mandatory acceptance criterion: see the
+  [index of the guide](../managing-exporters/references/zip-export-format-guide.md).

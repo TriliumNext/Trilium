@@ -52,6 +52,12 @@ Two traps `CLAUDE.md` names still apply: verify **where a control actually mount
 component, not by inference; and a widened **capability gate** (a note type added to a list a widget
 switches on) surfaces panels the change never mentioned — grep the gate's readers.
 
+**A change to what an exported ZIP contains is documented too, even when no user notices it.** The
+Developer Guide's _Trilium ZIP export format_ is the reference for programs that read and write
+archives, and updating it in the same PR is a mandatory acceptance criterion. The way a note's content
+is serialized counts. `impact` searches only the User Guide, so find the pages with
+[the index in the `managing-exporters` skill](../managing-exporters/references/zip-export-format-guide.md).
+
 Do **not** write release notes on a branch: the maintainer generates `docs/Release Notes/Release
 Notes/v<x>.md` at release time (`pnpm chore:release-notes`). What a change contributes is a
 changelog entry in `.changelog/` (`pnpm changelog:new <slug>`, format in `.changelog/README.md`),
@@ -73,6 +79,8 @@ Hand-editing the Markdown is fine — `sync` is what makes it safe. What to know
   `\(` in Markdown links, literal in `href=`). On import they resolve to note IDs and are re-derived on
   export — so a renamed or moved target fixes every link on the next `sync`. A path that does not
   resolve imports as dead text; `check` catches it.
+- **A link to a heading of another page** is `Page.md#heading-slug`. `sync` writes it as
+  `Page.md?bookmark=heading-slug`, which the documentation site turns into `#heading-slug` again.
 - **The HTML inside the Markdown is real** — reference-link pills, `<kbd>`, `<figure>`, icon spans,
   admonitions as `> [!NOTE]`. Reproduce them exactly as [references/style-guide.md](references/style-guide.md)
   shows; CKEditor is what reads them.

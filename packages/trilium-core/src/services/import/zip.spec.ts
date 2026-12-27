@@ -1704,6 +1704,35 @@ describe("link and image rewriting on import", () => {
         expect(content).toContain(`href="#root/`);
     });
 
+    it("rewrites links only in the tags of a text note, not in its code", async () => {
+        const example = `copy(src="Link Host_photo.png", href="Link Host/Sibling.html", `
+            + `data-note-id="linkSibling01")`;
+        const body = [
+            `<p>Call <code>${example}</code>:</p>`,
+            `<pre><code class="language-text-x-python">${example}</code></pre>`,
+            // A `>` in a value does not end the tag.
+            `<p><img alt="a > b" src="Link Host_photo.png">`,
+            `<a title='1 > 0, "yes"' href="Link Host/Sibling.html">sibling</a></p>`
+        ].join("");
+
+        for (const safeImport of [ false, true ]) {
+            const zipBuffer = await createZipBuffer({
+                "!!!meta.json": JSON.stringify(linkedMetaFile()),
+                "Link Host.html": body,
+                "Link Host_photo.png": Buffer.from("fake png"),
+                "Link Host/Sibling.html": "<p>sibling</p>"
+            });
+            const { importedNote } = await testImportBuffer(
+                zipBuffer, `import-code-examples-${safeImport}`, { safeImport });
+            const content = importedNote.getContent().toString();
+            const attachmentId = importedNote.getAttachments()[0].attachmentId;
+
+            expect(content.split(example)).toHaveLength(3);
+            expect(content).toContain(`src="api/attachments/${attachmentId}/image/photo.png"`);
+            expect(content).toContain(`href="#root/${importedNote.getChildNotes()[0].noteId}"`);
+        }
+    });
+
     it("rewrites a link preview's picture references back onto the imported attachments", async () => {
         // The counterpart of the export's `data-image`/`data-favicon` rewrite. A preview keeps its two
         // pictures in those attributes rather than in an <img src>, and the render sinks accept only an
@@ -2178,6 +2207,58 @@ describe("link and image rewriting on import", () => {
         const content = relMap?.getContent().toString() ?? "";
         expect(content).not.toContain("relMapTarget1");
         expect(content).toContain(target?.noteId ?? "MISSING");
+    });
+
+    it("rewrites only the links that a Markdown note renders, not its code", async () => {
+        const examples = [
+            "```js",
+            "handlers[name](event);",
+            "![photo](Md Code_photo.png)",
+            "```",
+            "",
+            "Call `handlers[name](event)` or `[note](Md Code/Sibling.md)`.",
+            "",
+            "<!-- [note](Md Code/Sibling.md) -->"
+        ].join("\n");
+        const metaFile = {
+            formatVersion: 2,
+            files: [ {
+                noteId: "mdCodeHost01",
+                title: "Md Code",
+                type: "code",
+                mime: "text/x-markdown",
+                dataFileName: "Md Code.md",
+                dirFileName: "Md Code",
+                attachments: [ {
+                    attachmentId: "mdCodeAtt001",
+                    title: "photo.png",
+                    role: "image",
+                    mime: "image/png",
+                    dataFileName: "Md Code_photo.png"
+                } ],
+                children: [ {
+                    noteId: "mdCodeSibl01",
+                    title: "Sibling",
+                    type: "code",
+                    mime: "text/x-markdown",
+                    dataFileName: "Sibling.md"
+                } ]
+            } ]
+        };
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify(metaFile),
+            "Md Code.md": `${examples}\n\n[note](Md Code/Sibling.md)`
+                + " [![photo](Md Code_photo.png)](https://example.com/)",
+            "Md Code_photo.png": Buffer.from("fake png"),
+            "Md Code/Sibling.md": "sibling body"
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-md-code-examples");
+        const siblingId = importedNote.getChildNotes()[0].noteId;
+        const attachmentId = importedNote.getAttachments()[0].attachmentId;
+
+        expect(importedNote.getContent()).toBe(`${examples}\n\n[note](#root/${siblingId})`
+            + ` [![photo](api/attachments/${attachmentId}/image/photo.png)](https://example.com/)`);
     });
 
     it("rewrites relative links in a Markdown code note and leaves absolute ones alone", async () => {
