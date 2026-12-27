@@ -1404,7 +1404,8 @@
     "search_in_note_short": "Find",
     "note_attachments_short": "Attachments",
     "note_settings": "Note settings",
-    "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was."
+    "convert_block_references_changed": "References to blocks of this note that no longer work: {{lost}} lost, {{moved}} pointing at another block. The revision saved before the conversion keeps the note as it was.",
+    "create_desktop_shortcut": "Create shortcut on desktop..."
   },
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
@@ -6674,5 +6675,13 @@
     "fold_line": "Fold line",
     "unfold_line": "Unfold line",
     "folded_code": "Folded code"
+  },
+  "note_shortcuts": {
+    "title": "Create shortcut on desktop",
+    "name": "Name of the shortcut",
+    "name_protected": "Name of the shortcut. Anyone who can see your desktop can read it.",
+    "create": "Create shortcut",
+    "created": "The shortcut was created on the desktop.",
+    "failed": "The shortcut could not be created. Make sure that Trilium is allowed to write to the desktop."
   }
 }

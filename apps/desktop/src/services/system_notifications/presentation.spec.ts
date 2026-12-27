@@ -1,4 +1,5 @@
 import type { TriliumNotification } from "@triliumnext/commons";
+import { NEUTRAL_ICON_COLOR } from "@triliumnext/commons/src/lib/notes.js";
 import { withServerTexts } from "@triliumnext/core/src/test/translations.js";
 import type { NativeImage } from "electron";
 import { describe, expect, it } from "vitest";
@@ -7,7 +8,7 @@ import type { NotificationPicture } from "./icons.js";
 import {
     ATTENTION_ICON_COLOR, buildToastXml, escapeXml, getBaseRendition, getButtons,
     getButtonsDigest, getCategoryIcons, isProgressFollowed, isSameIcon, isSamePresentation,
-    isSensitive, NEUTRAL_ICON_COLOR, parseToastArguments, type Presentation,
+    isSensitive, parseToastArguments, type Presentation,
     type PresentedButton, type PresentedNote, presentNotification, presentSummary, presentTest,
     toNativeOptions
 } from "./presentation.js";

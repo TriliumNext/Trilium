@@ -30,6 +30,7 @@ The runtime value lives in `apps/desktop/src/preload.ts`; this interface is the 
 | `restore` | [`RestoreApi`](#type-RestoreApi)  <br>Choosing a backup to restore during setup, read where it lies rather than uploaded. |
 | `transcription` | [`TranscriptionApi`](#type-TranscriptionApi)  <br>Meeting transcription: starting and stopping a recording, and following its state. |
 | `notifications` | [`NotificationsApi`](#type-NotificationsApi)  <br>System notifications: their state, a test, their presses, icons and render hooks. |
+| `noteShortcuts` | [`NoteShortcutsApi`](#type-NoteShortcutsApi)  <br>Shortcuts to notes on the desktop of the system. |
 
 ## <a id="type-WindowApi"></a>`WindowApi`
 
@@ -732,6 +733,29 @@ The system notifications of the desktop application. The main process shows them
     </tbody>
 </table>
 
+## <a id="type-NoteShortcutsApi"></a>`NoteShortcutsApi`
+
+Shortcuts to notes on the desktop of the system.
+
+<table>
+    <thead>
+        <tr>
+            <th>Member</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>getIconSizes</code></td>
+            <td><pre><code class="language-application-typescript">getIconSizes(): number[]</code></pre><p>The sizes of the pictures that the icon of a shortcut needs on this system, in pixels. The list is empty where this copy of Trilium cannot create shortcuts.</p></td>
+        </tr>
+        <tr>
+            <td><code>createOnDesktop</code></td>
+            <td><pre><code class="language-application-typescript">createOnDesktop(request: NoteShortcutRequest): Promise&lt;"created" | "canceled" | "failed"&gt;</code></pre><p>Creates a shortcut, once the user has approved it in a native dialog.</p><p>The outcome of a <a href="#type-NoteShortcutRequest"><code>NoteShortcutRequest</code></a>. It is <code>canceled</code> if the user declined, if the name can be the title of a note that is locked by now, if the protected session ended while the request waited for the approval, or if another request was running.</p></td>
+        </tr>
+    </tbody>
+</table>
+
 ## Types
 
 ### <a id="type-AppLinkTarget"></a>`AppLinkTarget`
@@ -956,6 +980,17 @@ The result of the test notification of the settings.
 | [`SystemNotificationFailure`](#type-SystemNotificationFailure) |  |
 | `"unavailable"` | The device cannot show system notifications. |
 | `"busy"` | The last test has not ended yet. |
+
+### <a id="type-NoteShortcutRequest"></a>`NoteShortcutRequest`
+
+A request to create a shortcut to a note on the desktop of the system.
+
+| Property | Description |
+| --- | --- |
+| `notePath` | `string`  <br>The path of the note, as in `NoteContext.notePath`. |
+| `name` | `string`  <br>The name to show. The main process removes what is not valid in a file name. |
+| `isTitleKnown` | `boolean`  <br>Whether the window knew the title of the note when it asked for the name. If so, the name can be that title, and the request is canceled if the note is locked by the time it arrives. |
+| `pictures` | `string[] \| null`  <br>The icon as `data:image/png` URLs, one for each size of `getIconSizes()`, or `null` for a default icon. |
 
 ### <a id="type-NoteAppLinkTarget"></a>`NoteAppLinkTarget`
 

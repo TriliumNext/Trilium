@@ -678,6 +678,21 @@ describe("preload script", () => {
         });
     });
 
+    describe("noteShortcuts", () => {
+        it("asks for the sizes at once, and passes a request on", async () => {
+            const { getIconSizes, createOnDesktop } = getGroup("noteShortcuts");
+            ipcRendererSyncResults.set("note-shortcut-icon-sizes:undefined", [ 16, 256 ]);
+            expect(getIconSizes()).toEqual([ 16, 256 ]);
+
+            const request = {
+                notePath: "root/note1", name: "My note", isTitleKnown: true, pictures: null
+            };
+            await createOnDesktop(request);
+            expect(ipcRendererInvoked)
+                .toContainEqual({ channel: "note-shortcut-create", args: [ request ] });
+        });
+    });
+
     describe("onenote", () => {
         const onenote = () => getGroup("onenote");
 
