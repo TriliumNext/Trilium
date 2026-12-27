@@ -777,5 +777,14 @@
     "ends-on": "{{- end}}에 종료합니다.",
     "due-text": "마감일: {{- start}}.",
     "mark-as": "다음으로 표시…"
+  },
+  "note_shortcuts": {
+    "description": "Trilium Notes에서 노트를 엽니다.",
+    "approve_title": "바탕 화면에 바로 가기 만들기",
+    "untitled": "노트",
+    "approve_message": "바탕 화면에 \"{{- name}}\" 바로 가기를 만드시겠습니까?",
+    "approve_cancel": "취소",
+    "approve_detail": "예상하지 않은 요청이라면 취소하세요. 노트나 스크립트에서 이 작업을 요청했을 수 있습니다.",
+    "approve_create": "만들기"
   }
 }
