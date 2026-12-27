@@ -85,15 +85,31 @@ describe("etapi/search", () => {
 
             const titles = async (direction: string) => {
                 const response = await supertest(app)
-                    .get(`/etapi/notes?search=${marker}&orderBy=title&orderDirection=${direction}&debug=true`)
+                    .get(`/etapi/notes?search=${marker}&orderBy=title&orderDirection=${direction}`)
                     .auth(USER, token, { "type": "basic"})
                     .expect(200);
-                expect(response.body.debugInfo).toBeDefined();
                 return response.body.results.map((note: { title: string }) => note.title);
             };
 
             expect(await titles("asc")).toEqual([earlier, later]);
             expect(await titles("desc")).toEqual([later, earlier]);
+        });
+
+        it("returns debug info for an ordered search", async () => {
+            const marker = randomUUID();
+            const earlier = `AAA ${marker}`;
+            const later = `ZZZ ${marker}`;
+            await createTitledNote(app, token, earlier, marker);
+            await createTitledNote(app, token, later, marker);
+
+            const response = await supertest(app)
+                .get(`/etapi/notes?search=${marker}&orderBy=title&orderDirection=desc&debug=true`)
+                .auth(USER, token, { "type": "basic"})
+                .expect(200);
+
+            expect(response.body.debugInfo).toBeDefined();
+            expect(response.body.results.map((note: { title: string }) => note.title))
+                .toEqual([ later, earlier ]);
         });
 
         it("rejects a non-boolean flag", async () => {
