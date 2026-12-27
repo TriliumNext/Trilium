@@ -1,8 +1,10 @@
 import {
+    _WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
     addListToDropdown, Collection, Command, createDropdown, type Editor, type ListDropdownItemDefinition, Plugin,
     SplitButtonView, ViewModel
 } from 'ckeditor5';
 import dateTimeIcon from '../icons/date-time.svg?raw';
+import { getContentEmbedDom } from './content_embed/content_embed.js';
 
 export const COMMAND_NAME = 'insertDateTimeToText';
 
@@ -53,12 +55,16 @@ export default class InsertDateTimePlugin extends Plugin {
 
             dropdownView.buttonView.on('execute', () => {
                 editor.execute(COMMAND_NAME);
-                editor.editing.view.focus();
+                if (!command.insertedIntoEmbed) {
+                    editor.editing.view.focus();
+                }
             });
             dropdownView.on('execute', evt => {
                 const { format } = evt.source as { format?: string };
                 editor.execute(COMMAND_NAME, { format });
-                editor.editing.view.focus();
+                if (!command.insertedIntoEmbed) {
+                    editor.editing.view.focus();
+                }
             });
 
             return dropdownView;
@@ -72,14 +78,29 @@ export default class InsertDateTimePlugin extends Plugin {
  */
 class InsertDateTimeCommand extends Command {
 
+    /** Whether the last execution inserted the text into the editor of a selected embed. */
+    insertedIntoEmbed = false;
+
     /**
      * @param options.format a Day.js format string; without one, `formatDateTime` applies the user's
      * `customDateTimeFormat`.
      */
     execute({ format }: { format?: string } = {}) {
-        const model = this.editor.model;
+        const editor = this.editor;
+        const model = editor.model;
         const selection = model.document.selection;
-        const text = formatNow(this.editor, format);
+        const text = formatNow(editor, format);
+
+        this.insertedIntoEmbed = false;
+        const selected = selection.getSelectedElement();
+        if (selected?.is('element', 'contentEmbed')
+            && !selection.getAttribute(TYPE_AROUND_ATTRIBUTE)) {
+            const domElement = getContentEmbedDom(editor, selected);
+            if (domElement && editor.config.get('contentEmbed')?.insertText?.(domElement, text)) {
+                this.insertedIntoEmbed = true;
+                return;
+            }
+        }
 
         model.change(writer => {
             const attributes = selection.getAttributes();

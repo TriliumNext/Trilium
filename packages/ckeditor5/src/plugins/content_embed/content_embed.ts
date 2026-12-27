@@ -2263,6 +2263,11 @@ export interface ContentEmbedHost {
 	 */
 	enter( embed: HTMLElement, edge: EmbedEdge ): boolean;
 	/**
+	 * Inserts `text` at the selection of the editor that `embed` shows, and returns whether it
+	 * did.
+	 */
+	insertText?( embed: HTMLElement, text: string ): boolean;
+	/**
 	 * What the host knows of the note or attachment that an embed shows, from its content type,
 	 * or `null` until the host has loaded it.
 	 */

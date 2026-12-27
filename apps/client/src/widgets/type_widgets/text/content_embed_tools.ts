@@ -104,6 +104,8 @@ export function isInFullscreen(element: Element | null) {
 export interface EmbedCaretTarget {
     /** Focuses the editor with the caret at `edge` of its content, and returns whether it did. */
     enter(edge: EmbedEdge): boolean;
+    /** Inserts `text` at the selection of the editor and returns whether it did. */
+    insertText?(text: string): boolean;
 }
 
 const providers = new Map<HTMLElement, ContentEmbedToolProvider>();
@@ -178,6 +180,19 @@ export function enterContentEmbed(embed: HTMLElement, edge: EmbedEdge) {
     for (const [ element, target ] of caretTargets) {
         if (embed.contains(element)) {
             return target.enter(edge);
+        }
+    }
+    return false;
+}
+
+/**
+ * Inserts `text` at the selection of the editor that `embed` shows. Returns `false` when `embed`
+ * shows no editor that accepts text.
+ */
+export function insertTextInContentEmbed(embed: HTMLElement, text: string) {
+    for (const [ element, target ] of caretTargets) {
+        if (element.closest(".include-note") === embed && target.insertText) {
+            return target.insertText(text);
         }
     }
     return false;

@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, MountedEmbedContext,
-    registerContentEmbedTools, registerEmbedCaretTarget, registerEmbedFindTarget,
-    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
+    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, insertTextInContentEmbed,
+    MountedEmbedContext, registerContentEmbedTools, registerEmbedCaretTarget,
+    registerEmbedFindTarget, useContentEmbedDisplayMode, watchContentEmbedTools,
+    watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -55,13 +56,14 @@ describe("the targets of an embed", () => {
         const [ innerTarget, outerTarget, otherTarget ] = [ target(), target(), target() ];
         const enter = vi.fn(() => true);
         const enterOther = vi.fn(() => true);
+        const insertText = vi.fn(() => true);
         const outer = second.children[0] as HTMLElement;
         const cleanups = [
             registerEmbedFindTarget(other, otherTarget),
             registerEmbedFindTarget(outer, outerTarget),
             registerEmbedFindTarget(inner, innerTarget),
             registerEmbedCaretTarget(other, { enter: enterOther }),
-            registerEmbedCaretTarget(inner, { enter })
+            registerEmbedCaretTarget(inner, { enter, insertText })
         ];
 
         expect(getEmbedFindTarget(second)).toBe(innerTarget);
@@ -74,6 +76,10 @@ describe("the targets of an embed", () => {
         expect(enter).toHaveBeenCalledExactlyOnceWith("end");
         expect(enterOther).not.toHaveBeenCalled();
         expect(enterContentEmbed(empty, "end")).toBe(false);
+        expect(insertTextInContentEmbed(second, "2026-09-25")).toBe(true);
+        expect(insertText).toHaveBeenCalledExactlyOnceWith("2026-09-25");
+        expect(insertTextInContentEmbed(first, "2026-09-25")).toBe(false);
+        expect(insertTextInContentEmbed(empty, "2026-09-25")).toBe(false);
 
         for (const cleanup of cleanups) cleanup();
         expect(getEmbedFindTarget(second)).toBeNull();
