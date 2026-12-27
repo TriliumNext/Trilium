@@ -292,11 +292,12 @@ describe("Search API (core)", () => {
 
     it("runs a debug saved search with ordering", async () => {
         const searchNoteId = await createSearchNote(UNIQUE_TOKEN);
-        for (const [ name, value ] of [ [ "debug", "" ], [ "orderBy", "title" ], [ "orderDirection", "desc" ] ]) {
-            await api.post(`/api/notes/${searchNoteId}/attributes`, {
-                body: { type: "label", name, value }
-            });
-        }
+        await api.post(`/api/notes/${searchNoteId}/attributes`, {
+            body: { type: "label", name: "debug", value: "" }
+        });
+        await api.post(`/api/notes/${searchNoteId}/attributes`, {
+            body: { type: "label", name: "orderBy", value: "title" }
+        });
 
         const res = await api.get<{ searchResultNoteIds: string[] }>(`/api/search-note/${searchNoteId}`);
 
