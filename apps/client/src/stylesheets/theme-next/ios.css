@@ -297,7 +297,8 @@ body.mobile.ios {
         }
 
         /* WebKit tints the status bar from a fixed or sticky element at the top edge and blurs the
-           page under it otherwise. Neither parent scrolls, so `sticky` leaves the layout as is. */
+           page under it otherwise. Neither parent scrolls, so `sticky` leaves the layout as is.
+           With the `black-translucent` status bar style, WebKit blurs the page regardless. */
         .quick-search,
         .note-split:not(.options) > .title-row {
             position: sticky;
