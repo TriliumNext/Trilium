@@ -3,7 +3,7 @@ Two special kinds of notes have JSON of their own: text notes with the transcrip
 
 ## Transcript
 
-The desktop app can [write down what is said in a meeting](https://docs.triliumnotes.org/user-guide/transcription). The transcript is an attachment of a text note, with the role `transcript`, the MIME type `application/json` and any title.
+The desktop app can [write down what is said in a meeting](https://docs.triliumnotes.org/user-guide/transcription). The transcript is an attachment of a text note, with the role `transcript`, the MIME type `application/json` and any title. For the meaning of the fields, see [Transcripts](../../Trilium%20database%20format/Note%20types/Files%20and%20images.md?bookmark=transcripts).
 
 Example:
 

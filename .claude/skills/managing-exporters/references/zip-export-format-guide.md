@@ -17,6 +17,13 @@ to a diff that touches no export code, such as a new field in the JSON of a note
 attribute in the HTML that the text editor saves, or an attachment with a new role. The guide also
 describes what the import does with an archive, so a change of the import counts too.
 
+**The baseline of the guide is Trilium v0.110.0. Every modification after it must say to which version it
+applies:** see [Recording a change](#recording-a-change).
+
+Most content is in the database in the same form. The
+[database format guide](../../evolving-the-data-model/references/database-format-guide.md) explains the
+meaning of its fields, and has the same rule, so a change of the content updates both guides.
+
 These changes need no update:
 
 - A refactoring, or a faster export that writes the same archive. To confirm it, export the same notes
@@ -82,12 +89,18 @@ These changes need no update:
 2. **Describe the new behavior**, and check it in an archive that the changed code wrote. The pages
    state facts in the third person. Only procedures address the reader, as in _Reading an archive_ and
    _Writing an archive_.
-3. **Keep the behavior of released versions**, because their archives stay in use:
+3. **Name the version, and keep the behavior of released versions**, because their archives stay in use.
+   Every modification after the baseline, v0.110.0, does this:
    - When an archive of an earlier release is different, add a row to _Versions_ on the entry page,
-     such as "Up to v0.109.0".
+     such as "Up to v0.110.0".
+   - Name the version in the text too, such as "since v0.111.0". The root `package.json` has the last
+     release, and the next one from `main` is normally `v0.<n + 1>.0`.
    - When the import changed, say in the statement itself up to which version the old behavior
      applies, because programs also write archives for released versions of Trilium.
    - Leave out what no release had.
 4. **Change the JSON Schema together with its example**, and validate the example against it.
 5. **Run `sync` and `check --tree dev`** of `docs.mjs` (`writing-documentation` skill).
-6. **Update this index** when a page is added, renamed or removed, or when its subject changes.
+6. **Collapse long code blocks.** In new and changed parts, a code block of more than 30 lines is in an
+   expander, which is closed by default. The `writing-documentation` skill shows the form, and the code
+   that must stay open.
+7. **Update this index** when a page is added, renamed or removed, or when its subject changes.

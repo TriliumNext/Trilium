@@ -103,8 +103,10 @@ plugin; sanity-checking your own feature before opening a PR. For *writing* the 
   labels/`addKeystrokeInfos`), memory leaks, command enabled where the schema disallows it; **button
   missing from `toolbar.ts`**; **lint-failing imports** (missing file extension / wrong package /
   legacy `@ckeditor/*`) that block the build; **a change of the saved HTML (`getData()`) without its
-  update of the ZIP export format guide**, which is a mandatory acceptance criterion
-  ([index of the guide](../managing-exporters/references/zip-export-format-guide.md)).
+  update of the database format guide
+  ([index](../evolving-the-data-model/references/database-format-guide.md), with the version since which it
+  applies) and of the ZIP export format guide ([index](../managing-exporters/references/zip-export-format-guide.md))**,
+  which is a mandatory acceptance criterion.
 - **Minor** — convention/naming issues, missing `t()`, redundant converters, non-idiomatic but
   working code.
 - **Nit** — style preferences with no behavioral impact; mark them as optional.

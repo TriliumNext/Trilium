@@ -858,10 +858,14 @@ A user-facing change is documented in the same change. Where each part lives, un
 `node .claude/skills/writing-documentation/docs.mjs impact --diff` lists the pages a change
 touches; then `docs.mjs sync` and `check`.
 
-The saved form of an embed is also the content of a ZIP export. A change to it (an attribute, an
-element, a class, an attachment that belongs to an embed) updates the ZIP export format guide in the
-same PR, which is a mandatory acceptance criterion. Start with _Links in an archive_ and _Note content_
-in the [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+Other programs read the saved form of an embed from the database and from ZIP exports. A change to it (an
+attribute, an element, a class, an attachment that belongs to an embed) updates two guides of the
+Developer Guide in the same PR, which is a mandatory acceptance criterion:
+
+- the database format guide, with the version since which the change applies. Start with _Links and
+  embeds_ in its [index](../evolving-the-data-model/references/database-format-guide.md).
+- the ZIP export format guide. Start with _Links in an archive_ and _Note content_ in its
+  [index](../managing-exporters/references/zip-export-format-guide.md).
 
 ## References
 

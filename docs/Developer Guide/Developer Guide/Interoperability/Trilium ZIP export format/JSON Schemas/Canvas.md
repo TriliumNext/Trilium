@@ -1,5 +1,5 @@
 # Canvas
-The data file of a note with the type `canvas` is a drawing in the format of [Excalidraw](https://docs.excalidraw.com/docs/codebase/json-schema).
+The data file of a note with the type `canvas` is a drawing in the format of [Excalidraw](https://docs.excalidraw.com/docs/codebase/json-schema). The page about [canvases in the database format](../../Trilium%20database%20format/Note%20types/Canvas.md) explains the meaning of the fields.
 
 ## Example
 

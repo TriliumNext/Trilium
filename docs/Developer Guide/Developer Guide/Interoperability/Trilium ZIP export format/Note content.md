@@ -7,25 +7,25 @@ The data file of a note contains its content. For a text note, it is an HTML pag
 
 | `type` | `mime` | Data file | More information |
 | --- | --- | --- | --- |
-| `text` | `text/html` | [An HTML page](#html-files) or [Markdown](#markdown-files) | [Text notes](https://docs.triliumnotes.org/user-guide/note-types/text) |
-| `code` | The type of the language, such as `text/x-python` | The source code | [Code notes](https://docs.triliumnotes.org/user-guide/note-types/code) |
-|  | `text/x-markdown`, `text/markdown` or `text/x-gfm` | [The source of a Markdown note](#markdown-notes) | [Markdown notes](https://docs.triliumnotes.org/user-guide/note-types/markdown) |
-|  | `application/vnd.triliumnotes.handwriting+json` | JSON | [Handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting), [schema](JSON%20Schemas/Handwriting%20notes.md) |
-| `file` | The type of the file | The file | [Files](https://docs.triliumnotes.org/user-guide/note-types/file) |
-| `image` | The type of the picture | The picture | [Images](https://docs.triliumnotes.org/user-guide/note-types/text/images) |
-| `canvas` | `application/json` | JSON of Excalidraw | [Canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas), [schema](JSON%20Schemas/Canvas.md) |
-| `mermaid` | `text/vnd.mermaid` or `text/mermaid`, which mean the same | The source of the diagram | [Mermaid diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams) |
-| `mindMap` | `application/json` | JSON of Mind Elixir | [Mind maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap), [schema](JSON%20Schemas/Mind%20maps.md) |
-| `relationMap` | `application/json` | JSON | [Relation maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map), [schema](JSON%20Schemas/Relation%20maps.md) |
-| `spreadsheet` | `application/json` or `text/x-spreadsheet` | JSON of Univer. The import also accepts [a CSV file or an Excel file](JSON%20Schemas/Spreadsheets.md). | [Spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets), [schema](JSON%20Schemas/Spreadsheets.md) |
-| `llmChat` | `application/json` | JSON | [AI chats](https://docs.triliumnotes.org/user-guide/llm), [schema](JSON%20Schemas/AI%20chats.md) |
-| `book` | Empty | Usually empty. The note is a collection, and its settings are in labels and in [attachments](#attachments). If there is content, it is HTML as Trilium stores it, without a page around it and without paths. | [Collections](https://docs.triliumnotes.org/user-guide/collections), [schemas](JSON%20Schemas/Collections.md) |
-| `search` | `application/json` or empty | Usually empty. The search is in the label `#searchString`. | [Saved searches](https://docs.triliumnotes.org/user-guide/note-types/saved-search) |
-| `webView`, `render`, `noteMap` | Empty | Usually empty. The labels and relations of the note, such as `#webViewSrc` and `~renderNote`, describe what it shows. | [Web views](https://docs.triliumnotes.org/user-guide/note-types/webview), [render notes](https://docs.triliumnotes.org/user-guide/note-types/render-note), [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map) |
-| `plugin` | A type that the plugin defines | The content that the plugin stores | [Plugins](https://docs.triliumnotes.org/user-guide/advanced-usage/plugins) |
-| `launcher`, `doc`, `contentWidget` | Usually empty | Usually empty. These notes are parts of Trilium's interface. A launcher with the label `#scriptInLauncherContent` has a script. | [Built-in notes](https://docs.triliumnotes.org/user-guide/advanced-usage/hidden-notes) |
+| `text` | `text/html` | [An HTML page](#html-files) or [Markdown](#markdown-files) | [Text notes](../Trilium%20database%20format/Note%20types/Text%20notes.md) |
+| `code` | The type of the language, such as `text/x-python` | The source code | [Code notes](../Trilium%20database%20format/Note%20types/Code%20notes.md) |
+|  | `text/x-markdown`, `text/markdown` or `text/x-gfm` | [The source of a Markdown note](#markdown-notes) | [Markdown notes](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=markdown-notes) |
+|  | `application/vnd.triliumnotes.handwriting+json` | JSON | [Handwriting](../Trilium%20database%20format/Note%20types/Handwriting.md), [schema](JSON%20Schemas/Handwriting%20notes.md) |
+| `file` | The type of the file | The file | [Files](../Trilium%20database%20format/Note%20types/Files%20and%20images.md?bookmark=files) |
+| `image` | The type of the picture | The picture | [Images](../Trilium%20database%20format/Note%20types/Files%20and%20images.md?bookmark=images) |
+| `canvas` | `application/json` | JSON of Excalidraw | [Canvas](../Trilium%20database%20format/Note%20types/Canvas.md), [schema](JSON%20Schemas/Canvas.md) |
+| `mermaid` | `text/vnd.mermaid` or `text/mermaid`, which mean the same | The source of the diagram | [Mermaid diagrams](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=mermaid-diagrams) |
+| `mindMap` | `application/json` | JSON of Mind Elixir | [Mind maps](../Trilium%20database%20format/Note%20types/Mind%20maps.md), [schema](JSON%20Schemas/Mind%20maps.md) |
+| `relationMap` | `application/json` | JSON | [Relation maps](../Trilium%20database%20format/Note%20types/Relation%20maps.md), [schema](JSON%20Schemas/Relation%20maps.md) |
+| `spreadsheet` | `application/json` or `text/x-spreadsheet` | JSON of Univer. The import also accepts [a CSV file or an Excel file](JSON%20Schemas/Spreadsheets.md). | [Spreadsheets](../Trilium%20database%20format/Note%20types/Spreadsheets.md), [schema](JSON%20Schemas/Spreadsheets.md) |
+| `llmChat` | `application/json` | JSON | [AI chats](../Trilium%20database%20format/Note%20types/AI%20chats.md), [schema](JSON%20Schemas/AI%20chats.md) |
+| `book` | Empty | Usually empty. The note is a collection, and its settings are in labels and in [attachments](#attachments). If there is content, it is HTML as Trilium stores it, without a page around it and without paths. | [Collections](../Trilium%20database%20format/Note%20types/Collections.md), [schemas](JSON%20Schemas/Collections.md) |
+| `search` | `application/json` or empty | Usually empty. The search is in the label `#searchString`. | [Saved searches](../Trilium%20database%20format/Note%20types/Saved%20searches.md) |
+| `webView`, `render`, `noteMap` | Empty | Usually empty. The labels and relations of the note, such as `#webViewSrc` and `~renderNote`, describe what it shows. | [Other note types](../Trilium%20database%20format/Note%20types/Other%20note%20types.md) |
+| `plugin` | A type that the plugin defines | The content that the plugin stores | [Plugins](../Trilium%20database%20format/Note%20types/Other%20note%20types.md?bookmark=plugins) |
+| `launcher`, `doc`, `contentWidget` | Usually empty | Usually empty. These notes are parts of Trilium's interface. A launcher with the label `#scriptInLauncherContent` has a script. | [Built-in notes](../Trilium%20database%20format/Built-in%20notes.md) |
 
-The last column leads to the page of the User Guide about the type of note, and to the JSON Schema of its content. For references in the content, these rules apply:
+The pages in the last column describe notes in the database. Their rules for the content, the labels and the relations also apply to an archive. An archive has no fields for the dates and the records for synchronization, and doesn't need [the relations that repeat the links](Importing%20an%20archive.md?bookmark=attributes), because the import creates all of them. Some other rules are different in an archive:
 
 *   **A picture in a text note or a Markdown note** has [the path of its file](Links%20in%20an%20archive.md?bookmark=writing-links), and not an address that starts with `api/`.
 *   **A relation map** needs [relations with the name `relationMapLink`](Links%20in%20an%20archive.md?bookmark=references-in-other-types-of-notes) for the notes of the archive that are on it.
@@ -73,7 +73,7 @@ The content of the note is inside `<div class="ck-content">`. Everything around 
 2.  Without this element, the whole file is the content. This is the case when the note itself has a complete HTML page, and in archives from other programs.
 3.  Remove whitespace at both ends.
 
-The result is the HTML that Trilium stores, with three differences: the links are [paths](Links%20in%20an%20archive.md), the attribute `data-list-item-id` of list items is missing, and there are line breaks and spaces between the blocks. The whitespace has no meaning there. Inside paragraphs, table cells and `<pre>`, the text is unchanged.
+The result is [the HTML of text notes](../Trilium%20database%20format/Note%20types/Text%20notes.md), with three differences: the links are [paths](Links%20in%20an%20archive.md), the attribute `data-list-item-id` of list items is missing, and there are line breaks and spaces between the blocks. The whitespace has no meaning there. Inside paragraphs, table cells and `<pre>`, the text is unchanged.
 
 **To write a text note**, a file with only the content is enough:
 
@@ -101,7 +101,7 @@ Water as in the [plan](../Watering%20plan.json).
 
 The first line has the title. Trilium leaves it out if the content itself starts with a heading of the first level, so the first heading isn't always the title. This line ends with a carriage return and a line feed, and all other lines with a line feed only. The file of a note without text is empty.
 
-The dialect is [GitHub Flavored Markdown](https://github.github.com/gfm/) with some additions and one difference: only `~~text~~` is struck, and a single `~` is an ordinary character. It is the same as in Markdown notes, and [Supported syntax](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown/supported-syntax) has examples of it. Only links with double brackets, such as `[[<note ID>]]`, [don't work](Links%20in%20an%20archive.md?bookmark=writing-links) in a Markdown file. The export writes these forms:
+The dialect is [GitHub Flavored Markdown](https://github.github.com/gfm/) with some additions and one difference: only `~~text~~` is struck, and a single `~` is an ordinary character. It is the same as in Markdown notes, so [Syntax](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=syntax) has the exact rules. Only links with double brackets, such as `[[<note ID>]]`, [don't work](Links%20in%20an%20archive.md?bookmark=writing-links) in a Markdown file. The export writes these forms:
 
 | Content | Form |
 | --- | --- |
@@ -118,7 +118,7 @@ Some HTML elements aren't the same as in the HTML format:
 
 *   The content of asides, columns, colored text and `<mark>` is Markdown. An empty line follows the opening tag of an aside or a column, and another one comes before its closing tag.
 *   The content of all other elements is HTML, without a `\` before the characters of Markdown. For this reason, a parser changes text such as `__init__` inside `<sub>`, `<sup>`, `<kbd>` and `<a>`. An empty line in a code block has the form `&#10;` there, because an empty line ends [an HTML block](https://spec.commonmark.org/0.31.2/#html-blocks).
-*   An `<aside>` without attributes is at the right side and has a color. In the HTML format, it is centered and has none. For more information, see [Aside blocks](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown/supported-syntax#aside-blocks).
+*   An `<aside>` without attributes is at the right side and has a color. In the HTML format, it is centered and has none. For more information, see [Asides](../Trilium%20database%20format/Note%20types/Code%20notes.md?bookmark=asides).
 *   `<details>` has no class, and a `<table>` usually isn't in a `<figure class="table">`.
 
 **To read a file**, take the title from the metadata. If the first line is `#`, a space, the title and a carriage return, remove it before you parse the file. Trilium doesn't escape the title, so a parser can interpret characters in the title as Markdown. Then use a Markdown parser with these additions, which also accepts HTML. In ordinary text, the export writes a `\` before the characters that have a meaning in Markdown, but not before `==` and `~~`. It does this inside web addresses too: `https://example.com/a_b` becomes `https://example.com/a\_b`. If your parser turns such an address into a link, remove the `\` from it.
@@ -158,7 +158,7 @@ An attachment file contains the content of the attachment without any change, ap
 | --- | --- |
 | `image` | A picture in the content of the note, or [the picture of a diagram or a drawing](#pictures-of-notes). The title of the second kind ends with `-export.svg` or `-export.png`. For [a drawing inside a text note](JSON%20Schemas/Canvas.md?bookmark=drawings-in-text-notes), it is the `attachmentId` of the drawing with `.svg`. |
 | `file` | A file that the content links to or embeds |
-| `favicon`, `coverImage` | The two pictures of [a link preview](https://docs.triliumnotes.org/user-guide/note-types/text/link-previews) |
+| `favicon`, `coverImage` | The two pictures of [a link preview](../Trilium%20database%20format/Note%20types/Links%20and%20embeds.md?bookmark=link-previews) |
 | `viewConfig` | How a [collection](JSON%20Schemas/Collections.md) is displayed, or the state of a PDF file, as JSON |
 | `canvasLibraryItem` | A shape in the library of a [canvas](JSON%20Schemas/Canvas.md?bookmark=library-items), as JSON |
 | `transcript` | [The transcript](JSON%20Schemas/Transcripts%20and%20icon%20packs.md?bookmark=transcript) of a meeting, as JSON |
@@ -194,7 +194,7 @@ If the user imports an archive below a protected note while the protected sessio
 
 Files with text are UTF-8. Trilium doesn't add a byte order mark, but the text of a code note can start with one. A reader can ignore it.
 
-Trilium v0.109.0 reads all content with a text MIME type as text, in the export and in the import. This also applies to file notes, image notes and attachments, for example with the type `text/csv`, `application/json` or `image/svg+xml`.
+Trilium v0.110.0 reads all content with a text MIME type as text, in the export and in the import. This also applies to file notes, image notes and attachments, for example with the type `text/csv`, `application/json` or `image/svg+xml`.
 
 The text MIME types are all types that start with `text/`, and `application/javascript`, `application/x-javascript`, `application/json`, `application/x-sql`, `application/inkml+xml`, `application/vnd.excalidraw+json` and `image/svg+xml`. The content of a note is also text if its type is `text`, `code`, `relationMap`, `search`, `render`, `book`, `mermaid`, `canvas`, `webView` or `plugin`. In these files, bytes that aren't valid UTF-8 are replaced by U+FFFD. A byte order mark is removed, at the latest by the import.
 

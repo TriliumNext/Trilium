@@ -7,9 +7,9 @@ To read an archive, you need a ZIP library and a JSON parser, and for the text n
 2.  **Read `!!!meta.json`** from the root, decode it as UTF-8 and parse it. An archive without this file isn't a Trilium export.
 3.  **Check the version.** If `appVersion` is a release of Trilium, such as `0.109.0`, it shows which of the [differences between versions](../Trilium%20ZIP%20export%20format.md?bookmark=versions) apply, even when `formatVersion` is `2`. In such an archive, an extra file `icon-color.svg` in the metadata means that the archive is [a static website](Static%20website.md), with other rules. If the field has [another text](Metadata%20file.md?bookmark=top-level-fields) or is missing, the version isn't known. Then read the archive by the rules of these pages, and ignore unknown fields.
 4.  **Read the tree of notes**, as [below](#reading-the-tree-of-notes), and collect the notes and their [branches](../Trilium%20ZIP%20export%20format.md?bookmark=terms).
-5.  **Read the content** of each note [by its type](Note%20content.md?bookmark=note-types). For a text note, [HTML files](Note%20content.md?bookmark=html-files) and [Markdown files](Note%20content.md?bookmark=markdown-files) have the steps.
+5.  **Read the content** of each note [by its type](Note%20content.md?bookmark=note-types). For a text note, [HTML files](Note%20content.md?bookmark=html-files) and [Markdown files](Note%20content.md?bookmark=markdown-files) have the steps. If you only need plain text, see [Converting a note to text](../Trilium%20database%20format/Note%20types/Text%20notes.md?bookmark=converting-a-note-to-text).
 6.  **Replace the links** in the content with those of your program. Do this when all notes are known, because a link can lead to a note that comes later. [Finding the target of a link](Links%20in%20an%20archive.md?bookmark=finding-the-target-of-a-link) has the rules.
-7.  **Take the attributes** that your program can use. The User Guide lists many of the [labels](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/labels) and [relations](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/relations) that have a meaning in Trilium. The user chose most of the others. Some attributes of a note [aren't in its note object](#inherited-attributes).
+7.  **Take the attributes** that your program can use. [Attribute reference](../Trilium%20database%20format/Attribute%20reference.md) lists the names that have a meaning in Trilium, and the user chose all others. Some attributes of a note [aren't in its note object](#inherited-attributes).
 
 ## Reading the tree of notes
 
@@ -42,9 +42,9 @@ read(objects, folder, parent):
 
 ## Inherited attributes
 
-The metadata has only the attributes that the notes have themselves. A note also [inherits](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/attribute-inheritance) attributes from the notes above it and from its template. If these notes are in the archive, you can compute the inherited attributes.
+The metadata has only the attributes that the notes have themselves. A note also [inherits](../Trilium%20database%20format/Attributes.md?bookmark=inheritance) attributes from the notes above it and from its template. If these notes are in the archive, you can compute the inherited attributes.
 
-The attributes of notes above the top note, and of a template outside the archive, are missing. For example, a board often has only the relation `~template=_template_board`. The label `#viewType=board`, which makes the note a board, is in this [built-in template](JSON%20Schemas/Collections.md). Built-in templates are [hidden notes](https://docs.triliumnotes.org/user-guide/advanced-usage/hidden-notes), so they are rarely in an archive. If a missing template is a note of the user, the relation `~template` is missing too.
+The attributes of notes above the top note, and of a template outside the archive, are missing. For example, a board often has only the relation `~template=_template_board`. The label `#viewType=board`, which makes the note a board, is in this [built-in template](../Trilium%20database%20format/Built-in%20notes.md?bookmark=built-in-templates). Built-in templates are [hidden notes](https://docs.triliumnotes.org/user-guide/advanced-usage/hidden-notes), so they are rarely in an archive. If a missing template is a note of the user, the relation `~template` is missing too.
 
 ## Irregular archives
 

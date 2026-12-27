@@ -1,5 +1,5 @@
 # Collections
-A collection is a note of the type `book`. The label `#viewType` selects its view: `#viewType=board` makes it a board. The value is the title of the attachment in the table below without `.json`, or `list` or `grid`, which have no attachment. In archives from Trilium, the label is often missing, because the collection inherits it from a built-in template: `~template=_template_board` makes it a board too. Without both, the view is `grid`. The other settings are in labels too, and in one attachment for each view that the collection has had.
+A collection is a note of the type `book`. The label `#viewType` selects its view: `#viewType=board` makes it a board. The value is the title of the attachment in the table below without `.json`, or `list` or `grid`, which have no attachment. In archives from Trilium, the label is often missing, because the collection inherits it from a [built-in template](../../Trilium%20database%20format/Built-in%20notes.md?bookmark=built-in-templates): `~template=_template_board` makes it a board too. Without both, the view is `grid`. The other settings are in labels too, and in one attachment for each view that the collection has had. The page about [collections in the database format](../../Trilium%20database%20format/Note%20types/Collections.md) explains the meaning of the fields.
 
 | `title` of the attachment | View | Built-in template |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ A collection is a note of the type `book`. The label `#viewType` selects its vie
 
 Every attachment has exactly this title, the role `viewConfig` and the MIME type `application/json`. A view without its attachment has default settings, so a writer can leave out all attachments of this kind. An empty file or invalid JSON leaves the collection blank. With such a `pdfHistory.json`, Trilium doesn't show the PDF file at all.
 
-Write both the label `#viewType` and the relation `~template` to the built-in template of the view, such as `_template_board`. With the relation, the collection has the icon of its view, and the items of a calendar or a geo map have fields for their dates or their location. The tree of notes then lists neither the cards of a board nor the slides of a presentation. If a board or a presentation has no children, leave out the relation. With the relation, [an import through ETAPI](../Importing%20an%20archive.md?bookmark=differences-between-the-app-and-etapi) adds the example notes of the template.
+[Writing a collection](../../Trilium%20database%20format/Note%20types/Collections.md?bookmark=writing-a-collection) has the steps. Write both the label `#viewType` and the relation `~template` to the built-in template of the view, such as `_template_board`. With the relation, the collection has the icon of its view, and the items of a calendar or a geo map have fields for their dates or their location. The tree of notes then lists neither the cards of a board nor the slides of a presentation. If a board or a presentation has no children, leave out the relation. With the relation, [an import through ETAPI](../Importing%20an%20archive.md?bookmark=differences-between-the-app-and-etapi) adds the example notes of the template.
 
 The import doesn't replace [the identifiers](../Links%20in%20an%20archive.md?bookmark=references-in-other-types-of-notes) in these files, so some settings have no effect after it. Leave out these parts:
 
@@ -57,7 +57,7 @@ The schema can't check these rules:
 *   The board needs no definition of `#status`. If it is missing, Trilium creates it from this list when the user opens the board. If a writer adds the definition, it must have the same columns in the same order.
 *   The column with an empty `value` is the inbox, for the notes without a value. The board shows it only if the collection has the label `#board:showInbox`.
 *   Up to v0.105, `columns` had the columns of every grouping. This form is also in newer archives, if nobody has opened the board since then. Such a file has no field that ends with `ViewColumns`.
-*   Every `name` in `promotedAttributes` has a [definition](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/promoted-attributes) that applies to the cards. Trilium ignores all other names, and never shows the label by which the board is grouped.
+*   Every `name` in `promotedAttributes` has a [definition](../../Trilium%20database%20format/Attributes.md?bookmark=definitions) that applies to the cards. Trilium ignores all other names, and never shows the label by which the board is grouped.
 
 Schema:
 
@@ -398,7 +398,7 @@ Example:
 The schema can't check these rules:
 
 *   The column with the title `#` has the numbers of the rows, and is the first one.
-*   Every other `field` occurs once, and names a [definition](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes/promoted-attributes) that applies to the collection itself, or a property such as `title`. Trilium ignores a definition that only the rows have.
+*   Every other `field` occurs once, and names a [definition](../../Trilium%20database%20format/Attributes.md?bookmark=definitions) that applies to the collection itself, or a property such as `title`. Trilium ignores a definition that only the rows have.
 *   Every `column` in `sort` is the `field` of a column. The last entry has the highest priority.
 
 Schema:

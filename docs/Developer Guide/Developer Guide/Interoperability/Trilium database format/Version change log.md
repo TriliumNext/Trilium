@@ -1,0 +1,14 @@
+# Version change log
+The other pages describe the database as Trilium v0.110.0 writes and reads it, with version 249 of the database. This page lists every change after that, with the newest version first. It shows the developer of an existing program what to adapt. The links after a change lead to every section that describes it.
+
+*   v249 (released in Trilium v0.109.0)
+    *   Baseline of these pages, as of Trilium v0.110.0 ([Versions](../Trilium%20database%20format.md?bookmark=versions))
+
+Each entry starts with the version of the database, which a program reads in the option `dbVersion`. The text in parentheses has one of two forms:
+
+*   _Released in_ names the first version of Trilium with this version of the database.
+*   _Changed in_ names a later version of Trilium, which changed the format but kept the version of the database. A program can't recognize such a change by the option `dbVersion`.
+
+Trilium usually writes the content of a note in a new form only when the note is saved again. A database can therefore have the old form and the new form side by side, and a reader must accept both. The old form stays on its page, usually in the section _Older forms_.
+
+Every pull request that changes the database format or the format of the stored content updates these pages. It also adds the change to this list, with a link to every section that it updated.

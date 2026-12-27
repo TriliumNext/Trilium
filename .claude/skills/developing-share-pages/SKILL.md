@@ -209,6 +209,11 @@ archive reveals. A change to what the export writes updates this page in the sam
 mandatory acceptance criterion: see the
 [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
 
+The `#share*` labels, and the branches that share a note, are in the database, whose format has a guide
+too: _Sharing_ on the page _Attribute reference_, and _Shared notes_ on the page _Built-in notes_. A new or
+changed label updates them in the same PR, with the version since which it applies. This is a mandatory
+acceptance criterion as well: see the [index of that guide](../evolving-the-data-model/references/database-format-guide.md).
+
 ## Compared with other publishers
 
 Obsidian Publish declares every site `lang="en"` (even its Chinese and Japanese help sites) and

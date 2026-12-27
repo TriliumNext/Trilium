@@ -1,5 +1,5 @@
 # Mind maps
-The data file of a note with the type `mindMap` is a map in the format of the library [Mind Elixir](https://github.com/SSShooter/mind-elixir-core).
+The data file of a note with the type `mindMap` is a map in the format of the library [Mind Elixir](https://github.com/SSShooter/mind-elixir-core). The page about [mind maps in the database format](../../Trilium%20database%20format/Note%20types/Mind%20maps.md) explains the meaning of the fields.
 
 ## Example
 

@@ -198,6 +198,9 @@ Every place a new variable must reach:
 - The ZIP export format guide: _Allowed HTML_ on the page _Importing an archive_ lists the styles that
   Safe import keeps. Updating it in the same PR is a mandatory acceptance criterion
   ([index of the guide](../managing-exporters/references/zip-export-format-guide.md)).
+- The database format guide: _Colors_ on the page _Text notes_ lists the variables. Add the new one in the
+  same PR, with the version since which it exists. The same criterion applies
+  ([index of the guide](../evolving-the-data-model/references/database-format-guide.md)).
 
 Name a new variable so that no existing one is a prefix of it, and it is not a prefix of an existing
 one: `[style*="--tn-background"]` would also match `--tn-background-image`.
