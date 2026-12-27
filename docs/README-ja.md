@@ -80,7 +80,7 @@ Trilium Notes（"Trillium Notes"
   [カレンダー](https://docs.triliumnotes.org/user-guide/collections/calendar)、[テーブル](https://docs.triliumnotes.org/user-guide/collections/table)、[カンバンボード](https://docs.triliumnotes.org/user-guide/collections/kanban-board)、期限やリマインダー付きの
   [タスクリスト](https://docs.triliumnotes.org/user-guide/collections/task-list)、位置ピンや
   GPX トラック付きの
-  [地図](https://docs.triliumnotes.org/user-guide/collections/geomap)、または
+  [マップ](https://docs.triliumnotes.org/user-guide/collections/geomap)、または
   [プレゼンテーション](https://docs.triliumnotes.org/user-guide/collections/presentation)
   として表示できます
 * [ノート間のナビゲーション](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation)、全文検索、[ノートのホイスト](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-hoisting)
