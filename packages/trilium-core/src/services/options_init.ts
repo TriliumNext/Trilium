@@ -439,6 +439,17 @@ const defaultOptions: DefaultOption[] = [
     // OCR options
     { name: "ocrAutoProcessImages", value: "false", isSynced: true },
     { name: "ocrMinConfidence", value: "0.75", isSynced: true },
+    // Per device: the engine and its server address or token belong to this install, and
+    // `ocrAllowProtectedRemoteOcr` is a security decision this device makes on its own.
+    { name: "ocrEngine", value: "tesseract", isSynced: false },
+    { name: "ocrPaddleSelfHostedUrl", value: "http://localhost:8080", isSynced: false },
+    { name: "ocrPaddleHostedBaseUrl", value: "https://paddleocr.aistudio-app.com", isSynced: false },
+    { name: "ocrPaddleAccessToken", value: "", isSynced: false },
+    { name: "ocrPaddleHostedModel", value: "PP-OCRv6", isSynced: false },
+    { name: "ocrPaddleTimeoutMs", value: "120000", isSynced: false },
+    { name: "ocrPaddleHostedPollTimeoutMs", value: "600000", isSynced: false },
+    { name: "ocrAllowProtectedRemoteOcr", value: "false", isSynced: false },
+    { name: "ocrFallbackToTesseract", value: "false", isSynced: false },
 ];
 
 /**
@@ -476,7 +487,10 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
     "reminderPushers", "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
-    "mobileTimePickerMinuteStep"
+    "mobileTimePickerMinuteStep",
+    "ocrEngine", "ocrPaddleSelfHostedUrl", "ocrPaddleHostedBaseUrl", "ocrPaddleAccessToken",
+    "ocrPaddleHostedModel", "ocrPaddleTimeoutMs", "ocrPaddleHostedPollTimeoutMs",
+    "ocrAllowProtectedRemoteOcr", "ocrFallbackToTesseract"
 ] as const satisfies readonly OptionNames[];
 
 /**

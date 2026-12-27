@@ -195,7 +195,15 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "mcpEnabled",
     // OCR options
     "ocrAutoProcessImages",
-    "ocrMinConfidence"
+    "ocrMinConfidence",
+    "ocrEngine",
+    "ocrPaddleSelfHostedUrl",
+    "ocrPaddleHostedBaseUrl",
+    "ocrPaddleHostedModel",
+    "ocrPaddleTimeoutMs",
+    "ocrPaddleHostedPollTimeoutMs",
+    "ocrAllowProtectedRemoteOcr",
+    "ocrFallbackToTesseract"
 ]);
 
 // Options the client reads but only the backend writes.
@@ -210,7 +218,8 @@ const READ_ONLY_OPTIONS = new Set<OptionNames>([
 // These can be written by the client but are never sent back in GET responses.
 const WRITE_ONLY_OPTIONS = new Set<string>([
     "openaiApiKey",
-    "anthropicApiKey"
+    "anthropicApiKey",
+    "ocrPaddleAccessToken"
 ]);
 
 /**

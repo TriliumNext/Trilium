@@ -524,6 +524,24 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     ocrLanguage: string;
     ocrAutoProcessImages: boolean;
     ocrMinConfidence: string;
+    /** The OCR engine: local Tesseract, a self-hosted PaddleX server, or the hosted PaddleOCR API. Per device: each runs its own server or holds its own token. */
+    ocrEngine: "tesseract" | "paddle-self-hosted" | "paddle-hosted";
+    /** Base URL of a self-hosted PaddleX OCR server (PaddleX v3 serving). */
+    ocrPaddleSelfHostedUrl: string;
+    /** Base URL of the hosted PaddleOCR API. */
+    ocrPaddleHostedBaseUrl: string;
+    /** Access token of the hosted PaddleOCR API. Write-only: never returned by the options API. */
+    ocrPaddleAccessToken: string;
+    /** Hosted PaddleOCR model: `PP-OCRv5` or `PP-OCRv6`. */
+    ocrPaddleHostedModel: string;
+    /** Request timeout in milliseconds for a self-hosted PaddleX request. */
+    ocrPaddleTimeoutMs: number;
+    /** Overall deadline in milliseconds for a hosted PaddleOCR job. */
+    ocrPaddleHostedPollTimeoutMs: number;
+    /** Whether protected content may be sent to a PaddleOCR provider. Off by default: protected content stays on the device. */
+    ocrAllowProtectedRemoteOcr: boolean;
+    /** Whether a failed PaddleOCR recognition is retried locally with Tesseract. Off by default. */
+    ocrFallbackToTesseract: boolean;
 }
 
 /** One entry of a record that a device keeps for its security records card. */

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockRecognize = vi.fn();
 
-vi.mock('../tesseract_recognizer.js', () => ({
-    default: { recognize: mockRecognize }
+vi.mock('../recognizer_factory.js', () => ({
+    getOcrRecognizer: () => ({ recognize: mockRecognize })
 }));
 
 const mockLog = {
@@ -58,13 +58,14 @@ describe('ImageProcessor', () => {
         expect(result.pageCount).toBe(1);
     });
 
-    it('defaults the language to eng when none is supplied', async () => {
+    it('passes no language through when none is supplied, so Paddle engines see none', async () => {
         const processor = new ImageProcessor();
         mockRecognize.mockResolvedValue({ text: 'x', confidence: 0.5 });
 
-        await processor.extractText(buffer);
+        const result = await processor.extractText(buffer);
 
-        expect(mockRecognize).toHaveBeenCalledWith(buffer, 'eng');
+        expect(mockRecognize).toHaveBeenCalledWith(buffer, undefined);
+        expect(result.language).toBeUndefined();
     });
 
     it('propagates and logs recognition errors', async () => {

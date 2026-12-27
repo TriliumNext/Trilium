@@ -1,0 +1,111 @@
+import { createHash } from "node:crypto";
+
+import { getLog } from "@triliumnext/core";
+
+import { readOcrBool, readOcrOption } from "./ocr_config.js";
+import { PaddleHostedRecognizer } from "./paddle_hosted_recognizer.js";
+import { PaddleSelfHostedRecognizer } from "./paddle_self_hosted_recognizer.js";
+import type { OcrRecognizer, RecognitionResult } from "./recognizer.js";
+import tesseractRecognizer from "./tesseract_recognizer.js";
+
+export type OcrEngine = "tesseract" | "paddle-self-hosted" | "paddle-hosted";
+
+const ENGINES: readonly OcrEngine[] = ["tesseract", "paddle-self-hosted", "paddle-hosted"];
+
+/** The engine named by `ocrEngine`, falling back to Tesseract for an unknown value. */
+export function getOcrEngine(): OcrEngine {
+    const raw = readOcrOption("ocrEngine", "tesseract");
+    if ((ENGINES as readonly string[]).includes(raw)) {
+        return raw as OcrEngine;
+    }
+    if (lastWarnedUnknownEngine !== raw) {
+        lastWarnedUnknownEngine = raw;
+        getLog().warn(`Unknown OCR engine '${raw}'; falling back to Tesseract.`);
+    }
+    return "tesseract";
+}
+
+let lastWarnedUnknownEngine: string | undefined;
+
+export function isPaddleEngine(engine: OcrEngine): boolean {
+    return engine === "paddle-self-hosted" || engine === "paddle-hosted";
+}
+
+/**
+ * The recognizer for the current `ocrEngine`, read on every call so switching engines
+ * in Options takes effect without a restart. Paddle adapters are cached by a
+ * fingerprint of their configuration (engine, URLs, model, timeouts, and a hash of
+ * the token — the token itself is never logged) and rebuilt when any of it changes.
+ * With `ocrFallbackToTesseract`, a Paddle failure retries the same image locally;
+ * only a throw falls back, an empty or low-confidence result is a result.
+ */
+export function getOcrRecognizer(): OcrRecognizer {
+    const engine = getOcrEngine();
+    if (engine === "tesseract") {
+        return tesseractRecognizer;
+    }
+
+    const primary = getCachedPaddleRecognizer(engine);
+    if (!readOcrBool("ocrFallbackToTesseract", false)) {
+        return primary;
+    }
+    return new FallbackRecognizer(primary, engine);
+}
+
+interface CachedRecognizer {
+    fingerprint: string;
+    recognizer: OcrRecognizer;
+}
+
+let cached: CachedRecognizer | undefined;
+
+function getCachedPaddleRecognizer(engine: "paddle-self-hosted" | "paddle-hosted"): OcrRecognizer {
+    const config = {
+        engine,
+        selfHostedUrl: readOcrOption("ocrPaddleSelfHostedUrl", "http://localhost:8080"),
+        hostedBaseUrl: readOcrOption("ocrPaddleHostedBaseUrl", "https://paddleocr.aistudio-app.com"),
+        hostedModel: readOcrOption("ocrPaddleHostedModel", "PP-OCRv6"),
+        timeoutMs: readOcrOption("ocrPaddleTimeoutMs", "120000"),
+        pollTimeoutMs: readOcrOption("ocrPaddleHostedPollTimeoutMs", "600000"),
+        tokenHash: createHash("sha256")
+            .update(readOcrOption("ocrPaddleAccessToken", ""))
+            .digest("hex")
+            .slice(0, 16)
+    };
+    const fingerprint = JSON.stringify(config);
+
+    if (cached?.fingerprint === fingerprint) {
+        return cached.recognizer;
+    }
+
+    const recognizer = engine === "paddle-self-hosted"
+        ? new PaddleSelfHostedRecognizer(config.selfHostedUrl, parsePositiveInt(config.timeoutMs, 120_000))
+        : new PaddleHostedRecognizer(config.hostedBaseUrl, readOcrOption("ocrPaddleAccessToken", ""),
+            config.hostedModel, parsePositiveInt(config.pollTimeoutMs, 600_000));
+    cached = { fingerprint, recognizer };
+    return recognizer;
+}
+
+function parsePositiveInt(raw: string, fallback: number): number {
+    const value = parseInt(raw, 10);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+class FallbackRecognizer implements OcrRecognizer {
+    constructor(private readonly primary: OcrRecognizer, private readonly engine: OcrEngine) {}
+
+    async recognize(image: Buffer, language?: string): Promise<RecognitionResult> {
+        try {
+            return await this.primary.recognize(image, language);
+        } catch (error) {
+            getLog().warn(`OCR engine '${this.engine}' failed; retrying with Tesseract: ${error}`);
+            return tesseractRecognizer.recognize(image, language);
+        }
+    }
+}
+
+/** Test seam: forget the cached Paddle adapter so a changed option takes effect at once. */
+export function resetOcrRecognizerCache(): void {
+    cached = undefined;
+    lastWarnedUnknownEngine = undefined;
+}

@@ -4,6 +4,7 @@ import type { ImageJpegHandling, ImagePngHandling } from "@triliumnext/commons";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import options from "../../../services/options";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
 import { isElectron, isStandalone } from "../../../services/utils";
@@ -20,6 +21,8 @@ import {
 } from "../../dialogs/image_compression/image_compression_sections";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
+import FormSelect from "../../react/FormSelect";
+import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import HelpButton from "../../react/HelpButton";
 import {
@@ -143,7 +146,13 @@ function useAutomaticCompressionOptions(): [ ImageCompressionToolOptions, (patch
 function OcrSettings() {
     const [ ocrAutoProcess, setOcrAutoProcess ] = useTriliumOptionBool("ocrAutoProcessImages");
     const [ ocrMinConfidence, setOcrMinConfidence ] = useTriliumOption("ocrMinConfidence");
+    const [ ocrEngine, setOcrEngine ] = useTriliumOption("ocrEngine");
+    const [ ocrFallbackToTesseract, setOcrFallbackToTesseract ] =
+        useTriliumOptionBool("ocrFallbackToTesseract");
+    const [ ocrAllowProtectedRemoteOcr, setOcrAllowProtectedRemoteOcr ] =
+        useTriliumOptionBool("ocrAllowProtectedRemoteOcr");
     const confidence = Math.round(parseFloat(ocrMinConfidence ?? "0.75") * 100);
+    const isPaddle = ocrEngine === "paddle-self-hosted" || ocrEngine === "paddle-hosted";
 
     return (
         <>
@@ -151,6 +160,52 @@ function OcrSettings() {
                 heading={t("images.ocr_section_title")}
                 actions={<HelpButton helpPage="TiQbQDgP8L5t" />}
             >
+                <OptionCardSection
+                    name="ocr-engine"
+                    label={t("images.ocr_engine")}
+                    description={t("images.ocr_engine_description")}
+                >
+                    <FormSelect
+                        name="ocr-engine"
+                        currentValue={ocrEngine}
+                        onChange={setOcrEngine}
+                        keyProperty="value"
+                        titleProperty="label"
+                        values={[
+                            { value: "tesseract", label: t("images.ocr_engine_tesseract") },
+                            { value: "paddle-self-hosted", label: t("images.ocr_engine_paddle_self_hosted") },
+                            { value: "paddle-hosted", label: t("images.ocr_engine_paddle_hosted") }
+                        ]}
+                    />
+                </OptionCardSection>
+
+                {ocrEngine === "paddle-self-hosted" && <SelfHostedPaddleSettings />}
+                {ocrEngine === "paddle-hosted" && <HostedPaddleSettings />}
+
+                {isPaddle && <>
+                    <OptionCardSection
+                        name="ocr-fallback-to-tesseract"
+                        label={t("images.ocr_fallback_to_tesseract")}
+                        description={t("images.ocr_fallback_to_tesseract_description")}
+                    >
+                        <FormToggle
+                            currentValue={ocrFallbackToTesseract}
+                            onChange={setOcrFallbackToTesseract}
+                        />
+                    </OptionCardSection>
+
+                    <OptionCardSection
+                        name="ocr-allow-protected-remote"
+                        label={t("images.ocr_allow_protected_remote")}
+                        description={t("images.ocr_allow_protected_remote_description")}
+                    >
+                        <FormToggle
+                            currentValue={ocrAllowProtectedRemoteOcr}
+                            onChange={setOcrAllowProtectedRemoteOcr}
+                        />
+                    </OptionCardSection>
+                </>}
+
                 <OptionCardSection
                     name="ocr-auto-process"
                     label={t("images.ocr_auto_process")}
@@ -185,6 +240,137 @@ function OcrSettings() {
             ]} />
         </>
     );
+}
+
+function SelfHostedPaddleSettings() {
+    const [ url, setUrl ] = useTriliumOption("ocrPaddleSelfHostedUrl");
+    const [ timeoutMs, setTimeoutMs ] = useTriliumOption("ocrPaddleTimeoutMs");
+    const [ localUrl, setLocalUrl ] = useState(url);
+    const [ localTimeout, setLocalTimeout ] = useState(timeoutMs);
+
+    useEffect(() => setLocalUrl(url), [url]);
+    useEffect(() => setLocalTimeout(timeoutMs), [timeoutMs]);
+
+    return <>
+        <OptionCardSection
+            name="ocr-paddle-self-hosted-url"
+            label={t("images.ocr_paddle_self_hosted_url")}
+            description={t("images.ocr_paddle_self_hosted_url_description")}
+            stacked
+        >
+            <FormTextBox
+                type="url"
+                currentValue={localUrl}
+                onChange={setLocalUrl}
+                onBlur={setUrl}
+                placeholder="http://localhost:8080"
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-paddle-timeout"
+            label={t("images.ocr_paddle_timeout")}
+            description={t("images.ocr_paddle_timeout_description")}
+        >
+            <FormTextBox
+                type="number"
+                currentValue={localTimeout}
+                onChange={setLocalTimeout}
+                onBlur={(value) => {
+                    const parsed = parseInt(value, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                        void setTimeoutMs(String(parsed));
+                    }
+                }}
+            />
+        </OptionCardSection>
+    </>;
+}
+
+function HostedPaddleSettings() {
+    const [ baseUrl, setBaseUrl ] = useTriliumOption("ocrPaddleHostedBaseUrl");
+    const [ model, setModel ] = useTriliumOption("ocrPaddleHostedModel");
+    const [ pollTimeoutMs, setPollTimeoutMs ] = useTriliumOption("ocrPaddleHostedPollTimeoutMs");
+    const [ localBaseUrl, setLocalBaseUrl ] = useState(baseUrl);
+    const [ localPollTimeout, setLocalPollTimeout ] = useState(pollTimeoutMs);
+    const [ localToken, setLocalToken ] = useState("");
+
+    useEffect(() => setLocalBaseUrl(baseUrl), [baseUrl]);
+    useEffect(() => setLocalPollTimeout(pollTimeoutMs), [pollTimeoutMs]);
+
+    return <>
+        <OptionCardSection
+            name="ocr-paddle-hosted-base-url"
+            label={t("images.ocr_paddle_hosted_base_url")}
+            description={t("images.ocr_paddle_hosted_base_url_description")}
+            stacked
+        >
+            <FormTextBox
+                type="url"
+                currentValue={localBaseUrl}
+                onChange={setLocalBaseUrl}
+                onBlur={setBaseUrl}
+                placeholder="https://paddleocr.aistudio-app.com"
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-paddle-access-token"
+            label={t("images.ocr_paddle_access_token")}
+            description={t("images.ocr_paddle_access_token_description")}
+            stacked
+        >
+            <FormTextBox
+                type="password"
+                currentValue={localToken}
+                onChange={setLocalToken}
+                onBlur={(value) => {
+                    // The stored token is never shown back, so a blank box means
+                    // "keep it"; only a typed value replaces it.
+                    if (value.trim()) {
+                        void options.save("ocrPaddleAccessToken", value.trim()).then(() => setLocalToken(""));
+                    }
+                }}
+                placeholder={t("images.ocr_paddle_access_token_placeholder")}
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-paddle-hosted-model"
+            label={t("images.ocr_paddle_hosted_model")}
+            description={t("images.ocr_paddle_hosted_model_description")}
+        >
+            <FormSelect
+                name="ocr-paddle-hosted-model"
+                currentValue={model}
+                onChange={setModel}
+                keyProperty="value"
+                titleProperty="label"
+                values={[
+                    { value: "PP-OCRv5", label: "PP-OCRv5" },
+                    { value: "PP-OCRv6", label: "PP-OCRv6" }
+                ]}
+            />
+        </OptionCardSection>
+
+        <OptionCardSection
+            name="ocr-paddle-hosted-poll-timeout"
+            label={t("images.ocr_paddle_hosted_poll_timeout")}
+            description={t("images.ocr_paddle_hosted_poll_timeout_description")}
+        >
+            <FormTextBox
+                type="number"
+                currentValue={localPollTimeout}
+                onChange={setLocalPollTimeout}
+                onBlur={(value) => {
+                    const parsed = parseInt(value, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                        void setPollTimeoutMs(String(parsed));
+                    }
+                }}
+            />
+        </OptionCardSection>
+    </>;
 }
 
 interface BatchProgress {

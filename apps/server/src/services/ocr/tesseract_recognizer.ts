@@ -5,6 +5,9 @@ import Tesseract from "tesseract.js";
 import type { Worker as WorkerThread } from "worker_threads";
 
 import dataDirs from "../data_dir.js";
+import type { RecognitionResult } from "./recognizer.js";
+
+export type { RecognitionResult };
 
 /**
  * The worker the build bundles from `tesseract_worker.ts` into the bundle root. Running from
@@ -14,13 +17,6 @@ const BUNDLED_WORKER_PATH = join(__dirname, "tesseract_worker.cjs");
 
 /** How long a new worker can take, which includes the download of its languages. */
 const WORKER_START_TIMEOUT_MS = 5 * 60_000;
-
-export interface RecognitionResult {
-    /** Recognized text after per-word confidence filtering. */
-    text: string;
-    /** Overall confidence in the range [0, 1] of the kept text. */
-    confidence: number;
-}
 
 /**
  * Owns a single long-lived Tesseract.js worker and the confidence filtering
@@ -40,11 +36,14 @@ class TesseractRecognizer {
     /**
      * Recognize text in an encoded image buffer (PNG/JPEG/etc.) for the given
      * Tesseract language code(s), applying the configured confidence filtering.
-     * Calls are queued so only one recognition runs at a time.
+     * Calls are queued so only one recognition runs at a time. A missing language
+     * means English: callers that resolved a language pass it, a fallback retry
+     * from another engine may not have one.
      */
-    recognize(image: Buffer, language: string): Promise<RecognitionResult> {
+    recognize(image: Buffer, language?: string): Promise<RecognitionResult> {
+        const resolvedLanguage = language || "eng";
         const result = this.queue.then(async () => {
-            const worker = await this.ensureWorker(language);
+            const worker = await this.ensureWorker(resolvedLanguage);
             // The per-word breakdown the confidence filter runs on is an opt-in output format:
             // by default `recognize` answers with the plain text and nothing else, leaving the
             // filter with only the whole image's mean confidence to judge by.

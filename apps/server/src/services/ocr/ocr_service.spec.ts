@@ -23,7 +23,8 @@ const mockOptions = {
 
 const mockLog = {
     info: vi.fn(),
-    error: vi.fn()
+    error: vi.fn(),
+    warn: vi.fn()
 };
 
 const mockSql = {
@@ -442,6 +443,40 @@ describe('OCRService', () => {
             expect(mockLog.info).toHaveBeenCalledWith(
                 'note note123 is protected and no protected session is available, skipping OCR'
             );
+        });
+
+        it('skips a protected note under a Paddle engine before decrypting, unless opted in', async () => {
+            mockNote.isProtected = true;
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+
+            const result = await ocrService.processNoteOCR('note123');
+
+            expect(result).toBeNull();
+            expect(mockNote.getContent).not.toHaveBeenCalled();
+            expect(mockLog.info).toHaveBeenCalledWith(
+                'note note123 is protected and remote OCR is not allowed for protected content, skipping OCR'
+            );
+
+            // With the opt-in on the gate passes and content is fetched; the string
+            // content then fails the binary check before any provider is contacted.
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrAllowProtectedRemoteOcr') return 'true';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            mockNote.getContent.mockReturnValue('not a buffer');
+
+            await expect(ocrService.processNoteOCR('note123')).rejects.toThrow(
+                'Cannot get content for note note123'
+            );
+            expect(mockNote.getContent).toHaveBeenCalled();
         });
 
         it('processes a note whose blobId is undefined', async () => {

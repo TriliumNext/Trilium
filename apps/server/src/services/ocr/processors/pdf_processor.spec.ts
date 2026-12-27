@@ -23,8 +23,8 @@ vi.mock("../pdf_renderer.js", () => ({
 
 const mockRecognize = vi.fn();
 
-vi.mock("../tesseract_recognizer.js", () => ({
-    default: { recognize: mockRecognize }
+vi.mock("../recognizer_factory.js", () => ({
+    getOcrRecognizer: () => ({ recognize: mockRecognize })
 }));
 
 const mockLog = { info: vi.fn(), error: vi.fn() };
@@ -289,7 +289,7 @@ describe("PDFProcessor", () => {
 
         expect(result.text).toBe("Page 1 header\n\nPage 2 header");
         expect(result.confidence).toBe(0.99);
-        expect(result.language).toBe("eng");
+        expect(result.language).toBeUndefined();
         expect(result.failedPageCount).toBe(1);
     });
 
