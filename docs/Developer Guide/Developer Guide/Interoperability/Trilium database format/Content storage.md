@@ -88,7 +88,20 @@ DELETE FROM blobs WHERE blobId = :blobId;
 DELETE FROM entity_changes WHERE entityName = 'blobs' AND entityId = :blobId;
 ```
 
-A program can also leave unused blobs in the database. A desktop app and a server remove them 5 minutes after their start and then every 4 hours, and the mobile app and the standalone version at their next synchronization.
+These statements remove all unused blobs at once, for example after [erasing](Deleting%20and%20erasing.md?bookmark=erasing) several rows:
+
+```sql
+DELETE FROM blobs
+WHERE NOT EXISTS (SELECT 1 FROM notes WHERE notes.blobId = blobs.blobId)
+    AND NOT EXISTS (SELECT 1 FROM attachments WHERE attachments.blobId = blobs.blobId)
+    AND NOT EXISTS (SELECT 1 FROM revisions WHERE revisions.blobId = blobs.blobId);
+
+DELETE FROM entity_changes
+WHERE entityName = 'blobs'
+    AND NOT EXISTS (SELECT 1 FROM blobs WHERE blobs.blobId = entity_changes.entityId);
+```
+
+A program can also leave unused blobs in the database. A desktop app and a server remove them 5 minutes after their start and then every 4 hours, and the mobile app and the standalone version at their next synchronization. Until then, their content stays in the file.
 
 ## Attachments
 

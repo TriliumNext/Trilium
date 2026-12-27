@@ -84,7 +84,7 @@ To make a row live, set `isDeleted` to `0` and `utcDateModified` to the current 
 
 ## Erasing
 
-Erasing a row deletes it from its table, and marks its entity change:
+Erasing a row deletes it from its table, marks its entity change, and removes its content when no other row needs it:
 
 1.  Delete the row with `DELETE`.
 2.  Write its entity change again, with the same `hash`, with `isErased` set to `1`, and with the current time:
@@ -98,8 +98,9 @@ Erasing a row deletes it from its table, and marks its entity change:
     ```
     
     The new row gets a higher `id`, which synchronization needs. For `:random12` and `:instanceId`, see [Writing an entity change](Entity%20changes.md?bookmark=writing-an-entity-change).
+3.  If the row was a note, a revision or an attachment, remove its [blob](Content%20storage.md?bookmark=unused-blobs), unless another row refers to it. The content stays in the database until then. When you erase several rows, do this once at the end, for all unused blobs.
 
-Erase only a note that is already deleted. To remove a live note at once, [delete it](#deleting-a-note) first. When you erase a note, also erase the branches whose `noteId` is the note, its attributes, its attachments and its revisions, together with the attachments of the revisions. The branches that lead from the note to its children stay as deleted rows, and so do the deleted notes below it. Trilium erases them later, when their own period ends. After erasing the rows of a note, remove the [blobs](Content%20storage.md?bookmark=unused-blobs) that no row refers to anymore. This step frees the space of the content.
+Erase only a note that is already deleted. To remove a live note at once, [delete it](#deleting-a-note) first. When you erase a note, also erase the branches whose `noteId` is the note, its attributes, its attachments and its revisions, together with the attachments of the revisions. The branches that lead from the note to its children stay as deleted rows, and so do the deleted notes below it. Trilium erases them later, when their own period ends.
 
 The entity change of an erased row must stay in the database. Without it, another device that still has the row sends it back. Also, never give the ID of an erased row to a new one, because Trilium removes a row whose entity change is marked as erased. Only a branch can need the same ID again, because its ID isn't random: see [Moving and cloning a note](Notes%20and%20branches.md?bookmark=moving-and-cloning-a-note).
 

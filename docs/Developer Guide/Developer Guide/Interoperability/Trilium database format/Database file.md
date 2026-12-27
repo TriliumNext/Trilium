@@ -141,4 +141,9 @@ A document has data that gives access to other systems, or that the user no long
 
 If the values of the second factor stay in a copy, nobody can sign in to it on another server, unless that server starts with the environment variable `TRILIUM_RESET_SECOND_FACTOR`.
 
-Run `VACUUM` at the end. Until then, the removed data can still be in the free pages of the file. Because the copy has a new identity, the entity changes of the deleted rows don't matter: Trilium removes them at its next [check of the database](Writing%20to%20a%20database.md?bookmark=what-trilium-checks-and-repairs).
+At the end, do these two steps in this order:
+
+1.  Remove [all unused blobs](Content%20storage.md?bookmark=unused-blobs). Until then, the content of the erased notes, revisions and attachments is still in the table `blobs`.
+2.  Run `VACUUM`. Until then, the removed data can still be in the free pages of the file.
+
+Because the copy has a new identity, the entity changes of the deleted rows don't matter: Trilium removes them at its next [check of the database](Writing%20to%20a%20database.md?bookmark=what-trilium-checks-and-repairs).
