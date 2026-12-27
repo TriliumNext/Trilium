@@ -199,7 +199,9 @@
     "format_docx_name": "Palavra",
     "subtree_html_tooltip": "Notas de texto são salvas como HTML com sua formatação. Código, imagens e outros arquivos mantêm seus próprios formatos.",
     "single_html_tooltip": "Arquivo HTML único, com as imagens e anexos da nota incorporados nele.",
-    "format_pdf_name": "PDF…"
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "Exportar como PDF…",
+    "format_original_name": "Formato original"
   },
   "help": {
     "noteNavigation": "Navegação de notas",
