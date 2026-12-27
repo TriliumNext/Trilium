@@ -49,7 +49,7 @@ import PlaceMarker from "./PlaceMarker";
 import PlacePanel from "./PlacePanel";
 import Pois from "./Pois";
 import ResultNavigator from "./ResultNavigator";
-import { NOTE_ZOOM, type SearchResult } from "./results";
+import type { SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
@@ -270,15 +270,18 @@ export default function GeoView({
             pickPlace(result.place);
         } else {
             // The pane aims the camera at the marker, so it is given the zoom to aim at as well.
-            selectNote({ noteId: result.noteId, zoom: NOTE_ZOOM });
+            selectNote({ noteId: result.noteId, zoom: space.noteZoom });
         }
-    }, [ pickPlace, selectNote ]);
+    }, [ space, pickPlace, selectNote ]);
 
     /** Takes the search off the map altogether: what it was standing on, and the rest it offered. */
     const clearSearch = useCallback(() => {
         setWalk(undefined);
         forgetPlace();
     }, [ forgetPlace ]);
+
+    // The positions of the results are only valid in the space they were found in.
+    useEffect(() => clearSearch(), [ space, clearSearch ]);
 
     /** Keeps the place the map stands on as a note of its own, which is what turns its pin into a
      *  marker; the pane then opens on the note as any other newly created one. */
@@ -480,12 +483,10 @@ export default function GeoView({
                 scale={hasScale && isGeo}
                 limits={image && imageLimits(image.space)}
             >
-                {/* Searching looks up places as well as the map's own notes, which an image has
-                    none of. */}
-                {isGeo && <SearchBox
+                <SearchBox
                     notes={notes}
                     onPickResult={(picked) => picked ? showResult(picked.results, picked.index) : clearSearch()}
-                />}
+                />
                 {walk && <ResultNavigator
                     results={walk.results} index={walk.index}
                     onStep={(index) => showResult(walk.results, index)}

@@ -757,7 +757,7 @@ describe("a map over an image", () => {
         expect(propsOf("FitToNotes")).toMatchObject({ enabled: true, bounds: space.bounds });
         // The meters of the scale say nothing about an image.
         expect(scale).toBe(false);
-        for (const name of [ "SearchBox", "Pois", "Buildings" ]) {
+        for (const name of [ "Pois", "Buildings" ]) {
             expect(isDrawn(name)).toBe(false);
         }
         expect(propsOf("EditToolbar").onAddGpxTrack).toBeUndefined();
@@ -778,6 +778,27 @@ describe("a map over an image", () => {
         expect(saveConfig).toHaveBeenCalledExactlyOnceWith({
             view: { zoom: 9 }, imageView: { center: { lat: 1, lng: 2 }, zoom: 3 }
         });
+    });
+
+    it("shows the results of a search, and drops them when the image changes", async () => {
+        stubImages({ width: 1000, height: 500 });
+        const { parent } = await openMap(imageMap({ "#map:scale": "" }));
+        const results: SearchResult[] = [
+            { kind: "note", noteId: "a", center: [ 1, 2 ] }, { kind: "note", noteId: "b", center: [ 3, 4 ] }
+        ];
+
+        act(() => propsOf("SearchBox").onPickResult({ results, index: 0 }));
+        expect(propsOf("ResultNavigator")).toMatchObject({ results, index: 0 });
+        const { space } = propsOf("ImageRulers");
+        expect(propsOf("DetailPane").selection).toEqual({ noteId: "a", zoom: space.noteZoom });
+
+        // The positions of the results belong to the image they were found on.
+        const loadResults = new LoadResults([]);
+        loadResults.addNoteContent("plan", "other-component");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+        await vi.waitFor(() => expect(isDrawn("Map")).toBe(true));
+        expect(isDrawn("SearchBox")).toBe(true);
+        expect(isDrawn("ResultNavigator")).toBe(false);
     });
 
     it("loads the image again only when its own content changes", async () => {

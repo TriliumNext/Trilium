@@ -15,6 +15,7 @@ import { GPX_MIME } from "./GpxTrack";
 import { ParentMap } from "./map";
 import type { SearchResult } from "./results";
 import SearchBox from "./SearchBox";
+import { geoSpace, imageSpace, type MapSpace, MapSpaceContext } from "./space";
 
 /** The pin is drawn on the map by its own component, which has a spec of its own; here it only has to
  *  stand in the right place, so it is rendered as something the DOM can be asked about. */
@@ -89,13 +90,17 @@ function pickedPlace() {
     return result?.kind === "place" ? result.place : null;
 }
 
-function renderSearchBox(map: ReturnType<typeof fakeMap> | null, notes: FNote[] = []) {
+function renderSearchBox(
+    map: ReturnType<typeof fakeMap> | null, notes: FNote[] = [], space: MapSpace = geoSpace
+) {
     picked = [];
     let container: HTMLElement | undefined;
     act(() => {
         container = renderInto(
             <ParentMap.Provider value={map as unknown as MapLibreGLMap}>
-                <SearchBox notes={notes} onPickResult={(result) => picked.push(result)} />
+                <MapSpaceContext.Provider value={space}>
+                    <SearchBox notes={notes} onPickResult={(result) => picked.push(result)} />
+                </MapSpaceContext.Provider>
             </ParentMap.Provider>
         );
     });
@@ -706,5 +711,66 @@ describe("geo map SearchBox", () => {
 
     it("renders nothing when the map failed to initialize", () => {
         expect(renderSearchBox(null).querySelector(".geo-search-toolbar")).toBeNull();
+    });
+});
+
+describe("the search bar of an image map", () => {
+    /** The view of {@link fakeMap} is centered on about 611,260 in the pixels of this image. */
+    const space = imageSpace({ width: 1000, height: 1000 });
+
+    it("searches only the notes placed on the image, and never the geocoder", async () => {
+        const search = mockGeocoder([ TOKYO ]);
+        const container = renderSearchBox(fakeMap(), [
+            buildNote({ title: "Hall lamp", "#mapPosition": "10,10" }),
+            buildNote({ title: "Hall carpet", "#mapShape": "polygon:600,250 620,250 620,270" }),
+            // On the world map only, or nowhere: neither is drawn on the image.
+            buildNote({ title: "Hall of fame", "#geolocation": "51.5,-0.12" }),
+            buildNote({ title: "Hall walk", mime: GPX_MIME }),
+            // A GPX note with a position is a marker on an image.
+            buildNote({ title: "Hall route", mime: GPX_MIME, "#mapPosition": "900,900" })
+        ], space);
+        expect(field(container).placeholder).toBe("geo-map.search-notes-placeholder");
+
+        await type(container, "hall");
+        expect(labels()).toEqual([ "Hall carpet", "Hall lamp", "Hall route" ]);
+        // Kilometers mean nothing on an image.
+        expect(document.querySelector(".form-autocomplete-entry-trailing")).toBeNull();
+
+        await type(container, "tokyo");
+        expect(labels()).toEqual([ "geo-map.no-notes-found" ]);
+        await press(container, "Enter");
+        expect(search).not.toHaveBeenCalled();
+        expect(picked).toEqual([]);
+
+        // Not a latitude and a longitude here.
+        await type(container, "45.9432, 24.9668");
+        expect(labels()).toEqual([ "geo-map.no-notes-found" ]);
+    });
+
+    it("orders the notes by their distance on the image", async () => {
+        const container = renderSearchBox(fakeMap(), [
+            // Farther on the image, though nearer on the globe the image is laid over.
+            buildNote({ title: "Door north", "#mapPosition": "611,20" }),
+            buildNote({ title: "Door east", "#mapPosition": "811,260" })
+        ], space);
+
+        await type(container, "door");
+        expect(labels()).toEqual([ "Door east", "Door north" ]);
+    });
+
+    it("shows a marker at a zoom that suits the resolution of the image", async () => {
+        const map = fakeMap();
+        const lamp = buildNote({ title: "Lamp", "#mapPosition": "10,10" });
+        const container = renderSearchBox(map, [ lamp ], space);
+
+        await type(container, "lamp");
+        await pick(0);
+
+        const center = space.toLngLat([ 10, 10 ]);
+        expect(map.flyTo).toHaveBeenCalledWith({ center, zoom: space.noteZoom });
+        expect(space.noteZoom).toBeLessThan(space.maxZoom);
+        expect(picked.at(-1)).toEqual({
+            results: [ { kind: "note", noteId: lamp.noteId, center } ], index: 0
+        });
     });
 });
