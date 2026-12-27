@@ -1138,6 +1138,20 @@ describe("sync service", () => {
             expect(notifySpy).toHaveBeenCalledWith(["blobs/9"]);
         });
 
+        it("converges with a server that holds changes of a kind this version removed", async () => {
+            vi.mocked(contentHashService.checkContentHashes).mockRestore();
+            vi.mocked(contentHashService.getEntityHashes).mockRestore();
+            config.check = [{
+                maxEntityChangeId: 0,
+                get entityHashes() {
+                    return { ...contentHashService.getEntityHashes(), note_embeddings: { y: "server-hash" } };
+                }
+            }];
+
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(requestLog.some((r) => r.url.includes("/api/sync/queue-sector"))).toBe(false);
+        });
+
         it("notifies about the same divergence once, until a sync converges again", async () => {
             vi.mocked(contentHashService.checkContentHashes).mockReturnValue([{ entityName: "notes", sector: "b" }]);
             const notifySpy = vi.spyOn(ws, "syncHashCheckFailed").mockImplementation(() => {});
