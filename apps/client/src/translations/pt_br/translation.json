@@ -79,7 +79,7 @@
     "display_plain": "Texto",
     "display_inline": "Ícone & texto",
     "display_card": "Cartão",
-    "display_embed": "Incorporar YouTube",
+    "display_embed": "Incorporado",
     "page_title": "Título da página web",
     "title_from_url": "Igual à URL",
     "title_from_note": "Se deixado em branco, sempre refletirá o título da nota",
@@ -197,7 +197,9 @@
     "preparing_export": "Preparando para exportar…",
     "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}",
     "format_docx_name": "Palavra",
-    "subtree_html_tooltip": "Notas de texto são salvas como HTML com sua formatação. Código, imagens e outros arquivos mantêm seus próprios formatos."
+    "subtree_html_tooltip": "Notas de texto são salvas como HTML com sua formatação. Código, imagens e outros arquivos mantêm seus próprios formatos.",
+    "single_html_tooltip": "Arquivo HTML único, com as imagens e anexos da nota incorporados nele.",
+    "format_pdf_name": "PDF…"
   },
   "help": {
     "noteNavigation": "Navegação de notas",
@@ -1717,7 +1719,7 @@
     "title_with_count_one": "{{count}} destaque",
     "title_with_count_many": "{{count}} destaques",
     "title_with_count_other": "{{count}} destaques",
-    "menu_configure": "Configurar lista de destaques…",
+    "menu_configure": "Configurar lista de destaques",
     "no_highlights": "Nenhum destaque encontrado."
   },
   "quick-search": {
@@ -2009,7 +2011,7 @@
   "note_language": {
     "not_set": "Nenhum idioma definido",
     "configure-languages": "Configurar idiomas...",
-    "help-on-languages": "Ajuda sobre idiomas de conteúdo…",
+    "help-on-languages": "Ajuda sobre idiomas de conteúdo",
     "not_set_with_default": "Nenhum idioma definido — {{- language}}"
   },
   "content_language": {
@@ -3110,7 +3112,11 @@
   },
   "options": {
     "title": "Opções",
-    "back": "Voltar a todas as opções"
+    "back": "Voltar a todas as opções",
+    "search_placeholder": "Configurações de busca",
+    "search_clear": "Limpar a busca",
+    "search_title": "Opções de busca",
+    "search_hint": "Digite uma palavra-chave para pesquisar sobre todas as configurações"
   },
   "image_navigation": {
     "previous": "Imagem anterior: {{- title}}",
