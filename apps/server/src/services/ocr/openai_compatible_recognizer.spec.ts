@@ -116,15 +116,15 @@ describe("OpenAiCompatibleRecognizer", () => {
             .rejects.toThrow("no completion choice");
     });
 
-    it("allows http only for a local server, and rejects a missing token at construction", () => {
-        expect(() => new OpenAiCompatibleRecognizer("http://api.siliconflow.cn/v1", "key", "model"))
-            .toThrow(/must use https/);
+    it("accepts http for a LAN vLLM server as well as https, and rejects other schemes", () => {
         expect(() => new OpenAiCompatibleRecognizer("http://192.168.1.10:8000/v1", "key", "model"))
-            .toThrow(/must use https/);
+            .not.toThrow();
         expect(() => new OpenAiCompatibleRecognizer("http://localhost:8000/v1", "key", "model"))
             .not.toThrow();
-        expect(() => new OpenAiCompatibleRecognizer("http://127.0.0.1:8000/v1", "key", "model"))
+        expect(() => new OpenAiCompatibleRecognizer("https://api.siliconflow.cn/v1/", "key", "model"))
             .not.toThrow();
+        expect(() => new OpenAiCompatibleRecognizer("ftp://example.com/v1", "key", "model"))
+            .toThrow(/must use http/);
         expect(() => new OpenAiCompatibleRecognizer(BASE, "", "model")).toThrow(/not set/);
     });
 

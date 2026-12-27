@@ -2247,7 +2247,7 @@
     "ocr_engine_paddle_hosted": "PaddleOCR (hosted API)",
     "ocr_engine_openai_compatible": "OpenAI-compatible vision model",
     "ocr_openai_compatible_base_url": "OpenAI-compatible API base URL",
-    "ocr_openai_compatible_base_url_description": "Base URL of an OpenAI-compatible chat API, including the /v1 path, such as SiliconFlow, OpenRouter, or a local vLLM server. Use https://, or http:// for a local server only.",
+    "ocr_openai_compatible_base_url_description": "Base URL of an OpenAI-compatible chat API, including the /v1 path, such as SiliconFlow, OpenRouter, or a vLLM server on your own network. Prefer https:// for remote providers; http:// is allowed for servers you trust, such as a LAN vLLM.",
     "ocr_openai_compatible_access_token": "Access token",
     "ocr_openai_compatible_access_token_description": "The access token for the OpenAI-compatible API. It is stored on this device only and is never shown again; enter a new token to replace it, and leave the field empty to keep the current one.",
     "ocr_openai_compatible_access_token_placeholder": "Enter a new access token",

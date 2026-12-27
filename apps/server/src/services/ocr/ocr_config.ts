@@ -56,10 +56,11 @@ export function normalizeProviderBaseUrl(rawUrl: string, label: string, requireH
 }
 
 /**
- * Validates an OpenAI-compatible base URL. HTTPS everywhere, except a local
- * server (a self-hosted vLLM on this machine) which has no TLS to offer; a
- * token sent in plaintext to a non-loopback host is refused rather than
- * warned about, since the user can point the URL at a reverse proxy instead.
+ * Validates an OpenAI-compatible base URL. HTTP and HTTPS are both accepted:
+ * a self-hosted vLLM often runs on another machine on the user's own LAN
+ * without TLS, and the endpoint is the user's own choice. HTTPS is still
+ * recommended for any provider outside that trusted network, since the token
+ * travels in the request header.
  */
 export function normalizeOpenAiCompatibleBaseUrl(rawUrl: string): string {
     let url: URL;
@@ -68,16 +69,8 @@ export function normalizeOpenAiCompatibleBaseUrl(rawUrl: string): string {
     } catch {
         throw new Error(`The OpenAI-compatible API URL '${rawUrl}' is not a valid URL.`);
     }
-    if (url.protocol === "https:") {
-        return rawUrl.replace(/\/+$/, "");
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+        throw new Error("The OpenAI-compatible API URL must use http:// or https://.");
     }
-    if (url.protocol === "http:" && isLoopbackHost(url.hostname)) {
-        return rawUrl.replace(/\/+$/, "");
-    }
-    throw new Error("The OpenAI-compatible API URL must use https://, or http:// for a local server (localhost or 127.0.0.1).");
-}
-
-function isLoopbackHost(hostname: string): boolean {
-    return hostname === "localhost" || hostname === "[::1]" || hostname === "::1"
-        || hostname.startsWith("127.");
+    return rawUrl.replace(/\/+$/, "");
 }
