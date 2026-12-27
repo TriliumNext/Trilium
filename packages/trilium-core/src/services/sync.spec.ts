@@ -627,6 +627,57 @@ describe("sync service", () => {
             await vi.waitFor(() => expect(writes.map((content) => [ ...content as Uint8Array ])).toContainEqual([ 6 ]));
         });
 
+        it("downloads what the first page load reads before the first sync marks the database as initialized", async () => {
+            const createNote = (label: string, mime: string, content: string) => cls.init(() => {
+                const { note } = notes.createNewNote({ parentNoteId: "root", title: label, type: "code", mime, content });
+                note.setLabel(label, "test");
+                return note;
+            });
+            const pack = createNote("iconPack", "application/json", "{\"icons\":{}}");
+            const font = cls.init(() => pack.saveAttachment({
+                role: "file", mime: "font/woff2", title: "font.woff2", content: "test font"
+            }));
+            const css = createNote("appCss", "text/css", "body { color: red }");
+            const startupIds = [ pack.blobId, font.blobId, css.blobId ].map((blobId) => blobId ?? "");
+            const empty = () => {
+                for (const blobId of startupIds) {
+                    getSql().execute("UPDATE blobs SET content = '' WHERE blobId = ?", [ blobId ]);
+                }
+            };
+            onTestFinished(() => cls.init(() => {
+                pack.deleteNote();
+                css.deleteNote();
+            }));
+
+            const isInitialized = vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            let atInitialization: number[] = [];
+            const setInitialized = vi.spyOn(sqlInit, "setDbAsInitialized").mockImplementation(() => {
+                atInitialization = [ ...startupIds, "deferredA" ].map((blobId) => storedContent(blobId).length);
+            });
+            const served = Object.fromEntries([ ...startupIds, ...servedIds ].map((blobId) => [ blobId, new Uint8Array([ 1, 2 ]) ]));
+
+            empty();
+            config.blobs = served;
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(atInitialization).toEqual([ 2, 2, 2, 0 ]);
+            await vi.waitFor(() => expect(storedContent("deferredA").length).toBe(2));
+
+            // A failed download leaves its stub to the background pass, and setup still finishes.
+            empty();
+            config.blobs = { ...served, [startupIds[0]]: new Error("ECONNRESET") };
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(setInitialized).toHaveBeenCalledTimes(2);
+            expect(atInitialization.slice(0, 3)).toEqual([ 0, 2, 2 ]);
+
+            // An established database does not wait for them.
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            isInitialized.mockReturnValue(true);
+            empty();
+            config.blobs = served;
+            await expect(runSync()).resolves.toEqual({ success: true });
+            expect(atInitialization.slice(0, 3)).toEqual([ 0, 0, 0 ]);
+        });
+
         it("limits a download by its progress, with the sync timeout, rather than by its total time", async () => {
             config.blobs = Object.fromEntries(servedIds.map((blobId) => [ blobId, new Uint8Array([ 1 ]) ]));
 

@@ -188,6 +188,10 @@ async function sync() {
 
             notifiedDivergedSectors = null;
 
+            if (!sqlInit.isDbInitialized()) {
+                await downloadStartupBlobs(syncContext);
+            }
+
             // A converged sync (everything pushed, everything pulled, content hashes verified)
             // is what makes an initial sync-from-server database usable. setup.triggerSync()
             // only marks it initialized when its own sync() call succeeds — an initial sync
@@ -661,6 +665,52 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
             log.info(`Downloaded ${downloadedCount} deferred blob(s) (~${Math.round(downloadedBytes / 1_048_576)} MB) in ${Date.now() - startTime}ms.`);
         }
     }
+}
+
+/**
+ * Downloads the deferred blobs that the first page load reads: the manifests and fonts of the icon
+ * packs, and the `#appCss` notes. The setup page reloads as soon as the database is initialized,
+ * and the page does not read them again when their content arrives later.
+ *
+ * Runs before becca is loaded, so it finds the notes with SQL. A blob that cannot be downloaded
+ * stays a stub for {@link downloadDeferredBlobs}, and does not fail the sync.
+ */
+async function downloadStartupBlobs(syncContext: SyncContext) {
+    if (getMaxBlobContentSize() > 0) {
+        return;
+    }
+
+    const blobIds = getSql().getColumn<string>(/*sql*/`
+        WITH startupNotes AS (
+            SELECT notes.noteId, notes.blobId, attributes.name
+            FROM notes
+            JOIN attributes ON attributes.noteId = notes.noteId
+            WHERE notes.isDeleted = 0 AND attributes.isDeleted = 0
+                AND attributes.type = 'label' AND attributes.name IN ('iconPack', 'appCss')
+        )
+        SELECT blobId FROM blobs
+        WHERE LENGTH(content) = 0 AND blobId != ? AND blobId IN (
+            SELECT blobId FROM startupNotes
+            UNION
+            SELECT attachments.blobId
+            FROM attachments
+            JOIN startupNotes ON startupNotes.noteId = attachments.ownerId
+            WHERE startupNotes.name = 'iconPack' AND attachments.isDeleted = 0
+                AND attachments.role = 'file' AND attachments.mime LIKE 'font/%'
+        )`, [ EMPTY_BLOB_ID ]);
+
+    let nextIndex = 0;
+    const worker = async () => {
+        while (nextIndex < blobIds.length) {
+            const blobId = blobIds[nextIndex++];
+            try {
+                await downloadDeferredBlob(syncContext, blobId);
+            } catch (e: unknown) {
+                getLog().info(`Could not download blob ${blobId} before the first page load: ${String(e)}`);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(DEFERRED_BLOB_CONCURRENCY, blobIds.length) }, worker));
 }
 
 /**

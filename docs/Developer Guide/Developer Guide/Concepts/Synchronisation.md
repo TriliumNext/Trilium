@@ -83,6 +83,8 @@ A client runs these steps in rounds, until the content check passes:
 
 A failed check starts another round. After the last round, the client sends `POST /api/sync/converged`, and then downloads the [deferred blobs](#pulling-changes).
 
+The first sync downloads some of the deferred blobs earlier, before `POST /api/sync/converged`: the manifests and fonts of icon packs, and the `#appCss` notes. The page reads them only when it loads, and it loads as soon as the first sync ends.
+
 The first sync of a new client made these requests:
 
 ```
