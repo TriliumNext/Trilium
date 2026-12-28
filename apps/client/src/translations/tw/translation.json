@@ -1085,7 +1085,8 @@
     "note_attachments_short": "附件",
     "note_settings": "筆記設定",
     "convert_block_references_changed": "指向此筆記區塊的參照已失效：{{lost}} 個遺失，{{moved}} 個指向其他區塊。轉換前儲存的修訂版本會保留筆記的原貌。",
-    "convert_to_handwriting_skipped_one": "有 {{count}} 個手寫筆記無法容納的元素已被略過。轉換前儲存的修訂版本會保留畫布的原貌。"
+    "convert_to_handwriting_skipped_one": "有 {{count}} 個手寫筆記無法容納的元素已被略過。轉換前儲存的修訂版本會保留畫布的原貌。",
+    "create_desktop_shortcut": "在桌面上建立捷徑..."
   },
   "protected_session_status": {
     "active": "已進入受保護的作業階段。點擊退出受保護的作業階段。",
@@ -6573,5 +6574,13 @@
     "fold_line": "摺疊行",
     "unfold_line": "展開行",
     "folded_code": "已摺疊的程式碼"
+  },
+  "note_shortcuts": {
+    "title": "在桌面上建立捷徑",
+    "name": "捷徑名稱",
+    "name_protected": "捷徑名稱。任何能看到你桌面的人都可以讀取它。",
+    "create": "建立捷徑",
+    "created": "捷徑已建立在桌面上。",
+    "failed": "無法建立捷徑。請確認 Trilium 有權限寫入桌面。"
   }
 }
