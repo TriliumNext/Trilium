@@ -129,6 +129,10 @@ State these plainly in a report when the author or a bot leans on them:
    core, comment style, ~10-SLOC modules). Each is a "you finish" gap. They change a verdict only
    in bulk, when they show the code was written beside the codebase rather than in it.
 
+For a diff that changes who can see, change, publish or run something with several users, the
+Developer Guide pages under _Concepts → Multiple users_ have to match it in the same PR. The index is
+`.claude/skills/multi-user/references/developer-guide.md`; an outdated page is a gap.
+
 For a diff under `packages/ckeditor5`, load the `ckeditor5-reviewing` skill for the plugin-level
 defects; this skill still owns the verdict.
 
