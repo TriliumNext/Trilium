@@ -18,12 +18,13 @@ import { getEffectiveCodeBlockTheme } from "../../../services/syntax_highlight";
 import { CodeMirrorFindTarget } from "../../find_in_code";
 import { useNoteLabelOptionalBool } from "../../react/hooks/note";
 import { useTriliumOptionBool } from "../../react/hooks/options";
+import { useElementShortcut } from "../../react/hooks/shortcuts";
 import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
 import {
-    MountedEmbedContext, registerEmbedCodeEditor, registerEmbedFindTarget
+    MountedEmbedContext, registerEmbedCodeEditor, registerEmbedFindTarget, useContentEmbedEvent
 } from "../text/content_embed_tools";
 import {
-    CaretNavigationContext, useEmbedCaretNavigation, useTextNoteVimMode
+    CaretNavigationContext, findTextEditorAround, useEmbedCaretNavigation, useTextNoteVimMode
 } from "../text/editable_embed";
 import type { ContentHistory } from "../text/embed_history";
 import { CodeEditor, getCodeTheme } from "./Code";
@@ -91,6 +92,14 @@ export default function CodeEmbedEditor({
     // before the effects flush runs them ahead of the effect of `CodeMirror` that creates the view.
     const [ view, setView ] = useState<VanillaCodeMirror | null>(null);
     useEmbedCaretNavigation(() => viewRef.current, hasCodeBlockKeys);
+    useContentEmbedEvent(containerRef, "insertText", (text) => {
+        if (editor) viewRef.current?.insertText(text);
+    });
+    useContentEmbedEvent(containerRef, "restoreFocus", () => viewRef.current?.restoreFocus());
+    // The text editor passes the date and time back with `insertText`.
+    useElementShortcut(containerRef, "insertDateTimeToText", () => {
+        findTextEditorAround(containerRef.current)?.execute("insertDateTimeToText");
+    });
 
     useEffect(() => {
         if (view) {

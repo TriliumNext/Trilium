@@ -363,7 +363,8 @@ A change to a storage form reaches every reader, most of them outside the client
    `content_embed_toolbar.ts` lists the toolbar items; `content_embed_tools.ts` turns the
    content's tools into buttons; `content_embed_box_size_dropdown.ts` and
    `content_embed_position_dropdown.ts` are the size and position menus; `content_embed_caret.ts`
-   moves the caret into and out of embeds; `media_embed.ts`, `inline_source.ts`,
+   moves the caret into and out of embeds; `content_embed_insert.ts` decides what the insert
+   commands do on an embed (_Inserting on an embed_ below); `media_embed.ts`, `inline_source.ts`,
    `extended_code_block.ts` and `unknown_embed.ts` are the kinds with converters of their own. The
    editing view renders an `.include-note-wrapper` and asks the **host** to fill it.
 2. **Host contract** (`ContentEmbedHost` in `content_embed.ts`, read from the editor config as
@@ -460,6 +461,8 @@ embeds receive `SourceEmbedProps` (`content`, `editor`) whichever storage the so
     `Name ›` button and at the start of their row (`ContextToolbar`, which reads it from
     `selectedEmbedTools` on every `ui#update`). _Embed_ when left out; `CanvasTools` sets
     _Canvas_, and `InlineCodeEmbed` _Code block_.
+  - `acceptsText` — the content takes the text that the toolbar inserts, such as the date
+    (_Inserting on an embed_ below). Content with a CodeMirror pane sets it.
 - **A CodeMirror pane in an embed** (code, Markdown, Mermaid) takes its line wrapping and line
   numbers from `useEmbedLines(rootRef, note)` (`code/CodeEmbed.tsx`): pass `wrapLines` /
   `hasLineNumbers` to `EmbedSourcePane` or `CodeEmbedEditor`, and `menuItems` (the _Word wrap_
@@ -485,8 +488,8 @@ embeds receive `SourceEmbedProps` (`content`, `editor`) whichever storage the so
   `useIsContentEmbedEditable(ref)`,
   `useContentEmbedDisplayMode(ref)` (saved mode or `null`; resolve with `resolveDisplayMode(mode,
   !isEditing)` from `helpers/split_editor_mode.ts`), `useContentEmbedEvent(ref, name, cb)` for
-  `fullscreenChangeStart` / `enterFullscreen` / `leaveFullscreen`, and
-  `showContentEmbedFullscreen(element)`.
+  the events of `ContentEmbedEvents` (`fullscreenChangeStart` / `enterFullscreen` /
+  `leaveFullscreen`, `insertText` / `restoreFocus`), and `showContentEmbedFullscreen(element)`.
 - **Fullscreen hides the editor's toolbar** (only the content box goes fullscreen). Content whose
   controls live in the toolbar must show them over itself meanwhile — `MermaidDiagram` shows
   `SvgZoomControls` while `!canEdit || isFullscreen`. The box already has an exit button.
@@ -614,6 +617,40 @@ any other block. An editor takes part by opting in; without it, the caret steps 
   a nested editor. `addEditingKeydownCapture()` in
   `packages/ckeditor5/src/plugins/move_block_updown.ts` filters them with `isFromEditable()`; use
   it for any new one.
+
+## Inserting on an embed
+
+A command that inserts replaces the selected object, and an embed is the selected object while its
+content has the caret. `ContentEmbedInsert` (`content_embed_insert.ts`) keeps the insert commands
+from replacing it. Its `insertTarget` is:
+
+- **`text`** while no embed is selected, or the fake caret is beside it: the commands run as usual.
+- **`content`** while the caret is in content that takes text: _Date/time_, _Special characters_ and
+  _Emoji_ pass their text to the content, and the commands that insert a block are off.
+- **`none`** otherwise: all of them are off.
+
+The rules to follow:
+
+- **A new command that inserts a block** goes in `BLOCK_COMMANDS`. Commands that insert inline
+  content, such as `fileUpload` and `math`, are off on a selected block by their own `refresh()`,
+  and those that wrap the selection stay on. A command that changes a selected embed of some kinds,
+  as `insertLinkEmbed` changes a video, checks `getEmbedToReplace()` in its `refresh()`.
+- **A new command that inserts text** goes through `passText()`.
+- **Content that takes text** sets `acceptsText` on its tools and handles two events of its content
+  box: `insertText`, with the text as `detail`, and `restoreFocus`. `CodeEmbedEditor` handles both
+  for every CodeMirror pane. The flag counts while the content is edited, does not show only its
+  preview, and has the focus in a `contenteditable` element, which the plugin remembers while the
+  toolbar or a dialog has the focus.
+- **The text editor must not take the focus back.** The toolbar, its menus and the dialogs call
+  `editor.editing.view.focus()`, some of them before their command runs. The text editor would read
+  the selection of the page as it takes the focus, which Chromium puts at the start of the note, and
+  insert there. The plugin decorates `view.focus()` and dispatches `restoreFocus` in its place. A
+  call made while the content has the focus, such as that of `leaveEmbed()`, goes through.
+- **`CodeMirror.restoreFocus()`** sets the selection of the page before it takes the focus. After an
+  input had the focus, as in the emoji picker, `focus()` alone leaves the caret at the start of the
+  code in WebKit.
+- **The shortcut** of such a command does not reach the text editor from the content. Bind it there
+  with `useElementShortcut()`, as `CodeEmbedEditor` does with Alt+T.
 
 ## Disposal, saves and several views
 

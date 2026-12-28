@@ -39,6 +39,8 @@ While the cursor is in a code block, a toolbar is displayed above it:
     *   A _Resizable_ code block can be placed at the left or at the right, or with the text running beside it, from the _Position_ submenu. For more information, see _Positioning_ in <a class="reference-link" href="../Include%20Note.md">Include Note</a>.
     *   <span class="tn-icon bx bx-trash"></span> _Delete block_ removes the code block from the note.
 
+The <span class="tn-icon cke cke-plus"></span> _Insert_ menu of the <a class="reference-link" href="../Formatting%20toolbar.md">Formatting toolbar</a> can insert the date and time, special characters and emoji at the cursor in the code. To insert a table, an image or an attachment, place the cursor outside the code block first.
+
 On the <a class="reference-link" href="../../../Installation%20%26%20Setup/Mobile%20Frontend.md">Mobile Frontend</a>, the toolbar of the code block also has buttons that decrease and increase the indentation of the selected lines, since the keyboard of a phone has no <kbd>Tab</kbd> key.
 
 In <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md">Read-Only Notes</a>, a <span class="tn-icon bx bx-copy"></span> button in the corner of the code block copies the entire code.

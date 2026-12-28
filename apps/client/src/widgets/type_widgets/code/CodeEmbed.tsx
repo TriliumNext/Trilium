@@ -472,7 +472,8 @@ function CodeTools({
         hasEditableFlag: canEdit,
         boxSizeIcon: moveVerticalIcon,
         hiddenToolbarItems,
-        hasPositions
+        hasPositions,
+        acceptsText: true
     });
 
     return canEdit ? language.modal : null;

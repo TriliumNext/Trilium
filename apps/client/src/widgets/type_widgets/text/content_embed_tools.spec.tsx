@@ -10,7 +10,7 @@ import {
     type ContentEmbedToolProvider, enterContentEmbed, getEmbedCodeEditor, getEmbedFindTarget,
     MountedEmbedContext, registerContentEmbedTools, registerEmbedCaretTarget,
     registerEmbedCodeEditor, registerEmbedFindTarget,
-    useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
+    useContentEmbedDisplayMode, useContentEmbedEvent, watchContentEmbedTools, watchEmbedFindTargets
 } from "./content_embed_tools";
 
 const containers: HTMLElement[] = [];
@@ -217,6 +217,37 @@ describe("useContentEmbedDisplayMode", () => {
             await Promise.resolve();
         });
         expect(probe.mode).toBe("split");
+    });
+});
+
+describe("useContentEmbedEvent", () => {
+    it("tells the content the events of its own embed, with their detail", () => {
+        const [ box, other ] = [ 0, 1 ].map(() => {
+            const element = document.body.appendChild(document.createElement("div"));
+            containers.push(element);
+            return element;
+        });
+        const insertText = vi.fn();
+        const restoreFocus = vi.fn();
+        function Probe() {
+            const ref = useRef<HTMLDivElement>(null);
+            useContentEmbedEvent(ref, "insertText", insertText);
+            useContentEmbedEvent(ref, "restoreFocus", restoreFocus);
+            return <div ref={ref} />;
+        }
+        act(() => render(<Probe />, box));
+
+        for (const element of [ other, box ]) {
+            element.dispatchEvent(new CustomEvent("insertText", { bubbles: true, detail: "→" }));
+        }
+        expect(insertText).toHaveBeenCalledExactlyOnceWith("→");
+        expect(restoreFocus).not.toHaveBeenCalled();
+        box.dispatchEvent(new CustomEvent("restoreFocus", { bubbles: true }));
+        expect(restoreFocus).toHaveBeenCalledOnce();
+
+        act(() => render(null, box));
+        box.dispatchEvent(new CustomEvent("insertText", { bubbles: true, detail: "→" }));
+        expect(insertText).toHaveBeenCalledOnce();
     });
 });
 

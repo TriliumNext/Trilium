@@ -528,6 +528,19 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
+     * Inserts `text` in place of the selection, with the cursor after it, in an undo step of its
+     * own.
+     */
+    insertText(text: string) {
+        this.dispatch({
+            ...this.state.replaceSelection(text),
+            userEvent: "input",
+            annotations: isolateHistory.of("full"),
+            scrollIntoView: true
+        });
+    }
+
+    /**
      * Clears the history of undo/redo. Generally useful when changing to a new document.
      */
     clearHistory() {
@@ -554,6 +567,18 @@ export default class CodeMirror extends EditorView {
     focusAt(edge: DocumentEdge) {
         const position = edge === "start" ? 0 : this.state.doc.length;
         this.dispatch({ selection: EditorSelection.cursor(position), scrollIntoView: true });
+        this.focus();
+    }
+
+    /**
+     * Focuses the editor with its own selection. After an input had the focus, `focus()` alone
+     * leaves the cursor at the start in WebKit, which does not tell CodeMirror that the selection
+     * of the page has moved.
+     */
+    restoreFocus() {
+        const { anchor, head } = this.state.selection.main;
+        const [ start, end ] = [ this.domAtPos(anchor), this.domAtPos(head) ];
+        getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
         this.focus();
     }
 

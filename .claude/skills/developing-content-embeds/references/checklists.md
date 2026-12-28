@@ -109,6 +109,9 @@ command acts on `getSelectedContentEmbed()`. The ⋮ menu runs commands through 
 change outside the undo stack, then executes. A command whose state depends on the content's tools
 refreshes on `editor.ui#update` at `high` priority.
 
+**A command that inserts in the text**, of any plugin, must not replace a selected embed: see
+_Inserting on an embed_ in the main skill.
+
 **A ⋮ menu item:** a field of `ContentEmbedState`, filled in `getEmbedStateAt()`, rendered in
 `getEmbedItems()` (`link_context_menu.ts`). Media and source embeds have their own lists,
 `getMediaItems()` and `getSourceItems()`, picked by `state.url`. The last group comes from

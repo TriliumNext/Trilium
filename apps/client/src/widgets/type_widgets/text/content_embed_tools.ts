@@ -87,14 +87,32 @@ export interface ContentEmbedToolProvider {
      * a position other than centered as `data-position`.
      */
     hasPositions?: boolean;
+    /**
+     * Whether the content takes the text that the toolbar inserts, such as the date and time,
+     * while it is edited and has the caret. It handles the `insertText` and `restoreFocus` events
+     * then.
+     */
+    acceptsText?: boolean;
 }
 
 /**
- * What an embed tells its content, with an event that bubbles from its content box:
- * `fullscreenChangeStart` as it enters or leaves fullscreen, then `enterFullscreen` or
- * `leaveFullscreen` once it has the new size.
+ * What an embed tells its content, with an event that bubbles from its content box, and the
+ * `detail` of each event.
  */
-export type ContentEmbedEvent = "fullscreenChangeStart" | "enterFullscreen" | "leaveFullscreen";
+export interface ContentEmbedEvents {
+    /** The embed enters or leaves fullscreen. */
+    fullscreenChangeStart: undefined;
+    /** The embed has the size of fullscreen. */
+    enterFullscreen: undefined;
+    /** The embed has the size that it had before fullscreen. */
+    leaveFullscreen: undefined;
+    /** The toolbar inserts this text, which goes to the caret of the content. */
+    insertText: string;
+    /** The toolbar or a dialog gives back the focus, which goes to the caret of the content. */
+    restoreFocus: undefined;
+}
+
+export type ContentEmbedEvent = keyof ContentEmbedEvents;
 
 /** Whether `element` is in a content box that is shown fullscreen. */
 export function isInFullscreen(element: Element | null) {
@@ -492,13 +510,13 @@ export function useContentEmbedDisplayMode(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Calls `callback` when the embed that contains `ref` dispatches `name`. Listens on the document,
- * as content can mount before its embed box takes it in.
+ * Calls `callback` with the `detail` of the event when the embed that contains `ref` dispatches
+ * `name`. Listens on the document, as content can mount before its embed box takes it in.
  */
-export function useContentEmbedEvent(
+export function useContentEmbedEvent<K extends ContentEmbedEvent>(
     ref: RefObject<HTMLElement | null>,
-    name: ContentEmbedEvent,
-    callback: () => void
+    name: K,
+    callback: (detail: ContentEmbedEvents[K]) => void
 ) {
     const callbackRef = useRef(callback);
     callbackRef.current = callback;
@@ -507,7 +525,7 @@ export function useContentEmbedEvent(
         const listener = (event: Event) => {
             const element = ref.current;
             if (element && event.target instanceof Node && event.target.contains(element)) {
-                callbackRef.current();
+                callbackRef.current((event as CustomEvent<ContentEmbedEvents[K]>).detail);
             }
         };
         document.addEventListener(name, listener);

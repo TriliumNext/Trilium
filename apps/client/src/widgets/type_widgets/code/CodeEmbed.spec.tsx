@@ -19,6 +19,7 @@ import { copyTextWithToast } from "../../../services/clipboard_ext";
 import { setupClipboardImageEmbed } from "../../../services/clipboard_image_embed";
 import type { ContentEditor } from "../../../services/content_renderer";
 import froca from "../../../services/froca";
+import keyboard_actions from "../../../services/keyboard_actions";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
 import search from "../../../services/search";
@@ -120,6 +121,48 @@ describe("CodeEmbed", () => {
         expect(editor.scheduleSave).toHaveBeenCalledOnce();
         const getContent = vi.mocked(editor.scheduleSave).mock.calls[0][0];
         expect(getContent()).toBe("# print(1)");
+    });
+
+    it("takes the text and the focus from the text editor while the toggle is on", async () => {
+        const getAction = vi.spyOn(keyboard_actions, "getAction")
+            .mockResolvedValue({ effectiveShortcuts: [ "Alt+T" ] } as never);
+        const { textEditor, editable } = buildCodeViewTextEditor();
+        const editor = buildEditor();
+        const { figure } = await mount(buildCodeNote("print(1)"), editor, {
+            isEditable: true, container: editable
+        });
+        const view = await findView(figure);
+        expect(getContentEmbedTools(figure)?.acceptsText).toBe(true);
+        const send = (name: string, detail?: string) => act(() => {
+            figure.querySelector(".include-note-content")
+                ?.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+        });
+
+        act(() => view.dispatch({ selection: { anchor: 6, head: 7 } }));
+        send("insertText", "→");
+        expect([ view.state.doc.toString(), view.state.selection.main.head ])
+            .toEqual([ "print(→)", 7 ]);
+        expect(editor.scheduleSave).toHaveBeenCalledOnce();
+        expect(view.hasFocus).toBe(false);
+        send("restoreFocus");
+        expect(view.hasFocus).toBe(true);
+
+        // The text editor hears no key pressed in the embed.
+        expect(getAction).toHaveBeenCalledWith("insertDateTimeToText", true);
+        const event = new KeyboardEvent("keydown", {
+            key: "t", code: "KeyT", altKey: true, bubbles: true, cancelable: true
+        });
+        view.contentDOM.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(textEditor.execute).toHaveBeenCalledExactlyOnceWith("insertDateTimeToText");
+
+        await act(async () => {
+            figure.removeAttribute("data-editable");
+            await Promise.resolve();
+        });
+        expect(view.state.readOnly).toBe(true);
+        send("insertText", "→");
+        expect(view.state.doc.toString()).toBe("print(→)");
     });
 
     it("lists the snippets of its language after a slash while the toggle is on", async () => {
