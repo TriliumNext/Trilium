@@ -491,7 +491,8 @@
       "function-parentheses": "El valor de \"{{- name}}\" no puede contener paréntesis.",
       "function-date-missing": "Añada una fecha o un intervalo de fechas entre los paréntesis de \"{{- name}}\". Ejemplo: {{- example}}",
       "function-one-date": "\"{{- name}}\" admite un solo valor. Para buscar un intervalo de fechas, escriba una flecha entre ellas. Ejemplo: {{- example}}",
-      "function-dates": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: {{- example}}"
+      "function-dates": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: {{- example}}",
+      "due-date-not-available": "Aquí no se pueden buscar fechas de vencimiento."
     }
   },
   "note_conversion": {
@@ -778,9 +779,20 @@
     "starts-at": "Comienza a las {{- start}}.",
     "starts-on": "Comienza el {{- start}}.",
     "ends-at": "Termina a las {{- end}}.",
-    "ends-on": "Termina el {{- end}}."
+    "ends-on": "Termina el {{- end}}.",
+    "due-text": "Vence el {{- start}}.",
+    "mark-as": "Marcar como..."
   },
   "samsung_notes_import": {
     "not-a-note": "Este archivo no es una nota de Samsung Notes. Exporte la nota desde Samsung Notes como «Archivo de Samsung Notes» (.sdocx) e importe ese archivo."
+  },
+  "note_shortcuts": {
+    "untitled": "Nota",
+    "description": "Abre la nota en Trilium Notes.",
+    "approve_title": "Crear acceso directo en el escritorio",
+    "approve_message": "¿Desea crear el acceso directo «{{- name}}» en el escritorio?",
+    "approve_detail": "Si no esperaba esta pregunta, cancele: es posible que la haya solicitado una nota o un script.",
+    "approve_cancel": "Cancelar",
+    "approve_create": "Crear"
   }
 }
