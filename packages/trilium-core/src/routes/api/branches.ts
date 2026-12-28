@@ -142,21 +142,20 @@ function setExpanded(req: Request<{ branchId: string, expanded: string }>) {
     const { branchId } = req.params;
     const expanded = parseInt(req.params.expanded);
 
-    if (branchId !== "none_root") {
+    // Holds only the branches that the user can see.
+    const branch = becca.branches[branchId];
+
+    if (branch && branchId !== "none_root") {
         getSql().execute("UPDATE branches SET isExpanded = ? WHERE branchId = ?", [expanded, branchId]);
         // we don't sync expanded label
         // also this does not trigger updates to the frontend, this would trigger too many reloads
 
-        const branch = becca.branches[branchId];
+        branch.isExpanded = !!expanded;
 
-        if (branch) {
-            branch.isExpanded = !!expanded;
-
-            eventService.emit(eventService.ENTITY_CHANGED, {
-                entityName: "branches",
-                entity: branch
-            });
-        }
+        eventService.emit(eventService.ENTITY_CHANGED, {
+            entityName: "branches",
+            entity: branch
+        });
     }
 }
 

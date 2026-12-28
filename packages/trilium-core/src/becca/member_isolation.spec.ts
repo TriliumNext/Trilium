@@ -609,6 +609,17 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect(positions()).toEqual(before);
         });
 
+        it("expands only the branches that the member can see", async () => {
+            const own = asUser(malloryId, () => createNote(malloryHome, "iso expanded"));
+            const expand = (note: BNote) => CoreApiTester.build().put(
+                `/api/branches/${note.allParentBranches[0].branchId}/expanded/1`, { session: { userId: malloryId } });
+            const isExpanded = (note: BNote) => getSql().getValue(
+                "SELECT isExpanded FROM branches WHERE branchId = ?", [ note.allParentBranches[0].branchId ]);
+            await expand(own);
+            await expand(bobSecret);
+            expect([ isExpanded(own), isExpanded(bobSecret) ]).toEqual([ 1, 0 ]);
+        });
+
         it("restores the positions of the siblings when a note cannot be placed next to them", () => {
             const { target, sibling } = cls.initAsSystem(() => {
                 const folder = createNote(bobHome, "iso writable", bobId);

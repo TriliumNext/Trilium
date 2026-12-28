@@ -14,7 +14,7 @@ This page lists what doesn't work yet or is a deliberate compromise with [severa
 ## Shared by all users
 
 *   The [protected session](Preferences%20and%20notifications.md) and the key of the protected notes.
-*   Whether a branch is expanded in the tree. It is stored in the branch. `setExpanded()` writes it with SQL and without a check, so a user can change it for any branch whose ID they know.
+*   Whether a branch is expanded in the tree. It is stored in the branch, so whoever can see the branch changes it for everybody.
 *   The custom sound of notifications.
 *   The limits for reminders: at most 100 shown reminders, and 20 new ones in a minute. A user with many reminders can delay those of others.
 *   How a bookmark opens, and whether it is shown as a folder. This is stored in the note.
