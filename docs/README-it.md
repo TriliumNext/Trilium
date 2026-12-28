@@ -1,16 +1,16 @@
 # Trilium Notes
 
-[![Latest
-release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
-[![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
-[![Docker
-Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
-[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
-[![GitHub
-Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
-[![LiberaPay
-patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
+[![Ultima
+versione](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![Download da GitHub (tutte le risorse, tutte le
+versioni)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Pull da Docker](https://img.shields.io/docker/pulls/triliumnext/trilium)]
+(https://hub.docker.com/r/triliumnext/trilium)
+[![Licenza](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![Sponsor
+GitHub](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![Mecenati
+LiberaPay](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -27,9 +27,9 @@ patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
-cross-platform hierarchical note taking application with focus on building large
-personal knowledge bases.
+Trilium Notes (talvolta scritto erroneamente "Trillium Notes") è un'applicazione
+gratuita, open source e multipiattaforma per la creazione di note gerarchiche,
+pensata per la creazione di ampie basi di conoscenza personali.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
@@ -65,46 +65,51 @@ La nostra documentazione è disponibile in diversi formati:
   l'installazione](https://docs.triliumnotes.org/user-guide/setup)
 - [Configurazione
   Docker](https://docs.triliumnotes.org/user-guide/setup/server/installation/docker)
-- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
+- [Aggiornamento di
+  Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - [Concetti e caratteristiche di
   base](https://docs.triliumnotes.org/user-guide/concepts/notes)
 
 ## 🎁 Caratteristiche
 
-* Notes can be arranged into an arbitrarily deep tree, and a single note can be
-  placed in several places in the tree (see
-  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Rich WYSIWYG [text
-  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
-  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+* Le note possono essere organizzate in un albero di profondità arbitraria, e
+  una singola nota può essere inserita in più punti dell'albero (vedi
+  [clonazione](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Editor di testo WYSIWYG avanzato [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) con tabelle,
+  immagini, [math](https://docs.triliumnotes.org/user-guide/note-types/text) e
+  [autoformattazione](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
   Markdown
-  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-* A note type for every kind of content:
-  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
-  highlighting,
+* Un tipo di nota per ogni tipo di contenuto:
+  [codice](https://docs.triliumnotes.org/user-guide/note-types/code) con
+  evidenziazione della sintassi,
   [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
-  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
-  [Mermaid
-  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
-  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
-  based on [Excalidraw](https://excalidraw.com/), [mind
-  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
-  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
-  [relation
-  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
-  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
-  plus files with a built-in [PDF
-  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
-* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
-  group of notes as a
-  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
-  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
-  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
-  [task list](https://docs.triliumnotes.org/user-guide/collections/task-list)
-  with due dates and reminders, a [geo
-  map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks, or a
-  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
+  [fogli di
+  calcolo](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [diagrammi
+  Mermaid](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  disegni [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas)
+  basati su [Excalidraw](https://excalidraw.com/), [mappe
+  mentali](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [scrittura a
+  mano](https://docs.triliumnotes.org/user-guide/note-types/handwriting), [mappe
+  relazionali](https://docs.triliumnotes.org/user-guide/note-types/relation-map)
+  e [mappe di
+  note](https://docs.triliumnotes.org/user-guide/note-types/note-map), oltre a
+  file con un [visualizzatore
+  PDF](https://docs.triliumnotes.org/user-guide/note-types/file/pdf) integrato
+* [Raccolte](https://docs.triliumnotes.org/user-guide/collections) mostrano un
+  gruppo di note sotto forma di
+  [calendario](https://docs.triliumnotes.org/user-guide/collections/calendar),
+  [tabella](https://docs.triliumnotes.org/user-guide/collections/table),
+  [bacheca
+  Kanban](https://docs.triliumnotes.org/user-guide/collections/kanban-board),
+  [elenco di
+  attività](https://docs.triliumnotes.org/user-guide/collections/task-list) con
+  date di scadenza e promemoria, [mappa
+  geografica](https://docs.triliumnotes.org/user-guide/collections/geomap) con
+  segnalini di posizione e tracciati GPX, oppure
+  [presentazione](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Navigazione veloce e facile tra le note, ricerca full-text e ancoraggio delle
   note
 * Senza soluzione di continuità [nota
@@ -113,12 +118,12 @@ La nostra documentazione è disponibile in diversi formati:
   [attributi](https://docs.triliumnotes.org/user-guide/advanced-usage/attributes)
   può essere utilizzato per l'organizzazione delle note, l'esecuzione di query e
   lo [scripting](https://docs.triliumnotes.org/user-guide/scripts) avanzato
-* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
-  works on your notes with the provider of your choice, including models running
-  on your own hardware, and an [MCP
-  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
-  tools
-* UI translated into many languages by the community
+* [Assistente IA](https://docs.triliumnotes.org/user-guide/llm) opzionale che
+  opera sulle tue note con il fornitore di tua scelta, compresi i modelli in
+  esecuzione sul tuo hardware, e un [server
+  MCP](https://docs.triliumnotes.org/user-guide/llm/mcp) per strumenti di IA
+  esterni
+* Interfaccia utente tradotta in molte lingue dalla comunità
 * Integrazione diretta [OpenID e
   TOTP](https://docs.triliumnotes.org/user-guide/setup/server/mfa) per un
   accesso più sicuro
@@ -137,17 +142,17 @@ La nostra documentazione è disponibile in diversi formati:
   l'automazione
 * Ottima scalabilità sia in termini di usabilità che di prestazioni fino a oltre
   100.000 note
-* Desktop application, Android app, and a touch optimized [mobile
-  frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
-  smartphones and tablets
+* Applicazione desktop, app per Android e un [frontend
+  mobile](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend)
+  ottimizzato per il touch, per smartphone e tablet
 * Tema scuro integrato
   (https://docs.triliumnotes.org/user-guide/concepts/themes), supporto per temi
   utente
-* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
-  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
-  import &
-  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
-  and [printing and export to
+* [Importazione](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  da OneNote, Notion, Evernote, Google Keep, Obsidian e altri, [importazione ed
+  esportazione in formato
+  Markdown](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
+  e [stampa ed esportazione in
   PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
 * [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) per
   salvare facilmente i contenuti web
@@ -156,8 +161,8 @@ La nostra documentazione è disponibile in diversi formati:
 * [Metriche](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
   insieme a una dashboard Grafana.
 
-✨ Check out the following third-party resources/communities for more
-Trilium-related goodies:
+✨ Dai un'occhiata alle seguenti risorse e comunità di terze parti per scoprire
+altre chicche relative a Trilium:
 
 - [awesome-trilium](https://github.com/Nriver/awesome-trilium) per temi, script,
   plugin e altro di terze parti.
