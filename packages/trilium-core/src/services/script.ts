@@ -356,6 +356,7 @@ export function buildBundle(
 
     // only frontend scripts are async. Backend cannot be async because of transaction management.
     const isFrontend = scriptEnv === "frontend";
+    const namedModules = nameModules(modules, isFrontend);
 
     if (record.kind !== "html") {
         const scriptContent = record.kind === "jsx"
@@ -370,13 +371,13 @@ export function buildBundle(
 
         bundle.script += `
 apiContext.modules[${noteId}] = { exports: {} };
-${root ? "return " : ""}${isFrontend ? "await" : ""} ((${isFrontend ? "async" : ""} function(exports, module, require, api${modules.length > 0 ? ", " : ""}${modules.map((child) => sanitizeVariableName(child.title)).join(", ")}) {
+${root ? "return " : ""}${isFrontend ? "await" : ""} ((${isFrontend ? "async" : ""} function(${[ ...MODULE_PARAMETERS, ...namedModules.keys() ].join(", ")}) {
 try {
 ${overrideContent || scriptContent};
 } catch (e) { throw Object.assign(new Error(${failurePrefix} + e.message, { cause: e }), { scriptNoteId: ${noteId} }); }
 for (const exportKey in exports) module.exports[exportKey] = exports[exportKey];
 return module.exports;
-}).call({}, {}, apiContext.modules[${noteId}], apiContext.require(${JSON.stringify(moduleNoteIds)}), apiContext.apis[${noteId}]${modules.length > 0 ? ", " : ""}${modules.map((mod) => `apiContext.modules[${JSON.stringify(mod.noteId)}].exports`).join(", ")}));
+}).call({}, {}, apiContext.modules[${noteId}], apiContext.require(${JSON.stringify(moduleNoteIds)}), apiContext.apis[${noteId}]${[ ...namedModules.values() ].map((mod) => `, apiContext.modules[${JSON.stringify(mod.noteId)}].exports`).join("")}));
 `;
     } else {
         bundle.html += record.content;
@@ -488,8 +489,49 @@ export function buildJsx(contentRaw: string | Uint8Array) {
     return output;
 }
 
-function sanitizeVariableName(str: string) {
-    return str.replace(/[^a-z0-9_]/gim, "");
+/** The parameters of every script, before the ones of its modules. */
+const MODULE_PARAMETERS = [ "exports", "module", "require", "api" ];
+
+/** The words that strict mode does not accept as the name of a parameter. */
+const RESERVED_WORDS = (
+    "arguments break case catch class const continue debugger default delete do else enum eval "
+    + "export extends false finally for function if implements import in instanceof interface let "
+    + "new null package private protected public return static super switch this throw true try "
+    + "typeof var void while with yield"
+).split(" ");
+
+/**
+ * Maps the name of a parameter to the module that the script receives in it. The name is made of
+ * the ASCII letters and digits of the title, or of its letters and digits of any script if the
+ * former give no valid name or the same name for several modules.
+ *
+ * A module without a valid name of its own is left out: only `require()` reaches it.
+ */
+function nameModules(modules: ScriptRecordNote[], isFrontend: boolean) {
+    const reserved = new Set([ ...MODULE_PARAMETERS, ...RESERVED_WORDS ]);
+    if (isFrontend) {
+        // A frontend script is an async function.
+        reserved.add("await");
+    }
+    const isValid = (name: string) =>
+        /^[\p{ID_Start}_]\p{ID_Continue}*$/u.test(name) && !reserved.has(name);
+
+    const asciiNames = modules.map(({ title }) => title.replace(/[^a-z0-9_]/gi, ""));
+    const named = new Map<string, ScriptRecordNote>();
+    for (const [ index, mod ] of modules.entries()) {
+        const asciiName = asciiNames[index];
+        const isRepeated = asciiNames.indexOf(asciiName) !== asciiNames.lastIndexOf(asciiName);
+        const name = isValid(asciiName) && !isRepeated ? asciiName : toUnicodeName(mod.title);
+        if (isValid(name) && !named.has(name)) {
+            named.set(name, mod);
+        }
+    }
+    return named;
+}
+
+/** Strips invisible characters too (`\p{DI}`), such as the variation selector of an emoji. */
+function toUnicodeName(title: string) {
+    return title.normalize("NFC").replace(/[^\p{L}\p{Mn}\p{Mc}\p{Nd}\p{Nl}_]|\p{DI}/gu, "");
 }
 
 export default {
