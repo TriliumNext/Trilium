@@ -3,7 +3,7 @@ These are user-created themes which were made publicly available:
 
 ## Legacy Themes
 
-These themes may or may not be compatible with the latest versions of TriliumNext and are based on the original/legacy theme.
+These themes are based on the legacy theme, which is deprecated and no longer maintained. For this reason, they might not be compatible with the latest versions of Trilium.
 
 | Theme | Author |
 | --- | --- |
