@@ -58,7 +58,7 @@ What the text note saves, and what the editor model holds (`contentEmbed` elemen
 |---|---|---|
 | Included note | `<figure class="include-note" data-note-id="…" [data-block="…"]>` | `noteId`, `block` |
 | Attachment | `<figure class="include-note" data-attachment-id="…">` | `attachmentId` |
-| Inline source | `<pre data-box-size=… [data-display-mode=…] data-hide-title data-editable><code class="language-mermaid">…</code></pre>` | `language`, `source` |
+| Inline source | `<pre data-box-size=… [data-display-mode=…] data-hide-title data-editable><code class="language-mermaid">…</code></pre>` | `sourceLanguage`, `source` |
 | Media | `<section class="link-embed" data-url=… data-embed-type="youtube" … [data-position=…]>`, or `"video"` or `"audio"` | the link preview fields: `url`, `embedType`, `title`, `image`, … |
 | Later kind | `<section data-trilium-embed="<kind>" …>fallback</section>` | `unknownContentEmbed`: `embedAttributes`, `embedContent` |
 
@@ -642,10 +642,15 @@ The rules to follow:
   preview, and has the focus in a `contenteditable` element, which the plugin remembers while the
   toolbar or a dialog has the focus.
 - **The text editor must not take the focus back.** The toolbar, its menus and the dialogs call
-  `editor.editing.view.focus()`, some of them before their command runs. The text editor would read
-  the selection of the page as it takes the focus, which Chromium puts at the start of the note, and
-  insert there. The plugin decorates `view.focus()` and dispatches `restoreFocus` in its place. A
-  call made while the content has the focus, such as that of `leaveEmbed()`, goes through.
+  `editor.editing.view.focus()`, some of them before their command runs, and the next text typed
+  would replace the embed. The plugin decorates `view.focus()` and dispatches `restoreFocus` in its
+  place. A call made while the content has the focus, such as that of `leaveEmbed()`, goes through.
+- **The embed stays selected when the text editor does take the focus**: after _Preview_, Editable
+  off or another box size, which loads the content again, and for content without `acceptsText`. A
+  press on an embed focuses the text editor and then the content, so `SelectionObserver` keeps the
+  change of the page selection pending. With the next focus it would read the caret of the browser,
+  which Chromium puts at the start of the note. The plugin drops that change first, unless the
+  selection of the page is in the text.
 - **`CodeMirror.restoreFocus()`** sets the selection of the page before it takes the focus. After an
   input had the focus, as in the emoji picker, `focus()` alone leaves the caret at the start of the
   code in WebKit.

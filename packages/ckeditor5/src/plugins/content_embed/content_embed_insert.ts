@@ -1,7 +1,8 @@
 import {
     ButtonView, type Command, type CommandExecuteEvent, type DecoratedMethodEvent, DomEmitterMixin,
-    type EditingView, EmojiPicker, EmojiRepository, type InsertTextCommandOptions, type Locale,
-    Plugin, SpecialCharacters
+    type DowncastAttributeEvent, type EditingView, EmojiPicker, EmojiRepository,
+    type InsertTextCommandOptions, type Locale, type ModelElement, Plugin, SelectionObserver,
+    SpecialCharacters
 } from "ckeditor5";
 
 import InsertDateTimePlugin, {
@@ -33,7 +34,8 @@ export type InsertTarget = "text" | "content" | "none";
  *
  * The content handles two events that the plugin dispatches on its content box: `insertText`, with
  * the text as `detail`, and `restoreFocus`, when the toolbar or a dialog gives the focus back. The
- * text editor would take the focus otherwise, and replace the embed with the next text typed.
+ * text editor would take the focus otherwise, and replace the embed with the next text typed. For
+ * content that cannot take the focus back, the text editor does, and the embed stays selected.
  */
 export default class ContentEmbedInsert extends Plugin {
 
@@ -52,7 +54,7 @@ export default class ContentEmbedInsert extends Plugin {
 
     init() {
         const { editor } = this;
-        const { editing: { view }, model, ui } = editor;
+        const { editing: { downcastDispatcher, view }, model, ui } = editor;
         this.set("insertTarget", "text");
 
         // Runs during a change: a drop moves the selection and uploads the image in the same one.
@@ -70,10 +72,23 @@ export default class ContentEmbedInsert extends Plugin {
             // A press outside the content moves the caret out of it.
             if (this.isInRoot(target) && !this.getContentBox(target)) this.setCaretBox(null);
         }, { useCapture: true });
+        // Another box size loads the content again, without its caret. The event also fires for an
+        // embed that is inserted, or moved with its content, but without an old value.
+        this.listenTo<DowncastAttributeEvent<ModelElement>>(
+            downcastDispatcher, "attribute:boxSize:contentEmbed", (_evt, { attributeOldValue }) => {
+                if (attributeOldValue) this.setCaretBox(null);
+            });
         // The toolbar and the dialogs call it to give the focus back.
         view.decorate("focus");
         this.listenTo<DecoratedMethodEvent<EditingView, "focus">>(view, "focus", (evt) => {
-            if (this.restoreFocus()) evt.stop();
+            if (this.restoreFocus()) {
+                evt.stop();
+            } else if (!this.isPageSelectionInText()) {
+                // The browser puts its caret at the start of the note, and the view reads it if
+                // an earlier change of the selection of the page is still pending.
+                //@ts-expect-error: We are accessing a private field.
+                view.getObserver(SelectionObserver)?._pendingSelectionChange.clear();
+            }
         }, { priority: "high" });
 
         this.on("change:insertTarget", () => {
@@ -197,6 +212,14 @@ export default class ContentEmbedInsert extends Plugin {
             (isEnabled, insertTarget) => isEnabled && insertTarget !== "none");
         button.delegate("execute").to(source);
         return button;
+    }
+
+    /** Whether the selection of the page is in the text of this editor, not in an embed. */
+    private isPageSelectionInText() {
+        const { view } = this.editor.editing;
+        const node = document.getSelection()?.anchorNode ?? null;
+        return !!view.getDomRoot()?.contains(node)
+            && !view.getObserver(SelectionObserver)?.checkShouldIgnoreEventFromTarget(node);
     }
 
     private isInRoot(target: EventTarget | null): target is Element {

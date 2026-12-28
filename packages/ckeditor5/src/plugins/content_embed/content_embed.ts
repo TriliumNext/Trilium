@@ -779,7 +779,7 @@ class ContentEmbedEditing extends Plugin {
 			// block `data-language`.
 			const markedAttributes = [
 				...FLAG_ATTRIBUTES, DISPLAY_MODE_ATTRIBUTE, ...CODE_VIEW_ATTRIBUTES,
-				[ 'language', 'data-language' ] as const
+				[ 'sourceLanguage', 'data-language' ] as const
 			];
 			for ( const [ attribute, dataAttribute ] of markedAttributes ) {
 				dispatcher.on( `attribute:${ attribute }:contentEmbed`, ( _evt, data, api ) => {
@@ -1265,8 +1265,8 @@ export class ContentEmbedDisplayModeCommand extends Command {
 }
 
 /**
- * The model attribute to set for `language`, a MIME type: `language` for an extended code block,
- * which always has one, otherwise `codeLanguage`, the language that a code file shows in.
+ * The model attribute to set for `language`, a MIME type: `sourceLanguage` for an extended code
+ * block, which always has one, otherwise `codeLanguage`, the language that a code file shows in.
  */
 function getLanguageAttribute(
 	editor: Editor, embed: ModelElement, language: string | null | undefined
@@ -1275,7 +1275,7 @@ function getLanguageAttribute(
 		return { codeLanguage: language };
 	}
 
-	return language ? { language: normalizeMimeTypeForCKEditor( language ) } : {};
+	return language ? { sourceLanguage: normalizeMimeTypeForCKEditor( language ) } : {};
 }
 
 /** Sets the flag of the selected embed when it is off, and removes it when it is on. */
@@ -1714,7 +1714,7 @@ function addContentEmbeds(
  * it. An embed whose upload has not ended names nothing.
  */
 function getEmbeddedEntityAttributes( element: ModelElement ): Record<string, string> {
-	const language = element.getAttribute( 'language' ) as string | undefined;
+	const language = element.getAttribute( 'sourceLanguage' ) as string | undefined;
 	if ( language ) {
 		return { 'data-language': language };
 	}

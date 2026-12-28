@@ -2,6 +2,7 @@ import {
     _getModelData as getModelData,
     _setModelData as setModelData,
     _WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE as TYPE_AROUND_ATTRIBUTE,
+    BlockQuote,
     ButtonView,
     type ClassicEditor,
     Dialog,
@@ -39,9 +40,9 @@ const BLOCK_COMMANDS = [
     "insertContentEmbed", "insertInlineEmbed", "insertMedia"
 ];
 const PLUGINS = [
-    Essentials, Paragraph, HorizontalLine, PageBreak, Table, Image, ImageUpload, MentionEditing,
-    ReferenceLink, SnippetsEditing, InsertMediaPlugin, UploadFilePlugin, MobileToolbarItems,
-    TriliumSlashCommands, ContentEmbed, ContentEmbedInsert
+    Essentials, Paragraph, BlockQuote, HorizontalLine, PageBreak, Table, Image, ImageUpload,
+    MentionEditing, ReferenceLink, SnippetsEditing, InsertMediaPlugin, UploadFilePlugin,
+    MobileToolbarItems, TriliumSlashCommands, ContentEmbed, ContentEmbedInsert
 ];
 
 describe("ContentEmbedInsert", () => {
@@ -58,7 +59,15 @@ describe("ContentEmbedInsert", () => {
         };
         editor = await createTestEditor(PLUGINS, {
             contentEmbed: {
-                loadNote: (_noteId, wrapper) => showContent(wrapper),
+                // As the host does, replaces content on show only once the new one has loaded.
+                loadNote: (_noteId, wrapper) => {
+                    if (wrapper.hasChildNodes()) {
+                        setTimeout(() => showContent(wrapper));
+                    } else {
+                        showContent(wrapper);
+                    }
+                },
+                loadInline: (_source, wrapper) => showContent(wrapper),
                 getTools: () => tools,
                 sanitizeHtml: (html) => html
             },
@@ -271,6 +280,7 @@ describe("ContentEmbedInsert", () => {
     it("gives the content its focus back when the toolbar gives it to the text", async () => {
         const toolbarButton = addToolbarButton();
         const { view } = editor.editing;
+        tools.hasDisplayModes = true;
         setModelData(editor.model, `[${EMBED}]`);
         const { field } = getContent();
 
@@ -304,6 +314,17 @@ describe("ContentEmbedInsert", () => {
         await Promise.resolve();
         expect(document.activeElement).toBe(field);
 
+        // The command changes the embed, and leaves the content with the caret in place.
+        const embed = editor.model.document.selection.getSelectedElement();
+        for (const value of [ "split", "source" ]) {
+            toolbarButton.focus();
+            editor.execute("contentEmbedDisplayMode", { value });
+            expect(embed?.getAttribute("displayMode")).toBe(value);
+            view.focus();
+            await Promise.resolve();
+            expect(document.activeElement, value).toBe(field);
+        }
+
         // The command removes the embed.
         toolbarButton.focus();
         view.focus();
@@ -329,6 +350,85 @@ describe("ContentEmbedInsert", () => {
         view.focus();
         expect(getModelData(editor.model)).toBe(`${A}[${EMBED}]`);
         expect(getTarget()).toBe("content");
+    });
+
+    it("gives a code block its focus back after a command that moves it", async () => {
+        const toolbarButton = addToolbarButton();
+        const block = "<contentEmbed boxSize=\"full\" editable=\"true\" source=\"x\""
+            + " sourceLanguage=\"text-plain\"></contentEmbed>";
+        setModelData(editor.model, `[${block}]`);
+        const { field } = getContent();
+        field.focus();
+        toolbarButton.focus();
+        editor.execute("blockQuote");
+        editor.editing.view.focus();
+        await Promise.resolve();
+        expect(getModelData(editor.model)).toBe(`<blockQuote>[${block}]</blockQuote>`);
+        expect(document.activeElement).toBe(field);
+        expect(getTarget()).toBe("content");
+    });
+
+    it("keeps the embed selected as the text editor takes the focus from it", async () => {
+        const toolbarButton = addToolbarButton();
+        const { view } = editor.editing;
+        const fromContent = (name: string, options?: object) => () => {
+            getContent().field.focus();
+            toolbarButton.focus();
+            editor.execute(name, options);
+        };
+        const cases: Record<string, () => unknown> = {
+            "the preview mode": fromContent("contentEmbedDisplayMode", { value: "preview" }),
+            "Editable off": fromContent("toggleContentEmbedEditable"),
+            // Loads the content again.
+            "another box size": fromContent("contentEmbedBoxSize", { value: "full" }),
+            "a menu outside the editor": async () => {
+                fromContent("toggleContentEmbedEditable")();
+                await waitForFocus();
+            },
+            "a dialog": () => getSelection()?.collapse(document.body, 0)
+        };
+        tools.hasDisplayModes = true;
+        for (const [ name, run ] of Object.entries(cases)) {
+            setModelData(editor.model, `${A}[${EMBED}]`);
+            toolbarButton.focus();
+            getSelection()?.removeAllRanges();
+            await waitForFocus();
+            // A press on the embed focuses the text editor, then the content, before the page
+            // reports the selection that the text editor sets.
+            view.focus();
+            getContent().preview.focus();
+            await waitForFocus();
+
+            await run();
+            view.focus();
+            await waitForFocus();
+            expect(document.activeElement, name).toBe(view.getDomRoot());
+            const { selection } = editor.model.document;
+            expect(selection.getSelectedElement()?.name, name).toBe("contentEmbed");
+            expect(getTarget(), name).toBe("none");
+        }
+    });
+
+    it("takes a selection of the text that the page reports without the focus", async () => {
+        const toolbarButton = addToolbarButton();
+        const { view } = editor.editing;
+        // The editor of an included note is in the content of an embed.
+        const host = document.body.appendChild(document.createElement("div"));
+        onTestFinished(() => host.remove());
+        host.dataset.ckeIgnoreEvents = "true";
+
+        for (const isNested of [ false, true ]) {
+            if (isNested) host.append(editor.ui.element ?? "");
+            setModelData(editor.model, `<paragraph>[]abc</paragraph>${EMBED}`);
+            view.focus();
+            await waitForFocus();
+            getSelection()?.collapse(view.getDomRoot()?.querySelector("p")?.firstChild ?? null, 2);
+            toolbarButton.focus();
+            await waitForFocus();
+            expect(getModelData(editor.model)).toBe(`<paragraph>[]abc</paragraph>${EMBED}`);
+            view.focus();
+            expect(getModelData(editor.model)).toBe(`<paragraph>ab[]c</paragraph>${EMBED}`);
+        }
     });
 
     it("leaves the focus in the text once the caret has left the content", async () => {

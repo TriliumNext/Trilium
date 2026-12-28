@@ -267,6 +267,6 @@ describe("CodeBlockSelection", () => {
     function block(source: string, attributes = "") {
         const list = attributes && `${attributes} `;
         return `<contentEmbed boxSize="full" editable="true" hideTitle="true"`
-            + ` language="text-plain" ${list}source="${source}"></contentEmbed>`;
+            + ` ${list}source="${source}" sourceLanguage="text-plain"></contentEmbed>`;
     }
 });

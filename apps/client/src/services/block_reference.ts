@@ -496,8 +496,8 @@ function getEmbedType(embed: ModelElement): BlockType {
     if (embed.hasAttribute("url")) {
         return embed.getAttribute("embedType") === "audio" ? "audio" : "video";
     }
-    if (embed.hasAttribute("language")) {
-        return embed.getAttribute("language") === "mermaid" ? "mermaid" : "code_block";
+    if (embed.hasAttribute("sourceLanguage")) {
+        return embed.getAttribute("sourceLanguage") === "mermaid" ? "mermaid" : "code_block";
     }
     if (embed.hasAttribute("noteId")) {
         return embed.hasAttribute("block") ? "excerpt" : "included_note";
