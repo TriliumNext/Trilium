@@ -2007,6 +2007,533 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "okNA2iPLzMni",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "yeqU0zo0ZQ83",
+                                "okNA2iPLzMni"
+                            ],
+                            "title": "Multiple users",
+                            "notePosition": 140,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "multi-user",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-group",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Multiple users.md",
+                            "attachments": [],
+                            "dirFileName": "Multiple users",
+                            "children": [
+                                {
+                                    "isClone": false,
+                                    "noteId": "9zprL41oYTc5",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "9zprL41oYTc5"
+                                    ],
+                                    "title": "Users and sign-in",
+                                    "notePosition": 10,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "sign-in",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-user-circle",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Users and sign-in.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "fL3zUZZNw2HK",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "fL3zUZZNw2HK"
+                                    ],
+                                    "title": "Acting user",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "acting-user",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-run",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Acting user.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "Czk0ggQAgO82",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "Czk0ggQAgO82"
+                                    ],
+                                    "title": "Access to notes",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "access",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-key",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Access to notes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "bZcRymZLvHt7",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "bZcRymZLvHt7"
+                                    ],
+                                    "title": "Filtered Becca",
+                                    "notePosition": 40,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "filtered-becca",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-filter-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Filtered Becca.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "5FQmZEuRo0X9",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "5FQmZEuRo0X9"
+                                    ],
+                                    "title": "Write checks",
+                                    "notePosition": 50,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "write-checks",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-edit",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Write checks.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "2RaPLdrZ60Jj",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "2RaPLdrZ60Jj"
+                                    ],
+                                    "title": "Homes and personal notes",
+                                    "notePosition": 60,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "personal-notes",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-home-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Homes and personal notes.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "sE25pFy8MHAc",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "sE25pFy8MHAc"
+                                    ],
+                                    "title": "Trust in scripts",
+                                    "notePosition": 70,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "script-trust",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-shield-quarter",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Trust in scripts.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "6VLSiu38sTiC",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "6VLSiu38sTiC"
+                                    ],
+                                    "title": "Updates for clients",
+                                    "notePosition": 80,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "client-updates",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-broadcast",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Updates for clients.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "92Kg9SGDVVPx",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "92Kg9SGDVVPx"
+                                    ],
+                                    "title": "Preferences and notifications",
+                                    "notePosition": 90,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "preferences",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-slider-alt",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Preferences and notifications.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "SK5X8lPHwlQ8",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "SK5X8lPHwlQ8"
+                                    ],
+                                    "title": "Collaborative editing",
+                                    "notePosition": 100,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "collaborative-editing",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-pencil",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Collaborative editing.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "Heeo4W5lQ31B",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "Heeo4W5lQ31B"
+                                    ],
+                                    "title": "External access and sync",
+                                    "notePosition": 110,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "external-access",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-plug",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "External access and sync.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "DBzUFXz89BtF",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "DBzUFXz89BtF"
+                                    ],
+                                    "title": "Tables",
+                                    "notePosition": 120,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "tables",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-data",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Tables.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "H3gcbprV9o8i",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "H3gcbprV9o8i"
+                                    ],
+                                    "title": "Known limitations",
+                                    "notePosition": 130,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "limitations",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-error",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Known limitations.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "WVXikLMB5Wsv",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "okNA2iPLzMni",
+                                        "WVXikLMB5Wsv"
+                                    ],
+                                    "title": "Adding a feature",
+                                    "notePosition": 140,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "adding-a-feature",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-code-block",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Adding a feature.md",
+                                    "attachments": []
+                                }
+                            ]
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "qjQNyaYXSNWu",
                             "notePath": [
                                 "jdjRLhLV3TtI",
@@ -2014,7 +2541,7 @@
                                 "qjQNyaYXSNWu"
                             ],
                             "title": "Note Revisions",
-                            "notePosition": 140,
+                            "notePosition": 150,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2048,7 +2575,7 @@
                                 "7RBJMqVz2EsJ"
                             ],
                             "title": "Note Types",
-                            "notePosition": 150,
+                            "notePosition": 160,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2341,7 +2868,7 @@
                                 "6dC7ha5vjqqS"
                             ],
                             "title": "Options",
-                            "notePosition": 160,
+                            "notePosition": 170,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2406,7 +2933,7 @@
                                 "W0msUwLxm40d"
                             ],
                             "title": "Printing and exporting to PDF",
-                            "notePosition": 170,
+                            "notePosition": 180,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2440,7 +2967,7 @@
                                 "UvXpeSqfYc6d"
                             ],
                             "title": "Protected entities",
-                            "notePosition": 180,
+                            "notePosition": 190,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2474,7 +3001,7 @@
                                 "vphziLmQeQHY"
                             ],
                             "title": "Share",
-                            "notePosition": 190,
+                            "notePosition": 200,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2508,7 +3035,7 @@
                                 "n9wYW9nUTynV"
                             ],
                             "title": "Synchronisation",
-                            "notePosition": 200,
+                            "notePosition": 210,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2881,7 +3408,7 @@
                                 "k7RavjuXQt8z"
                             ],
                             "title": "Syntax highlighting",
-                            "notePosition": 210,
+                            "notePosition": 220,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2915,7 +3442,7 @@
                                 "7BCukQTCm7fv"
                             ],
                             "title": "Themes",
-                            "notePosition": 220,
+                            "notePosition": 230,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -2949,7 +3476,7 @@
                                 "YTAxJMA3uWwn"
                             ],
                             "title": "Web Clipper",
-                            "notePosition": 230,
+                            "notePosition": 240,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

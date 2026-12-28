@@ -1,5 +1,8 @@
 # user_data
-Contains the user information for two-factor authentication. This table is **not** used for multi-user.
+> [!IMPORTANT]
+> This table no longer exists since version 250 of the database. Its content is in `oauth_enrollment`, which is described in [Tables](../../../Concepts/Multiple%20users/Tables.md) together with the tables for multiple users.
+
+It contained the user information for the sign-in with OpenID Connect. It was **not** used for multiple users.
 
 Relevant files:
 
