@@ -596,6 +596,28 @@ describe("ink surface input", () => {
         expect(isPrevented()).toBe(true);
     });
 
+    it("erases while the Android native stylus bridge reports the side button held", () => {
+        const strokeCount = () => parseInkDocument(surface.serialize()).strokes.length;
+        const nativeButton = (erasing: boolean) => window.dispatchEvent(new CustomEvent("trilium-native-stylus-button", {
+            detail: { erasing, source: "barrel" }
+        }));
+
+        swipe("pen", 1, 100);
+        expect(strokeCount()).toBe(1);
+
+        // Android WebView drops the S Pen side button from PointerEvent.buttons, but the native
+        // bridge reports it; the surface treats the pen as erasing for as long as it is held.
+        nativeButton(true);
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ penErasing: true }));
+        swipe("pen", 2, 100);
+        expect(strokeCount()).toBe(0);
+
+        nativeButton(false);
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ penErasing: false }));
+        swipe("pen", 3, 100);
+        expect(strokeCount()).toBe(1);
+    });
+
     it("draws each line of the paper where the view puts it, rounded on its own", async () => {
         // Each tile draws its part of a line, so a line that crosses tiles is drawn in pieces.
         const lines = (calls: number[][]) => [ ...new Set(clipToView(calls, 400, 300)

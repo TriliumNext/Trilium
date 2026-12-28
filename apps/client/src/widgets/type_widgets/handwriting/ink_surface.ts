@@ -25,6 +25,12 @@ import TileLayer from "./ink_tiles";
 
 export type SurfaceTool = InkTool | "eraser" | "select" | "pan";
 
+/**
+ * DOM event dispatched by `apps/standalone/src/native-stylus-button.ts` with the Android native
+ * stylus-button state. Keep the name in step with `NATIVE_STYLUS_BUTTON_EVENT` there.
+ */
+const NATIVE_STYLUS_BUTTON_EVENT = "trilium-native-stylus-button";
+
 /** Whether the eraser removes each stroke it touches whole, or only the parts of strokes it covers. */
 export const ERASER_MODES = [ "stroke", "partial" ] as const;
 export type EraserMode = (typeof ERASER_MODES)[number];
@@ -269,6 +275,10 @@ export default class InkSurface {
     /** What the loaded document holds that this build does not read, for `serialize()` to write back. */
     private opaque: OpaqueObject[] = [];
     private extra: Record<string, unknown> | undefined;
+    /** Whether the pointer's own button state makes the pen erase. */
+    private pointerPenErasing = false;
+    /** Whether the Android native stylus bridge reports a side button or eraser end held. */
+    private nativePenErasing = false;
     private penErasing = false;
     private paper: PaperStyle = "ruled";
     private lightPaper = false;
@@ -441,7 +451,7 @@ export default class InkSurface {
         container.addEventListener("pointermove", onPaper((e) => this.onPointerMove(e)), listener);
         container.addEventListener("pointerup", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointercancel", onPaper((e) => this.onPointerEnd(e)), listener);
-        container.addEventListener("pointerleave", () => this.setPenErasing(false), listener);
+        container.addEventListener("pointerleave", () => this.setPointerPenErasing(false), listener);
         container.addEventListener("wheel", onPaper((e) => this.wheel(e)), { ...listener, passive: false });
         // The barrel button of a pen also opens the context menu.
         container.addEventListener("contextmenu", (e) => e.preventDefault(), listener);
@@ -449,6 +459,11 @@ export default class InkSurface {
         container.addEventListener("touchstart", onPaper((e) => {
             if (isIOS()) e.preventDefault();
         }), { ...listener, passive: false });
+        window.addEventListener(NATIVE_STYLUS_BUTTON_EVENT, (event) => {
+            const state = (event as CustomEvent<{ erasing?: boolean }>).detail;
+            this.setNativePenErasing(state?.erasing === true);
+        }, listener);
+        window.addEventListener("blur", () => this.setNativePenErasing(false), listener);
 
         this.resizeObserver = new ResizeObserver(() => this.resize());
         this.resizeObserver.observe(container);
@@ -1277,17 +1292,30 @@ export default class InkSurface {
 
     /** Reports whether the buttons of a pen, hovering or on the screen, make it erase. */
     private trackPenButtons(e: PointerEvent) {
-        if (e.pointerType === "pen") this.setPenErasing(isPenErasing(e));
+        if (e.pointerType === "pen") this.setPointerPenErasing(isPenErasing(e));
     }
 
-    private setPenErasing(erasing: boolean) {
+    private setPointerPenErasing(erasing: boolean) {
+        if (erasing === this.pointerPenErasing) return;
+        this.pointerPenErasing = erasing;
+        this.updatePenErasing();
+    }
+
+    private setNativePenErasing(erasing: boolean) {
+        if (erasing === this.nativePenErasing) return;
+        this.nativePenErasing = erasing;
+        this.updatePenErasing();
+    }
+
+    private updatePenErasing() {
+        const erasing = this.pointerPenErasing || this.nativePenErasing;
         if (erasing === this.penErasing) return;
         this.penErasing = erasing;
         this.reportState();
     }
 
     private inkMode(e: PointerEvent): Mode {
-        return this.tool === "eraser" || (e.pointerType === "pen" && isPenErasing(e)) ? "erase" : "draw";
+        return this.tool === "eraser" || (e.pointerType === "pen" && this.penErasing) ? "erase" : "draw";
     }
 
     private setMode(mode: Mode) {

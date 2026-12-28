@@ -102,6 +102,11 @@ async function bootstrap() {
             standaloneApi.save = { saveUrl: saveUrlToDevice };
             standaloneApi.backup.saveDatabase = saveDatabase;
 
+            // The Android shell reports a stylus side button or eraser end that PointerEvents
+            // drop; see `StylusButtonBridge.java` and `native-stylus-button.ts`.
+            const { installNativeStylusButton } = await import("./native-stylus-button.js");
+            installNativeStylusButton();
+
             // The shell registers the `BooxInk` plugin on Onyx tablets only, so a new database
             // there starts in E-ink mode.
             if (isBooxDevice()) {

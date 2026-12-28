@@ -500,6 +500,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 if (e.key === " ") setSpaceHeld(false);
             }}
             onBlur={() => setSpaceHeld(false)}
+            onContextMenu={(e) => {
+                if (!isInTextBox(e.target)) e.preventDefault();
+            }}
             onWheel={(e) => zoomOnCtrlWheel(e, surfaceRef.current)}
             onMouseDown={keepFocusOnSurface}
             onPointerDown={(e) => {

@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -23,6 +24,7 @@ import org.triliumnotes.trilium.boox.OnyxDevice;
 public class MainActivity extends BridgeActivity {
 
     private final boolean isOnyx = OnyxDevice.isOnyx();
+    private StylusButtonBridge stylusButtonBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,6 +36,7 @@ public class MainActivity extends BridgeActivity {
         getBridge().setWebViewClient(new TriliumWebViewClient(getBridge(), requestBridge));
         // Binary write channel for downloads and backups (see TriliumFileSink).
         TriliumFileSink.install(getBridge());
+        stylusButtonBridge = StylusButtonBridge.install(getBridge());
         enableEdgeToEdge();
         forwardInsetsToWebView();
         applySystemBarsAppearance();
@@ -44,6 +47,34 @@ public class MainActivity extends BridgeActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         return super.dispatchKeyEvent(isOnyx ? OnyxDevice.toPageKey(event) : event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        MotionEvent forwarded = stylusButtonBridge == null ? event : stylusButtonBridge.prepareForWebView(event);
+        if (forwarded == null) return true;
+        try {
+            return super.dispatchTouchEvent(forwarded);
+        } finally {
+            if (forwarded != event) forwarded.recycle();
+        }
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        MotionEvent forwarded = stylusButtonBridge == null ? event : stylusButtonBridge.prepareForWebView(event);
+        if (forwarded == null) return true;
+        try {
+            return super.dispatchGenericMotionEvent(forwarded);
+        } finally {
+            if (forwarded != event) forwarded.recycle();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        if (stylusButtonBridge != null) stylusButtonBridge.reset();
+        super.onPause();
     }
 
     @Override
