@@ -20,6 +20,7 @@ import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
 import { isInHostSelection, selectInHost, selectOutsideHost } from "./extensions/host_selection.js";
 import { isHostedCompletionShown } from "./extensions/hosted_completion.js";
+import instantScroll from "./extensions/instant_scroll.js";
 import type SharedHistory from "./shared_history.js";
 import {
     buildTypeCompletion, type ScriptApiContext, type TypeCompleter
@@ -192,6 +193,7 @@ export default class CodeMirror extends EditorView {
             searchMatchHighlightTheme,
             lintTooltipTheme,
             tooltips({ parent: getTooltipHost() }),
+            instantScroll,
             EditorState.phrases.of(config.phrases ?? {}),
             searchHighlightCompartment.of([]),
             typeCompletionCompartment.of([]),

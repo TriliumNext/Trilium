@@ -541,6 +541,16 @@ changes. Three layers, with one recorder per editor in the middle:
   the `SharedHistory` on it and `getDrawingHistory()` the `DrawingHistory`, each attached while
   mounted, read-only included.
 
+**The content scrolls to the change** of a step and takes the focus, as `SharedHistory` does.
+`ScrollOnUndoRedoPlugin` scrolls the text editor to its selection after each undo and redo, except while
+the content of the selected embed has the focus: that selection is the whole embed, and for an embed
+taller than the view CKEditor shows its top or its bottom. CodeMirror scrolls the page through
+`instantScroll` (`packages/codemirror/src/extensions/instant_scroll.ts`), which looks removable. Wrapped
+lines get their real height as they are drawn, and the correction of CodeMirror for them ends a scroll
+that `scroll-behavior: smooth` animates, as in a text note, or moves the cursor out of view. Do not turn
+that property off around a scroll instead: an inline style on the container of the note, or on `<html>`,
+makes the browser check the styles of the whole note, which takes tens of milliseconds in a large one.
+
 Content loaded from elsewhere goes through `view.loadText()`, which stays out of the history; a
 `setText()` (re-indent) is a step. The `content` prop of `CodeEmbedEditor` loads, so a change made
 while read-only (the re-indent stand-in in `CodeEmbed.tsx`) calls `setText()` on the read-only view,
