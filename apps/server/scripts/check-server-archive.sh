@@ -33,14 +33,15 @@ fail() {
 start_server() {
     ./trilium.sh >> "$work_dir/server.out" 2>&1 &
     pid=$!
-    for _ in $(seq 60); do
+    # An emulated VM takes minutes to start the server.
+    for _ in $(seq 300); do
         kill -0 "$pid" 2> /dev/null || fail "the server exited"
         if curl -fsS "$base_url/api/health-check" 2> /dev/null | grep -q '"ok"'; then
             return
         fi
         sleep 1
     done
-    fail "the server did not answer within 60 seconds"
+    fail "the server did not answer within 300 attempts"
 }
 
 expect_status() {
