@@ -882,6 +882,25 @@ describe("watchContentEmbeds", () => {
         stop();
     });
 
+    it("lets a dragged selection include the code blocks until it stops", () => {
+        container.innerHTML = `<p>text</p><figure class="include-note">
+            <div class="type-extendedCodeBlock"></div></figure>`;
+        const [ paragraph, embed ] = [ ...container.children ];
+        const drag = () => {
+            paragraph.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, buttons: 1 }));
+            document.getSelection()?.collapse(paragraph.firstChild, 1);
+            for (const target of [ paragraph, embed.firstElementChild ]) {
+                target?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, buttons: 1 }));
+            }
+            return document.getSelection()?.focusNode;
+        };
+        const stop = watchContentEmbeds(container);
+
+        expect(drag()).toBe(container);
+        stop();
+        expect(drag()).toBe(paragraph.firstChild);
+    });
+
     it("unmounts what is left on stop, and stops watching", async () => {
         const stop = watchContentEmbeds(container);
         const embed = container.querySelector("figure");

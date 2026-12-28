@@ -147,6 +147,12 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text
     editor keeps the outline of the selected widget. While a block is not edited, the arrow keys
     scroll it, then the page (`hasArrowKeyScrolling` of the editor), and Shift with them selects.
+  - _Selection._ A selection that starts in the text takes a whole code block or none of it, as
+    the text editor sees one object. While the user drags it over a block,
+    `setupCodeBlockDragSelection()` (`text/code_block_drag_selection.ts`) puts its end past the
+    block on each `selectionchange`, because browsers stop at the nested editor or select only
+    some of its lines. It leaves the first move alone: Chromium starts a drag and drop if the
+    selection changes before it. `watchContentEmbeds()` sets it up for editable and read-only text.
   - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
     Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
     (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the
