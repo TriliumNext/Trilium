@@ -729,7 +729,8 @@
     "convert_to_handwriting_successful": "ノートが手書きノートに変換されました。",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
     "convert_to_handwriting_skipped_other": "手書きノートでは保持できない要素が {{count}} 個あったため、これらは除外されました。変換前に保存された変更履歴には、キャンバスの元の状態が保持されています。",
-    "print": "印刷..."
+    "print": "印刷...",
+    "create_desktop_shortcut": "デスクトップにショートカットを作成..."
   },
   "command_palette": {
     "search_subtree_title": "サブツリー内を検索",
@@ -6586,5 +6587,13 @@
     "fold_line": "行を折りたたむ",
     "unfold_line": "行を展開する",
     "folded_code": "折りたたまれたコード"
+  },
+  "note_shortcuts": {
+    "title": "デスクトップにショートカットを作成",
+    "name": "ショートカットの名前",
+    "name_protected": "ショートカットの名前。デスクトップを見られる人なら誰でも確認できます。",
+    "create": "ショートカットを作成",
+    "created": "デスクトップにショートカットを作成しました。",
+    "failed": "ショートカットを作成できませんでした。Trilium にデスクトップへの書き込み権限があるか確認してください。"
   }
 }
