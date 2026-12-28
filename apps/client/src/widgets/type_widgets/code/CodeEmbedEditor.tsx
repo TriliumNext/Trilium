@@ -2,12 +2,15 @@ import type { InlineEmbedSource } from "@triliumnext/ckeditor5";
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { SharedHistory } from "@triliumnext/codemirror";
 import { renderStaticEditor } from "@triliumnext/codemirror/src/static_editor.js";
-import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
+import {
+    getMimeTypeFromCKEditorLanguage, normalizeMimeTypeForCKEditor
+} from "@triliumnext/commons/src/lib/mime_type.js";
 import clsx from "clsx";
 import type { ComponentChildren, RefObject } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
+import { setCopiedCode } from "../../../services/clipboard_image_embed";
 import type { ContentEditor } from "../../../services/content_renderer";
 import { getEmbedCodeView } from "../../../services/content_renderer_text";
 import options from "../../../services/options";
@@ -105,6 +108,15 @@ export default function CodeEmbedEditor({
             }
         };
     }, [ view, isShown ]);
+
+    useEffect(() => {
+        if (!view) return;
+
+        setCopiedCode(view.dom, () => ({
+            text: view.getText(),
+            language: normalizeMimeTypeForCKEditor(mime)
+        }));
+    }, [ view, mime ]);
 
     // Loads each later `content` before the page paints. The editor starts with the first one.
     useLayoutEffect(() => {

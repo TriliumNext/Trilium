@@ -153,6 +153,11 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     block on each `selectionchange`, because browsers stop at the nested editor or select only
     some of its lines. It leaves the first move alone: Chromium starts a drag and drop if the
     selection changes before it. `watchContentEmbeds()` sets it up for editable and read-only text.
+  - _Copy from read-only text._ The browser copies what a CodeMirror draws: the lines near the
+    window, and the line numbers. `CodeEmbedEditor` therefore passes its text and language to
+    `setCopiedCode()` (`services/clipboard_image_embed.ts`), whose copy handler puts the whole code
+    in the clipboard. This covers every embed with a CodeMirror, such as an included code note. The
+    text editor copies its own model.
   - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
     Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
     (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the
