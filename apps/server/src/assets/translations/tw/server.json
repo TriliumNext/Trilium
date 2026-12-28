@@ -775,5 +775,14 @@
     "more-due": "還有更多已到期的提醒",
     "due-text": "截止日期為 {{- start}}。",
     "mark-as": "標記為..."
+  },
+  "note_shortcuts": {
+    "description": "在 Trilium Notes 中開啟筆記。",
+    "untitled": "筆記",
+    "approve_title": "在桌面上建立捷徑",
+    "approve_message": "要在桌面上建立捷徑「{{- name}}」嗎？",
+    "approve_detail": "如果您未預期看到此提示，請點選取消：這可能是某則筆記或腳本所發出的要求。",
+    "approve_cancel": "取消",
+    "approve_create": "建立"
   }
 }
