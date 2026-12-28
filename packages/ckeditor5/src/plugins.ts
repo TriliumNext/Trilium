@@ -77,6 +77,7 @@ import ContentEmbedPositionDropdown
     from "./plugins/content_embed/content_embed_position_dropdown.js";
 import ContentEmbedToolbar from "./plugins/content_embed/content_embed_toolbar.js";
 import ContentEmbedCaret from "./plugins/content_embed/content_embed_caret.js";
+import CodeBlockSelection from "./plugins/content_embed/code_block_selection.js";
 import ExtendedCodeBlock from "./plugins/content_embed/extended_code_block.js";
 import LinkEmbedToolbar from "./plugins/link_embed/link_embed_toolbar.js";
 import LinkMenu from "./plugins/link_menu.js";
@@ -142,6 +143,7 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ContentEmbedPositionDropdown,
     ContentEmbedToolbar,
     ContentEmbedCaret,
+    CodeBlockSelection,
     ExtendedCodeBlock,
     LinkEmbedToolbar,
     NoteLinkToolbar,

@@ -31,8 +31,9 @@ export interface CopiedCode {
 const codeSources = new WeakMap<Element, () => CopiedCode>();
 
 /**
- * Sets the code that a copy of rendered note content contains in place of `editor`, a CodeMirror.
- * The browser copies what the editor draws: the lines near the window, and the line numbers.
+ * Sets the code that a copy of rendered note content contains in place of `editor`, a CodeMirror:
+ * the whole code, or the part of it in a selection that ends in the code. The browser copies what
+ * the editor draws: the lines near the window, and the line numbers.
  */
 export function setCopiedCode(editor: Element, getCode: () => CopiedCode) {
     codeSources.set(editor, getCode);
@@ -49,7 +50,7 @@ export function setCopiedCode(editor: Element, getCode: () => CopiedCode) {
  * {@link TRILIUM_SRC_ATTRIBUTE} next to the embedded URI, so pasting back into a Trilium note
  * restores the original reference instead of uploading a duplicate.
  *
- * It also copies the whole code of the code editors in the selection (see {@link setCopiedCode}).
+ * It also copies the code of the code editors in the selection (see {@link setCopiedCode}).
  *
  * When a selection contains neither — the common case — the events are left entirely alone and the
  * browser's own (higher-fidelity) serialization is used.
@@ -60,6 +61,14 @@ export function setupClipboardImageEmbed() {
     // A cut only ever originates inside the editor, which serializes its own payload — but the
     // embed budget is shared with it, so it still has to start fresh here.
     document.addEventListener("cut", () => resetImageEmbedBudget(), { capture: true });
+}
+
+/**
+ * The HTML and the text of the selection in rendered note content that includes the code of code
+ * editors (see {@link setCopiedCode}), or `null` for any other selection. Images stay references.
+ */
+export function getSelectionWithCode() {
+    return serializeSelection(false);
 }
 
 function onCopy(e: ClipboardEvent) {
@@ -111,7 +120,7 @@ function isImageEmbedEnabled() {
  * The clipboard payload for the current selection, or `null` when it has no image to embed and no
  * code editor.
  */
-function serializeSelection() {
+function serializeSelection(embedsImages = true) {
     const selection = window.getSelection();
     // Only a single range is serialized below, so a multi-range selection (Firefox allows one to be
     // built with Ctrl+drag) is handed back to the browser rather than silently copying part of it.
@@ -128,7 +137,7 @@ function serializeSelection() {
     const { root } = scope;
     const range = root ? clipRange(selectedRange, root) : selectedRange;
     const { fragment, text, hasCode } = readSelection(selection, range, root);
-    const hasImages = embedImagesIn(fragment);
+    const hasImages = embedsImages && embedImagesIn(fragment);
     if (!hasImages && !hasCode) {
         return null;
     }
@@ -141,8 +150,11 @@ function serializeSelection() {
 /** Noncharacters, which no code contains, around the text of an editor. */
 const CODE_START = "\u{FDD0}";
 const CODE_END = "\u{FDD1}";
-/** Firefox indents the text of a list item, so the spaces before the code are not part of it. */
-const MARKED_CODE = / *\u{FDD0}[^\u{FDD1}]*\u{FDD1}/gu;
+/**
+ * Firefox indents the text of a list item, so the spaces before the code are not part of it, and
+ * neither are the line breaks that browsers add after code that ends the selection.
+ */
+const MARKED_CODE = / *\u{FDD0}[^\u{FDD1}]*\u{FDD1}(?:\n+$)?/gu;
 
 /**
  * Clones `range` and reads the text of `selection`, with the whole code of each editor in `root`

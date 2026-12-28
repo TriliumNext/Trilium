@@ -1,7 +1,7 @@
 import {
     defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
 } from "@codemirror/commands";
-import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, runScopeHandlers, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
 import {
     defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
 } from "@codemirror/language";
@@ -18,6 +18,7 @@ import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
+import { isInHostSelection, selectInHost, selectOutsideHost } from "./extensions/host_selection.js";
 import { isHostedCompletionShown } from "./extensions/hosted_completion.js";
 import type SharedHistory from "./shared_history.js";
 import {
@@ -677,6 +678,53 @@ export default class CodeMirror extends EditorView {
 
         const cursor = EditorSelection.cursor(main.head);
         this.dispatch({ selection: this.state.selection.replaceRange(cursor) });
+    }
+
+    /**
+     * Selects from `anchor` to `head` as the part of the text that the selection of the host
+     * includes, as that of a text note includes a part of a code block. The selection of the host
+     * covers the editor, which draws only the part and does not take the focus.
+     */
+    selectInHost(anchor: number, head: number) {
+        const { main } = this.state.selection;
+        if (!isInHostSelection(this.state) || main.anchor !== anchor || main.head !== head) {
+            this.dispatch(selectInHost(this.state, anchor, head));
+        }
+    }
+
+    /**
+     * Runs the key binding of `event` on the part that `selectInHost()` selects. Returns whether
+     * the head of the selection moved.
+     */
+    moveInHost(event: KeyboardEvent) {
+        const { head } = this.state.selection.main;
+        runScopeHandlers(this, event, "editor");
+        return this.state.selection.main.head !== head;
+    }
+
+    /** Ends the part that `selectInHost()` selects, and leaves the cursor at its head. */
+    leaveHostSelection() {
+        if (isInHostSelection(this.state)) {
+            const { head } = this.state.selection.main;
+            this.dispatch(selectOutsideHost(head, head));
+        }
+    }
+
+    /** The text that the selection of the host includes: a part of it, or else the whole text. */
+    getTextInHost() {
+        return isInHostSelection(this.state) ? this.getSelectedText() : this.getText();
+    }
+
+    /** Focuses the editor with the text from `anchor` to `head` selected. */
+    focusSelection(anchor: number, head: number) {
+        this.dispatch(selectOutsideHost(anchor, head));
+        this.focus();
+    }
+
+    /** Ends the selection that the user drags, for the host to extend it outside the editor. */
+    endMouseSelection() {
+        // CodeMirror ends it on a move without a pressed button.
+        this.contentDOM.ownerDocument.dispatchEvent(new MouseEvent("mousemove"));
     }
 
     /**

@@ -19,7 +19,9 @@ import { CodeMirrorFindTarget } from "../../find_in_code";
 import { useNoteLabelOptionalBool } from "../../react/hooks/note";
 import { useTriliumOptionBool } from "../../react/hooks/options";
 import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
-import { MountedEmbedContext, registerEmbedFindTarget } from "../text/content_embed_tools";
+import {
+    MountedEmbedContext, registerEmbedCodeEditor, registerEmbedFindTarget
+} from "../text/content_embed_tools";
 import {
     CaretNavigationContext, useEmbedCaretNavigation, useTextNoteVimMode
 } from "../text/editable_embed";
@@ -109,11 +111,13 @@ export default function CodeEmbedEditor({
         };
     }, [ view, isShown ]);
 
+    useEffect(() => view ? registerEmbedCodeEditor(view) : undefined, [ view ]);
+
     useEffect(() => {
         if (!view) return;
 
         setCopiedCode(view.dom, () => ({
-            text: view.getText(),
+            text: view.getTextInHost(),
             language: normalizeMimeTypeForCKEditor(mime)
         }));
     }, [ view, mime ]);

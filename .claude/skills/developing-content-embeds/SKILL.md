@@ -147,17 +147,35 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
     the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text
     editor keeps the outline of the selected widget. While a block is not edited, the arrow keys
     scroll it, then the page (`hasArrowKeyScrolling` of the editor), and Shift with them selects.
-  - _Selection._ A selection that starts in the text takes a whole code block or none of it, as
-    the text editor sees one object. While the user drags it over a block,
-    `setupCodeBlockDragSelection()` (`text/code_block_drag_selection.ts`) puts its end past the
-    block on each `selectionchange`, because browsers stop at the nested editor or select only
-    some of its lines. It leaves the first move alone: Chromium starts a drag and drop if the
-    selection changes before it. `watchContentEmbeds()` sets it up for editable and read-only text.
+  - _Selection._ The selection of the page and that of the text editor take each code block whole
+    or not at all, as the text editor sees one object. When an end of the selection is in the
+    code, the CodeMirror of that block holds the selected part as its own selection
+    (`selectInHost()`), and hides the highlight of the browser on the rest (`cm-unselected`).
+    `setupCodeBlockSelection()` (`text/code_block_selection.ts`), which `watchContentEmbeds()` sets
+    up for editable and read-only text, makes such a selection from drags, Shift+click and Shift
+    with the arrow keys, from the text into the code and from the code to the text. In the text
+    editor, it passes the parts to the `CodeBlockSelection` plugin, which cuts the copies of the
+    blocks (`getSelectedContent`) and deletes only the parts (`deleteContent`). Copy, cut, delete,
+    typing and pasting over the selection therefore apply to them. The parts end once the selection
+    or the code of these blocks changes, and a command that replaces whole blocks ends them with
+    `CodeBlockSelection.clear()`, as the AI assistant does. The rules that look removable:
+    - The first move of a drag is left to the browser, and a press on selected code to CodeMirror.
+      Chromium starts a drag and drop if the selection changes before that move, and one that starts
+      on code takes the changed selection, which then drops as a broken embed.
+    - The press that opens a menu on selected code is prevented. Browsers focus code that is pressed,
+      whose selection replaces that of the page.
+    - The focus leaves the code before and after the selection of the page is set. `view.focus()`
+      restores the old selection of the text editor, and Chromium focuses the code when a
+      selection of read-only text starts right before it.
+    - `CodeBlockSelection` ends a pending change of the focus (`FocusObserver.flush()`) before it
+      deletes. The page keeps its selection while the editor has no focus, as when a menu closes,
+      and the next key would delete the rest of the code.
   - _Copy from read-only text._ The browser copies what a CodeMirror draws: the lines near the
     window, and the line numbers. `CodeEmbedEditor` therefore passes its text and language to
-    `setCopiedCode()` (`services/clipboard_image_embed.ts`), whose copy handler puts the whole code
-    in the clipboard. This covers every embed with a CodeMirror, such as an included code note. The
-    text editor copies its own model.
+    `setCopiedCode()` (`services/clipboard_image_embed.ts`), whose copy handler puts the code, or
+    the selected part of it (`getTextInHost()`), in the clipboard. The items of the right-click
+    menu read the same with `getSelectionWithCode()`. This covers every embed with a CodeMirror,
+    such as an included code note. The text editor copies its own model.
   - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
     Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
     (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the

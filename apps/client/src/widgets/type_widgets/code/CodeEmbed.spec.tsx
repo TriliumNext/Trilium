@@ -31,7 +31,7 @@ import { CodeMirrorFindTarget } from "../../find_in_code";
 import { SCROLL_RAIL_MEASURE_EVENT } from "../../scroll_rail_markers";
 import { NoteSaves } from "../text/attachment_saves";
 import {
-    getContentEmbedTools, getEmbedFindTarget, MountedEmbedContext
+    getContentEmbedTools, getEmbedCodeEditor, getEmbedFindTarget, MountedEmbedContext
 } from "../text/content_embed_tools";
 import EmbedHistories from "../text/embed_history";
 import CodeEmbed, { InlineCodeEmbed } from "./CodeEmbed";
@@ -886,7 +886,7 @@ describe("InlineCodeEmbed", () => {
             .toEqual([ "Plain text" ]);
     });
 
-    it("has a copy of the note contain its current code and language", async () => {
+    it("has a copy of the note contain its current code and language, or a part", async () => {
         setupClipboardImageEmbed();
         const note = document.createElement("div");
         note.className = "ck-content";
@@ -900,15 +900,22 @@ describe("InlineCodeEmbed", () => {
         await rerender(code);
         await vi.waitFor(() => expect(view.state.doc.lines).toBe(300));
 
-        const setData = vi.fn();
-        const event = new Event("copy", { bubbles: true, cancelable: true });
-        Object.defineProperty(event, "clipboardData", { value: { setData } });
-        document.getSelection()?.selectAllChildren(note);
-        document.dispatchEvent(event);
+        const expectCopy = (text: string) => {
+            const setData = vi.fn();
+            const event = new Event("copy", { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "clipboardData", { value: { setData } });
+            document.getSelection()?.selectAllChildren(note);
+            document.dispatchEvent(event);
+            expect(setData).toHaveBeenCalledWith("text/plain", expect.stringContaining(text));
+            expect(setData).toHaveBeenCalledWith("text/html", expect.stringContaining(
+                `<pre><code class="language-text-x-sh">${text}</code></pre>`));
+        };
+        expectCopy(code);
 
-        expect(setData).toHaveBeenCalledWith("text/plain", expect.stringContaining(code));
-        expect(setData).toHaveBeenCalledWith("text/html", expect.stringContaining(
-            `<pre><code class="language-text-x-sh">${code}</code></pre>`));
+        const editor = getEmbedCodeEditor(figure);
+        expect(editor).toBe(view);
+        editor?.selectInHost(0, 9);
+        expectCopy("line 0\nli");
     });
 
     it("follows the options of code blocks, unlike an included note", async () => {

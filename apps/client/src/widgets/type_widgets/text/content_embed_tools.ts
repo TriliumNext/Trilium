@@ -1,4 +1,5 @@
 import type { EmbedEdge } from "@triliumnext/ckeditor5";
+import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { EMBED_HEIGHT_PROPERTY } from "@triliumnext/commons/src/lib/content_embeds.js";
 import { createContext, type RefObject } from "preact";
 import { flushSync } from "preact/compat";
@@ -109,6 +110,7 @@ export interface EmbedCaretTarget {
 const providers = new Map<HTMLElement, ContentEmbedToolProvider>();
 const watchers = new Set<{ container: HTMLElement; callback: () => void }>();
 const caretTargets = new Map<HTMLElement, EmbedCaretTarget>();
+const codeEditors = new Map<HTMLElement, VanillaCodeMirror>();
 const findTargets = new Map<HTMLElement, FindTarget>();
 const findWatchers = new Set<{
     container: HTMLElement;
@@ -181,6 +183,27 @@ export function enterContentEmbed(embed: HTMLElement, edge: EmbedEdge) {
         }
     }
     return false;
+}
+
+/**
+ * Lets the selection of the text around the embed that contains `editor` extend into its code,
+ * until the returned function is called.
+ */
+export function registerEmbedCodeEditor(editor: VanillaCodeMirror) {
+    codeEditors.set(editor.dom, editor);
+    return () => {
+        codeEditors.delete(editor.dom);
+    };
+}
+
+/** The code editor that `embed` shows, or `null`. */
+export function getEmbedCodeEditor(embed: Element) {
+    for (const [ element, editor ] of codeEditors) {
+        if (embed.contains(element)) {
+            return editor;
+        }
+    }
+    return null;
 }
 
 /**

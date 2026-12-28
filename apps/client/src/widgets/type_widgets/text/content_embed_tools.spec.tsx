@@ -3,10 +3,13 @@ import { useRef } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type CodeMirror from "@triliumnext/codemirror";
+
 import type { FindTarget } from "../../merged_find";
 import {
-    type ContentEmbedToolProvider, enterContentEmbed, getEmbedFindTarget, MountedEmbedContext,
-    registerContentEmbedTools, registerEmbedCaretTarget, registerEmbedFindTarget,
+    type ContentEmbedToolProvider, enterContentEmbed, getEmbedCodeEditor, getEmbedFindTarget,
+    MountedEmbedContext, registerContentEmbedTools, registerEmbedCaretTarget,
+    registerEmbedCodeEditor, registerEmbedFindTarget,
     useContentEmbedDisplayMode, watchContentEmbedTools, watchEmbedFindTargets
 } from "./content_embed_tools";
 
@@ -56,12 +59,16 @@ describe("the targets of an embed", () => {
         const enter = vi.fn(() => true);
         const enterOther = vi.fn(() => true);
         const outer = second.children[0] as HTMLElement;
+        const [ codeEditor, otherCodeEditor ] = [ inner, other ]
+            .map((dom) => ({ dom }) as unknown as CodeMirror);
         const cleanups = [
             registerEmbedFindTarget(other, otherTarget),
             registerEmbedFindTarget(outer, outerTarget),
             registerEmbedFindTarget(inner, innerTarget),
             registerEmbedCaretTarget(other, { enter: enterOther }),
-            registerEmbedCaretTarget(inner, { enter })
+            registerEmbedCaretTarget(inner, { enter }),
+            registerEmbedCodeEditor(otherCodeEditor),
+            registerEmbedCodeEditor(codeEditor)
         ];
 
         expect(getEmbedFindTarget(second)).toBe(innerTarget);
@@ -74,9 +81,12 @@ describe("the targets of an embed", () => {
         expect(enter).toHaveBeenCalledExactlyOnceWith("end");
         expect(enterOther).not.toHaveBeenCalled();
         expect(enterContentEmbed(empty, "end")).toBe(false);
+        expect([ first, second, empty ].map(getEmbedCodeEditor))
+            .toEqual([ otherCodeEditor, codeEditor, null ]);
 
         for (const cleanup of cleanups) cleanup();
         expect(getEmbedFindTarget(second)).toBeNull();
+        expect(getEmbedCodeEditor(second)).toBeNull();
     });
 });
 

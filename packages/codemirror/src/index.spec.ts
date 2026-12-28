@@ -1086,6 +1086,53 @@ describe("CodeMirror", () => {
         });
     });
 
+    describe("selection of the host", () => {
+        it("holds a part of the selection of the host, without the focus", () => {
+            editor = build({ doc: "one\ntwo" });
+            const updates = vi.fn();
+            editor.addUpdateListener(updates);
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+
+            editor.selectInHost(0, 5);
+            editor.selectInHost(0, 5);
+            expect(updates).toHaveBeenCalledOnce();
+            expect(editor.hasFocus).toBe(false);
+            expect(editor.getTextInHost()).toBe("one\nt");
+
+            const press = (key: string) =>
+                editor?.moveInHost(new KeyboardEvent("keydown", { key, shiftKey: true }));
+            expect(press("ArrowRight")).toBe(true);
+            expect(editor.getTextInHost()).toBe("one\ntw");
+            expect([ press("End"), press("End"), press("x") ]).toEqual([ true, false, false ]);
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+
+            editor.leaveHostSelection();
+            editor.leaveHostSelection();
+            expect(editor.state.selection.main).toMatchObject({ anchor: 7, head: 7 });
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+        });
+
+        it("takes the selection back with the focus", () => {
+            editor = build({ doc: "one\ntwo" });
+            editor.selectInHost(1, 7);
+            editor.focusSelection(1, 2);
+
+            expect(editor.hasFocus).toBe(true);
+            expect(editor.getSelectedText()).toBe("n");
+            expect(editor.getTextInHost()).toBe("one\ntwo");
+        });
+
+        it("ends the selection that the user drags, as a move without a button does", () => {
+            editor = build({ doc: "one" });
+            const onMouseMove = vi.fn((e: MouseEvent) => e.buttons);
+            document.addEventListener("mousemove", onMouseMove);
+            onTestFinished(() => document.removeEventListener("mousemove", onMouseMove));
+
+            editor.endMouseSelection();
+            expect(onMouseMove).toHaveReturnedWith(0);
+        });
+    });
+
     describe("cursor position", () => {
         it("counts the line and the displayed column from 1, at the moving end", () => {
             const instance = build();

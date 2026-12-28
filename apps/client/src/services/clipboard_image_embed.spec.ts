@@ -1,7 +1,9 @@
 import { TRILIUM_SRC_ATTRIBUTE } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setCopiedCode, setupClipboardImageEmbed } from "./clipboard_image_embed.js";
+import {
+    getSelectionWithCode, setCopiedCode, setupClipboardImageEmbed
+} from "./clipboard_image_embed.js";
 import { embedReferenceImageAsDataUrl, resetImageEmbedBudget } from "./image_embed.js";
 import options from "./options.js";
 
@@ -282,6 +284,24 @@ describe("clipboard image embed", () => {
                 () => toString().replace("aboveExit", "above\r\n\r\n    "));
 
             expect(fireClipboardEvent("copy").store["text/plain"]).toBe(`above\n\n${CODE}`);
+
+            // A browser can end the text of a selection that ends with the code by a line break.
+            vi.spyOn(selection, "toString").mockImplementation(() => `${toString()}\r\n`);
+            expect(fireClipboardEvent("copy").store["text/plain"]).toBe(`aboveExit${CODE}`);
+        });
+
+        it("reads the selection for a menu, with the images as references", () => {
+            const image = `<img src="${REFERENCE}">`;
+            const container = renderCode(
+                `<div class="ck-content"><p>${image}above</p>${CODE_BLOCK}</div>`);
+            selectContentsOf(container);
+            expect(getSelectionWithCode()).toEqual({
+                html: `<p>${image}above</p>${COPIED_CODE}`, text: `aboveExit${CODE}`
+            });
+            expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
+
+            renderAndSelect(`<div class="ck-content"><p>${image}above</p></div>`);
+            expect(getSelectionWithCode()).toBeNull();
         });
 
         it("leaves a part of the code, and an editor without known code, to the browser", () => {
