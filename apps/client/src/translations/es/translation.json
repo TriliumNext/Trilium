@@ -731,13 +731,17 @@
     "reminder_priority": "Cuánta atención pide el recordatorio: <code>low</code>, <code>medium</code> o <code>high</code>. Sin esta etiqueta, la prioridad es <code>medium</code>.",
     "recurrence_exception": "La fecha de una repetición que un evento periódico omite, p. ej. <code>2026-12-25</code>. Añada una etiqueta por cada fecha omitida. Los recordatorios también omiten esa fecha.",
     "task_state": "El identificador del estado de una tarea en una lista de tareas, como <code>done</code> o un estado personalizado. Una tarea abierta no tiene ninguno.",
-    "due_date": "Cuándo vence una tarea de una lista de tareas, p. ej. <code>2026-12-28</code>. La lista de tareas lo muestra en la tarea.",
+    "due_date": "Cuándo vence una tarea de una lista de tareas, p. ej. <code>2026-12-28</code>. La lista de tareas lo muestra en la tarea y, con <code>#due</code>, se lo notifica.",
     "task_priority": "La prioridad de una tarea en una lista de tareas: <code>low</code>, <code>medium</code> o <code>high</code>. Cualquier otro valor equivale a no tener prioridad.",
     "tasks_group_by": "Cómo agrupa una lista de tareas sus tareas abiertas: <code>priority</code> o <code>none</code>. Sin él, se agrupan por fecha de vencimiento.",
-    "due_time": "La hora del día a la que vence una tarea de una lista de tareas, p. ej. <code>14:00</code>, junto con <code>#dueDate</code>.",
+    "due_time": "La hora del día a la que vence una tarea de una lista de tareas, p. ej. <code>14:00</code>, junto con <code>#dueDate</code>. Con <code>#due</code>, la notificación llega a esa hora.",
     "task_completed_date": "Cuándo pasó a un estado completado una tarea de una lista de tareas, con el desfase respecto a UTC, p. ej. <code>2026-12-21T09:30:00+02:00</code>. Se elimina cuando la tarea vuelve a un estado abierto.",
     "tasks_sort_by": "Cómo ordena una lista de tareas las tareas abiertas de cada grupo: <code>priority</code>, <code>title</code>, <code>dateCreated</code> o <code>manual</code>. Sin él, se ordenan por fecha de vencimiento.",
-    "task_recurrence": "Cómo se repite una tarea de una lista de tareas, expresado como regla de iCalendar, p. ej. <code>RRULE:FREQ=WEEKLY</code>. Al marcar la tarea como hecha, <code>#dueDate</code> pasa a la fecha siguiente."
+    "task_recurrence": "Cómo se repite una tarea de una lista de tareas, expresado como regla de iCalendar, p. ej. <code>RRULE:FREQ=WEEKLY</code>. Al marcar la tarea como hecha, <code>#dueDate</code> pasa a la fecha siguiente.",
+    "due": "Le avisa cuando vence una tarea. Si se deja vacío, usa <code>#dueDate</code> y <code>#dueTime</code> de la tarea y, si se hace heredable en una lista de tareas, lo hace para cada tarea. <code>off</code> desactiva una notificación que la tarea hereda. Cualquier otro valor es una fecha de vencimiento propia, como <code>2026-12-28 09:00 | Pagar la factura</code>.",
+    "due_notify_before_start": "Cuándo llega la notificación sobre la fecha de vencimiento: <code>on</code> para la propia fecha de vencimiento, un tiempo antes, como <code>1d</code> o <code>1h30m</code>, u <code>off</code> para ninguna. Cada etiqueta con este nombre añade una notificación.",
+    "due_description": "El texto de la notificación. Sin él, la notificación muestra la fecha de vencimiento.",
+    "task_series": "Registra la primera fecha de una tarea que se repite, para que su fecha de vencimiento siga siendo el mismo recordatorio cuando pase a la fecha siguiente. Lo mantiene Trilium."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -1100,7 +1104,8 @@
     "convert_to_handwriting_skipped_one": "Se ha omitido {{count}} elemento que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
     "convert_to_handwriting_skipped_other": "Se han omitido {{count}} elementos que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
     "convert_to_handwriting_skipped_many": "Se han omitido {{count}} elementos que una nota manuscrita no puede contener. La revisión guardada antes de la conversión conserva el lienzo tal como estaba.",
-    "print": "Imprimir..."
+    "print": "Imprimir...",
+    "create_desktop_shortcut": "Crear acceso directo en el escritorio..."
   },
   "protected_session_status": {
     "active": "La sesión protegida está activa. Haga clic para salir de la sesión protegida.",
@@ -2409,7 +2414,9 @@
     "copy_title": "Copiar al portapapeles",
     "tab_width": "Ancho de tabulador",
     "tab_width_unit": "espacios",
-    "click_to_copy": "Haga clic para copiar"
+    "click_to_copy": "Haga clic para copiar",
+    "decrease_indent": "Disminuir sangría",
+    "increase_indent": "Aumentar sangría"
   },
   "editor": {
     "title": "Editor"
@@ -2604,7 +2611,9 @@
     "tiles-url-description": "La dirección de una tesela, con {z}, {x} e {y} donde van el nivel de zoom y la posición de la tesela. A un servidor con teselas de alta resolución se le puede indicar {r}, donde espera @2x.",
     "tiles-url-invalid": "Una URL de tesela empieza por http:// o https:// y contiene {z}, {x} e {y}, así que este cambio no se ha guardado.",
     "dark-tiles": "Conjunto de teselas oscuro",
-    "dark-tiles-description": "Dibuja los títulos de los marcadores en un color claro para que se puedan leer sobre teselas oscuras."
+    "dark-tiles-description": "Dibuja los títulos de los marcadores en un color claro para que se puedan leer sobre teselas oscuras.",
+    "search-notes-placeholder": "Buscar notas en el mapa",
+    "no-notes-found": "No se han encontrado notas"
   },
   "geo-map-context": {
     "open-location": "Abrir ubicación",
@@ -2721,7 +2730,8 @@
     "tasks-group-by": "Agrupar por",
     "tasks-sort-manual": "Manual",
     "tasks-sort-by": "Ordenar por",
-    "tasks-group-none": "Ninguno"
+    "tasks-group-none": "Ninguno",
+    "tasks-notify-when-due": "Notificar cuando venzan las tareas"
   },
   "table_context_menu": {
     "delete_row": "Eliminar fila...",
@@ -3709,7 +3719,8 @@
     "reminder_at_end": "Al final",
     "reminder_before_end": "{{duration}} antes del final",
     "reminder_priority_low": "Prioridad baja",
-    "reminder_priority_high": "Prioridad alta"
+    "reminder_priority_high": "Prioridad alta",
+    "reminder_outlook_suppressed": "No se mostrará mientras la tarea esté hecha o cancelada."
   },
   "sidebar_chat": {
     "title": "Chat de IA",
@@ -5425,7 +5436,8 @@
     "date_today_ahead": "Cualquier número de días después de hoy",
     "date_month_ahead": "Cualquier número de meses después del actual",
     "reminder_range": "Un intervalo, de una fecha a otra",
-    "function_is_edited_on": "Editada en una fecha o en un intervalo de fechas"
+    "function_is_edited_on": "Editada en una fecha o en un intervalo de fechas",
+    "function_is_due_on": "Vence en una fecha o en un intervalo de fechas"
   },
   "lightbox": {
     "pdf": "PDF",
@@ -5641,7 +5653,9 @@
     "next-week": "La próxima semana",
     "clear": "Borrar",
     "done": "Hecho",
-    "no_date_available": "No hay ninguna fecha disponible."
+    "no_date_available": "No hay ninguna fecha disponible.",
+    "no_date": "Sin fecha",
+    "no_time": "Sin hora"
   },
   "canvas": {
     "thin_stroke": "Trazo fino del lápiz",
@@ -6460,7 +6474,68 @@
     "snooze_next_week": "La próxima semana",
     "delete_changed": "El recordatorio ha cambiado, por lo que no se ha eliminado.",
     "delete_failed": "No se ha podido eliminar el recordatorio.",
-    "snooze_tomorrow": "Mañana"
+    "snooze_tomorrow": "Mañana",
+    "snooze_refused": "Este recordatorio ya no es aplicable, por lo que no se ha pospuesto.",
+    "priority_high_description": "Reproduce un sonido y muestra un aviso emergente que permanece hasta que usted lo cierra",
+    "priority_medium_description": "Reproduce un sonido y muestra un aviso emergente durante unos segundos",
+    "priority_low_description": "Solo se suma al recuento de no leídas, sin sonido ni aviso emergente",
+    "due_tomorrow": "Vence mañana",
+    "due_now": "Vence ahora",
+    "overdue_minutes_one": "Venció hace {{count}} minuto",
+    "overdue_minutes_other": "Venció hace {{count}} minutos",
+    "overdue_minutes_many": "Venció hace {{count}} minutos",
+    "due_in_minutes_one": "Vence en {{count}} minuto",
+    "due_in_minutes_other": "Vence en {{count}} minutos",
+    "due_in_minutes_many": "Vence en {{count}} minutos",
+    "overdue_hours_one": "Venció hace {{count}} hora",
+    "overdue_hours_other": "Venció hace {{count}} horas",
+    "overdue_hours_many": "Venció hace {{count}} horas",
+    "request_reschedule_help": "Si se activa, se le pedirá que elija una nueva fecha para este recordatorio. Resulta útil para eventos que no siguen una programación fija, como la renovación de documentos, el vencimiento de nombres de dominio o las citas de seguimiento.",
+    "due_in_hours_one": "Vence en {{count}} hora",
+    "due_in_hours_other": "Vence en {{count}} horas",
+    "due_in_hours_many": "Vence en {{count}} horas",
+    "due_in_weeks_one": "Vence en {{count}} semana",
+    "due_in_weeks_other": "Vence en {{count}} semanas",
+    "due_in_weeks_many": "Vence en {{count}} semanas",
+    "overdue_days_one": "Venció hace {{count}} día",
+    "overdue_days_other": "Venció hace {{count}} días",
+    "overdue_days_many": "Venció hace {{count}} días",
+    "due_in_months_one": "Vence en {{count}} mes",
+    "due_in_months_other": "Vence en {{count}} meses",
+    "due_in_months_many": "Vence en {{count}} meses",
+    "overdue_weeks_one": "Venció hace {{count}} semana",
+    "overdue_weeks_other": "Venció hace {{count}} semanas",
+    "overdue_weeks_many": "Venció hace {{count}} semanas",
+    "due_with_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}} ({{date}})",
+    "mark_as_title": "Marcar como",
+    "mark_as_description": "{{title}} • {{date}}",
+    "mark_completes": "Completa: {{date}}",
+    "overdue_months_one": "Venció hace {{count}} mes",
+    "overdue_months_other": "Venció hace {{count}} meses",
+    "overdue_months_many": "Venció hace {{count}} meses",
+    "mark_skips": "Omite: {{date}}",
+    "mark_ends": "Finaliza la serie",
+    "due_in_days_one": "Vence en {{count}} día",
+    "due_in_days_other": "Vence en {{count}} días",
+    "due_in_days_many": "Vence en {{count}} días",
+    "mark_reminds_again": "Vuelve a recordar: {{date}}",
+    "mark_also_dismisses_one": "Descarta también la notificación de esta fecha: {{date}}",
+    "mark_also_dismisses_other": "Descarta también {{count}} notificaciones de esta fecha: {{date}}",
+    "mark_also_dismisses_many": "Descarta también {{count}} notificaciones de esta fecha: {{date}}",
+    "mark_zone": "Las horas corresponden a la zona horaria {{zone}}.",
+    "mark_choose_again": "Las opciones han cambiado. Vuelva a elegir.",
+    "mark_not_restored": "La tarea ha vuelto a cambiar, por lo que no se ha restaurado.",
+    "mark_moved": "Próxima: {{date}}. Al deshacer se restaura la tarea, no la notificación.",
+    "mark_gone": "Esta notificación ya no está vigente. Compruebe la tarea.",
+    "mark_covers_one": "Cada opción descarta {{count}} notificación.",
+    "mark_covers_other": "Cada opción descarta {{count}} notificaciones.",
+    "mark_covers_many": "Cada opción descarta {{count}} notificaciones.",
+    "mark_unsure": "Trilium no ha podido confirmar la respuesta. Compruebe la tarea antes de volver a intentarlo.",
+    "open_task": "Abrir la tarea",
+    "mark_dismisses_one": "Descarta la notificación",
+    "mark_dismisses_other": "Descarta {{count}} notificaciones",
+    "mark_dismisses_many": "Descarta {{count}} notificaciones"
   },
   "note-map": {
     "button-links": "Enlaces\n\nLos enlaces internos y las relaciones entre «{{title}}» y otras notas. El menú de tres puntos establece qué notas se incluyen.",
@@ -6526,7 +6601,7 @@
     "snoozed": "Pospuesto",
     "snoozed_until": "Pospuesto hasta {{time}}",
     "invalid": "No válido",
-    "invalid_hint": "No se puede leer este recordatorio. Cambie su etiqueta #reminder en los atributos de la nota, o elimínelo.",
+    "invalid_hint": "No se puede leer este recordatorio. Cambie su etiqueta {{label}} en los atributos de la nota, o elimínelo.",
     "notifications_off": "Las dos notificaciones están desactivadas.",
     "longhand_notice": "Al cambiar la fecha y la hora, el evento del calendario también se moverá a la nueva fecha.",
     "no_end_hint": "Establezca antes un final.",
@@ -6634,7 +6709,8 @@
     "category_off": "Las notificaciones de recordatorios están desactivadas. La lista sigue mostrando los recordatorios.",
     "delete_confirm": "¿Desea eliminar este recordatorio de «{{title}}»?",
     "search_too_long": "Utilice en la búsqueda 10 palabras y 1000 caracteres como máximo.",
-    "retry": "Volver a intentarlo"
+    "retry": "Volver a intentarlo",
+    "mark_as": "Marcar como..."
   },
   "tasks_view": {
     "new-task-placeholder": "Añada una tarea",
@@ -6696,5 +6772,46 @@
     },
     "set-priority": "Establecer la prioridad",
     "restore-details": "Volver a colocar la tarea junto a la lista"
+  },
+  "reminder_classes": {
+    "task_closed": "Tarea cerrada",
+    "reminder": {
+      "name": "Recordatorio",
+      "task_closed_hint": "Esta tarea está hecha o cancelada, por lo que el recordatorio no genera notificaciones."
+    },
+    "due": {
+      "name": "Fecha de vencimiento",
+      "new_title": "Nueva fecha de vencimiento",
+      "start_date": "Fecha de vencimiento",
+      "edit_title": "Editar la fecha de vencimiento",
+      "notify": "Notificar",
+      "at_start": "Al vencer",
+      "notifications_off": "La notificación está desactivada.",
+      "inherited_hint": "Este aviso lo establece una etiqueta que la tarea hereda, por ejemplo, de su lista de tareas.",
+      "off_elsewhere_hint": "Esta notificación está desactivada por una etiqueta que la tarea hereda, por ejemplo, de su lista de tareas.",
+      "longhand_notice": "Al cambiar la fecha y la hora, también cambiará la fecha de vencimiento de la tarea.",
+      "tree_tooltip": "Recordatorio de vencimiento programado para {{time}}.",
+      "several_hint": "Esta tarea tiene varias notificaciones configuradas. Para cambiarlas, edite los atributos de la nota.",
+      "remind": "Notificar al vencer",
+      "chat_before": "{{duration}} antes de la fecha de vencimiento",
+      "tree_tooltip_dismissed": "Recordatorio de vencimiento programado para {{time}}. Descartado.",
+      "task_closed_hint": "Esta tarea está hecha o cancelada, por lo que la fecha de vencimiento no genera notificaciones.",
+      "chat_follows": "Se mueve con la fecha de vencimiento de la tarea",
+      "defaults_off_elsewhere_hint": "Esta notificación está desactivada por una etiqueta que la lista de tareas hereda.",
+      "tree_tooltip_snoozed": "Recordatorio de vencimiento programado para {{time}}. Pospuesto hasta {{until}}."
+    }
+  },
+  "code_editor": {
+    "folded_code": "Código plegado",
+    "fold_line": "Plegar línea",
+    "unfold_line": "Desplegar línea"
+  },
+  "note_shortcuts": {
+    "name": "Nombre del acceso directo",
+    "title": "Crear acceso directo en el escritorio",
+    "name_protected": "Nombre del acceso directo. Cualquiera que vea su escritorio podrá leerlo.",
+    "create": "Crear acceso directo",
+    "created": "Se ha creado el acceso directo en el escritorio.",
+    "failed": "No se ha podido crear el acceso directo. Asegúrese de que Trilium tenga permiso para escribir en el escritorio."
   }
 }
