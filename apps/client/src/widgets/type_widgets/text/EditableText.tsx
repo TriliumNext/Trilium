@@ -49,7 +49,7 @@ import { TypeWidgetProps } from "../type_widget";
 import AttachmentSaves, { InlineSourceSaves, useNoteEditor } from "./attachment_saves";
 import CKEditor, { CKEditorApi, NotificationEventData, NotificationEventInfo } from "./CKEditor";
 import type { ContentEmbedHandlers } from "./config";
-import { getContentEmbedTools } from "./content_embed_tools";
+import { getContentEmbedTools, insertTextInContentEmbed } from "./content_embed_tools";
 import { useEmbedEditors } from "./editable_embed";
 import EmbedHistories from "./embed_history";
 import getTemplates, { updateTemplateCache } from "./snippets.js";
@@ -264,7 +264,8 @@ export default function EditableText({
         getAttachmentHref,
         openMenu: (embed, anchor) => void openContentEmbedMenu(embed, anchor),
         getTools: getContentEmbedTools,
-        enter: enterEmbed
+        enter: enterEmbed,
+        insertText: insertTextInContentEmbed
     };
 
     const [ linkDialog, setLinkDialog ] = useState<{

@@ -129,6 +129,8 @@ export const EmbedEditorShownContext = createContext<() => void>(() => {});
 export interface EmbeddedCaretEditor {
     /** Focuses the editor with the caret at `edge` of its content. */
     focusAt(edge: EmbedEdge): void;
+    /** Inserts `text` in place of the selection of the editor. */
+    insertText?(text: string): void;
     /**
      * The edge of the content that the arrow key of `event` moves the caret past, or `null` for
      * any other key, while the caret stays in the content and while a list of the editor, such as
@@ -208,6 +210,13 @@ export function useEmbedCaretNavigation(
                 if (!editor || root.closest("[hidden]")) return false;
 
                 editor.focusAt(edge);
+                return true;
+            },
+            insertText(text) {
+                const editor = getEditorRef.current();
+                if (!editor?.insertText || root.closest("[hidden]")) return false;
+
+                editor.insertText(text);
                 return true;
             }
         });

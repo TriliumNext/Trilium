@@ -884,6 +884,24 @@ describe("CodeMirror", () => {
             expect(editor.state.selection.main.head).toBe(0);
         });
 
+        it("inserts text in place of the selection and focuses the editor", () => {
+            editor = build();
+            editor.setText("hello world");
+            editor.dispatch({ selection: { anchor: 6, head: 11 } });
+
+            editor.insertText("2026-09-25");
+            expect(editor.getText()).toBe("hello 2026-09-25");
+            expect(editor.state.selection.main.head).toBe(16);
+            expect(document.activeElement).toBe(editor.contentDOM);
+        });
+
+        it("does not insert text into a read-only editor", () => {
+            editor = build({ readOnly: true });
+            editor.setText("hello");
+            editor.insertText(" world");
+            expect(editor.getText()).toBe("hello");
+        });
+
         it("tells the end of the document that an arrow key moves the cursor past", () => {
             const instance = build();
             editor = instance;

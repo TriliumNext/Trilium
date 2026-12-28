@@ -1,10 +1,12 @@
 import {
-    _getModelData, _setModelData, Bold, ButtonView, ClassicEditor, DropdownView, Essentials, HorizontalLine, ListItemView,
-    Paragraph, SplitButtonView
+    _getModelData, _setModelData, _WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE, Bold, ButtonView,
+    ClassicEditor, DropdownView, Essentials, HorizontalLine, ListItemView, Paragraph,
+    SplitButtonView
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../test/editor-kit.js";
+import ContentEmbed from "./content_embed/content_embed.js";
 import InsertDateTimePlugin, { COMMAND_NAME, DATE_TIME_PRESETS } from "./insert_date_time.js";
 
 describe("InsertDateTimePlugin", () => {
@@ -154,5 +156,72 @@ describe("InsertDateTimePlugin", () => {
         editor.enableReadOnlyMode("test");
         expect(command?.isEnabled).toBe(false);
         editor.disableReadOnlyMode("test");
+    });
+
+    describe("with a selected content embed", () => {
+        async function createEmbedEditor(insertText: ReturnType<typeof vi.fn>) {
+            return createTestEditor(
+                [ Essentials, Paragraph, ContentEmbed, InsertDateTimePlugin ],
+                {
+                    formatDateTime,
+                    contentEmbed: {
+                        insertText
+                    }
+                }
+            );
+        }
+
+        it("inserts the formatted date into the embed editor without replacing it", async () => {
+            const insertText = vi.fn(() => true);
+            const embedEditor = await createEmbedEditor(insertText);
+            _setModelData(
+                embedEditor.model,
+                '[<contentEmbed boxSize="full" language="text-plain" source="abc"></contentEmbed>]'
+            );
+
+            const focusSpy = vi.spyOn(embedEditor.editing.view, "focus");
+            const dropdown = embedEditor.ui.componentFactory.create("dateTime") as DropdownView;
+            dropdown.buttonView.fire("execute");
+
+            expect(insertText).toHaveBeenCalledExactlyOnceWith(
+                expect.any(HTMLElement), "2026-09-25 10:30"
+            );
+            expect(focusSpy).not.toHaveBeenCalled();
+            expect(_getModelData(embedEditor.model)).toContain("<contentEmbed");
+            await embedEditor.destroy();
+        });
+
+        it("falls back to replacing the embed when its editor does not accept text", async () => {
+            const insertText = vi.fn(() => false);
+            const embedEditor = await createEmbedEditor(insertText);
+            _setModelData(
+                embedEditor.model,
+                '[<contentEmbed boxSize="full" language="text-plain" source="abc"></contentEmbed>]'
+            );
+
+            embedEditor.execute(COMMAND_NAME);
+
+            expect(insertText).toHaveBeenCalledOnce();
+            expect(_getModelData(embedEditor.model)).toBe("<paragraph>2026-09-25 10:30[]</paragraph>");
+            await embedEditor.destroy();
+        });
+
+        it("does not insert into the embed when the type-around caret is selected", async () => {
+            const insertText = vi.fn(() => true);
+            const embedEditor = await createEmbedEditor(insertText);
+            _setModelData(
+                embedEditor.model,
+                '[<contentEmbed boxSize="full" language="text-plain" source="abc"></contentEmbed>]'
+            );
+            embedEditor.model.change((writer) => {
+                writer.setSelectionAttribute(_WIDGET_TYPE_AROUND_SELECTION_ATTRIBUTE, "after");
+            });
+
+            embedEditor.execute(COMMAND_NAME);
+
+            expect(insertText).not.toHaveBeenCalled();
+            expect(_getModelData(embedEditor.model)).toBe("<paragraph>2026-09-25 10:30[]</paragraph>");
+            await embedEditor.destroy();
+        });
     });
 });

@@ -556,6 +556,15 @@ export default class CodeMirror extends EditorView {
         this.focus();
     }
 
+    /** Inserts `text` in place of the selection and focuses the editor. */
+    insertText(text: string) {
+        if (this.state.readOnly) {
+            return;
+        }
+        this.dispatch(this.state.replaceSelection(text));
+        this.focus();
+    }
+
     /**
      * The edge of the document that the arrow key of `event`, pressed without modifiers, moves
      * the cursor past, or `null` for any other key, while the cursor stays in the document and
