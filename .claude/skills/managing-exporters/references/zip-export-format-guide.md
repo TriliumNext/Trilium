@@ -18,7 +18,8 @@ attribute in the HTML that the text editor saves, or an attachment with a new ro
 describes what the import does with an archive, so a change of the import counts too.
 
 **The baseline of the guide is Trilium v0.110.0. Every modification after it must say to which version it
-applies:** see [Recording a change](#recording-a-change).
+applies**, in the text and in the [version change log](#the-version-change-log): see
+[Recording a change](#recording-a-change).
 
 Most content is in the database in the same form. The
 [database format guide](../../evolving-the-data-model/references/database-format-guide.md) explains the
@@ -30,11 +31,46 @@ These changes need no update:
   before and after the change, and compare the files of the two archives.
 - The other exports: a single note, Word, PDF, OPML, and pictures.
 
+## The version change log
+
+**Every change after the baseline is also listed on the page `Version change log.md`, with links to all the
+sections of the guide that it updated.** One change often updates several pages, and only the log shows these
+updates together. This is part of the acceptance criterion. The list has this form, with the newest version
+first:
+
+```markdown
+*   v0.112.0 (version 2 of the format)
+    *   Allowed the element `<dialog>` in Safe import ([Allowed HTML](Importing%20an%20archive.md?bookmark=allowed-html))
+*   v0.111.0 (version 2 of the format)
+    *   Added the field `color` to the metadata of a note ([Note objects](Metadata%20file.md?bookmark=note-objects), [JSON Schema of the metadata](Metadata%20file.md?bookmark=json-schema), [Checklist](Writing%20an%20archive.md?bookmark=checklist))
+    *   Renamed the field `memo` of mind maps to `comment` ([Mind maps](JSON%20Schemas/Mind%20maps.md), [Versions](../Trilium%20ZIP%20export%20format.md?bookmark=versions))
+```
+
+- **The item of the version** starts with the version of Trilium that will have the change first, the same one
+  as in the text. All changes of one release are below one item. The parentheses have the version of the format,
+  which is the `formatVersion` that `core/services/export/zip.ts` writes. It rarely changes, so the log is sorted
+  by the version of Trilium. If a PR raises it, `grep -rnE "formatVersion|version 2 of the format"` finds the
+  statements about it.
+- **The item of a change** is one line. It starts with a verb in the past tense, such as _added_, _renamed_ or
+  _allowed_, and names the field, the file or the element. When only the import changed, the line says so,
+  because such a change concerns writers and not readers. A PR with several changes adds an item for each.
+- **The links** follow in parentheses, the main description first. Their text is the heading of the section, or
+  the name of the page when the heading alone says too little, as with _Example_ and _Schema_ below
+  _JSON Schemas_. A new row in _Versions_ on the entry page gets a link too.
+- **When a PR changes something that no release has yet**, correct its item together with the text. The item
+  keeps its version.
+- **Some updates of the guide get no item**: a change that is released with v0.110.0 itself, because it belongs
+  to the baseline, and a correction of a wrong statement, because the format didn't change.
+- **A change of the stored content is in two logs.** The database format guide has a
+  [log of its own](../../evolving-the-data-model/references/database-format-guide.md#the-version-change-log),
+  whose items start with the version of the database.
+
 ## The pages
 
 | Page | Summary |
 |---|---|
 | `Trilium ZIP export format.md` | The entry page: the example tree _Garden_ that all pages share, the terms, the three formats, what an archive doesn't have, the requests of ETAPI, and _Versions_, the differences of archives from earlier releases |
+| `Version change log.md` | What changed after the baseline, the newest version first, with links to all the sections that each change updated. Every modification of the format is listed here. |
 | `Archive layout.md` | The files and folders of a note, the order of the entries, clones, the files for a browser, the ZIP features, and how Trilium chooses names and extensions |
 | `Metadata file.md` | Every field of `!!!meta.json` with its type and default, how the import finds the object of a path, a complete example, and the JSON Schema |
 | `Note content.md` | The data file of each note type, the HTML page and the Markdown dialect of text notes, what Markdown loses, Markdown notes, the roles of attachments, the pictures of notes, protected notes, and the encoding |
@@ -99,8 +135,12 @@ These changes need no update:
      applies, because programs also write archives for released versions of Trilium.
    - Leave out what no release had.
 4. **Change the JSON Schema together with its example**, and validate the example against it.
-5. **Run `sync` and `check --tree dev`** of `docs.mjs` (`writing-documentation` skill).
+5. **Add the change to the [version change log](#the-version-change-log)**, with a link to every section
+   that you updated. `git diff -- "docs/Developer Guide/Developer Guide/Interoperability"` shows them.
 6. **Collapse long code blocks.** In new and changed parts, a code block of more than 30 lines is in an
    expander, which is closed by default. The `writing-documentation` skill shows the form, and the code
    that must stay open.
-7. **Update this index** when a page is added, renamed or removed, or when its subject changes.
+7. **Keep the headings**, because the pages of both format guides and the version change logs link to them.
+   After renaming one, search for links to the old heading.
+8. **Run `sync` and `check --tree dev`** of `docs.mjs` (`writing-documentation` skill).
+9. **Update this index** when a page is added, renamed or removed, or when its subject changes.
