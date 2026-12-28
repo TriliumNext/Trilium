@@ -157,8 +157,8 @@ const CODE_END = "\u{FDD1}";
 const MARKED_CODE = / *\u{FDD0}[^\u{FDD1}]*\u{FDD1}(?:\n+$)?/gu;
 
 /**
- * Clones `range` and reads the text of `selection`, with the whole code of each editor in `root`
- * that is selected as a whole.
+ * Clones `range` and reads its text, with the whole code of each editor in `root` that is selected
+ * as a whole. `range` is the part of `selection` in `root`.
  */
 function readSelection(selection: Selection, range: Range, root: HTMLElement | undefined) {
     const codes: CopiedCode[] = [];
@@ -179,7 +179,7 @@ function readSelection(selection: Selection, range: Range, root: HTMLElement | u
     }
 
     const fragment = range.cloneContents();
-    let text = selection.toString();
+    let text = readText(selection, range);
     for (const marker of markers) {
         marker.remove();
     }
@@ -200,6 +200,24 @@ function readSelection(selection: Selection, range: Range, root: HTMLElement | u
     }
 
     return { fragment, text, hasCode: codes.length > 0 };
+}
+
+/** The text of `range`, a part of `selection`, as the browser copies it. */
+function readText(selection: Selection, range: Range) {
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+    const selectedRange = selection.getRangeAt(0);
+    const isClipped = range.compareBoundaryPoints(Range.START_TO_START, selectedRange) !== 0
+        || range.compareBoundaryPoints(Range.END_TO_END, selectedRange) !== 0;
+    if (!isClipped || !anchorNode || !focusNode) {
+        return selection.toString();
+    }
+
+    // Only a selection has the line breaks between blocks, which `Range.toString()` leaves out.
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    selection.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+    const text = selection.toString();
+    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+    return text;
 }
 
 function createMarker(text: string) {

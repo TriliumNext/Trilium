@@ -321,6 +321,7 @@ describe("clipboard image embed", () => {
         it("copies only the note when the whole page is selected, as Firefox selects all", () => {
             const included = `<div class="ck-content">included</div>`;
             const note = `<p>note</p>${COPIED_CODE}${included}`;
+            const text = `noteExit${CODE}included`;
             const page = (visible: string) => `<div><div class="tree">Tree</div>
                 <div style="display: none">
                     <div class="ck-editor__editable ck-content">Tab</div>
@@ -330,13 +331,20 @@ describe("clipboard image embed", () => {
 
             renderCode(page(""));
             selectContentsOf(document.body);
-            expect(fireClipboardEvent("copy").store["text/html"]).toBe(note);
+            expect(fireClipboardEvent("copy").store)
+                .toEqual({ "text/html": note, "text/plain": text });
 
-            // From the middle of the note to the end of the page.
+            // From the end of the page back to the middle of the note.
             const start = document.querySelector("p")?.firstChild;
             if (!start) throw new Error("Expected the text.");
-            window.getSelection()?.setBaseAndExtent(start, 2, document.body, 1);
-            expect(fireClipboardEvent("copy").store["text/html"]).toBe(note.replace("no", ""));
+            const selection = window.getSelection();
+            selection?.setBaseAndExtent(document.body, 1, start, 2);
+            expect(fireClipboardEvent("copy").store).toEqual({
+                "text/html": note.replace("no", ""), "text/plain": text.replace("no", "")
+            });
+            expect([ selection?.anchorNode, selection?.anchorOffset ])
+                .toEqual([ document.body, 1 ]);
+            expect([ selection?.focusNode, selection?.focusOffset ]).toEqual([ start, 2 ]);
 
             const editor = `<div class="ck-editor__editable ck-content">Editor</div>`;
             const otherNote = `<div class="ck-content">Another note</div>`;
@@ -350,8 +358,9 @@ describe("clipboard image embed", () => {
             const shownNote = document.querySelector("#note");
             if (!shownNote) throw new Error("Expected the note.");
             window.getSelection()?.setBaseAndExtent(document.body, 0, shownNote, 2);
-            expect(fireClipboardEvent("copy").store["text/html"])
-                .toBe(note.replace(included, ""));
+            expect(fireClipboardEvent("copy").store).toEqual({
+                "text/html": note.replace(included, ""), "text/plain": text.replace("included", "")
+            });
         });
     });
 
