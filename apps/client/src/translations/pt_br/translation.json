@@ -201,7 +201,14 @@
     "single_html_tooltip": "Arquivo HTML único, com as imagens e anexos da nota incorporados nele.",
     "format_pdf_name": "PDF…",
     "export_as_pdf": "Exportar como PDF…",
-    "format_original_name": "Formato original"
+    "format_original_name": "Formato original",
+    "share_tooltip": "Uma página web que parece notas compartilhadas, pronta para ser colocada em qualquer servidor web.",
+    "pdf_tooltip": "Abre a pré-visualização de impressão com a opção \"Salvar como PDF\" selecionada.",
+    "svg_tooltip": "Uma imagem vetorial, nítida em qualquer tamanho.",
+    "png_tooltip": "Uma imagem com o dobro do seu tamanho na tela.",
+    "format_image_options_name": "Imagem…",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV"
   },
   "help": {
     "noteNavigation": "Navegação de notas",
@@ -300,7 +307,20 @@
   "include_note": {
     "dialog_title": "Incluir nota",
     "label_note": "Nota",
-    "button_include": "Incluir nota"
+    "button_include": "Incluir nota",
+    "box_size": "Tamanho da caixa",
+    "size_compact": "Compacto",
+    "size_resizable": "Redimensionável",
+    "size_resizable_description": "Uma caixa que pode ser redimensionada para qualquer tamanho.",
+    "size_full_description": "Todo o conteúdo.",
+    "size_expandable": "Expansível",
+    "size_expandable_description": "Apenas o título, até ele ser expandido.",
+    "inserted_as_image": "Essa nota foi inserida como uma imagem.",
+    "size_hint": "O tamanho pode ser alterado posteriormente.",
+    "image_size_hint": "A imagem pode ser redimensionada posteriormente.",
+    "missing_note": "A nota com o ID {{noteId}} não foi encontrada.",
+    "missing_attachment": "O anexo com o ID {{attachmentId}} não foi encontrado.",
+    "unknown_kind": "Esse conteúdo necessita de uma versão mais recente do Trilium."
   },
   "info": {
     "modalTitle": "Mensagem informativa",
@@ -3760,7 +3780,8 @@
     "hidden": "<p>Árvore escondida é usada para registrar vários dados em nivel de aplicativo que podem se manter ocultos da visão do usuário a maioria do tempo.</p><p>Tenha certeza que você sabe o que está fazendo. Mudanças incorretas na sub-árvore podem potencialmente quebrar o aplicativo.</p>",
     "launchbar_command_launcher": "<p>Atalho de teclado para essa ação de inicializador pode ser configurada em Opções -&gt; Atalhos.</p>",
     "launchbar_history_navigation": "<p>Botões de Anterior e Próximo permitem que você se mova no histórico de navegação.</p><p>Esses inicializadores estão ativos apenas na versão desktop e serão ignorados na edição de servidor, onde você pode usar os botões nativos do navegador.</p>",
-    "launchbar_intro": "<p>Bem-vindo às configurações da Launchbar.</p><p>Você pode fazer o seguinte aqui:</p><ul><li>Mover inicializadores disponíveis para a lista visível (colocando eles na launchbar) ao arrastá-los</li><li>Mover inicializadores visíveis para a lista de disponíveis (omitindo eles da launchbar) ao arrastá-los.</li><li>Você pode reordenar os itens na lista ao arrastá-los</li><li>Você pode criar novos inicializadores ao clicar com o botão direito na pasta \"Inicializadores visíveis\"</li><li>Se você quiser voltar para as condições padrões, você pode encontrar \"recompor\" no menu contextual.</li></ul>"
+    "launchbar_intro": "<p>Bem-vindo às configurações da Launchbar.</p><p>Você pode fazer o seguinte aqui:</p><ul><li>Mover inicializadores disponíveis para a lista visível (colocando eles na launchbar) ao arrastá-los</li><li>Mover inicializadores visíveis para a lista de disponíveis (omitindo eles da launchbar) ao arrastá-los.</li><li>Você pode reordenar os itens na lista ao arrastá-los</li><li>Você pode criar novos inicializadores ao clicar com o botão direito na pasta \"Inicializadores visíveis\"</li><li>Se você quiser voltar para as condições padrões, você pode encontrar \"recompor\" no menu contextual.</li></ul>",
+    "share": "<p>Aqui você pode encontrar todas as notas compartilhadas.</p>"
   },
   "app_links": {
     "note_not_found": "O link aponta para uma nota que não está no banco de dados.",
@@ -3769,5 +3790,11 @@
   },
   "keyring": {
     "origin": "Origem"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description_long": "No Samsung Notes, compartilhe ou salve a nota como um \"Arquivo Samsung Notes\", então escolha um ou mais arquivos .sdocx. Cada arquivo é importado como uma nota separada.",
+    "choose_file": "Arquivos Samsung Notes (.sdocx)",
+    "import": "Importar"
   }
 }
