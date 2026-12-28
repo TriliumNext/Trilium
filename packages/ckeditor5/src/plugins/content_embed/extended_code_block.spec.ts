@@ -211,6 +211,19 @@ describe("ExtendedCodeBlock", () => {
                     + ` language="text-plain" source=""></contentEmbed>]`);
         });
 
+        it("removes the typed fence while preserving the rest of an existing line", async () => {
+            const { editor } = await createEditor({}, [ Autoformat ]);
+
+            setModelData(editor.model, "<paragraph>[]existing text</paragraph>");
+            for (const character of "```") {
+                editor.execute("insertText", { text: character });
+            }
+
+            expect(getModelData(editor.model))
+                .toBe(`[<contentEmbed boxSize="full" editable="true" hideTitle="true"`
+                    + ` language="text-plain" source="existing text"></contentEmbed>]`);
+        });
+
         it("keeps a fence that the user selected instead", async () => {
             const { editor } = await createEditor({}, [ Autoformat ]);
             const fence = "```";

@@ -118,19 +118,20 @@ class ExtendedCodeBlockCommand extends CodeBlockCommand {
         this.isEnabled = !!first(getReplaceableBlocks(this.editor.model));
     }
 
-    override execute(options: { language?: string } = {}) {
+    override execute(options: { language?: string; usePreviousLanguageChoice?: boolean } = {}) {
         const editor = this.editor;
         const model = editor.model;
         const language = options.language || this.language;
         const blocks = [ ...getReplaceableBlocks(model) ];
-        const isFence = blocks.length === 1 && isFenceTyped(editor, blocks[0]);
+        const isFence = blocks.length === 1 && isFenceTyped(editor, blocks[0], !!options.usePreviousLanguageChoice);
 
         this.language = language;
         model.change((writer) => {
             const codeBlocks = getSiblingRuns(blocks).map((run) => {
                 const codeBlock = writer.createElement("contentEmbed", {
                     language,
-                    source: isFence ? "" : run.map((block) => getCode(editor, block)).join("\n"),
+                    source: isFence ? getCode(editor, run[0]).slice(CODE_FENCE.length)
+                        : run.map((block) => getCode(editor, block)).join("\n"),
                     boxSize: "full",
                     hideTitle: true,
                     editable: true
@@ -193,15 +194,14 @@ function getCode(editor: Editor, block: ModelElement) {
 const CODE_FENCE = "```";
 
 /**
- * Whether the caret ends `block`, and `block` is nothing but the fence — the selection the
- * autoformat runs this command from.
+ * Whether the caret follows a fence at the start of the block. Autoformat can run with text
+ * after the caret, and replaces the block before CKEditor's live range removes the fence.
  */
-function isFenceTyped(editor: Editor, block: ModelElement) {
+function isFenceTyped(editor: Editor, block: ModelElement, isAutoformat: boolean) {
     const selection = editor.model.document.selection;
     const caret = selection.getFirstPosition();
-    return selection.isCollapsed && !!caret
-        && caret.isEqual(editor.model.createPositionAt(block, "end"))
-        && getCode(editor, block) === CODE_FENCE;
+    return selection.isCollapsed && !!caret && caret.parent === block && caret.offset === CODE_FENCE.length
+        && (isAutoformat ? getCode(editor, block).startsWith(CODE_FENCE) : getCode(editor, block) === CODE_FENCE);
 }
 
 declare module "ckeditor5" {

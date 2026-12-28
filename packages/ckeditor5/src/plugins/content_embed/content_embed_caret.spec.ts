@@ -6,6 +6,7 @@ import {
     Essentials,
     HorizontalLine,
     ImageInlineEditing,
+    List,
     MentionEditing,
     Paragraph,
     Table,
@@ -291,6 +292,23 @@ describe("ContentEmbedCaret leaving an embed", () => {
         expect(plugin.insertParagraphBeside(getEmbedContent(editor), "start", false)).toBe(true);
         expect(getModelData(editor.model))
             .toBe(`${AB}<paragraph>[]</paragraph>${EMBED}<paragraph></paragraph>${CD}`);
+    });
+
+    it("starts the next list item when leaving a code block at the end", async () => {
+        const listEditor = await createTestEditor([ ...TEXT_PLUGINS, List ]);
+        const listPlugin = listEditor.plugins.get(ContentEmbedCaret);
+        setModelData(listEditor.model, `<paragraph listIndent="0" listItemId="a" listType="bulleted">item</paragraph>`
+            + `<contentEmbed language="text-plain" listIndent="0" listItemId="a" listType="bulleted"`
+            + ` source="code"></contentEmbed>`);
+
+        expect(listPlugin.insertParagraphBeside(getEmbedContent(listEditor), "end", false)).toBe(true);
+        const selection = listEditor.model.document.selection.getFirstPosition();
+        const paragraph = selection?.parent;
+        expect(paragraph?.is("element", "paragraph")).toBe(true);
+        expect(paragraph?.getAttribute("listType")).toBe("bulleted");
+        expect(paragraph?.getAttribute("listIndent")).toBe(0);
+        expect(paragraph?.getAttribute("listItemId")).toBeTruthy();
+        expect(paragraph?.getAttribute("listItemId")).not.toBe("a");
     });
 
     it("replaces the embed with a paragraph that takes the caret, in one undo step", () => {
