@@ -364,6 +364,17 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
                     enabled: noSelectedNotes && notOptionsOrHelp,
                     handler: () => void showImageCompressionDialog({ type: "note", noteId: note.noteId })
                 },
+                // The list of sizes is empty where the system has no desktop shortcuts.
+                !!window.electronApi?.noteShortcuts.getIconSizes().length && {
+                    title: t("note_actions.create_desktop_shortcut"),
+                    uiIcon: "bx bx-desktop",
+                    enabled: noSelectedNotes,
+                    handler: async () => {
+                        const { createShortcutOnDesktop } =
+                            await import("../services/note_shortcuts.js");
+                        await createShortcutOnDesktop(note, resolved.notePath);
+                    }
+                },
 
                 { kind: "separator" },
 

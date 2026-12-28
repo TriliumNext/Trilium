@@ -96,11 +96,11 @@ Every desktop file already passes the link as `%U` in `Exec=`, and `trilium.sh` 
 
 ## Desktop shortcuts
 
-_Create shortcut on desktop_, in the _Advanced_ submenu of the Note menu, creates a file on the desktop of the computer that opens the note with an app link. The [User Guide](https://docs.triliumnotes.org/user-guide/advanced-usage/app-links#desktop-shortcuts) describes it as users see it.
+_Create shortcut on desktop_, in the _Advanced_ submenu of the Note menu and of the context menu of the note tree, creates a file on the desktop of the computer that opens the note with an app link. The [User Guide](https://docs.triliumnotes.org/user-guide/advanced-usage/app-links#desktop-shortcuts) describes it as users see it.
 
 | File | Content |
 | --- | --- |
-| `apps/client/src/services/note_shortcuts.ts` | `createShortcutOnDesktop()` asks for the name, draws the icon and sends the request. The menu item is `DesktopShortcutItem` in `NoteActions.tsx`. |
+| `apps/client/src/services/note_shortcuts.ts` | `createShortcutOnDesktop()` asks for the name, draws the icon and sends the request. The menu items are `DesktopShortcutItem` in `NoteActions.tsx` and a row of `buildTreeContextMenuItems()` in `tree_context_menu.ts`. |
 | `apps/client/src/services/note_icon_picture.ts` | `drawIconPicture()` draws an icon on a disc, for shortcuts and for system notifications. |
 | `apps/desktop/src/services/note_shortcuts/shortcuts.ts` | The part that all systems share: the validation and the approval of a request, the name, the icon file, and the step that puts the shortcut on the desktop. |
 | `windows.ts`, `macos.ts` and `linux.ts` in the same folder | The `ShortcutFormat` of each system. `FORMATS` in `shortcuts.ts` lists them. |
@@ -117,7 +117,7 @@ Each system has its own kind of file:
 
 Trilium creates a shortcut in these steps:
 
-1.  When the _Advanced_ submenu opens, the client calls `getIconSizes()`. An empty list hides the menu item. The list is empty in the portable version, in a Flatpak, and on a Linux desktop that shows no files.
+1.  When the _Advanced_ submenu of the Note menu or the context menu of the note tree opens, the client calls `getIconSizes()`. An empty list hides the menu item. The list is empty in the portable version, in a Flatpak, and on a Linux desktop that shows no files.
 2.  After a click, the client asks for the name, draws the icon in each size and calls `createOnDesktop()`.
 3.  The main process validates the request and asks the user to confirm it in a native dialog.
 4.  It writes the icon file and a draft of the shortcut to the `note-shortcuts` folder in the Electron profile. The name of an icon file is a hash of its content, so equal icons share a file. Trilium never deletes icon files, because a shortcut can still use them.
