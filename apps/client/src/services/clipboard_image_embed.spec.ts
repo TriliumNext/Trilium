@@ -131,6 +131,16 @@ describe("clipboard image embed", () => {
             expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
         });
 
+        it("leaves the event alone without clipboard data", () => {
+            renderAndSelect(`<div class="ck-content"><p>text <img src="${REFERENCE}"></p></div>`);
+
+            const event = new Event("copy", { bubbles: true, cancelable: true });
+            document.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(false);
+            expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
+        });
+
         it("leaves a selection inside a single text node to the browser", () => {
             const container = render(`<div class="ck-content"><p>plain text</p></div>`);
             const text = container.querySelector("p")?.firstChild;
