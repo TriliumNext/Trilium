@@ -5,8 +5,8 @@
     "theme_color": "#333333",
     "background_color": "#1F1F1F",
     "display": "standalone",
-    "scope": "/",
-    "start_url": "/",
+    "scope": "./",
+    "start_url": "./",
     "display_override": [
         "window-controls-overlay"
     ],
