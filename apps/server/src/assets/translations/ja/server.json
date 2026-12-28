@@ -777,5 +777,14 @@
     "ends-on": "{{- end}} に終了します。",
     "due-text": "期限: {{- start}}。",
     "mark-as": "ステータスを変更..."
+  },
+  "note_shortcuts": {
+    "description": "Trilium Notesでノートを開きます。",
+    "untitled": "ノート",
+    "approve_title": "デスクトップにショートカットを作成",
+    "approve_message": "デスクトップにショートカット \"{{- name}}\" を作成しますか？",
+    "approve_detail": "この確認に心当たりがない場合はキャンセルしてください。ノートまたはスクリプトによって要求された可能性があります。",
+    "approve_cancel": "キャンセル",
+    "approve_create": "作成"
   }
 }
