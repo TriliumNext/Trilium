@@ -1,8 +1,9 @@
-name: FreeBSD server
+name: Nightly FreeBSD server
+# Separate from nightly.yml, which announces fixes since its last successful run, so that a
+# failure on FreeBSD does not count as a failed nightly.
 on:
-  push:
-    branches:
-      - feature/freebsd_server
+  schedule:
+    - cron: "0 2 * * *" # the same time as nightly.yml
   workflow_dispatch:
 
 concurrency:
@@ -14,11 +15,14 @@ permissions:
 
 jobs:
   server:
+    if: ${{ github.repository == vars.REPO_MAIN }}
     name: ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
     uses: ./.github/workflows/freebsd-server.yml
+    permissions:
+      contents: write
     with:
       arch: ${{ matrix.arch }}

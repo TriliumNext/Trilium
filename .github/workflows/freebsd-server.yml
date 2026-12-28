@@ -13,6 +13,8 @@ permissions:
 env:
   # GitHub has no FreeBSD runners. The arm64 VM is emulated on an x64 runner, so it is much slower.
   VM_ARCH: ${{ inputs.arch == 'arm64' && 'aarch64' || '' }}
+  # An addon built on 14 also loads on 15, but not the other way around.
+  ADDON_RELEASE: "14.4"
 
 jobs:
   addon:
@@ -27,11 +29,22 @@ jobs:
             apps/server
             scripts
 
+      - name: Read the better-sqlite3 version
+        id: version
+        run: echo "version=$(jq -r '.dependencies["better-sqlite3"]' apps/server/package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the compiled addon
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: freebsd-${{ inputs.arch }}.node
+          key: better-sqlite3-freebsd${{ env.ADDON_RELEASE }}-${{ inputs.arch }}-${{ steps.version.outputs.version }}-${{ hashFiles('scripts/build-freebsd-better-sqlite3.sh') }}
+
       - name: Compile in FreeBSD
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
-          # An addon built on 14 also loads on 15, but not the other way around.
-          release: "14.4"
+          release: ${{ env.ADDON_RELEASE }}
           arch: ${{ env.VM_ARCH }}
           prepare: pkg install -y node24 npm-node24 python3 gmake
           run: sh scripts/build-freebsd-better-sqlite3.sh freebsd-${{ inputs.arch }}.node
@@ -96,3 +109,22 @@ jobs:
           prepare: pkg install -y node24 curl
           run: sh apps/server/scripts/check-server-archive.sh upload/*.tar.xz
           copyback: false
+
+  publish:
+    name: Publish to the nightly release
+    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: TriliumNotes server freebsd ${{ inputs.arch }}
+          path: upload
+
+      # Uploads the file only, since nightly.yml can be writing the release's notes meanwhile.
+      - name: Upload the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload nightly upload/*.tar.xz --clobber --repo "$GITHUB_REPOSITORY"
