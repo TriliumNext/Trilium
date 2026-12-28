@@ -92,7 +92,7 @@ The connection of the primary admin with OpenID Connect. It replaces the table `
 | `notes.ownerId` | The [owner](Access%20to%20notes.md) | Yes | No |
 | `etapi_tokens.userId` | The user whose rights the [token](External%20access%20and%20sync.md) has | Yes | No |
 | `notifications.userId` | The recipient. `NULL` for the admins. | Yes | Yes |
-| `entity_changes.userId` | Meant for the user who made the change. Only filled for rows from before the migration, with the primary admin. | No |  |
+| `entity_changes.userId` | Meant for the user who made the change, but not used yet. New rows have `NULL`, and `seedAdminUser()` replaces it with the primary admin at each start. | No |  |
 
 The option `adminUserId` contains the ID of the primary admin and isn't synchronized.
 

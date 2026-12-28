@@ -54,15 +54,15 @@ There is one session for each note that is open in an editor. It exists only in 
 
 ### When the editors differ
 
-The transformations of CKEditor don't always lead to the same result, mostly after many operations at once. Half a second after the last change, each editor sends a hash of its content, and the server compares them. If they differ, or if an operation fails, the session starts over with the content of the editor that saves. The others lose the changes that weren't accepted yet, and all lose their undo history.
+The transformations of CKEditor don't always lead to the same result, mostly after many operations at once. Half a second after the last change, each editor sends a hash of its content, and the server compares them. If the content of an editor with write access differs, or an operation fails in it, the session starts over with the content of the editor that saves. The others lose the changes that weren't accepted yet, and all lose their undo history. If this happens in a read-only editor, only that editor joins again.
 
 This is rare for text notes. For code notes, it didn't happen in the random tests, because plain text is much simpler.
 
 ## Access
 
 *   To join, a user needs read access. Without write access, they follow the changes in a read-only editor, and the server ignores their operations and snapshots.
-*   The server checks the access when a user joins, and again when `ws.reloadFrocaForUser()` is called. A user who lost access is removed. One whose right to write changed joins again.
-*   A note that is deleted, becomes protected or gets another type isn't checked again.
+*   The server checks the access when a user joins, and again when `ws.reloadFrocaForUser()` is called. It also checks at the next message of a session after `getNoteVisibilityVersion()` changed, for example because a note was deleted. A user who lost access is removed. One whose right to write changed joins again.
+*   Protecting a note or changing its type doesn't cause a check. The session goes on until something else causes one.
 
 ## Limits
 
