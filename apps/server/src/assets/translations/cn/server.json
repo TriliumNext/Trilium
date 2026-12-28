@@ -777,5 +777,14 @@
     "ends-on": "至 {{- end}} 止。",
     "due-text": "到期日为 {{- start}}。",
     "mark-as": "标记为…"
+  },
+  "note_shortcuts": {
+    "description": "在 Trilium Notes 中打开这篇笔记。",
+    "untitled": "笔记",
+    "approve_title": "创建桌面快捷方式",
+    "approve_message": "要在桌面上创建快捷方式「{{- name}}」吗？",
+    "approve_detail": "如果你没料到会出现这个询问，请取消：可能是某篇笔记或某个脚本发起的请求。",
+    "approve_cancel": "取消",
+    "approve_create": "创建"
   }
 }
