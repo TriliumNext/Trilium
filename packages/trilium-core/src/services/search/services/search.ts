@@ -122,7 +122,9 @@ function searchFromNoteWithContext(note: BNote): {
 }
 
 function searchFromRelation(note: BNote, relationName: string) {
-    const scriptNote = note.getRelationTarget(relationName);
+    // Also a script that the user cannot see, since only an admin can have set a relation to one that
+    // runs (`startsForeignScript()`).
+    const scriptNote = becca.allNotes[note.getRelationValue(relationName) ?? ""];
 
     const log = getLog();
     if (!scriptNote) {
@@ -161,7 +163,9 @@ function searchFromRelation(note: BNote, relationName: string) {
     }
 
     // we expect either array of noteIds (strings) or notes, in that case we extract noteIds ourselves
-    return typeof result[0] === "string" ? result : result.map((item) => item.noteId);
+    const noteIds: string[] = typeof result[0] === "string" ? result : result.map((item) => item.noteId);
+    // A script can find hidden notes with SQL.
+    return noteIds.filter((noteId) => !(noteId in becca.allNotes) || becca.canSeeNote(noteId));
 }
 
 export function loadNeededInfoFromDatabase() {

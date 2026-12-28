@@ -68,6 +68,7 @@ In this example, with Dave as a fourth user:
 | Manage grants | To own the note itself |
 | Publish the note, or stop it | To own the note itself |
 | Change the attributes in the next table | To own the note itself |
+| Set a relation that [starts a backend script](Trust%20in%20scripts.md) of somebody else, such as `~searchScript` | Admin only |
 | See or restore a deleted note | To own the note itself |
 | Change a system note | Admin only |
 

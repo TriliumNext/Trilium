@@ -47,6 +47,15 @@ A refused script throws a `ForbiddenError` with the reason `untrusted-script`. I
 
 A new way to run the content of a note has to call one of these functions.
 
+## Who can start a backend script
+
+A script of an admin has the rights of the server, whoever starts it. Members can't run one directly, so they can't set a relation that starts one either: `~searchScript` and the relations that start with `runOn`, also with the prefix `child:`. `BAttribute` refuses the relation when it is saved, on the member's own notes too. `startsForeignScript()` in `battribute.ts` decides this.
+
+*   Admins can set these relations on any note. The script then runs when a member opens the search or causes the event, even if the member can't see the script or a note that it includes.
+*   Members can remove such a relation from a note that they can edit, but not change it.
+*   Members can point these relations at their own scripts, which never run on the server.
+*   A new note gets the `child:` relations of its parent, and a restored note keeps its relations. In a copy or an import by a member, these relations get the prefix `disabled:`.
+
 ## Copies and templates
 
 A copy belongs to the user who makes it, so it is trusted for them. Somebody could share a note with a hidden script and wait until it is copied. For this reason:

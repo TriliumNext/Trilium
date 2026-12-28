@@ -36,8 +36,8 @@ These are known. Most of them need the right guess:
 *   Styles, themes and icon packs are judged by who can edit them now. What an editor changed there takes effect after they lose their access.
 *   Only the owner can set `#share…` labels on a published note, but somebody who can edit it can go around this. They add `~inherit` or `~template` with a published note of their own that has these labels.
 *   Handlers under `/custom` run with the rights of the server, whoever calls them.
-*   A member can start any backend script of an admin that they can see, with `~searchScript` in a search note of their own. The script reads the Becca as that member, but its SQL queries return everything.
-*   A script that runs on an event doesn't run if the user who causes the event can't see the script.
+*   A backend script that a member starts through a [relation of an admin](Trust%20in%20scripts.md) sees only the notes of that member through the API, but its SQL queries read and write everything. `api.originEntity` can come from the member, so the script must not trust its title, content or attributes.
+*   A relation that an admin sets on a note also starts the script for the notes that inherit from it. A member who can see a template with `~runOnNoteChange` starts the script by using that template.
 *   With `noAuthentication`, all requests act for the server. If there are members, only scripts that belong to admins run then.
 *   If a server goes back to a single user, a desktop app that synchronizes with it receives the scripts of the deleted users, but not the information that they are untrusted.
 

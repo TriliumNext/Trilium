@@ -25,6 +25,7 @@ Members can only read system notes. Two of them are exceptions, `_share` and `_u
 | New branch: write access to the note too | A clone of a note that the user can only read | The clone could make the note writable |
 | `becca.ensureCanShareNote()` | Publishing a note of another user | It makes the note visible to everybody |
 | `isOwnerOnlyAttribute()` | Attributes such as `#shareAlias` or `#inbox` on a note of another user | They publish the note, or redirect new notes |
+| `startsForeignScript()` | A relation that starts a backend script of another user, such as `~searchScript` or `~runOnNoteChange` | The script runs with the rights of the server. See [Trust in scripts](Trust%20in%20scripts.md) |
 | Script notes | A change of a script by anybody but its owner and admins | It would run with the rights of others. See [Trust in scripts](Trust%20in%20scripts.md) |
 | Target of a relation | A relation to a note that the user can't see | It would show that the note exists |
 | `ensureKeyIsFree()` | A new entity with the ID of an existing or deleted one | It would overwrite something the user can't see |

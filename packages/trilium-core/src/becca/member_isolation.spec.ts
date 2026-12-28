@@ -14,11 +14,13 @@ import * as cls from "../services/context.js";
 import eventService from "../services/events.js";
 import handlers from "../services/handlers.js";
 import { getIconPacks } from "../services/icon_packs.js";
+import { addImportedAttribute } from "../services/import/utils.js";
 import zipImport from "../services/import/zip.js";
 import { getLog } from "../services/log.js";
 import noteService, { checkImageAttachments } from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
 import { canOnlyAdminsEdit, ensureScriptTrusted } from "../services/script_trust.js";
+import * as scriptingGuard from "../services/scripting_guard.js";
 import searchService from "../services/search/services/search.js";
 import specialNotesService from "../services/special_notes.js";
 import { getSql } from "../services/sql/index.js";
@@ -282,6 +284,153 @@ describe.skipIf(isBrowserRuntime)("member isolation", () => {
             expect([ text, script ].map(({ noteId }) => permissionService.canUserWriteNote(noteId, malloryId))).toEqual([ true, false ]);
             // Nobody else can change the script, so the shared folder does not keep it from running.
             expect([ text, script ].map(({ noteId }) => canOnlyAdminsEdit(noteId))).toEqual([ false, true ]);
+        });
+
+        it("lets only admins start a backend script of someone else through a relation", async () => {
+            const { script, other, note } = cls.initAsSystem(() => {
+                const script = createScript("root");
+                const other = createScript("root");
+                permissionService.setUserAccess(script.noteId, malloryId, false);
+                permissionService.setUserAccess(other.noteId, malloryId, false);
+                return { script, other, note: createNote(malloryHome, "iso started", malloryId) };
+            });
+            asUser(malloryId, () => {
+                for (const name of [ "searchScript", "runOnNoteTitleChange", "runonnotechange", "child:runOnNoteCreation", "child:child:searchScript" ]) {
+                    expect(() => note.addRelation(name, script.noteId), name).toThrow(/Only admins/);
+                    expect(note.getOwnedRelations(name), name).toEqual([]);
+                }
+                expect(note.addRelation("isoPlain", script.noteId).value).toBe(script.noteId);
+                expect(note.addLabel("searchScript", script.noteId).value).toBe(script.noteId);
+                // A script of a member never runs on the server.
+                const own = createScript(malloryHome);
+                expect(note.addRelation("runOnNoteChange", own.noteId).value).toBe(own.noteId);
+            });
+            const { status } = await CoreApiTester.build().put(`/api/notes/${note.noteId}/attribute`, {
+                session: { userId: malloryId }, body: { type: "relation", name: "searchScript", value: script.noteId }
+            });
+            expect(status).toBe(403);
+
+            // What an admin set stays as it is, or goes.
+            const relation = cls.initAsSystem(() => note.addRelation("searchScript", script.noteId));
+            asUser(malloryId, () => {
+                relation.position = 5;
+                expect(relation.save().value).toBe(script.noteId);
+                relation.value = other.noteId;
+                expect(() => relation.save()).toThrow(/Only admins/);
+                expect(relation.value).toBe(script.noteId);
+                relation.isInheritable = true;
+                expect(() => relation.save()).toThrow(/Only admins/);
+                relation.markAsDeleted();
+            });
+            expect(note.hasRelation("searchScript")).toBe(false);
+        });
+
+        it("copies a relation to a script of an admin only where the admin meant it", async () => {
+            const { script, folder, note } = cls.initAsSystem(() => {
+                const script = createScript("root");
+                permissionService.setUserAccess(script.noteId, malloryId, false);
+                const folder = createNote(malloryHome, "iso script folder", malloryId);
+                folder.addRelation("child:runOnNoteTitleChange", script.noteId);
+                const note = createNote(malloryHome, "iso with script", malloryId);
+                note.addRelation("runOnNoteTitleChange", script.noteId);
+                return { script, folder, note };
+            });
+            const relationsOf = (note: BNote) => note.getOwnedAttributes().map(({ name, value }) => [ name, value ]);
+            const active = [ [ "runOnNoteTitleChange", script.noteId ] ];
+            const disabled = [ [ "disabled:runOnNoteTitleChange", script.noteId ] ];
+
+            expect(relationsOf(asUser(malloryId, () => createNote(folder.noteId, "iso new")))).toEqual(active);
+            const copy = asUser(malloryId, () => noteService.duplicateSubtree(note.noteId, malloryHome).note);
+            expect(relationsOf(copy)).toEqual(disabled);
+            asUser(malloryId, () => {
+                const [ relation ] = copy.getOwnedRelations("disabled:runOnNoteTitleChange");
+                relation.name = "runOnNoteTitleChange";
+                expect(() => relation.save()).toThrow(/Only admins/);
+            });
+
+            asUser(malloryId, () => addImportedAttribute(copy, "relation", "searchScript", script.noteId, {}));
+            expect(relationsOf(copy)).toContainEqual([ "disabled:searchScript", script.noteId ]);
+            const root = asUser(malloryId, () => createNote(malloryHome, "iso import"));
+            const buffer = zipSync({
+                "!!!meta.json": strToU8(JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [ {
+                    noteId: "isoZipStart1", title: "start", type: "text", mime: "text/html", format: "html", isClone: false,
+                    notePath: [ "isoZipStart1" ], dataFileName: "start.html", attachments: [],
+                    attributes: [ { type: "relation", name: "runOnNoteChange", value: "_isoStartScript", isInheritable: false, position: 10 } ]
+                } ] })),
+                "start.html": strToU8("<p>1</p>")
+            });
+            // An archive names a note outside of it only by the ID of a system note.
+            cls.initAsSystem(() => {
+                createForced("_isoStartScript", "_hidden");
+            });
+            await asUser(malloryId, () => zipImport.importZip(
+                TaskContext.getInstance(`iso-${nextId()}`, "importNotes", { textImportedAsText: true } as never),
+                Buffer.from(buffer), root));
+            expect(relationsOf(root.allChildren[0])).toEqual([ [ "disabled:runOnNoteChange", "_isoStartScript" ] ]);
+
+            const { deleteId } = asUser(malloryId, () => {
+                const deleteId = `iso-${nextId()}`;
+                note.deleteNote(deleteId);
+                return { deleteId };
+            });
+            expect(deleteId).toBeTruthy();
+            asUser(malloryId, () => noteService.undeleteNote(note.noteId, new TaskContext("no-progress-reporting", "undeleteNotes", null)));
+            expect(relationsOf(becca.allNotes[note.noteId])).toEqual(active);
+        });
+
+        it("runs an event script of an admin for a member who cannot see it or what it includes", () => {
+            const note = cls.initAsSystem(() => {
+                const note = createNote(malloryHome, "iso event", malloryId);
+                const script = noteService.createNewNote({
+                    parentNoteId: "root", title: "iso event script", type: "code", mime: "application/javascript;env=backend",
+                    content: `api.originEntity.setLabel("isoRan", isoLibrary.answer + "," + !!api.getNote("${bobSecret.noteId}"));`
+                }).note;
+                noteService.createNewNote({
+                    parentNoteId: script.noteId, title: "isoLibrary", type: "code", mime: "application/javascript;env=backend",
+                    content: "module.exports = { answer: 42 };"
+                });
+                note.addRelation("runOnNoteTitleChange", script.noteId);
+                // A script of a member is not run, hidden or not.
+                const foreign = noteService.createNewNote({
+                    parentNoteId: bobHome, ownerId: bobId, title: "iso foreign", type: "code", mime: "application/javascript;env=backend",
+                    content: `api.originEntity.setLabel("isoForeign", "1");`
+                }).note;
+                note.addRelation("runOnNoteTitleChange", foreign.noteId);
+                return note;
+            });
+            vi.spyOn(scriptingGuard, "isScriptingEnabled").mockReturnValue(true);
+            vi.spyOn(scriptingGuard, "assertScriptingEnabled").mockReturnValue();
+            onTestFinished(() => void vi.restoreAllMocks());
+            asUser(malloryId, () => {
+                note.title = "iso event renamed";
+                note.save();
+                eventService.emit(eventService.NOTE_TITLE_CHANGED, note);
+            });
+            expect(note.getLabelValue("isoRan")).toBe("42,false");
+            expect(note.hasLabel("isoForeign")).toBe(false);
+        });
+
+        it("runs a search script of an admin for a member who cannot see it, and drops hidden results", async () => {
+            const { search, found } = cls.initAsSystem(() => {
+                const found = createNote(malloryHome, "iso found", malloryId);
+                const search = noteService.createNewNote({
+                    parentNoteId: malloryHome, ownerId: malloryId, title: "iso search", type: "search", content: ""
+                }).note;
+                const script = noteService.createNewNote({
+                    parentNoteId: "root", title: "iso search script", type: "code", mime: "application/javascript;env=backend",
+                    content: `return [ "${found.noteId}", "${bobSecret.noteId}" ];`
+                }).note;
+                search.addRelation("searchScript", script.noteId);
+                return { search, found };
+            });
+            vi.spyOn(scriptingGuard, "isScriptingEnabled").mockReturnValue(true);
+            vi.spyOn(scriptingGuard, "assertScriptingEnabled").mockReturnValue();
+            onTestFinished(() => void vi.restoreAllMocks());
+            const { status, body } = await CoreApiTester.build().get<{ searchResultNoteIds: string[] }>(
+                `/api/search-note/${search.noteId}`, { session: { userId: malloryId } });
+            expect(status).toBe(200);
+            expect(JSON.stringify(body)).toContain(found.noteId);
+            expect(JSON.stringify(body)).not.toContain(bobSecret.noteId);
         });
 
         it("starts nothing in a copy of another user's script", () => {

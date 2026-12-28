@@ -52,7 +52,7 @@ export default function SearchDefinition({ note, ntxId }: {
             const attr = note.getAttribute(searchOption.attributeType, searchOption.attributeName);
             if (attr) {
                 activeOptions.push(searchOption);
-            } else {
+            } else if (searchOption.attributeName !== "searchScript" || window.glob.currentUser?.isAdmin !== false) {
                 availableOptions.push(searchOption);
             }
         }
