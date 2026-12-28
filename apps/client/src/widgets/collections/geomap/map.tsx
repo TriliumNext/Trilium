@@ -323,11 +323,15 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         };
     }, [ map, layerData ]);
 
+    // The centers passed to `viewportChanged`. `GeoView` passes them back as `coordinates` when it
+    // next renders, and the camera can be moving again by then, so they must not be applied.
+    const reportedCenters = useRef(new WeakSet<object>());
+
     // React to coordinate changes.
     useEffect(() => {
-        if (!map) return;
-        map.setCenter(toCenter(coordinates));
-        map.setZoom(zoom);
+        if (!map || reportedCenters.current.has(coordinates)) return;
+        // One call, because MapLibre limits the center to what the current zoom allows.
+        map.jumpTo({ center: toCenter(coordinates), zoom });
     }, [ map, coordinates, zoom ]);
 
     // Viewport callback. MapLibre fires "moveend" for every camera change, including zooming.
@@ -335,8 +339,10 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         if (!map) return;
 
         const updateFn = () => {
-            const center = map.getCenter();
-            viewportChanged({ lat: center.lat, lng: center.lng }, map.getZoom());
+            const { lat, lng } = map.getCenter();
+            const center = { lat, lng };
+            reportedCenters.current.add(center);
+            viewportChanged(center, map.getZoom());
         };
         map.on("moveend", updateFn);
 
