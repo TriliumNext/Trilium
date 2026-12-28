@@ -187,14 +187,14 @@ conoscere le tue opinioni su funzionalità, suggerimenti o problemi!
 
 ### Windows / macOS
 
-Download the installer for your platform from the [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
-Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
-for both.
+Scarica il programma di installazione per la tua piattaforma dalla [pagina
+dell'ultima versione](https://github.com/TriliumNext/Trilium/releases/latest):
+il file `.exe` su Windows, il file `.dmg` su macOS. Per entrambe le piattaforme
+è disponibile un file `.zip` che funziona senza bisogno di installazione.
 
-Trilium is also available through
+Trilium è disponibile anche tramite
 [winget](https://github.com/microsoft/winget-pkgs)
-(`winget install TriliumNext.Notes`) and
+(`winget install TriliumNext.Notes`) e
 [Homebrew](https://formulae.brew.sh/cask/trilium-notes)
 (`brew install --cask trilium-notes`).
 
@@ -208,9 +208,10 @@ Packaging](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://re
 
 <a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-The [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
-and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
+La [pagina dell'ultima
+versione](https://github.com/TriliumNext/Trilium/releases/latest) contiene anche
+pacchetti `.deb` e `.rpm`, un'AppImage e un file `.zip` che funziona senza
+bisogno di installazione.
 
 ### Browser (qualsiasi sistema operativo)
 
@@ -222,55 +223,62 @@ Firefox.
 
 ### Cellulare
 
-On Android, install the official app from [Google
+Su Android, installa l'app ufficiale da [Google
 Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
-It keeps a full copy of your notes on the device, works offline and syncs with a
-server of the same version (see below). The APK is also attached to each
-[release](https://github.com/TriliumNext/Trilium/releases/latest).
+L'app conserva una copia completa delle tue note sul dispositivo, funziona
+offline e si sincronizza con un server della stessa versione (vedi sotto). L'APK
+è inoltre allegato a ogni
+[versione](https://github.com/TriliumNext/Trilium/releases/latest).
 
 <a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
+<sub>Google Play e il logo di Google Play sono marchi registrati di Google
+LLC.</sub>
 
-On other devices, use a mobile web browser to access the [mobile
-interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
-server installation (see below).
+Su altri dispositivi, utilizzare un browser web mobile per accedere
+all'[interfaccia
+mobile](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) di
+un'installazione server (vedi sotto).
 
-The following third-party mobile clients are also available:
+Sono disponibili anche i seguenti client mobili di terze parti:
 
 * [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
-  – an independent native Android app
-  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
-  version must match the server's, so consider disabling automatic updates on
-  your server while you use it.
-* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
-  Trilium instance on an Android phone, works offline and syncs with your
-  server.
-* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
-  iOS client for a self-hosted Trilium server that reads and edits all note
-  types and keeps notes available offline
+  – un'app Android nativa indipendente
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). La sua
+  versione di sincronizzazione deve corrispondere a quella del server, quindi
+  valuta la possibilità di disattivare gli aggiornamenti automatici sul tuo
+  server mentre la utilizzi.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – esegue un'istanza
+  completa di Trilium su uno smartphone Android, funziona offline e si
+  sincronizza con il tuo server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – un client iOS
+  open source per un server Trilium self-hosted che consente di leggere e
+  modificare tutti i tipi di note e di renderle disponibili anche offline
   ([repository](https://github.com/StephenArg/Trinote),
   [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-### Coming from zadam/trilium?
+### Arrivi da Zadam/Trilium?
 
-Install Trilium as usual: it opens your existing data and upgrades the database
-on its first start. Versions up to
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
-sync with the last zadam/trilium release,
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
-cannot, so upgrade the desktop application and the server together. See
-[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
+Installa Trilium come di consueto: al primo avvio, il programma aprirà i dati
+esistenti e aggiornerà il database. Le versioni fino alla
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) possono
+ancora sincronizzarsi con l'ultima versione di zadam/trilium, la
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); le versioni
+successive non possono farlo, quindi aggiorna contemporaneamente l'applicazione
+desktop e il server. Consulta la sezione [Aggiornamento di
+Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
 
-The Flathub version keeps its data in its sandbox and starts empty; [Desktop
-Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
-how to copy existing notes into it.
+La versione Flathub conserva i propri dati nella propria sandbox e si avvia
+vuota; la pagina [Installazione su
+desktop](https://docs.triliumnotes.org/user-guide/setup/desktop) spiega come
+copiarvi le note esistenti.
 
 ### Server
 
-To install Trilium on your own server (including via Docker from
-[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
-installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
+Per installare Trilium sul proprio server (anche tramite Docker da
+[Dockerhub](https://hub.docker.com/r/triliumnext/trilium)), seguire [la
+documentazione relativa all'installazione su
+server](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
 ## 💻 Contribuire
@@ -368,8 +376,8 @@ collegamenti presenti nella precedente sezione "Discuti con noi".
 
 ## 👏 Riconoscimenti
 
-* [zadam](https://github.com/zadam) for the original concept and implementation
-  of the application, and for handing the project over to the community.
+* [zadam](https://github.com/zadam) per l'ideazione e la realizzazione
+  dell'applicazione, nonché per aver affidato il progetto alla comunità.
 * [Sarah Hussein](https://github.com/Sarah-Hussein) per il design della icona
   della applicazione.
 * [nriver](https://github.com/nriver) per il suo lavoro
@@ -386,7 +394,7 @@ collegamenti presenti nella precedente sezione "Discuti con noi".
     *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) per Anytype.
     *   [Wikimedia
         Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
-        for Samsung Notes (public domain).
+        per Samsung Notes (di pubblico dominio).
 *  Le icone dei fornitori di corsi LLM provengono da [Lobe
    Icons](https://lobehub.com/icons).
 
@@ -428,7 +436,7 @@ Considera la possibilità di sostenere lo sviluppatore principale
 
 ## 🔑 Licenza
 
-Copyright 2017-2026 zadam, Elian Doran, and other contributors
+Copyright 2017-2026 zadam, Elian Doran e altri collaboratori
 
 Questo programma è software libero: è possibile redistribuirlo e/o modificarlo
 nei termini della GNU Affero General Public License come pubblicata dalla Free
