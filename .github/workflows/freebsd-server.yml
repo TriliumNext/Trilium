@@ -123,7 +123,7 @@ jobs:
           name: TriliumNotes server freebsd ${{ inputs.arch }}
           path: upload
 
-      # Uploads the file only, since nightly.yml can be writing the release's notes meanwhile.
+      # Uploads the file only, since nightly-notes can be writing the release's notes meanwhile.
       - name: Upload the archive
         env:
           GH_TOKEN: ${{ github.token }}
