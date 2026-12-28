@@ -1105,7 +1105,8 @@
     "convert_to_handwriting_successful": "笔记已转换为手写笔记。",
     "convert_to_handwriting_skipped_one": "{{count}} element that a handwriting note cannot hold was left out. The revision saved before the conversion keeps the canvas as it was.",
     "convert_to_handwriting_skipped_other": "有 {{count}} 个元素是手写笔记无法容纳的，已略去。转换前保存的版本仍保留画布原来的样子。",
-    "print": "打印…"
+    "print": "打印…",
+    "create_desktop_shortcut": "创建桌面快捷方式…"
   },
   "protected_session_status": {
     "active": "受保护的会话已激活。点击退出受保护的会话。",
@@ -2567,7 +2568,9 @@
     "tiles-url-description": "单个瓦片的地址，其中 {z}、{x}、{y} 的位置分别填入缩放级别和瓦片位置。对于提供高分辨率瓦片的服务器，可写入 {r}，该处应填 @2x。",
     "tiles-url-invalid": "瓦片 URL 需以 http:// 或 https:// 开头，并包含 {z}、{x}、{y}，因此此次修改未保存。",
     "dark-tiles": "深色瓦片集",
-    "dark-tiles-description": "以浅色绘制标记标题，使其在深色瓦片上也能看清。"
+    "dark-tiles-description": "以浅色绘制标记标题，使其在深色瓦片上也能看清。",
+    "search-notes-placeholder": "在地图上搜索笔记",
+    "no-notes-found": "未找到笔记"
   },
   "geo-map-context": {
     "open-location": "打开位置",
@@ -6584,5 +6587,13 @@
     "fold_line": "折叠该行",
     "unfold_line": "展开该行",
     "folded_code": "已折叠的代码"
+  },
+  "note_shortcuts": {
+    "title": "创建桌面快捷方式",
+    "name": "快捷方式的名称",
+    "name_protected": "快捷方式的名称。任何能看到你桌面的人都能读到它。",
+    "create": "创建快捷方式",
+    "created": "已在桌面上创建快捷方式。",
+    "failed": "无法创建快捷方式。请确保 Trilium 有权限写入桌面。"
   }
 }
