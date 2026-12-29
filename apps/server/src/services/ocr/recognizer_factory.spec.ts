@@ -147,6 +147,25 @@ describe("getOcrRecognizer", () => {
         expect(mockTesseractRecognize).not.toHaveBeenCalled();
     });
 
+    it("falls back to Tesseract when the remote adapter cannot be constructed", async () => {
+        optionValues.ocrEngine = "openai-compatible";
+        optionValues.ocrFallbackToTesseract = "true";
+        MockOpenAi.mockImplementationOnce(() => { throw new Error("token not set"); });
+        mockTesseractRecognize.mockResolvedValue({ text: "local", confidence: 0.7 });
+
+        const result = await factory.getOcrRecognizer().recognize(Buffer.from("x"));
+
+        expect(result.text).toBe("local");
+        expect(mockTesseractRecognize).toHaveBeenCalledWith(Buffer.from("x"), undefined);
+    });
+
+    it("throws when the remote adapter cannot be constructed and fallback is off", () => {
+        optionValues.ocrEngine = "openai-compatible";
+        MockOpenAi.mockImplementationOnce(() => { throw new Error("token not set"); });
+
+        expect(() => factory.getOcrRecognizer()).toThrow("token not set");
+    });
+
     it("does not fall back when fallback is off", async () => {
         optionValues.ocrEngine = "paddle-self-hosted";
         mockSelfRecognize.mockRejectedValue(new Error("server down"));

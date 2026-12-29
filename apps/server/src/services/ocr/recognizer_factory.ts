@@ -38,7 +38,8 @@ export function isRemoteOcrEngine(engine: OcrEngine): boolean {
  * in Options takes effect without a restart. Remote adapters are cached by a
  * fingerprint of their configuration (engine, URLs, model, timeouts, and a hash of
  * the token — the token itself is never logged) and rebuilt when any of it changes.
- * With `ocrFallbackToTesseract`, a remote failure retries the same image locally;
+ * With `ocrFallbackToTesseract`, a remote failure — including a setup failure
+ * such as a missing token or an invalid URL — retries the same image locally;
  * only a throw falls back, an empty or low-confidence result is a result.
  */
 export function getOcrRecognizer(): OcrRecognizer {
@@ -47,11 +48,12 @@ export function getOcrRecognizer(): OcrRecognizer {
         return tesseractRecognizer;
     }
 
-    const primary = getCachedRemoteRecognizer(engine);
     if (!readOcrBool("ocrFallbackToTesseract", false)) {
-        return primary;
+        return getCachedRemoteRecognizer(engine);
     }
-    return new FallbackRecognizer(primary, engine);
+    // Construction stays inside the fallback, so a setup failure retries locally
+    // instead of reaching the processor.
+    return new FallbackRecognizer(() => getCachedRemoteRecognizer(engine), engine);
 }
 
 interface CachedRecognizer {
@@ -106,11 +108,11 @@ function parsePositiveInt(raw: string, fallback: number): number {
 }
 
 class FallbackRecognizer implements OcrRecognizer {
-    constructor(private readonly primary: OcrRecognizer, private readonly engine: OcrEngine) {}
+    constructor(private readonly createPrimary: () => OcrRecognizer, private readonly engine: OcrEngine) {}
 
     async recognize(image: Buffer, language?: string): Promise<RecognitionResult> {
         try {
-            return await this.primary.recognize(image, language);
+            return await this.createPrimary().recognize(image, language);
         } catch (error) {
             getLog().warn(`OCR engine '${this.engine}' failed; retrying with Tesseract: ${error}`);
             return tesseractRecognizer.recognize(image, language);
