@@ -51,6 +51,9 @@
     --glass-background: white;
     --glass-grouped-background: white;
     --glass-card-background: white;
+    --toast-background: white;
+    --toast-text-color: black;
+    --toast-close-button-background: white;
     --tooltip-background-color: white;
     --tooltip-foreground-color: black;
     --tooltip-backdrop-filter: none;
@@ -156,7 +159,7 @@ body.eink {
     &#trilium-app
         :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar,
             .tooltip-inner, .ck-tooltip, .cm-tooltip-hover, .cm-tooltip-lint, .float-tooltip-kap,
-            .geo-hover-name .maplibregl-popup-content) {
+            .geo-hover-name .maplibregl-popup-content, .toast) {
         box-shadow: var(--eink-hard-shadow) !important;
     }
 
@@ -499,6 +502,26 @@ body.eink {
 
     .geo-map-container.dark {
         --geo-map-panel-border-color: black;
+    }
+
+    #toast-container .toast {
+        border: 2px solid black;
+
+        :is(.tn-icon, .toast-notes-heading, .note-path, .note-link-suffix) {
+            opacity: 1;
+        }
+
+        .toast-progress {
+            height: 6px;
+        }
+
+        .toast-buttons {
+            padding-bottom: 16px;
+        }
+
+        .toast-buttons .btn {
+            border: 1px solid black;
+        }
     }
 
     .promoted-attribute-cell {
