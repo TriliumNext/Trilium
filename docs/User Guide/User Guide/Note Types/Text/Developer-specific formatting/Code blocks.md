@@ -53,7 +53,9 @@ Some code blocks have no language, for example the ones that were created as _Au
 
 Only the languages in the list are detected (see _Adjusting the list of languages_ below).
 
-When printed, on a [shared page](../../../Advanced%20Usage/Sharing.md), in a <a class="reference-link" href="../../Markdown.md">Markdown</a> note or in an <a class="reference-link" href="../../../AI.md">AI</a> chat, only the first 500 lines or 50,000 characters of a code block have syntax highlighting. These limits are not configurable.
+When printed, in an [exported Word document](../../../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md), on a [shared page](../../../Advanced%20Usage/Sharing.md), in a <a class="reference-link" href="../../Markdown.md">Markdown</a> note or in an <a class="reference-link" href="../../../AI.md">AI</a> chat, only the first 500 lines or 50,000 characters of a code block have syntax highlighting. These limits are not configurable.
+
+In an exported Word document, code blocks in footnotes and code blocks with very long lines have no syntax highlighting. If a note has a lot of code, some of its code blocks have no syntax highlighting either.
 
 ## Changing the appearance
 
