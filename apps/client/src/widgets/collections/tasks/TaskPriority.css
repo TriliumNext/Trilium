@@ -15,6 +15,7 @@
     display: block;
     width: 1em;
     height: 1em;
+    vertical-align: top;
     background: linear-gradient(currentColor, currentColor) center / 0.6em 0.22em no-repeat;
 }
 
@@ -27,4 +28,8 @@
 .dropdown-item .tn-icon.task-priority-none {
     --menu-item-icon-color: var(--muted-text-color);
     color: var(--muted-text-color);
+}
+
+.task-priority-row .select-button .task-priority-icon {
+    vertical-align: -0.08em;
 }
