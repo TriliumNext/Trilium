@@ -454,7 +454,7 @@ body.eink {
         border: 1px dashed #777;
     }
 
-    select,
+    select:not(.input-group *),
     .select-button.dropdown-toggle.btn:not(.status-bar *) {
         border: 1px solid black;
 
@@ -465,6 +465,14 @@ body.eink {
 
     .composer-card .composer-submit.disabled {
         border: 1px dashed #777 !important;
+    }
+
+    .promoted-attribute-cell {
+        border: 1px solid black;
+
+        :is(.input-group, textarea, input:not([type="checkbox"], [type="color"])) {
+            border: 0;
+        }
     }
 
     &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
@@ -497,5 +505,31 @@ body.eink {
     &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
         border: 1px solid black;
         border-radius: 6px;
+    }
+}
+
+/*
+ * The text boxes and input groups of theme-next/forms.css, at the specificity they have there, so
+ * that a field without a box of its own keeps the `border: none` of its component.
+ */
+:where(body.eink) {
+    input:not([type]):where(:not(.input-group *)),
+    input:is([type="text"], [type="number"], [type="password"], [type="url"], [type="email"],
+        [type="tel"], [type="date"], [type="time"], [type="datetime-local"]
+    ):where(:not(.input-group *)),
+    input.ck.ck.ck-input-text:where(:not(.ck-input-color *)),
+    input.ck.ck.ck-input-number,
+    textarea:where(:not(.input-group *)),
+    textarea.ck.ck.ck-textarea,
+    .ck.ck.ck-math-input > .ck-mathlive-container,
+    .tn-input-field:where(:not(.input-group *)),
+    .input-group,
+    .ck.ck.ck-input-color {
+        border: 1px solid black;
+    }
+
+    :is(input, textarea):disabled:not(.input-group *) {
+        border-style: dashed;
+        border-color: #777;
     }
 }
