@@ -497,6 +497,51 @@ describe("Markdown export", () => {
         expect(markdownExportService.toMarkdown(html)).toBe(expected);
     });
 
+    it("keeps dollar signs inside HTML blocks from turning into a formula", () => {
+        const details = (body: string) =>
+            `<details class="trilium-collapsible"><summary>S</summary>${body}</details>`;
+        const cell = (text: string) => '<figure class="table"><table><tbody><tr>'
+            + `<td colspan="2">${text}</td></tr><tr><td>a</td><td>b</td></tr></tbody></table></figure>`;
+        const cases = [
+            details("<p>Write $x$ or $$y$$, a $b$ c $d$</p>"),
+            details("<p>Run <code>$x$</code></p>"),
+            details('<pre><code class="language-text-x-sh">a=$x$\nb=$$y\nz$$</code></pre>'),
+            details('<p>$5 and <span class="math-tex">\\(x\\)</span> $y$</p>'),
+            details("<p>$5 or $x$ or 6$</p>"),
+            details("<p>$5 or `x $ y` or 6$</p>"),
+            cell("Write $x$ now"),
+            cell("Costs $15 or $6")
+        ];
+        expect(cases.map((html) => markdownImportService.renderToHtml(
+            markdownExportService.toMarkdown(html), "title"))).toStrictEqual(cases);
+
+        expect(markdownExportService.toMarkdown(details("<p>Write $x$, not $5 or $6</p>")))
+            .toBe(trimIndentation`\
+                <details>
+                    <summary>S</summary>
+                    <p>Write &#36;x&#36;, not $5 or $6</p>
+                </details>`);
+        // The import reads no formula between backticks, such as those of a template literal.
+        const literal = "<pre><code class=\"language-text-x-sh\">f(`${a} (${b})`)</code></pre>";
+        expect(markdownExportService.toMarkdown(details(literal))).toContain(literal);
+    });
+
+    it("keeps dollar signs in inline HTML from pairing with others in the line", () => {
+        const cases = [
+            "<p>Press <kbd>$</kbd> or <kbd>$</kbd></p>",
+            "<p>a<sup>$x$</sup> b<sub>$</sub> c$</p>",
+            '<p><a class="reference-link" href="#root/abc">Cost $x$ y</a></p>',
+            '<p><span class="link-mention" data-url="https://e.com/" data-title="Cost $x$ y">'
+                + '<a href="https://e.com/">Cost $x$ y</a></span> z</p>',
+            '<p>See <img src="a.png" alt="Cost $x$ y" width="10"></p>'
+        ];
+        expect(cases.map((html) => markdownImportService.renderToHtml(
+            markdownExportService.toMarkdown(html), "title"))).toStrictEqual(cases);
+
+        expect(markdownExportService.toMarkdown("<p>Press <kbd>$</kbd> or <kbd>$</kbd></p>"))
+            .toBe("Press <kbd>&#36;</kbd> or <kbd>&#36;</kbd>");
+    });
+
     it("preserves collapsible details blocks as pretty-printed raw HTML, dropping the trilium-collapsible class", () => {
         const html = /*html*/`<details class="trilium-collapsible"><summary>Click to expand</summary><p>Body content</p></details>`;
         // Kept as raw HTML (Markdown has no disclosure syntax) but pretty-printed one
