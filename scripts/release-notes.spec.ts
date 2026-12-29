@@ -567,6 +567,11 @@ describe("markdownToHtml", () => {
                 + "<code>&lt;kbd&gt;</code> and &lt;b&gt;");
     });
 
+    it("escapes dollar signs that the docs sync would read as a formula", () => {
+        expect(markdownToHtml("Write $x$ or `$y$`, not $5 or $6"))
+            .toBe("Write &#36;x&#36; or <code>&#36;y&#36;</code>, not $5 or $6");
+    });
+
     it("continues the text with its details and nests their list items", () => {
         expect(markdownToHtml("**Title**  ", [ "Body text.", "1.  One", "2.  Two", "After" ]))
             .toBe("<strong>Title</strong><br>Body text.<ol><li>One</li><li>Two</li></ol> After");

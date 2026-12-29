@@ -1042,7 +1042,8 @@ function renderItem(marker: string, text: string, item: NoteItem, indent: string
  * Converts an entry's Markdown to the HTML of one list item: the text and its detail lines, whose
  * `*` or `1.` items become a nested list and whose other lines continue the text. Only the inline
  * syntax entries use is supported: links, `code`, `**strong**`, `*emphasis*`, backslash escapes
- * and two-space hard breaks.
+ * and two-space hard breaks. As `serializeStructuralHtml()` does, it writes the `$` around
+ * text that reads as a formula as `&#36;`.
  */
 export function markdownToHtml(text: string, details: string[] = []): string {
     let html = inlineToHtml(text);
@@ -1072,7 +1073,19 @@ export function markdownToHtml(text: string, details: string[] = []): string {
         hardBreak = / {2}$/.test(line);
     }
     closeList();
-    return html;
+    return escapeFormulas(html);
+}
+
+/** `FORMULA` and `escapeFormulas()` of `turndown-plugin-gfm/src/lib/serialize-structural-html.ts`. */
+const FORMULA = /(?<![\\$])\$\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$)|(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$]\$(?![$\d])/g;
+
+function escapeFormulas(html: string): string {
+    let escaped = html;
+    do {
+        html = escaped;
+        escaped = html.replace(FORMULA, (formula) => formula.replaceAll("$", "&#36;"));
+    } while (escaped !== html);
+    return escaped;
 }
 
 function inlineToHtml(text: string) {
