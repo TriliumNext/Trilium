@@ -128,6 +128,25 @@ describe("PaddleHostedRecognizer", () => {
         await expect(recognizer.recognize(image)).rejects.toThrow(/timed out/);
     });
 
+    it("aborts a stalled poll body at the job deadline instead of waiting on it", async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(jsonResponse({ data: { jobId: "job-stalled-body" } }))
+            .mockImplementation((_url: string, init: RequestInit) => Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => new Promise((_resolve, reject) => {
+                    init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+                })
+            } as unknown as Response));
+
+        const recognizer = new PaddleHostedRecognizer(BASE, "test-token", "PP-OCRv6", 50, {
+            fetchImpl: fetchMock as typeof fetch,
+            sleep: () => Promise.resolve()
+        });
+
+        await expect(recognizer.recognize(image)).rejects.toThrow(/timed out/);
+    });
+
     it("rejects an http base URL and an unsupported model at construction", () => {
         expect(() => new PaddleHostedRecognizer("http://paddleocr.aistudio-app.com", "token", "PP-OCRv6"))
             .toThrow(/must use https/);

@@ -111,6 +111,20 @@ describe("OpenAiCompatibleRecognizer", () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it("aborts a stalled response body at the timeout instead of waiting on it", async () => {
+        const fetchMock = vi.fn((_url: string, init: RequestInit) => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => new Promise((_resolve, reject) => {
+                init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+            })
+        } as unknown as Response));
+
+        await expect(makeRecognizer(fetchMock as typeof fetch, 20).recognize(png))
+            .rejects.toThrow(/timed out after 20 ms/);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("throws when the response has no choice", async () => {
         await expect(makeRecognizer(vi.fn().mockResolvedValue(jsonResponse({ choices: [] })) as typeof fetch).recognize(png))
             .rejects.toThrow("no completion choice");

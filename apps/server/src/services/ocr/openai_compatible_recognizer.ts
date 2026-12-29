@@ -61,17 +61,17 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
         let lastError: unknown;
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
-                const response = await this.postChat(body);
+                const { response, payload } = await this.postChat(body);
                 if (!response.ok) {
-                    const error = await httpError(response, "OpenAI-compatible OCR");
+                    const error = httpError(response.status, payload, "OpenAI-compatible OCR");
                     if (response.status >= 500 && attempt === 0) {
                         lastError = error;
                         continue;
                     }
                     throw error;
                 }
-                const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
-                const choice = payload.choices?.[0];
+                const typedPayload = payload as { choices?: Array<{ message?: { content?: unknown } }> };
+                const choice = typedPayload.choices?.[0];
                 if (!choice) {
                     throw new Error("The OpenAI-compatible service returned no completion choice.");
                 }
@@ -88,11 +88,11 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
         throw lastError;
     }
 
-    private async postChat(body: string): Promise<Response> {
+    private async postChat(body: string): Promise<{ response: Response; payload: unknown }> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), this.timeoutMs);
         try {
-            return await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
+            const response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
                 method: "POST",
                 headers: {
                     Authorization: `Bearer ${this.accessToken}`,
@@ -101,6 +101,16 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
                 body,
                 signal: controller.signal
             });
+            let payload: unknown;
+            try {
+                payload = await response.json();
+            } catch (error) {
+                if (controller.signal.aborted || response.ok) {
+                    throw error;
+                }
+                // A non-JSON error body still maps on its status alone.
+            }
+            return { response, payload };
         } catch (error) {
             if (controller.signal.aborted) {
                 throw new Error(`OpenAI-compatible OCR timed out after ${this.timeoutMs} ms.`);
@@ -149,25 +159,23 @@ function stripCodeFences(text: string): string {
     return text;
 }
 
-async function httpError(response: Response, action: string): Promise<Error> {
+function httpError(status: number, payload: unknown, action: string): Error {
     let detail = "";
-    try {
-        const payload = await response.json() as { message?: unknown; error?: { message?: unknown } };
-        const message = typeof payload.message === "string" ? payload.message : payload.error?.message;
+    if (payload && typeof payload === "object") {
+        const record = payload as { message?: unknown; error?: { message?: unknown } };
+        const message = typeof record.message === "string" ? record.message : record.error?.message;
         if (typeof message === "string" && message) {
             detail = `: ${message}`;
         }
-    } catch {
-        // A non-JSON error body still maps on its status alone.
     }
-    if (response.status === 401 || response.status === 403) {
-        return new Error(`${action} was rejected: the access token is invalid or unauthorized (HTTP ${response.status})${detail}.`);
+    if (status === 401 || status === 403) {
+        return new Error(`${action} was rejected: the access token is invalid or unauthorized (HTTP ${status})${detail}.`);
     }
-    if (response.status === 429) {
+    if (status === 429) {
         return new Error(`${action} was rate-limited (HTTP 429)${detail}.`);
     }
-    if (response.status === 402) {
+    if (status === 402) {
         return new Error(`${action} was refused: the provider account balance is insufficient (HTTP 402)${detail}.`);
     }
-    return new Error(`${action} failed with HTTP ${response.status}${detail}.`);
+    return new Error(`${action} failed with HTTP ${status}${detail}.`);
 }

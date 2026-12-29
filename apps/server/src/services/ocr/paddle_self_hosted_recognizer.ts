@@ -44,7 +44,7 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
         let lastError: unknown;
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
-                const response = await this.postOcr(body);
+                const { response, payload } = await this.postOcr(body);
                 if (!response.ok) {
                     const error = new Error(`Self-hosted PaddleX OCR failed with HTTP ${response.status}.`);
                     if (response.status >= 500 && attempt === 0) {
@@ -53,7 +53,6 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
                     }
                     throw error;
                 }
-                const payload = await response.json() as SelfHostedResponse;
                 if (payload.errorCode !== 0) {
                     throw new Error(`Self-hosted PaddleX OCR failed: ${payload.errorMsg ?? `errorCode ${payload.errorCode}`}.`);
                 }
@@ -72,16 +71,27 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
         throw lastError;
     }
 
-    private async postOcr(body: string): Promise<Response> {
+    private async postOcr(body: string): Promise<{ response: Response; payload: SelfHostedResponse }> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), this.timeoutMs);
         try {
-            return await fetch(`${this.baseUrl}/ocr`, {
+            const response = await fetch(`${this.baseUrl}/ocr`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body,
                 signal: controller.signal
             });
+            let payload: SelfHostedResponse;
+            try {
+                payload = await response.json() as SelfHostedResponse;
+            } catch (error) {
+                if (controller.signal.aborted || response.ok) {
+                    throw error;
+                }
+                // A non-JSON error body still maps on its status alone.
+                payload = {};
+            }
+            return { response, payload };
         } catch (error) {
             if (controller.signal.aborted) {
                 throw new Error(`Self-hosted PaddleX OCR timed out after ${this.timeoutMs} ms.`);

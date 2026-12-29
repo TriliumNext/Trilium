@@ -106,6 +106,19 @@ describe("PaddleSelfHostedRecognizer", () => {
             .rejects.toThrow(/timed out after 20 ms/);
     });
 
+    it("aborts a stalled response body at the timeout instead of waiting on it", async () => {
+        vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => new Promise((_resolve, reject) => {
+                init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+            })
+        } as unknown as Response)));
+
+        await expect(new PaddleSelfHostedRecognizer("http://localhost:8080", 20).recognize(image))
+            .rejects.toThrow(/timed out after 20 ms/);
+    });
+
     it("serializes concurrent recognitions", async () => {
         let release: () => void = () => {};
         const gate = new Promise<void>(resolve => { release = resolve; });

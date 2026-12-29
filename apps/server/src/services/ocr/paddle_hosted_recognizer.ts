@@ -63,15 +63,16 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
         // claimed image type; the service sniffs the content.
         form.append("file", new Blob([Uint8Array.from(image)], { type: "application/octet-stream" }), "image");
 
-        const response = await this.fetchWithTimeout(`${this.baseUrl}/api/v2/ocr/jobs`, {
+        const payload = await this.fetchWithTimeout(`${this.baseUrl}/api/v2/ocr/jobs`, {
             method: "POST",
             headers: { Authorization: `Bearer ${this.accessToken}` },
             body: form
-        }, REQUEST_TIMEOUT_MS, "Submitting a hosted PaddleOCR job");
-        if (!response.ok) {
-            throw httpError(response.status, "Submitting a hosted PaddleOCR job");
-        }
-        const payload = await response.json() as { data?: { jobId?: string }; jobId?: string };
+        }, REQUEST_TIMEOUT_MS, "Submitting a hosted PaddleOCR job", async response => {
+            if (!response.ok) {
+                throw httpError(response.status, "Submitting a hosted PaddleOCR job");
+            }
+            return await response.json() as { data?: { jobId?: string }; jobId?: string };
+        });
         const jobId = payload.data?.jobId ?? payload.jobId;
         if (!jobId) {
             throw new Error("The hosted PaddleOCR service did not return a job id.");
@@ -88,14 +89,15 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
             if (remainingMs <= 0) {
                 throw new Error(`Hosted PaddleOCR job ${jobId} did not finish within ${this.pollTimeoutMs} ms.`);
             }
-            const response = await this.fetchWithTimeout(
+            const payload = await this.fetchWithTimeout(
                 `${this.baseUrl}/api/v2/ocr/jobs/${encodeURIComponent(jobId)}`, {
                     headers: { Authorization: `Bearer ${this.accessToken}` }
-                }, remainingMs, `Polling hosted PaddleOCR job ${jobId}`);
-            if (!response.ok) {
-                throw httpError(response.status, "Polling a hosted PaddleOCR job");
-            }
-            const payload = await response.json() as Record<string, unknown>;
+                }, remainingMs, `Polling hosted PaddleOCR job ${jobId}`, async response => {
+                    if (!response.ok) {
+                        throw httpError(response.status, "Polling a hosted PaddleOCR job");
+                    }
+                    return await response.json() as Record<string, unknown>;
+                });
             const data = (payload.data ?? payload) as Record<string, unknown>;
             const state = typeof data.state === "string" ? data.state : "";
 
@@ -122,11 +124,12 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
 
     private async fetchResultPages(jsonUrl: string): Promise<PaddlePage[]> {
         // The result URL is a public download link; no authorization header.
-        const response = await this.fetchWithTimeout(jsonUrl, {}, REQUEST_TIMEOUT_MS, "Downloading the hosted PaddleOCR result");
-        if (!response.ok) {
-            throw new Error(`Downloading the hosted PaddleOCR result failed with HTTP ${response.status}.`);
-        }
-        const text = await response.text();
+        const text = await this.fetchWithTimeout(jsonUrl, {}, REQUEST_TIMEOUT_MS, "Downloading the hosted PaddleOCR result", async response => {
+            if (!response.ok) {
+                throw new Error(`Downloading the hosted PaddleOCR result failed with HTTP ${response.status}.`);
+            }
+            return await response.text();
+        });
         const pages: PaddlePage[] = [];
 
         for (const line of text.split("\n")) {
@@ -155,11 +158,13 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
      * deadline entirely. Abort at `timeoutMs` and report it as a timeout, not a
      * network error the caller might retry.
      */
-    private async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number, action: string): Promise<Response> {
+    private async fetchWithTimeout<T>(url: string, init: RequestInit, timeoutMs: number, action: string,
+            consume: (response: Response) => Promise<T>): Promise<T> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            return await this.fetchImpl(url, { ...init, signal: controller.signal });
+            const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+            return await consume(response);
         } catch (error) {
             if (controller.signal.aborted) {
                 throw new Error(`${action} timed out after ${timeoutMs} ms.`);
