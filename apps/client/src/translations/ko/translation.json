@@ -2031,7 +2031,8 @@
     "note_title_style": "노트 제목",
     "note_title_style_description": "간결한 제목은 노트 위쪽 표시줄에만 나타나 콘텐츠를 표시할 공간이 더 넓어집니다. 생성일과 수정일은 표시되지 않습니다.",
     "note_title_style_large": "크게",
-    "note_title_style_compact": "간결하게"
+    "note_title_style_compact": "간결하게",
+    "deprecated": "사용 중단 예정"
   },
   "ui-performance": {
     "title": "성능",
