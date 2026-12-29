@@ -275,6 +275,32 @@ body.eink {
         --task-state-area-background: transparent;
     }
 
+    .use-note-color:is(.task-priority-icon, .task-group-overdue, .overdue) {
+        --custom-color: hsl(var(--custom-color-hue), 100%, 33%);
+    }
+
+    .tasks-view {
+        .tn-icon.task-priority-icon:not(.task-priority-none)::before {
+            scale: 1;
+        }
+
+        .overdue .task-due-date-badge {
+            font-weight: 700;
+        }
+
+        .ext-badge .tn-icon,
+        .task-due-date.done,
+        .task-reminder.past {
+            opacity: 1;
+        }
+    }
+
+    .tn-card-heading-count {
+        border: 1px solid black;
+        background: white;
+        color: black;
+    }
+
     /* An outline, since `shadows-disabled` strips the swatch's `box-shadow` ring. */
     .handwriting-rail .handwriting-swatch {
         outline: 1px solid black;
