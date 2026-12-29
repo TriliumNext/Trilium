@@ -5,6 +5,7 @@ import * as cls from "./context.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
 import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
+import { WRITE_ONLY_OPTIONS } from "./options.js";
 import protectedSessionService from "./protected_session.js";
 import syncMutexService from "./sync_mutex.js";
 import { getSql } from "./sql/index.js";
@@ -96,6 +97,12 @@ function fillInAdditionalProperties(entityChange: EntityChange) {
 
         if (!entityChange.entity) {
             entityChange.entity = sql.getRow(/*sql*/`SELECT * FROM options WHERE name = ?`, [entityChange.entityId]);
+        }
+
+        // Secret options are never broadcast: copy with the value blanked, so the
+        // becca/DB value is untouched and no session learns another's token.
+        if (entityChange.entity && WRITE_ONLY_OPTIONS.has(entityChange.entity.name)) {
+            entityChange.entity = { ...entityChange.entity, value: "" };
         }
     } else if (isNotificationEntityName(entityChange.entityName)) {
         fillInNotificationEntity(entityChange);

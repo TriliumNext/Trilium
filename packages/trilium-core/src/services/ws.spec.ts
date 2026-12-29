@@ -223,6 +223,44 @@ describe("ws service (real DB)", () => {
         expect(reorder?.positions).toBeTypeOf("object");
     });
 
+    it("blanks write-only option values in frontend-updates but keeps ordinary ones", () => {
+        const now = dateUtils.utcNowDateTime();
+        cls.init(() => {
+            getSql().execute(
+                `INSERT OR REPLACE INTO options (name, value, isSynced, utcDateModified)
+                 VALUES ('ocrPaddleAccessToken', 'super-secret-token', 0, ?)`,
+                [now]
+            );
+            getSql().execute(
+                `INSERT OR REPLACE INTO options (name, value, isSynced, utcDateModified)
+                 VALUES ('wsPlainOption', 'plain-value', 0, ?)`,
+                [now]
+            );
+            // Planting at startup already loaded the token option into becca with its
+            // default; put the secret there too, so the becca-hit path is exercised.
+            const beccaOption = becca.getOption("ocrPaddleAccessToken");
+            if (beccaOption) beccaOption.value = "super-secret-token";
+        });
+        const ids = [
+            existingEntityChangeId("options", "ocrPaddleAccessToken"),
+            insertEntityChange("options", "wsPlainOption")
+        ];
+
+        cls.init(() => {
+            cls.set("entityChangeIds", ids);
+            ws.sendTransactionEntityChangesToAllClients();
+        });
+
+        const message = sentAll[sentAll.length - 1];
+        if (message.type !== "frontend-update") throw new Error("expected frontend-update");
+        const change = (entityId: string) => message.data.entityChanges.find((c) => c.entityId === entityId);
+        // The secret must not reach other sessions, and the becca/DB value is untouched.
+        expect(change("ocrPaddleAccessToken")?.entity).toMatchObject({ name: "ocrPaddleAccessToken", value: "" });
+        expect(becca.getOption("ocrPaddleAccessToken")?.value).toBe("super-secret-token");
+        expect(getSql().getValue("SELECT value FROM options WHERE name = 'ocrPaddleAccessToken'")).toBe("super-secret-token");
+        expect(change("wsPlainOption")?.entity).toMatchObject({ name: "wsPlainOption", value: "plain-value" });
+    });
+
     it("decrypts empty protected titles, keeps found attachments and passes other entities through", () => {
         const now = dateUtils.utcNowDateTime();
         const blobId = getSql().getValue<string>("SELECT blobId FROM blobs LIMIT 1");

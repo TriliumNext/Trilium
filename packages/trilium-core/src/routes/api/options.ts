@@ -9,7 +9,7 @@ import attributeService from "../../services/attributes.js";
 import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
 import { getLog } from "../../services/log.js";
-import optionService from "../../services/options.js";
+import optionService, { WRITE_ONLY_OPTIONS } from "../../services/options.js";
 import searchService from "../../services/search/services/search.js";
 import { getSql } from "../../services/sql/index.js";
 import sqlInit from "../../services/sql_init.js";
@@ -215,15 +215,6 @@ const READ_ONLY_OPTIONS = new Set<OptionNames>([
     "customDbBackupDir",
     // Written by `PUT /api/totp/method`, which asks for the password and a code.
     "mfaMethod"
-]);
-
-// Options that contain secrets (API keys, tokens, etc.).
-// These can be written by the client but are never sent back in GET responses.
-const WRITE_ONLY_OPTIONS = new Set<string>([
-    "openaiApiKey",
-    "anthropicApiKey",
-    "ocrPaddleAccessToken",
-    "ocrOpenAiCompatibleAccessToken"
 ]);
 
 /**
