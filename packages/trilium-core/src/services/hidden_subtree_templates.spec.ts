@@ -152,9 +152,9 @@ describe("buildHiddenSubtreeTemplates", () => {
             expect(attr?.value, id).toBe("false");
         }
 
-        // The board and the presentation hide their subtree by default: the cards, or the slide
-        // sidebar, already list the children.
-        for (const id of ["_template_board", "_template_presentation"]) {
+        // The board, the presentation and the task list hide their subtree by default: the cards,
+        // the slide sidebar or the list already show the children.
+        for (const id of ["_template_board", "_template_presentation", "_template_tasks"]) {
             const item = childById(templates, id);
             const attr = item.attributes?.find((a) => a.name === "subtreeHidden");
             expect(attr?.type, id).toBe("label");
@@ -182,7 +182,7 @@ describe("buildHiddenSubtreeTemplates", () => {
 
     it("leaves the dates of the calendar unmapped on the task list template", () => {
         const tasks = childById(buildHiddenSubtreeTemplates(), "_template_tasks");
-        expect(tasks.attributes?.map(({ name }) => name)).toEqual([ "template", "collection", "viewType", "beta" ]);
+        expect(tasks.attributes?.map(({ name }) => name)).toEqual([ "template", "collection", "viewType", "beta", "subtreeHidden" ]);
     });
 
     it("builds the board template with three seeded child notes carrying status labels", () => {

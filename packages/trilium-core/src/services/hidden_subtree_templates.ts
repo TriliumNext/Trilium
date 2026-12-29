@@ -404,6 +404,11 @@ export default function buildHiddenSubtreeTemplates() {
                     {
                         name: "beta",
                         type: "label"
+                    },
+                    {
+                        // The list shows the tasks, so the tree would repeat them.
+                        name: "subtreeHidden",
+                        type: "label"
                     }
                 ]
             }

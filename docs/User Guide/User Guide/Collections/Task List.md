@@ -10,6 +10,8 @@ The Task List is a collection that shows its child notes as a list of tasks, eac
 
 Right-click an existing note in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, select _Insert child note_ → _Collection_ → _Task List_.
 
+The tasks are not shown in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> by default, since the collection already lists them (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree/Hiding%20the%20subtree.md">Hiding the subtree</a>). To show them, open the collection's <span class="tn-icon bx bx-cog"></span> settings and turn off _Hide child notes in tree_.
+
 Each child note of the collection is a task. Only the direct children are shown: the children of a task are not tasks of the list. A task is a regular note, so its content can hold any notes, links or attachments that go with it.
 
 ## Adding tasks
@@ -42,7 +44,7 @@ To hide the completed tasks, click the _Completed_ heading. The group folds unde
 
 The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading acts on all the tasks of the group at once, including the canceled ones:
 
-*   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay in the tree and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
+*   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay under the collection and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
 *   _Delete completed tasks..._ opens the usual confirmation for deleting notes, listing the tasks. It can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered.
 
 The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
@@ -57,7 +59,7 @@ Within each group, the open tasks are sorted in the order picked under <span cla
 | _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. When the tasks are grouped by priority, this is the same as _Due date_. |
 | _Title_ | Alphabetically, with numbers in their natural order, so that "Task 2" comes before "Task 10". |
 | _Creation date & time_ | The most recently created first. |
-| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there or with _Move up_ and _Move down_ in the menu of a task. |
+| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed with _Move up_ and _Move down_ in the menu of a task, or by moving them in the tree if it shows them. |
 
 Tasks that tie keep the order of the notes in the tree. In a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>, the order of the search results takes the place of the tree's.
 

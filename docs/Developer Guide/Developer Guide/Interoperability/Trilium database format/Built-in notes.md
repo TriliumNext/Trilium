@@ -345,6 +345,8 @@ The aliases are in the language of the interface at the time when Trilium create
 | `_template_dashboard` | `book` | `#viewType=dashboard` |
 | `_template_tasks` | `book` | `#viewType=tasks` |
 
+A note made from `_template_board`, `_template_presentation` or `_template_tasks` also inherits [`#subtreeHidden`](Note%20types/Collections.md?bookmark=labels-of-all-views), so the note tree doesn't show its children.
+
 These are the definitions of the calendar and of the geo map, with the English aliases:
 
 ```
