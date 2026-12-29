@@ -122,6 +122,10 @@
     --dropdown-backdrop-filter: none;
     --dropdown-shadow-opacity: 0;
 
+    --task-checkbox-with-state-background: black;
+    --task-checkbox-done-color: black;
+    --task-checkbox-unknown-state-color: #c80000;
+
     --peek-button-arrow-color: black;
     --peek-pane-backdrop-color: transparent;
     --peek-pane-shadow-color: transparent;
@@ -233,6 +237,42 @@ body.eink {
         border: 1px solid black;
         border-radius: 5px;
         background-color: white;
+    }
+
+    /* An open state is an outlined box, a completed one is filled. */
+    [data-trilium-task-state] {
+        --task-state-adjusted-color: hsl(var(--task-state-hue), 90%, 30%);
+    }
+
+    .tn-task-checkbox,
+    .ck-content.ck-content ul.todo-list li .todo-list__label input[type="checkbox"] {
+        &::before {
+            box-sizing: border-box;
+            border: 2px solid var(--_task-checkbox-background, black);
+            background: white !important;
+        }
+
+        &::after {
+            color: var(--_task-checkbox-background, black);
+            transform: scale(.8);
+        }
+
+        &:checked,
+        &[data-trilium-task-state="done"] {
+            &::before {
+                background: var(--_task-checkbox-background, black) !important;
+            }
+
+            &::after {
+                color: white;
+                transform: scale(1.1);
+            }
+        }
+    }
+
+    .task-item .task-state-checkbox:enabled {
+        --_checkbox-size: 22px;
+        --task-state-area-background: transparent;
     }
 
     /* An outline, since `shadows-disabled` strips the swatch's `box-shadow` ring. */
