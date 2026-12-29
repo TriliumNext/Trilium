@@ -113,7 +113,7 @@ A program can also leave unused blobs in the database. A desktop app and a serve
 | `mime` | Text | The MIME type of the content. It can't be empty. |
 | `title` | Text | The title, usually a file name. It can't be empty. It is [encrypted](Protected%20notes.md) when `isProtected` is `1`. |
 | `isProtected` | Integer | `1` when the attachment is protected. Trilium protects the attachments together with the note, but a reader must use the value of the attachment itself. |
-| `position` | Integer | The order among the attachments of the owner, usually in steps of 10 |
+| `position` | Integer | The order among the attachments of the owner, usually in steps of 10. It can also be 0 or negative, for example for a shape in the [library of a canvas](Note%20types/Canvas.md?bookmark=the-library). |
 | `blobId` | Text | The content |
 | `dateModified`, `utcDateModified` | Text | When the row last changed |
 | `utcDateScheduledForErasureSince` | Text or `NULL` | When Trilium noticed that [the note no longer uses the attachment](#attachments-that-are-no-longer-used) |
@@ -193,7 +193,7 @@ A revision has copies of the attachments that the note had, with IDs of their ow
 *   In an [AI chat](Note%20types/AI%20chats.md?bookmark=attached-files), only the addresses in the field `url` have the IDs of the copies.
 *   The titles of the copies stay the same. The picture of a [drawing](Note%20types/Links%20and%20embeds.md?bookmark=drawings) therefore still has the ID of the original drawing in its title.
 
-To restore a revision, first add a revision of the current version with the source `restore`, and mark the live attachments of the note as deleted, because the attachments of the revision replace them. Then give the note the title, the type, the MIME type and the content of the revision. Copy the attachments back with new IDs, and replace the IDs in the content. In a text note, also turn each download address back into the link with `attachmentId`. A download address doesn't count as a mention, so if it stayed, Trilium would erase the file later. A revision with the source `fragment` has only a part of the note and can't be restored.
+To restore a revision, first add a revision of the current version with the source `restore`, and mark the live attachments of the note as deleted, because the attachments of the revision replace them. Then give the note the title, the type, the MIME type and the content of the revision. Copy the attachments back with new IDs, in the order of their `position`, and replace the IDs in the content. In a text note, also turn each download address back into the link with `attachmentId`. A download address doesn't count as a mention, so if it stayed, Trilium would erase the file later. A revision with the source `fragment` has only a part of the note and can't be restored.
 
 In a revision that was created before v0.108.0, the content can still name the attachments of the note itself. Some of them might no longer exist.
 
@@ -223,7 +223,7 @@ The new row in `revisions` has these values:
 | `description` | Empty, unless the user gave a name |
 
 1.  Add this row.
-2.  If the note has attachments, copy each live one except those with the role `tocCache`. The copy is a [new attachment](#adding-an-attachment) with the revision as its owner, and with the `role`, `mime`, `title`, `isProtected` and `blobId` of the original. Set its `utcDateScheduledForErasureSince` to `NULL`, because Trilium would erase the copy otherwise.
+2.  If the note has attachments, copy each live one except those with the role `tocCache`. The copy is a [new attachment](#adding-an-attachment) with the revision as its owner, and with the `role`, `mime`, `title`, `isProtected`, `position` and `blobId` of the original. Set its `utcDateScheduledForErasureSince` to `NULL`, because Trilium would erase the copy otherwise.
 3.  If attachments were copied, replace their IDs in the content, in the [forms that a revision uses](#attachments-in-revisions), and store the result as the content of the revision. Without attachments, the revision uses the blob of the note.
 4.  Write the entity changes of all new rows, [in this order](Entity%20changes.md?bookmark=writing-an-entity-change): the blob, the revision, and then the attachments.
 

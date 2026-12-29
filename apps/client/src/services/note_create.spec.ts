@@ -113,6 +113,14 @@ describe("createNote", () => {
         expect(result.branch).toBe(froca.getBranch(BRANCH_ID));
     });
 
+    it("creates the note under an ID of the caller's choice", async () => {
+        await noteCreateService.createNote("root", { noteId: "mine", activate: false });
+        expect(server.post).toHaveBeenCalledWith(
+            "notes/root/children?target=into&targetBranchId=",
+            expect.objectContaining({ noteId: "mine" }), undefined
+        );
+    });
+
     it("activates in the supplied noteContext (popup) and keeps the dialog open", async () => {
         // The tab manager's active context must remain untouched (background tab)
         const activeSetNote = setActiveContext(true);

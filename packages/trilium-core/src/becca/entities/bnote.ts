@@ -1429,26 +1429,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
      */
     private copyAttachments(ownerId: string, edits: SavedAttachmentRow[]) {
         const attachmentIds = new Map<string, string>();
-        const usedEdits = new Set<SavedAttachmentRow>();
-        for (const noteAttachment of this.getPortableAttachments()) {
-            const edit = edits.find((row) => row.attachmentId
-                ? row.attachmentId === noteAttachment.attachmentId
-                : row.title === noteAttachment.title);
+        const noteAttachments = this.getPortableAttachments();
+        const matches = matchAttachmentRows(noteAttachments, edits);
+        const usedEdits = new Map(Array.from(matches, ([ edit, { attachmentId } ]) =>
+            [ attachmentId, edit ]));
+        for (const noteAttachment of noteAttachments) {
+            const edit = usedEdits.get(noteAttachment.attachmentId);
+            if (edit?.isDeleted) continue;
+
             const copy = noteAttachment.copy();
             copy.ownerId = ownerId;
-            if (edit) {
-                usedEdits.add(edit);
-                copy.setContent(decodeAttachmentRow(edit), { forceSave: true });
-            } else {
-                copy.setContent(noteAttachment.getContent(), { forceSave: true });
-            }
+            copy.position = edit?.position ?? noteAttachment.position;
+            const editedContent = edit && decodeAttachmentRow(edit);
+            copy.setContent(editedContent ?? noteAttachment.getContent(), { forceSave: true });
             // Both are saved, so both have an ID.
             attachmentIds.set(noteAttachment.attachmentId as string, copy.attachmentId as string);
         }
 
         // An attachment of a draft that the note does not have: a new one, or one deleted since.
         for (const edit of edits) {
-            if (!usedEdits.has(edit)) {
+            if (!matches.has(edit) && !edit.isDeleted) {
                 const { role, mime, title, position } = edit;
                 const { isProtected } = this;
                 const copy = new BAttachment({ ownerId, role, mime, title, position, isProtected });
@@ -1789,6 +1789,33 @@ export function toAttachmentReferenceLinks(
                 : match;
         });
 }
+
+/**
+ * The attachments that the rows of a save replace or delete, by these rows. `attachments` has those
+ * of the note. A row without an ID goes by its title, to the first attachment that no other row
+ * has. Deletions come before, so that a save can use the title of an attachment that it deletes.
+ */
+export function matchAttachmentRows<T extends MatchedAttachmentRow>(
+    attachments: BAttachment[], rows: T[]
+) {
+    const matches = new Map<T, BAttachment>();
+    const remaining = new Set(attachments);
+    const getRank = (row: T) => (row.attachmentId ? 0 : row.isDeleted ? 1 : 2);
+    for (const row of [ ...rows ].sort((a, b) => getRank(a) - getRank(b))) {
+        const attachment = Array.from(remaining).find(({ attachmentId, title, role }) =>
+            (row.attachmentId ? attachmentId === row.attachmentId : title === row.title)
+            && (!row.isDeleted || role === row.role));
+        if (attachment) {
+            matches.set(row, attachment);
+            remaining.delete(attachment);
+        }
+    }
+    return matches;
+}
+
+type MatchedAttachmentRow = Pick<
+    SavedAttachmentRow, "attachmentId" | "title" | "role" | "isDeleted"
+>;
 
 /** The content of `row`, decoded when its `encoding` is `base64`. */
 export function decodeAttachmentRow(row: Pick<SavedAttachmentRow, "content" | "encoding">) {

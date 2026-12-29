@@ -677,7 +677,7 @@ function isTool(id: string): id is Tool {
 }
 
 /** Whether the default sidebar is open on the library rather than on the search. */
-function isLibraryOpen(appState: AppState) {
+export function isLibraryOpen(appState: AppState) {
     const sidebar = appState.openSidebar;
     return sidebar?.name === DEFAULT_SIDEBAR && sidebar.tab !== SEARCH_TAB;
 }

@@ -1,11 +1,18 @@
 import "./LibraryBrowser.css";
 
+import { loadLibraryFromBlob } from "@excalidraw/excalidraw";
+import { CANVAS_LIBRARY_MIME } from "@triliumnext/commons/src/lib/notes.js";
+import { RESOURCES_NOTE_ID } from "@triliumnext/commons/src/lib/notifications.js";
+import { fnv1a } from "@triliumnext/commons/src/lib/utils.js";
 import { type ComponentChildren, Fragment, type RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
+import appContext from "../../../components/app_context";
 import { getCurrentLanguage, t } from "../../../services/i18n";
+import noteCreate from "../../../services/note_create";
 import Button from "../../react/Button";
+import { useChildNotes } from "../../react/hooks/note";
 import LoadingSpinner from "../../react/LoadingSpinner";
 import Modal from "../../react/Modal";
 import NoItems from "../../react/NoItems";
@@ -17,8 +24,6 @@ export const LIBRARIES_URL = "https://libraries.excalidraw.com";
 interface LibraryBrowserProps {
     show: boolean;
     onHidden(): void;
-    /** Adds the library file that `library` downloads to the canvas it was asked for from. */
-    addLibrary(library: Promise<Blob>): Promise<void>;
 }
 
 /** A library of the catalog, as `libraries.json` lists it. */
@@ -44,21 +49,21 @@ type CatalogState =
     | { status: "loaded"; libraries: CatalogLibrary[] };
 
 /**
- * The public libraries of Excalidraw, listed from their catalog, each added to the canvas in place
- * of a round trip through libraries.excalidraw.com. The canvas keeps it mounted, so the catalog
- * loads at the first opening, or again after a failure.
+ * The public libraries of Excalidraw, listed from their catalog, each saved as a library file that
+ * every canvas offers. The canvas keeps it mounted, so the catalog loads at the first opening, or
+ * again after a failure.
  */
-export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBrowserProps) {
+export default function LibraryBrowser({ show, onHidden }: LibraryBrowserProps) {
     const [ catalog, setCatalog ] = useState<CatalogState>({ status: "loading" });
     const [ search, setSearch ] = useState("");
-    const [ added, setAdded ] = useState<ReadonlySet<string>>(new Set());
+    const savedNotes = useChildNotes(show ? RESOURCES_NOTE_ID : undefined);
+    const savedNoteIds = new Set(savedNotes.map(({ noteId }) => noteId));
     const modalRef = useRef<HTMLDivElement>(null);
     useKeepSidebarOpen(modalRef);
 
     useEffect(() => {
         if (!show) return;
         setSearch("");
-        setAdded(new Set());
         if (catalog.status !== "loaded") {
             void load();
         }
@@ -83,6 +88,13 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
         <Modal
             className="excalidraw-libraries-dialog"
             title={t("canvas.library_browser.title")}
+            customTitleBarButtons={[ {
+                title: t("canvas.library_browser.manage"),
+                iconClassName: "bx-cog",
+                onClick: () => void appContext.triggerCommand("showOptions", {
+                    section: "_optionsContentManager"
+                })
+            } ]}
             size="lg"
             scrollable
             show={show}
@@ -123,11 +135,8 @@ export default function LibraryBrowser({ show, onHidden, addLibrary }: LibraryBr
                         <LibraryRow
                             key={library.source}
                             library={library}
-                            isAdded={added.has(library.source)}
-                            onAdd={async () => {
-                                await addLibrary(downloadLibrary(library));
-                                setAdded((previous) => new Set(previous).add(library.source));
-                            }}
+                            isAdded={savedNoteIds.has(getLibraryNoteId(library))}
+                            onAdd={() => saveLibrary(library)}
                         />
                     ))}
                 </ul>
@@ -294,6 +303,34 @@ type LibraryStats = Record<string, { total: number; week: number } | undefined>;
 /** The key of the library at `source` in `stats.json`, as `ada-shapes` for `ada/Shapes`. */
 export function getStatsKey(source: string) {
     return source.replace(/\.excalidrawlib$/, "").replaceAll("/", "-").toLowerCase();
+}
+
+/**
+ * The ID of the note that `library` is saved in, the same one on every device. It has a digest of
+ * the path, because two paths can have the same readable part.
+ */
+export function getLibraryNoteId({ source }: Pick<CatalogLibrary, "source">) {
+    const readable = source.replace(/\.excalidrawlib$/, "").replace(/\W/g, "_").slice(0, 100);
+    return `canvasLibrary_${readable}_${fnv1a(source).toString(36)}`;
+}
+
+/** Saves `library` as a file note in the hidden subtree, where the Content Manager lists it. */
+async function saveLibrary(library: CatalogLibrary) {
+    const file = await downloadLibrary(library);
+    // Fails for a file that is no library.
+    await loadLibraryFromBlob(file);
+
+    await noteCreate.createNote(RESOURCES_NOTE_ID, {
+        noteId: getLibraryNoteId(library),
+        title: `${library.name}.excalidrawlib`,
+        type: "file",
+        mime: CANVAS_LIBRARY_MIME,
+        content: await file.text(),
+        activate: false,
+        attributes: [ {
+            type: "label", name: "originalFileName", value: library.source.split("/").pop() ?? ""
+        } ]
+    });
 }
 
 /** Downloads the `.excalidrawlib` file of `library`. */

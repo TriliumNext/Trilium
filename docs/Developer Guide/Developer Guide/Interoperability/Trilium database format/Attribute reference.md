@@ -65,6 +65,7 @@ Most of these attributes only change how Trilium shows or treats a note. A progr
 | `#fullContentWidth` | Flag | The content has the full width of the window, in Trilium and on a shared page. |  |
 | `#alwaysLight` | Flag | A canvas, spreadsheet or handwriting note keeps its light colors in a dark theme. |  |
 | `#displayMode` | `source`, `split`, `preview` | What a note with a source and a preview shows, such as a Mermaid diagram. Without it, a read-only note shows the preview, and any other note shows both. |  |
+| `#disabled:canvasLibrary` | Flag | On an [Excalidraw library](Note%20types/Canvas.md?bookmark=library-files), or on the note to which it is attached: the canvases don't offer its shapes. This name has no form without the prefix. | any value, own |
 | `#mediaNotesPlayMode` | `loop`, `next` | On the parent of audio and video notes: the player repeats the recording, or continues with the next note. Without it, the player stops at the end. |  |
 
 ## Opening a note
@@ -337,7 +338,7 @@ Trilium writes these labels when it creates a note from something else, and show
 
 | Name | Value | Meaning | Marks |
 | --- | --- | --- | --- |
-| `#originalFileName` | Text | The name of the file from which the content came. It usually has the extension of the file, which the title of the note often lacks. For a [PDF that was changed in Trilium](Note%20types/Files%20and%20images.md?bookmark=pdf-documents), it is the title of the note. |  |
+| `#originalFileName` | Text | The name of the file from which the content came. It usually has the extension of the file, which the title of the note often lacks. Trilium recognizes an [Excalidraw library](Note%20types/Canvas.md?bookmark=library-files) by it. For a [PDF that was changed in Trilium](Note%20types/Files%20and%20images.md?bookmark=pdf-documents), it is the title of the note. |  |
 | `#clipType` | `clippings`, `page`, `note`, `tabs`, `file`, `share` | What the Web Clipper saved. `share` means that the user shared something with Trilium from another app. The Web Clipper adds new content from a page to the note that has the same `#pageUrl` and `#clipType`. |  |
 | `#pageUrl` | URL | The address of the saved page |  |
 | `#pageDescription`, `#pageAuthor` | Text | The description and the author of the saved page |  |
