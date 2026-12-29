@@ -349,6 +349,10 @@ body.eink {
         border-inline: 1px solid black;
     }
 
+    &.layout-vertical #left-pane-host:not(.peek) {
+        border-inline-start: 1px solid black;
+    }
+
     .note-badges .save-status-badge {
         --default-opacity: 1;
         color: #333;
