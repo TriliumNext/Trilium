@@ -199,6 +199,29 @@ describe("BAttribute", () => {
             expect(becca.getAttribute(label.attributeId)).toBe(label);
         });
 
+        it("keeps a virtual attribute, which has no stored row, when saving it is refused", () => {
+            const owner = createNote();
+            const attributeId = `v_attr-${randomString(8)}`;
+            const label = new BAttribute({
+                attributeId, noteId: owner.noteId, type: "label", name: "virtualLabel", value: "x"
+            });
+            label.isVirtual = true;
+
+            try {
+                label.position = 10;
+                expect(() => getContext().init(() => label.save())).toThrow(/virtual entity/);
+
+                expect(owner.ownedAttributes).toContain(label);
+                expect(becca.getAttribute(attributeId)).toBe(label);
+                expect(becca.findAttributes("label", "virtualLabel")).toContain(label);
+            } finally {
+                owner.ownedAttributes = owner.ownedAttributes.filter((attr) => attr !== label);
+                becca.attributeIndex["label-virtuallabel"]?.delete(label);
+                delete becca.attributes[attributeId];
+                owner.invalidateThisCache();
+            }
+        });
+
         it("keeps an attribute that is already stored when saving a change to it fails", () => {
             const owner = createNote();
 

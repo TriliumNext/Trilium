@@ -232,7 +232,8 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
                 reminderHooks.takeAttributeWrite(before, after);
             });
         } catch (e) {
-            if (!before) {
+            // A virtual attribute has no row either, but it belongs in `becca`.
+            if (!before && !this.isVirtual) {
                 this.detachUnsaved();
             }
             throw e;
