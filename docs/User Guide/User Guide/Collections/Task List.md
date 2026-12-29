@@ -89,12 +89,13 @@ Tasks use the same states as the to-do lists of text notes. By default they are:
 
 The states, their icons and colors, and which of them count as completed can be changed; see <a class="reference-link" href="../Advanced%20Usage/Customizing%20to-do%20task%20states.md">Customizing to-do task states</a>.
 
-To change the state of a task:
+To change the state of a task, use its checkbox or the shaded area around it, which covers the whole start of the row:
 
-*   Click its checkbox to mark it as done, or to open it again.
-*   Middle-click its checkbox to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped, and so is a state that would move a repeating task to its next date (see _Repeating tasks_ below), such as _Done_ or _Cancelled_.
-*   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
-*   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
+*   Click the area to mark it as done, or to open it again.
+*   Middle-click the area to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped, and so is a state that would move a repeating task to its next date (see _Repeating tasks_ below), such as _Done_ or _Cancelled_.
+*   Right-click the area to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
+
+Without the checkbox, pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
 A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. So does a task in the _Cancelled_ state, whether or not that state counts as completed.
 
@@ -218,9 +219,9 @@ A task's color tints its icon and title in the list. Its due date and reminder k
 | <kbd>Ctrl</kbd>+Click | The title of a task | Opens the note, as a link does. |
 | Right-click | A task | Opens the task menu. |
 | <kbd>Ctrl</kbd>+Right-click | A task | Opens the note in a popup. |
-| Click | A checkbox | Marks the task as done, or open again. |
-| Middle-click | A checkbox | Moves the task to the next state. |
-| Right-click | A checkbox | Opens the menu of states. |
+| Click | A checkbox or its shaded area | Marks the task as done, or open again. |
+| Middle-click | A checkbox or its shaded area | Moves the task to the next state. |
+| Right-click | A checkbox or its shaded area | Opens the menu of states. |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | A task | Moves to the previous or next task. <kbd>↓</kbd> on the last task moves to the _Add a task_ field. |
 | <kbd>Home</kbd> / <kbd>End</kbd> | A task | Moves to the first or last task. |
 | <kbd>Enter</kbd> | A task | Selects the task and shows its details. |
