@@ -29,7 +29,7 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   never runs there. The bootstrap still reports the `eink` theme (before setup, on a detected
   device only), and `setBodyAttributes()` in `index.ts` sets `eink` and the three `*-disabled`
   classes from it, with or without a database. The pages' look is the
-  `&.setup` block of the theme: no gradient, the card framed, the
+  `&.setup` block of the theme: colored contour lines (an inline SVG) instead of the gradient, the card framed with the hard shadow, the
   switch framed; buttons and list rows follow the app-wide rules below. Setup.css nests `body:not(.electron) &`, so an override needs
   `&:not(.electron)` to outrank it.
 - **Reload**: `applyReloadedAppearance()` reapplies all of the above and the theme when

@@ -196,10 +196,22 @@ body.eink {
         &:not(.electron) > .setup-outer-wrapper {
             background: white;
 
+            @media (min-width: 700px) {
+                background:
+                    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='100%25' overflow='visible'%3E%3Cg id='c' fill='none' stroke-width='4'%3E%3Cpath stroke='%23c81e1e' d='M-20-90C81-113 55-31 130 20M-20-142C119-178 81-50 192 20M-20-194C157-243 107-68 254 20M-20-246C196-308 133-86 316 20'/%3E%3Cpath stroke='%23c75a00' d='M-20-298C234-373 159-104 378 20M-20-350C273-438 185-122 440 20M-20-402C311-503 211-141 502 20M-20-454C350-568 237-159 564 20'/%3E%3Cpath stroke='%232f7d12' d='M-20-506C388-633 263-177 626 20M-20-558C427-698 289-195 688 20M-20-610C465-763 315-214 750 20M-20-662C503-828 341-232 812 20'/%3E%3C/g%3E%3C/svg%3E%3Csvg x='100%25' overflow='visible'%3E%3Cuse href='%23c' transform='rotate(180)'/%3E%3C/svg%3E%3C/svg%3E") center / 100% 100%
+                    white;
+            }
+
             .setup-container {
                 @media (min-width: 700px) {
                     border: 1px solid black;
                 }
+            }
+        }
+
+        &#trilium-app:not(.electron) > .setup-outer-wrapper > .setup-container {
+            @media (min-width: 700px) {
+                box-shadow: var(--eink-hard-shadow) !important;
             }
         }
 
