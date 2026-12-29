@@ -1,7 +1,6 @@
 import { getOcrMinConfidence, normalizeProviderBaseUrl, readOcrPositiveInt } from "./ocr_config.js";
 import { normalizePaddlePages, type PaddlePage } from "./paddle_result.js";
-import { QueuedOcrRecognizer } from "./queued_recognizer.js";
-import type { RecognitionResult } from "./recognizer.js";
+import { QueuedOcrRecognizer, type RecognitionResult } from "./recognizer.js";
 
 interface SelfHostedResponse {
     errorCode?: number;

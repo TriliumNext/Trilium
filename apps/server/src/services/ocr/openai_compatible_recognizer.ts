@@ -1,6 +1,5 @@
 import { normalizeOpenAiCompatibleBaseUrl, readOcrPositiveInt } from "./ocr_config.js";
-import { QueuedOcrRecognizer } from "./queued_recognizer.js";
-import type { RecognitionResult } from "./recognizer.js";
+import { QueuedOcrRecognizer, type RecognitionResult } from "./recognizer.js";
 
 interface OpenAiCompatibleDependencies {
     fetchImpl?: typeof fetch;

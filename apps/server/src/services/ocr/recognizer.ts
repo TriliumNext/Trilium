@@ -16,3 +16,21 @@ export interface RecognitionResult {
 export interface OcrRecognizer {
     recognize(image: Buffer, language?: string): Promise<RecognitionResult>;
 }
+
+/**
+ * Serializes recognition calls behind one promise chain, so a self-hosted server or a
+ * hosted job quota sees one request at a time, the same bound Tesseract gets from its
+ * shared worker. The chain survives a failed job: the caller still sees the rejection,
+ * the next job still runs.
+ */
+export abstract class QueuedOcrRecognizer implements OcrRecognizer {
+    private queue: Promise<unknown> = Promise.resolve();
+
+    abstract recognizeNow(image: Buffer, language?: string): Promise<RecognitionResult>;
+
+    recognize(image: Buffer, language?: string): Promise<RecognitionResult> {
+        const result = this.queue.then(() => this.recognizeNow(image, language));
+        this.queue = result.catch(() => {});
+        return result;
+    }
+}
