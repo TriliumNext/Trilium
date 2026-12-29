@@ -1170,8 +1170,20 @@ describe("setupImageOpening", () => {
             return { image, click };
         }
 
+        /**
+         * Presses and releases a button other than the main one, as a browser reports it. Returns
+         * whether each event was cancelled.
+         */
+        function auxClick(target: Element, init: MouseEventInit) {
+            return [ "mousedown", "mouseup", "auxclick" ].map((type) => {
+                const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+                target.dispatchEvent(event);
+                return event.defaultPrevented;
+            });
+        }
+
         it("opens its note in place, and in a tab for a middle or Ctrl click", async () => {
-            const { click } = showImage("/api/images/img1/photo.png");
+            const { image, click } = showImage("/api/images/img1/photo.png");
             click({ which: 3 });
             click({ which: 1 });
             await vi.waitFor(() => expect(setNote).toHaveBeenCalled());
@@ -1179,15 +1191,53 @@ describe("setupImageOpening", () => {
             expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
 
             // Shift brings the new tab to the front.
-            click({ which: 2 });
-            click({ which: 2, shiftKey: true });
+            auxClick(image, { button: 1 });
+            auxClick(image, { button: 1, shiftKey: true });
             click({ which: 1, ctrlKey: true });
             click({ which: 1, ctrlKey: true, shiftKey: true });
             await vi.waitFor(() => expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(4));
             expect(openTabWithNoteWithHoisting.mock.calls).toEqual(
                 [ false, true, false, true ].map((activate) =>
-                    [ "img1", { activate, viewScope: {} } ]));
+                    [ "img1", { activate, viewScope: {}, placement: "afterCurrent" } ]));
             expect(setNote).toHaveBeenCalledOnce();
+        });
+
+        it("keeps a middle click from pasting over the image, and leaves the right button alone", async () => {
+            const { image } = showImage("/api/images/img1/photo.png", false);
+            expect(auxClick(image, { button: 1 })).toEqual([ true, true, true ]);
+            await vi.waitFor(() => expect(openTabWithNoteWithHoisting).toHaveBeenCalledOnce());
+
+            expect(auxClick(image, { button: 2 })).toEqual([ false, false, false ]);
+            await Promise.resolve();
+            expect(openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
+        });
+
+        it("opens one tab once set up again, as a read-only note does when it renders", async () => {
+            const { image, click } = showImage("/api/images/img1/photo.png");
+            const container = image.parentElement;
+            if (container instanceof HTMLDivElement) setupImageOpening(container, true);
+
+            click({ which: 1, ctrlKey: true });
+            auxClick(image, { button: 1 });
+            await vi.waitFor(() => expect(openTabWithNoteWithHoisting).toHaveBeenCalled());
+            await new Promise((resolve) => setTimeout(resolve));
+            expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(2);
+        });
+
+        it("leaves a middle click on a linked image to its link", async () => {
+            const { image } = showImage("/api/images/img1/photo.png");
+            const link = document.createElement("a");
+            link.href = "#root/target";
+            image.replaceWith(link);
+            link.append(image);
+            const onLink = vi.fn();
+            link.parentElement?.addEventListener("auxclick", onLink);
+
+            // The link's own handler cancels the last one.
+            expect(auxClick(image, { button: 1 })).toEqual([ true, true, false ]);
+            await Promise.resolve();
+            expect(onLink).toHaveBeenCalledOnce();
+            expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
         });
 
         it("waits for a double click where a single one selects the image", async () => {
@@ -1227,7 +1277,8 @@ describe("setupImageOpening", () => {
             image.src = src;
             container.append(image);
             // A click opens it in place, and a middle click in a new tab.
-            for (const which of [ 1, 2 ]) $(image).trigger($.Event("click", { which }));
+            $(image).trigger($.Event("click", { which: 1 }));
+            image.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }));
             $(image).trigger("dblclick");
         }
 
