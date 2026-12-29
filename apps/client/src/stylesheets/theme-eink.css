@@ -349,6 +349,15 @@ body.eink {
         border-inline-start: 1px solid black;
     }
 
+    #rest-pane > .classic-toolbar-widget,
+    &.desktop .popup-editor-dialog .classic-toolbar-widget {
+        border-bottom: 1px solid black;
+    }
+
+    #rest-pane > .classic-toolbar-widget {
+        margin-bottom: 0;
+    }
+
     .badge,
     .tn-chip,
     .tn-card-heading-count,
