@@ -57,7 +57,7 @@ async function bootstrap() {
     if (debugSafeAreaInsets) {
         (await import("./services/debug_safe_area")).default(debugSafeAreaInsets);
     }
-    // Standalone's splash covers the page until hideSplash(); server and desktop pages have none.
+    // Standalone's splash covers the page in a browser until hideSplash(); the other pages have none.
     reportSplashPhase("application");
     await loadScripts(timer);
     hideSplash();
