@@ -80,7 +80,10 @@
     "focus-formatting-toolbar": "Перемещает фокус между фиксированной панелью форматирования и редактором",
     "peek-left-pane": "Показать панель дерева в виде временной панели, которая парит над содержимым",
     "move-tab-left": "Переместить активную вкладку на одно место влево",
-    "move-tab-right": "Переместить активную вкладку на одно место вправо"
+    "move-tab-right": "Переместить активную вкладку на одно место вправо",
+    "copy-note-link": "Копировать ссылку на активную заметку, чтобы другие приложения могли её открыть",
+    "show-reminder-list": "Открыть страницу \"Напоминания\"",
+    "toggle-notification-panel": "Открыть или закрыть панель уведомлений"
   },
   "hidden-subtree": {
     "localization": "Язык и регион",
@@ -164,7 +167,8 @@
     "handwriting-title": "Рукописный ввод",
     "notifications-title": "Уведомления",
     "resources-folder-title": "Ресурсы",
-    "notification-sound-title": "Звук уведомления"
+    "notification-sound-title": "Звук уведомления",
+    "reminder-list-title": "Напоминания"
   },
   "tray": {
     "bookmarks": "Закладки",
@@ -287,7 +291,10 @@
     "toggle-similar-notes": "Переключить похожие заметки",
     "peek-left-pane": "Посмотреть на панель дерева",
     "move-tab-left": "Переместить вкладку влево",
-    "move-tab-right": "Переместить вкладку вправо"
+    "move-tab-right": "Переместить вкладку вправо",
+    "copy-note-link": "Скопировать ссылку на заметку",
+    "show-reminder-list": "Показать напоминания",
+    "toggle-notification-panel": "Переключить панель уведомлений"
   },
   "months": {
     "august": "Август",
@@ -406,7 +413,8 @@
     "code-snippet": "Фрагмент кода",
     "markdown-snippet": "Фрагмент Markdown",
     "ai-quick-action": "Быстрые действия ИИ",
-    "dashboard": "Панель"
+    "dashboard": "Панель",
+    "tasks": "Список задач"
   },
   "share_404": {
     "title": "Не найдено",
