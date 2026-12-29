@@ -454,6 +454,19 @@ body.eink {
         border: 1px dashed #777;
     }
 
+    select,
+    .select-button.dropdown-toggle.btn:not(.status-bar *) {
+        border: 1px solid black;
+
+        &:disabled {
+            border: 1px dashed #777;
+        }
+    }
+
+    .composer-card .composer-submit.disabled {
+        border: 1px dashed #777 !important;
+    }
+
     &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
         padding-inline: 0 !important;
 
