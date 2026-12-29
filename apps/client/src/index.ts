@@ -224,7 +224,9 @@ function loadIcons() {
     // scan walks all of them on every keyboard focus, freezing the app for seconds.
     styleEl.textContent = window.glob.iconPackCss;
     document.head.appendChild(styleEl);
-    return loadIconPackGlyphs(window.glob.iconPackGlyphCssUrl);
+    // While the notes load, `iconPackCss` has the characters of the built-in icons, and
+    // `note_bootstrap_items.ts` loads the rest.
+    return glob.areNotesLoading ? undefined : loadIconPackGlyphs(glob.iconPackGlyphCssUrl);
 }
 
 function setBodyAttributes() {

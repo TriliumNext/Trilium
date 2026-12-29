@@ -83,6 +83,7 @@ vi.mock("../services/keyboard_actions.js", async (importOriginal) => ({
     }
 }));
 
+import { NoteBootstrapItemsLoader } from "../services/note_bootstrap_items.js";
 import notificationStore from "../services/notifications.js";
 import options from "../services/options.js";
 import server from "../services/server.js";
@@ -129,6 +130,21 @@ describe("startAppAroundLayout", () => {
         expect(mocks.preloadCommonNoteTypes).toHaveBeenCalled();
         expect(notificationStore.start).toHaveBeenCalledOnce();
         expect(mocks.showPersistent).not.toHaveBeenCalled();
+    });
+
+    it("preloads the common note types while the notes load", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        window.glob.areNotesLoading = true;
+        try {
+            const started = startAppAroundLayout(document.createElement("div"));
+            expect(mocks.preloadCommonNoteTypes).toHaveBeenCalled();
+            await started;
+            await vi.dynamicImportSettled();
+            expect(appContext.children.some((child) => child instanceof NoteBootstrapItemsLoader))
+                .toBe(true);
+        } finally {
+            window.glob.areNotesLoading = false;
+        }
     });
 
     it("shows a critical error, and preloads nothing, when the app fails to start", async () => {

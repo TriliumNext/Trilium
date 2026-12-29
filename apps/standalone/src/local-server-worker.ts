@@ -98,6 +98,7 @@ let inAppHelpProvider: InstanceType<typeof import('./lightweight/in_app_help_pro
 let inAppHelpLoaded: Promise<void>;
 let translationProvider: typeof import('./lightweight/translation_provider').default;
 let createConfiguredRouter: typeof import('./lightweight/browser_routes').createConfiguredRouter;
+let createEarlyBootstrapRouter: typeof import('./lightweight/browser_routes').createEarlyBootstrapRouter;
 let waitForSahPoolRelease: typeof import('./lightweight/sql_provider').waitForSahPoolRelease;
 
 // Instance state
@@ -212,6 +213,7 @@ async function loadModules(): Promise<void> {
     removeBackupLeftovers = backupModule.removeBackupLeftovers;
     translationProvider = translationModule.default;
     createConfiguredRouter = routesModule.createConfiguredRouter;
+    createEarlyBootstrapRouter = routesModule.createEarlyBootstrapRouter;
 
     // Loaded separately to avoid breaking Promise.all tuple inference
     BridgedRequestProvider = (await import('./lightweight/bridged_request_provider.js')).default;
@@ -363,6 +365,7 @@ async function initialize(): Promise<void> {
                 // Read before core opens anything, because what it says is whether to open the
                 // database at all: a page reloaded by the app itself comes back to the wizard.
                 setupMarker: await consumeSetupMarker(),
+                onDatabaseOpen: answerEarlyBootstrap,
                 setupPlatform: {
                     writeMarker: writeSetupMarker,
                     hasMarker: hasSetupMarker,
@@ -491,6 +494,34 @@ async function ensureInitialized() {
     return router;
 }
 
+/** Settles before Becca loads, with the router for the `/bootstrap` requests that can be answered. */
+let resolveEarlyRouter: (router: BrowserRouter | null) => void;
+const earlyRouter = new Promise<BrowserRouter | null>((resolve) => {
+    resolveEarlyRouter = resolve;
+});
+let isNoteLoadStarted = false;
+
+/**
+ * Answers the `/bootstrap` requests received so far, so the page renders while Becca loads. The
+ * load blocks this worker, so it has to start only after the answers have been posted.
+ */
+async function answerEarlyBootstrap() {
+    resolveEarlyRouter(createEarlyBootstrapRouter());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    isNoteLoadStarted = true;
+}
+
+/** The router that answers `request` before the worker is ready, if there is one. */
+async function getEarlyRouter({ url }: LocalRequest) {
+    const { pathname, searchParams } = new URL(url);
+    // A printed page keeps the icons it shows, so it waits for the notes.
+    if (pathname !== "/bootstrap" || searchParams.has("print") || isNoteLoadStarted) {
+        return null;
+    }
+    // A database that is not opened never settles `earlyRouter`.
+    return Promise.race([ earlyRouter, initialize().then(() => null) ]);
+}
+
 interface LocalRequest {
     method: string;
     url: string;
@@ -501,7 +532,7 @@ interface LocalRequest {
 // Main dispatch
 async function dispatch(request: LocalRequest) {
     // Ensure initialization is complete and get the router
-    const appRouter = await ensureInitialized();
+    const appRouter = await getEarlyRouter(request) ?? await ensureInitialized();
 
     // Dispatch to the router
     return appRouter.dispatch(request.method, request.url, request.body, request.headers);

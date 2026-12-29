@@ -1,6 +1,7 @@
 import "./icon_glyphs.css";
 
 import { whenIconPackGlyphsLoaded } from "./icon_pack_glyphs";
+import { loadNoteBootstrapItems } from "./note_bootstrap_items";
 
 /**
  * Icons, for the places they have to leave the page behind.
@@ -107,6 +108,7 @@ export async function loadIconFonts(glyphs: Iterable<IconGlyph>) {
  * fonts without knowing how any of them are named.
  */
 export async function warmIconFonts(host?: HTMLElement) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const packIcons = (glob.iconPacks ?? []).map((pack) => pack.icon);
     return loadIconFonts(resolveIconGlyphs(packIcons, host).values());
@@ -181,6 +183,7 @@ const DEFAULT_ICON_COLOR = "black";
 const renderedIcons = new Map<string, Promise<string | null>>();
 
 async function drawIcon(iconClass: string, options: IconDrawing) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const glyph = resolveIconGlyph(iconClass);
     if (!glyph) {

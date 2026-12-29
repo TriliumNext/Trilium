@@ -1,4 +1,6 @@
-import { BootstrapDefinition, buildFontCss, type OptionMap } from "@triliumnext/commons";
+import {
+    BootstrapDefinition, buildFontCss, type NoteBootstrapItems, type OptionMap
+} from "@triliumnext/commons";
 import { getSql } from "./sql";
 import protected_session from "./protected_session";
 import {
@@ -8,6 +10,7 @@ import {
 } from "./icon_packs";
 import { generateTaskStateCss } from "./task_states";
 import optionService from "./options";
+import { hasAllDefaultOptions } from "./options_init";
 import { getCurrentLocale } from "./i18n";
 import attributes from "./attributes";
 import BNote from "../becca/entities/bnote";
@@ -85,6 +88,26 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
     }
 }
 
+/**
+ * Whether `/bootstrap` can be answered from the database alone, before Becca loads the notes. The
+ * stylesheet of a custom theme is a note, and showing the app without it would change its look.
+ */
+export function canBootstrapWithoutNotes() {
+    const platform = getPlatform();
+    if (!sqlInit.isDbInitialized() || platform.getEnv("TRILIUM_SAFE_MODE")
+        || platform.getEnv("TRILIUM_START_NOTE_ID") || !hasAllDefaultOptions()) {
+        return false;
+    }
+
+    const options = optionService.getOptionMap();
+    return options.eInkMode === "true" || BUILT_IN_THEMES.includes(options.theme);
+}
+
+/** The bootstrap items that come from notes, for a client that started before Becca loaded them. */
+export function getNoteBootstrapItems(assetPath: string): NoteBootstrapItems {
+    return { ...getIconConfig(assetPath), appCssNoteIds: getAppCssNoteIds() };
+}
+
 export function getIconConfig(assetPath: string): Pick<BootstrapDefinition, "iconPacks" | "iconPackCss" | "iconPackGlyphCssUrl"> {
     const iconPacks = getIconPacks();
 
@@ -129,6 +152,9 @@ function getPreloadFonts(assetPath: string, theme: string, themeBase: string | u
 
     return fonts;
 }
+
+/** The themes that {@link getThemeCssUrl} resolves without a note. */
+const BUILT_IN_THEMES = [ "auto", "light", "dark", "next", "next-light", "next-dark", "eink" ];
 
 const NEXT_THEMES = [ "next", "next-light", "next-dark", "eink" ];
 
