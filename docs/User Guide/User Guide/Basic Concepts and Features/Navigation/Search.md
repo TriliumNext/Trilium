@@ -299,6 +299,8 @@ This example will:
 3.  Use `note.title` as a secondary ordering if publication dates are equal.
 4.  Limit the results to the first 10 notes.
 
+Numbers are ordered by value and dates by time. Values that only start with a number, such as `20 apples`, are ordered by that number, and everything else is ordered as text.
+
 ### Negation
 
 Some queries can only be expressed with negation:

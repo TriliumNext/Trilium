@@ -94,14 +94,41 @@ describe("OrderByAndLimitExp", () => {
     it("parses numeric strings for numerical (not lexicographic) comparison", () => {
         const a = note("A").note;
         const b = note("B").note;
-        // "20" and "123.45" are both rejected by isDate() but accepted by isNumber(), so the
-        // comparator genuinely takes the parseFloat numeric branch (unlike "10"/"9", which
-        // new Date() accepts and would route through the date branch instead). Numerically
-        // 20 < 123.45, but lexicographically "123.45" < "20" — so a string sort would yield
-        // ["B", "A"] and only a numeric sort yields ["A", "B"].
+        // As text "123.45" sorts before "20", so only a numeric sort yields ["A", "B"].
         const exp = new OrderByAndLimitExp([{ direction: "asc", valueExtractor: { extract: (n) => (n.title === "A" ? "20" : "123.45") } }]);
 
         expect(run(exp, [a, b]).notes.map((n) => n.title)).toEqual(["A", "B"]);
+    });
+
+    it.each([
+        // `new Date()` accepts every value below.
+        [ "two-digit numbers", [ "9", "40", "60", "99", "100" ] ],
+        [ "decimals", [ "1.10", "1.5", "1.9", "2.25" ] ],
+        [ "negative numbers", [ "-12", "-3", "0", "5" ] ],
+        [ "text that ends in a number", [ "Apple 7", "Meeting 5", "Zebra 3" ] ],
+        [ "dates with words", [ "5 March 2023", "Jan 7, 2024", "2024-01-07T22:00:00Z" ] ]
+    ])("tells numbers, text and dates apart: %s", (_name, sorted) => {
+        const notes = sorted.map((value) => note(value).note);
+        const exp = new OrderByAndLimitExp([
+            { direction: "asc", valueExtractor: { extract: (n) => n.title } }
+        ]);
+
+        expect(run(exp, notes.reverse()).notes.map((n) => n.title)).toEqual(sorted);
+    });
+
+    it("orders numbers, years and dates the same from any starting order", () => {
+        const sorted = [ "40", "60", "2019-07-01", "2020", "2020-05-01" ];
+        const notes = sorted.map((value) => note(value).note);
+        const exp = new OrderByAndLimitExp([
+            { direction: "asc", valueExtractor: { extract: (n) => n.title } }
+        ]);
+
+        for (let shift = 0; shift < notes.length; shift++) {
+            const rotated = [ ...notes.slice(shift), ...notes.slice(0, shift) ];
+            for (const start of [ rotated, rotated.toReversed() ]) {
+                expect(run(exp, start).notes.map((n) => n.title)).toEqual(sorted);
+            }
+        }
     });
 
     it("parses date strings for chronological comparison", () => {
