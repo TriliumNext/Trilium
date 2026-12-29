@@ -34,13 +34,10 @@ export function isRemoteOcrEngine(engine: OcrEngine): boolean {
 }
 
 /**
- * The recognizer for the current `ocrEngine`, read on every call so switching engines
- * in Options takes effect without a restart. Remote adapters are cached by a
- * fingerprint of their configuration (engine, URLs, model, timeouts, and a hash of
- * the token — the token itself is never logged) and rebuilt when any of it changes.
- * With `ocrFallbackToTesseract`, a remote failure — including a setup failure
- * such as a missing token or an invalid URL — retries the same image locally;
- * only a throw falls back, an empty or low-confidence result is a result.
+ * The recognizer for the current `ocrEngine`, read on every call so switching
+ * engines in Options takes effect without a restart. Remote adapters are cached
+ * by a fingerprint of their configuration and rebuilt when it changes. With
+ * `ocrFallbackToTesseract`, a remote failure retries the same image locally.
  */
 export function getOcrRecognizer(): OcrRecognizer {
     const engine = getOcrEngine();

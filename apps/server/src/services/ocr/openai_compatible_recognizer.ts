@@ -12,16 +12,8 @@ const MAX_TOKENS = 8192;
 
 /**
  * OCR through any OpenAI-compatible chat API (SiliconFlow, OpenRouter, a local
- * vLLM server, …): a vision-language model transcribes the image from a base64
- * data URL. This is transcription by a general VLM, not a dedicated OCR engine;
- * it can hallucinate on handwriting or dense pages, and it reports no
- * confidence. A non-empty result is therefore trusted as-is (confidence 1) and
- * an empty one reports 0, which also means `ocrMinConfidence` does not apply.
- *
- * The only vendor-specific values are the base URL, token and model the user
- * brings; the request is the standard `POST /chat/completions` shape. The token
- * is sent only as a bearer header and never logged. One retry, for transport
- * failures and 5xx only, mirroring the self-hosted PaddleX adapter.
+ * vLLM server): a vision-language model transcribes the image from a base64
+ * data URL. The token is sent only as a bearer header and never logged.
  */
 export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
     private readonly baseUrl: string;

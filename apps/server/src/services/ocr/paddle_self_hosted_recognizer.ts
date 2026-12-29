@@ -13,15 +13,9 @@ interface SelfHostedResponse {
 }
 
 /**
- * PaddleOCR through a self-hosted PaddleX v3 server (`paddlex --serve --pipeline OCR`).
- * One synchronous `POST /ocr` per image; the server has no authentication, so a
+ * PaddleOCR through a self-hosted PaddleX v3 server (`paddlex --serve --pipeline OCR`):
+ * one synchronous `POST /ocr` per image. The server has no authentication, so a
  * non-localhost address belongs behind a reverse proxy.
- *
- * The request shape is PaddleX v3 Basic Serving. The v2 hubserving shape
- * (`/predict/ocr_system`, `{ images: [...] }`) is a different protocol and is not
- * supported. `visualize: false` is essential: otherwise the server returns every
- * recognized image as base64. `textRecScoreThresh` is deliberately not sent, so the
- * shared normalizer applies `ocrMinConfidence` exactly as it does for hosted results.
  */
 export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
     private readonly baseUrl: string;
@@ -41,8 +35,7 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
         });
 
         // One retry, for transport failures and 5xx only: a 4xx or an application
-        // errorCode will fail identically, and retrying a slow-but-working server
-        // doubles the wait the timeout was set to bound.
+        // errorCode fails identically.
         let lastError: unknown;
         for (let attempt = 0; attempt < 2; attempt++) {
             try {

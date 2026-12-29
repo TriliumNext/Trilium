@@ -6,22 +6,18 @@ export interface RecognitionResult {
 }
 
 /**
- * Turns one raster image into text. Implementations serialize their own calls where the
- * underlying engine needs it (a shared Tesseract worker, a hosted job quota), so callers
- * can invoke `recognize()` freely, one image or one PDF page at a time.
- *
- * `language` is a Tesseract code and only Tesseract reads it. Remote recognizers
- * ignore it; callers still resolve it when a Tesseract fallback can need it.
+ * Turns one raster image into text. Implementations serialize their own calls
+ * where the engine needs it, so callers can invoke `recognize()` freely.
+ * `language` is a Tesseract code; only Tesseract reads it.
  */
 export interface OcrRecognizer {
     recognize(image: Buffer, language?: string): Promise<RecognitionResult>;
 }
 
 /**
- * Serializes recognition calls behind one promise chain, so a self-hosted server or a
- * hosted job quota sees one request at a time, the same bound Tesseract gets from its
- * shared worker. The chain survives a failed job: the caller still sees the rejection,
- * the next job still runs.
+ * Serializes recognition calls behind one promise chain, one request at a
+ * time, the same bound Tesseract gets from its shared worker. A failed job
+ * rejects for its caller but does not break the chain.
  */
 export abstract class QueuedOcrRecognizer implements OcrRecognizer {
     private queue: Promise<unknown> = Promise.resolve();

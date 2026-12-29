@@ -7,18 +7,8 @@ export interface PaddlePage {
 }
 
 /**
- * Turns PaddleOCR pages into the shared result shape.
- *
- * Lines join with `\n` and pages with `\n\n`, in the order the provider returned them;
- * the provider already orders by reading position, so boxes are never consulted. The
- * `ocrMinConfidence` threshold applies per line, mirroring how Tesseract filters per word.
- * A line with no score (a `rec_scores` array shorter than `rec_texts`) is kept: a missing
- * score is not evidence against the line. Empty lines are dropped.
- *
- * When every line is filtered out the text is empty, but the confidence is the mean of
- * *all* scores, not zero. The client shows its low-confidence notice for an empty result
- * only when the confidence is above zero, and zero would hide that the provider read
- * something and the threshold rejected it.
+ * Turns PaddleOCR pages into the shared result shape, filtering lines below
+ * `minConfidence` and joining lines with `\n` and pages with `\n\n`.
  */
 export function normalizePaddlePages(pages: PaddlePage[], minConfidence: number): RecognitionResult {
     const keptPages: string[] = [];

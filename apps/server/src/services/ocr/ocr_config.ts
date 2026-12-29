@@ -2,10 +2,8 @@ import { options } from "@triliumnext/core";
 import { t } from "i18next";
 
 /**
- * Reads an OCR option, falling back when the row is missing or unreadable. Options are
- * created at startup, but the factory reads them on every call and tests mock the option
- * service narrowly, so a missing row must mean "the default", not a thrown error that
- * takes OCR down with a configuration detail.
+ * Reads an OCR option, falling back when the row is missing or unreadable:
+ * a missing row means "the default", not an error that takes OCR down.
  */
 export function readOcrOption(name: string, fallback: string): string {
     try {
@@ -36,9 +34,9 @@ export function getOcrMinConfidence(): number {
 }
 
 /**
- * Validates a provider base URL and strips trailing slashes, so `{base}/ocr` and
- * `{base}/api/...` join cleanly. Hosted providers require HTTPS: the access token
- * travels in the request, so a plaintext base URL is refused rather than warned about.
+ * Validates a provider base URL and strips trailing slashes. When
+ * `requireHttps` is set, the access token travels in the request, so a
+ * plaintext base URL is refused.
  */
 export function normalizeProviderBaseUrl(rawUrl: string, label: string, requireHttps: boolean): string {
     let url: URL;
@@ -57,11 +55,8 @@ export function normalizeProviderBaseUrl(rawUrl: string, label: string, requireH
 }
 
 /**
- * Validates an OpenAI-compatible base URL. HTTP and HTTPS are both accepted:
- * a self-hosted vLLM often runs on another machine on the user's own LAN
- * without TLS, and the endpoint is the user's own choice. HTTPS is still
- * recommended for any provider outside that trusted network, since the token
- * travels in the request header.
+ * Validates an OpenAI-compatible base URL. HTTP is accepted for a self-hosted
+ * server on the user's own LAN; HTTPS is recommended outside that trusted network.
  */
 export function normalizeOpenAiCompatibleBaseUrl(rawUrl: string): string {
     let url: URL;

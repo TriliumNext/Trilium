@@ -20,11 +20,6 @@ const REQUEST_TIMEOUT_MS = 120_000;
 /**
  * PaddleOCR through the official hosted API (PaddleOCR Aistudio). Jobs are
  * asynchronous: submit the image, poll until done, then read the JSONL result.
- * One job per image, so a scanned PDF is one job per rasterized page.
- *
- * Implemented against the wire protocol directly, not `@paddleocr/api-sdk`: the
- * SDK's `submitFile()` takes a path on disk, and Trilium only ever holds a Buffer.
- * The token is sent only as a bearer header and never logged.
  */
 export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
     private readonly baseUrl: string;
@@ -156,9 +151,8 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
     }
 
     /**
-     * fetch() has no default timeout, so a stalled connection would outlive the job
-     * deadline entirely. Abort at `timeoutMs` and report it as a timeout, not a
-     * network error the caller might retry.
+     * Abort at `timeoutMs` so a stalled connection or body cannot outlive the
+     * deadline; report it as a timeout, not a retryable network error.
      */
     private async fetchWithTimeout<T>(url: string, init: RequestInit, timeoutMs: number, action: string,
             consume: (response: Response) => Promise<T>): Promise<T> {
