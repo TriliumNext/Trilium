@@ -126,6 +126,7 @@ To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <k
 
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
 
+*   <span class="tn-icon bx bx-rename"></span>_Rename_, which edits the title of the task in its row. Press <kbd>Enter</kbd> or click elsewhere to save the title, or <kbd>Esc</kbd> to keep the old one.
 *   <span class="tn-icon bx bx-checkbox-checked"></span>_Status_, which picks the state of the task, as the menu of its checkbox does.
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
 *   <span class="tn-icon bx bx-sort"></span>_Priority_, which picks the priority of the task.
@@ -224,6 +225,7 @@ A task's color tints its icon and title in the list. Its due date and reminder k
 | <kbd>Home</kbd> / <kbd>End</kbd> | A task | Moves to the first or last task. |
 | <kbd>Enter</kbd> | A task | Selects the task and shows its details. |
 | <kbd>Space</kbd> | A task | Marks the task as done, or open again. |
+| <kbd>F2</kbd> | A task | Renames the task in its row. |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | An open task | Moves the task up or down in its group, where the task menu offers _Move up_ and _Move down_. |
 | <kbd>Delete</kbd> | A task | Deletes the task after a confirmation. |
 | <kbd>Enter</kbd> | The _Add a task_ field | Adds the task. |

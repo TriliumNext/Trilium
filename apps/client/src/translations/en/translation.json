@@ -4170,6 +4170,7 @@
     "undo": "Undo",
     "recurrence-custom-hint": "Tasks can't repeat by this rule, so the task is simply completed when marked as done. Clear the rule to pick another one.",
     "task-color": "Task color",
+    "rename": "Rename",
     "status": "Status",
     "edit-task-states": "Edit task states",
     "duplicate": "Duplicate",
@@ -4191,6 +4192,7 @@
       "first_last": "First / last task",
       "open": "Show the task details",
       "toggle": "Mark the task as done or open again",
+      "rename": "Rename the task",
       "move": "Move the task up / down",
       "delete": "Delete the task"
     }
