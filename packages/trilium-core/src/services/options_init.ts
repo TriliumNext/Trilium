@@ -231,6 +231,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "rightPaneCollapsedItems", value: "[]", isSynced: false },
     { name: "rightPaneSelectedTab", value: "outline", isSynced: false },
     { name: "presentationSidebarVisible", value: "true", isSynced: false },
+    { name: "canvasPropertiesVisible", value: "true", isSynced: false },
     // Synced, unlike the rest of the pane's state: which map to read connections as is a preference
     // rather than where a window happens to be left standing.
     { name: "nativeTitleBarVisible", value: "false", isSynced: false },
@@ -460,7 +461,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "autoFixConsistencyIssues", "vimKeymapEnabled", "codeLineWrapEnabled", "codeLineNumbersEnabled",
     "transcriptionModel", "transcriptionKeepRecordings", "leftPaneWidth", "mobileLeftPaneWidth",
     "leftPaneVisible", "rightPaneWidth", "rightPaneVisible", "rightPaneCollapsedItems",
-    "rightPaneSelectedTab", "presentationSidebarVisible", "nativeTitleBarVisible",
+    "rightPaneSelectedTab", "presentationSidebarVisible", "canvasPropertiesVisible",
+    "nativeTitleBarVisible",
     "hideArchivedNotes_main", "debugModeEnabled", "treeDensity", "autoReadonlySizeText",
     "autoReadonlySizeCode", "dailyBackupEnabled", "weeklyBackupEnabled", "monthlyBackupEnabled",
     "customDbBackupDir", "backupEnableCompression", "backupEnableEncryption", "maxContentWidth",

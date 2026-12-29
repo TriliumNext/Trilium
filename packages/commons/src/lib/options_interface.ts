@@ -277,6 +277,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneVisible: boolean;
     /** Whether a presentation shows its slide sidebar. Not synced, as the room for it differs by device. */
     presentationSidebarVisible: boolean;
+    /**
+     * Whether a canvas note shows the properties of the selection or the tool. Not synced, as the
+     * room for them differs by device.
+     */
+    canvasPropertiesVisible: boolean;
     nativeTitleBarVisible: boolean;
     hideArchivedNotes_main: boolean;
     debugModeEnabled: boolean;

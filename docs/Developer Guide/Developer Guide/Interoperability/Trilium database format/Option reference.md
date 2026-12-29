@@ -235,6 +235,7 @@ The text of text notes is 1.1 times as large as the font size of the notes.
 | `rightPaneSelectedTab` | `outline`, `attributes`, `connections`, `chat`, `widgets` | `outline` | device, state | The open tab of the right pane |
 | `rightPaneCollapsedItems` | [JSON list](#panels-of-the-right-pane) | `[]` | device, state | The panels of the right pane that the user closed |
 | `presentationSidebarVisible` | Boolean | `true` | device, state | A presentation shows the list of its slides. |
+| `canvasPropertiesVisible` | Boolean | `true` | device, state | A canvas note shows the properties of the selected shapes or of the current tool. |
 | `autoReadonlySizeText` | Integer, characters | `32000` | device | Trilium opens a text note as read-only when its content is longer. `0` means never. |
 | `autoReadonlySizeCode` | Integer, characters | `64000` | device | The same for a code note, but not for a handwriting note |
 | `hideArchivedNotes_main` | Boolean | `false` | device | The note tree hides archived notes. |

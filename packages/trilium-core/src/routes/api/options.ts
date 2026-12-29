@@ -87,6 +87,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "rightPaneSelectedTab",
     "rightPaneVisible",
     "presentationSidebarVisible",
+    "canvasPropertiesVisible",
     "nativeTitleBarVisible",
     "headingStyle",
     "autoCollapseNoteTree",
