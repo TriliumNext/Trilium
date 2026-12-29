@@ -3538,7 +3538,7 @@
   },
   "text_editor": {
     "title": "Editor",
-    "related_task_states": "Estados personalizados de casilla para listas de tareas"
+    "related_task_states": "Estados personalizados de casilla para listas de tareas pendientes"
   },
   "llm_chat": {
     "placeholder": "Escriba un mensaje...",
@@ -4412,7 +4412,7 @@
       "create-a-bulleted-list": "Crear una lista con viñetas",
       "create-a-new-footnote-and-reference-it-here": "Crear una nueva nota al pie y referenciarla aquí",
       "create-a-numbered-list": "Crear una lista numerada",
-      "create-a-to-do-list": "Crear una lista de tareas",
+      "create-a-to-do-list": "Crear una lista de tareas pendientes",
       "display": "Visualización",
       "display-the-content-of-another-note-in-this-note": "Mostrar el contenido de otra nota en esta nota",
       "download-image": "Descargar imagen",
@@ -4501,7 +4501,7 @@
       "text-snippet": "Fragmento de texto",
       "text-snippets-found-0": "Fragmentos de texto encontrados: %0",
       "tip": "Consejo",
-      "to-do-list": "Lista de tareas",
+      "to-do-list": "Lista de tareas pendientes",
       "turn-the-current-block-into-a-heading": "Convertir el bloque actual en un encabezado.",
       "turn-the-current-block-into-a-paragraph": "Convertir el bloque actual en un párrafo.",
       "warning": "Advertencia",
@@ -6507,7 +6507,7 @@
     "overdue_weeks_other": "Venció hace {{count}} semanas",
     "overdue_weeks_many": "Venció hace {{count}} semanas",
     "due_with_date": "{{status}} ({{date}})",
-    "overdue_since_date": "{{status}} ({{date}})",
+    "overdue_since_date": "{{status}} (el {{date}})",
     "mark_as_title": "Marcar como",
     "mark_as_description": "{{title}} • {{date}}",
     "mark_completes": "Completa: {{date}}",
