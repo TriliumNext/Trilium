@@ -145,7 +145,7 @@ export default defineConfig(() => ({
                 // own, which made a start of the app request about 300 scripts.
                 codeSplitting: {
                     includeDependenciesRecursively: false,
-                    groups: [ startupChunkGroup(import.meta.dirname, SHARE_THEME_APP_LOADERS) ]
+                    groups: [ startupChunkGroup(import.meta.dirname, { appLoaders: SHARE_THEME_APP_LOADERS }) ]
                 }
             },
             onwarn(warning, rollupWarn) {
