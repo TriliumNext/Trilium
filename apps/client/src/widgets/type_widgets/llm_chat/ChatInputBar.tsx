@@ -141,7 +141,13 @@ export default function ChatInputBar({
         baseSubmit(e);
         if (willSubmit) {
             editorApiRef.current?.setText("");
-            editorApiRef.current?.focus();
+            if (isMobile()) {
+                // An editor that keeps the focus reopens the virtual keyboard once the reply ends
+                // and `disableReadOnlyMode()` makes it editable again.
+                editorInstanceRef.current?.editing.view.getDomRoot()?.blur();
+            } else {
+                editorApiRef.current?.focus();
+            }
         }
     }, [baseSubmit, chat.hasInputText, chat.isStreaming, chat.pendingAttachments, chat.availableModels, chat.selectedModel, chat.selectedProvider, chat.selectedProviderId]);
     submitRef.current = handleSubmit;
