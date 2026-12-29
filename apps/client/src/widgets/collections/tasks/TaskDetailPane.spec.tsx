@@ -242,6 +242,20 @@ describe("TaskDetailPane", () => {
                 `${row} input.switch-toggle`)?.disabled).toBe(true));
         });
 
+    it("opens on the body on mobile, above the backdrop that Bootstrap puts there", async () => {
+        const device = window.glob.device;
+        window.glob.device = "mobile";
+        try {
+            const container = renderPane(buildTasks().task, vi.fn());
+            await vi.waitFor(() => expect(document.querySelector(".task-detail-sheet .note-detail-stub"))
+                .not.toBeNull());
+            expect(document.querySelector(".task-detail-sheet")?.parentElement).toBe(document.body);
+            act(() => render(null, container));
+        } finally {
+            window.glob.device = device;
+        }
+    });
+
     it("shows nothing without a task", () => {
         const container = renderPane(undefined, () => {});
         expect(container.querySelector(".task-detail-pane")).toBeNull();
