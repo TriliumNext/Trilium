@@ -238,12 +238,19 @@ body.eink {
             --switch-on-track-background: black;
             --switch-off-thumb-background: black;
             --switch-on-thumb-background: white;
-
-            .switch-button {
-                outline: 1px solid black;
-                outline-offset: -1px;
-            }
         }
+    }
+
+    .switch-widget .switch-button,
+    .ck.ck-switchbutton .ck-button__toggle {
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
+    .switch-widget .switch-button.disabled {
+        --switch-off-thumb-background: #777;
+        --switch-on-track-background: #777;
+        outline: 1px dashed #777;
     }
 
     .tn-progress-bar {
@@ -505,6 +512,10 @@ body.eink {
     #right-pane.right-pane-mode-peek {
         box-shadow: none;
         border-inline-end: 0;
+        border-inline-start: 1px solid black;
+    }
+
+    #mobile-rest-container > #right-pane-host:not(.peek) > #right-pane {
         border-inline-start: 1px solid black;
     }
 
