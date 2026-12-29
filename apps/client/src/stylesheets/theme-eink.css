@@ -64,6 +64,7 @@
     --help-kbd-shortcut-background: white;
 
     --active-tab-background-color: white;
+    --badge-background-color: white;
     --new-tab-button-background: white;
     --new-tab-button-hover-background: white;
     --floating-button-background-color: white;
@@ -102,6 +103,7 @@
     --code-block-expander-color-light: black;
     --launcher-pane-vert-text-color: black;
     --inactive-tab-text-color: black;
+    --badge-text-color: black;
     --new-tab-button-color: black;
     --help-card-heading-color: black;
     --help-kbd-shortcut-color: black;
@@ -306,12 +308,6 @@ body.eink {
         }
     }
 
-    .tn-card-heading-count {
-        border: 1px solid black;
-        background: white;
-        color: black;
-    }
-
     /* An outline, since `shadows-disabled` strips the swatch's `box-shadow` ring. */
     .handwriting-rail .handwriting-swatch {
         outline: 1px solid black;
@@ -351,6 +347,13 @@ body.eink {
 
     &.layout-vertical #left-pane-host:not(.peek) {
         border-inline-start: 1px solid black;
+    }
+
+    .badge,
+    .tn-chip,
+    .tn-card-heading-count,
+    .record-meeting-launcher .record-meeting-beta-badge {
+        border: 1px solid black;
     }
 
     .note-badges .save-status-badge {
