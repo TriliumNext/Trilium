@@ -474,6 +474,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "eqv3Wo7rvOpA",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "Otzi9La2YAUX",
+                                                "WOcw2SLH6tbX",
+                                                "Dgg7bR3b6K9j",
+                                                "eqv3Wo7rvOpA"
+                                            ],
+                                            "title": "Packaged version for FreeBSD",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "freebsd",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-server",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Packaged version for FreeBSD.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "rWX5eY045zbE",
                                             "notePath": [
                                                 "pOsGYCXsbNQG",
@@ -483,7 +519,7 @@
                                                 "rWX5eY045zbE"
                                             ],
                                             "title": "Using Docker",
-                                            "notePosition": 20,
+                                            "notePosition": 30,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -519,7 +555,7 @@
                                                 "moVgBcoxE3EK"
                                             ],
                                             "title": "On NixOS",
-                                            "notePosition": 30,
+                                            "notePosition": 40,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -555,7 +591,7 @@
                                                 "J1Bb6lVlwU5T"
                                             ],
                                             "title": "Manually",
-                                            "notePosition": 40,
+                                            "notePosition": 50,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -591,7 +627,7 @@
                                                 "DCmT6e7clMoP"
                                             ],
                                             "title": "Using Kubernetes",
-                                            "notePosition": 50,
+                                            "notePosition": 60,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -627,7 +663,7 @@
                                                 "klCWNks3ReaQ"
                                             ],
                                             "title": "Multiple server instances",
-                                            "notePosition": 60,
+                                            "notePosition": 70,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
