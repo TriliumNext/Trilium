@@ -41,29 +41,21 @@ async function requestItems() {
 
 /**
  * Calls {@link loadNoteBootstrapItems} once the first note is drawn, as applying the stylesheet of
- * many icon packs would delay it.
+ * many icon packs would delay it. After a failure, the next note that is drawn asks again.
  */
 export class NoteBootstrapItemsLoader extends Component {
-    private isDone = false;
-
     constructor() {
         super();
-        setTimeout(() => this.load(), MAX_WAIT_MS);
+        setTimeout(loadNoteBootstrapItems, MAX_WAIT_MS);
     }
 
     contextDataChangedEvent({ noteContext }: EventData<"contextDataChanged">) {
         const isNoteDrawn = noteContext.isActive()
             && !!noteContext.getContextData("typeWidgetNote")
             && noteContext.getContextData("contentLoad")?.state !== "loading";
-        if (isNoteDrawn && !this.isDone) {
+        if (isNoteDrawn && glob.areNotesLoading) {
             // After the browser paints the note.
-            requestAnimationFrame(() => setTimeout(() => this.load()));
+            requestAnimationFrame(() => setTimeout(loadNoteBootstrapItems));
         }
-    }
-
-    private load() {
-        if (this.isDone) return;
-        this.isDone = true;
-        void loadNoteBootstrapItems();
     }
 }

@@ -71,6 +71,32 @@ describe("note bootstrap items", () => {
         expect(get).toHaveBeenCalledOnce();
     });
 
+    it("asks again when a note is drawn after a failure, and not after a success", async () => {
+        const { get, items } = await load();
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        get.mockRejectedValueOnce(new Error("offline"));
+        const loader = new items.NoteBootstrapItemsLoader();
+        const noteContext = {
+            isActive: () => true,
+            getContextData: (key: string) => key === "typeWidgetNote" ? { noteId: "a" } : undefined
+        };
+        const drawNote = async () => {
+            loader.contextDataChangedEvent(
+                { noteContext } as unknown as EventData<"contextDataChanged">);
+            await vi.advanceTimersByTimeAsync(100);
+        };
+
+        await drawNote();
+        expect(error).toHaveBeenCalledOnce();
+        await drawNote();
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(glob.areNotesLoading).toBe(false);
+
+        await drawNote();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(get).toHaveBeenCalledTimes(2);
+    });
+
     it("stops waiting for a note after a while", async () => {
         const { get, items } = await load();
         new items.NoteBootstrapItemsLoader();
