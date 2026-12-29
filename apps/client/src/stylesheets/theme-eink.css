@@ -616,7 +616,7 @@ body.eink {
         }
 
         .dropdown-divider {
-            visibility: visible;
+            visibility: inherit;
 
             &::after {
                 inset-inline: 0;
