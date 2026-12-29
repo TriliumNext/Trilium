@@ -627,6 +627,10 @@ body.eink {
         .form-list-row {
             padding-inline: var(--menu-padding-size);
         }
+
+        .tn-menu-filter {
+            padding-inline: calc(2 * var(--tn-popup-padding));
+        }
     }
 
     &.mobile .form-list-col > .dropdown-item {
