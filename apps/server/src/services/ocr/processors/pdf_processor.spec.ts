@@ -254,6 +254,18 @@ describe("PDFProcessor", () => {
         expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("PDF OCR failed for page 1"));
     });
 
+    it("keeps text-layer pages when the recognizer cannot be set up", async () => {
+        const processor = new PDFProcessor();
+        mockExtractText.mockResolvedValue({ totalPages: 2, text: [densePage("kept text page"), ""] });
+        mockGetOcrRecognizer.mockImplementationOnce(() => { throw new Error("token not set"); });
+
+        const result = await processor.extractText(buffer, { language: "eng" });
+
+        expect(result.text).toBe(densePage("kept text page").trim());
+        expect(result.failedPageCount).toBe(1);
+        expect(mockLog.error).toHaveBeenCalledWith(expect.stringContaining("PDF OCR failed for page 2"));
+    });
+
     it("fails the document when OCR fails on every scanned page", async () => {
         const processor = new PDFProcessor();
         mockExtractText.mockResolvedValue({ totalPages: 2, text: [ "", "" ] });
