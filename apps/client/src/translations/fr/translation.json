@@ -299,12 +299,26 @@
     "shrinkImagesProviderTooltip": "Réduit la taille des images importées, ce qui peut légèrement en réduire la qualité.",
     "extracting": "{{progress}} éléments extraits sur {{total}}",
     "processing": "{{progress}} notes traitées sur {{total}}",
-    "throttled": "Le service limite le débit des requêtes ; l’importation est en attente de reprise…"
+    "throttled": "Le service limite le débit des requêtes ; l’importation est en attente de reprise…",
+    "drawingImportedAsHandwriting": "Importer les dessins RNote et Xournal++ comme notes manuscrites plutôt que comme fichiers",
+    "throttled-with-total": "{{progress}} notes importées sur {{total}} — le service limite le débit des requêtes, en attente de la reprise de l'accès…"
   },
   "include_note": {
     "dialog_title": "Inclure une note",
     "label_note": "Note",
-    "button_include": "Inclure une note"
+    "button_include": "Inclure une note",
+    "box_size": "Taille du cadre",
+    "size_compact_description": "Une seule ligne : le titre et les actions, ou les commandes d'un fichier audio.",
+    "size_resizable": "Redimensionnable",
+    "size_full": "Complet",
+    "size_full_description": "Tout le contenu.",
+    "size_expandable": "Dépliable",
+    "inserted_as_image": "Cette note est insérée sous forme d'image.",
+    "size_hint": "La taille pourra être modifiée plus tard.",
+    "image_size_hint": "L'image pourra être redimensionnée plus tard.",
+    "missing_note": "La note avec l'ID {{noteId}} est introuvable.",
+    "missing_attachment": "La pièce jointe avec l'ID {{attachmentId}} est introuvable.",
+    "unknown_kind": "Ce contenu nécessite une version plus récente de Trilium."
   },
   "info": {
     "modalTitle": "Message d'information",
@@ -333,7 +347,8 @@
   "note_type_chooser": {
     "modal_title": "Choisissez le type de note",
     "templates": "Modèles",
-    "location": "Emplacement"
+    "location": "Emplacement",
+    "location_placeholder": "Emplacement par défaut si laissé vide"
   },
   "password_not_set": {
     "title": "Le mot de passe n'est pas défini",
@@ -361,7 +376,13 @@
     "undelete_link": "annuler la suppression",
     "confirm_undelete": "Voulez-vous restaurer cette note et ses notes enfants ?",
     "deleted_notes_title": "Notes supprimées",
-    "no_deleted_notes_message": "Aucune note supprimée à afficher."
+    "no_deleted_notes_message": "Aucune note supprimée à afficher.",
+    "title_with_ancestor": "{{- title}} - {{- ancestorTitle}}",
+    "deleted_notes_settings": "Paramètres des notes supprimées",
+    "no_deleted_notes_erasure_hint": "Les notes supprimées sont conservées pendant {{- duration}} avant d'être définitivement effacées.",
+    "confirm_undelete_to_default_location": "Le parent de cette note n'existe plus, elle ne peut donc pas être restaurée à son emplacement d'origine. La restaurer plutôt à l'emplacement par défaut des nouvelles notes ?",
+    "undeleted_to_default_location": "Son emplacement d'origine n'existe plus, la note a donc été restaurée dans \"{{- title}}\".",
+    "undelete_failed": "La note n'a pas pu être restaurée — elle a peut-être été définitivement effacée."
   },
   "sort_child_notes": {
     "sort_children_by": "Trier les enfants par...",
@@ -376,7 +397,15 @@
     "sort_with_respect_to_different_character_sorting": "trier en fonction de différentes règles de tri et de classement des caractères dans différentes langues ou régions.",
     "natural_sort_language": "Langage de tri naturel",
     "the_language_code_for_natural_sort": "Le code de langue pour le tri naturel, par ex. \"zh-CN\" pour le chinois.",
-    "sort": "Trier"
+    "sort": "Trier",
+    "sorting_criteria_description": "Les notes sont triées selon le premier niveau ; le niveau suivant ne départage que les notes laissées à égalité par les précédents.",
+    "label": "Label",
+    "label_name": "Nom du label",
+    "add_level": "Ajouter un niveau",
+    "remove_level": "Supprimer le niveau",
+    "move_level_up": "Monter le niveau",
+    "move_level_down": "Descendre le niveau",
+    "folders_follow_first_level": "Placés en bas lorsque le premier niveau est en ordre décroissant."
   },
   "upload_attachments": {
     "upload_attachments_to_note": "Téléverser des pièces jointes à la note",
@@ -509,7 +538,15 @@
     "no_other_notes_title": "Aucune autre note n'a l'attribut {{attributeType}} \"{{attributeName}}\".",
     "icon_pack": "Identifie un pack d'icône personnalisé par le préfixe par lequel ses icônes sont nommées.",
     "definition": "Définition de l'attribut",
-    "indent_with_tabs": "Indenter cette note de code avec des tabulations plutôt que des espaces."
+    "indent_with_tabs": "Indenter cette note de code avec des tabulations plutôt que des espaces.",
+    "email": "E-mail",
+    "phone": "Téléphone",
+    "select_type": "Sélection",
+    "select_options": "Options",
+    "select_options_title": "Les options proposées par le champ, dans cet ordre.",
+    "select_options_placeholder": "Saisissez une option et appuyez sur Entrée",
+    "add_option": "Ajouter cette option",
+    "remove_option": "Supprimer cette option"
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
@@ -2480,7 +2517,12 @@
     "source_llm": "LLM",
     "source_unknown": "Instantané",
     "diff_identical": "Cette révision est identique au contenu actuel de la note.",
-    "back": "Retour"
+    "back": "Retour",
+    "diff_too_large": "Cette révision diffère trop de la note actuelle pour mettre en évidence les changements.",
+    "source_description_draft": "Modifications non enregistrées, conservées après que la note a été modifiée ailleurs",
+    "source_description_fragment": "Modifications non enregistrées d'un extrait dont les blocs ont disparu",
+    "fragment_not_restorable": "Cette révision ne contient que certains blocs de la note, qui n'y figurent plus. Elle ne peut pas être restaurée, mais elle peut être copiée.",
+    "copy_button": "Copier"
   },
   "database": {
     "title": "Base de données"
@@ -2513,13 +2555,34 @@
       "collapsible_details": "Détails",
       "table_column": "Colonne {{number}}",
       "tab_content": "Contenu",
-      "tab_title": "Onglet {{number}}"
+      "tab_title": "Onglet {{number}}",
+      "aside": "Note en marge"
     },
     "page_break": "Insérer un saut de page (pour l'impression)",
     "table": "Insérer un tableau",
     "titles": {
-      "todo": "Tâche : {{title}}"
-    }
+      "todo": "Tâche : {{title}}",
+      "date": "Insérer la date/l'heure",
+      "include": "Inclure une note",
+      "image": "Téléverser une image",
+      "link": "Lien interne",
+      "math": "Équation mathématique",
+      "footnote": "Note de bas de page",
+      "mermaid": "Diagramme Mermaid",
+      "mermaid_template": "Diagramme Mermaid : {{name}}",
+      "collapsible": "Bloc repliable",
+      "tabs": "Onglets",
+      "aside": "Encadré",
+      "page_break": "Saut de page",
+      "table": "Tableau",
+      "note": "Note",
+      "tip": "Astuce",
+      "important": "Important",
+      "caution": "Attention",
+      "warning": "Avertissement"
+    },
+    "tabs": "Insérer des onglets titrés qui affichent un panneau à la fois",
+    "aside": "Insérer un encadré de texte que le texte principal contourne"
   },
   "search": {
     "title": "Rechercher",
@@ -2706,7 +2769,13 @@
     "attach_source_hint": "Enregistre le code HTML OneNote non modifié de chaque page en tant que pièce jointe à la note importée, afin de permettre une comparaison avec le résultat converti.",
     "section_heading": "Microsoft OneNote",
     "checking": "Vérification de votre connexion OneNote…",
-    "select_sections_hint": "OneNote n'inclut pas l'ordre original dans les données d'importation, donc les sections et groupes sont triés par date de création et peuvent ne pas correspondre à leur affichage dans OneNote."
+    "select_sections_hint": "OneNote n'inclut pas l'ordre original dans les données d'importation, donc les sections et groupes sont triés par date de création et peuvent ne pas correspondre à leur affichage dans OneNote.",
+    "device_instructions": "Ouvrez la page de connexion Microsoft et saisissez ce code :",
+    "device_open_page": "Ouvrir la page de connexion",
+    "device_cancel": "Annuler la connexion",
+    "refresh": "Actualiser",
+    "load_retry": "Réessayer",
+    "no_notebooks_hint": "Seuls les blocs-notes stockés dans le OneDrive de ce compte sont listés. Les blocs-notes partagés avec vous, ou hébergés sur un site SharePoint ou Teams, ne peuvent pas être importés."
   },
   "split_editor": {
     "show_details": "Montrer les détails",
@@ -2763,7 +2832,8 @@
     "drop_or_browse_single": "Glissez-déposez un fichier ici, ou cliquez pour parcourir",
     "drop_or_browse_multiple": "Glissez-déposez des fichiers ici, ou cliquez pour parcourir",
     "browse_single": "Touchez pour choisir un fichier",
-    "browse_multiple": "Touchez pour choisir des fichiers"
+    "browse_multiple": "Touchez pour choisir des fichiers",
+    "remove_file": "Retirer le fichier"
   },
   "anytype_import": {
     "name": "Anytype",
@@ -2889,5 +2959,12 @@
     "note_not_found": "Le lien pointe vers une note qui ne se trouve pas dans cette base de données.",
     "day_note_missing": "Le journal ne contient aucune note pour le {{date}}.",
     "create_day_note": "Créer"
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "description": "À partir de fichiers .sdocx",
+    "description_long": "Dans Samsung Notes, partagez ou enregistrez une note en tant que « fichier Samsung Notes », puis choisissez ici un ou plusieurs fichiers .sdocx. Chaque fichier est importé comme une note distincte.",
+    "choose_file": "Fichiers Samsung Notes (.sdocx)",
+    "import": "Importer"
   }
 }
