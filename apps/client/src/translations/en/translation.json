@@ -3899,7 +3899,9 @@
     "link_details_retrieval_enabled": "Automatically retrieve title and description for icon & text links and cards",
     "link_details_retrieval_description": "In the link editor, fill an empty title or description of an icon & text link or a card with those of the web page.",
     "scroll_rail_highlights_enabled": "Show highlighted text on the scrollbar",
-    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note."
+    "scroll_rail_highlights_description": "Show colored marks on the scrollbar so you can see where text is highlighted in the note.",
+    "word_count_enabled": "Word count",
+    "word_count_description": "Show the number of words in the status bar, for text, Markdown and plain text notes. Click it to switch between words and characters."
   },
   "table_view": {
     "new-row": "New row",
@@ -4460,6 +4462,18 @@
     "tab_width_style_header": "Indent using",
     "tab_width_style_spaces": "Spaces",
     "tab_width_style_tabs": "Tabs"
+  },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "{{number}} words",
+    "characters_one": "{{number}} character",
+    "characters_other": "{{number}} characters",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "Selected: {{number}} words",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "Selected: {{number}} characters",
+    "show_words": "Show words",
+    "show_characters": "Show characters"
   },
   "attributes_panel": {
     "title": "Note Attributes",

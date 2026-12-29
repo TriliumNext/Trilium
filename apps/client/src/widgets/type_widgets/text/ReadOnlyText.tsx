@@ -32,18 +32,21 @@ import { trackPendingRender } from "../../../services/pending_renders";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import { formatCodeBlocks } from "../../../services/syntax_highlight";
+import { countHtml } from "../../../services/text_counter";
 import { isContentRightToLeft } from "../../../utils/formatters";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useSyncedRef } from "../../react/hooks/dom";
 import { useNoteBlob, useNoteLabel } from "../../react/hooks/note";
 import { useTriliumOption } from "../../react/hooks/options";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
 import { RawHtmlBlock } from "../../react/RawHtml";
 import { mountScrollableLabel } from "../../react/ScrollableLabel";
 import { useScrollRailHighlights } from "../../scroll_rail_markers";
 import { TypeWidgetProps } from "../type_widget";
 import { hasSourceEmbedBoxes, prepareEmbedBoxes } from "./embed_boxes";
 import { applyReferenceLinks } from "./read_only_helper";
+import { countRenderedSelection } from "./text_selection";
 import { refreshEmbeddedNote, setupImageOpening, watchContentEmbeds } from "./utils";
 
 export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent, isVisible }: TypeWidgetProps) {
@@ -81,6 +84,14 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
     useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
         () => readOnlyContentRef.current);
     const html = useMemo(() => sanitizeNoteContentHtml(blob?.content ?? ""), [ blob?.content ]);
+    const isRendered = () => renderedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters({ note, noteContext, isVisible }, {
+        countText: (getLinkText) => (isRendered() ? countHtml(html, getLinkText) : null),
+        countSelection: () => (
+            isRendered() ? countRenderedSelection(readOnlyContentRef.current) : null
+        )
+    }, note.noteId);
+    useEffect(refreshCounts, [ blob ]);
 
     return (
         <>

@@ -388,6 +388,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      */
     textNoteStickyTableHeadersEnabled: boolean;
     /**
+     * Whether the status bar shows how many words or characters a text, Markdown or plain text note
+     * has. Synced.
+     */
+    textNoteWordCountEnabled: boolean;
+    /** What the status bar counts while {@link textNoteWordCountEnabled} is on. Synced. */
+    textNoteWordCountUnit: "words" | "characters";
+    /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.
      *

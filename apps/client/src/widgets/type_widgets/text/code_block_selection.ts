@@ -4,10 +4,10 @@ import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { caretFromPoint, isMac } from "../../../services/utils";
 import { createEdgeScroller } from "../../react/edge_scroll";
 import {
-    type CodePoint, findAdjacentCodeBlock, findCodeBlock, findCodeBlockAt, findEmbed, getCaretLeft,
-    getEditable, getElement, getPointBeside, getSelectionEnds, getTextBeside, isCodePoint,
-    isForwardSelection, isInEditableText, isSamePoint, isSelectionAt, type SelectionEnds,
-    type SelectionPoint, setSelectionEnds, type TextPoint
+    CODE_SELECTION_EVENT, type CodePoint, findAdjacentCodeBlock, findCodeBlock, findCodeBlockAt,
+    findEmbed, getCaretLeft, getEditable, getElement, getPointBeside, getSelectionEnds,
+    getTextBeside, isCodePoint, isForwardSelection, isInEditableText, isSamePoint, isSelectionAt,
+    type SelectionEnds, type SelectionPoint, setSelectionEnds, type TextPoint
 } from "./code_block_points";
 import { getEmbedCodeEditor } from "./content_embed_tools";
 
@@ -96,6 +96,7 @@ class CrossingSelection {
             this.textEditor?.plugins.get("CodeBlockSelection")
                 .select(getParts(codes), () => this.clear());
         }
+        this.container.dispatchEvent(new Event(CODE_SELECTION_EVENT, { bubbles: true }));
     }
 
     /** Ends the selection. The selection of the page then takes whole code blocks again. */
