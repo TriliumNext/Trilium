@@ -24,6 +24,8 @@ In the mobile app on an Onyx Boox tablet, the tablet itself draws the ink while 
 
 The browser of an Onyx Boox tablet can scale whole pages by the text size of the system, so with a small text size the icons and the spacing of Trilium shrink as well. For example, the _Medium_ text size of the Note Air6 C shows Trilium at 85% of its normal size, and _Large_ shows it at 100%.
 
-To fix it, choose a larger text size in the settings of the tablet, then reload Trilium. The text size applies to the other apps too.
+To fix it, raise the DPI of the browser in _EinkWise_, the display settings that the tablet keeps for each app, then reload Trilium. On the Note Air6 C with the _Medium_ text size, a DPI of 350 instead of 300 brings Trilium back to its normal size. The other apps and the screens of the tablet itself keep their size.
 
-If the <a class="reference-link" href="UI%20Elements/Launch%20Bar.md">Launch Bar</a> moves to the bottom of the screen, the page has become too narrow for the tablet layout: choose a smaller text size.
+Choosing a larger text size in the settings of the tablet works as well, but it enlarges everything else too, including the Control Center.
+
+If the <a class="reference-link" href="UI%20Elements/Launch%20Bar.md">Launch Bar</a> moves to the bottom of the screen, the page has become too narrow for the tablet layout: choose a slightly lower DPI or a smaller text size.
