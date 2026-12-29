@@ -358,6 +358,57 @@ body.eink {
         margin-bottom: 0;
     }
 
+    /* The note pane is outlined, with the rounded corners of the Next theme, instead of the gutter. */
+    &.layout-vertical:not(.zen) {
+        #left-pane-host + .gutter {
+            background: none !important;
+        }
+
+        .left-pane-peek-button {
+            border-inline-end: 0;
+        }
+
+        #rest-pane > .classic-toolbar-widget,
+        #center-pane .note-split:not(.visible ~ .visible),
+        .status-bar :is(.bottom-panel-title-bar, .bottom-panel-content) {
+            border-inline-start: 1px solid black;
+        }
+
+        /* A tab bar across the whole window has a straight line over the pane. */
+        #rest-pane > .classic-toolbar-widget:first-child,
+        #rest-pane > .classic-toolbar-widget:first-child ~ #vertical-main-container {
+            --note-split-top-border-radius: 0;
+        }
+
+        #rest-pane > .tab-row-container {
+            --tab-row-line-direction: to right;
+
+            background:
+                linear-gradient(var(--tab-row-line-direction),
+                    transparent var(--center-pane-border-radius),
+                    black var(--center-pane-border-radius)) bottom / 100% 1px no-repeat,
+                white !important;
+
+            &:dir(rtl) {
+                --tab-row-line-direction: to left;
+            }
+
+            &::after {
+                content: "";
+                position: absolute;
+                top: calc(100% - 1px);
+                inset-inline-start: 0;
+                width: var(--center-pane-border-radius);
+                height: var(--center-pane-border-radius);
+                border: solid black;
+                border-width: 1px 0 0;
+                border-inline-start-width: 1px;
+                border-start-start-radius: var(--center-pane-border-radius);
+                pointer-events: none;
+            }
+        }
+    }
+
     .badge,
     .tn-chip,
     .tn-card-heading-count,
