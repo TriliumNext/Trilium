@@ -20,6 +20,7 @@
     --status-bar-border-color: black;
     --inline-code-border-color: black;
     --tooltip-kbd-border: black;
+    --tooltip-border: 1px solid black;
     --help-kbd-shortcut-border: black;
 
     --root-background: white;
@@ -50,6 +51,11 @@
     --glass-background: white;
     --glass-grouped-background: white;
     --glass-card-background: white;
+    --tooltip-background-color: white;
+    --tooltip-foreground-color: black;
+    --tooltip-backdrop-filter: none;
+    --tooltip-kbd-background: white;
+    --tooltip-kbd-color: black;
     --note-tooltip-background-color: white;
     --help-background-color: white;
     --help-kbd-shortcut-background: white;
@@ -148,7 +154,9 @@ body.eink {
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
-        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
+        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar,
+            .tooltip-inner, .ck-tooltip, .cm-tooltip-hover, .cm-tooltip-lint, .float-tooltip-kap,
+            .geo-hover-name .maplibregl-popup-content) {
         box-shadow: var(--eink-hard-shadow) !important;
     }
 
@@ -469,6 +477,28 @@ body.eink {
 
     .modal-content {
         border-width: 2px;
+    }
+
+    :is(.cm-tooltip-host, .search-string-editor .cm-editor)
+        .cm-tooltip:is(.cm-tooltip-hover, .cm-tooltip-lint),
+    .ck.ck.ck-balloon-panel.ck-tooltip,
+    .note-map-container .float-tooltip-kap,
+    .geo-map-container .geo-hover-name .maplibregl-popup-content {
+        border: 1px solid black;
+    }
+
+    /* A note tooltip has an outline of its own. */
+    .tooltip.note-tooltip {
+        --tooltip-background-color: white;
+        --tooltip-border: none;
+
+        .open-popup-button {
+            border: 1px solid black;
+        }
+    }
+
+    .geo-map-container.dark {
+        --geo-map-panel-border-color: black;
     }
 
     .promoted-attribute-cell {
