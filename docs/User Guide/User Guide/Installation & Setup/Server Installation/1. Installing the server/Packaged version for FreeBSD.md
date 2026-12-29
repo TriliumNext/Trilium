@@ -4,7 +4,7 @@ Trilium provides a packaged server for FreeBSD 14 and 15, on x64 (`amd64`) and A
 > [!IMPORTANT]
 > FreeBSD is supported on a best-effort basis: it is not one of the main platforms of Trilium, and its builds receive less testing. If you encounter any issues, feel free to [report them](../../../Troubleshooting/Reporting%20issues.md).
 
-The packaged server is available since v0.110.0, on the [release page](https://github.com/TriliumNext/Trilium/releases). It is added a few minutes after a release is published. In the commands on this page, replace `[VERSION]` with the version to install, such as `v0.110.0`. On ARM, also replace `x64` with `arm64`.
+The packaged server is available since v0.110.0, on the [release page](https://github.com/TriliumNext/Trilium/releases). It is added a few minutes after a release is published. In the commands on this page, replace `[VERSION]` with the version to install, such as `v0.110.0`. The commands use Node.js to select the archive for the architecture of the system, so install it first.
 
 ## Trying it out
 
@@ -16,13 +16,13 @@ The packaged server is available since v0.110.0, on the [release page](https://g
 2.  As a regular user, download and extract the server:
     
     ```sh
-    fetch https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-x64.tar.xz
-    tar -xf TriliumNotes-Server-[VERSION]-freebsd-x64.tar.xz
+    fetch https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-$(node -p process.arch).tar.xz
+    tar -xf TriliumNotes-Server-[VERSION]-freebsd-*.tar.xz
     ```
 3.  Start the server from the extracted directory:
     
     ```sh
-    cd TriliumNotes-Server-*-freebsd-x64
+    cd TriliumNotes-Server-*-freebsd-*/
     ./trilium.sh
     ```
 4.  Open `http://[your-server-hostname]:8080` in a browser. The Trilium initialization page should appear.
@@ -47,7 +47,7 @@ Run all the commands in this section as `root`. They install the server in `/usr
 3.  Download and extract the server:
     
     ```sh
-    fetch -o /tmp/trilium.tar.xz https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-x64.tar.xz
+    fetch -o /tmp/trilium.tar.xz https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-$(node -p process.arch).tar.xz
     mkdir /usr/local/trilium
     tar -xf /tmp/trilium.tar.xz --no-same-owner --strip-components 1 -C /usr/local/trilium
     ```
@@ -95,7 +95,7 @@ Trilium now starts on every boot, and restarts if it stops unexpectedly. Open `h
 The data is not in the directory of the server, so that directory can be replaced. As `root`, with the new version as `[VERSION]`:
 
 ```sh
-fetch -o /tmp/trilium.tar.xz https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-x64.tar.xz
+fetch -o /tmp/trilium.tar.xz https://github.com/TriliumNext/Trilium/releases/download/[VERSION]/TriliumNotes-Server-[VERSION]-freebsd-$(node -p process.arch).tar.xz
 service trilium stop
 rm -r /usr/local/trilium
 mkdir /usr/local/trilium
