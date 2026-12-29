@@ -429,6 +429,17 @@ body.eink {
         color: #333;
     }
 
+    .llm-chat-message-user {
+        border: 1px solid black;
+    }
+
+    :is(.llm-chat-tool-call-detail, .llm-chat-tool-call-attachment-title, .llm-chat-tool-call-count,
+        .llm-chat-tool-call-result-count, .llm-chat-tool-call-approval-badge,
+        .llm-chat-tool-call-error-badge, .llm-chat-tool-call-old-title,
+        .llm-chat-tool-call-deleted-title, .llm-chat-model-icon, .llm-chat-no-provider-icon) {
+        opacity: 1;
+    }
+
     .badge,
     .tn-chip,
     .tn-card-heading-count,
