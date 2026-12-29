@@ -467,6 +467,10 @@ body.eink {
         border: 1px dashed #777 !important;
     }
 
+    .modal-content {
+        border-width: 2px;
+    }
+
     .promoted-attribute-cell {
         border: 1px solid black;
 
