@@ -1601,7 +1601,8 @@
     "note_title_style": "筆記標題",
     "note_title_style_description": "精簡標題僅顯示在筆記上方的列中，為內容留出更多空間，且不顯示建立與修改日期。",
     "note_title_style_large": "大",
-    "note_title_style_compact": "精簡"
+    "note_title_style_compact": "精簡",
+    "deprecated": "棄用"
   },
   "zoom_factor": {
     "title": "縮放係數（僅桌面版有效）",
