@@ -13,6 +13,7 @@ import { t } from "../../../services/i18n.js";
 import link from "../../../services/link.js";
 import options from "../../../services/options.js";
 import { isMobile } from "../../../services/utils.js";
+import { keyboardBarRef } from "../../mobile_widgets/virtual_keyboard.js";
 import ActionButton from "../../react/ActionButton.js";
 import Button from "../../react/Button.js";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor.js";
@@ -288,6 +289,7 @@ export default function ChatInputBar({
     return (
         <>
             <form
+                ref={keyboardBarRef}
                 className="llm-chat-input-form composer-card"
                 onSubmit={handleSubmit}
                 onDrop={attachments.handleDrop}

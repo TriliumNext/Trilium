@@ -38,9 +38,29 @@ vi.mock("./TaskPriority", async (importOriginal) => ({
 
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { useFocusedKeyboardBar } from "../../mobile_widgets/virtual_keyboard";
 import TaskInputBar from "./TaskInputBar";
 
 describe("TaskInputBar", () => {
+    it("tells the button that hides the keyboard to stay above it while it holds the focus", () => {
+        let focusedBar: HTMLElement | null = null;
+        function Probe() {
+            focusedBar = useFocusedKeyboardBar();
+            return null;
+        }
+        const parent = buildNote({ title: "Tasks", type: "book" });
+        let container: HTMLElement | undefined;
+        act(() => { container = renderInto(<><TaskInputBar parentNote={parent} /><Probe /></>); });
+        expect(focusedBar).toBeNull();
+
+        const input = container?.querySelector<HTMLInputElement>("input.task-input");
+        expect(input).toBeTruthy();
+        act(() => input?.focus());
+        expect(focusedBar).toBe(container?.querySelector(".task-input-bar"));
+        act(() => input?.blur());
+        expect(focusedBar).toBeNull();
+    });
+
     it("adds a task titled by the trimmed text, without opening it, and clears the box", async () => {
         const parent = buildNote({ id: "taskParent", title: "Tasks", type: "book" });
         const container = renderInto(<TaskInputBar parentNote={parent} />);
