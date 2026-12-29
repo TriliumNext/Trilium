@@ -10,8 +10,8 @@ export interface RecognitionResult {
  * underlying engine needs it (a shared Tesseract worker, a hosted job quota), so callers
  * can invoke `recognize()` freely, one image or one PDF page at a time.
  *
- * `language` is a Tesseract code and only Tesseract reads it. PaddleOCR models are
- * multilingual, so Paddle recognizers ignore it and callers pass nothing for them.
+ * `language` is a Tesseract code and only Tesseract reads it. Remote recognizers
+ * ignore it; callers still resolve it when a Tesseract fallback can need it.
  */
 export interface OcrRecognizer {
     recognize(image: Buffer, language?: string): Promise<RecognitionResult>;

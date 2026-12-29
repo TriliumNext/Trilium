@@ -493,6 +493,50 @@ describe('OCRService', () => {
             expect(mockNote.getContent).not.toHaveBeenCalled();
         });
 
+        it('resolves the Tesseract language for a remote engine when fallback is on, so the retry keeps it', async () => {
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrFallbackToTesseract') return 'true';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            const extractSpy = vi.spyOn(ocrService, 'extractTextFromFile').mockResolvedValue({
+                text: 'x', confidence: 0.9, extractedAt: new Date().toISOString()
+            });
+
+            await ocrService.processNoteOCR('note123', { language: 'fra' });
+
+            expect(extractSpy).toHaveBeenCalledWith(
+                Buffer.from('fake-image-data'),
+                'image/jpeg',
+                expect.objectContaining({ language: 'fra' })
+            );
+        });
+
+        it('leaves the language unresolved for a remote engine without fallback, so a bad code cannot fail it', async () => {
+            mockSql.getRow.mockReturnValue(null);
+            mockOptions.getOption.mockImplementation((name: string) => {
+                if (name === 'ocrEngine') return 'paddle-self-hosted';
+                if (name === 'ocrFallbackToTesseract') return 'false';
+                if (name === 'ocrMinConfidence') return '0';
+                return 'eng';
+            });
+            const extractSpy = vi.spyOn(ocrService, 'extractTextFromFile').mockResolvedValue({
+                text: 'x', confidence: 0.9, extractedAt: new Date().toISOString()
+            });
+
+            // 'en' is not a Tesseract code; resolving it would throw, but a remote
+            // engine without fallback never reads the language.
+            await ocrService.processNoteOCR('note123', { language: 'en' });
+
+            expect(extractSpy).toHaveBeenCalledWith(
+                Buffer.from('fake-image-data'),
+                'image/jpeg',
+                expect.objectContaining({ language: undefined })
+            );
+        });
+
         it('processes a note whose blobId is undefined', async () => {
             (mockNote as any).blobId = undefined;
             mockSql.getRow.mockReturnValue(null);

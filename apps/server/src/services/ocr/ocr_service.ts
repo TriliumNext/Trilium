@@ -238,9 +238,11 @@ class OCRService {
                 throw new Error(`Cannot get content for ${entityType} ${entityId}`);
             }
 
-            // Remote models are multilingual: Tesseract codes mean nothing to them,
-            // so only Tesseract resolves (and validates) a language.
-            const language = getOcrEngine() === "tesseract"
+            // Remote models are multilingual, so they ignore a Tesseract code. The
+            // code is still resolved when the Tesseract fallback can need it, so a
+            // failed remote recognition retries in the note's language instead of
+            // falling back to English.
+            const language = getOcrEngine() === "tesseract" || readOcrBool("ocrFallbackToTesseract", false)
                 ? this.resolveOcrLanguage(languageNoteId, options.language)
                 : undefined;
             const ocrResult = await this.extractTextFromFile(content, mime, { ...options, language });
