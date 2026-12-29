@@ -194,7 +194,22 @@ async function createLink(notePath: string | undefined, options: CreateLinkOptio
  */
 const NO_LINK_NAVIGATION_SELECTOR = ".no-link-navigation";
 
+/** The clicks passed to {@link claimLinkClick}. */
+const claimedClicks = new WeakSet<Event>();
+
+/**
+ * Keeps {@link goToLink} from following the link under a click that its host answers itself. The
+ * click still bubbles, as the split around the host activates on it.
+ */
+export function claimLinkClick(evt: MouseEvent) {
+    evt.preventDefault();
+    claimedClicks.add(evt);
+}
+
 function goToLink(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDownEvent) {
+    const nativeEvent = "originalEvent" in evt ? evt.originalEvent : evt;
+    if (nativeEvent && claimedClicks.has(nativeEvent as Event)) return true;
+
     const $target = $(evt.target as any);
     if ($target.closest(NO_LINK_NAVIGATION_SELECTOR).length) {
         return false;

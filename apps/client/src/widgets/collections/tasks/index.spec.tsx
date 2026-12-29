@@ -27,6 +27,7 @@ vi.mock("./TaskDetailPane", () => ({
         : null
 }));
 
+import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
 import FBranch from "../../../entities/fbranch";
 import type FNote from "../../../entities/fnote";
@@ -36,6 +37,7 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
+import link from "../../../services/link";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
 import server from "../../../services/server";
@@ -81,6 +83,7 @@ describe("TasksView", () => {
             { title: "Buy milk", hasIcon: true, hasMenu: true },
             { title: "Call the plumber", hasIcon: false, hasMenu: true }
         ]));
+        expect(container.querySelector(".note-book-title")?.classList).toContain("no-tooltip-preview");
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
@@ -482,6 +485,42 @@ describe("TasksView", () => {
         await act(async () => { container.querySelector<HTMLElement>(".task-pane-stub")?.click(); });
         expect(pane()).toBeUndefined();
         expect(selected()).toEqual([ false, false ]);
+    });
+
+    it("keeps the app from opening a task whose title is clicked, but not its split from the click", async () => {
+        const setNote = vi.fn(async () => undefined);
+        const openTab = vi.fn();
+        vi.spyOn(appContext, "tabManager", "get").mockReturnValue({
+            getActiveContext: () => ({ ntxId: "main", setNote }),
+            activateNoteContext: vi.fn(),
+            openTabWithNoteWithHoisting: openTab
+        } as unknown as typeof appContext.tabManager);
+        $(document).on("click", "a", link.goToLink as never);
+        onTestFinished(() => { $(document).off("click", "a", link.goToLink as never); });
+
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "titleClicked", title: "Clicked" } ]
+        }));
+        await vi.waitFor(() => expect(container.querySelector(".task-item a")).not.toBeNull());
+        const onSplitClick = vi.fn();
+        container.addEventListener("click", onSplitClick);
+        const click = (init: MouseEventInit = {}) => act(async () => {
+            const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+            // happy-dom leaves out `which`, which the link handler reads.
+            Object.defineProperty(event, "which", { value: 1 });
+            container.querySelector(".task-item a")?.dispatchEvent(event);
+        });
+
+        await click();
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("titleClicked");
+        expect(onSplitClick).toHaveBeenCalledOnce();
+        expect(setNote).not.toHaveBeenCalled();
+
+        await click({ ctrlKey: true });
+        expect(openTab).toHaveBeenCalledOnce();
     });
 
     it("closes the pane once its task leaves the collection", async () => {

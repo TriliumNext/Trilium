@@ -19,6 +19,7 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import { claimLinkClick } from "../../../services/link";
 import { getCreationDate, loadCreationDates } from "../../../services/note_dates";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
@@ -203,7 +204,7 @@ function TaskItem({
                 // A modified click on the title still opens the task as a link does elsewhere.
                 if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
                 if (e.target instanceof Element && e.target.closest(ROW_CONTROLS)) return;
-                e.preventDefault();
+                claimLinkClick(e);
                 onSelect();
             }}
             onContextMenu={(e) => {
