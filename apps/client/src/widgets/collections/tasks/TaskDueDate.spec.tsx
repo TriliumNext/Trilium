@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
 vi.mock("../../../services/i18n", () => ({
@@ -16,6 +16,7 @@ import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import options from "../../../services/options";
 import server from "../../../services/server";
+import { NARROW_LAYOUT } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { useTimeZone } from "../../../test/time_zone";
@@ -26,6 +27,7 @@ import TaskDueDate, {
     buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
     setTaskDueDate, TaskCompletedDateField, TaskDueDateField, TaskDueNotificationField
 } from "./TaskDueDate";
+import TaskReminder, { ReminderButton } from "./TaskReminder";
 
 beforeAll(() => preloadDropdownPopups());
 
@@ -252,6 +254,36 @@ describe("TaskDueDate", () => {
             await isClosed();
             expect(onChange.mock.calls, name).toEqual(isRemoved ? [ [ {} ] ] : []);
             onChange.mockClear();
+        }
+    });
+
+    it("opens the pickers of a row and of a new task as a sheet on a phone", async () => {
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        onTestFinished(() => { window.glob.device = device; });
+        const matchMedia = window.matchMedia.bind(window);
+        vi.spyOn(window, "matchMedia").mockImplementation((media) => media === NARROW_LAYOUT
+            ? { matches: true, media, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList
+            : matchMedia(media));
+        const task = buildNote({ title: "Task", "#dueDate": "2026-12-28", "#reminder": "2026-12-28 10:00" });
+        const pickers = {
+            dueDate: renderChip(task, false),
+            reminder: renderInto(
+                <ParentComponent.Provider value={new Component()}>
+                    <TaskReminder task={task} isDone={false} isReadOnly={false} now={readNow()} />
+                </ParentComponent.Provider>
+            ),
+            newDueDate: renderInto(<DueDateButton value={{}} onChange={() => {}} />),
+            newReminder: renderInto(<ReminderButton value={{}} onChange={() => {}} />)
+        };
+
+        for (const [ name, container ] of Object.entries(pickers)) {
+            await act(async () => container.querySelector<HTMLElement>("button")?.click());
+            const popup = document.querySelector(".tn-popup:not([data-closing])");
+            expect(popup?.querySelector(".date-picker"), name).not.toBeNull();
+            expect(popup?.classList.contains("mobile-bottom-menu"), name).toBe(true);
+            await act(async () => pickerButton("cancel")?.click());
+            await vi.waitFor(() => expect(pickerButton("cancel"), name).toBeNull());
         }
     });
 
