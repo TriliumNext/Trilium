@@ -22,7 +22,7 @@ An option whose name ends with `TimeScale` is only the unit in which the setting
 | --- | --- | --- | --- | --- |
 | `documentId` | 16 random bytes in Base64 | Random | device, state | The identity of the document. Devices that synchronize have the same one, because they exchange it when a device is set up. Synchronization itself never sends it. |
 | `documentSecret` | 16 random bytes in Base64 | Random | device, state, secret | The key with which a device signs in to its synchronization server. Devices exchange it together with `documentId`. |
-| `dbVersion` | Integer | `249` | device, state | The [version of the database](../Trilium%20database%20format.md?bookmark=versions) |
+| `dbVersion` | Integer | `250` | device, state | The [version of the database](../Trilium%20database%20format.md?bookmark=versions) |
 | `initialized` | Boolean | `true` | device, state | The setup of the document is finished. With any other value, Trilium starts [its setup](Database%20file.md?bookmark=recognizing-a-trilium-database) again, unless the option `zoomFactor` exists. In that case, it opens the database and writes `true`. |
 
 ## Synchronization
