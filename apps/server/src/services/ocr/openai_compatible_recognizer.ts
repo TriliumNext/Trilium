@@ -1,3 +1,5 @@
+import { t } from "i18next";
+
 import { normalizeOpenAiCompatibleBaseUrl, readOcrPositiveInt } from "./ocr_config.js";
 import { QueuedOcrRecognizer, type RecognitionResult } from "./recognizer.js";
 
@@ -32,10 +34,10 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
         super();
         this.baseUrl = normalizeOpenAiCompatibleBaseUrl(baseUrl);
         if (!accessToken) {
-            throw new Error("The OpenAI-compatible access token (ocrOpenAiCompatibleAccessToken) is not set.");
+            throw new Error(t("ocr.openai.token-not-set"));
         }
         if (!model) {
-            throw new Error("The OpenAI-compatible model (ocrOpenAiCompatibleModel) is not set.");
+            throw new Error(t("ocr.openai.model-not-set"));
         }
         this.accessToken = accessToken;
         this.model = model;
@@ -73,10 +75,10 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
                 const typedPayload = payload as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> };
                 const choice = typedPayload.choices?.[0];
                 if (!choice) {
-                    throw new Error("The OpenAI-compatible service returned no completion choice.");
+                    throw new Error(t("ocr.openai.no-choice"));
                 }
                 if (choice.finish_reason === "length") {
-                    throw new Error(`The OpenAI-compatible transcription was truncated at the ${MAX_TOKENS}-token limit.`);
+                    throw new Error(t("ocr.openai.truncated", { maxTokens: MAX_TOKENS }));
                 }
                 const text = stripCodeFences(extractContent(choice.message?.content)).trim();
                 return { text, confidence: text ? 1 : 0 };
@@ -116,7 +118,7 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
             return { response, payload };
         } catch (error) {
             if (controller.signal.aborted) {
-                throw new Error(`OpenAI-compatible OCR timed out after ${this.timeoutMs} ms.`);
+                throw new Error(t("ocr.openai.timed-out", { timeoutMs: this.timeoutMs }));
             }
             throw error;
         } finally {
@@ -172,13 +174,13 @@ function httpError(status: number, payload: unknown, action: string): Error {
         }
     }
     if (status === 401 || status === 403) {
-        return new Error(`${action} was rejected: the access token is invalid or unauthorized (HTTP ${status})${detail}.`);
+        return new Error(t("ocr.openai.rejected", { action, status, detail }));
     }
     if (status === 429) {
-        return new Error(`${action} was rate-limited (HTTP 429)${detail}.`);
+        return new Error(t("ocr.openai.rate-limited", { action, detail }));
     }
     if (status === 402) {
-        return new Error(`${action} was refused: the provider account balance is insufficient (HTTP 402)${detail}.`);
+        return new Error(t("ocr.openai.insufficient-balance", { action, detail }));
     }
-    return new Error(`${action} failed with HTTP ${status}${detail}.`);
+    return new Error(t("ocr.openai.http-failed", { action, status, detail }));
 }

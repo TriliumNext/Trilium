@@ -1,3 +1,5 @@
+import { t } from "i18next";
+
 import { getOcrMinConfidence, normalizeProviderBaseUrl, readOcrPositiveInt } from "./ocr_config.js";
 import { normalizePaddlePages, type PaddlePage } from "./paddle_result.js";
 import { QueuedOcrRecognizer, type RecognitionResult } from "./recognizer.js";
@@ -46,7 +48,7 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
             try {
                 const { response, payload } = await this.postOcr(body);
                 if (!response.ok) {
-                    const error = new Error(`Self-hosted PaddleX OCR failed with HTTP ${response.status}.`);
+                    const error = new Error(t("ocr.paddle-self-hosted.http-failed", { status: response.status }));
                     if (response.status >= 500 && attempt === 0) {
                         lastError = error;
                         continue;
@@ -54,7 +56,9 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
                     throw error;
                 }
                 if (payload.errorCode !== 0) {
-                    throw new Error(`Self-hosted PaddleX OCR failed: ${payload.errorMsg ?? `errorCode ${payload.errorCode}`}.`);
+                    throw new Error(t("ocr.paddle-self-hosted.error-code", {
+                        message: payload.errorMsg ?? `errorCode ${payload.errorCode}`
+                    }));
                 }
                 const pages = (payload.result?.ocrResults ?? [])
                     .map(entry => entry.prunedResult)
@@ -94,7 +98,7 @@ export class PaddleSelfHostedRecognizer extends QueuedOcrRecognizer {
             return { response, payload };
         } catch (error) {
             if (controller.signal.aborted) {
-                throw new Error(`Self-hosted PaddleX OCR timed out after ${this.timeoutMs} ms.`);
+                throw new Error(t("ocr.paddle-self-hosted.timed-out", { timeoutMs: this.timeoutMs }));
             }
             throw error;
         } finally {

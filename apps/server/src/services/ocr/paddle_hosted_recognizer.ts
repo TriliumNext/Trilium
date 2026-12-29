@@ -1,3 +1,5 @@
+import { t } from "i18next";
+
 import { getOcrMinConfidence, normalizeProviderBaseUrl, readOcrPositiveInt } from "./ocr_config.js";
 import { normalizePaddlePages, type PaddlePage } from "./paddle_result.js";
 import { QueuedOcrRecognizer, type RecognitionResult } from "./recognizer.js";
@@ -36,10 +38,10 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
         super();
         this.baseUrl = normalizeProviderBaseUrl(baseUrl, "hosted PaddleOCR", true);
         if (!accessToken) {
-            throw new Error("The hosted PaddleOCR access token (ocrPaddleAccessToken) is not set.");
+            throw new Error(t("ocr.paddle-hosted.token-not-set"));
         }
         if (!HOSTED_MODELS.includes(model as typeof HOSTED_MODELS[number])) {
-            throw new Error(`The hosted PaddleOCR model '${model}' is not supported; use one of ${HOSTED_MODELS.join(", ")}.`);
+            throw new Error(t("ocr.paddle-hosted.model-not-supported", { model, models: HOSTED_MODELS.join(", ") }));
         }
         this.accessToken = accessToken;
         this.model = model;
@@ -75,7 +77,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
         });
         const jobId = payload.data?.jobId ?? payload.jobId;
         if (!jobId) {
-            throw new Error("The hosted PaddleOCR service did not return a job id.");
+            throw new Error(t("ocr.paddle-hosted.no-job-id"));
         }
         return jobId;
     }
@@ -87,7 +89,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
         for (;;) {
             const remainingMs = deadline - Date.now();
             if (remainingMs <= 0) {
-                throw new Error(`Hosted PaddleOCR job ${jobId} did not finish within ${this.pollTimeoutMs} ms.`);
+                throw new Error(t("ocr.paddle-hosted.job-deadline", { jobId, timeoutMs: this.pollTimeoutMs }));
             }
             const payload = await this.fetchWithTimeout(
                 `${this.baseUrl}/api/v2/ocr/jobs/${encodeURIComponent(jobId)}`, {
@@ -104,7 +106,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
             if (state === "done") {
                 const jsonUrl = extractJsonUrl(data);
                 if (!jsonUrl) {
-                    throw new Error(`Hosted PaddleOCR job ${jobId} finished without a result URL.`);
+                    throw new Error(t("ocr.paddle-hosted.no-result-url", { jobId }));
                 }
                 return jsonUrl;
             }
@@ -112,7 +114,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
                 const message = typeof data.errorMsg === "string" ? data.errorMsg
                     : typeof data.message === "string" ? data.message
                     : "unknown error";
-                throw new Error(`Hosted PaddleOCR job ${jobId} failed: ${message}`);
+                throw new Error(t("ocr.paddle-hosted.job-failed", { jobId, message }));
             }
 
             // pending, running, or an unrecognized state: keep waiting until the deadline.
@@ -126,7 +128,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
         // The result URL is a public download link; no authorization header.
         const text = await this.fetchWithTimeout(jsonUrl, {}, REQUEST_TIMEOUT_MS, "Downloading the hosted PaddleOCR result", async response => {
             if (!response.ok) {
-                throw new Error(`Downloading the hosted PaddleOCR result failed with HTTP ${response.status}.`);
+                throw new Error(t("ocr.paddle-hosted.result-http-failed", { status: response.status }));
             }
             return await response.text();
         });
@@ -140,7 +142,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
             try {
                 parsed = JSON.parse(line) as Record<string, unknown>;
             } catch {
-                throw new Error("The hosted PaddleOCR result contained a line that is not valid JSON.");
+                throw new Error(t("ocr.paddle-hosted.result-invalid-json"));
             }
             const result = (parsed.result ?? parsed) as Record<string, unknown>;
             const entries = (result.ocrResults ?? []) as Array<{ prunedResult?: PaddlePage }>;
@@ -167,7 +169,7 @@ export class PaddleHostedRecognizer extends QueuedOcrRecognizer {
             return await consume(response);
         } catch (error) {
             if (controller.signal.aborted) {
-                throw new Error(`${action} timed out after ${timeoutMs} ms.`);
+                throw new Error(t("ocr.paddle-hosted.timed-out", { action, timeoutMs }));
             }
             throw error;
         } finally {
@@ -189,10 +191,10 @@ function extractJsonUrl(data: Record<string, unknown>): string | undefined {
 
 function httpError(status: number, action: string): Error {
     if (status === 401 || status === 403) {
-        return new Error(`${action} was rejected: the hosted PaddleOCR access token is invalid or unauthorized (HTTP ${status}).`);
+        return new Error(t("ocr.paddle-hosted.rejected", { action, status }));
     }
     if (status === 429) {
-        return new Error(`${action} was rate-limited (HTTP 429); try again later.`);
+        return new Error(t("ocr.paddle-hosted.rate-limited", { action }));
     }
-    return new Error(`${action} failed with HTTP ${status}.`);
+    return new Error(t("ocr.paddle-hosted.http-failed", { action, status }));
 }

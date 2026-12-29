@@ -1,4 +1,5 @@
 import { options } from "@triliumnext/core";
+import { t } from "i18next";
 
 /**
  * Reads an OCR option, falling back when the row is missing or unreadable. Options are
@@ -44,13 +45,13 @@ export function normalizeProviderBaseUrl(rawUrl: string, label: string, requireH
     try {
         url = new URL(rawUrl);
     } catch {
-        throw new Error(`The ${label} URL '${rawUrl}' is not a valid URL.`);
+        throw new Error(t("ocr.provider.invalid-url", { label, url: rawUrl }));
     }
     if (requireHttps && url.protocol !== "https:") {
-        throw new Error(`The ${label} URL must use https://.`);
+        throw new Error(t("ocr.provider.https-required", { label }));
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new Error(`The ${label} URL must use http:// or https://.`);
+        throw new Error(t("ocr.provider.scheme-required", { label }));
     }
     return rawUrl.replace(/\/+$/, "");
 }
@@ -67,10 +68,10 @@ export function normalizeOpenAiCompatibleBaseUrl(rawUrl: string): string {
     try {
         url = new URL(rawUrl);
     } catch {
-        throw new Error(`The OpenAI-compatible API URL '${rawUrl}' is not a valid URL.`);
+        throw new Error(t("ocr.openai.invalid-url", { url: rawUrl }));
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new Error("The OpenAI-compatible API URL must use http:// or https://.");
+        throw new Error(t("ocr.openai.scheme-required"));
     }
     return rawUrl.replace(/\/+$/, "");
 }
