@@ -125,6 +125,93 @@ describe("BAttribute", () => {
         });
     });
 
+    describe("a first save that fails", () => {
+        it("takes the attribute back off its note, so the note can still be deleted", () => {
+            const owner = createNote();
+            const target = createNote();
+
+            getContext().init(() => {
+                const label = new BAttribute({
+                    noteId: owner.noteId, type: "label", name: "", value: "x"
+                });
+                expect(owner.ownedAttributes).toContain(label);
+                expect(() => label.save()).toThrow(/Invalid empty name/);
+
+                const relation = new BAttribute({
+                    noteId: owner.noteId, type: "relation", name: "reminder:state",
+                    value: target.noteId
+                });
+                expect(() => relation.save()).toThrow(/only the reminder code/);
+
+                expect(owner.ownedAttributes).toEqual([]);
+                expect(owner.getAttributes()).toEqual([]);
+                expect(target.targetRelations).toEqual([]);
+                expect(becca.findAttributes("label", "")).toEqual([]);
+                expect(becca.findAttributes("relation", "reminder:state")).toEqual([]);
+
+                owner.deleteNote();
+            });
+            expect(becca.getNote(owner.noteId)).toBeNull();
+        });
+
+        it("leaves nothing behind when the write fails after the attribute got its id", () => {
+            const owner = createNote();
+            const take = vi.spyOn(reminderHooks, "takeAttributeWrite")
+                .mockImplementation(() => {
+                    throw new Error("boom");
+                });
+            const label = new BAttribute({
+                noteId: owner.noteId, type: "label", name: "failing name", value: "x"
+            });
+            try {
+                getContext().init(() => {
+                    expect(() => label.save()).toThrow("boom");
+                });
+            } finally {
+                take.mockRestore();
+            }
+
+            expect(label.attributeId).toBeTruthy();
+            expect(label.name).toBe("failing_name");
+            expect(becca.getAttribute(label.attributeId)).toBeNull();
+            expect(owner.ownedAttributes).toEqual([]);
+            expect(becca.findAttributes("label", "failing name")).toEqual([]);
+            expect(becca.findAttributes("label", "failing_name")).toEqual([]);
+            expect(getSql().getValue("SELECT 1 FROM attributes WHERE attributeId = ?",
+                [ label.attributeId ])).toBeFalsy();
+        });
+
+        it("puts the attribute back on its note once a later save succeeds", () => {
+            const owner = createNote();
+
+            const label = getContext().init(() => {
+                const attr = new BAttribute({
+                    noteId: owner.noteId, type: "label", name: "", value: "x"
+                });
+                expect(() => attr.save()).toThrow(/Invalid empty name/);
+                attr.name = "fixed";
+                return attr.save();
+            });
+
+            expect(owner.ownedAttributes).toEqual([ label ]);
+            expect(owner.getLabelValue("fixed")).toBe("x");
+            expect(becca.findAttributes("label", "fixed")).toContain(label);
+            expect(becca.getAttribute(label.attributeId)).toBe(label);
+        });
+
+        it("keeps an attribute that is already stored when saving a change to it fails", () => {
+            const owner = createNote();
+
+            getContext().init(() => {
+                const label = owner.addLabel("kept", "x");
+                label.name = "";
+                expect(() => label.save()).toThrow(/Invalid empty name/);
+                expect(owner.ownedAttributes).toContain(label);
+                expect(becca.getAttribute(label.attributeId)).toBe(label);
+            });
+        });
+    });
+
     describe("isAffectingSubtree", () => {
         it("is true for an inheritable label", () => {
             const owner = createNote();
