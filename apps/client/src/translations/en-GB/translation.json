@@ -298,5 +298,8 @@
   },
   "llm_chat": {
     "reminder_outlook_suppressed": "It won't show while the task is done or cancelled."
+  },
+  "images": {
+    "ocr_engine_description": "Where images and scanned PDF pages are recognised. Changing the engine does not re-extract files that already have text."
   }
 }
