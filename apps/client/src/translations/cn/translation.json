@@ -1620,7 +1620,8 @@
     "note_title_style": "笔记标题",
     "note_title_style_description": "紧凑标题仅显示在笔记上方的栏中，为内容留出更多空间。不显示创建和修改日期。",
     "note_title_style_large": "大",
-    "note_title_style_compact": "紧凑"
+    "note_title_style_compact": "紧凑",
+    "deprecated": "已弃用"
   },
   "zoom_factor": {
     "title": "缩放系数（仅桌面客户端有效）",
