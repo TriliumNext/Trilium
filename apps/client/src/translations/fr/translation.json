@@ -263,7 +263,8 @@
     "newTabWithActivationNoteLink": "Lorsqu’on clique sur un lien de note, celle-ci s’ouvre et devient active dans un nouvel onglet",
     "editShortcuts": "Modifier les raccourcis clavier",
     "toggleArchivedNotes": "Afficher/Masquer les notes archivées",
-    "openAiAssistant": "ouvre l'assistant IA sur la sélection"
+    "openAiAssistant": "ouvre l'assistant IA sur la sélection",
+    "moveActiveTab": "déplacer l'onglet actif vers la gauche/droite"
   },
   "import": {
     "importIntoNote": "Importer dans la note",
@@ -551,7 +552,13 @@
     "select_options_title": "Les options proposées par le champ, dans cet ordre.",
     "select_options_placeholder": "Saisissez une option et appuyez sur Entrée",
     "add_option": "Ajouter cette option",
-    "remove_option": "Supprimer cette option"
+    "remove_option": "Supprimer cette option",
+    "vim_mode": "Active le mode Vim dans cette note texte, ou le désactive avec la valeur <code>false</code>, quel que soit le réglage du mode Vim sur cet appareil.",
+    "custom_font": "Signale des fichiers de police proposés dans le sélecteur de police des options de Trilium, sous le titre de la note.",
+    "bookmark_open_mode": "Où un clic sur le bouton de la note dans la barre de lancement l'ouvre : <code>currentTab</code> (par défaut), <code>newTab</code>, <code>newSplit</code>, <code>newWindow</code> ou <code>quickEdit</code>. S'applique aux favoris, aux notes déposées sur la barre de lancement et aux notes d'un dossier de favoris.",
+    "exclude_from_llm": "Masque cette note au chat IA et au serveur MCP. Rendez le label héritable pour masquer aussi les notes situées en dessous.",
+    "template_new_note_default_parent": "Défini sur une note modèle : les notes créées à partir du modèle (par ex. via la complétion @) sont placées sous la note cible, sauf si un autre emplacement est choisi explicitement.",
+    "docx_template": "Document Word (une note de type fichier) dans lequel la note est écrite lors de son export en document Word, en reprenant ses styles, en-têtes, pieds de page et sa mise en page. Généralement rendu héritable."
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
