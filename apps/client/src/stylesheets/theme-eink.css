@@ -676,6 +676,58 @@ body.eink {
         border: 1px solid black;
         border-radius: 6px;
     }
+
+    .ck-content :is(h1, h2, h3, h4, h5, h6):where(:not(.excalidraw *)),
+    .login-page h1,
+    .about-dialog h2 {
+        font-weight: 400;
+    }
+
+    /* Onyx's guide for Boox apps sets 14sp as the smallest text. */
+    &#trilium-app :is(
+        #right-pane .card-header-title,
+        .title-details,
+        .breadcrumb,
+        .status-bar .actions-row .btn,
+        .ck.ck-heading-dropdown > .ck-button .ck-button__label,
+        .code-language-badge,
+        .notification-bell-count,
+        .badge-hoisted,
+        .read-only-badge,
+        .shortcut-hint-button-key,
+        .shortcut-hint-button > kbd,
+        .tn-menu-action-title,
+        .dropdown-header,
+        .left-container > .dropdown > .select-button,
+        .mobile-navigator-children-label,
+        .note-suggestion-path,
+        .jump-to-note-preview-path,
+        small > .note-path,
+        .tn-card-heading,
+        .tn-card-option-description,
+        .directory-location-label,
+        .etapi-description,
+        .property-sheet dl,
+        .build-info,
+        .note-detail-editable-text-editor kbd,
+        .note-detail-readonly-text-content kbd
+    ) {
+        font-size: max(14px, .85em);
+    }
+
+    .tn-menu-actions > .tn-menu-action > .tn-menu-action-title {
+        white-space: normal;
+        text-align: center;
+        text-wrap: balance;
+    }
+
+    --code-language-badge-height: 23px;
+
+    .notification-bell-count {
+        border-radius: 10px;
+        min-width: 20px;
+        height: 20px;
+    }
 }
 
 /*

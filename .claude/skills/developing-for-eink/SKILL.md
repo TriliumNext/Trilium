@@ -88,6 +88,11 @@ Two blocks, and the split matters:
   shortcuts and group headers as black at partial opacity, which dithers; a solid dark gray is a
   clean level on a 16-level panel and still reads as secondary. The "Saved" badge, at 40%
   opacity to stay out of the way, is written at full opacity in that gray.
+- **Text is at least 14px, headings at least weight 400.** Onyx's guide for Boox apps
+  (`doc/Eink-Develop-Guide.md` of `onyx-intl/OnyxAndroidDemo`) sets 14sp as the minimum, and the
+  Next theme's 300 weight headings read as faint. A smaller label joins the list that takes
+  `font-size: max(14px, .85em)`, which still follows a larger font size set by the user.
+  Thumbnail previews keep their size.
 - **Disabled is solid `#777` at full opacity**, plus a dashed frame on a push button. Opacity is
   the one thing the panel cannot draw; the two theme variables carry the button and menu
   opacities, `--ck-disabled-opacity` the editor's (its icons and labels fell back to 0.5 over
