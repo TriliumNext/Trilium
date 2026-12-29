@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import attributes from "./attributes.js";
 import becca from "../becca/becca.js";
 import getSharedBootstrapItems, {
-    canBootstrapWithoutNotes, getIconConfig, isNextBasedTheme
+    canBootstrapWithoutNotes, getIconConfig, getNoteBootstrapItems, isNextBasedTheme
 } from "./bootstrap_utils.js";
 import * as cls from "./context.js";
 import * as iconPacks from "./icon_packs.js";
@@ -342,6 +342,12 @@ describe("bootstrap_utils (real DB)", () => {
 
         expect(fullPayload("next").preloadFonts).toContain(`${ASSET_PATH}/fonts/boxicons.woff2`);
         expect(getIconPacks).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns the items that come from notes as the full payload does", () => {
+        const { iconPacks: packs, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds } = fullPayload("next");
+        expect(getNoteBootstrapItems(ASSET_PATH))
+            .toEqual({ iconPacks: packs, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds });
     });
 
     it("falls back to the baseline light theme for an unknown theme with no matching note", () => {
