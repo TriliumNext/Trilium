@@ -219,7 +219,12 @@ function TaskItem({
             <h5>
                 <TaskStateCheckbox task={task} states={taskStates} disabled={isReadOnly} />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
-                <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
+                <NoteLink
+                    className="note-book-title"
+                    containerClassName="task-item-title"
+                    notePath={notePath}
+                    noPreview
+                />
                 <span className="task-item-details">
                     <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                     <TaskRecurrenceIcon task={task} isDone={isDone} />
