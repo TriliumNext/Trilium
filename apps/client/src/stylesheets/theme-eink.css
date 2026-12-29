@@ -345,7 +345,8 @@ body.eink {
         border-inline: 1px solid black;
     }
 
-    &.layout-vertical #left-pane-host:not(.peek) {
+    &.layout-vertical #left-pane-host:not(.peek),
+    #launcher-pane.vertical ~ #mobile-sidebar-wrapper:not(.peek) {
         border-inline-start: 1px solid black;
     }
 
@@ -360,7 +361,8 @@ body.eink {
 
     /* The note pane is outlined, with the rounded corners of the Next theme, instead of the gutter. */
     &.layout-vertical:not(.zen) {
-        #left-pane-host + .gutter {
+        #left-pane-host + .gutter,
+        .mobile-sidebar-gutter {
             background: none !important;
         }
 
@@ -370,6 +372,7 @@ body.eink {
 
         #rest-pane > .classic-toolbar-widget,
         #center-pane .note-split:not(.visible ~ .visible),
+        &.tablet #detail-container,
         .status-bar :is(.bottom-panel-title-bar, .bottom-panel-content) {
             border-inline-start: 1px solid black;
         }
@@ -380,7 +383,11 @@ body.eink {
             --note-split-top-border-radius: 0;
         }
 
-        #rest-pane > .tab-row-container {
+        .tablet.horizontal-layout #detail-container {
+            --center-pane-border-radius: 0;
+        }
+
+        :is(#rest-pane, #mobile-rest-pane) > .tab-row-container {
             --tab-row-line-direction: to right;
 
             background:
@@ -405,6 +412,7 @@ body.eink {
                 border-inline-start-width: 1px;
                 border-start-start-radius: var(--center-pane-border-radius);
                 pointer-events: none;
+                z-index: 1;
             }
         }
     }
