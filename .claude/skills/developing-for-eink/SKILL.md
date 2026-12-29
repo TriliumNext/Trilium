@@ -163,6 +163,20 @@ Two blocks, and the split matters:
 - **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
   button, which the theme fills black: black ink would vanish there otherwise.
 
+### Page buttons
+
+`widgets/page_buttons.tsx` moves a note by 87.5% of its view, as a scroll costs a refresh per frame.
+`EInkPageButtons` in `scroll_padding.tsx` loads it only in E-ink mode, as the last child of the
+scroller of a note split or of an AI chat (`ChatMessageList`), so that nothing is added to the startup of other screens.
+
+- The host is sticky at the bottom and takes room at the end of the note only while the buttons show,
+  so the last lines clear them. `getPageState()` leaves that room out, or a note that just fits would
+  show the buttons because of the buttons.
+- The page keys (`hasPageKeys`) act on the active split, not on the chat of the sidebar, and leave fields, editors, dialogs and the tree alone. On a
+  Boox, `OnyxDevice.toPageKey()` turns the tablet's page buttons into these keys.
+- Content that scrolls by itself (full-height collections, PDF files) has no buttons yet, and neither
+  has the quick edit popup.
+
 ### Specificity traps, each hit once
 
 - **A variable set on an element beats one set on `body` or `:root`.** Bootstrap sets

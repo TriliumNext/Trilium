@@ -519,6 +519,16 @@ body.eink {
         border-inline-start: 1px solid black;
     }
 
+    .chat-message-list {
+        mask-image: none;
+    }
+
+    &#trilium-app .chat-scroll-to-bottom.icon-action {
+        outline: 1px solid black;
+        background-color: white;
+        opacity: 1;
+    }
+
     .tn-overlay-control-group,
     .tn-overlay-toolbar {
         border: 1px solid black;

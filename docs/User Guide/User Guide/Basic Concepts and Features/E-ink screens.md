@@ -14,6 +14,12 @@ The setting is per device, so the same notes keep their effects on other screens
 *   The login page follows the mode as well.
 *   On a phone-sized screen, a swipe from the left edge does not open the <a class="reference-link" href="UI%20Elements/Note%20Tree.md">Note Tree</a>, as the palm resting on that edge while writing would set it off. The _Note tree_ button at the start of the title row and the system back button still open it.
 
+## Turning pages
+
+Scrolling refreshes an e-paper screen many times, so a note or an AI chat that is longer than the screen shows two buttons in its bottom corner while the mode is on. They move it up or down by almost a whole screen at once, keeping the last lines in view.
+
+<kbd>Page Up</kbd> and <kbd>Page Down</kbd> do the same while no text is being edited. In the mobile app on an Onyx Boox tablet, so do the page buttons of the tablet. Scrolling with a finger still works.
+
 ## Handwriting
 
 In a <a class="reference-link" href="../Note%20Types/Handwriting.md">Handwriting</a> note laid out in pages, the area around the pages is white too, and each page has a black outline. The lines and dots of the paper are drawn in a solid gray.
