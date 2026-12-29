@@ -4152,6 +4152,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "M1yiWZZMAzYQ",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "gh7bpGYxajRS",
+                                "M1yiWZZMAzYQ"
+                            ],
+                            "title": "E-ink screens",
+                            "notePosition": 90,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "e-ink-screens",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-book-reader",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "E-ink screens.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "mHbBMPDPkVV5",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -4159,7 +4193,7 @@
                                 "mHbBMPDPkVV5"
                             ],
                             "title": "Import & Export",
-                            "notePosition": 90,
+                            "notePosition": 100,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4656,7 +4690,7 @@
                                 "rC3pL2aptaRE"
                             ],
                             "title": "Zen mode",
-                            "notePosition": 100,
+                            "notePosition": 110,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4707,7 +4741,7 @@
                                 "Q2MCMjHbxohz"
                             ],
                             "title": "Notifications",
-                            "notePosition": 110,
+                            "notePosition": 120,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4888,7 +4922,7 @@
                                 "YzMcWlCVeW09"
                             ],
                             "title": "Active content",
-                            "notePosition": 120,
+                            "notePosition": 130,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

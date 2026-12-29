@@ -216,8 +216,8 @@ A comparison needs the same per-app refresh mode on the Boox for both sides: a f
   paint's theme and the Next-based check.
 - The option: `pnpm --filter server test options`, and under `standalone`.
 
-The User Guide describes the mode on the Themes page (`docs/User Guide/User Guide/Basic Concepts
-and Features/Themes.md`, "E-ink screens"); a change to what the mode does updates that section.
+The User Guide describes the mode on its own page (`docs/User Guide/User Guide/Basic Concepts and
+Features/E-ink screens.md`); a change to what the mode does updates that page.
 
 ## Pen latency on a Boox: what the web side can and cannot do
 
