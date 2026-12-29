@@ -204,14 +204,14 @@ body.eink {
 
             .setup-container {
                 @media (min-width: 700px) {
-                    border: 1px solid black;
+                    border: 2px solid black;
                 }
             }
         }
 
         &#trilium-app:not(.electron) > .setup-outer-wrapper > .setup-container {
             @media (min-width: 700px) {
-                box-shadow: var(--eink-hard-shadow) !important;
+                box-shadow: 3px 3px 0 #777 !important;
             }
         }
 
