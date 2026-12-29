@@ -306,6 +306,25 @@ describe("the OCR card", () => {
         // The card itself stays: its two settings govern the extraction wherever it happens.
         expect(host.querySelector(".media-ocr .tn-card-option")).not.toBeNull();
     });
+
+    it("hides the engine and provider settings in standalone, where OCR never runs", () => {
+        const ocrTitles = () => [ ...host.querySelectorAll<HTMLElement>(".media-ocr .tn-card-section") ]
+            .map(section => section.querySelector(".tn-card-option-label")?.childNodes[0]?.textContent ?? undefined);
+
+        open({ ocrEngine: "paddle-hosted" });
+        expect(ocrTitles()).toContain("images.ocr_engine");
+        expect(ocrTitles()).toContain("images.ocr_paddle_access_token");
+
+        render(null, host);
+        mocks.standalone = true;
+        open({ ocrEngine: "paddle-hosted" });
+
+        // Device-only engine settings would configure nothing here; the synced
+        // settings that govern extraction wherever it happens stay.
+        expect(ocrTitles()).not.toContain("images.ocr_engine");
+        expect(ocrTitles()).not.toContain("images.ocr_paddle_access_token");
+        expect(host.querySelector(".media-ocr .tn-card-option")).not.toBeNull();
+    });
 });
 
 /**

@@ -160,52 +160,56 @@ function OcrSettings() {
                 heading={t("images.ocr_section_title")}
                 actions={<HelpButton helpPage="TiQbQDgP8L5t" />}
             >
-                <OptionCardSection
-                    name="ocr-engine"
-                    label={t("images.ocr_engine")}
-                    description={t("images.ocr_engine_description")}
-                >
-                    <FormSelect
+                {/* The engine and its provider settings are device-only: they configure
+                    the server that extracts, and a standalone client has no such server. */}
+                {!isStandalone && <>
+                    <OptionCardSection
                         name="ocr-engine"
-                        currentValue={ocrEngine}
-                        onChange={setOcrEngine}
-                        keyProperty="value"
-                        titleProperty="label"
-                        values={[
-                            { value: "tesseract", label: t("images.ocr_engine_tesseract") },
-                            { value: "paddle-self-hosted", label: t("images.ocr_engine_paddle_self_hosted") },
-                            { value: "paddle-hosted", label: t("images.ocr_engine_paddle_hosted") },
-                            { value: "openai-compatible", label: t("images.ocr_engine_openai_compatible") }
-                        ]}
-                    />
-                </OptionCardSection>
-
-                {ocrEngine === "paddle-self-hosted" && <SelfHostedPaddleSettings />}
-                {ocrEngine === "paddle-hosted" && <HostedPaddleSettings />}
-                {ocrEngine === "openai-compatible" && <OpenAiCompatibleSettings />}
-
-                {isRemote && <>
-                    <OptionCardSection
-                        name="ocr-fallback-to-tesseract"
-                        label={t("images.ocr_fallback_to_tesseract")}
-                        description={t("images.ocr_fallback_to_tesseract_description")}
+                        label={t("images.ocr_engine")}
+                        description={t("images.ocr_engine_description")}
                     >
-                        <FormToggle
-                            currentValue={ocrFallbackToTesseract}
-                            onChange={setOcrFallbackToTesseract}
+                        <FormSelect
+                            name="ocr-engine"
+                            currentValue={ocrEngine}
+                            onChange={setOcrEngine}
+                            keyProperty="value"
+                            titleProperty="label"
+                            values={[
+                                { value: "tesseract", label: t("images.ocr_engine_tesseract") },
+                                { value: "paddle-self-hosted", label: t("images.ocr_engine_paddle_self_hosted") },
+                                { value: "paddle-hosted", label: t("images.ocr_engine_paddle_hosted") },
+                                { value: "openai-compatible", label: t("images.ocr_engine_openai_compatible") }
+                            ]}
                         />
                     </OptionCardSection>
 
-                    <OptionCardSection
-                        name="ocr-allow-protected-remote"
-                        label={t("images.ocr_allow_protected_remote")}
-                        description={t("images.ocr_allow_protected_remote_description")}
-                    >
-                        <FormToggle
-                            currentValue={ocrAllowProtectedRemoteOcr}
-                            onChange={setOcrAllowProtectedRemoteOcr}
-                        />
-                    </OptionCardSection>
+                    {ocrEngine === "paddle-self-hosted" && <SelfHostedPaddleSettings />}
+                    {ocrEngine === "paddle-hosted" && <HostedPaddleSettings />}
+                    {ocrEngine === "openai-compatible" && <OpenAiCompatibleSettings />}
+
+                    {isRemote && <>
+                        <OptionCardSection
+                            name="ocr-fallback-to-tesseract"
+                            label={t("images.ocr_fallback_to_tesseract")}
+                            description={t("images.ocr_fallback_to_tesseract_description")}
+                        >
+                            <FormToggle
+                                currentValue={ocrFallbackToTesseract}
+                                onChange={setOcrFallbackToTesseract}
+                            />
+                        </OptionCardSection>
+
+                        <OptionCardSection
+                            name="ocr-allow-protected-remote"
+                            label={t("images.ocr_allow_protected_remote")}
+                            description={t("images.ocr_allow_protected_remote_description")}
+                        >
+                            <FormToggle
+                                currentValue={ocrAllowProtectedRemoteOcr}
+                                onChange={setOcrAllowProtectedRemoteOcr}
+                            />
+                        </OptionCardSection>
+                    </>}
                 </>}
 
                 <OptionCardSection
