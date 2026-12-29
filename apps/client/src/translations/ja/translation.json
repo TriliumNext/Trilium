@@ -1262,7 +1262,8 @@
     "note_title_style": "ノートのタイトル",
     "note_title_style_description": "コンパクトなタイトルはノート上部のバーにのみ表示されるため、コンテンツの表示領域を広く確保できます。作成日や更新日は表示されません。",
     "note_title_style_large": "大きめ",
-    "note_title_style_compact": "コンパクト"
+    "note_title_style_compact": "コンパクト",
+    "deprecated": "非推奨"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Vimキーバインド",
