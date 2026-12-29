@@ -11,8 +11,8 @@ import { forgetRichContents } from "./vim_registers.js";
 const BODY = paragraphs("body");
 const HEADING = "<heading2>Heading</heading2>";
 const HR = "<horizontalLine></horizontalLine>";
-const CODE = `<contentEmbed boxSize="full" editable="true" hideTitle="true" language="text-plain"`
-    + ` source="code"></contentEmbed>`;
+const CODE = `<contentEmbed boxSize="full" editable="true" hideTitle="true" source="code"`
+    + ` sourceLanguage="text-plain"></contentEmbed>`;
 
 function quote(...texts: string[]) {
     return `<blockQuote>${paragraphs(...texts)}</blockQuote>`;

@@ -32,7 +32,7 @@ export function buildCodeViewTextEditor(plugins: Record<string, unknown> = {}) {
             has: (name: string) => name === "ContentEmbed" || name in plugins,
             get: (name: string) => plugins[name] ?? { selectEmbedAt: textEditor.selectEmbedAt }
         },
-        execute: vi.fn((_name: string, codeView: Record<string, unknown>) => {
+        execute: vi.fn((_name: string, codeView: Record<string, unknown> = {}) => {
             for (const [ setting, attribute ] of Object.entries(CODE_VIEW_ATTRIBUTES)) {
                 const value = codeView[setting];
                 if (value === null) {

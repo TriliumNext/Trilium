@@ -84,7 +84,7 @@ This is useful for launchers or scripts that search Trilium from the outside.
 
 ## Desktop shortcuts
 
-A shortcut on the desktop of the computer opens a note directly, even if Trilium is not running. To create one, select _Advanced_ → _Create shortcut on desktop_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>, choose a name and confirm.
+A shortcut on the desktop of the computer opens a note directly, even if Trilium is not running. To create one, select _Advanced_ → _Create shortcut on desktop_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, choose a name and confirm.
 
 *   Trilium suggests the title of the note as the name, and removes the characters that a file name cannot have. If the name is taken, a number is added, such as _Groceries (2)_.
 *   The shortcut has the icon and the color of the note. If they change later, the shortcut keeps the old icon. To update it, create a new shortcut.

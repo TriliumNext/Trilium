@@ -42,7 +42,7 @@ describe("LineIndex", () => {
             + "<paragraph>one<softBreak></softBreak>two<softBreak></softBreak></paragraph>"
             + `${IMAGE}<horizontalLine></horizontalLine>`
             + "<paragraph>x<imageInline src=\"b.png\"></imageInline>y</paragraph>"
-            + "<contentEmbed language=\"text-plain\" source=\"code\"></contentEmbed>");
+            + "<contentEmbed source=\"code\" sourceLanguage=\"text-plain\"></contentEmbed>");
         expect(texts(lines)).toEqual([
             "Title", "one", "two", "", OBJECT_CHARACTER, OBJECT_CHARACTER, `x${OBJECT_CHARACTER}y`,
             OBJECT_CHARACTER

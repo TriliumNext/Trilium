@@ -5192,6 +5192,41 @@
                                 },
                                 {
                                     "isClone": false,
+                                    "noteId": "OS9O03tnnSCB",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "HMrVxa1lJBKv",
+                                        "uRuCJbBI8mV7",
+                                        "OS9O03tnnSCB"
+                                    ],
+                                    "title": "Version change log",
+                                    "notePosition": 90,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "version-change-log",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-history",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Version change log.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
                                     "noteId": "ia62SXQGXc7E",
                                     "notePath": [
                                         "jdjRLhLV3TtI",
@@ -5200,7 +5235,7 @@
                                         "ia62SXQGXc7E"
                                     ],
                                     "title": "Writing an archive",
-                                    "notePosition": 90,
+                                    "notePosition": 100,
                                     "prefix": null,
                                     "isExpanded": false,
                                     "type": "text",

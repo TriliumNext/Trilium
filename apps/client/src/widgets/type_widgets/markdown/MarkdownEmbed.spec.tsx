@@ -55,7 +55,8 @@ describe("MarkdownEmbed", () => {
         expect(figure.querySelector(".note-detail-split.split-read-only")).not.toBeNull();
         expect(figure.querySelector(".cm-editor")).toBeNull();
         expect(getContentEmbedTools(figure)).toMatchObject({
-            hasDisplayModes: true, hasEditableFlag: true, boxSizeIcon: moveVerticalIcon
+            hasDisplayModes: true, hasEditableFlag: true, boxSizeIcon: moveVerticalIcon,
+            acceptsText: true
         });
         expect(moveVerticalIcon).toContain("<svg");
         // The box keeps the height of the split that Editable shows.

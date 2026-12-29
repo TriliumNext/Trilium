@@ -155,6 +155,7 @@ function useDisplayModeTools(
         return registerContentEmbedTools(root, {
             hasEditableFlag: canEdit,
             hasDisplayModes: true,
+            acceptsText: true,
             boxSizeIcon: moveVerticalIcon,
             getTools: () => [],
             execute: () => {},

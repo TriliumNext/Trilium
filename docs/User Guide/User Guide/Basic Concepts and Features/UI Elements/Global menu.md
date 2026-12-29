@@ -18,6 +18,6 @@ The _Theme_ submenu changes the look of the application without opening the <a 
 *   Under _Color scheme_, choose _System_ to follow the light or dark mode of the operating system, or _Light_ or _Dark_ to use one regardless.
 *   Under _Theme_, choose _Modern_ (the default theme) or one of the custom themes, each shown with the icon of its note. Switching to _Modern_ keeps the current color scheme.
 
-A custom theme brings its own colors, so the color schemes are unavailable while one is active. The legacy theme is not listed; select it from <a class="reference-link" href="Options.md">Options</a> → _Appearance_ instead.
+A custom theme brings its own colors, so the color schemes are unavailable while one is active. The legacy theme is deprecated and is not listed; select it from <a class="reference-link" href="Options.md">Options</a> → _Appearance_ instead.
 
 For more about the built-in and custom themes, see <a class="reference-link" href="../Themes.md">Themes</a>.

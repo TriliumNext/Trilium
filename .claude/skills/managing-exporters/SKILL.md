@@ -1,6 +1,6 @@
 ---
 name: managing-exporters
-description: Use when adding, changing or removing a way to export or download a note in Trilium — a row of the "Export" submenu of the note menu, the note tree and Space Usage (`buildExportMenuItems()` in `apps/client/src/menus/export_menu_items.ts`), a format for a note type (a picture, Excel/CSV, Word, PDF), a note type's own file and its `.trilium*` extension (`getNoteFileExtension()`, `formatDownloadTitle()`), importing that file back (`*_FILE_MIME`, `import/mime.ts`, `import/single.ts`), the single-note or subtree export on the server (`services/export/single.ts`, `zip.ts`, `REFUSED_NOTE_TYPES`), "Save as PDF" through the print preview, or a note type with nothing to export. Use it as well for any change to what an exported ZIP contains, including how a note type, an attachment or the text editor serializes its content, because such a change must update the ZIP export format guide in the same PR (this skill has the index of its pages). Covers the layout rule of the menu, the live and stored paths of an export, the file chain of a new extension, the traps already hit, and how to test each layer.
+description: Use when adding, changing or removing a way to export or download a note in Trilium — a row of the "Export" submenu of the note menu, the note tree and Space Usage (`buildExportMenuItems()` in `apps/client/src/menus/export_menu_items.ts`), a format for a note type (a picture, Excel/CSV, Word, PDF), a note type's own file and its `.trilium*` extension (`getNoteFileExtension()`, `formatDownloadTitle()`), importing that file back (`*_FILE_MIME`, `import/mime.ts`, `import/single.ts`), the single-note or subtree export on the server (`services/export/single.ts`, `zip.ts`, `REFUSED_NOTE_TYPES`), "Save as PDF" through the print preview, or a note type with nothing to export. Use it as well for any change to what an exported ZIP contains, including how a note type, an attachment or the text editor serializes its content, because such a change must update the ZIP export format guide and its version change log in the same PR (this skill has the index of its pages). Covers the layout rule of the menu, the live and stored paths of an export, the file chain of a new extension, the traps already hit, and how to test each layer.
 ---
 
 # Managing exporters
@@ -23,6 +23,10 @@ mandatory acceptance criterion**, whatever the size of the change. The way conte
 part of it, because most notes go into the archive as Trilium stores them. A new field in the JSON of a
 note type, a new attribute in the HTML of the text editor or a new attachment role counts, although the
 diff touches no export code.
+
+The baseline is Trilium v0.110.0. Every later change names the version of Trilium since which it applies,
+and is listed on the guide's page _Version change log_, with links to all the sections that it updated:
+see [the form of the list](references/zip-export-format-guide.md#the-version-change-log).
 
 [references/zip-export-format-guide.md](references/zip-export-format-guide.md) is the index of the
 guide. It has the complete rule, a summary of each page, a table that leads from a change to its pages,
@@ -191,4 +195,5 @@ _Spreadsheets_, _Relation Map_, _Render Note_, _Search_…). Find more with
 note type's own area (`Mind map`, `Spreadsheet`, `Relation map`, `Search`).
 
 A change of what a ZIP contains also updates the
-[ZIP export format guide](references/zip-export-format-guide.md), even when no user notices it.
+[ZIP export format guide](references/zip-export-format-guide.md) and its version change log, even when
+no user notices it.

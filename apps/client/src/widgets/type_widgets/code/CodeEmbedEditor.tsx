@@ -2,12 +2,15 @@ import type { InlineEmbedSource } from "@triliumnext/ckeditor5";
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { SharedHistory } from "@triliumnext/codemirror";
 import { renderStaticEditor } from "@triliumnext/codemirror/src/static_editor.js";
-import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
+import {
+    getMimeTypeFromCKEditorLanguage, normalizeMimeTypeForCKEditor
+} from "@triliumnext/commons/src/lib/mime_type.js";
 import clsx from "clsx";
 import type { ComponentChildren, RefObject } from "preact";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
+import { setCopiedCode } from "../../../services/clipboard_image_embed";
 import type { ContentEditor } from "../../../services/content_renderer";
 import { getEmbedCodeView } from "../../../services/content_renderer_text";
 import options from "../../../services/options";
@@ -15,10 +18,13 @@ import { getEffectiveCodeBlockTheme } from "../../../services/syntax_highlight";
 import { CodeMirrorFindTarget } from "../../find_in_code";
 import { useNoteLabelOptionalBool } from "../../react/hooks/note";
 import { useTriliumOptionBool } from "../../react/hooks/options";
+import { useElementShortcut } from "../../react/hooks/shortcuts";
 import { CODE_BLOCK_OPTIONS, type CodeOptions } from "../constants";
-import { MountedEmbedContext, registerEmbedFindTarget } from "../text/content_embed_tools";
 import {
-    CaretNavigationContext, useEmbedCaretNavigation, useTextNoteVimMode
+    MountedEmbedContext, registerEmbedCodeEditor, registerEmbedFindTarget, useContentEmbedEvent
+} from "../text/content_embed_tools";
+import {
+    CaretNavigationContext, findTextEditorAround, useEmbedCaretNavigation, useTextNoteVimMode
 } from "../text/editable_embed";
 import type { ContentHistory } from "../text/embed_history";
 import { CodeEditor, getCodeTheme } from "./Code";
@@ -86,6 +92,14 @@ export default function CodeEmbedEditor({
     // before the effects flush runs them ahead of the effect of `CodeMirror` that creates the view.
     const [ view, setView ] = useState<VanillaCodeMirror | null>(null);
     useEmbedCaretNavigation(() => viewRef.current, hasCodeBlockKeys);
+    useContentEmbedEvent(containerRef, "insertText", (text) => {
+        if (editor) viewRef.current?.insertText(text);
+    });
+    useContentEmbedEvent(containerRef, "restoreFocus", () => viewRef.current?.restoreFocus());
+    // The text editor passes the date and time back with `insertText`.
+    useElementShortcut(containerRef, "insertDateTimeToText", () => {
+        findTextEditorAround(containerRef.current)?.execute("insertDateTimeToText");
+    });
 
     useEffect(() => {
         if (view) {
@@ -105,6 +119,17 @@ export default function CodeEmbedEditor({
             }
         };
     }, [ view, isShown ]);
+
+    useEffect(() => view ? registerEmbedCodeEditor(view) : undefined, [ view ]);
+
+    useEffect(() => {
+        if (!view) return;
+
+        setCopiedCode(view.dom, () => ({
+            text: view.getTextInHost(),
+            language: normalizeMimeTypeForCKEditor(mime)
+        }));
+    }, [ view, mime ]);
 
     // Loads each later `content` before the page paints. The editor starts with the first one.
     useLayoutEffect(() => {
