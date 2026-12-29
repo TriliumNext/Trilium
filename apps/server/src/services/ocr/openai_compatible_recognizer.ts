@@ -70,10 +70,13 @@ export class OpenAiCompatibleRecognizer extends QueuedOcrRecognizer {
                     }
                     throw error;
                 }
-                const typedPayload = payload as { choices?: Array<{ message?: { content?: unknown } }> };
+                const typedPayload = payload as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> };
                 const choice = typedPayload.choices?.[0];
                 if (!choice) {
                     throw new Error("The OpenAI-compatible service returned no completion choice.");
+                }
+                if (choice.finish_reason === "length") {
+                    throw new Error(`The OpenAI-compatible transcription was truncated at the ${MAX_TOKENS}-token limit.`);
                 }
                 const text = stripCodeFences(extractContent(choice.message?.content)).trim();
                 return { text, confidence: text ? 1 : 0 };

@@ -125,6 +125,16 @@ describe("OpenAiCompatibleRecognizer", () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it("throws when the transcription is truncated at the token limit", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+            choices: [{ index: 0, message: { role: "assistant", content: "partial text" }, finish_reason: "length" }]
+        }));
+
+        await expect(makeRecognizer(fetchMock as typeof fetch).recognize(png))
+            .rejects.toThrow(/truncated/);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("throws when the response has no choice", async () => {
         await expect(makeRecognizer(vi.fn().mockResolvedValue(jsonResponse({ choices: [] })) as typeof fetch).recognize(png))
             .rejects.toThrow("no completion choice");
