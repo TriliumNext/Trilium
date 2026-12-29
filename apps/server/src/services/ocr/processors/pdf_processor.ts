@@ -2,6 +2,7 @@ import { getLog } from "@triliumnext/core";
 
 import { OCRProcessingOptions, OCRResult } from "../ocr_service.js";
 import renderer, { RenderedPage } from "../pdf_renderer.js";
+import type { OcrRecognizer } from "../recognizer.js";
 import { getOcrRecognizer } from "../recognizer_factory.js";
 import { FileProcessor } from "./file_processor.js";
 
@@ -57,6 +58,10 @@ export class PDFProcessor extends FileProcessor {
         // pdf.js takes ownership of the bytes it is handed, so the renderer gets a copy of its own.
         // Made on the first page that needs it, since a PDF with a full text layer never renders.
         let renderBytes: Uint8Array | null = null;
+        // Resolved once, on the first scanned page, so every page of one extraction uses the
+        // recognizer the protected-content check approved; an engine switched mid-job
+        // cannot send later pages to a remote provider.
+        let recognizer: OcrRecognizer | undefined;
         let ocrPagesProcessed = 0;
         let ocrPagesSkipped = 0;
         let ocrPagesFailed = 0;
@@ -83,7 +88,8 @@ export class PDFProcessor extends FileProcessor {
 
             ocrPagesProcessed++;
             renderBytes ??= new Uint8Array(buffer);
-            const ocr = await this.ocrPage(renderBytes, pageNum, language);
+            recognizer ??= getOcrRecognizer();
+            const ocr = await this.ocrPage(renderBytes, pageNum, language, recognizer);
             if ("error" in ocr) {
                 ocrPagesFailed++;
                 firstOcrError ??= ocr.error;
@@ -132,11 +138,11 @@ export class PDFProcessor extends FileProcessor {
      * OCR a single page by rasterizing it and recognizing the result. A failure is logged and
      * returned rather than thrown, so one bad page never aborts the whole document.
      */
-    private async ocrPage(pdf: Uint8Array, pageNum: number, language?: string):
+    private async ocrPage(pdf: Uint8Array, pageNum: number, language: string | undefined, recognizer: OcrRecognizer):
         Promise<{ text: string; confidence: number } | { error: unknown }> {
         try {
             const page = await renderer.renderPage(pdf, pageNum);
-            return await getOcrRecognizer().recognize(await toPngBuffer(page), language);
+            return await recognizer.recognize(await toPngBuffer(page), language);
         } catch (error) {
             getLog().error(`PDF OCR failed for page ${pageNum}: ${error}`);
             return { error };

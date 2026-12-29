@@ -22,9 +22,10 @@ vi.mock("../pdf_renderer.js", () => ({
 }));
 
 const mockRecognize = vi.fn();
+const mockGetOcrRecognizer = vi.fn(() => ({ recognize: mockRecognize }));
 
 vi.mock("../recognizer_factory.js", () => ({
-    getOcrRecognizer: () => ({ recognize: mockRecognize })
+    getOcrRecognizer: () => mockGetOcrRecognizer()
 }));
 
 const mockLog = { info: vi.fn(), error: vi.fn() };
@@ -156,6 +157,17 @@ describe("PDFProcessor", () => {
         const [renderBytes] = mockRenderPage.mock.calls[0];
         expect(renderBytes).not.toBe(unpdfBytes);
         expect(Buffer.from(renderBytes as Uint8Array).toString()).toBe("%PDF-1.4 fake");
+    });
+
+    it("consults the factory once per extraction, so an engine switch cannot leak protected pages", async () => {
+        const processor = new PDFProcessor();
+        mockExtractText.mockResolvedValue({ totalPages: 2, text: ["", ""] });
+        mockRecognize.mockResolvedValue({ text: "page", confidence: 0.9 });
+
+        await processor.extractText(buffer, { language: "eng" });
+
+        expect(mockGetOcrRecognizer).toHaveBeenCalledTimes(1);
+        expect(mockRecognize).toHaveBeenCalledTimes(2);
     });
 
     it("handles a mixed PDF, combining embedded text and OCR per page", async () => {
