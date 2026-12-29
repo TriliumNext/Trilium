@@ -17,5 +17,5 @@ Image references are an easy way to embed the preview of another note type into 
 ## Interaction
 
 *   Double-clicking an image reference from a text note will automatically open the target note.
-*   Clicking an image reference while <kbd>Ctrl</kbd> is pressed will open the target note in a new tab.
+*   Clicking an image reference while <kbd>Ctrl</kbd> is pressed, or with the middle mouse button, will open the target note in a new tab, next to the current one. Hold <kbd>Shift</kbd> as well to switch to the new tab.
 *   Modifying the target note should also update the image reference. If that doesn't happen, consider <a class="reference-link" href="../../../Troubleshooting/Refreshing%20the%20application.md">Refreshing the application</a>.
