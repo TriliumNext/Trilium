@@ -5514,7 +5514,8 @@
     "insert_note_self": "캔버스에 자기 자신을 표시할 수 없습니다.",
     "insert_note_link": "노트에 링크...",
     "insert_note_link_title": "노트에 링크",
-    "insert_note_link_ok": "링크"
+    "insert_note_link_ok": "링크",
+    "properties": "속성"
   },
   "youtube_video": {
     "title": "미디어 삽입",
@@ -6552,8 +6553,10 @@
       "open": "할 일 상세 표시",
       "toggle": "할 일을 완료하거나 미완료로 되돌리기",
       "move": "할 일을 위 / 아래로 이동",
-      "delete": "할 일 삭제"
-    }
+      "delete": "할 일 삭제",
+      "rename": "할 일 이름 변경"
+    },
+    "rename": "이름 변경"
   },
   "reminder_classes": {
     "task_closed": "종료된 할 일",
