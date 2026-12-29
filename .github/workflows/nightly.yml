@@ -238,6 +238,7 @@ jobs:
     uses: ./.github/workflows/freebsd-server.yml
     with:
       arch: ${{ matrix.arch }}
+      release-tag: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'nightly' || '' }}
 
   nightly-notes:
     if: ${{ !cancelled() && github.repository == vars.REPO_MAIN }}

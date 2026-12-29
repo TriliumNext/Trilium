@@ -6,6 +6,10 @@ on:
         description: "The architecture to build for: x64, arm64"
         required: true
         type: string
+      release-tag:
+        description: "The existing release to add the archive to. Without it, the archive is only a workflow artifact"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -111,8 +115,8 @@ jobs:
           copyback: false
 
   publish:
-    name: Publish to the nightly release
-    if: ${{ github.ref == 'refs/heads/main' }}
+    name: Publish to the release
+    if: ${{ inputs.release-tag != '' }}
     needs: check
     runs-on: ubuntu-latest
     permissions:
@@ -127,4 +131,5 @@ jobs:
       - name: Upload the archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload nightly upload/*.tar.xz --clobber --repo "$GITHUB_REPOSITORY"
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: gh release upload "$RELEASE_TAG" upload/*.tar.xz --clobber --repo "$GITHUB_REPOSITORY"
