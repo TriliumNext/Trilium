@@ -260,7 +260,6 @@ body.eink {
         background-color: white;
     }
 
-    /* An open state is an outlined box, a completed one is filled. */
     [data-trilium-task-state] {
         --task-state-adjusted-color: hsl(var(--task-state-hue), 90%, 30%);
     }
@@ -367,7 +366,6 @@ body.eink {
         margin-bottom: 0;
     }
 
-    /* The note pane is outlined, with the rounded corners of the Next theme, instead of the gutter. */
     &.layout-vertical:not(.zen) {
         #left-pane-host + .gutter,
         .mobile-sidebar-gutter {
@@ -385,7 +383,6 @@ body.eink {
             border-inline-start: 1px solid black;
         }
 
-        /* A tab bar across the whole window has a straight line over the pane. */
         #rest-pane > .classic-toolbar-widget:first-child,
         #rest-pane > .classic-toolbar-widget:first-child ~ #vertical-main-container {
             --note-split-top-border-radius: 0;
@@ -609,7 +606,6 @@ body.eink {
         border: 1px solid black;
     }
 
-    /* A note tooltip has an outline of its own. */
     .tooltip.note-tooltip {
         --tooltip-background-color: white;
         --tooltip-border: none;
