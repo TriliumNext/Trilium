@@ -73,6 +73,7 @@
     --help-card-background: white;
     --promoted-attribute-card-background-color: white;
     --quick-search-background: white;
+    --quick-search-hover-background: white;
     --quick-search-focus-background: white;
     --input-background-color: white;
     --code-block-background-vs-code-light: white;
@@ -415,6 +416,17 @@ body.eink {
                 z-index: 1;
             }
         }
+    }
+
+    .quick-search:not(:focus-within) .quick-search-box {
+        border: 1px solid black;
+        padding: 1px;
+    }
+
+    .cm-editor .cm-placeholder,
+    .quick-search .search-string .search-string-placeholder {
+        opacity: 1;
+        color: #333;
     }
 
     .badge,
