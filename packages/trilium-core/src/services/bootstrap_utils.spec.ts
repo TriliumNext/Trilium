@@ -270,6 +270,13 @@ describe("bootstrap_utils (real DB)", () => {
         }
     });
 
+    it("loads the icon packs once per payload", () => {
+        const getIconPacks = vi.spyOn(iconPacks, "getIconPacks");
+
+        expect(fullPayload("next").preloadFonts).toContain(`${ASSET_PATH}/fonts/boxicons.woff2`);
+        expect(getIconPacks).toHaveBeenCalledTimes(1);
+    });
+
     it("falls back to the baseline light theme for an unknown theme with no matching note", () => {
         const items = fullPayload("ghostThemeWithoutNote");
         expect(items.themeCssUrl).toBe(false);

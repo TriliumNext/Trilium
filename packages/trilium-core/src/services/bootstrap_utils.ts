@@ -2,7 +2,8 @@ import { BootstrapDefinition, buildFontCss, type OptionMap } from "@triliumnext/
 import { getSql } from "./sql";
 import protected_session from "./protected_session";
 import {
-    generateIconPackFontCss, generateIconPackGlyphCss, generateIconRegistry, getIconPacks, MIME_TO_EXTENSION_MAPPINGS,
+    BOXICONS_ICON_PACK, generateIconPackFontCss, generateIconPackGlyphCss, generateIconRegistry, getIconPacks,
+    MIME_TO_EXTENSION_MAPPINGS,
     type ProcessedIconPack
 } from "./icon_packs";
 import { generateTaskStateCss } from "./task_states";
@@ -118,13 +119,7 @@ function getIconPackFontUrl(iconPack: ProcessedIconPack, assetPath: string) {
  * `--tree-font-family` and `--detail-font-family` follow that variable.
  */
 function getPreloadFonts(assetPath: string, theme: string, themeBase: string | undefined, options: OptionMap | null) {
-    const fonts: string[] = [];
-
-    const boxicons = getIconPacks().find((iconPack) => iconPack.builtin && iconPack.fontAttachmentId === "boxicons");
-    /* v8 ignore else -- `getIconPacks()` always lists the built-in Boxicons pack */
-    if (boxicons) {
-        fonts.push(getIconPackFontUrl(boxicons, assetPath));
-    }
+    const fonts = [ getIconPackFontUrl(BOXICONS_ICON_PACK, assetPath) ];
 
     const isNextBased = isNextTheme(theme) || isNextTheme(themeBase);
     const mainFontOverridden = options?.overrideThemeFonts === "true" && options.mainFontFamily !== "theme";
