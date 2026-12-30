@@ -134,19 +134,56 @@ describe("AutoLinkToMention", () => {
             expect(embed?.getAttribute("embedType")).toBe("opengraph");
         });
 
-        it("turns an embeddable URL left alone on its own line into a player", async () => {
+        it("turns a standalone YouTube URL into an icon & text link", async () => {
+            embeddable(VIDEO_URL);
+            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(VIDEO_URL), VIDEO_URL);
+            await flushFetch();
+
+            const mention = findElement(editor, "linkMention");
+            expect(mention?.getAttribute("url")).toBe(VIDEO_URL);
+            expect(mention?.getAttribute("embedType")).toBe("youtube");
+            expect(mention?.getAttribute("title")).toBe(META.title);
+            expect(findElement(editor, "contentEmbed")).toBeUndefined();
+            expect(findElement(editor, "linkEmbed")).toBeUndefined();
+        });
+
+        it("reads the YouTube embed preference on each automatic conversion", async () => {
+            let embedYouTube = false;
+            editor = await createTestEditor(LINK_EMBED_TEST_PLUGINS, hostConfig({
+                linkEmbed: host, autoEmbedYouTubeLinks: () => embedYouTube
+            }));
+
+            embeddable(VIDEO_URL);
+            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(VIDEO_URL), VIDEO_URL);
+            await flushFetch();
+            expect(findElement(editor, "linkMention")?.getAttribute("url")).toBe(VIDEO_URL);
+
+            embedYouTube = true;
+            embeddable(VIDEO_URL);
+            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(VIDEO_URL), VIDEO_URL);
+            await flushFetch();
+            expect(findElement(editor, "contentEmbed")?.getAttribute("url")).toBe(VIDEO_URL);
+
+            embeddable(VIDEO_URL);
+            addLinkedText(editor, VIDEO_URL);
+            await flushFetch();
+            expect(findElement(editor, "linkMention")?.getAttribute("url")).toBe(VIDEO_URL);
+        });
+
+        it("turns a direct video URL left alone on its own line into a player", async () => {
+            const url = "https://example.com/video.mp4";
             fetchMetadata.mockResolvedValueOnce({
-                ...META, url: VIDEO_URL, embedType: "youtube", aspectRatio: "9/16"
+                ...META, url, embedType: "video", aspectRatio: "9/16"
             });
 
-            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(VIDEO_URL), VIDEO_URL);
+            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(url), url);
             await flushFetch();
 
             expect(findElement(editor, "linkMention")).toBeUndefined();
             expect(findElement(editor, "linkEmbed")).toBeUndefined();
             const embed = findElement(editor, "contentEmbed");
-            expect(embed?.getAttribute("url")).toBe(VIDEO_URL);
-            expect(embed?.getAttribute("embedType")).toBe("youtube");
+            expect(embed?.getAttribute("url")).toBe(url);
+            expect(embed?.getAttribute("embedType")).toBe("video");
             expect(embed?.getAttribute("title")).toBe(META.title);
             expect(embed?.getAttribute("boxSize")).toBe("resizable");
             expect(embed?.getAttribute("aspectRatio")).toBe("9/16");
@@ -154,16 +191,16 @@ describe("AutoLinkToMention", () => {
         });
 
         it("turns a URL after empty lines into a player and drops the lines", async () => {
-            embeddable(VIDEO_URL);
-
+            const url = "https://example.com/video.mp4";
+            fetchMetadata.mockResolvedValueOnce({ ...META, url, embedType: "video" });
             const emptyLines = "<softBreak></softBreak><softBreak></softBreak>";
-            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(`${emptyLines}${VIDEO_URL}`), VIDEO_URL);
+            autoLinkIn(editor, urlLeftAloneOnItsOwnLine(`${emptyLines}${url}`), url);
             await flushFetch();
 
             expect(findElement(editor, "linkMention")).toBeUndefined();
             const root = editor.model.document.getRoot();
             expect(root?.getChild(0)?.is("element", "contentEmbed")).toBe(true);
-            expect(findElement(editor, "contentEmbed")?.getAttribute("url")).toBe(VIDEO_URL);
+            expect(findElement(editor, "contentEmbed")?.getAttribute("url")).toBe(url);
             expect(findElement(editor, "softBreak")).toBeUndefined();
         });
 

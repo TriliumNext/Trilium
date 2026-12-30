@@ -151,6 +151,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteContentHintsEnabled",
     "textNoteScrollRailHighlightsEnabled",
     "textNoteAutoLinkPreviewsEnabled",
+    "textNoteAutoEmbedYouTubeLinks",
     "textNoteLinkTitleRetrievalEnabled",
     "textNoteLinkDetailsRetrievalEnabled",
     "textNoteStickyTableHeadersEnabled",

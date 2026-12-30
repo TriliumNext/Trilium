@@ -14,9 +14,7 @@ export { createTestEditor } from "./editor-kit.js";
 
 export const META = {
     url: "https://example.com/",
-    // The host only ever reports "youtube" or "opengraph". It matters here that this is the real
-    // thing: chooseLinkPreviewKind() treats anything other than "opengraph" as embeddable, so a made-up
-    // type would send a URL standing alone in its block down the block-embed path instead of the mention one.
+    // Use real metadata types so the preview follows the same placement rules as in production.
     embedType: "opengraph",
     title: "Example title",
     description: "Some description",
