@@ -3237,10 +3237,12 @@
   },
   "app_links": {
     "note_not_found": "Der Link verweist auf eine Notiz, die sich nicht in dieser Datenbank befindet.",
-    "day_note_missing": "Das Journal enthält keine Notiz für {{date}}."
+    "day_note_missing": "Das Journal enthält keine Notiz für {{date}}.",
+    "create_day_note": "Erstellen"
   },
   "samsung_notes_import": {
     "name": "Samsung Notes",
-    "choose_file": "Samsung-Notes-Dateien (.sdocx)"
+    "choose_file": "Samsung-Notes-Dateien (.sdocx)",
+    "import": "Importieren"
   }
 }
