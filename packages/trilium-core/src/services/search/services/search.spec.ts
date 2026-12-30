@@ -1,4 +1,6 @@
-import type { NoteRow, NoteType } from "@triliumnext/commons";
+import {
+    CANVAS_LIBRARY_MIME, CANVAS_LIBRARY_QUERY, type NoteRow, type NoteType
+} from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import searchService from "./search.js";
 import BAttribute from "../../../becca/entities/battribute.js";
@@ -888,6 +890,27 @@ describe("Search", () => {
         expect(searchResults.map((sr) => becca.notes[sr.noteId].title))
             .toEqual([ "Alpha script", "Beta script", "Gamma other" ]);
 
+        expect(searchContext.getError()).toBeFalsy();
+    });
+
+    it("test the query of the Content Manager for the Excalidraw libraries", () => {
+        // The same notes as in the spec of `/api/canvas-libraries`, which offers them.
+        const file = (title: string, mime = "application/octet-stream") =>
+            note(title, { type: "file", mime });
+        rootNote.child(note("Files")
+            .child(file("Shapes.ExcalidrawLib"))
+            .child(file("Architecture", CANVAS_LIBRARY_MIME))
+            .child(file("My icons").label("originalFileName", "icons.excalidrawlib"))
+            .child(file("Drawing.excalidraw"))
+            .child(note("About a.excalidrawlib")));
+
+        const searchContext = new SearchContext();
+        const find = (query: string) => searchService.findResultsWithQuery(query, searchContext)
+            .map(({ noteId }) => becca.notes[noteId].title);
+        expect(find(`# ${CANVAS_LIBRARY_QUERY} orderBy note.title`))
+            .toEqual([ "Architecture", "My icons", "Shapes.ExcalidrawLib" ]);
+        expect(find(`# (${CANVAS_LIBRARY_QUERY}) AND (note.title *=* "icons"`
+            + ` OR note.parents.title *=* "icons") orderBy note.title`)).toEqual([ "My icons" ]);
         expect(searchContext.getError()).toBeFalsy();
     });
 

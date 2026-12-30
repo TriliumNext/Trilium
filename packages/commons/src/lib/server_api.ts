@@ -502,13 +502,17 @@ export interface NoteSaveBase {
 }
 
 /**
- * An attachment that a save writes. With `attachmentId` it replaces that attachment, in a save with
- * a base only while the attachment is at `blobId`. Without it, a save with a base creates an
- * attachment of its `title`, and is refused when one exists; a save without a base replaces it.
+ * An attachment that a save writes or deletes. With `attachmentId` it replaces that attachment,
+ * in a save with a base only while the attachment is at `blobId`. Without it, a save with a base
+ * creates an attachment of its `title`, and is refused when one exists at another blob than
+ * `blobId`; a save without a base replaces it.
  */
 export interface SavedAttachmentRow {
     attachmentId?: string;
-    /** The blob that the attachment was read at. */
+    /**
+     * The blob that the attachment was read at. An empty text in a row without `attachmentId`
+     * says that the editor knows of no attachment of this title.
+     */
     blobId?: string;
     role: string;
     title: string;
@@ -517,6 +521,8 @@ export interface SavedAttachmentRow {
     position?: number;
     /** `"base64"` when `content` is binary data in base64, which is decoded before it is stored. */
     encoding?: "base64";
+    /** Deletes the attachment instead, if the note has it. */
+    isDeleted?: boolean;
 }
 
 /** An attachment as a save left it. */
@@ -1199,6 +1205,15 @@ export interface UserFont {
     /** The name the font is offered under: the note's own title. */
     title: string;
     /** Versions the request for the font's bytes, so a replaced file is not served from the cache. */
+    blobId: string;
+}
+
+/** An Excalidraw library in the database, as `/api/canvas-libraries` lists it. */
+export interface CanvasLibraryFile {
+    entityName: "notes" | "attachments";
+    entityId: string;
+    title: string;
+    /** Changes with the content of the file. */
     blobId: string;
 }
 

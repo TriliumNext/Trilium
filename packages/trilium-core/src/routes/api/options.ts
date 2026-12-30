@@ -154,6 +154,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteLinkTitleRetrievalEnabled",
     "textNoteLinkDetailsRetrievalEnabled",
     "textNoteStickyTableHeadersEnabled",
+    "textNoteWordCountEnabled",
+    "textNoteWordCountUnit",
     "textNoteHtmlSupportEnabled",
     "textNoteVimModeEnabled",
     "handwritingFingerDrawing",

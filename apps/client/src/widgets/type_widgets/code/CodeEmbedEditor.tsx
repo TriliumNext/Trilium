@@ -169,14 +169,12 @@ export default function CodeEmbedEditor({
         viewRef.current = null;
     }, []);
 
-    // `CodeMirror` keeps the `onContentChanged` it is created with, which calls the latest one.
-    const handleChangeRef = useRef<() => void>(() => {});
-    handleChangeRef.current = () => {
+    function handleChange() {
         if (editor && !isLoadingRef.current) {
             editor.scheduleSave(() => viewRef.current?.getText() ?? "");
             onChange?.(viewRef.current?.getText() ?? "");
         }
-    };
+    }
 
     return (
         <CodeEditor
@@ -195,7 +193,7 @@ export default function CodeEmbedEditor({
             lineNumbers={hasLineNumbers}
             hasLanguageService={hasLanguageService}
             onInitialized={() => setView(viewRef.current)}
-            onContentChanged={() => handleChangeRef.current()}
+            onContentChanged={handleChange}
             {...(tabWidth !== undefined && { indentSize: tabWidth })}
             {...(useTabs !== undefined && { useTabs })}
             {...(lineWrapping != null && { lineWrapping })}

@@ -119,6 +119,8 @@ The other options belong to the second factor, with which a user signs in to a s
 | `textNoteSlashCommandsEnabled` | Boolean | `true` | synchronized | A typed `/` offers commands. |
 | `mathFieldEnabled` | Boolean | `true` | synchronized | The user can edit a formula visually, and not only as LaTeX. |
 | `textNoteContentHintsEnabled` | Boolean | `true` | synchronized | The editor shows hints about the element at the cursor. |
+| `textNoteWordCountEnabled` | Boolean | `false` | synchronized | The status bar shows how many words a text, Markdown or plain text note has. |
+| `textNoteWordCountUnit` | `words`, `characters` | `words` | synchronized, state | What the status bar counts while `textNoteWordCountEnabled` is on |
 | `textNoteAutoLinkPreviewsEnabled` | Boolean | `true` | synchronized | A typed or pasted URL becomes a [link preview](Note%20types/Links%20and%20embeds.md?bookmark=link-previews). |
 | `textNoteLinkTitleRetrievalEnabled` | Boolean | `true` | synchronized | The dialog for a link loads the title of the page when the user gives none. |
 | `textNoteLinkDetailsRetrievalEnabled` | Boolean | `true` | synchronized | The same for a link that is shown with an icon or as a card, which also has a description. |

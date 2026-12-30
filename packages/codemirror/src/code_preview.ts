@@ -7,6 +7,7 @@ import { getThemeById } from "./color_themes.js";
 import { type PreviewTheme, type PreviewThemeSlot, readPreviewTheme } from "./preview_theme.js";
 import { loadLanguage } from "./syntax_highlighting.js";
 
+export { getThemeById } from "./color_themes.js";
 export {
     buildCodePreviewCss, type PreviewTheme, type PreviewThemeColors, type PreviewThemeSlot,
     readPreviewTheme
@@ -33,6 +34,9 @@ const PARSE_TIMEOUT = 1000;
 const HTML_ESCAPES: Record<string, string> = {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"
 };
+
+/** The first half of an emoji that a token ends with, and the tags before the second half. */
+const SPLIT_EMOJI = /([\uD800-\uDBFF])((?:<[^>]*>)+)(?=[\uDC00-\uDFFF])/g;
 
 const themes = new Map<string, Promise<PreviewTheme>>();
 const languages = new Map<string, Promise<Language | null>>();
@@ -97,10 +101,13 @@ export function loadPreviewLanguage(mime: string) {
 }
 
 /**
- * Splits `text` into lines and highlights the head of it that `getSyntaxHighlightEnd()` allows,
- * leaving the rest plain, or returns `null` if that head does not parse.
+ * Splits `text`, which has `\n` line breaks, into lines of HTML, and highlights the head of it
+ * that `getSyntaxHighlightEnd()` allows, leaving the rest plain. Returns `null` if that head does
+ * not parse.
  */
-function highlightLines(text: string, language: Language, slots: readonly PreviewThemeSlot[]) {
+export function highlightLines(
+    text: string, language: Language, slots: readonly PreviewThemeSlot[]
+) {
     const end = getSyntaxHighlightEnd(text);
     const tree = parseCode(text, language, end);
     if (!tree) return null;
@@ -122,14 +129,16 @@ function highlightLines(text: string, language: Language, slots: readonly Previe
     for (const plainLine of plainLines) {
         lines.push(escapeHtml(plainLine));
     }
-    return lines;
+    return lines.map((line) => line.replace(SPLIT_EMOJI, "$2$1"));
 }
 
 /** Parses `text` up to `end`, or returns `null` if the parser fails on it or runs out of time. */
 function parseCode(text: string, language: Language, end: number) {
     try {
+        // With `/^./`, some languages repeat a line separator without end.
+        const doc = text.replace(/[\u2028\u2029]/g, " ");
         // Creating the state parses the start of the text.
-        const state = EditorState.create({ doc: text, extensions: language });
+        const state = EditorState.create({ doc, extensions: language });
         return ensureSyntaxTree(state, end, PARSE_TIMEOUT);
     } catch {
         return null;

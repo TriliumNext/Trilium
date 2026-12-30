@@ -556,7 +556,8 @@ Saves the content of a note. A save with `base` names the version that the conte
             "mime": "string",
             "content": "string",
             "position": 0,
-            "encoding": "base64"
+            "encoding": "base64",
+            "isDeleted": true
         }
     ],
     "base": {
@@ -814,7 +815,8 @@ Replaces the blocks that `block` points at with `content` and saves the note as 
             "mime": "string",
             "content": "string",
             "position": 0,
-            "encoding": "base64"
+            "encoding": "base64",
+            "isDeleted": true
         }
     ],
     "base": {
@@ -4427,7 +4429,8 @@ Keeps the changes that an editor could not save, after a conflict or a conversio
             "mime": "string",
             "content": "string",
             "position": 0,
-            "encoding": "base64"
+            "encoding": "base64",
+            "isDeleted": true
         }
     ]
 }
@@ -4743,6 +4746,7 @@ Search and discovery
 | Name | Description |
 | --- | --- |
 | `searchString`  <br>_required_ | `string` |
+| `includeHiddenNotes` | `boolean`  <br>Whether to find the notes that are only in the hidden subtree too. |
 
 **Responses**
 
@@ -4956,6 +4960,31 @@ Search and discovery
             "dateModified": "2025-02-14 08:19:59.203+0100",
             "utcDateCreated": "2025-02-13 07:42:47.698Z",
             "utcDateModified": "2025-02-13 07:42:47.698Z"
+        }
+    ]
+    ```
+
+### List the Excalidraw libraries in the database
+
+`GET /api/canvas-libraries` · `getCanvasLibraries`
+
+The `.excalidrawlib` files among the file notes and the attachments, by title. Files that are turned off, archived or cannot be read are left out, and files with the same content are listed once.
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Responses**
+
+=== "200: The library files"
+
+    *   `application/json`: `array of object`
+
+    ```json
+    [
+        {
+            "entityName": "notes",
+            "entityId": "string",
+            "title": "string",
+            "blobId": "string"
         }
     ]
     ```
@@ -9156,7 +9185,7 @@ What a save of the content of a note is based on
 
 ### <a id="schema-SavedAttachmentRow"></a>`SavedAttachmentRow`
 
-An attachment that a save writes. With `attachmentId` it replaces that attachment, in a save with a base only while it is at `blobId`; without it, it creates one of its title.
+An attachment that a save writes or deletes. With `attachmentId` it replaces that attachment, in a save with a base only while it is at `blobId`; without it, it creates one of its title, in a save with a base only if none exists at another blob than `blobId`. A row whose content the attachment has already is never refused.
 
 | Property | Description |
 | --- | --- |
@@ -9168,6 +9197,7 @@ An attachment that a save writes. With `attachmentId` it replaces that attachmen
 | `content`  <br>_required_ | `string` |
 | `position` | `integer` |
 | `encoding` | `string`  <br>One of `base64`. |
+| `isDeleted` | `boolean`  <br>Deletes the attachment of this ID, or else of this title and role, under the same conditions. A row of an attachment that the note does not have changes nothing. |
 
 ### <a id="schema-SavedAttachmentBase"></a>`SavedAttachmentBase`
 

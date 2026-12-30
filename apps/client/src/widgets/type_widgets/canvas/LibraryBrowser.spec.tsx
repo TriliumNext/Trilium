@@ -1,10 +1,19 @@
+import { isValidEntityId } from "@triliumnext/commons/src/lib/utils.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import appContext from "../../../components/app_context";
+import Component from "../../../components/component";
+import FBranch from "../../../entities/fbranch";
+import froca from "../../../services/froca";
+import type LoadResults from "../../../services/load_results";
+import server from "../../../services/server";
+import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
 import LibraryBrowser, {
-    type CatalogLibrary, filterLibraries, getStatsKey, LIBRARIES_URL
+    type CatalogLibrary, filterLibraries, getLibraryNoteId, getStatsKey, LIBRARIES_URL
 } from "./LibraryBrowser";
 
 vi.mock("../../../services/i18n", () => ({
@@ -21,6 +30,13 @@ vi.mock("react-i18next", () => ({
     }) => (
         <span data-i18n-key={i18nKey}>{Object.values(components)}</span>
     )
+}));
+const createNote = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/note_create", () => ({ default: { createNote } }));
+vi.mock("@excalidraw/excalidraw", () => ({
+    loadLibraryFromBlob: async (file: Blob) => {
+        if (!(await file.text()).startsWith("{\"library")) throw new Error("Invalid library");
+    }
 }));
 // Raises the modal at once, so that it has the Bootstrap instance it closes through.
 vi.mock("../../../services/dialog", () => ({
@@ -58,14 +74,39 @@ describe("getStatsKey", () => {
     });
 });
 
+describe("getLibraryNoteId", () => {
+    it("gives each path a valid ID of its own, the same one on every device", () => {
+        const long = "a".repeat(120);
+        const paths = [ "ada/a-b", "ada/a_b", "ada/A-b", "ada-a/b", `${long}/1`, `${long}/2` ];
+        const ids = paths.map((path) => getLibraryNoteId({ source: `${path}.excalidrawlib` }));
+        expect(new Set(ids).size).toBe(paths.length);
+        expect(ids.every(isValidEntityId)).toBe(true);
+        expect(getLibraryNoteId(SHAPES)).toBe("canvasLibrary_ada_shapes_17gyohv");
+    });
+});
+
 describe("LibraryBrowser", () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     let catalogFails = false;
     let statsFail = false;
     let downloadFails = false;
     let catalog: CatalogLibrary[] = [];
+    let parent: Component;
 
     beforeEach(() => {
+        parent = new Component();
+        for (const library of [ SHAPES, CLOUD ]) {
+            delete froca.notes[getLibraryNoteId(library)];
+        }
+        buildNote({ id: "_resources", title: "Resources" });
+        // The server leaves out the notes that do not exist.
+        vi.spyOn(server, "post").mockResolvedValue({ notes: [], branches: [], attributes: [] });
+        // The server creates the note, and froca hears of it before the promise resolves.
+        createNote.mockReset().mockImplementation(
+            async (parentNoteId: string, { noteId, title }: { noteId: string; title: string }) => {
+                buildNote({ id: noteId, title });
+                await changeFolder(parentNoteId, noteId, true);
+            });
         catalogFails = false;
         statsFail = false;
         downloadFails = false;
@@ -95,17 +136,39 @@ describe("LibraryBrowser", () => {
         document.body.replaceChildren();
     });
 
-    async function open(addLibrary = vi.fn(async (_library: Promise<Blob>) => {})) {
+    async function open() {
         await act(async () => {
-            renderInto(<LibraryBrowser show onHidden={() => {}} addLibrary={addLibrary} />);
+            renderInto(
+                <ParentComponent.Provider value={parent}>
+                    <LibraryBrowser show onHidden={() => {}} />
+                </ParentComponent.Provider>
+            );
         });
-        return addLibrary;
+    }
+
+    /** Puts a note into a folder of froca, or deletes it, as a change from the server does. */
+    async function changeFolder(parentNoteId: string, noteId: string, isAdded: boolean) {
+        const folder = froca.notes[parentNoteId];
+        const branchId = `${parentNoteId}_${noteId}`;
+        if (isAdded) {
+            froca.branches[branchId] = new FBranch(froca, {
+                branchId, noteId, parentNoteId, notePosition: 0, fromSearchNote: false
+            });
+            folder.addChild(noteId, branchId);
+        } else {
+            folder.children = folder.children.filter((id) => id !== noteId);
+            delete froca.notes[noteId];
+        }
+        const loadResults = {
+            getBranchRows: () => [ { noteId, parentNoteId } ]
+        } as unknown as LoadResults;
+        await parent.handleEvent("entitiesReloaded", { loadResults });
     }
 
     const rows = () => [ ...document.querySelectorAll<HTMLElement>(".excalidraw-library") ];
 
-    it("lists the libraries of the catalog, the latest updated first, and adds one", async () => {
-        const addLibrary = await open();
+    it("lists the catalog, the latest updated first, and saves a library as a file", async () => {
+        await open();
         await vi.waitFor(() => expect(rows()).toHaveLength(2));
         expect(fetchMock).toHaveBeenCalledWith(`${LIBRARIES_URL}/libraries.json`);
         expect(rows().map((row) => row.querySelector("strong")?.textContent))
@@ -116,10 +179,16 @@ describe("LibraryBrowser", () => {
         const add = rows()[1].querySelector("button");
         expect(add?.textContent).toContain("canvas.library_browser.add");
         await act(async () => add?.click());
-        await vi.waitFor(() => expect(addLibrary).toHaveBeenCalledOnce());
-        expect(fetchMock)
-            .toHaveBeenCalledWith(`${LIBRARIES_URL}/libraries/ada/shapes.excalidrawlib`);
-        expect(await (await addLibrary.mock.calls[0][0]).text()).toContain("ada/shapes.excalidrawlib");
+        const url = `${LIBRARIES_URL}/libraries/ada/shapes.excalidrawlib`;
+        await vi.waitFor(() => expect(createNote).toHaveBeenCalledExactlyOnceWith("_resources", {
+            noteId: getLibraryNoteId(SHAPES), title: "Basic shapes.excalidrawlib", type: "file",
+            mime: "application/vnd.excalidrawlib+json",
+            content: `{"library":"${url}"}`, activate: false,
+            attributes: [
+                { type: "label", name: "originalFileName", value: "shapes.excalidrawlib" }
+            ]
+        }));
+        expect(fetchMock).toHaveBeenCalledWith(url);
         await vi.waitFor(() => {
             expect(rows()[1].querySelector("button")?.textContent)
                 .toContain("canvas.library_browser.added");
@@ -127,9 +196,49 @@ describe("LibraryBrowser", () => {
         expect(rows()[1].querySelector("button")?.disabled).toBe(true);
     });
 
+    it("shows a library as added for as long as its file is in the database", async () => {
+        catalog = [ SHAPES, { ...SHAPES, source: "grace/shapes.excalidrawlib" } ];
+        await changeFolder("_resources", buildNote({
+            id: getLibraryNoteId(SHAPES), title: "Basic shapes.excalidrawlib"
+        }).noteId, true);
+        await open();
+        const buttons = () => rows().map((row) => row.querySelector("button")?.disabled);
+        // Two public libraries can have the same name, and the same name of the file.
+        await vi.waitFor(() => expect(buttons()).toEqual([ true, false ]));
+
+        await act(() => changeFolder("_resources", getLibraryNoteId(SHAPES), false));
+        await vi.waitFor(() => expect(buttons()).toEqual([ false, false ]));
+    });
+
+    it("shows a library as added after its file was moved to another folder", async () => {
+        const { noteId } = buildNote({
+            id: getLibraryNoteId(SHAPES), title: "Basic shapes.excalidrawlib"
+        });
+        buildNote({ id: "drawings", title: "Drawings" });
+        await changeFolder("drawings", noteId, true);
+        await open();
+        const buttons = () => rows().map((row) => row.querySelector("button")?.disabled);
+        await vi.waitFor(() => expect(buttons()).toEqual([ false, true ]));
+
+        await act(() => changeFolder("drawings", noteId, false));
+        await vi.waitFor(() => expect(buttons()).toEqual([ false, false ]));
+    });
+
+    it("leads to the Content Manager, where the libraries are managed", async () => {
+        const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+        await open();
+        const manage = document.querySelector<HTMLElement>(
+            "[title='canvas.library_browser.manage']"
+        );
+        expect(manage).not.toBeNull();
+        manage?.click();
+        expect(triggerCommand)
+            .toHaveBeenCalledExactlyOnceWith("showOptions", { section: "_optionsContentManager" });
+    });
+
     it("tells when a library cannot be added, which can be tried again", async () => {
         downloadFails = true;
-        await open(vi.fn(async (library: Promise<Blob>) => void await library));
+        await open();
         await vi.waitFor(() => expect(rows()).toHaveLength(2));
         const [ row, other ] = rows();
         const add = row.querySelector("button");
@@ -139,6 +248,12 @@ describe("LibraryBrowser", () => {
         expect(other.querySelector(".excalidraw-library-error")).toBeNull();
         expect(add?.disabled).toBe(false);
 
+        // Nor is a file that is no library.
+        fetchMock.mockResolvedValueOnce(new Response("<html>"));
+        await act(async () => add?.click());
+        await vi.waitFor(() => expect(add?.disabled).toBe(false));
+        expect(createNote).not.toHaveBeenCalled();
+
         downloadFails = false;
         await act(async () => add?.click());
         await vi.waitFor(() => expect(add?.disabled).toBe(true));
@@ -146,9 +261,7 @@ describe("LibraryBrowser", () => {
     });
 
     it("filters its libraries, and lists all of them without loading when opened again", async () => {
-        const addLibrary = async () => {};
-        const show = (isShown: boolean) =>
-            <LibraryBrowser show={isShown} onHidden={() => {}} addLibrary={addLibrary} />;
+        const show = (isShown: boolean) => <LibraryBrowser show={isShown} onHidden={() => {}} />;
         const container = document.createElement("div");
         document.body.append(container);
         await act(async () => render(show(true), container));
