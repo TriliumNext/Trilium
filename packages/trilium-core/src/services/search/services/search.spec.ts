@@ -3,6 +3,7 @@ import {
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import searchService from "./search.js";
+import BAttribute from "../../../becca/entities/battribute.js";
 import BNote from "../../../becca/entities/bnote.js";
 import BBranch from "../../../becca/entities/bbranch.js";
 import SearchContext from "../search_context.js";
@@ -954,6 +955,66 @@ describe("Search", () => {
         let searchResults = searchService.findResultsWithQuery("reddit", searchContext);
         expect(searchResults.length).toEqual(1);
         expect(becca.notes[searchResults[0].noteId].title).toEqual("Reddit is bad");
+    });
+
+    it("checks only the notes with the label for being archived or hidden", () => {
+        rootNote.child(note("Match").label("book"));
+        for (let i = 0; i < 20; i++) {
+            rootNote.child(note(`Other ${i}`));
+        }
+
+        const isHidden = vi.spyOn(BNote.prototype, "isHiddenCompletely");
+        const isArchived = vi.spyOn(BNote.prototype, "isArchived", "get");
+        try {
+            for (const query of [ "#book", "#book = ''", "#book AND note.title = Match" ]) {
+                isHidden.mockClear();
+                isArchived.mockClear();
+                const results = searchService.findResultsWithQuery(query, new SearchContext());
+
+                expect(results.map((r) => becca.notes[r.noteId].title)).toEqual([ "Match" ]);
+                expect.soft(new Set(isHidden.mock.contexts).size, query).toBeLessThan(5);
+                expect.soft(new Set(isArchived.mock.contexts).size, query).toBeLessThan(5);
+            }
+        } finally {
+            isHidden.mockRestore();
+            isArchived.mockRestore();
+        }
+    });
+
+    it("keeps archived and hidden notes out of a label search", () => {
+        const target = note("Target");
+        const archivedOwner = note("Archived owner").label("archived").label("book");
+        const inheritor = note("Inheritor").label("book");
+        new BAttribute({
+            attributeId: "inheritableRel",
+            noteId: archivedOwner.note.noteId,
+            type: "relation",
+            name: "about",
+            value: target.note.noteId,
+            isInheritable: true
+        });
+        const area = note("Area").label("book", "", true);
+        rootNote
+            .child(target)
+            .child(archivedOwner.child(inheritor))
+            .child(area
+                .child(note("First"))
+                .child(note("Archived").label("archived"))
+                .child(note("Second")))
+            .child(note("Hidden subtree", { noteId: "_hidden" }).child(note("Hidden").label("book")));
+
+        const titles = (query: string, params = {}) => searchService
+            .searchNotes(query, params).map((n) => n.title).sort();
+
+        expect(titles("#book")).toEqual([ "Area", "First", "Inheritor", "Second" ]);
+        expect(titles("#book", { includeArchivedNotes: true, includeHiddenNotes: true })).toEqual([
+            "Archived", "Archived owner", "Area", "First", "Hidden", "Inheritor", "Second"
+        ]);
+        expect(titles("#book", { ancestorNoteId: area.note.noteId }))
+            .toEqual([ "Area", "First", "Second" ]);
+        // `RelationWhereExp` skips a relation whose owner the filters removed.
+        expect(titles("#book AND ~about.title = Target")).toEqual([]);
+        expect(titles("~about.title = Target AND #book")).toEqual([]);
     });
 
     it("search completes in reasonable time", () => {

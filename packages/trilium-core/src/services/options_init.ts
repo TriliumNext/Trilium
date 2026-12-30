@@ -592,6 +592,12 @@ export function initStartupOptions() {
     }
 }
 
+/** Whether the database has every option, so that {@link initStartupOptions} has none to create. */
+export function hasAllDefaultOptions() {
+    const options = optionService.getOptionMap();
+    return defaultOptions.concat(getKeyboardDefaultOptions()).every(({ name }) => name in options);
+}
+
 /** The epoch as a UTC date time, older than every value a user writes. */
 const EPOCH = "1970-01-01 00:00:00.000Z";
 

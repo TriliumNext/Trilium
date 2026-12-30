@@ -1607,11 +1607,21 @@ export type BootstrapDefinition = {
      */
     options?: Record<string, string>;
     /**
+     * Whether the notes are still loading, which standalone does not wait for. The
+     * {@link NoteBootstrapItems} then cover the built-in icon packs only, and the client asks
+     * `/api/bootstrap/notes` for the complete ones.
+     */
+    areNotesLoading?: boolean;
+    /**
      * Whether the app runs under x64 emulation on an ARM CPU, once the server has found out; absent
      * until then, and the client asks `/api/system-checks` instead.
      */
     isCpuArchMismatch?: boolean;
 };
+
+/** The items of {@link BootstrapDefinition} that are read from notes. */
+export type NoteBootstrapItems = Pick<BootstrapDefinition,
+    "iconPacks" | "iconPackCss" | "iconPackGlyphCssUrl" | "appCssNoteIds">;
 
 /**
  * What the setup screen may be busy with. Each of these builds the database from nothing, so only
