@@ -5,16 +5,21 @@
 /* Contextual shortcut-hints button, floated in the top-right of the full audio/video player. */
 
 .media-preview-controls {
-    padding: 1.25em;
+    container-type: inline-size;
+    container-name: media-controls;
+    padding: clamp(0.5em, 3cqi, 1.25em);
     display: flex;
     flex-direction: column;
     gap: 0.5em;
 
     .media-buttons-row {
         display: flex;
+        flex-wrap: wrap;
+        gap: 0.25em 0.5em;
 
         > * {
             flex: 1;
+            min-width: 0;
             align-items: center;
             gap: 0.5em;
             display: flex;
@@ -52,6 +57,7 @@
 
         .media-trackbar {
             flex: 1;
+            min-width: 0;
             cursor: pointer;
         }
     }
@@ -159,4 +165,35 @@
     margin-top: 0.5em;
     color: var(--media-playback-status-text-color);
     font-size: 0.75em;
+}
+
+@container media-controls (max-width: 420px) {
+    .media-buttons-row {
+        .spacer {
+            display: none;
+        }
+
+        .play-button {
+            --icon-button-size: 36px;
+        }
+    }
+
+    .media-volume-row .media-volume-slider {
+        display: none;
+    }
+}
+
+@container media-controls (max-width: 280px) {
+    .media-seekbar-row .media-time {
+        display: none;
+    }
+
+    .media-buttons-row {
+        justify-content: center;
+
+        > * {
+            flex: 0 1 auto;
+            gap: 0.25em;
+        }
+    }
 }
