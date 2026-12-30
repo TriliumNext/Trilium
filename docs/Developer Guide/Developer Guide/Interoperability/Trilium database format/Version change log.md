@@ -1,8 +1,10 @@
 # Version change log
-The other pages describe the database as Trilium v0.110.0 writes and reads it, with version 249 of the database. This page lists every change after that, with the newest version first. It shows the developer of an existing program what to adapt. The links after a change lead to every section that describes it.
+The other pages describe the database as Trilium v0.110.0 writes and reads it, with version 250 of the database. This page lists every change after version 249, with the newest version first. It shows the developer of an existing program what to adapt. The links after a change lead to every section that describes it.
 
+*   v250 (released in Trilium v0.110.0)
+    *   Replaced the indexes on `isDeleted` of the tables `notes`, `branches`, `attributes` and `attachments` with indexes of the deleted rows only ([Indexes](Tables.md?bookmark=indexes), [Index selection in large documents](Reading%20a%20database.md?bookmark=index-selection-in-large-documents))
 *   v249 (released in Trilium v0.109.0)
-    *   Baseline of these pages, as of Trilium v0.110.0 ([Versions](../Trilium%20database%20format.md?bookmark=versions))
+    *   Baseline of these pages ([Versions](../Trilium%20database%20format.md?bookmark=versions))
 
 Each entry starts with the version of the database, which a program reads in the option `dbVersion`. The text in parentheses has one of two forms:
 

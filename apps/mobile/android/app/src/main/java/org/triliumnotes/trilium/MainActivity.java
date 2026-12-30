@@ -139,6 +139,9 @@ public class MainActivity extends BridgeActivity {
         boolean isNightMode = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
 
+        if (isOnyx) {
+            OnyxDevice.keepSystemBarsAppearance(window.getDecorView(), !isNightMode);
+        }
         controller.setAppearanceLightStatusBars(!isNightMode);
         controller.setAppearanceLightNavigationBars(!isNightMode);
     }

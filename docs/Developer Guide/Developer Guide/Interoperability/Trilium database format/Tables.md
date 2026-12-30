@@ -1,5 +1,5 @@
 # Tables
-A database of version 249 has the 18 tables below. It has no views, no triggers and no foreign keys, so a program must keep the [relationships between the tables](../Trilium%20database%20format.md?bookmark=the-data-model) consistent itself.
+A database of version 250 has the 18 tables below. It has no views, no triggers and no foreign keys, so a program must keep the [relationships between the tables](../Trilium%20database%20format.md?bookmark=the-data-model) consistent itself.
 
 | Table | Content | Synchronized | Described in |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ SQLite adds tables of its own, whose names start with `sqlite_`. `sqlite_sequenc
 
 ## The schema
 
-These statements create an empty database of version 249, with the same columns, defaults and indexes that Trilium creates. The types are the ones that Trilium declares. SQLite doesn't enforce them: [Storage classes](Values.md?bookmark=storage-classes) lists what Trilium writes.
+These statements create an empty database of version 250, with the same columns, defaults and indexes that Trilium creates. The types are the ones that Trilium declares. SQLite doesn't enforce them: [Storage classes](Values.md?bookmark=storage-classes) lists what Trilium writes.
 
 A program must use the names of the columns, both in `SELECT` and in `INSERT`, because the order of the columns differs between databases that were created by different versions of Trilium.
 
@@ -241,19 +241,21 @@ CREATE TABLE notification_deliveries (
 
 The unique index on `entity_changes` is required: the statement that [writes an entity change](Entity%20changes.md?bookmark=writing-an-entity-change) relies on it. The others only make Trilium faster. A database that an earlier version created can lack some of them. For example, one from Trilium v0.61.0 to v0.102.2 lacks `IDX_attachments_utcDateScheduledForErasureSince`. Trilium doesn't add a missing index, so a new database needs them all for the same speed.
 
+Since version 250, the four indexes with `deleted_utcDateModified` in their names contain only the deleted rows. Up to version 249, they were named `IDX_notes_isDeleted_utcDateModified`, and so on, and contained all rows, with the columns `isDeleted` and `utcDateModified`. They slowed down some statements: see [Index selection in large documents](Reading%20a%20database.md?bookmark=index-selection-in-large-documents).
+
 <details>
     <summary>The 34 indexes</summary>
     <pre><code class="language-text-x-sql">CREATE INDEX IDX_attachments_ownerId_role ON attachments (ownerId, role);
 CREATE INDEX IDX_attachments_blobId ON attachments (blobId);
-CREATE INDEX IDX_attachments_isDeleted_utcDateModified ON attachments (isDeleted, utcDateModified);
+CREATE INDEX IDX_attachments_deleted_utcDateModified ON attachments (utcDateModified) WHERE isDeleted = 1;
 CREATE INDEX IDX_attachments_utcDateScheduledForErasureSince ON attachments (utcDateScheduledForErasureSince);
 CREATE INDEX IDX_attributes_name_value ON attributes (name, value);
 CREATE INDEX IDX_attributes_noteId_index ON attributes (noteId);
 CREATE INDEX IDX_attributes_value_index ON attributes (value);
-CREATE INDEX IDX_attributes_isDeleted_utcDateModified ON attributes (isDeleted, utcDateModified);
+CREATE INDEX IDX_attributes_deleted_utcDateModified ON attributes (utcDateModified) WHERE isDeleted = 1;
 CREATE INDEX IDX_branches_noteId_parentNoteId ON branches (noteId, parentNoteId);
 CREATE INDEX IDX_branches_parentNoteId_isDeleted_notePosition ON branches (parentNoteId, isDeleted, notePosition);
-CREATE INDEX IDX_branches_isDeleted_utcDateModified ON branches (isDeleted, utcDateModified);
+CREATE INDEX IDX_branches_deleted_utcDateModified ON branches (utcDateModified) WHERE isDeleted = 1;
 CREATE UNIQUE INDEX IDX_entityChanges_entityName_entityId ON entity_changes (entityName, entityId);
 CREATE INDEX IDX_entity_changes_changeId ON entity_changes (changeId);
 CREATE INDEX IDX_entity_changes_isSynced_id ON entity_changes (isSynced, id);
@@ -265,7 +267,7 @@ CREATE INDEX IDX_notes_dateModified ON notes (dateModified);
 CREATE INDEX IDX_notes_utcDateModified ON notes (utcDateModified);
 CREATE INDEX IDX_notes_utcDateCreated ON notes (utcDateCreated);
 CREATE INDEX IDX_notes_blobId ON notes (blobId);
-CREATE INDEX IDX_notes_isDeleted_utcDateModified ON notes (isDeleted, utcDateModified);
+CREATE INDEX IDX_notes_deleted_utcDateModified ON notes (utcDateModified) WHERE isDeleted = 1;
 CREATE INDEX IDX_notification_channel_records_channelId ON notification_channel_records (channelId);
 CREATE INDEX IDX_notification_marks_notificationId ON notification_marks (notificationId);
 CREATE INDEX IDX_notifications_id ON notifications (id);

@@ -60,7 +60,7 @@ To write with a finger on a touch screen, open the <span class="tn-icon bx bx-do
 
 In the mobile app on an Onyx Boox tablet, the tablet itself draws the stroke of the pen and of the highlighter while it is written, so the ink follows the pen as closely as in the tablet's own notes app. A moment after the pen lifts, the note draws the stroke in its place, which can change its look slightly. A shape made by keeping the pen still (see _Shapes_ below) takes the place of the tablet's stroke as soon as it is recognized, before the pen lifts.
 
-The tablet's ink shows well only over white, so turn on the E-ink mode (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Themes.md">Themes</a>), which makes the desk around the pages white.
+The tablet's ink shows well only over white, so turn on the E-ink mode (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/E-ink%20screens.md">E-ink screens</a>), which makes the desk around the pages white.
 
 With the _Pages_ layout, the tablet's page-turn buttons go to the previous and next page, as <kbd>Page Up</kbd> and <kbd>Page Down</kbd> do, instead of changing the volume. They work even after a tap outside the note, as long as the note is on screen.
 

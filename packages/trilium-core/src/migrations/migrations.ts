@@ -9,6 +9,25 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // Replaces the indexes on `isDeleted` with ones of the deleted rows only. Without statistics,
+    // SQLite preferred the former to more selective indexes and read nearly the whole table.
+    {
+        version: 250,
+        sql: /*sql*/`
+            DROP INDEX IF EXISTS IDX_notes_isDeleted_utcDateModified;
+            DROP INDEX IF EXISTS IDX_branches_isDeleted_utcDateModified;
+            DROP INDEX IF EXISTS IDX_attributes_isDeleted_utcDateModified;
+            DROP INDEX IF EXISTS IDX_attachments_isDeleted_utcDateModified;
+            CREATE INDEX IDX_notes_deleted_utcDateModified
+                ON notes (utcDateModified) WHERE isDeleted = 1;
+            CREATE INDEX IDX_branches_deleted_utcDateModified
+                ON branches (utcDateModified) WHERE isDeleted = 1;
+            CREATE INDEX IDX_attributes_deleted_utcDateModified
+                ON attributes (utcDateModified) WHERE isDeleted = 1;
+            CREATE INDEX IDX_attachments_deleted_utcDateModified
+                ON attachments (utcDateModified) WHERE isDeleted = 1;
+        `
+    },
     // Converts the themes of code blocks from those of highlight.js to those of CodeMirror. Some
     // have the same ID there and some a close match. The others become VS Code Light or Dark, and
     // "No syntax highlighting" the themes that match the app.
