@@ -302,7 +302,9 @@
   "include_note": {
     "dialog_title": "Notiz einbetten",
     "label_note": "Notiz",
-    "button_include": "Notiz einbetten"
+    "button_include": "Notiz einbetten",
+    "box_size": "Box größe",
+    "size_compact": "Kompakt"
   },
   "info": {
     "modalTitle": "Infonachricht",
@@ -3232,5 +3234,13 @@
     "hints": {
       "zoom": "Zoom"
     }
+  },
+  "app_links": {
+    "note_not_found": "Der Link verweist auf eine Notiz, die sich nicht in dieser Datenbank befindet.",
+    "day_note_missing": "Das Journal enthält keine Notiz für {{date}}."
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notes",
+    "choose_file": "Samsung-Notes-Dateien (.sdocx)"
   }
 }
