@@ -5507,7 +5507,8 @@
     "insert_note_self": "キャンバス自身を表示することはできません。",
     "insert_note_link": "ノートにリンク...",
     "insert_note_link_title": "ノートにリンク",
-    "insert_note_link_ok": "リンク"
+    "insert_note_link_ok": "リンク",
+    "properties": "プロパティ"
   },
   "sort_selection": {
     "sort_blocks": "ブロックを並べ替え",
@@ -6552,8 +6553,10 @@
       "open": "タスクの詳細を表示",
       "toggle": "タスクを完了にする、または未完了に戻す",
       "move": "タスクを上 / 下に移動",
-      "delete": "タスクを削除"
-    }
+      "delete": "タスクを削除",
+      "rename": "タスク名の変更"
+    },
+    "rename": "名前の変更"
   },
   "reminder_classes": {
     "task_closed": "終了したタスク",
