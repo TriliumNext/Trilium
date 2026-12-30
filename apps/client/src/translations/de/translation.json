@@ -3243,6 +3243,7 @@
   "samsung_notes_import": {
     "name": "Samsung Notes",
     "choose_file": "Samsung-Notes-Dateien (.sdocx)",
-    "import": "Importieren"
+    "import": "Importieren",
+    "description": "Aus .sdocx Dateien"
   }
 }
