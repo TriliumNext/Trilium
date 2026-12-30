@@ -3377,7 +3377,8 @@
     "sort_by_date_created": "생성일",
     "no_items": "활성 콘텐츠는 발견되지 않았습니다.",
     "no_items_hint": "스크립트, 테마, 템플릿, 스니펫이 여기에 나열됩니다.",
-    "category_notification_channels": "알림 채널"
+    "category_notification_channels": "알림 채널",
+    "category_canvas_libraries": "Excalidraw 라이브러리"
   },
   "space_usage": {
     "loading": "공간 사용량 측정...",
@@ -3562,7 +3563,9 @@
     "note_completion_link_targets_enabled": "연결할 제목 및 앵커 추천",
     "note_completion_link_targets_description": "노트를 선택한 후 대상 노트 내에서 연결할 제목이나 앵커도 추천합니다.",
     "scroll_rail_highlights_enabled": "스크롤바에 강조 표시된 텍스트 위치 표시",
-    "scroll_rail_highlights_description": "노트에서 텍스트가 강조 표시된 위치를 알 수 있도록 스크롤바에 색상 표시를 나타냅니다."
+    "scroll_rail_highlights_description": "노트에서 텍스트가 강조 표시된 위치를 알 수 있도록 스크롤바에 색상 표시를 나타냅니다.",
+    "word_count_enabled": "단어 수",
+    "word_count_description": "텍스트, Markdown 및 일반 텍스트 노트의 단어 수를 상태 표시줄에 표시합니다. 클릭하면 단어 수와 문자 수를 전환할 수 있습니다."
   },
   "table_view": {
     "new-row": "새 행",
@@ -5506,7 +5509,8 @@
       "downloads_one": "{{formatted}} download",
       "downloads_other": "다운로드 {{formatted}}회",
       "created": "생성: {{date}}",
-      "updated": "업데이트: {{date}}"
+      "updated": "업데이트: {{date}}",
+      "manage": "콘텐츠 관리자에서 라이브러리 관리"
     },
     "insert_image": "이미지...",
     "insert_note": "노트...",
@@ -6598,5 +6602,17 @@
     "create": "바로 가기 만들기",
     "created": "바탕 화면에 바로 가기를 만들었습니다.",
     "failed": "바로 가기를 만들 수 없습니다. Trilium에 바탕 화면에 대한 쓰기 권한이 있는지 확인하세요."
+  },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "단어 {{number}}개",
+    "characters_one": "{{number}} character",
+    "characters_other": "문자 {{number}}개",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "선택됨: 단어 {{number}}개",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "선택됨: 문자 {{number}}개",
+    "show_words": "단어 수 표시",
+    "show_characters": "문자 수 표시"
   }
 }
