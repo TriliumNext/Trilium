@@ -45,6 +45,71 @@ it("reads a selection that starts in a list, in code or in a table as a part of 
     });
 });
 
+it("leaves out the marks of formatting that the selection cuts through", () => {
+    expectCounts({
+        "**two «words**»": [ 1, 5, 5 ],
+        "**two« words**»": [ 1, 6, 5 ],
+        "«**two »words**": [ 1, 4, 3 ],
+        "**«two» words**": [ 1, 3, 3 ],
+        "*«*two» words**": [ 1, 3, 3 ],
+        "**two wo«rds** and» more": [ 2, 7, 6 ],
+        "**a _b«_ c**»": [ 1, 2, 1 ],
+        "***on«e***»": [ 1, 1, 1 ],
+        "*it«al* ~~st»rike~~": [ 2, 5, 4 ],
+        "==hi«gh== x»": [ 2, 4, 3 ],
+        "## **a «b** c»": [ 2, 3, 2 ],
+        "«**»two**": [ 0, 0, 0 ],
+        "a `b_«c_d` e»": [ 2, 5, 4 ],
+        "`**a «b**` c»": [ 2, 5, 4 ],
+        "a «`**b»**`": [ 1, 3, 3 ],
+        "[lin«k](https://example.com/a)» x": [ 1, 1, 1 ],
+        "«[lin»k](https://example.com/a)": [ 1, 3, 3 ],
+        "[link](https://exa«mple.com/a) x»": [ 1, 2, 1 ],
+        "[a](htt«ps»://example.com)": [ 0, 0, 0 ],
+        "<https://exa«mple.com>»": [ 1, 8, 8 ]
+    });
+});
+
+it("counts no part of what the preview shows in place of its source", () => {
+    expectCounts({
+        "See [[root/ab«c123]] now»": [ 1, 4, 3 ],
+        "«See [[root/ab»c123]]": [ 1, 4, 3 ],
+        "[[root/«abc»123]]": [ 0, 0, 0 ],
+        "![al«t](a.png) x»": [ 1, 2, 1 ],
+        "x $a_«b$ y»": [ 1, 2, 1 ]
+    });
+});
+
+it("finds the formatting in all lines of a paragraph, and in no other text", () => {
+    expectCounts({
+        // The preview shows the source of a heading of the first level.
+        "# **a «b** c»": [ 2, 5, 4 ],
+        "**one\ntw«o** x»": [ 2, 3, 2 ],
+        "> **one\n«> two** x»": [ 2, 5, 4 ],
+        "«> **one\n>» two**": [ 1, 3, 3 ],
+        "- **on«e\n  two** x»": [ 3, 7, 5 ],
+        "**one\n- tw«o** x»": [ 2, 5, 4 ],
+        "| a | b |\n|---|---|\n| **th«ree** | fo»ur |": [ 2, 5, 5 ],
+        "```\na\n```\n**b «c**»": [ 1, 1, 1 ],
+        "```\n**a «b**\n```»": [ 1, 3, 3 ]
+    });
+});
+
+it("counts all of a text in its two parts, wherever it is cut", () => {
+    const source = "A **b *c d* e** f\n\n> One [li *nk* s](https://example.com/a_b) and\n"
+        + "> `co_de_ *x*` ~~go **ne**~~\n\n- ==hi _gh_== ***x*** y\n  **z\n  z** <b>w</b>";
+    const count = (from: number, to: number) => countSourceSelection(
+        source, { from, to }, renderPreview, () => "").charactersWithoutSpaces;
+    const total = count(0, source.length);
+    expect(total).toBe("Abcdef".length + "Onelinksand".length + "co_de_*x*gone".length
+        + "highxyzzw".length);
+
+    const wrongCuts = Array.from(source, (_, position) => position)
+        .filter((position) => count(0, position) + count(position, source.length) !== total)
+        .map((position) => `${source.slice(0, position)}|${source.slice(position)}`);
+    expect(wrongCuts).toEqual([]);
+});
+
 /** Expects the counts of what is selected in each source: its words and characters. */
 function expectCounts(cases: Record<string, [ number, number, number ]>) {
     const results = Object.keys(cases).map((marked) => {

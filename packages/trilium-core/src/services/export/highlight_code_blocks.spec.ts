@@ -301,6 +301,7 @@ function mockOptions(values: Partial<Record<OptionNames, string | null>>) {
 /** The text of `html`, with its line breaks. */
 function readText(html: string) {
     const entities: Record<string, string> = { lt: "<", gt: ">", quot: "\"", amp: "&" };
-    return html.replace(/<(?:"[^"]*"|[^">])*>/g, "").replace(/\r\n/g, "\n")
+    const texts = html.matchAll(/<(?:"[^"]*"|[^">])*>|([^<]+)/g);
+    return Array.from(texts, ([ , text = "" ]) => text).join("").replace(/\r\n/g, "\n")
         .replace(/&(\w+);/g, (_, name) => entities[name]);
 }

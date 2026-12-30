@@ -299,7 +299,8 @@ function runOf(xml: string, text: string) {
 
 /** The text of the document `xml`, with its line breaks. */
 function textOf(xml: string) {
-    return xml.replaceAll("<w:br/>", "\n").replace(/<[^>]*>/g, "");
+    return Array.from(xml.matchAll(/<w:br\/>|<w:t(?: [^>]*)?>([^<]*)/g),
+        ([ , text = "\n" ]) => text).join("");
 }
 
 function unescapeXml(text: string) {

@@ -366,8 +366,13 @@ subscribeToReconnect(() => {
     if (shownEditor) void loadLibraryFiles();
 });
 
-/** Whether a message is about a change of a library file that was listed, or of one to list. */
+/**
+ * Whether a message is about a change of a library file that was listed, or of one to list. The
+ * list has the protected files only during a protected session.
+ */
 function changesLibraryFiles(message: WebSocketMessage) {
+    if (message.type === "protectedSessionLogin") return true;
+
     return message.type === "frontend-update"
         && message.data.entityChanges.some(({ entityId, entity }) =>
             listedIds.has(entityId) || listedIds.has(entity?.noteId)

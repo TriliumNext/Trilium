@@ -226,7 +226,11 @@ describe("LibraryFiles", () => {
     /** Sends the page a change of a note, an attachment or an attribute. */
     async function change(entityName: string, entityId: string, entity?: object) {
         const data = { entityChanges: [ { entityName, entityId, entity } ] };
-        for (const handler of ws.handlers) handler({ type: "frontend-update", data });
+        await send({ type: "frontend-update", data });
+    }
+
+    async function send(message: object) {
+        for (const handler of ws.handlers) handler(message);
         await settle();
     }
 
@@ -450,6 +454,36 @@ describe("LibraryFiles", () => {
         await rename("n9");
         await release();
         expect(get).toHaveBeenCalledOnce();
+    });
+
+    it("offers the protected files once the user enters the password", async () => {
+        const login = { type: "protectedSessionLogin" };
+        const open = buildFile("n1", "p1", [ "open" ]);
+        const secret = buildFile("n2", "p2", [ "secret" ]);
+        const editor = await mount();
+        files = [ open, secret ];
+        await send(login);
+        expect(get).not.toHaveBeenCalled();
+
+        files = [ open ];
+        await editor.open();
+        expect(updates.at(-1)).toEqual([ "open" ]);
+        files = [ open, secret ];
+        await send(login);
+        expect(updates.at(-1)).toEqual([ "open", "secret" ]);
+
+        // The library closes while a list from before the password is on its way.
+        files = [ open ];
+        await change("notes", "n2");
+        const release = holdList();
+        await change("notes", "n1");
+        await editor.close();
+        files = [ open, secret ];
+        await send(login);
+        await release();
+        get.mockRejectedValueOnce(new Error("offline"));
+        await editor.open();
+        expect(getNames(editor.library)).toEqual([ "open", "secret" ]);
     });
 
     it("leaves the library alone once it closes or the editor is gone", async () => {
