@@ -194,6 +194,13 @@ describe("attributes service", () => {
     });
 
     describe("completeAttributeNames", () => {
+        it("lists prefix matches first whatever the order of the names found", () => {
+            const sorted = [ "zzq1", "zzq2", "azzq" ];
+            for (const found of [ [ "azzq", "zzq2", "zzq1" ], [ "zzq1", "zzq2", "azzq" ] ]) {
+                expect(attributeService.completeAttributeNames(found, "label", "ZZQ")).toEqual(sorted);
+            }
+        });
+
         it("adds the matching built-in names, drops the internal links and lists prefix matches first", () => {
             expect(attributeService.completeAttributeNames([ "myShareNote", "shareAlias" ], "label", "SHARE"))
                 .toEqual(expect.arrayContaining([ "shareAlias", "shareRoot", "myShareNote" ]));
