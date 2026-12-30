@@ -5507,7 +5507,8 @@
     "insert_note_self": "画布无法显示自身。",
     "insert_note_link": "链接到笔记…",
     "insert_note_link_title": "链接到一篇笔记",
-    "insert_note_link_ok": "链接"
+    "insert_note_link_ok": "链接",
+    "properties": "属性"
   },
   "sort_selection": {
     "sort_blocks": "排序块",
@@ -6552,8 +6553,10 @@
       "open": "显示任务详情",
       "toggle": "将任务标记为已完成或重新打开",
       "move": "上 / 下移动任务",
-      "delete": "删除任务"
-    }
+      "delete": "删除任务",
+      "rename": "重命名任务"
+    },
+    "rename": "重命名"
   },
   "reminder_classes": {
     "task_closed": "任务已关闭",
