@@ -78,6 +78,7 @@ flags:
 
 ignore:
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/MainActivity.java
+  - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/StylusButtonPlugin.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumRequestBridge.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/TriliumWebViewClient.java
   - apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/boox/BooxInkPlugin.java
