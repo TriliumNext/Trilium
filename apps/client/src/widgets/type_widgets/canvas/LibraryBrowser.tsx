@@ -9,10 +9,11 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
 import appContext from "../../../components/app_context";
+import froca from "../../../services/froca";
 import { getCurrentLanguage, t } from "../../../services/i18n";
 import noteCreate from "../../../services/note_create";
 import Button from "../../react/Button";
-import { useChildNotes } from "../../react/hooks/note";
+import { useTriliumEvent } from "../../react/hooks/events";
 import LoadingSpinner from "../../react/LoadingSpinner";
 import Modal from "../../react/Modal";
 import NoItems from "../../react/NoItems";
@@ -56,8 +57,8 @@ type CatalogState =
 export default function LibraryBrowser({ show, onHidden }: LibraryBrowserProps) {
     const [ catalog, setCatalog ] = useState<CatalogState>({ status: "loading" });
     const [ search, setSearch ] = useState("");
-    const savedNotes = useChildNotes(show ? RESOURCES_NOTE_ID : undefined);
-    const savedNoteIds = new Set(savedNotes.map(({ noteId }) => noteId));
+    const savedNoteIds = useSavedNoteIds(show && catalog.status === "loaded"
+        ? catalog.libraries : NO_LIBRARIES);
     const modalRef = useRef<HTMLDivElement>(null);
     useKeepSidebarOpen(modalRef);
 
@@ -143,6 +144,28 @@ export default function LibraryBrowser({ show, onHidden }: LibraryBrowserProps) 
             )}
         </Modal>
     );
+}
+
+const NO_LIBRARIES: CatalogLibrary[] = [];
+
+/** The IDs of the notes that `libraries` are saved in, wherever the user has moved these notes. */
+function useSavedNoteIds(libraries: CatalogLibrary[]) {
+    const [ savedNoteIds, setSavedNoteIds ] = useState<ReadonlySet<string>>(new Set());
+    const noteIds = useMemo(() => new Set(libraries.map(getLibraryNoteId)), [ libraries ]);
+
+    async function refresh() {
+        const notes = await froca.getNotes([ ...noteIds ], true);
+        setSavedNoteIds(new Set(notes.map(({ noteId }) => noteId)));
+    }
+
+    useEffect(() => void refresh(), [ noteIds ]);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getBranchRows().some(({ noteId }) => noteId && noteIds.has(noteId))) {
+            void refresh();
+        }
+    });
+
+    return savedNoteIds;
 }
 
 /**

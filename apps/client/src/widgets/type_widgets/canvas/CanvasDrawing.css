@@ -156,7 +156,6 @@
     }
 }
 
-/* A drawing saves no library of its own, so the items of the library files come first. */
 .canvas-drawing-editor .excalidraw .library-menu-items-container__header--excal {
     order: -1;
     margin-top: 0;

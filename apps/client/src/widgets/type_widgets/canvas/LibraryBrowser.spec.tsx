@@ -8,6 +8,7 @@ import Component from "../../../components/component";
 import FBranch from "../../../entities/fbranch";
 import froca from "../../../services/froca";
 import type LoadResults from "../../../services/load_results";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
@@ -94,12 +95,17 @@ describe("LibraryBrowser", () => {
 
     beforeEach(() => {
         parent = new Component();
+        for (const library of [ SHAPES, CLOUD ]) {
+            delete froca.notes[getLibraryNoteId(library)];
+        }
         buildNote({ id: "_resources", title: "Resources" });
+        // The server leaves out the notes that do not exist.
+        vi.spyOn(server, "post").mockResolvedValue({ notes: [], branches: [], attributes: [] });
         // The server creates the note, and froca hears of it before the promise resolves.
         createNote.mockReset().mockImplementation(
             async (parentNoteId: string, { noteId, title }: { noteId: string; title: string }) => {
                 buildNote({ id: noteId, title });
-                await changeResources(parentNoteId, noteId, true);
+                await changeFolder(parentNoteId, noteId, true);
             });
         catalogFails = false;
         statsFail = false;
@@ -140,8 +146,8 @@ describe("LibraryBrowser", () => {
         });
     }
 
-    /** Puts a note into a folder of froca, or takes it out, as a change from the server does. */
-    async function changeResources(parentNoteId: string, noteId: string, isAdded: boolean) {
+    /** Puts a note into a folder of froca, or deletes it, as a change from the server does. */
+    async function changeFolder(parentNoteId: string, noteId: string, isAdded: boolean) {
         const folder = froca.notes[parentNoteId];
         const branchId = `${parentNoteId}_${noteId}`;
         if (isAdded) {
@@ -151,8 +157,11 @@ describe("LibraryBrowser", () => {
             folder.addChild(noteId, branchId);
         } else {
             folder.children = folder.children.filter((id) => id !== noteId);
+            delete froca.notes[noteId];
         }
-        const loadResults = { getBranchRows: () => [ { parentNoteId } ] } as unknown as LoadResults;
+        const loadResults = {
+            getBranchRows: () => [ { noteId, parentNoteId } ]
+        } as unknown as LoadResults;
         await parent.handleEvent("entitiesReloaded", { loadResults });
     }
 
@@ -189,7 +198,7 @@ describe("LibraryBrowser", () => {
 
     it("shows a library as added for as long as its file is in the database", async () => {
         catalog = [ SHAPES, { ...SHAPES, source: "grace/shapes.excalidrawlib" } ];
-        await changeResources("_resources", buildNote({
+        await changeFolder("_resources", buildNote({
             id: getLibraryNoteId(SHAPES), title: "Basic shapes.excalidrawlib"
         }).noteId, true);
         await open();
@@ -197,7 +206,21 @@ describe("LibraryBrowser", () => {
         // Two public libraries can have the same name, and the same name of the file.
         await vi.waitFor(() => expect(buttons()).toEqual([ true, false ]));
 
-        await act(() => changeResources("_resources", getLibraryNoteId(SHAPES), false));
+        await act(() => changeFolder("_resources", getLibraryNoteId(SHAPES), false));
+        await vi.waitFor(() => expect(buttons()).toEqual([ false, false ]));
+    });
+
+    it("shows a library as added after its file was moved to another folder", async () => {
+        const { noteId } = buildNote({
+            id: getLibraryNoteId(SHAPES), title: "Basic shapes.excalidrawlib"
+        });
+        buildNote({ id: "drawings", title: "Drawings" });
+        await changeFolder("drawings", noteId, true);
+        await open();
+        const buttons = () => rows().map((row) => row.querySelector("button")?.disabled);
+        await vi.waitFor(() => expect(buttons()).toEqual([ false, true ]));
+
+        await act(() => changeFolder("drawings", noteId, false));
         await vi.waitFor(() => expect(buttons()).toEqual([ false, false ]));
     });
 
