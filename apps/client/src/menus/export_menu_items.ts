@@ -39,7 +39,8 @@ interface ExportFormat {
  *
  * The note's own entries are its formats, or for a note saved as it is the file it is saved as,
  * plus PDF on the desktop for a note that can be printed; a note map, a render note, a
- * collection or a web view has no content of its own, so PDF is all it can have. A note without
+ * collection or a web view has no content of its own, so PDF is all it can have. A Text note
+ * without children can also be archived as a ZIP with its metadata. A note without
  * children whose only entry is its file offers it alone, as "Download", and one whose only entry
  * is PDF as "Export as PDF…"; one without entries gets "Export", disabled. Otherwise the entries
  * make the "Export" submenu, where the file is named by its format; for a note with children they
@@ -56,8 +57,8 @@ export function buildExportMenuItems<T>(
     };
     if (note.type === "search") return [ disabledExport ];
 
-    const { items: ownItems, downloadItem, pdfItem } = getOwnItems<T>(note, notePath, enabled);
     const hasChildren = note.hasChildren();
+    const { items: ownItems, downloadItem, pdfItem } = getOwnItems<T>(note, notePath, hasChildren, enabled);
     if (!hasChildren && ownItems.length === 0) return [ disabledExport ];
     if (!hasChildren && ownItems.length === 1) {
         if (pdfItem) pdfItem.title = t("export.export_as_pdf");
@@ -240,7 +241,7 @@ function getActiveNtxIdShowing(note: FNote) {
  * The entries of the note alone: a note saved as it is offers its file and its pictures, any other
  * its formats; PDF follows where the desktop can print the note.
  */
-function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
+function getOwnItems<T>(note: FNote, notePath: string, hasChildren: boolean, enabled: boolean) {
     const isSavedAsIs = SAVED_AS_IS_NOTE_TYPES.includes(note.type)
         || PICTURE_NOTE_TYPES.includes(note.type);
     const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
@@ -250,6 +251,9 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
     } else if (!CONTENTLESS_NOTE_TYPES.includes(note.type)) {
         items.push(...formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
             !noteTypes || noteTypes.includes(note.type))));
+        if (!hasChildren && note.type === "text") {
+            items.push(...formatItems<T>(notePath, "subtree", [ LEAF_ARCHIVE_FORMAT ]));
+        }
     }
     items.push(...buildImageItems<T>(note, enabled));
 
@@ -453,6 +457,12 @@ const SUBTREE_FORMATS: ExportFormat[] = [
         uiIcon: "bx bx-list-ul", extension: ".opml"
     }
 ];
+
+const LEAF_ARCHIVE_FORMAT: ExportFormat = {
+    value: "html", titleKey: "export.format_html_archive_name",
+    tooltipKey: "export.html_archive_tooltip",
+    uiIcon: "bx bxl-html5", extension: ".zip"
+};
 
 const SINGLE_FORMATS: ExportFormat[] = [
     {

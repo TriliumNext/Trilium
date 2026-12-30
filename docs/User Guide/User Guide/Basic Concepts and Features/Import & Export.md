@@ -13,7 +13,7 @@ To export a note, right click the note in the <a class="reference-link" href="U
 *   _This note & subnotes_ exports the note and its whole subtree, as _Text as HTML_, _Text as Markdown_, _Static website_ or _OPML outline_. Each of these is a ZIP archive, except the OPML outline, which is a single file.
 *   _Only this note_ exports the note alone, as a single file (_Text as HTML_ or _Text as Markdown_), or as _Word_ for a text note.
 
-For a note without children, the submenu lists only the formats of _Only this note_, without the headings.
+For a note without children, the submenu lists the formats of _Only this note_ without the headings. For a Text note, choose _HTML archive_ to export a ZIP containing the note, its attachments and Trilium metadata.
 
 A <a class="reference-link" href="../Note%20Types/File.md">File</a> or an image note has a _Download_ item instead of _Export_, which saves the file as it was uploaded; with children, it is under _Only this note_. A <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note is saved as it is rather than converted, so instead of the formats of _Only this note_ it has a _Download_ item, which shows the extension of the file it saves, such as `.py` for Python. A code note with children has the usual _Export_ submenu instead, with its file under _Only this note_, named by its language (such as _Python_). So does a code note on the desktop, where it can also be saved as PDF: its file and _PDF…_ are under _Export_.
 
