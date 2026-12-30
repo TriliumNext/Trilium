@@ -5689,7 +5689,8 @@
     "insert_note_self": "畫布無法顯示自己。",
     "insert_note_link": "連結到筆記...",
     "insert_note_link_title": "連結到筆記",
-    "insert_note_link_ok": "連結"
+    "insert_note_link_ok": "連結",
+    "properties": "屬性"
   },
   "youtube_video": {
     "title": "插入媒體",
@@ -6539,8 +6540,10 @@
       "open": "顯示任務詳細資訊",
       "toggle": "將任務標記為完成或重新開啟",
       "move": "上移 / 下移任務",
-      "delete": "刪除任務"
-    }
+      "delete": "刪除任務",
+      "rename": "重新命名此任務"
+    },
+    "rename": "重新命名"
   },
   "reminder_classes": {
     "task_closed": "任務已關閉",
