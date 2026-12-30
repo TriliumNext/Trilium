@@ -646,7 +646,8 @@
     "one_note_import_failed": "Identifie une note qui n'a pas pu être importée depuis OneNote, de sorte à ce que l'on puisse rechercher les échecs.",
     "status": "Colonne d'un tableau où cette note est placé. Le label par lequel un tableau regroupe sauf indication contraire.",
     "board_group_by": "Label par lequel un tableau regroupe, au lieu de <code>#status</code>.",
-    "state_id": "Valeur sous laquelle l'état d'une tâche est enregistré ; il s'agit de la valeur qu'une note doit contenir pour se trouver dans cet état."
+    "state_id": "Valeur sous laquelle l'état d'une tâche est enregistré ; il s'agit de la valeur qu'une note doit contenir pour se trouver dans cet état.",
+    "markdown_symbol": "Le caractère utilisé pour représenter un état de tâche dans une liste de tâche en Markdown, par exemple <code>x</code> pour une tâche complétée."
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
