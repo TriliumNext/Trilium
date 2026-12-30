@@ -72,7 +72,7 @@ export class Mutex {
     }
 }
 
-/** The text without its diacritics. */
+/** The text without its diacritics, and with the Turkish dotless `ı`, which has none, as `i`. */
 export function removeDiacritic(str: string) {
     if (!str) {
         return "";
@@ -80,7 +80,7 @@ export function removeDiacritic(str: string) {
     str = str.toString();
     // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
     // so `normalizePreservingLength()` keeps the same characters it does one at a time.
-    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
+    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/ı/g, "i").normalize("NFC");
 }
 
 /** The text without its diacritics, in lower case, as a search compares it. */

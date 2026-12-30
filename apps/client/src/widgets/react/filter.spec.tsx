@@ -71,6 +71,11 @@ describe("prepareFilterText", () => {
     it("lowercases and strips accents, as the terms are", () => {
         expect(prepareFilterText("Modèle Français")).toBe("modele francais");
     });
+
+    it("folds the Turkish I and dotless ı to the same letter", () => {
+        expect(prepareFilterText("IŞIK")).toBe("isik");
+        expect(prepareFilterText("ışık")).toBe("isik");
+    });
 });
 
 describe("filterOutline", () => {

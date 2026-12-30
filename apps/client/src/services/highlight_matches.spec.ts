@@ -68,6 +68,13 @@ describe("findTermRanges with joinTextNodes", () => {
             .toEqual([ "Modèle", "ktorý" ]);
     });
 
+    it("matches the Turkish dotless ı with i", () => {
+        const root = createRoot("Kas<b>ım</b> IŞIK");
+
+        expect(findTermRanges(root, [ "kasim", "ışık" ], JOINED).map((range) => range.toString()))
+            .toEqual([ "Kasım", "IŞIK" ]);
+    });
+
     it("stops at the limit", () => {
         const root = createRoot("a<b>b</b> a<b>b</b> a<b>b</b>");
 

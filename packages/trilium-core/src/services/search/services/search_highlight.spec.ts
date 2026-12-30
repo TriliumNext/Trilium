@@ -84,6 +84,12 @@ describe("highlightSearchResults", () => {
         expect(accentedContent.highlightedContentSnippet).toBe("slovo <b>ktorý</b> znamena");
     });
 
+    it("highlights a Turkish dotless ı for an i in the query", () => {
+        const result = makeResult("Note", "her kasım ayı");
+        searchService.highlightSearchResults([result], ["kasim"]);
+        expect(result.highlightedContentSnippet).toBe("her <b>kasım</b> ayı");
+    });
+
     it("highlights matches of a regex token via HighlightedTokenInfo", () => {
         const result = makeResult("Note", "coool result");
         searchService.highlightSearchResults([result], [{ token: "co+l", type: "regex" }]);
