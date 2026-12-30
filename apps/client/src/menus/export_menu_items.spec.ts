@@ -155,12 +155,13 @@ describe("buildExportMenuItems", () => {
         ]);
     });
 
-    it("for a note without children, lists only the single-note formats, unheaded", async () => {
+    it("for a text note without children, offers a ZIP archive alongside the single-note formats", async () => {
         const rows = menuFor("exportChild/exportLeaf").items ?? [];
         expect(rows.map(describeRow)).toStrictEqual([
             "export.format_html_name .html (export.single_html_tooltip)",
             "export.format_markdown_name .md",
-            "export.format_docx_name .docx (export.docx_tooltip) [note_types.beta-feature]"
+            "export.format_docx_name .docx (export.docx_tooltip) [note_types.beta-feature]",
+            "export.format_html_archive_name .zip (export.html_archive_tooltip)"
         ]);
 
         await pick(rows[1] as MenuCommandItem<never>);
@@ -169,6 +170,9 @@ describe("buildExportMenuItems", () => {
         await pick(rows[2] as MenuCommandItem<never>);
         expect(mocks.download).toHaveBeenLastCalledWith(
             "/download/api/branches/exportChild_exportLeaf/export/single/docx/task");
+        await pick(rows[3] as MenuCommandItem<never>);
+        expect(mocks.download).toHaveBeenLastCalledWith(
+            "/download/api/branches/exportChild_exportLeaf/export/subtree/html/task");
     });
 
     it("offers the Word document for a text note only", () => {
