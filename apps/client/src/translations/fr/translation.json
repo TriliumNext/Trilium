@@ -739,7 +739,9 @@
     "reminder_mark": "Enregistre le fait que vous avez vu une notification pour cette note avant qu'elle ne change ; ainsi, vous ne recevrez pas de nouvelle notification si elle réapparaît. Géré par Trilium.",
     "always_light": "Conserve le contenu de la note dans des couleurs claires même avec un thème sombre, tandis que le reste de la fenêtre reste sombre. S'applique aux notes dessinées, aux feuilles de calcul et aux notes manuscrites.",
     "due": "Vous avertit lorsqu'une tâche arrive à échéance. Si ce champ est laissé vide, il utilise les paramètres <code>#dueDate</code> et <code>#dueTime</code> de la tâche ; s'il est défini comme héritable dans une liste de tâches, il s'applique à toutes les tâches de cette liste. <code>off</code> désactive une notification dont la tâche hérite. Toute autre valeur correspond à une date d'échéance distincte, telle que <code>2026-12-28 09:00 | Pay the invoice</code>.",
-    "due_notify_before_start": "Lorsque la notification concernant la date d'échéance est envoyée : <code>on</code> pour la date d'échéance elle-même, un délai avant celle-ci tel que <code>1d</code> ou <code>1h30m</code>, ou <code>off</code> pour aucune notification. Chaque étiquette portant ce nom ajoute une notification."
+    "due_notify_before_start": "Lorsque la notification concernant la date d'échéance est envoyée : <code>on</code> pour la date d'échéance elle-même, un délai avant celle-ci tel que <code>1d</code> ou <code>1h30m</code>, ou <code>off</code> pour aucune notification. Chaque étiquette portant ce nom ajoute une notification.",
+    "due_description": "Le texte de la notification. En l'absence de celui-ci, la notification indique la date d'échéance.",
+    "task_series": "Enregistre la première date d'une tâche récurrente, afin que sa date d'échéance reste la même lorsque la tâche passe à la date suivante. Géré par Trilium."
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
@@ -747,88 +749,102 @@
     "help_text_body3": "Vous pouvez également ajouter un label et une relation en utilisant le bouton <code>+</code> sur le côté droit.",
     "save_attributes": "Enregistrer les attributs <enter>",
     "add_a_new_attribute": "Ajouter un nouvel attribut",
-    "add_new_label": "Ajouter un nouveau label <kbd data-command=\"addNewLabel\"></kbd>",
-    "add_new_relation": "Ajouter une nouvelle relation <kbd data-command=\"addNewRelation\"></kbd>",
-    "add_new_label_definition": "Ajouter une nouvelle définition de label",
-    "add_new_relation_definition": "Ajouter une nouvelle définition de relation",
+    "add_new_label": "Ajouter un nouveau label... <kbd data-command=\"addNewLabel\"></kbd>",
+    "add_new_relation": "Ajouter une nouvelle relation... <kbd data-command=\"addNewRelation\"></kbd>",
+    "add_new_label_definition": "Ajouter une nouvelle définition de label...",
+    "add_new_relation_definition": "Ajouter une nouvelle définition de relation...",
     "placeholder": "Saisir les labels et les relations ici"
   },
   "abstract_bulk_action": {
     "remove_this_search_action": "Supprimer cette action dans la recherche"
   },
   "execute_script": {
-    "execute_script": "Exécuter le script"
+    "execute_script": "Exécuter le script",
+    "description": "Exécute un script en arrière-plan sur chaque note, qui la lit et la modifie via la variable « note ». La note est ensuite enregistrée."
   },
   "add_label": {
     "add_label": "Ajouter un label",
     "label_name_placeholder": "nom du label",
     "label_name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
-    "new_value_placeholder": "nouvelle valeur"
+    "new_value_placeholder": "nouvelle valeur",
+    "description": "Ajoute le label à chaque note, avec la valeur indiquée ou sans valeur. Il est ajouté même si la note possède déjà ce label ; celui-ci apparaît donc deux fois sur la note."
   },
   "delete_label": {
     "delete_label": "Supprimer le label",
     "label_name_placeholder": "nom du label",
-    "label_name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points."
+    "label_name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
+    "description": "Supprime le label de chaque note où il est directement associé."
   },
   "rename_label": {
     "rename_label": "Renommer le label",
     "old_name_placeholder": "ancien nom",
     "new_name_placeholder": "nouveau nom",
-    "name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points."
+    "name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
+    "description": "Renomme directement le label de chaque note qui en possède un, tout en conservant sa valeur."
   },
   "update_label_value": {
     "update_label_value": "Mettre à jour la valeur du label",
     "label_name_placeholder": "nom du label",
     "label_name_title": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
-    "new_value_placeholder": "nouvelle valeur"
+    "new_value_placeholder": "nouvelle valeur",
+    "description": "Définit directement la valeur du label associé à chaque note qui en possède un. Les labels hérités ne sont pas modifiés."
   },
   "delete_note": {
-    "delete_note": "Supprimer la note"
+    "delete_note": "Supprimer la note",
+    "description": "Supprime chaque note, y compris ses clones et toutes les notes enfants qui ne sont pas clonées ailleurs. Les notes supprimées peuvent être restaurées à partir des Modifications récentes jusqu'à ce qu'elles soient définitivement effacées."
   },
   "delete_revisions": {
-    "delete_note_revisions": "Supprimer les versions de notes"
+    "delete_note_revisions": "Supprimer les versions de notes",
+    "description": "Efface définitivement toutes les révisions de chaque note. Les notes elles-mêmes sont conservées."
   },
   "move_note": {
     "move_note": "Déplacer la note",
-    "target_parent_note": "note parent cible"
+    "target_parent_note": "note parent cible",
+    "description": "Déplace chaque note sous la note cible. Une note ayant plusieurs notes « parents » est alors clonée à cet endroit, tandis qu'une note qui ne peut pas y être déplacée, comme une note « parent » de la note cible, reste à sa place."
   },
   "rename_note": {
-    "rename_note": "Renommer la note"
+    "rename_note": "Renommer la note",
+    "description": "Définit le titre de chaque note. Les expressions entre ${ et } sont remplacées pour chaque note, par exemple ${note.title} pour son titre actuel.",
+    "placeholder": "par exemple : NOUVEAU : ${note.title}"
   },
   "add_relation": {
     "add_relation": "Ajouter une relation",
     "relation_name": "nom de la relation",
     "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
-    "target_note": "note cible"
+    "target_note": "note cible",
+    "description": "Ajoute une relation entre chaque note et la note cible. Elle est ajoutée même si la note possède déjà une relation portant ce nom."
   },
   "delete_relation": {
     "delete_relation": "Supprimer la relation",
     "relation_name": "nom de la relation",
-    "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points."
+    "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
+    "description": "Supprime la relation de chaque note à laquelle elle est directement associée."
   },
   "rename_relation": {
     "rename_relation": "Renommer la relation",
     "old_name": "ancien nom",
     "new_name": "nouveau nom",
-    "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points."
+    "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
+    "description": "Renomme la relation sur chaque note qui la contient directement, tout en conservant sa cible."
   },
   "update_relation_target": {
     "relation_name": "nom de la relation",
     "allowed_characters": "Les caractères autorisés sont : caractères alphanumériques, les tirets bas et les deux-points.",
     "target_note": "note cible",
-    "update_relation_target": "Mettre à jour la cible de la relation"
+    "update_relation_target": "Mettre à jour la cible de la relation",
+    "description": "Indique la relation entre chaque note qui la possède et la note cible."
   },
   "attachments_actions": {
     "open_externally": "Ouverture externe",
     "open_externally_title": "Le fichier sera ouvert dans une application externe et surveillé pour détecter les modifications. Vous pourrez ensuite téléverser la version modifiée dans Trilium.",
-    "open_custom": "Ouvrir avec",
+    "open_custom": "Ouvrir avec...",
     "open_custom_title": "Le fichier sera ouvert dans une application externe et surveillé pour les modifications. Vous pourrez ensuite téléverser la version modifiée sur Trilium.",
     "download": "Télécharger",
-    "rename_attachment": "Renommer la pièce jointe",
-    "upload_new_revision": "Téléverser une nouvelle version",
+    "rename_attachment": "Renommer la pièce jointe...",
+    "upload_new_revision": "Téléverser une nouvelle version...",
     "copy_link_to_clipboard": "Copier la référence dans le presse-papiers",
-    "convert_attachment_into_note": "Convertir la pièce jointe en note",
-    "delete_attachment": "Supprimer la pièce jointe",
+    "convert_attachment_into_note": "Convertir la pièce jointe en note...",
+    "delete_attachment": "Supprimer la pièce jointe...",
     "upload_success": "Une nouvelle version de pièce jointe a été téléversée.",
     "upload_failed": "Le téléversement d'une nouvelle version de pièce jointe a échoué.",
     "open_externally_detail_page": "L'ouverture externe d'une pièce jointe n'est disponible qu'à partir de la page de détails. Cliquez d'abord sur les détails de la pièce jointe puis réessayez.",
@@ -837,7 +853,9 @@
     "delete_success": "La pièce jointe « {{title}} » a été supprimée.",
     "convert_confirm": "Êtes-vous sûr de vouloir convertir la pièce jointe « {{title}} » en une note distincte ?",
     "convert_success": "La pièce jointe « {{title}} » a été convertie en note.",
-    "enter_new_name": "Veuillez saisir le nom de la nouvelle pièce jointe"
+    "enter_new_name": "Veuillez saisir le nom de la nouvelle pièce jointe",
+    "rename_attachment_title": "Renommer une pièce jointe",
+    "annotate_pdf": "Annoter à la main"
   },
   "calendar": {
     "mon": "Lun",
@@ -885,7 +903,37 @@
       "unit_weeks": "semaine",
       "unit_months": "mois",
       "unit_years": "année",
-      "count_years": "Afficher le nombre années dans le titre"
+      "count_years": "Afficher le nombre années dans le titre",
+      "repeats": "Répétitions",
+      "frequency": "Fréquence",
+      "none": "Aucun",
+      "does_not_repeat": "Ne se répète pas",
+      "daily": "Quotidien",
+      "skipped_dates": "Dates sautées",
+      "restore_occurrence": "Rétablir cette occurence",
+      "on_days": "Sur les jours"
+    },
+    "day": "Jour",
+    "day_previous": "Jour Précédent",
+    "day_next": "Jour Suivant",
+    "close_details": "Fermer les détails de l'événement",
+    "expand_details": "Agrandir l'événement pour qu'il occupe toute la fenêtre",
+    "restore_details": "Remettez l'événement à sa place dans le calendrier",
+    "dates": {
+      "all_day": "Toute la journée",
+      "date": "Date",
+      "start_date": "Date de début",
+      "end_date": "Date de fin",
+      "time": "Heure",
+      "start_time": "Heure de début",
+      "end_time": "Heure de fin",
+      "add_time": "Ajouter une heure",
+      "remove_time": "Supprimer l'heure"
+    },
+    "occurrence": {
+      "title": "Occurence",
+      "date": "Occurence survenue le {{date}}",
+      "series_hint": "Les modifications apportées à la date, à l'heure et à la périodicité s'appliquent à chaque occurrence."
     }
   },
   "close_pane_button": {
@@ -1108,7 +1156,7 @@
     "unknown_label_type": "Type de label inconnu '{{type}}'",
     "unknown_attribute_type": "Type d'attribut inconnu '{{type}}'",
     "add_new_attribute": "Ajouter un nouvel attribut",
-    "remove_this_attribute": "Supprimer cet attribut",
+    "remove_this_attribute": "Retirer cet attribut",
     "remove_color": "Supprimer l’étiquette de couleur"
   },
   "search_definition": {
@@ -3072,7 +3120,19 @@
     "preview": "Aperçu : {{result}}",
     "error_method_not_allowed": "La méthode “{{name}}” ne peut pas être utilisée dans un modèle.",
     "error_method_not_on_value": "La valeur avant “{{name}}” ne dispose pas de cette méthode.",
-    "error_property_not_allowed": "La propriété “{{name}}” ne peut pas être utilisée dans un modèle."
+    "error_property_not_allowed": "La propriété “{{name}}” ne peut pas être utilisée dans un modèle.",
+    "error_unclosed": "Ce ${ n'est jamais fermé, il reste donc dans le titre sous forme de texte.",
+    "error_unsupported": "Seule une propriété telle que `note.title`, ou une méthode telle que `note.getLabelValue('name')`, peut figurer entre `${` et `}`.",
+    "error_unknown_variable": "Il n'existe aucune variable nommée « {{name}} ».",
+    "member_note_id": "L'identifiant de la note",
+    "member_mime": "Le type MIME de la note",
+    "member_date_created_obj": "La date de création, à utiliser avec la fonction format('…')",
+    "member_utc_date_created_obj": "La date de création en UTC, à utiliser avec la fonction format('…')",
+    "member_date_created": "Le moment où la note a été créée, en heure locale",
+    "member_date_modified": "La date de dernière modification de la note, en heure locale",
+    "member_get_label_value": "La valeur du label portant le nom indiqué",
+    "member_get_relation_value": "L'identifiant de la note à laquelle renvoie la relation avec le nom indiqué",
+    "member_format": "La date au format indiqué, par exemple AAAA-MM-JJ"
   },
   "transcription_options": {
     "european_languages": "Langues européennes",
@@ -3162,5 +3222,73 @@
     "description_long": "Dans Samsung Notes, partagez ou enregistrez une note en tant que « fichier Samsung Notes », puis choisissez ici un ou plusieurs fichiers .sdocx. Chaque fichier est importé comme une note distincte.",
     "choose_file": "Fichiers Samsung Notes (.sdocx)",
     "import": "Importer"
+  },
+  "attribute_list_panel": {
+    "no_attributes": "Aucun attribut",
+    "section_owned": "Possédé",
+    "section_inherited": "Hérité",
+    "section_definitions": "Définitions",
+    "section_internal": "Interne",
+    "back": "Retour aux attributs",
+    "inheritable": "Héritable : s'applique à cette note et à l'ensemble de sa sous-arborescence",
+    "delete": "Supprimer cet attribut",
+    "delete_confirm": "Supprimer l'attribut « {{name}} » ?",
+    "no_target": "Pas de note cible",
+    "no_value": "Aucune valeur",
+    "change_target": "Modifier la note cible",
+    "inverse_hint": "Inverse de « {{name}} » : la note cible se voit automatiquement attribuer une relation « {{name}} » qui renvoie vers elle",
+    "type_label": "Label",
+    "type_relation": "Relation",
+    "type_label_definition": "Définition du label",
+    "type_relation_definition": "Définition de la relation",
+    "system_hint": "Système : ce nom a une signification interne",
+    "add_attribute": "Ajouter un attribut",
+    "add_definition": "Ajouter une définition",
+    "creation_kind_label": "Label : cliquez ici ou tapez ~ pour en faire une relation",
+    "creation_kind_relation": "Relation : cliquez ici ou tapez # pour en faire une étiquette",
+    "copy_one": "Copier l'attribut",
+    "copy_other": "Copier {{count}} attributs",
+    "copy_many": "Copier {{count}} attributs",
+    "paste_one": "Coller l'attribut",
+    "paste_other": "Coller {{count}} attributs",
+    "paste_many": "Coller {{count}} attributs",
+    "selected_one": "{{count}} sélectionné",
+    "selected_other": "{{count}} sélectionnés",
+    "selected_many": "{{count}} sélectionnés",
+    "copied_one": "{{count}} attribut copié",
+    "copied_other": "{{count}} attributs copiés",
+    "copied_many": "{{count}} attributs copiés",
+    "pasted_one": "{{count}} attribut collé",
+    "pasted_other": "{{count}} attributs collés",
+    "pasted_many": "{{count}} attributs collés",
+    "nothing_to_paste": "Le presse-papiers ne contient aucun attribut.",
+    "paste_failed": "Impossible de lire le presse-papiers en tant qu'attributs : {{- message}}",
+    "delete_selection_one": "Supprimer un attribut",
+    "delete_selection_other": "Supprimer {{count}} attributs",
+    "delete_selection_many": "Supprimer {{count}} attributs",
+    "delete_selection_confirm": "Souhaitez-vous supprimer les {{count}} attributs sélectionnés ?",
+    "clear_clipboard": "Vider le presse-papiers",
+    "to_copy_one": "{{count}} attribut à copier",
+    "to_copy_other": "{{count}} attributs à copier",
+    "to_copy_many": "{{count}} attributs à copier",
+    "select_all": "Tout sélectionner"
+  },
+  "attribute_names": {
+    "system": "Système",
+    "system_description": "Trilium attribue une signification à ce nom : sa valeur peut modifier le comportement de la note, plutôt que de se contenter de la décrire."
+  },
+  "save_revision": {
+    "save_revision": "Enregistrer la révision",
+    "revision_name_placeholder": "Nom de la révision (optionnel)",
+    "description": "Enregistre une révision de chaque note, avec un nom facultatif. Les notes protégées sont ignorées, sauf si une session protégée est active."
+  },
+  "convert_note": {
+    "convert_note": "Convertir la note",
+    "choose_conversion": "(choisissez une conversion)",
+    "conversion_htmlToMarkdown": "Notes textuelle → Notes Markdown (avec perte de données)",
+    "conversion_markdownToHtml": "Notes Markdown → Notes textuelle",
+    "warning": "Il se peut que certains éléments de mise en forme soient perdus lors de la conversion des notes et que vous deviez apporter quelques corrections par la suite. Une version de chaque note convertie sera enregistrée au préalable afin que vous puissiez la restaurer. Souhaitez-vous continuer ?",
+    "warning_risky": "Vous effectuez une conversion entre deux formats dont les fonctionnalités ne sont pas identiques ; il est donc possible que certaines mises en forme soient perdues et que certains éléments non pris en charge soient supprimés.<br><br>Acceptez-vous pleinement ce risque et souhaitez-vous poursuivre la conversion ?<br><br>Une version de chaque note convertie sera enregistrée au préalable, ce qui vous permettra de revenir au format d'origine.",
+    "description": "Convertit les notes textuelles en Markdown, ou les notes au format Markdown en texte, en enregistrant au préalable une version de chaque. Les notes d'autres types ne sont pas modifiées."
   }
 }
