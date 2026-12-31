@@ -153,8 +153,8 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
         const escapeText = instance.escape.bind(instance);
-        instance.escape = (text: string) => EXTRA_TEXT_ESCAPES.reduce(
-            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text));
+        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
 
@@ -170,6 +170,14 @@ const headingFilter: Rule = {
         return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
     }
 };
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
+function unescapeUnderscoresInBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
+}
 
 /**
  * Writes an element as HTML within a line of Markdown. A `$` in it can form a formula with another

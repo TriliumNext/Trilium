@@ -1615,6 +1615,20 @@ describe("Search", () => {
             expect(searchService.validateSearchQuery(`""`)).toBeNull();
         });
 
+        it("finds an Arabic title without its hamza or madda in the autocomplete", () => {
+            for (const title of [ "أحمد", "أمل", "إسلام", "القرآن" ]) {
+                rootNote.child(note(title));
+            }
+            vi.spyOn(optionService, "getOptionBool").mockReturnValue(false);
+            const titlesOf = (query: string) =>
+                searchService.searchNotesForAutocomplete(query).map((result) => result.noteTitle);
+
+            expect(titlesOf("احمد")).toEqual([ "أحمد" ]);
+            expect(titlesOf("امل")).toEqual([ "أمل" ]);
+            expect(titlesOf("اسلام")).toEqual([ "إسلام" ]);
+            expect(titlesOf("القران")).toEqual([ "القرآن" ]);
+        });
+
         it("searches from the root when hoisted inside the hidden subtree", () => {
             rootNote.child(note("Europe"));
             vi.spyOn(hoistedNoteService, "isHoistedInHiddenSubtree").mockReturnValue(true);

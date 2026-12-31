@@ -371,6 +371,21 @@ describe("sync_update service (real DB)", () => {
             expect(readBlob(blobId).textRepresentation).toBe("");
             expect(localHash("blobs", blobId)).toBe("hash-without-text");
         });
+
+        it("leaves the blob as it is when the copy without content has no other columns", () => {
+            const blobId = "su_blob_ocr_bare";
+            storeBlob(blobId, "text of the picture");
+
+            apply([ {
+                entityChange: buildEC({ entityName: "blobs", entityId: blobId, hash: "hash-of-bare-stub", utcDateChanged: LATER }),
+                entity: { blobId, content: "" } as unknown as EntityRow
+            } ]);
+
+            const blob = readBlob(blobId);
+            expect(String(blob.content)).toBe("full content");
+            expect(blob).toMatchObject({ textRepresentation: "text of the picture", utcDateModified: DATE });
+            expect(localHash("blobs", blobId)).toBe("hash-of-bare-stub");
+        });
     });
 
     it("stores content sent as UTF-8 text as its bytes, a byte order mark included", () => {
