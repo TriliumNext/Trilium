@@ -1,4 +1,5 @@
 import { type LabelType } from "./promoted_attribute_definition_parser.js";
+import { REMINDER_CLASSES } from "./reminders/classes.js";
 
 /**
  * Every attribute name Trilium itself gives a meaning to, as opposed to the ones a user invents.
@@ -33,6 +34,11 @@ interface BuiltinLabelCommon {
      * `anonymization.ts`, which preserves builtin attributes wholesale except for these.
      */
     hasUserValue?: boolean;
+    /**
+     * Whether the value is a text that the user reads, which can have translations, such as
+     * `#locale:ro:executeTitle`. Never for a dangerous label or for one that is a setting.
+     */
+    isLocalizable?: boolean;
 }
 
 /**
@@ -148,7 +154,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "yearNote", valueType: "text", hasUserValue: true },
     { type: "label", name: "pageSize", valueType: "number" },
     { type: "label", name: "viewType", valueType: "select", selectOptions: [
-        "list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard"
+        "list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard",
+        "tasks"
     ] },
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
@@ -212,7 +219,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "template:titleTemplate", valueType: "text", isDangerous: true },
     { type: "label", name: "template", valueType: "boolean" },
     { type: "label", name: "snippet", valueType: "boolean" },
-    { type: "label", name: "snippetDescription", valueType: "text", hasUserValue: true },
+    { type: "label", name: "snippetDescription", valueType: "text", hasUserValue: true,
+        isLocalizable: true },
     { type: "label", name: "textSnippet", valueType: "boolean" },
     { type: "label", name: "textSnippetDescription", valueType: "text", hasUserValue: true },
     // Offers the note's content as an instruction in the text editor's AI assistant menu.
@@ -220,8 +228,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "color", valueType: "color" },
     { type: "label", name: "keepCurrentHoisting", valueType: "boolean" },
     { type: "label", name: "executeButton", valueType: "boolean" },
-    { type: "label", name: "executeDescription", valueType: "text" },
-    { type: "label", name: "executeTitle", valueType: "text", hasUserValue: true },
+    { type: "label", name: "executeDescription", valueType: "text", isLocalizable: true },
+    { type: "label", name: "executeTitle", valueType: "text", hasUserValue: true,
+        isLocalizable: true },
     { type: "label", name: "newNotesOnTop", valueType: "boolean" },
     { type: "label", name: "clipperInbox", valueType: "boolean" },
     // Stamped by the web clipper and the PWA share target on what they save, recording which
@@ -291,17 +300,40 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "oneNoteSectionId", valueType: "text", hasUserValue: true },
     { type: "label", name: "oneNoteImportFailed", valueType: "boolean" },
 
+    // The PDF attachment that a handwriting note annotates, beside its `~annotates`.
+    { type: "label", name: "annotatedAttachment", valueType: "text" },
+
     // Collections
     { type: "label", name: "status", valueType: "text", hasUserValue: true },
     { type: "label", name: "board:groupBy", valueType: "text", hasUserValue: true },
     // Carried by the task-state definition notes under `_taskStates`, which back the board columns.
     { type: "label", name: "stateId", valueType: "text", hasUserValue: true },
     { type: "label", name: "markdownSymbol", valueType: "text" },
+    // The state of a task in a task list, named by a task state's `stateId`; absent while open.
+    { type: "label", name: "taskState", valueType: "text" },
+    // When a task in a task list was completed, on the user's clock; absent while open.
+    { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
+    // When a task in a task list is due.
+    { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
+    { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
+    // How a task in a task list repeats, as an RRULE; its next date counts from `dueDate`.
+    { type: "label", name: "taskRecurrence", valueType: "text", hasUserValue: true },
+    // Written with a state that moves a repeating due date: see `series_identity.ts`.
+    { type: "label", name: "taskSeries", valueType: "text" },
+    // The priority of a task in a task list; absent for none.
+    { type: "label", name: "taskPriority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },
     { type: "label", name: "includeArchived", valueType: "boolean", hasUserValue: true },
     { type: "label", name: "board:showInbox", valueType: "boolean", hasUserValue: true },
+    // How the open tasks of a Task List are grouped and ordered; without them, by due date.
+    { type: "label", name: "tasks:groupBy", valueType: "select", hasUserValue: true, selectOptions: [
+        "dueDate", "priority", "none"
+    ] },
+    { type: "label", name: "tasks:sortBy", valueType: "select", hasUserValue: true, selectOptions: [
+        "dueDate", "priority", "title", "dateCreated", "manual"
+    ] },
     { type: "label", name: "board:hideAddColumn", valueType: "boolean", hasUserValue: true },
     // Carried by a card that stands in for another note: opening it navigates there instead.
     { type: "relation", name: "board:cardRedirectTo" },
@@ -337,6 +369,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "startTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "endTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "recurrence", valueType: "text", hasUserValue: true },
+    // One label per skipped occurrence of the recurrence, by its date.
+    { type: "label", name: "recurrenceException", valueType: "date", hasUserValue: true },
     { type: "label", name: "geolocation", valueType: "text", hasUserValue: true },
     // A shape drawn onto a geo map: a kind, a colon, then a `lat,lng` per vertex (see the
     // client's geomap/shapes.ts).
@@ -368,14 +402,29 @@ const BUILTIN_ATTRIBUTES = [
     ] },
     { type: "label", name: "slide:background", valueType: "text", hasUserValue: true },
 
-    // Reminders. Writing one of the first seven raises notifications, so they are guarded as code.
+    // Reminders. Writing a label of `REMINDER_GRANT_LABELS` can raise a notification, so those are
+    // guarded as code.
     { type: "label", name: "reminder", valueType: "text", isDangerous: true, hasUserValue: true },
+    { type: "label", name: "reminder:notifyBeforeStart", valueType: "text", isDangerous: true },
+    // The old name of `reminder:notifyBeforeStart`, read until the release.
     { type: "label", name: "reminder:notifyInAdvance", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:notifyBeforeEnd", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:priority", valueType: "select", isDangerous: true,
+        selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "reminder:snooze", valueType: "text", isDangerous: true },
     { type: "label", name: "reminder:askForReschedule", valueType: "boolean", isDangerous: true },
     { type: "label", name: "reminder:trackOngoingProgress", valueType: "boolean",
         isDangerous: true },
     { type: "label", name: "reminder:description", valueType: "textarea", isDangerous: true,
+        hasUserValue: true },
+    // The due date of a task as a reminder. Its date labels are `dueDate` and `dueTime`.
+    { type: "label", name: "due", valueType: "text", isDangerous: true, hasUserValue: true },
+    { type: "label", name: "due:notifyBeforeStart", valueType: "text", isDangerous: true },
+    { type: "label", name: "due:priority", valueType: "select", isDangerous: true,
+        selectOptions: [ "low", "medium", "high" ] },
+    { type: "label", name: "due:snooze", valueType: "text", isDangerous: true },
+    { type: "label", name: "due:askForReschedule", valueType: "boolean", isDangerous: true },
+    { type: "label", name: "due:description", valueType: "textarea", isDangerous: true,
         hasUserValue: true },
     { type: "label", name: "notificationGroup", valueType: "text", isDangerous: true,
         hasUserValue: true },
@@ -489,11 +538,13 @@ export type RelationNames = RelationEntry["name"] | DisabledForms<RelationEntry>
 /** The names of the labels whose value is read as `U`, e.g. `FilterLabelsByType<boolean>` for flags. */
 export type FilterLabelsByType<U> = LabelsWithValueType<U>["name"] | DisabledForms<LabelsWithValueType<U>>;
 
-/** The labels that define a reminder. Whoever can write one can raise a notification. */
-export const REMINDER_GRANT_LABELS = [
-    "reminder", "reminder:notifyInAdvance", "reminder:snooze", "reminder:askForReschedule",
-    "reminder:trackOngoingProgress", "reminder:description", "notificationGroup"
-] as const satisfies readonly LabelNames[];
+/**
+ * The labels that define a reminder of any class. Whoever can write one can raise a notification.
+ * `notificationGroup` serves the reminders of every class.
+ */
+export const REMINDER_GRANT_LABELS: readonly string[] = [
+    ...REMINDER_CLASSES.flatMap(({ grantLabels }) => grantLabels), "notificationGroup"
+];
 
 /** The labels that only the reminder code writes: the state, the activation record, the mark. */
 export const REMINDER_SERVICE_LABELS = [

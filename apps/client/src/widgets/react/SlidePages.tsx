@@ -38,7 +38,10 @@ export default function SlidePages<T extends string>({ current, order, inFlow, c
         : null;
 
     return (
-        <div className={clsx("slide-pages", className, { "slide-pages-in-flow": inFlow })}>
+        <div className={clsx("slide-pages", className, {
+            "slide-pages-in-flow": inFlow,
+            "slide-pages-sliding": leaving
+        })}>
             {leaving && (
                 <div class={`slide-page slide-out-${leaving.direction}`} onAnimationEnd={slide.onAnimationEnd}>
                     {children(leaving.page)}

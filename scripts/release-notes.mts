@@ -23,7 +23,9 @@
  * entry, so the wording is the entry's own.
  *
  * The previous release defaults to the newest `v*` tag reachable from `HEAD`, so a hotfix
- * tagged on the `stable` branch is skipped. GitHub data comes from the `gh` CLI. Usage:
+ * tagged on the `stable` branch is skipped until that branch is merged back. A hotfix is made of
+ * cherry-picks, so the original commits are still in the range after the merge;
+ * `withoutReleased()` leaves them out. GitHub data comes from the `gh` CLI. Usage:
  *
  *   pnpm chore:release-notes v0.107.0 [--from v0.106.0] [--stdout] [--force] [--unlisted]
  *   pnpm chore:release-notes unreleased [--from v0.106.0]
@@ -73,6 +75,8 @@ export const AREAS = [
     "Server", "Settings", "Share", "Spreadsheet", "Sync", "Table collection", "Tables in text notes",
     "Tabs", "Templates", "Text editor", "Tree", "Web clipper"
 ];
+/** The most words a Key highlights entry can have, as `countWords()` counts them. */
+const MAX_HIGHLIGHT_WORDS = 100;
 /** Sections whose entries must name an area. */
 const AREA_SECTIONS = new Set<string>([ "Bugfixes", "Improvements" ]);
 /**
@@ -163,6 +167,8 @@ const ADMONITIONS = new Set<Section>([ "Note", "Tip", "Important", "Warning" ]);
 const COLLAPSIBLE_SECTIONS = new Set<Section>(Object.values(ENTRY_TYPES)
     .filter((section) => ![ "Overview", "Key highlights" ].includes(section)
         && !ADMONITIONS.has(section)));
+/** A section with more items than this folds its areas; a shorter one is quicker to read as a list. */
+const MAX_UNFOLDED_ITEMS = 15;
 /** Sections listed with bullets; the others are numbered. Key highlights are headings instead. */
 const BULLETED_SECTIONS =
     new Set<Section>([ "Compatibility", "Breaking changes", "Documentation" ]);
@@ -277,7 +283,8 @@ export function main(
     const base = from
         ?? git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD").trim();
     const github = new GitHub(repository);
-    const { commits, pullRequests, closings } = readClosings(`${base}..HEAD`, github);
+    const { commits, pullRequests, closings } =
+        readClosings(`${base}..HEAD`, github, readReleasedCommits(base));
     const issues = github.fetchIssues(closings.map((closing) => closing.issue));
     const languages = collectNewLanguages(base, commits, issues, github);
     const collected =
@@ -378,9 +385,8 @@ export function announceNightlyFixes(
 }
 
 /** Reads the commits of `range` and the issues they close, directly or through their PRs. */
-function readClosings(range: string, github: GitHub) {
-    const commits = parseCommits(
-        git("log", "--reverse", "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", range));
+function readClosings(range: string, github: GitHub, released: Commit[] = []) {
+    const commits = readCommits(range);
     const pullRequests = github.fetchPullRequests(commits.flatMap((commit) => {
         const number = parsePullRequestNumber(commit.subject);
         return number ? [ number ] : [];
@@ -389,7 +395,28 @@ function readClosings(range: string, github: GitHub) {
         .filter((commit) => parseClosingReferences(`${commit.subject}\n${commit.body}`).length > 0
             && !parsePullRequestNumber(commit.subject))
         .map((commit) => commit.hash));
-    return { commits, pullRequests, closings: collectClosings(commits, pullRequests, authors) };
+    const closings = collectClosings(withoutReleased(commits, released), pullRequests, authors);
+    return { commits, pullRequests, closings };
+}
+
+function readCommits(range: string) {
+    return parseCommits(git("log", "--reverse", "--format=%H%x1f%ct%x1f%s%x1f%b%x1e", range));
+}
+
+/** Reads the commits of the release tagged `tag`: those since the `v*` tag before it. */
+function readReleasedCommits(tag: string) {
+    const previous =
+        git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${tag}^`).trim();
+    return readCommits(`${previous}..${tag}`);
+}
+
+/**
+ * Leaves out the commits that `released` holds a cherry-pick of. A cherry-pick has a hash of its
+ * own but keeps the subject.
+ */
+export function withoutReleased(commits: Commit[], released: Commit[]) {
+    const subjects = new Set(released.map((commit) => commit.subject));
+    return commits.filter((commit) => !subjects.has(commit.subject));
 }
 
 function collectNewLanguages(base: string, commits: Commit[], issues: Map<number, Issue>,
@@ -765,6 +792,7 @@ export function renderReleaseNote(template: string, version: string, items: Note
             : renderSection(sectionItems, {
                 bulleted: BULLETED_SECTIONS.has(section),
                 collapsible: COLLAPSIBLE_SECTIONS.has(section)
+                    && sectionItems.length > MAX_UNFOLDED_ITEMS
             }), "");
     }
 
@@ -1017,7 +1045,8 @@ function renderItem(marker: string, text: string, item: NoteItem, indent: string
  * Converts an entry's Markdown to the HTML of one list item: the text and its detail lines, whose
  * `*` or `1.` items become a nested list and whose other lines continue the text. Only the inline
  * syntax entries use is supported: links, `code`, `**strong**`, `*emphasis*`, backslash escapes
- * and two-space hard breaks.
+ * and two-space hard breaks. As `serializeStructuralHtml()` does, it writes the `$` around
+ * text that reads as a formula as `&#36;`.
  */
 export function markdownToHtml(text: string, details: string[] = []): string {
     let html = inlineToHtml(text);
@@ -1047,7 +1076,19 @@ export function markdownToHtml(text: string, details: string[] = []): string {
         hardBreak = / {2}$/.test(line);
     }
     closeList();
-    return html;
+    return escapeFormulas(html);
+}
+
+/** `FORMULA` and `escapeFormulas()` of `turndown-plugin-gfm/src/lib/serialize-structural-html.ts`. */
+const FORMULA = /(?<![\\$])\$\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$)|(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$]\$(?![$\d])/g;
+
+function escapeFormulas(html: string): string {
+    let escaped = html;
+    do {
+        html = escaped;
+        escaped = html.replace(FORMULA, (formula) => formula.replaceAll("$", "&#36;"));
+    } while (escaped !== html);
+    return escaped;
 }
 
 function inlineToHtml(text: string) {
@@ -1058,6 +1099,7 @@ function inlineToHtml(text: string) {
         .replace(/`([^`]+)`/g, (_match, code: string) => keep(`<code>${escapeHtml(code)}</code>`))
         .replace(/\\([\\`*_[\]()#+\-.!<>])/g, (_match, character: string) =>
             keep(escapeHtml(character)))
+        .replace(/<\/?kbd>/g, (tag) => keep(tag))
         .replace(/&(?:[a-z]+|#\d+);/gi, (entity) => keep(entity));
     html = escapeHtml(html)
         .replace(/ {2,}/g, " ")
@@ -1269,7 +1311,8 @@ export function parseChangelogEntry(file: string, source: string):
 }
 
 /**
- * Returns the problems of a well-formed entry: a fix or an improvement without an area, or an area
+ * Returns the problems of a well-formed entry: a key that has no effect in its section, a highlight
+ * without a title or over `MAX_HIGHLIGHT_WORDS`, a fix or an improvement without an area, or an area
  * missing from `AREAS`, with the closest known spelling when there is one.
  */
 export function lintChangelogEntry(entry: ChangelogEntry): string[] {
@@ -1278,6 +1321,13 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
     }
     if (entry.section === "Key highlights" && !entry.title) {
         return [ "`title` is required for a highlight: the heading its paragraphs go under" ];
+    }
+    if (entry.section === "Key highlights") {
+        const words = countWords([ entry.text, ...entry.details ].join("\n"));
+        if (words > MAX_HIGHLIGHT_WORDS) {
+            return [ `a highlight has at most ${MAX_HIGHLIGHT_WORDS} words, this one has ${words}; `
+                + "leave the details to the User Guide page it links to" ];
+        }
     }
     if (entry.title && entry.section !== "Key highlights") {
         return [ `\`title\` has no effect in ${entry.section}, which lists every entry` ];
@@ -1302,6 +1352,12 @@ export function lintChangelogEntry(entry: ChangelogEntry): string[] {
         ? `unknown area \`${entry.area}\`; did you mean \`${closest}\`?`
         : `unknown area \`${entry.area}\`; one of ${known}, or add it to \`AREAS\` in `
             + "scripts/release-notes.mts" ];
+}
+
+/** Counts the words a reader sees: images, link addresses and list markers are left out. */
+function countWords(markdown: string) {
+    return markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\]\([^)]*\)/g, "]").split(/\s+/)
+        .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 function editDistance(a: string, b: string) {

@@ -134,7 +134,8 @@ class BRevision extends AbstractBeccaEntity<BRevision> {
                 SELECT attachments.*
                 FROM attachments
                 WHERE ownerId = ?
-                AND isDeleted = 0`,
+                AND isDeleted = 0
+                ORDER BY position`,
                 [this.revisionId]
             )
             .map((row) => new BAttachment(row));

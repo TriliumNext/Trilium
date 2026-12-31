@@ -74,6 +74,40 @@ describe("createColorMenuHost", () => {
         }
     });
 
+    it("takes the place of the keyboard on a phone, until a tap in the toolbar", async () => {
+        window.glob.device = "mobile";
+        const narrow = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+            matches: true, media: query, onchange: null, dispatchEvent: () => true,
+            addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}
+        }));
+        const island = document.createElement("div");
+        island.className = "classic-toolbar-island";
+        island.innerHTML = `<div class="classic-toolbar-widget"><button></button></div>`;
+        document.body.append(island);
+        try {
+            const { menu, onClose } = show({ fontColor: null, fontBackgroundColor: null });
+            expect([ ...menu.classList ]).toEqual(expect.arrayContaining([
+                "mobile-bottom-menu", "keyboard-panel", "keyboard-panel-own-height"
+            ]));
+            expect(menu.classList).not.toContain("replaces-panel");
+            expect(host.isInPlaceOfKeyboard?.()).toBe(true);
+
+            island.querySelector("button")?.click();
+            expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
+            expect(menu.isConnected).toBe(false);
+            // A menu opened before the place is given back takes it over.
+            expect(host.isInPlaceOfKeyboard?.()).toBe(true);
+            expect(show({ fontColor: null, fontBackgroundColor: null }).menu.classList).toContain("replaces-panel");
+            host.hide();
+            await vi.waitFor(() => expect(host.isInPlaceOfKeyboard?.()).toBe(false));
+        } finally {
+            host.hide();
+            island.remove();
+            window.glob.device = "desktop";
+            narrow.mockRestore();
+        }
+    });
+
     it("returns focus to the button on Escape, and not on a press elsewhere", () => {
         const escaped = show({ fontColor: null, fontBackgroundColor: null });
         escaped.menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));

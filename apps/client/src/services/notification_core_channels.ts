@@ -3,21 +3,25 @@
  *
  * The host of core notification channels in this window. It keeps the channels, gives each one a
  * port bound to its text scope, builds the feed of each scope from the notification store, offers
- * each alert to the channels one turn at a time, and runs a press. The run of a press and
- * `describe()` load on first use.
+ * each alert to the channels one turn at a time, after what the core channels of the backend
+ * claimed, and runs a press. The run of a press, `describe()` and `render()` load on first use.
  */
 import type {
-    ActionOutcome, ActionRef, AlertOffer, AlertPresentation, CoreChannelTextScope,
+    ActionOutcome, ActionRef, AlertBody, AlertOffer, AlertPresentation, CoreChannelTextScope,
     CoreDismissReason, CoreNotificationChannel, CoreNotificationPort, InvokeOptions,
     NotificationAction, NotificationActionHandler, NotificationAlert, NotificationClearResult,
     NotificationDismissResponse, NotificationFeed, NotificationFeedChange, NotificationFeedDiff,
     NotificationFeedLimits, NotificationFilter, NotificationMarkState, NotificationReach,
-    NotificationRef, ShownNotification
+    NotificationRef, NotificationRenderFilter, NotificationRenderHook, NotificationRendition,
+    ShownNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
     canRunHandler, diffNotificationFeeds, isSameNotification, isShownNotification,
     summarizeFeed, toPublicNotification
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    getRenderFilters
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { NOTIFICATION_LIVE_LIMIT } from "@triliumnext/commons/src/lib/notifications.js";
 
 import type { NotificationDescription } from "./notification_display.js";
@@ -25,10 +29,18 @@ import notificationStore, {
     getErrorCode, type NotificationStore, type StorePublication
 } from "./notifications.js";
 import options from "./options.js";
+import { isElectron } from "./utils.js";
 import { logError, subscribeToMessages } from "./ws.js";
+
+/** What a listener of a port in a window gets at each wake of the host. */
+export interface FrontendFeedChange extends NotificationFeedChange {
+    /** Whether a render hook was registered, replaced or removed. */
+    areRenderHooksChanged: boolean;
+}
 
 /** The port of a channel in a window: the port of the contract, with promises and more. */
 export interface FrontendNotificationPort extends CoreNotificationPort {
+    subscribe(listener: (change: FrontendFeedChange) => void): () => void;
     setState(refs: Iterable<NotificationRef>, state: NotificationMarkState): Promise<void>;
     dismiss(
         refs: Iterable<NotificationRef>,
@@ -46,7 +58,7 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     invoke(
         target: ShownNotification | NotificationRef,
         action: ActionRef | null,
-        options?: InvokeOptions
+        options?: FrontendInvokeOptions
     ): Promise<ActionOutcome>;
     /**
      * Resolves once a load finished, and starts one if none has. After a failed load the feed is
@@ -61,6 +73,24 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     hasHandler(notification: ShownNotification): boolean;
     /** Saves the Silent switch of this device. A refused save is logged and changes nothing. */
     setSilent(isSilent: boolean): Promise<void>;
+    /** The names of the handlers that this window has registered. */
+    getHandlerNames(): string[];
+    /**
+     * What the render hooks of this window make of a base, in the text scope of the channel, for a
+     * surface that does not draw the notification again as time passes.
+     */
+    render(
+        notification: ShownNotification,
+        base: NotificationRendition
+    ): Promise<NotificationRendition>;
+    /** The distinct filters of the render hooks that `render()` applies. */
+    getRenderHookFilters(): NotificationRenderFilter[];
+}
+
+/** What a surface of this window adds to a press. */
+export interface FrontendInvokeOptions extends InvokeOptions {
+    /** The pressed button, which the handler receives as `actionButton`. */
+    actionButton?: HTMLElement;
 }
 
 export type FrontendNotificationChannel = CoreNotificationChannel<FrontendNotificationPort>;
@@ -69,6 +99,8 @@ export type FrontendNotificationChannel = CoreNotificationChannel<FrontendNotifi
 const ALERT_WAIT_MS = 5000;
 /** The longest turn of a channel at an alert. */
 const ALERT_TURN_MS = 1000;
+/** A key of an offered alert is kept as long as the backend alerts for a generation. */
+const OFFERED_KEY_MEMORY_MS = 10 * 60 * 1000;
 const NO_LIMITS: NotificationFeedLimits = Object.freeze({
     isFull: false, dailyBudgetReached: Object.freeze([])
 });
@@ -83,7 +115,7 @@ interface Wake {
 /** A listener of a port, with the channel that it belongs to. */
 interface Subscription {
     channelId: string;
-    listener: (change: NotificationFeedChange) => void;
+    listener: (change: FrontendFeedChange) => void;
 }
 
 /** The feed of a text scope and the listeners of the ports of that scope. */
@@ -92,9 +124,9 @@ interface ScopeState {
     subscriptions: Set<Subscription>;
 }
 
-/** The parts of an alert that a turn reads again from the feed of the channel's scope. */
-type AlertBody = Pick<Extract<NotificationAlert, { kind: "notification" }>, "kind" | "notification">
-    | Pick<Extract<NotificationAlert, { kind: "summary" }>, "kind" | "category" | "count">;
+/** The fields of an alert message about the claims of the core channels of the backend. */
+type BackendClaims = Pick<Extract<WebSocketMessage, { type: "notification-alert" }>,
+    "claimed" | "isReoffer">;
 
 export class CoreChannelHost {
 
@@ -104,12 +136,16 @@ export class CoreChannelHost {
     private readonly publicCopies = new WeakMap<ShownNotification, ShownNotification>();
     private readonly explained = new Set<string>();
     private lastHandlers: ReadonlyMap<string, NotificationActionHandler>;
+    private lastRenderHooks: readonly NotificationRenderHook[];
     private isDelivering = false;
     private readonly queuedWakes: Wake[] = [];
     private isStarted = false;
+    /** The keys of the alerts that this window offered, with the time of their last offer. */
+    private readonly offeredKeys = new Map<string, number>();
 
     constructor(private readonly store: NotificationStore) {
         this.lastHandlers = store.actionHandlers.value;
+        this.lastRenderHooks = store.renderHooks.value;
         store.subscribe((publication) => this.onPublication(publication));
         options.subscribe((key) => {
             if (key === "notificationsSilent") {
@@ -126,10 +162,18 @@ export class CoreChannelHost {
 
         this.isStarted = true;
         subscribeToMessages((message) => {
+            if (message.type !== "notification-alert" && message.type !== "reminder-summary") {
+                return;
+            }
+            const key = message.type === "notification-alert" ? message.notificationId : message.id;
+            const earlier = this.startOffer(key, message);
+            if (!earlier) {
+                return;
+            }
             if (message.type === "notification-alert") {
-                void this.offerNotificationAlert(message.notificationId);
-            } else if (message.type === "reminder-summary") {
-                void this.offerAlert(message.id,
+                void this.offerNotificationAlert(message.notificationId, earlier);
+            } else {
+                void this.offerAlert(message.id, earlier,
                     () => ({ kind: "summary", category: "reminder", count: message.count }));
             }
         });
@@ -213,7 +257,8 @@ export class CoreChannelHost {
             markMatching: (filter, state, reach) => store.markSelection(filter, state, reach),
             dismissMatching: (filter, reach) => store.dismissSelection(filter, reach),
             getActions: (notification) => this.getActions(notification),
-            invoke: (target, action) => this.invoke(scope, target, action),
+            invoke: (target, action, options) =>
+                this.invoke(scope, target, action, options?.actionButton),
             whenComplete: () => store.whenLoaded(),
             describe: (notification) => this.describe(scope, notification),
             hasDefaultAction: (notification) => this.hasDefaultAction(notification),
@@ -223,14 +268,17 @@ export class CoreChannelHost {
                 .save("notificationsSilent", isSilent ? "true" : "false")
                 .catch((e: unknown) => {
                     logError(`A notification request failed: silent, ${getErrorCode(e)}.`);
-                })
+                }),
+            getHandlerNames: () => [ ...store.actionHandlers.value.keys() ],
+            render: (notification, base) => this.render(scope, notification, base),
+            getRenderHookFilters: () => getRenderFilters(store.renderHooks.value)
         };
     }
 
     private subscribe(
         scope: CoreChannelTextScope,
         channelId: string,
-        listener: (change: NotificationFeedChange) => void
+        listener: (change: FrontendFeedChange) => void
     ) {
         const subscription: Subscription = { channelId, listener };
         const { subscriptions } = this.getScope(scope);
@@ -282,6 +330,9 @@ export class CoreChannelHost {
         const handlers = this.store.actionHandlers.value;
         const areHandlersChanged = handlers !== this.lastHandlers;
         this.lastHandlers = handlers;
+        const renderHooks = this.store.renderHooks.value;
+        const areRenderHooksChanged = renderHooks !== this.lastRenderHooks;
+        this.lastRenderHooks = renderHooks;
         for (const [ scope, state ] of this.scopes) {
             const previous = state.feed;
             const isFailed = wake.cause === "failed";
@@ -289,9 +340,9 @@ export class CoreChannelHost {
             const diff: NotificationFeedDiff = isFailed
                 ? { notifications: [], transients: [] }
                 : diffNotificationFeeds(previous, state.feed);
-            const change: NotificationFeedChange = {
+            const change: FrontendFeedChange = {
                 feed: state.feed, cause: wake.cause, isViewWake: wake.isViewWake, ...diff,
-                areHandlersChanged
+                areHandlersChanged, areRenderHooksChanged
             };
             if (isFailed) {
                 change.error = wake.error;
@@ -361,7 +412,8 @@ export class CoreChannelHost {
     private async invoke(
         scope: CoreChannelTextScope,
         target: ShownNotification | NotificationRef,
-        action: ActionRef | null
+        action: ActionRef | null,
+        actionButton: HTMLElement | undefined
     ): Promise<ActionOutcome> {
         if (!isShownNotification(target)) {
             await this.store.whenLoaded();
@@ -371,7 +423,7 @@ export class CoreChannelHost {
         const current = isShownNotification(target) && target.type === "transient"
             ? feed.transients.find(({ id }) => id === target.id)
             : feed.notifications.find(({ id }) => id === target.id);
-        return runPress(this.store, current, target, action);
+        return runPress(this.store, current, target, action, actionButton);
     }
 
     private async describe(scope: CoreChannelTextScope, notification: ShownNotification) {
@@ -379,21 +431,61 @@ export class CoreChannelHost {
         return describeNotification(notification, {
             scope,
             actions: this.getActions(notification),
-            isClickable: this.hasDefaultAction(notification)
+            isClickable: this.hasDefaultAction(notification),
+            hooks: this.store.renderHooks.value
+        });
+    }
+
+    private async render(
+        scope: CoreChannelTextScope,
+        notification: ShownNotification,
+        base: NotificationRendition
+    ) {
+        const { renderNotification } = await import("./notification_display.js");
+        return renderNotification(notification, base, {
+            scope, isLive: false, nowMs: Date.now(), hooks: this.store.renderHooks.value
         });
     }
 
     /**
-     * Offers the alert of a generation once it reached the store, while it is pending. Each turn
-     * reads the generation from the feed of the channel's scope.
+     * The claims that the first turn of an alert starts from: those of the backend in a window
+     * that they bind, else none. A key is remembered for ten minutes after the window last
+     * offered it.
+     *
+     * @returns `null` for a second offer of a key that this window offered before, in a window
+     *          that the claims do not bind: the window presented the alert at the first offer.
      */
-    private async offerNotificationAlert(notificationId: string) {
+    private startOffer(key: string, { claimed, isReoffer }: BackendClaims) {
+        const nowMs = Date.now();
+        for (const [ offeredKey, timeMs ] of this.offeredKeys) {
+            if (nowMs - timeMs > OFFERED_KEY_MEMORY_MS) {
+                this.offeredKeys.delete(offeredKey);
+            }
+        }
+
+        const isBound = isBoundByBackendClaims();
+        if (isReoffer && !isBound && this.offeredKeys.has(key)) {
+            return null;
+        }
+        this.offeredKeys.set(key, nowMs);
+        return isBound && claimed
+            ? { isShown: !!claimed.isShown, isSounded: !!claimed.isSounded }
+            : {};
+    }
+
+    /**
+     * Offers the alert of a generation once it reached the store, while it is pending. Each turn
+     * reads the generation from the feed of the channel's scope. A key that reaches no channel is
+     * forgotten, so that a second offer of the backend presents it.
+     */
+    private async offerNotificationAlert(notificationId: string, earlier: AlertPresentation) {
         const arrived = await this.store.waitFor(notificationId, ALERT_WAIT_MS);
         if (!arrived || arrived.state !== "pending") {
+            this.offeredKeys.delete(notificationId);
             return;
         }
 
-        await this.offerAlert(notificationId, (scope) => {
+        await this.offerAlert(notificationId, earlier, (scope) => {
             const notification = this.getScope(scope).feed.notifications
                 .find((shown) => shown.notificationId === notificationId);
             return notification?.state === "pending"
@@ -404,9 +496,14 @@ export class CoreChannelHost {
 
     /**
      * Gives the channels that present alerts one turn each, by rank, highest first. Each one is
-     * told what the earlier ones claimed. The offer ends when `read()` gives nothing.
+     * told what the earlier ones claimed, starting from what the backend claimed for this window.
+     * The offer ends when `read()` gives nothing.
      */
-    private async offerAlert(key: string, read: (scope: CoreChannelTextScope) => AlertBody | null) {
+    private async offerAlert(
+        key: string,
+        fromBackend: AlertPresentation,
+        read: (scope: CoreChannelTextScope) => AlertBody | null
+    ) {
         const isSilent = options.get("notificationsSilent") === "true";
         const isSoundOn = options.get("notificationSoundEnabled") === "true";
         const order = this.channels.filter(({ presentAlert }) => presentAlert)
@@ -414,7 +511,7 @@ export class CoreChannelHost {
             .sort((a, b) => (b.channel.alertRank ?? 0) - (a.channel.alertRank ?? 0)
                 || a.index - b.index);
 
-        let earlier: AlertPresentation = {};
+        let earlier = fromBackend;
         for (const { channel } of order) {
             if (!this.channels.includes(channel)) {
                 continue;
@@ -501,6 +598,14 @@ export class CoreChannelHost {
             + `${getErrorCode(error)}.`);
     }
 
+}
+
+/**
+ * Whether the claims of the core channels of the backend bind this window: whether the window runs
+ * on the backend's device, as a window of the desktop application does.
+ */
+function isBoundByBackendClaims() {
+    return isElectron();
 }
 
 /**

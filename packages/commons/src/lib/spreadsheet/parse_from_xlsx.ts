@@ -20,6 +20,7 @@
 import ExcelJS from "exceljs";
 
 import "./exceljs_augmentation.js";
+import { parseA1Range } from "./range_address.js";
 
 import {
     BorderStyle,
@@ -863,24 +864,10 @@ function clampChannel(v: number): string {
 
 /** Parses an A1-style range ("B2:D5" or a single "A1") into a 0-based inclusive `IRange`. */
 export function parseRange(ref: string): IRange | null {
-    const [from, to] = ref.split(":");
-    const start = parseAddress(from);
-    const end = parseAddress(to ?? from);
-    if (!start || !end) return null;
-    return {
-        startRow: Math.min(start.row, end.row),
-        endRow: Math.max(start.row, end.row),
-        startColumn: Math.min(start.col, end.col),
-        endColumn: Math.max(start.col, end.col)
-    };
-}
-
-function parseAddress(addr: string): { row: number; col: number } | null {
-    const m = /^([A-Z]+)(\d+)$/.exec(addr.trim().toUpperCase());
-    if (!m) return null;
-    let col = 0;
-    for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
-    return { row: Number(m[2]) - 1, col: col - 1 };
+    // The workbook importer can carry whole-grid validations and merges; the MCP cap
+    // applies only to tool requests, not the XLSX format.
+    const parsed = parseA1Range(ref, Infinity);
+    return parsed.ok ? parsed.range : null;
 }
 
 /** Excel column width (character units) → pixels; inverse of the exporter's `pxToExcelWidth`. */

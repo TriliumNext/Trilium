@@ -178,7 +178,7 @@ sequenceDiagram
 
 ==>
 
-MermaidDiagram(FrontMatter(DashLine,Stream(Document(BlockMapping(Pair(Key(Literal),":",BlockMapping(Pair(Key(Literal),":",BlockMapping(Pair(Key(Literal),":",Literal)))))))),DashLine),SequenceDiagram(DiagramName,NodeText,Arrow,NodeText,MessageText1))
+MermaidDiagram(FrontMatter(DashLine,Stream(Document(BlockMapping(Pair(Key(Literal),":",BlockMapping(Pair(Key(Literal),":",BlockMapping(Pair(Key(Literal),":",IntLiteral)))))))),DashLine),SequenceDiagram(DiagramName,NodeText,Arrow,NodeText,MessageText1))
 
 # Empty front matter
 

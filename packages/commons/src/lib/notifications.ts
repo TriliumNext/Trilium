@@ -6,10 +6,15 @@
  */
 
 /** The categories of a notification. The settings page turns each one on or off. */
-export const NOTIFICATION_CATEGORIES = [
-    "general", "reminder", "security", "softwareUpdate"
-] as const;
+export const NOTIFICATION_CATEGORIES = [ "general", "reminder", "security" ] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
+
+/** The icon of each category, for a notification without an icon of its own or of its note. */
+const CATEGORY_ICONS: Record<NotificationCategory, string> = {
+    general: "bx bx-bell",
+    reminder: "bx bx-alarm",
+    security: "bx bx-shield-quarter"
+};
 
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */
 export const NOTIFICATION_TYPES = [ "standard", "persistent" ] as const;
@@ -230,6 +235,8 @@ export interface NotificationActionContext {
     /** The pressed action, or `null` for the default action: a click on the card or the toast. */
     action: NotificationAction | null;
     notification: TriliumNotification | TransientNotification;
+    /** The pressed button, when a card of the notification panel ran the action. */
+    actionButton?: HTMLElement;
 }
 
 /** Runs in the frontend when an action of a notification that names it is pressed. */
@@ -250,11 +257,19 @@ export interface FrontendNotificationApi extends NotificationApi {
 export const BUILT_IN_NOTIFICATION_PREFIX = "trilium:";
 /** The built-in producer of the cards of reminders. Their IDs and tags start with it and `:`. */
 export const REMINDER_PRODUCER_NAME = "trilium:reminders";
-/** The handler of the actions of a card of a reminder. */
+/** The handler of the actions of a card of a reminder of the class `reminder`. */
 export const REMINDER_HANDLER = "trilium:reminders";
-/** The actions of a card of a reminder. */
-export const REMINDER_ACTIONS = [ "snooze", "dismiss" ] as const;
+/** The handler of the actions of a card of a due date, a reminder of the class `due`. */
+export const DUE_REMINDER_HANDLER = "trilium:reminders:due";
+/** The handlers of the cards of reminders, one per class. */
+export const REMINDER_HANDLERS: readonly string[] = [ REMINDER_HANDLER, DUE_REMINDER_HANDLER ];
+/** The actions of a card of a reminder. Only the card of a task's own due date has `mark`. */
+export const REMINDER_ACTIONS = [ "snooze", "dismiss", "mark" ] as const;
 export type ReminderActionId = typeof REMINDER_ACTIONS[number];
+/** The producer, the ID and the handler of the transient notice of a newer release. */
+export const SOFTWARE_UPDATE_NOTIFICATION = "trilium:software-update";
+/** The prefix of the action that skips a release, followed by its version: `skip:0.105.0`. */
+export const SOFTWARE_UPDATE_SKIP_ACTION_PREFIX = "skip:";
 /** The producer of an ETAPI request without a token, and the prefix of a token's producer. */
 export const ETAPI_NOTIFICATION_PRODUCER = "etapi";
 /** The request header that names the note of the frontend script that sends the request. */
@@ -263,8 +278,10 @@ export const NOTIFICATION_SCRIPT_HEADER = "trilium-script-note-id";
 export const NOTIFICATION_PAGE_SIZE = 200;
 /** The most refs that one request of the state or dismiss route takes. */
 export const NOTIFICATION_MAX_REFS = 500;
-/** An instance admits no new notification while it stores this many. */
+/** An instance admits no new notification but its own notices while it stores this many. */
 export const NOTIFICATION_LIVE_LIMIT = 1000;
+/** The rows past `NOTIFICATION_LIVE_LIMIT` that stay free for the notices of Trilium itself. */
+export const NOTIFICATION_NOTICE_ROWS = 20;
 /** A script or a client raises nothing new while the instance stores this many. */
 export const NOTIFICATION_LIVE_LIMIT_FOR_OTHERS = 800;
 /** The transient notifications that a backend holds at most. */
@@ -516,4 +533,9 @@ export function getNotificationState(markKinds: Iterable<NotificationMarkKind>):
         }
     }
     return state;
+}
+
+/** The icon of a category, or the general one for a category that this reader does not know. */
+export function getCategoryIcon(category: NotificationCategory) {
+    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
 }

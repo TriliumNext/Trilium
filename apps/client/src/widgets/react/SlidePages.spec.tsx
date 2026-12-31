@@ -125,4 +125,16 @@ describe("sliding between pages", () => {
         expect(leaving()?.className).toContain("slide-out-forward");
         expect(arriving()?.className).not.toContain("slide-out-");
     });
+
+    it("marks the pages as sliding only while a slide runs", async () => {
+        const pages = () => container.querySelector(".slide-pages");
+        show("first", { inFlow: true });
+        expect(pages()?.classList.contains("slide-pages-sliding")).toBe(false);
+
+        show("second", { inFlow: true });
+        expect(pages()?.classList.contains("slide-pages-sliding")).toBe(true);
+
+        await finishSlide();
+        expect(pages()?.classList.contains("slide-pages-sliding")).toBe(false);
+    });
 });

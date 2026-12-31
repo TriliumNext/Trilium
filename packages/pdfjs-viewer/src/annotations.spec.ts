@@ -355,4 +355,16 @@ describe("live updates", () => {
         await vi.advanceTimersByTimeAsync(500);
         expect(viewer.messagesOfType("pdfjs-viewer-annotations")).toHaveLength(2);
     });
+
+    it("drops a pending refresh when the viewer is uninstalled", async () => {
+        vi.useFakeTimers();
+        viewer = await installViewerApp(allFeaturesPdf());
+        setupAnnotationLiveUpdates();
+        viewer.eventBus.dispatch("annotationeditorparamschanged", { source: null });
+
+        uninstallViewerApp();
+        const error = vi.spyOn(console, "error");
+        await vi.advanceTimersByTimeAsync(500);
+        expect(error).not.toHaveBeenCalled();
+    });
 });

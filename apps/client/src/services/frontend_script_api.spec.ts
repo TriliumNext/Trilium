@@ -782,8 +782,8 @@ describe("notifications", () => {
 describe("reminders", () => {
     const waitForSync = vi.mocked(ws.waitForMaxKnownEntityChangeId);
     const reminder = {
-        noteId: "n1", definition: "reminder:n1@2027-03-16 | Call", startDate: "2027-03-16",
-        description: "Call"
+        noteId: "n1", definition: "reminder:n1@2027-03-16 | Call", notifyBefore: "start" as const,
+        startDate: "2027-03-16", description: "Call"
     };
 
     it("sends each method to its route, and waits for the writes to reach froca", async () => {

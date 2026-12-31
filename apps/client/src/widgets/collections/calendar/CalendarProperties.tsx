@@ -6,11 +6,13 @@ import { t } from "../../../services/i18n";
 import {
     CollectionPropertiesDialog, IncludedNotesCard
 } from "../../note_bars/CollectionProperties";
-import { bookPropertiesConfig } from "../../note_bars/collection-properties-config";
-import { Card } from "../../react/Card";
+import {
+    bookPropertiesConfig, CALENDAR_REMINDER_GROUP
+} from "../../note_bars/collection-properties-config";
 import { useNoteLabel } from "../../react/hooks/note";
-import { ViewPropertySection } from "../../react/NotePropertyMenu";
+import { ViewPropertyCards } from "../../react/NotePropertyMenu";
 import PromotedAttributesCard from "../../react/PromotedAttributesCard";
+import ReminderDefaultOptions from "../../react/ReminderDefaultOptions";
 import TemplateSelectionCard from "../../react/TemplateSelectionCard";
 import { offeredTemplateIds } from "../../react/TemplateDropdown";
 import { type PromotedAttribute, storedPromotedAttributes } from "../promoted_attributes";
@@ -18,8 +20,9 @@ import { type CalendarViewData, DEFAULT_EVENT_TEMPLATES } from "./api";
 import { useEventLabelOmissions } from "./hooks";
 
 /**
- * The calendar's settings: those of the collection's settings dropdown, and the attributes its
- * events show and the templates they are made from, which only this dialog holds.
+ * The calendar's settings: those of the collection's settings dropdown, and the reminder defaults
+ * of its events, the attributes its events show and the templates they are made from, which only
+ * this dialog holds.
  */
 export default function CalendarProperties({
     note, eventNoteIds, viewConfig, saveConfig, onClose
@@ -55,11 +58,14 @@ export default function CalendarProperties({
             stackable
             onHidden={onClose}
         >
-            <Card className="calendar-properties-general" heading={t("calendar_view.general")}>
-                {bookPropertiesConfig.calendar.properties.map((property, index) => (
-                    <ViewPropertySection key={index} note={note} property={property} />
-                ))}
-            </Card>
+            <ViewPropertyCards
+                note={note}
+                heading={t("calendar_view.general")}
+                className="calendar-properties-general"
+                properties={GENERAL_PROPERTIES}
+            />
+
+            <ReminderDefaultOptions note={note} />
 
             <IncludedNotesCard note={note} />
 
@@ -88,4 +94,8 @@ export default function CalendarProperties({
         </CollectionPropertiesDialog>
     );
 }
+
+/** The settings dropdown's calendar settings, without the reminder switches of its group. */
+const GENERAL_PROPERTIES = bookPropertiesConfig.calendar.properties
+    .filter((property) => property !== CALENDAR_REMINDER_GROUP);
 

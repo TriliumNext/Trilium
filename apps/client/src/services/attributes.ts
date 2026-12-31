@@ -1,7 +1,8 @@
 import type {
-    AttributeType, BuiltinLabel, DefinitionObject, LabelType
+    AttributeChange, AttributeType, BuiltinLabel, DefinitionObject, LabelType
 } from "@triliumnext/commons";
 import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import type FAttribute from "../entities/fattribute.js";
@@ -313,6 +314,15 @@ export async function setAttribute(note: FNote, type: "label" | "relation", name
 }
 
 /**
+ * Sets or removes several attributes that a note owns in one transaction, so that they reach the
+ * widgets in one `entitiesReloaded` event. The server applies `changes` in order, or none of them
+ * when it refuses one.
+ */
+export async function setAttributes(noteId: string, changes: AttributeChange[], componentId?: string) {
+    await server.patch(`notes/${noteId}/attributes`, changes, componentId);
+}
+
+/**
  * @returns - returns true if this attribute has the potential to influence the note in the argument.
  *         That can happen in multiple ways:
  *         1. attribute is owned by the note
@@ -348,6 +358,23 @@ function isAffecting(attrRow: AttributeRow, affectedNote: FNote | null | undefin
     }
 
     return false;
+}
+
+/**
+ * Whether a changed attribute can change what `note.getLabelValue(labelName)` returns: the label
+ * itself, or a translation of it, which counts in the note that owns the label in effect.
+ */
+function isAffectingLabelValue(
+    attrRow: AttributeRow, note: FNote | null | undefined, labelName: string
+) {
+    if (attrRow.type !== "label" || !attrRow.name) {
+        return false;
+    }
+    if (attrRow.name === labelName) {
+        return isAffecting(attrRow, note);
+    }
+    const label = isLabelOrTranslation(attrRow.name, labelName) && note?.getLabel(labelName);
+    return !!label && label.noteId === attrRow.noteId;
 }
 
 /**
@@ -443,6 +470,7 @@ export default {
     setLabel,
     setRelation,
     setAttribute,
+    setAttributes,
     setLabelValues,
     setRelationValues,
     addSelectOption,
@@ -451,6 +479,7 @@ export default {
     removeOwnedLabelByName,
     removeOwnedRelationByName,
     isAffecting,
+    isAffectingLabelValue,
     toggleDangerousAttribute,
     getNameWithoutDangerousPrefix
 };

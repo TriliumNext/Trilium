@@ -4,16 +4,20 @@ import becca from "../../becca/becca.js";
 import * as cls from "../context.js";
 import { getSql } from "../sql/index.js";
 import {
+    addPusher,
     ANNOUNCED_RECORD,
     appendPullHolds,
     appendPushHold,
     clearPullHolds,
+    clearPushers,
     HELD_SINCE_RECORD,
     PULL_HOLDS_RECORD,
     PUSH_HOLDS_RECORD,
+    PUSHERS_RECORD,
     readAnnounced,
     readHeldSince,
     readPullHolds,
+    readPushers,
     readPushHolds,
     readServerHolds,
     SERVER_HOLDS_RECORD,
@@ -24,13 +28,15 @@ import {
 } from "./local_records.js";
 
 const RECORDS = [
-    HELD_SINCE_RECORD, PULL_HOLDS_RECORD, SERVER_HOLDS_RECORD, PUSH_HOLDS_RECORD, ANNOUNCED_RECORD
+    HELD_SINCE_RECORD, PULL_HOLDS_RECORD, SERVER_HOLDS_RECORD, PUSH_HOLDS_RECORD, PUSHERS_RECORD,
+    ANNOUNCED_RECORD
 ];
 const EMPTY: Record<string, string> = {
     [HELD_SINCE_RECORD]: "{}",
     [PULL_HOLDS_RECORD]: "",
     [SERVER_HOLDS_RECORD]: "",
     [PUSH_HOLDS_RECORD]: "",
+    [PUSHERS_RECORD]: "[]",
     [ANNOUNCED_RECORD]: "[]"
 };
 
@@ -53,6 +59,27 @@ describe("the local records of reminders", () => {
     it("are created at the start, as device options", () => {
         for (const name of RECORDS) {
             expect(stored(name), name).toEqual({ value: EMPTY[name], isSynced: 0 });
+        }
+    });
+
+    it("keep the last ten processes that pushed, each once", () => {
+        cls.init(() => {
+            for (let index = 0; index < 12; index++) {
+                addPusher(`process${index}`);
+                addPusher(`process${index}`);
+            }
+        });
+        expect(readPushers()).toEqual(Array.from({ length: 10 }, (_, index) =>
+            `process${index + 2}`));
+        expect(becca.getOption(PUSHERS_RECORD)?.value).toBe(stored(PUSHERS_RECORD).value);
+        cls.init(() => clearPushers());
+        expect(readPushers()).toEqual([]);
+
+        setStored(PUSHERS_RECORD, "[\"a\",1,null]");
+        expect(readPushers()).toEqual([ "a" ]);
+        for (const value of [ "not json", "{}", "" ]) {
+            setStored(PUSHERS_RECORD, value);
+            expect(readPushers(), value).toEqual([]);
         }
     });
 

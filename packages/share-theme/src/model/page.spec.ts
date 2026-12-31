@@ -410,6 +410,40 @@ describe("getNavigationTree", () => {
             .hiddenChildCount).toBe(0);
     });
 
+    it("lists the children of a note with many places a limited number of times", () => {
+        // Both notes of each level are below both notes of the level above, 2^15 paths in all.
+        const lattice = fakeNote({ noteId: "lattice" });
+        let parents = [ lattice ];
+        for (let level = 0; level < 15; level++) {
+            const notes = [ 0, 1 ].map((index) => fakeNote({ noteId: `level${level}-${index}` }));
+            for (const parent of parents) {
+                for (const note of notes) {
+                    addChild(parent, note);
+                }
+            }
+            parents = notes;
+        }
+
+        const ancestorIds = getSiteAncestorIds(parents[1], lattice);
+        const tree = getNavigationTree(lattice, parents[1], ancestorIds, { sanitizeUrl: (url) => url });
+        const count = (items: NavigationItem[]): number =>
+            items.reduce((sum, item) => sum + 1 + count(item.children), 0);
+        expect(count(tree)).toBeLessThan(2000);
+        expect(hasActiveItem(tree)).toBe(true);
+
+        const findCounted = (items: NavigationItem[]): NavigationItem | undefined =>
+            items.find((item) => item.hiddenChildCount) ?? findCounted(items.flatMap((item) => item.children));
+        expect(findCounted(tree)?.hiddenChildCount).toBe(2);
+
+        // A note below itself is listed there without children.
+        const loop = fakeNote({ noteId: "loop" });
+        addChild(addChild(loop, fakeNote({ noteId: "inner" })), loop);
+        const loopSite = fakeNote({ noteId: "loopSite" });
+        addChild(loopSite, loop);
+        expect(outline(getNavigationTree(loopSite, loopSite, [], { sanitizeUrl: (url) => url })))
+            .toStrictEqual([ [ "loop", [ [ "inner", [ "loop" ] ] ] ] ]);
+    });
+
     it("tells whether the page has an entry, which the site root and a hidden note do not", () => {
         const options = { sanitizeUrl: (url: string) => url };
 
@@ -629,6 +663,15 @@ describe("getSiteAncestorIds", () => {
         expect(getSiteAncestorIds(deep, site)).toStrictEqual([ "b", "a" ]);
         expect(getSiteAncestorIds(a, site)).toStrictEqual([]);
         expect(getSiteAncestorIds(site, site)).toStrictEqual([]);
+    });
+
+    it("ends for notes that are below each other", () => {
+        const outer = fakeNote({ noteId: "outer" });
+        const inner = addChild(outer, fakeNote({ noteId: "inner" }));
+        addChild(inner, outer);
+        expect(getSiteAncestorIds(inner, site)).toStrictEqual([]);
+        addChild(site, outer);
+        expect(getSiteAncestorIds(inner, site)).toStrictEqual([ "outer" ]);
     });
 });
 

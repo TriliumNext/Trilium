@@ -2,20 +2,26 @@
  * @module
  *
  * The rules that a card of the panel, a toast and the other surfaces of a window share: which text,
- * icon and button captions a notification shows, and `describeNotification()`, which a port's
- * `describe()` gives.
+ * icon, progress and button captions a notification shows, what the render hooks change of it, and
+ * `describeNotification()`, which a port's `describe()` gives.
  */
 import type {
-    ActionRef, CoreChannelTextScope, NotificationAction, NotificationCategory, NotificationText,
-    ShownNotification
+    ActionRef, CoreChannelTextScope, NotificationAction, NotificationCategory,
+    NotificationRenderFailure, NotificationRenderHook, NotificationRenderSurface,
+    NotificationRendition, NotificationText, ShownNotification
 } from "@triliumnext/commons";
 import {
     readNotificationText
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    applyRenderHooks
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
+import { getCategoryIcon } from "@triliumnext/commons/src/lib/notifications.js";
 
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import { parseNavigationStateFromUrl } from "./navigation_state.js";
+import notificationStore from "./notifications.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 
 /** What a surface shows of a notification, as a port's `describe()` gives it. */
@@ -39,16 +45,33 @@ export interface DescribeContext {
     /** The actions that a press through the port runs: the notification's own objects. */
     actions: NotificationAction[];
     isClickable: boolean;
+    /** The render hooks to apply, those of this window by default. */
+    hooks?: readonly NotificationRenderHook[];
 }
 
-const CATEGORY_ICONS: Record<NotificationCategory, string> = {
-    general: "bx bx-bell",
-    reminder: "bx bx-alarm",
-    security: "bx bx-shield-quarter",
-    softwareUpdate: "bx bx-download"
-};
+/** What `getBaseRendition()` needs besides the notification. */
+export interface BaseRenditionContext {
+    scope: CoreChannelTextScope;
+    /** The title of the note that the notification refers to, from froca. */
+    noteTitle?: string;
+    /** The icon of that note. */
+    noteIcon?: string;
+    /** `false` for a note known to be plain. `public` shows the title of no other note. */
+    isNoteProtected?: boolean;
+}
+
+/** The surface that shows a notification, and the render hooks that it applies. */
+export interface RenderContext extends NotificationRenderSurface {
+    /** The hooks of this window by default. */
+    hooks?: readonly NotificationRenderHook[];
+}
+
 /** The bidirectional formatting characters, which a card and a toast show as code points. */
 const BIDI_CONTROLS = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
+/** The render hooks whose first failure of each kind is in the console. */
+const loggedFailures: Record<NotificationRenderFailure, WeakSet<NotificationRenderHook>> = {
+    threw: new WeakSet(), invalid: new WeakSet()
+};
 
 /** The note that a notification refers to: its `noteId`, or the note of its link. */
 export function getReferencedNoteId(notification: ShownNotification) {
@@ -60,17 +83,43 @@ export function getReferencedNoteId(notification: ShownNotification) {
 }
 
 /**
- * The title and the description that a card or a toast shows. A sensitive notification shows its
- * private text while its backend has a protected session open, and its public text otherwise.
+ * What a surface shows of a notification without a render hook. In the scope `session`, a
+ * sensitive notification shows its private text while its backend has a protected session open, and
+ * its public text otherwise. The icon is its own, the one of its note or the one of its category.
  *
- * @param noteTitle the title of the note that the notification refers to, from froca.
+ * @returns the base, and whether the private text is hidden, for which a surface adds a hint.
  */
-export function getNotificationText(
+export function getBaseRendition(
     notification: ShownNotification,
-    noteTitle: string | undefined
-): { title: string; description?: string } {
-    const { title, description, isPrivateTextHidden } = readText(notification, noteTitle);
-    return { title, description: withPrivateTextHint(description, isPrivateTextHidden) };
+    { scope, noteTitle, noteIcon, isNoteProtected }: BaseRenditionContext
+): { base: NotificationRendition; isPrivateTextHidden?: boolean } {
+    const { icon, progress, progressLabel } = notification;
+    const category = notification.type === "transient" ? "general" : notification.category;
+    const { title, description, isPrivateTextHidden } = readNotificationText(notification, {
+        scope,
+        noteTitle,
+        isNoteProtected,
+        isSessionOpen: protectedSessionHolder.isProtectedSessionAvailable(),
+        categoryTitle: getCategoryTitle(category)
+    });
+    const base: NotificationRendition = {
+        title,
+        description,
+        icon: icon ?? noteIcon ?? getCategoryIcon(category),
+        progress,
+        // No surface shows a label without a progress.
+        progressLabel: progress === undefined ? undefined : progressLabel
+    };
+    return { base, isPrivateTextHidden };
+}
+
+/** What a surface of this window shows of a notification: its base after the render hooks. */
+export function renderNotification(
+    notification: ShownNotification,
+    base: NotificationRendition,
+    { hooks = notificationStore.renderHooks.value, ...surface }: RenderContext
+) {
+    return applyRenderHooks(hooks, notification, base, surface, logRenderFailure);
 }
 
 /**
@@ -87,8 +136,8 @@ export function withPrivateTextHint(
 }
 
 /**
- * The text that the context menu of a card copies: the title, a blank line and the description,
- * with bidi formatting characters marked as the card shows them.
+ * The text that the context menu of a card copies: the title, a blank line and the description, as
+ * they are without a render hook, with bidi formatting characters marked as the card shows them.
  *
  * @param noteTitle the title of the note that the notification refers to, from froca.
  */
@@ -96,18 +145,9 @@ export function getNotificationMessage(
     notification: ShownNotification,
     noteTitle: string | undefined
 ) {
-    const { title, description } = readText(notification, noteTitle);
+    const { title, description } =
+        getBaseRendition(notification, { scope: "session", noteTitle }).base;
     return markBidiControls(description ? `${title}\n\n${description}` : title);
-}
-
-/** The icon of a notification: its own, or the one of its category. */
-export function getNotificationIcon(notification: ShownNotification) {
-    return notification.icon ?? getCategoryIcon(getCategory(notification));
-}
-
-/** The icon of a category, or the general one for a category that this client does not know. */
-export function getCategoryIcon(category: NotificationCategory) {
-    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
 }
 
 /** Replaces each bidi formatting character with its code point, which removes its effect. */
@@ -122,27 +162,31 @@ export function getActionCaption(action: NotificationAction, index: number) {
 }
 
 /**
- * What a surface shows of a notification in a text scope: the text, with the title of its note,
- * which froca loads, the icon, the buttons with their refs and captions, and whether a click does
- * something. The text has no hint: a surface adds its own where `isPrivateTextHidden` is set.
+ * What a surface shows of a notification in a text scope: the text and the icon, with the title and
+ * the icon of its note, which froca loads, after the render hooks that are not live only, the
+ * buttons with their refs and captions, and whether a click does something. The text has no hint: a
+ * surface adds its own where `isPrivateTextHidden` is set.
  */
 export async function describeNotification(
     notification: ShownNotification,
-    { scope, actions, isClickable }: DescribeContext
+    { scope, actions, isClickable, hooks }: DescribeContext
 ): Promise<NotificationDescription> {
     const noteId = getReferencedNoteId(notification);
     const note = noteId ? await froca.getNote(noteId, true).catch(() => null) : null;
-    const text = readNotificationText(notification, {
+    const { base, isPrivateTextHidden } = getBaseRendition(notification, {
         scope,
         noteTitle: note?.title,
-        isNoteProtected: note?.isProtected,
-        isSessionOpen: protectedSessionHolder.isProtectedSessionAvailable(),
-        categoryTitle: getCategoryTitle(getCategory(notification))
+        noteIcon: note?.getIcon(),
+        isNoteProtected: note?.isProtected
     });
+    const { title, description, icon } = renderNotification(notification, base,
+        { scope, isLive: false, nowMs: Date.now(), hooks });
     const revision = notification.type === "transient" ? undefined : notification.revision;
     return {
-        ...text,
-        icon: getNotificationIcon(notification),
+        title,
+        description,
+        isPrivateTextHidden,
+        icon,
         actions: actions.map((action, index) => ({
             ref: revision === undefined
                 ? { index, id: action.id }
@@ -154,21 +198,23 @@ export async function describeNotification(
     };
 }
 
-/**
- * The title and the description of a notification as the panel shows them, without a hint.
- * `isPrivateTextHidden` is true for a sensitive notification without its private text while no
- * protected session is open.
- */
-function readText(
-    notification: ShownNotification,
-    noteTitle: string | undefined
-): NotificationText {
-    return readNotificationText(notification, {
-        scope: "session",
-        noteTitle,
-        isSessionOpen: protectedSessionHolder.isProtectedSessionAvailable(),
-        categoryTitle: getCategoryTitle(getCategory(notification))
-    });
+/** Logs the first failure of each kind of a hook to the console, as the errors of a handler are. */
+function logRenderFailure(
+    hook: NotificationRenderHook,
+    kind: NotificationRenderFailure,
+    error: unknown
+) {
+    const logged = loggedFailures[kind];
+    if (logged.has(hook)) {
+        return;
+    }
+
+    logged.add(hook);
+    if (kind === "threw") {
+        console.error(`The notification render hook ${hook.name} threw.`, error);
+    } else {
+        console.error(`The notification render hook ${hook.name} returned an invalid patch.`);
+    }
 }
 
 function getCategoryTitle(category: NotificationCategory) {
@@ -177,8 +223,6 @@ function getCategoryTitle(category: NotificationCategory) {
             return t("notifications.category-title.reminder");
         case "security":
             return t("notifications.category-title.security");
-        case "softwareUpdate":
-            return t("notifications.category-title.softwareUpdate");
         default:
             return t("notifications.category-title.general");
     }
@@ -186,8 +230,4 @@ function getCategoryTitle(category: NotificationCategory) {
 
 function getLink(notification: ShownNotification) {
     return notification.type === "transient" ? undefined : notification.link;
-}
-
-function getCategory(notification: ShownNotification): NotificationCategory {
-    return notification.type === "transient" ? "general" : notification.category;
 }

@@ -115,6 +115,7 @@ export default class Entrypoints extends Component {
         form.append(csrfToken);
 
         document.body.append(form);
+        ws.closeForLogout();
         form.submit();
     }
 

@@ -72,6 +72,22 @@ export class Mutex {
     }
 }
 
+/** The text without its diacritics. */
+export function removeDiacritic(str: string) {
+    if (!str) {
+        return "";
+    }
+    str = str.toString();
+    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
+    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
+    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
+}
+
+/** The text without its diacritics, in lower case, as a search compares it. */
+export function normalize(str: string) {
+    return removeDiacritic(str).toLowerCase();
+}
+
 /**
  * Hashes a string with FNV-1a, returning the digest as an unsigned 32-bit number.
  *

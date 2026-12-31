@@ -81,6 +81,9 @@ const h = vi.hoisted(() => ({
     showAndFocusWindow: vi.fn((..._a: unknown[]) => {}),
     registerGlobalShortcuts: vi.fn((..._a: unknown[]) => Promise.resolve()),
     setupAutoLaunch: vi.fn(),
+    setupAppLinks: vi.fn(),
+    registerAppLinkScheme: vi.fn(),
+    unregisterAppLinkScheme: vi.fn(),
     applyLaunchOnStartup: vi.fn(),
     wasLaunchedHidden: vi.fn(() => false),
     disableTray: false,
@@ -259,7 +262,13 @@ vi.mock("./services/auto_launch", () => ({
     applyLaunchOnStartup: (...a: unknown[]) => h.applyLaunchOnStartup(...a),
     wasLaunchedHidden: () => h.wasLaunchedHidden()
 }));
+vi.mock("./services/app_links", () => ({
+    setupAppLinks: (...a: unknown[]) => h.setupAppLinks(...a),
+    registerAppLinkScheme: (...a: unknown[]) => h.registerAppLinkScheme(...a),
+    unregisterAppLinkScheme: (...a: unknown[]) => h.unregisterAppLinkScheme(...a)
+}));
 vi.mock("./services/shell", () => ({ setupShellHandlers: vi.fn() }));
+vi.mock("./services/note_shortcuts/shortcuts", () => ({ setupNoteShortcuts: vi.fn() }));
 vi.mock("./services/onenote", () => ({ setupOneNoteHandlers: vi.fn() }));
 // Reaches the server's restore session, and through it the data directory, which this spec does not have.
 vi.mock("./services/restore", () => ({ setupRestoreHandlers: vi.fn() }));
@@ -275,6 +284,7 @@ vi.mock("./services/startup_metrics", () => ({
     setupStartupMetricsIpc: vi.fn()
 }));
 vi.mock("./services/transcription", () => ({ setupTranscriptionHandlers: vi.fn() }));
+vi.mock("./services/system_notifications/channel", () => ({ setupSystemNotifications: vi.fn() }));
 
 const realPlatform = process.platform;
 function setPlatform(platform: NodeJS.Platform) {
@@ -318,6 +328,9 @@ function resetState() {
     h.createExtraWindow.mockClear();
     h.showAndFocusWindow.mockClear();
     h.registerGlobalShortcuts.mockClear();
+    h.setupAppLinks.mockClear();
+    h.registerAppLinkScheme.mockClear();
+    h.unregisterAppLinkScheme.mockClear();
     h.wasLaunchedHidden.mockReset();
     h.wasLaunchedHidden.mockReturnValue(false);
     h.disableTray = false;
@@ -398,6 +411,10 @@ describe("main() bootstrap", () => {
         // Startup instrumentation is wired up and the boot phases are marked.
         const { markStartupMetric, setupStartupMetricsIpc } = await import("./services/startup_metrics.js");
         expect(setupStartupMetricsIpc).toHaveBeenCalled();
+        const systemNotifications = await import("./services/system_notifications/channel.js");
+        expect(systemNotifications.setupSystemNotifications).toHaveBeenCalled();
+        const noteShortcuts = await import("./services/note_shortcuts/shortcuts.js");
+        expect(noteShortcuts.setupNoteShortcuts).toHaveBeenCalled();
         for (const phase of ["main-process-start", "database-opened", "core-initialized", "server-started"]) {
             expect(markStartupMetric).toHaveBeenCalledWith(phase);
         }
@@ -499,6 +516,30 @@ describe("main() bootstrap", () => {
         }
     });
 
+    it("moves TMPDIR to the per-app runtime directory inside Flatpak", async () => {
+        const originalEnv = process.env;
+        process.env = { ...originalEnv, XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" };
+        setPlatform("linux");
+        try {
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+
+            vi.resetModules();
+            process.env.FLATPAK_ID = "com.triliumnext.notes";
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/run/user/1000/app/com.triliumnext.notes");
+
+            // Without a runtime directory, TMPDIR stays where it was.
+            vi.resetModules();
+            process.env.TMPDIR = "/tmp";
+            delete process.env.XDG_RUNTIME_DIR;
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+        } finally {
+            process.env = originalEnv;
+        }
+    });
+
     it("ignores Squirrel handling when launched with no arguments", async () => {
         const originalArgv = process.argv;
         setPlatform("win32");
@@ -531,6 +572,9 @@ describe("main() bootstrap", () => {
                 expect(h.spawn).toHaveBeenCalledWith(
                     pathResolve("/opt/trilium/Update.exe"), [ action ], { detached: true });
                 expect(exitSpy).toHaveBeenCalledWith(0);
+                // Only uninstalling removes the handler of app links.
+                expect(h.unregisterAppLinkScheme).toHaveBeenCalledTimes(event === "--squirrel-uninstall" ? 1 : 0);
+                h.unregisterAppLinkScheme.mockClear();
                 vi.resetModules();
             }
 
@@ -700,6 +744,8 @@ describe("app event handlers", () => {
             // The autostart entry is reconciled with the stored option on a DB-ready boot.
             expect(h.setupAutoLaunch).toHaveBeenCalled();
             expect(h.applyLaunchOnStartup).toHaveBeenCalled();
+            expect(h.setupAppLinks).toHaveBeenCalledTimes(1);
+            expect(h.registerAppLinkScheme).toHaveBeenCalledTimes(1);
 
             // The "activate" handler is registered on darwin.
             const activate = h.appOn.get("activate");

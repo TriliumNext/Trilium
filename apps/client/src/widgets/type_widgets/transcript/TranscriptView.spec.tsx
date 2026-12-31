@@ -12,7 +12,7 @@ import options from "../../../services/options";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
 import TranscriptView, {
-    formatOffset, groupIntoTurns, levelToMeter, TranscriptRecordingLevels, type TranscriptTurn
+    formatOffset, formatTranscriptText, groupIntoTurns, levelToMeter, TranscriptRecordingLevels, type TranscriptTurn
 } from "./TranscriptView";
 
 const h = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), copyTextWithToast: vi.fn() }));
@@ -236,8 +236,9 @@ describe("TranscriptView", () => {
             mime: "application/json", title: "Transcript",
             getBlob: async () => ({ content: stored })
         };
+        const component = new Component();
         const container = renderInto(
-            <ParentComponent.Provider value={new Component()}>
+            <ParentComponent.Provider value={component}>
                 <TranscriptView attachment={attachment as unknown as FAttachment} />
             </ParentComponent.Provider>
         );
@@ -306,6 +307,20 @@ describe("TranscriptView", () => {
         press(unchanged, "Enter");
         await new Promise((resolve) => setTimeout(resolve));
         expect(h.post).toHaveBeenCalledTimes(2);
+
+        // The default name typed over a given one takes the given one away.
+        stored = transcript(utterances, STARTED_AT, { "system:1": "Bob" });
+        const loadResults = new LoadResults([]);
+        loadResults.addAttachmentRow({ attachmentId: "transcript1", ownerId: "meeting" } as never);
+        await act(async () => {
+            await component.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await vi.waitFor(() => expect(names()[0].textContent).toBe("Bob"));
+        const named = await edit(0);
+        type(named, "transcript.speaker_numbered");
+        press(named, "Enter");
+        await vi.waitFor(() => expect(h.post).toHaveBeenCalledTimes(3));
+        expect(saved(2).speakers).toEqual({});
     });
 
     it("renames a speaker through the recording that writes the transcript, while it runs", async () => {
@@ -670,5 +685,11 @@ describe("TranscriptView", () => {
             "Olivier (14:31)",
             "Yes, I can."
         ].join("\n"));
+
+        // A turn without a readable start is timed by its place in the recording.
+        expect(formatTranscriptText(
+            groupIntoTurns([ { source: "microphone", offsetMs: 65_000, text: "Hi." } ]),
+            "unknown", {}, ({ text }) => text
+        )).toBe("transcript.speaker_me (1:05)\nHi.");
     });
 });

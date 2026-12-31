@@ -704,6 +704,7 @@ function createWaits() {
             failIf("silent");
             return false;
         },
+        isSoundOn: () => false,
         getEtapiTokenName: () => {
             failIf("token-name");
             return "Spec token";

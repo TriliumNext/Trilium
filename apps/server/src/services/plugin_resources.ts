@@ -64,7 +64,11 @@ function toDefinition(manifest: PluginManifest, resource: PluginDownloadedResour
         icon: `bx ${manifest.noteTypes?.[0]?.icon ?? "bx-extension"}`,
         license: resource.license,
         attribution: { work: resource.work, author: resource.author, homepage: resource.homepage },
-        files: [ { path: PLUGIN_RESOURCE_ARCHIVE, url: resource.url, size: resource.size, sha256: resource.sha256 } ]
+        files: [ {
+            path: PLUGIN_RESOURCE_ARCHIVE, url: resource.url,
+            size: resource.size, sha256: resource.sha256
+        } ],
+        isUntrusted: true
     };
 }
 
@@ -144,12 +148,12 @@ export async function findPluginResourceFile(
 
 /**
  * What identifies the content of the archive of a resource: the SHA-256 of a downloaded archive,
- * or the blob of a bundled one, which is named by the hash of its content.
+ * or the blobs of a bundled one, which are named by the hash of their content.
  *
  * @returns `undefined` for a bundled resource whose archive is not in the plugin note.
  */
 function getArchiveVersion(pluginId: string, resource: PluginResourceManifest) {
-    return isBundledResource(resource) ? getPluginFile(pluginId, resource.file)?.blobId : resource.sha256;
+    return isBundledResource(resource) ? getPluginFile(pluginId, resource.file)?.version : resource.sha256;
 }
 
 /** Closes the archives that {@link findPluginResourceFile} opened, so that their files can be deleted. */

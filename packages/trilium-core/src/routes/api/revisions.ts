@@ -25,6 +25,7 @@ import blobService from "../../services/blob.js";
 import { replaceBlockRangeOnBase } from "../../services/block_ranges.js";
 import eraseService from "../../services/erase.js";
 import { saveLinks } from "../../services/notes.js";
+import { getPluginNoteTypeExtension } from "../../services/plugins.js";
 import { NotePojo } from "../../becca/becca-interface.js";
 import becca_service from "../../becca/becca_service.js";
 import * as cls from "../../services/context.js";
@@ -85,7 +86,8 @@ function getRevision(req: Request<{ revisionId: string }>) {
 }
 
 function getRevisionFilename(revision: BRevision) {
-    let filename = formatDownloadTitle(revision.title, revision.type, revision.mime);
+    const pluginExtension = revision.type === "plugin" ? getPluginNoteTypeExtension(revision.mime) : undefined;
+    let filename = formatDownloadTitle(revision.title, revision.type, revision.mime, pluginExtension);
 
     if (!revision.dateCreated) {
         throw new Error("Missing creation date for revision.");

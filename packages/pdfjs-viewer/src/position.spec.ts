@@ -83,8 +83,8 @@ describe("the reading position", () => {
         expect(lastPosition()).toMatchObject({ y: 662 });
     });
 
-    it("takes the page under the point in a row, and skips a page pdf.js detached", async () => {
-        await start(SIDE_BY_SIDE);
+    it("takes the page under the point in a row, and skips the pages pdf.js detached", async () => {
+        const app = await start(SIDE_BY_SIDE);
         expect(lastPosition()).toMatchObject({ pageNumber: 1, x: 300 });
 
         await scroll(0, 600);
@@ -94,6 +94,10 @@ describe("the reading position", () => {
         viewer.pageView(0)?.div.remove();
         await scroll(0, 0);
         expect(lastPosition()).toMatchObject({ pageNumber: 2, x: 0, y: 692 });
+
+        viewer.pageView(1)?.div.remove();
+        app.eventBus.dispatch("scalechanging", { source: null });
+        expect(viewer.messagesOfType("pdfjs-viewer-position")).toHaveLength(3);
     });
 });
 

@@ -194,6 +194,13 @@ describe("attributes service", () => {
     });
 
     describe("completeAttributeNames", () => {
+        it("lists prefix matches first whatever the order of the names found", () => {
+            const sorted = [ "zzq1", "zzq2", "azzq" ];
+            for (const found of [ [ "azzq", "zzq2", "zzq1" ], [ "zzq1", "zzq2", "azzq" ] ]) {
+                expect(attributeService.completeAttributeNames(found, "label", "ZZQ")).toEqual(sorted);
+            }
+        });
+
         it("adds the matching built-in names, drops the internal links and lists prefix matches first", () => {
             expect(attributeService.completeAttributeNames([ "myShareNote", "shareAlias" ], "label", "SHARE"))
                 .toEqual(expect.arrayContaining([ "shareAlias", "shareRoot", "myShareNote" ]));
@@ -209,9 +216,19 @@ describe("attributes service", () => {
                 [ "reminder:state", "child:reminder:mark", "reminderNote" ], "label", "reminder"))
                 .toEqual([
                     "reminder", "reminder:askForReschedule", "reminder:description",
-                    "reminder:notifyInAdvance", "reminder:snooze", "reminder:trackOngoingProgress",
-                    "reminderNote"
+                    "reminder:notifyBeforeEnd", "reminder:notifyBeforeStart",
+                    "reminder:notifyInAdvance", "reminder:priority", "reminder:snooze",
+                    "reminder:trackOngoingProgress", "reminderNote"
                 ]);
+        });
+
+        it("leaves out the translations of labels", () => {
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:greeting", "greeting" ], "label", "greeting")).toEqual([ "greeting" ]);
+            // A color cannot have translations, so this is a label like any other.
+            expect(attributeService.completeAttributeNames(
+                [ "locale:ro:color", "locale:ro:greeting" ], "label", "locale:"))
+                .toEqual([ "locale:ro:color" ]);
         });
     });
 

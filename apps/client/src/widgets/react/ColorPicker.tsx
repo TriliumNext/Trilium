@@ -2,7 +2,7 @@ import "./ColorPicker.css";
 
 import clsx from "clsx";
 import Color, { ColorInstance } from "color";
-import { ComponentChildren } from "preact";
+import { ComponentChildren, type RefObject } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
@@ -52,6 +52,13 @@ export default function ColorPicker({ currentValue, onChange, presets = DEFAULT_
     const isPresetSelected = !indeterminate && normalizedValue !== null && !isCustomColor;
     // The one cell Tab and a menu's keys enter at: the selected one, or with none the first.
     const isResetTabStop = !disabled && (isResetSelected || (!isPresetSelected && !isCustomColor));
+    // A pick of another cell drops what the native input of the custom cell has yet to report,
+    // which would otherwise follow it, also when a menu that the pick closes unmounts the cell.
+    const customColorDebouncerRef = useRef<Debouncer<string | null> | null>(null);
+    const selectCell = (color: string | null) => {
+        customColorDebouncerRef.current?.cancel();
+        onChange(color);
+    };
 
     return <div
         className={clsx("color-picker", className)}
@@ -66,7 +73,7 @@ export default function ColorPicker({ currentValue, onChange, presets = DEFAULT_
             isSelected={isResetSelected}
             isTabStop={isResetTabStop}
             isDisabled={disabled}
-            onSelect={onChange}>
+            onSelect={selectCell}>
 
             {/* https://pictogrammers.com/library/mdi/icon/close/ */}
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -82,7 +89,7 @@ export default function ColorPicker({ currentValue, onChange, presets = DEFAULT_
                 isSelected={(!indeterminate && color === normalizedValue)}
                 isTabStop={!disabled && !indeterminate && color === normalizedValue}
                 isDisabled={disabled}
-                onSelect={onChange} />
+                onSelect={selectCell} />
         ))}
 
         <CustomColorCell tooltip={tooltips?.setCustom ?? t("color-picker.set-custom-color")}
@@ -90,6 +97,7 @@ export default function ColorPicker({ currentValue, onChange, presets = DEFAULT_
             isSelected={isCustomColor}
             isTabStop={!disabled && isCustomColor}
             isDisabled={disabled}
+            debouncerRef={customColorDebouncerRef}
             onSelect={onChange} />
     </div>;
 }
@@ -152,10 +160,13 @@ function ColorCell(props: ColorCellProps) {
     </div>;
 }
 
-function CustomColorCell(props: ColorCellProps) {
+function CustomColorCell(props: ColorCellProps & {
+    /** Holds the debouncer of the native input, which `ColorPicker` cancels on another pick. */
+    debouncerRef: RefObject<Debouncer<string | null> | null>
+}) {
     const [pickedColor, setPickedColor] = useState<string | null>(null);
     const colorInput = useRef<HTMLInputElement>(null);
-    const colorInputDebouncer = useRef<Debouncer<string | null> | null>(null);
+    const colorInputDebouncer = props.debouncerRef;
     const callbackRef = useRef(props.onSelect);
 
     useEffect(() => {

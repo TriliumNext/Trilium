@@ -7,12 +7,15 @@
  * the view. It reaches the database through its store alone.
  */
 import {
+    type AlertBody,
+    type AlertPresentation,
     ETAPI_NOTIFICATION_PRODUCER,
     getEtapiTokenIdOfProducer,
     isBuiltInNotificationProducer,
     NOTIFICATION_DISMISS_REASONS,
     NOTIFICATION_LIVE_LIMIT,
     NOTIFICATION_LIVE_LIMIT_FOR_OTHERS,
+    NOTIFICATION_NOTICE_ROWS,
     NOTIFICATION_PAGE_SIZE,
     type NotificationCategory,
     type NotificationClearResult,
@@ -48,6 +51,7 @@ import events from "../events.js";
 import { getLog } from "../log.js";
 import { isProtectedSessionAvailable } from "../protected_session.js";
 import { randomString } from "../utils/index.js";
+import type { AlertSettlement, BackendNotificationHost } from "./core_channels.js";
 import {
     AHEAD_TOLERANCE_MS,
     checkContentSize,
@@ -150,9 +154,22 @@ export interface ProducerGate {
     isHeld(notification: BNotification): boolean;
     /** Whether this instance announced the generation already. Such a one gets no alert. */
     isAnnounced?(notification: BNotification): boolean;
-    /** Called after the alert of a generation went to at least one client. */
+    /**
+     * Called after the alert of a generation went to at least one client, or after a core channel
+     * of the backend showed it.
+     */
     onAlerted?(notification: BNotification): void;
+    /**
+     * Called when a core channel of the backend claims to show the alert of a generation. Its end
+     * calls `onAlerted()` or `onAlertDropped()`.
+     */
+    onAlertPending?(notification: BNotification): void;
+    /** Called when the core channels of the backend did not show an alert that they claimed. */
+    onAlertDropped?(notification: BNotification): void;
 }
+
+/** The host of the core channels of the backend, to which the service offers each alert first. */
+export type AlertHost = Pick<BackendNotificationHost, "offerAlert" | "hasAlertPresenter">;
 
 /**
  * What a reader that keeps a view compares, to learn whether it is still the view: it is while
@@ -220,6 +237,8 @@ export default class NotificationService {
     private readonly transients: TransientNotifications;
     /** The gates of built-in producers, by producer name. A stop keeps them. */
     private readonly gates = new Map<string, ProducerGate>();
+    /** The host of the core channels of the backend. A stop keeps it. */
+    private alertHost: AlertHost | null = null;
     /** Raises of built-in producers over their budget, oldest first. */
     private readonly queuedRaises: { input: unknown; producer: NotificationProducer }[] = [];
     /** The generations that this backend alerted for, with their times. */
@@ -384,6 +403,16 @@ export default class NotificationService {
     /** The budget that a raise of the producer exceeds now, as `create()` checks it, or `null`. */
     checkBudget(producer: NotificationProducer, { nowMs = Date.now() }: { nowMs?: number } = {}) {
         return this.budgets.check(getBudgetKey(producer), producer.kind === "built-in", nowMs);
+    }
+
+    /** How many raises the minute budget of the producer allows now. */
+    getBudgetLeft(producer: NotificationProducer, nowMs: number) {
+        return this.budgets.getLeft(getBudgetKey(producer), nowMs);
+    }
+
+    /** The milliseconds until the minute budget of the producer allows `count` raises. */
+    getBudgetWait(producer: NotificationProducer, nowMs: number, count: number) {
+        return this.budgets.getWait(getBudgetKey(producer), nowMs, count);
     }
 
     /**
@@ -840,6 +869,30 @@ export default class NotificationService {
         this.onReleased?.();
     }
 
+    /** Sets the host of the core channels of the backend, to which each alert is offered first. */
+    setAlertHost(host: AlertHost) {
+        this.alertHost = host;
+    }
+
+    /**
+     * Offers an alert to the core channels of the backend that present alerts, as
+     * `BackendNotificationHost.offerAlert()` does.
+     *
+     * @returns what the channels claimed, merged; `{}` without a host.
+     */
+    offerAlert(
+        key: string,
+        read: () => AlertBody | null,
+        onSettled: (settlement: AlertSettlement) => void
+    ): AlertPresentation {
+        return this.alertHost?.offerAlert(key, read, onSettled) ?? {};
+    }
+
+    /** Whether a core channel of the backend presents alerts. */
+    hasAlertPresenter() {
+        return this.alertHost?.hasAlertPresenter() ?? false;
+    }
+
     /**
      * Subscribes the listeners, runs housekeeping, and arms the hourly housekeeping and the timer
      * of rows dated ahead.
@@ -1064,12 +1117,54 @@ export default class NotificationService {
                 continue;
             }
             this.alerted.set(notificationId, getTimeOfNotificationId(notificationId));
-            this.transport.send({ type: "notification-alert", notificationId });
-            if (isSeen) {
-                this.runTimed("alert",
-                    () => this.gates.get(notification.producer)?.onAlerted?.(notification));
-            }
+            this.sendAlert(notification, isSeen);
         }
+    }
+
+    /**
+     * Offers the alert of a generation to the core channels of the backend, then sends it to the
+     * clients with what the channels claimed. While a claim of `isShown` runs, the gate keeps the
+     * alert pending.
+     */
+    private sendAlert(notification: BNotification, isSeen: boolean) {
+        const { notificationId } = notification;
+        const claimed = this.runTimed("alert-offer", () => this.offerAlert(notificationId,
+            () => this.readAlert(notification),
+            (settlement) => this.onAlertSettled(notification, settlement))) ?? {};
+        this.transport.send(withClaims({ type: "notification-alert", notificationId }, claimed));
+
+        const gate = this.gates.get(notification.producer);
+        if (claimed.isShown) {
+            this.runTimed("alert", () => gate?.onAlertPending?.(notification));
+        } else if (isSeen) {
+            this.runTimed("alert", () => gate?.onAlerted?.(notification));
+        }
+    }
+
+    /** The alert of a generation in the public view, while it is current and pending. */
+    private readAlert({ id, notificationId }: BNotification): AlertBody | null {
+        const notification = this.getById(id, { isPublicOnly: true });
+        return notification?.notificationId === notificationId && notification.state === "pending"
+            ? { kind: "notification", notification }
+            : null;
+    }
+
+    /**
+     * Ends an alert that a core channel claimed: the gate records a display, and after a release
+     * the clients get the alert again.
+     */
+    private onAlertSettled(notification: BNotification, settlement: AlertSettlement) {
+        const gate = this.gates.get(notification.producer);
+        if (settlement.outcome === "shown") {
+            this.runTimed("alert", () => gate?.onAlerted?.(notification));
+            return;
+        }
+
+        this.runTimed("alert", () => gate?.onAlertDropped?.(notification));
+        this.transport.send({
+            type: "notification-alert", notificationId: notification.notificationId,
+            claimed: settlement.claimed, isReoffer: true
+        });
     }
 
     /**
@@ -1122,8 +1217,9 @@ export default class NotificationService {
 
     /** @throws NotificationError `full` while the instance stores the limit of the producer. */
     private checkAdmission(producer: NotificationProducer) {
+        // The reminder service stops its cards at `NOTIFICATION_LIVE_LIMIT` by itself.
         const limit = producer.kind === "built-in"
-            ? NOTIFICATION_LIVE_LIMIT
+            ? NOTIFICATION_LIVE_LIMIT + NOTIFICATION_NOTICE_ROWS
             : NOTIFICATION_LIVE_LIMIT_FOR_OTHERS;
         if (this.store.getStoredNotifications().length < limit) {
             return;
@@ -1424,11 +1520,18 @@ export class RaiseBudgets {
         }
     }
 
-    /** The milliseconds until a producer has a raise of its minute budget again. */
-    getWait(key: string, nowMs: number) {
-        const times = this.minuteDraws.get(key) ?? [];
-        const oldest = times[times.length - PRODUCER_MINUTE_BUDGET];
-        return oldest === undefined ? 0 : Math.max(0, oldest + MINUTE - nowMs);
+    /** How many raises of its minute budget a producer has left. */
+    getLeft(key: string, nowMs: number) {
+        const drawn = this.count(this.minuteDraws.get(key), nowMs - MINUTE);
+        return Math.max(0, PRODUCER_MINUTE_BUDGET - drawn);
+    }
+
+    /** The milliseconds until a producer has `count` raises of its minute budget again. */
+    getWait(key: string, nowMs: number, count = 1) {
+        const counted = (this.minuteDraws.get(key) ?? [])
+            .filter((timeMs) => timeMs > nowMs - MINUTE).sort((a, b) => a - b);
+        const oldest = counted[counted.length - PRODUCER_MINUTE_BUDGET + count - 1];
+        return oldest === undefined ? 0 : oldest + MINUTE - nowMs;
     }
 
     /** The producers that have raised their daily budget, by their `producer` value. */
@@ -1521,6 +1624,14 @@ export function isScriptNoteId(value: unknown): value is string {
 export function isEtapiTokenId(value: unknown): value is string {
     return typeof value === "string" && value !== ""
         && isToken(getProducerName({ kind: "etapi", tokenId: value }));
+}
+
+/**
+ * The message of an alert with what the core channels of the backend claimed. Without a claim, the
+ * message has no field `claimed`.
+ */
+export function withClaims<T extends WebSocketMessage>(message: T, claimed: AlertPresentation): T {
+    return claimed.isShown || claimed.isSounded ? { ...message, claimed } : message;
 }
 
 /** Whether a generation has a reserved ID or a built-in producer. */

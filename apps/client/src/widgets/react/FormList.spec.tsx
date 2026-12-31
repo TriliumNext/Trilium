@@ -231,6 +231,25 @@ describe("focusListItem", () => {
         root.remove();
     });
 
+    it("moves between elements marked as list items, from a control inside one too", () => {
+        const root = document.createElement("div");
+        root.className = "dropdown-menu";
+        root.innerHTML = `
+            <div data-list-item tabindex="0">One<button>Inside</button></div>
+            <button data-list-item disabled>Off</button>
+            <div tabindex="0">Unmarked</div>
+            <div data-list-item tabindex="0">Two</div>`;
+        document.body.append(root);
+
+        focusListItem(root, "first");
+        expect(focused()).toBe("One");
+        focusListItem(root, "next", root.querySelector("button") ?? undefined);
+        expect(focused()).toBe("Two");
+        focusListItem(root, "next", document.activeElement ?? undefined);
+        expect(focused()).toBe("One");
+        root.remove();
+    });
+
     it("leaves focus alone in a list with no enabled item", () => {
         const root = document.createElement("ul");
         root.innerHTML = `<li class="dropdown-item disabled" tabindex="0">B</li>`;
@@ -295,6 +314,26 @@ describe("FormListToggleableItem", () => {
         helpIcon.click();
         expect(help.open).toHaveBeenCalledExactlyOnceWith("R9pX4DGra2Vt");
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("keeps its value and the menu open when a help icon after its name is pressed", () => {
+        const [ onChange, pageHeard ] = [ vi.fn(), vi.fn() ];
+        const container = mount(
+            <menu role="none" onClick={pageHeard}>
+                <FormListToggleableItem
+                    title="Shared"
+                    currentValue={false}
+                    onChange={onChange}
+                    afterName={<span className="contextual-help-icon" />}
+                />
+            </menu>
+        );
+        const icon = container.querySelector<HTMLElement>(".switch-name + .contextual-help-icon");
+        if (!icon) throw new Error("expected the icon after the name");
+
+        icon.click();
+        expect(onChange).not.toHaveBeenCalled();
+        expect(pageHeard).not.toHaveBeenCalled();
     });
 });
 

@@ -72,6 +72,10 @@ Here is a brief summary of all the notes within the hidden tree:
             <td><p>This is very similar to the <em>Launch Bar</em>, but is dedicated for the mobile UI only.</p><p>Accessing it outside the <em>Launch Bar</em> is the same as the Launch Bar, but needs to be done so from the mobile interface.</p></td>
         </tr>
         <tr>
+            <td><a class="reference-link" href="#root/_hidden/_resources">Resources</a></td>
+            <td>Holds the files that features of Trilium store: the custom sound of&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a>, and the libraries added from the <em>Browse libraries</em> list of a&nbsp;<a class="reference-link" href="../Note%20Types/Canvas.md">Canvas</a>.</td>
+        </tr>
+        <tr>
             <td><a class="reference-link" href="#root/_hidden/_help">User Guide</a></td>
             <td>This is where the User Guide appears in the note tree. Its notes are not stored in the database: Trilium builds them from files that ship with the application each time it starts, so they cannot be edited, moved or cloned, and they are not synchronized.</td>
         </tr>

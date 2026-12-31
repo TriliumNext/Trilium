@@ -91,16 +91,14 @@ describe("Vim mode :sort", () => {
         expect(getStatus(editor).message?.text).toBe(REFUSED);
     });
 
-    it("sorts the lines of a code block as text", async () => {
-        const editor = await createVimEditor(
-            "<codeBlock language=\"plaintext\">[]b<softBreak></softBreak>"
-            + "<softBreak></softBreak>a</codeBlock>" + paragraphs("x"));
+    it("moves a paragraph with a soft break whole, and refuses a part of it", async () => {
+        const broken = "<paragraph>a<softBreak></softBreak>c</paragraph>";
+        const editor = await createVimEditor(paragraphs("[]b") + broken);
         press(editor, ":sort<CR>");
-        expect(getContent(editor)).toBe(
-            "<codeBlock language=\"plaintext\"><softBreak></softBreak>a<softBreak></softBreak>b"
-            + "</codeBlock>" + paragraphs("x"));
-        press(editor, ":%sort<CR>");
+        expect(getContent(editor)).toBe(broken + paragraphs("b"));
+        press(editor, ":2,3sort<CR>");
         expect(getStatus(editor).message?.text).toBe(REFUSED);
+        expect(getLines(editor)).toBe("a|c|b");
     });
 
     it("says when the arguments are wrong", async () => {

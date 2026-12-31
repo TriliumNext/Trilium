@@ -1,3 +1,4 @@
+import type { Locale } from "@triliumnext/commons";
 import { render } from "preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -38,7 +39,7 @@ vi.mock("../../services/i18n", async () => {
 });
 
 import options from "../../services/options";
-import { useLanguageSwitcher } from "./language_switcher";
+import { getLocaleName, useLanguageSwitcher } from "./language_switcher";
 
 type Switcher = ReturnType<typeof useLanguageSwitcher>;
 
@@ -105,5 +106,17 @@ describe("useLanguageSwitcher", () => {
 
         // Better to render nothing than to claim the note is in the default language.
         expect(runHook().effectiveLocale).toBeNull();
+    });
+});
+
+describe("getLocaleName", () => {
+    it("shortens a language to its ID, unless its name is short or reads from right to left",
+        () => {
+        const name = (locale: Partial<Locale> | null) => getLocaleName(locale as Locale | null);
+        expect(name({ id: "pt_br", name: "Português (Brasil)" })).toBe("PT-BR");
+        expect(name({ id: "ja", name: "日本語" })).toBe("日本語");
+        expect(name({ id: "ar", name: "العربية", rtl: true })).toBe("العربية");
+        expect(name({ id: "", name: "Not set" })).toBe("-");
+        expect(name(null)).toBe("");
     });
 });

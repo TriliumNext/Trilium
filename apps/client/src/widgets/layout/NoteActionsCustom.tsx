@@ -8,6 +8,7 @@ import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
+import { isPictureNote } from "../../menus/export_menu_items";
 import { t } from "../../services/i18n";
 import { getHelpUrlForNote } from "../../services/in_app_help";
 import server from "../../services/server";
@@ -219,7 +220,7 @@ const loadImageService = () => import("../../services/image");
  * copy runs within the click, which the clipboard requires.
  */
 function CopyReferenceToClipboardButton({ note, noteType, isDefaultViewMode }: NoteActionsCustomInnerProps) {
-    const isEnabled = ["mermaid", "canvas", "mindMap", "image"].includes(noteType)
+    const isEnabled = (noteType === "image" || (isPictureNote(note) && !note.isHandwriting()))
         && note.isContentAvailable() && isDefaultViewMode;
 
     return isEnabled && (

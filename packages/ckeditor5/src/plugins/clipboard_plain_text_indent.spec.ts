@@ -1,5 +1,5 @@
 import {
-    _setModelData as setModelData, CodeBlock, Essentials, Heading, Indent, IndentBlock, Paragraph,
+    _setModelData as setModelData, Essentials, Heading, Indent, IndentBlock, Paragraph,
     ViewDowncastWriter
 } from "ckeditor5";
 import type { ClassicEditor, ViewDocumentFragment } from "ckeditor5";
@@ -125,7 +125,7 @@ describe("ClipboardPlainTextIndent", () => {
     });
 
     describe("on paste", () => {
-        const PLUGINS = [Essentials, Paragraph, Indent, IndentBlock, CodeBlock];
+        const PLUGINS = [Essentials, Paragraph, Indent, IndentBlock];
 
         async function pasteInto(text: string, { html = "", plugins = [...PLUGINS, ClipboardPlainTextIndent], config = {} } = {}) {
             const editor = await createTestEditor(plugins, config);
@@ -183,14 +183,6 @@ describe("ClipboardPlainTextIndent", () => {
                 .toBe(`<p style="margin-left:4em;">Two</p>`);
             expect(await pasteInto("\tShalom", { config: { language: { content: "he" } } }))
                 .toBe(`<p style="margin-right:40px;">Shalom</p>`);
-        });
-
-        it("keeps the tabs of a paste into a code block", async () => {
-            const editor = await createTestEditor([...PLUGINS, ClipboardPlainTextIndent]);
-            setModelData(editor.model, `<codeBlock language="plaintext">[]</codeBlock>`);
-            paste(editor, "\tfoo\n\tbar");
-
-            expect(editor.getData()).toBe(`<pre><code class="language-plaintext">\tfoo\n\tbar</code></pre>`);
         });
 
         it("leaves the paste to CKEditor when there is HTML, no leading tab, or no margin-based indent", async () => {

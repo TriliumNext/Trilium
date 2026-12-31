@@ -240,7 +240,7 @@ describe("getFullAnonymizationScript", () => {
         expect(script).not.toContain("'reminder'");
         expect(script).not.toContain("'reminder:description'");
         expect(script).not.toContain("'notificationGroup'");
-        expect(script).toContain("'reminder:notifyInAdvance'");
+        expect(script).toContain("'reminder:notifyBeforeStart'");
 
         // Sanity: every other builtin attribute name appears in the keep-list.
         const expectedNames = BUILTIN_ATTRIBUTES

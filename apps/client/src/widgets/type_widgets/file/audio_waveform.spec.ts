@@ -1,6 +1,73 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { computePeaks } from "./audio_waveform";
+import { computePeaks, loadWaveform, MAX_WAVEFORM_BYTES } from "./audio_waveform";
+
+describe("loadWaveform", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("fetches the recording and reduces its first channel to an envelope", async () => {
+        const { fetch, decode } = stubAudio();
+        const { signal } = new AbortController();
+
+        expect(await loadWaveform("api/notes/rec/open", { signal, buckets: 2 }))
+            .toEqual({ peaks: [ 0, 1 ], duration: 12 });
+        expect(fetch).toHaveBeenCalledExactlyOnceWith("api/notes/rec/open",
+            { signal, credentials: "include" });
+        expect(decode).toHaveBeenCalledOnce();
+    });
+
+    it("skips a recording that the server reports as too large, or that is", async () => {
+        const tooLarge = MAX_WAVEFORM_BYTES + 1;
+        const { decode, body } = stubAudio({ contentLength: tooLarge });
+        expect(await loadWaveform("url")).toBeNull();
+        expect(body).not.toHaveBeenCalled();
+        expect(decode).not.toHaveBeenCalled();
+
+        for (const byteLength of [ 0, tooLarge ]) {
+            const unreported = stubAudio({ byteLength });
+            expect(await loadWaveform("url")).toBeNull();
+            expect(unreported.body).toHaveBeenCalledOnce();
+            expect(unreported.decode).not.toHaveBeenCalled();
+        }
+    });
+
+    it("has no waveform for a refused request or a file that does not decode", async () => {
+        const refused = stubAudio({ ok: false });
+        expect(await loadWaveform("url")).toBeNull();
+        expect(refused.body).not.toHaveBeenCalled();
+
+        const broken = stubAudio();
+        broken.decode.mockRejectedValue(new Error("unsupported"));
+        expect(await loadWaveform("url")).toBeNull();
+        expect(broken.decode).toHaveBeenCalledOnce();
+    });
+
+    it("does not decode once the player moved on during the download", async () => {
+        const controller = new AbortController();
+        const { decode, body } = stubAudio();
+        body.mockImplementation(async () => {
+            controller.abort();
+            return { byteLength: 8 } as ArrayBuffer;
+        });
+        expect(await loadWaveform("url", { signal: controller.signal })).toBeNull();
+        expect(decode).not.toHaveBeenCalled();
+    });
+
+    function stubAudio({ ok = true, contentLength = 8, byteLength = 8 } = {}) {
+        const body = vi.fn(async () => ({ byteLength }) as ArrayBuffer);
+        const fetch = vi.fn(async () => ({
+            ok, headers: new Headers({ "Content-Length": String(contentLength) }), arrayBuffer: body
+        }));
+        const decode = vi.fn(async () => ({
+            duration: 12,
+            getChannelData: (channel: number) =>
+                new Float32Array(channel === 0 ? [ 0, 0, 0.5, 0.5 ] : [ 1, 1, 1, 1 ])
+        }));
+        vi.stubGlobal("fetch", fetch);
+        vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = decode; });
+        return { fetch, decode, body };
+    }
+});
 
 describe("computePeaks", () => {
     it("returns one normalized value per bucket", () => {

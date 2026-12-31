@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useContext } from "preact/hooks";
 import { act } from "preact/test-utils";
+import type { RevealApi } from "reveal.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PresentationModel, PresentationSlideBaseModel } from "./model";
@@ -216,6 +217,174 @@ describe("Presentation keys", () => {
         expect(press(slides)).toBe(true);
         expect(press(field)).toBe(false);
         expect(press(outside)).toBe(false);
+    });
+});
+
+describe("Presentation over Reveal.js", () => {
+    afterEach(() => {
+        vi.doUnmock("reveal.js");
+        vi.doUnmock("./fit");
+        vi.unstubAllGlobals();
+        vi.resetModules();
+        document.body.replaceChildren();
+    });
+
+    /** Shows two text slides over a stand-in for Reveal.js, whose state the test sets. */
+    async function setUp() {
+        type Config = { keyboardCondition?: (e: KeyboardEvent) => boolean };
+        const reveal = {
+            isReady: false, isOverview: false, layout: vi.fn(), config: {} as Config,
+            onPaneResized: [] as ((entries: unknown[]) => void)[],
+            onFitted: undefined as (() => void) | undefined
+        };
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: (entries: unknown[]) => void) { reveal.onPaneResized.push(callback); }
+            observe() {}
+            disconnect() {}
+        });
+        vi.doMock("./fit", async (importOriginal) => ({
+            ...await importOriginal<typeof import("./fit")>(),
+            createFitObserver: (onFitted: () => void) => {
+                reveal.onFitted = onFitted;
+                return { observe() {}, disconnect() {} };
+            }
+        }));
+        vi.doMock("reveal.js", () => ({
+            default: class {
+                element: HTMLElement;
+                constructor(element: HTMLElement, config: Config) {
+                    this.element = element;
+                    reveal.config = config;
+                }
+                initialize() { return Promise.resolve(); }
+                destroy() {}
+                isReady() { return reveal.isReady; }
+                layout = reveal.layout;
+                sync() {}
+                slide() {}
+                on() {}
+                off() {}
+                isOverview() { return reveal.isOverview; }
+                getIndices() { return { h: 0, v: 0 }; }
+                getRevealElement() { return this.element; }
+                getCurrentSlide() { return this.element.querySelector("#slide-first"); }
+            }
+        }));
+        const { Presentation } = await import("./slides");
+        const props = {
+            setApi: vi.fn((_api: RevealApi | undefined) => {}),
+            onEditSlide: vi.fn(), onEditorHost: vi.fn()
+        };
+        const container = document.createElement("div");
+        document.body.append(container);
+        const presentation: PresentationModel = { slides: [
+            { noteId: "first", type: "text", content: { __html: "saved" }, verticalSlides: undefined },
+            { noteId: "drawing", type: "canvas", content: { __html: "<img>" }, verticalSlides: undefined }
+        ] };
+        const show = (changes: Partial<Parameters<typeof Presentation>[0]> = {}) => act(async () => render(
+            <Presentation
+                presentation={presentation} ntxId="ntx-deck" editedNoteId={undefined}
+                isEditorReady={false} closingContents={{}} pendingNoteId={undefined}
+                onPendingSlideShown={() => {}} onStartPresentation={undefined}
+                {...props} {...changes}
+            />,
+            container
+        ));
+        await show();
+        await vi.waitFor(() => expect(props.setApi).toHaveBeenCalledWith(expect.anything()));
+        const find = (selector: string) => {
+            const element = container.querySelector<HTMLElement>(selector);
+            if (!element) throw new Error(`${selector} is not shown.`);
+            return element;
+        };
+        return { reveal, props, show, find };
+    }
+
+    it("lays the slides out again when a size changes, once Reveal.js is ready", async () => {
+        const { reveal } = await setUp();
+        const resizePane = () => { for (const notify of reveal.onPaneResized) notify([]); };
+        resizePane();
+        reveal.onFitted?.();
+        expect(reveal.layout).not.toHaveBeenCalled();
+
+        reveal.isReady = true;
+        resizePane();
+        expect(reveal.layout).toHaveBeenCalledTimes(1);
+        reveal.onFitted?.();
+        expect(reveal.layout).toHaveBeenCalledTimes(2);
+    });
+
+    it("edits no slide on a double-click in the overview or in full-screen", async () => {
+        const { reveal, props, find } = await setUp();
+        const dblclick = () => find("#slide-first").dispatchEvent(
+            new MouseEvent("dblclick", { bubbles: true }));
+
+        reveal.isOverview = true;
+        dblclick();
+        reveal.isOverview = false;
+        // happy-dom has no full-screen.
+        Object.defineProperty(document, "fullscreenElement", {
+            configurable: true, value: document.body
+        });
+        dblclick();
+        Reflect.deleteProperty(document, "fullscreenElement");
+        expect(props.onEditSlide).not.toHaveBeenCalled();
+
+        dblclick();
+        expect(props.onEditSlide).toHaveBeenCalledExactlyOnceWith("first");
+    });
+
+    it("takes the keys pressed with nothing focused only while its own tab is active", async () => {
+        const { default: appContext } = await import("../../../components/app_context");
+        const holder = appContext as unknown as { tabManager: unknown };
+        const tabManager = holder.tabManager;
+        const { reveal, show } = await setUp();
+        const accepts = () => {
+            let accepted: boolean | undefined;
+            const onKey = (e: KeyboardEvent) => { accepted = reveal.config.keyboardCondition?.(e); };
+            document.body.addEventListener("keydown", onKey, { once: true });
+            document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+            return accepted;
+        };
+
+        try {
+            holder.tabManager = { getActiveContext: () => ({ ntxId: "ntx-other" }) };
+            expect(accepts()).toBe(false);
+            holder.tabManager = { getActiveContext: () => ({ ntxId: "ntx-deck" }) };
+            expect(accepts()).toBe(true);
+            // A presentation outside any tab, such as the print view, has no other to yield to.
+            holder.tabManager = { getActiveContext: () => ({ ntxId: "ntx-other" }) };
+            await show({ ntxId: undefined });
+            expect(accepts()).toBe(true);
+        } finally {
+            holder.tabManager = tabManager;
+        }
+    });
+
+    it("keeps the rendered slide until its editor is ready, then swaps the two", async () => {
+        const { props, show, find } = await setUp();
+        const contents = () => [ ...find("#slide-first").children ].map((child) => child.className.trim());
+
+        await show({ editedNoteId: "first" });
+        expect(contents()).toEqual(
+            [ "slide-content", "slide-content slide-editor slide-editor-pending" ]);
+        expect(props.onEditorHost).toHaveBeenLastCalledWith(find(".slide-editor"));
+
+        await show({ editedNoteId: "first", isEditorReady: true });
+        expect(contents()).toEqual([ "slide-content slide-editor" ]);
+
+        // The content the editor closed with stands in for the model, which is older.
+        await show({ closingContents: { first: { __html: "typed" } } });
+        expect(find("#slide-first .slide-content").innerHTML).toBe("typed");
+        await show();
+        expect(find("#slide-first .slide-content").innerHTML).toBe("saved");
+        expect(props.onEditorHost).toHaveBeenLastCalledWith(null);
+
+        // A canvas is edited through the slot, so its slide gives no host for a text editor.
+        props.onEditorHost.mockClear();
+        await show({ editedNoteId: "drawing" });
+        expect(find("#slide-drawing").classList.contains("edited-canvas-slide")).toBe(true);
+        expect(props.onEditorHost).not.toHaveBeenCalled();
     });
 });
 

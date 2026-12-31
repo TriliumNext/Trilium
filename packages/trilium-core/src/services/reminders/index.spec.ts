@@ -1,12 +1,16 @@
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    REMINDER_HANDLERS, REMINDER_PRODUCER_NAME, type TriliumNotification
+} from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import config from "../config.js";
 import { getContext } from "../context.js";
 import events from "../events.js";
+import { getBackendActions } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
+import ws from "../ws.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     getReminderService,
@@ -17,7 +21,12 @@ import {
     setReminderService,
     startReminders
 } from "./index.js";
+import { queryReminderList } from "./list.js";
+import {
+    getReminderIndex, MESSAGE_MAX_WAIT_MS, type ReminderIndex, setReminderIndex
+} from "./reminder_index.js";
 import type ReminderService from "./service.js";
+import { TICK_MAX_MS } from "./service.js";
 
 const SNOOZED = "k3Jd82LmQp0x 2026-12-14T09:00 snoozed 2026-12-13T07:00:00.000Z "
     + "2026-12-13T09:20:00Z 2026-12-13T07:20:04.512Z";
@@ -39,6 +48,10 @@ describe("mergeServiceLabel", () => {
             label("reminder:state", SNOOZED))).toBe("local");
         expect(mergeServiceLabel(label("reminder:activated", "all 2026-12-04T11:00:00.000Z"),
             label("reminder:activated", "all 2026-12-04T10:00:00.000Z"))).toBe("local");
+        expect(mergeServiceLabel(label("reminder:activated", "end 2026-12-04T10:00:00.000Z"),
+            label("reminder:activated", "end 2026-12-04T11:00:00.000Z"))).toBe("incoming");
+        expect(mergeServiceLabel(label("reminder:activated", "start 2026-12-04T11:00:00.000Z"),
+            label("reminder:activated", "start 2026-12-04T10:00:00.000Z"))).toBe("local");
     });
 
     it("lets a value that counts win over one that does not", () => {
@@ -85,6 +98,17 @@ describe("the service of the database", () => {
         initReminders();
     });
 
+    it("runs the buttons of the cards of every class on a backend", () => {
+        initReminders();
+        const actions = [ { id: "snooze", caption: "Snooze" } ];
+        for (const handler of [ ...REMINDER_HANDLERS, "trilium:reminders:other" ]) {
+            const card = { id: `${REMINDER_PRODUCER_NAME}:a1`, producer: REMINDER_PRODUCER_NAME,
+                handler, actions } as TriliumNotification;
+            expect(getBackendActions(card), handler)
+                .toEqual(REMINDER_HANDLERS.includes(handler) ? actions : []);
+        }
+    });
+
     it("holds every card through the gate until a service vouches for it", () => {
         const card = { notificationId: "abcdefghijkl000000001", tag: CARD_TAG };
         expect(isCardHeld(card)).toBe(true);
@@ -106,6 +130,8 @@ describe("the service of the database", () => {
         expect(register.mock.lastCall?.[0]).toBe(REMINDER_PRODUCER_NAME);
         expect(gate?.isAnnounced?.(card)).toBe(false);
         gate?.onAlerted?.(card);
+        gate?.onAlertPending?.(card);
+        gate?.onAlertDropped?.(card);
 
         const service = fakeService();
         setReminderService(service as unknown as ReminderService);
@@ -113,6 +139,10 @@ describe("the service of the database", () => {
         expect(service.isAnnounced).toHaveBeenCalledWith(card);
         gate?.onAlerted?.(card);
         expect(service.onAlerted).toHaveBeenCalledWith(card);
+        gate?.onAlertPending?.(card);
+        expect(service.onAlertPending).toHaveBeenCalledWith(card);
+        gate?.onAlertDropped?.(card);
+        expect(service.onAlertDropped).toHaveBeenCalledWith(card);
     });
 
     it("hands the service the local writes, the entity events and a converged sync", () => {
@@ -123,6 +153,8 @@ describe("the service of the database", () => {
         expect(service.onLocalAttributeWrite).toHaveBeenCalledWith(before, null);
 
         events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+        events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n0" },
+            isExpansion: true });
         events.emit(events.ENTITY_CHANGED, { entityName: "branches", entity: { noteId: "n1" } });
         expect(service.onLocalEntityChange).toHaveBeenCalledTimes(1);
         expect(service.onLocalEntityChange).toHaveBeenCalledWith("branches", { noteId: "n1" });
@@ -142,6 +174,77 @@ describe("the service of the database", () => {
         events.emit(events.ENTER_PROTECTED_SESSION);
         expect(service.onProtectedSessionOpened).toHaveBeenCalledTimes(1);
     });
+
+    it("hands the index of the list every event that changes the list, after its first query",
+        () => {
+            initReminders();
+            const index = {
+                onAttributeWrite: vi.fn(), onEntityEvent: vi.fn(), onSyncedChange: vi.fn(),
+                onSyncedDeletion: vi.fn(), onProtectedSession: vi.fn(), onBeccaReloaded: vi.fn()
+            };
+            // Before the first query no index exists, and an event reaches nothing.
+            setReminderIndex(null);
+            events.emit(events.ENTITY_CHANGED, { entityName: "notes", entity: { noteId: "n0" } });
+            reminderHooks.takeAttributeWrite(null, null);
+
+            setReminderIndex(index as unknown as ReminderIndex);
+            try {
+                const row = { noteId: "n1" } as StoredAttributeRow;
+                reminderHooks.takeAttributeWrite(null, row);
+                events.emit(events.ENTITY_CREATED,
+                    { entityName: "branches", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "branches", entity: { noteId: "n1" }, isExpansion: true });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "notes", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_DELETED,
+                    { entityName: "notes", entity: { noteId: "n2" } });
+                events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+                events.emit(events.ENTITY_CHANGE_SYNCED, { entityName: "notes",
+                    entityRow: { noteId: "n3" } });
+                events.emit(events.ENTITY_DELETE_SYNCED, { entityName: "notes", entityId: "n4" });
+                events.emit(events.ENTER_PROTECTED_SESSION);
+                events.emit(events.LEAVE_PROTECTED_SESSION);
+                events.emit(events.BECCA_RELOADED);
+                expect(index.onAttributeWrite).toHaveBeenCalledWith(null, row);
+                expect(index.onEntityEvent.mock.calls).toEqual([
+                    [ "created", "branches", { noteId: "n1" } ],
+                    [ "changed", "notes", { noteId: "n1" } ],
+                    [ "deleted", "notes", { noteId: "n2" } ]
+                ]);
+                expect(index.onSyncedChange).toHaveBeenCalledWith("notes", { noteId: "n3" });
+                expect(index.onSyncedDeletion).toHaveBeenCalledWith("notes", "n4");
+                expect(index.onProtectedSession.mock.calls).toEqual([ [ true ], [ false ] ]);
+                expect(index.onBeccaReloaded).toHaveBeenCalledTimes(1);
+            } finally {
+                setReminderIndex(null);
+            }
+        });
+
+    it("builds the index of the list by its factory, which tells the clients of a change",
+        async () => {
+            initReminders();
+            setReminderIndex(null);
+            const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const index = getReminderIndex();
+            vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+            try {
+                const query = getContext().init(async () => await queryReminderList({}));
+                await vi.advanceTimersByTimeAsync(100);
+                await query;
+                // A tick that finds the clock set back sends the message, and reads in the
+                // background after the default yield.
+                vi.setSystemTime(Date.now() - 60 * 60 * 1000);
+                await vi.advanceTimersByTimeAsync(TICK_MAX_MS + MESSAGE_MAX_WAIT_MS);
+                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed",
+                    revision: expect.any(String) });
+                expect(index.getState()).toBe("ready");
+            } finally {
+                vi.useRealTimers();
+                index.stop();
+                setReminderIndex(null);
+            }
+        });
 
     it("reads whether the category of reminders is off", () => {
         for (const [ value, isOff ] of [ [ "[\"reminder\"]", true ], [ "[\"general\"]", false ],
@@ -164,6 +267,8 @@ function fakeService() {
         isHeld: vi.fn(() => false),
         isAnnounced: vi.fn(() => true),
         onAlerted: vi.fn(),
+        onAlertPending: vi.fn(),
+        onAlertDropped: vi.fn(),
         stop: vi.fn(),
         onLocalAttributeWrite: vi.fn(),
         onLocalEntityChange: vi.fn(),

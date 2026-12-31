@@ -281,6 +281,19 @@ describe("GeoMapProperties", () => {
         expect(mocks.setLabel).toHaveBeenCalledWith(note.noteId, "map:style", TILE_URL);
     });
 
+    it("writes nothing for a tileset URL left as it was or emptied, and drops the error", () => {
+        draw({ "#map:style": TILE_URL });
+        const url = query<HTMLInputElement>(".geo-map-tiles-url");
+
+        for (const value of [ TILE_URL, "" ]) {
+            type(url, "https://tiles.example.org/map.png");
+            expect(query(".geo-map-tiles-url-error")).not.toBeNull();
+            type(url, value);
+            expect(query(".geo-map-tiles-url-error")).toBeNull();
+        }
+        expect(mocks.setLabel).not.toHaveBeenCalled();
+    });
+
     it("goes back to a built-in style by disabling the tileset, which it keeps", () => {
         const note = draw({ "#map:style": TILE_URL });
         expect(backgroundType()).toBe("geo-map.background-tiles");

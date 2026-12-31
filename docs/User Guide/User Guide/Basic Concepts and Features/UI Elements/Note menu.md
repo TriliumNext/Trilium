@@ -41,8 +41,9 @@ The two submenus in this section:
 *   <span class="tn-icon bx bx-import"></span> _Import files_ opens the import dialog, which imports files as children of the current note. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>. It is unavailable on <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
 *   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note without children, _Download_ takes the place of _Export_ and saves the note as a file. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
 *   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
+*   <span class="tn-icon bx bx-link"></span> _Copy link to note_ copies a link to the note, which also works when pasted into another application. See <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>.
 
-<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`).
+<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes, and notes of a plugin note type that draws them as a picture, list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`). An open Canvas also lists _Image…_, which opens its export dialog with more options, such as a dark or transparent background.
 
 ## Revisions
 
@@ -57,7 +58,7 @@ These entries manage the <a class="reference-link" href="../Notes/Note%20Revisi
 The following entries only appear on some notes:
 
 *   <span class="tn-icon bx bx-pencil"></span>_Edit note_ appears at the top of the menu when the note is currently read-only. It enables editing until the note is closed.
-*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, and sets whether long lines wrap in this note:
+*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and the note types of plugins that show their source beside a preview, and sets whether long lines wrap in this note:
     *   _Auto_ (the default) follows <a class="reference-link" href="Options.md">Options</a> → _Code Notes_ → _Wrap lines in code notes_.
     *   _On_ and _Off_ override it for this note only, by setting the `#wrapLines` label.
 *   <span class="tn-icon bx bx-paperclip"></span>_Convert into attachment_ appears on an image note that has no children and a single parent which is a <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> note. After a confirmation, it turns the image into an attachment of its parent note and opens it there. See <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>.
@@ -72,6 +73,7 @@ The following entries only appear on some notes:
 
 The <span class="tn-icon bx bx-wrench"></span>_Advanced_ submenu groups the actions that are needed less often:
 
+*   <span class="tn-icon bx bx-desktop"></span>_Create shortcut on desktop_ (desktop application only) puts a shortcut to the note on the desktop of the computer. See _Desktop shortcuts_ in <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>.
 *   <span class="tn-icon bx bx-file-find"></span>_Open externally_ (desktop application only) saves the note to a temporary file and opens it in the application that the operating system associates with it. Trilium watches the file: each time it is saved, a notification in the window it was opened from offers to upload the modified version back into the note, keeping the current content as a revision. A file that the operating system would run as a program, such as a `.exe`, `.bat`, `.ps1` or `.lnk` file, is not opened; _Open with..._ can still open it in an application you pick. It is unavailable on <a class="reference-link" href="../../Collections.md">Collections</a> and <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
 *   <span class="tn-icon bx bx-customize"></span>_Open with..._ (desktop application only) works like _Open externally_, but lets you pick the application to open the file with. See [Open with](#open-with) below.
 *   <span class="tn-icon bx bx-code"></span>_Note source_ shows the <a class="reference-link" href="../../Advanced%20Usage/Note%20source.md">Note source</a>, the content of the note exactly as it is stored.
@@ -104,12 +106,16 @@ The portal lists only the applications registered for the file's type. Text edit
 
 To make an editor appear without changing the default application, add it under `[Added Associations]` in `~/.config/mimeapps.list`, using the name of the editor's `.desktop` file:
 
-```toml
+```ini
 [Added Associations]
 text/html=org.gnome.TextEditor.desktop;
 ```
 
 The _Open with other application_ entry of most file managers adds the same line.
+
+## Reminders
+
+<span class="tn-icon bx bx-alarm"></span>_Set reminder…_ opens the reminders of the note in a dialog, where they can be added, changed and removed. See <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
 
 ## Deleting the note
 

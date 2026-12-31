@@ -215,7 +215,7 @@ describe("ContentEmbedMedia", () => {
     });
 
     it("follows the focus from player to player, which fires no event in this page", () => {
-        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout", "setInterval", "clearInterval" ] });
+        vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date" ] });
         registerTestCleanup(() => vi.useRealTimers());
         loadMedia.mockImplementation((_preview: unknown, wrapper: HTMLElement) => {
             wrapper.innerHTML = `<div class="include-note-content"><iframe></iframe></div>`;

@@ -166,9 +166,11 @@ function setExpanded(req: Request<{ branchId: string, expanded: string }>) {
         if (branch) {
             branch.isExpanded = !!expanded;
 
+            // `isExpansion` lets a listener skip a change that is about the shown tree alone.
             eventService.emit(eventService.ENTITY_CHANGED, {
                 entityName: "branches",
-                entity: branch
+                entity: branch,
+                isExpansion: true
             });
         }
     }

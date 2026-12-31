@@ -7,8 +7,8 @@ import { note, NoteBuilder } from "../../../test/becca_mocking.js";
 import NoteSet from "../note_set.js";
 import LabelComparisonExp from "./label_comparison.js";
 
-// SearchContext-like argument is unused by execute(), so we pass an empty object.
-const dummySearchContext = {} as any;
+// `execute()` reads only `canRead()` of the search context.
+const dummySearchContext = { canRead: () => true } as any;
 
 /** Build a NoteSet that contains every note currently registered in becca. */
 function allNotesSet() {

@@ -103,6 +103,10 @@ describe("rectangle recognition", () => {
         expect(recognizeRectangle(outline(box).slice(0, -33 * 3), 20)).toBeUndefined();
         expect(recognizeRectangle([ ...outline(box), ...outline(box) ], 20)).toBeUndefined();
         expect(recognizeRectangle(outline([ [ 0, 0 ], [ 15, 0 ], [ 15, 15 ], [ 0, 15 ] ]), 20)).toBeUndefined();
+
+        // Shading back and forth along one level line, which has no height.
+        const shading = [ 0, 100, 10, 90, 20, 80 ].flatMap((x) => [ x, 50, 0.5 ]);
+        expect(shapeToPoints(shading, 20, 0.5)).toBeUndefined();
     });
 
     it("takes a stroke around a triangle as that triangle, with a side along an axis if close", () => {
@@ -209,7 +213,9 @@ describe("ellipse recognition", () => {
             }
             expect(recognizeEllipse(points, 20)).toBeUndefined();
         }
-        // Three quarters of a circle, a circle drawn twice around and a small one.
+        // Three quarters of a circle, one left open a little less, one drawn twice around and a small one.
+        expect(recognizeEllipse(ring(80, 80, 0, 0, 320), 20)).toBeUndefined();
+        expect(recognizeEllipse(ring(80, 80, 0, 0, 345), 20)).toBeDefined();
         expect(recognizeEllipse(ring(80, 80, 0, 0, 270), 20)).toBeUndefined();
         expect(recognizeEllipse(ring(80, 80, 0, 0, 720), 20)).toBeUndefined();
         expect(recognizeEllipse(ring(8, 8), 20)).toBeUndefined();
@@ -275,6 +281,11 @@ describe("arrow recognition", () => {
         expect(recognizeArrow(path(start, tip), 20)).toBeUndefined();
         expect(recognizeArrow(path(start, tip, [ 140, 70 ]), 20)).toBeUndefined();
         expect(recognizeArrow(path(start, tip, [ 140, 70 ], tip, [ 130, 85 ]), 20)).toBeUndefined();
+        // A shaft that ends in one quick flick, barbs that do not meet at the tip, and a scribble at the tip.
+        expect(recognizeArrow([ ...path(start, tip), 140, 70, 0.5 ], 20)).toBeUndefined();
+        expect(recognizeArrow(path(start, tip, [ 140, 70 ], [ 145, 132 ]), 20)).toBeUndefined();
+        const scribble = path(start, tip, [ 140, 70 ], [ 110, 90 ], [ 130, 75 ], tip, [ 130, 110 ]);
+        expect(recognizeArrow(scribble, 20)).toBeUndefined();
         // A bent shaft, barbs across the shaft, barbs as long as the shaft and a small arrow.
         expect(recognizeArrow(path(start, [ 200, 160 ], tip, [ 140, 70 ], tip, [ 130, 110 ]), 20)).toBeUndefined();
         expect(recognizeArrow(path(start, tip, [ 105, 60 ], tip, [ 105, 140 ]), 20)).toBeUndefined();

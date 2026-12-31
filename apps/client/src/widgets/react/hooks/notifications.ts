@@ -5,8 +5,8 @@
  * of the channel changes, since it reads the channel's signals while it renders.
  */
 import {
-    bellShakes, getPanelPort, handlersVersion, hasIndeterminateProgress, isSilent, panelFeed,
-    pendingCount, progress, unreadCount
+    bellShakes, getPanelPort, handlersVersion, hasIndeterminateProgress, isSessionOpen, isSilent,
+    panelFeed, pendingCount, progress, unreadCount
 } from "../../notifications/panel_channel";
 
 /**
@@ -47,10 +47,11 @@ export function useNotificationSilent(): [ boolean, (isSilent: boolean) => void 
 }
 
 /**
- * The port of the panel. A component that calls it renders again when a handler is registered,
- * so that its buttons follow the handlers.
+ * The port of the panel. A component that calls it renders again when a handler is registered or a
+ * protected session opens, so that its buttons and its text follow them.
  */
 export function useNotificationPort() {
     void handlersVersion.value;
+    void isSessionOpen.value;
     return getPanelPort();
 }

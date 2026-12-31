@@ -200,7 +200,7 @@ Create a note and place it into the note tree
 
 `GET /notes` · `searchNotes`
 
-Search notes
+Search notes. Protected notes are left out, even while the protected session is open: a query neither returns them nor matches against their title, content or attributes.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -335,7 +335,7 @@ Returns a note identified by its ID
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -493,7 +493,7 @@ patch a note identified by the noteId with changes in the body
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
 | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
 | `mime` | `string` |
 | `isProtected` | `boolean` |
@@ -538,7 +538,7 @@ patch a note identified by the noteId with changes in the body
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -661,10 +661,19 @@ Updates note content identified by its ID
 
 **Request body** (required)
 
-New content of the note. Send text (such as the HTML of a text note) as `text/plain` and binary data (such as the file of an image or file note) as `application/octet-stream`; other content types are not accepted.
+New content of the note, stored as sent. Send text (such as the HTML of a text note) as `text/plain`, JSON (such as a canvas or spreadsheet) as `text/plain` or `application/json`, and binary data (such as the file of an image or file note) as `application/octet-stream`; other content types are refused with `400 UNSUPPORTED_CONTENT_TYPE`.
 
-*   `text/plain`: `string`
-*   `application/octet-stream`: `string (binary)`
+=== "`text/plain`: `string`"
+
+=== "`application/json`: `any`"
+
+    ```json
+    {
+        "key": "value"
+    }
+    ```
+
+=== "`application/octet-stream`: `string (binary)`"
 
 **Responses**
 
@@ -729,7 +738,7 @@ Exports ZIP file export of a given note subtree. To export whole document, use "
 
 `POST /notes/{noteId}/import` · `importZip`
 
-Imports ZIP file into a given note. For a token without `notifications:write`, the labels that define a reminder, which raises notifications, are saved disabled with the prefix `disabled:`: `reminder`, the `reminder:` labels and `notificationGroup`. The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium keeps for reminders, are never imported.
+Imports ZIP file into a given note. For a token without `notifications:write`, the labels that define a reminder, which raises notifications, are saved disabled with the prefix `disabled:`: `reminder`, the `reminder:` labels, `due`, the `due:` labels and `notificationGroup`. The labels `reminder:state`, `reminder:activated` and `reminder:mark`, which Trilium keeps for reminders, are never imported.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -1510,7 +1519,7 @@ create an attribute for a given note
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -1718,7 +1727,7 @@ deletes an attribute based on the attributeId supplied.
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -1887,7 +1896,7 @@ patch an attribute identified by the attributeId with changes in the body. For l
     </div>
     </div>
 
-=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
+=== "403: the label defines a reminder, which raises notifications: `reminder`, a `reminder:` label, `due`, a `due:` label or `notificationGroup`; and the token lacks `notifications:write` (`PERMISSION_DENIED`)"
 
     *   `application/json; charset=utf-8`: [`Error`](#schema-Error)
 
@@ -2066,7 +2075,7 @@ create an attachment
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2152,7 +2161,7 @@ Returns an attachment identified by its ID
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2283,7 +2292,7 @@ patch an attachment identified by the attachmentId with changes in the body. Onl
 | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
 | `role` | `string` |
 | `mime` | `string` |
-| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
 | `position` | `integer (int32)` |
 | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
 | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2324,7 +2333,7 @@ patch an attachment identified by the attachmentId with changes in the body. Onl
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2417,10 +2426,19 @@ Updates attachment content identified by its ID
 
 **Request body** (required)
 
-New content of the attachment. Send text as `text/plain` and binary data (such as an image or a PDF) as `application/octet-stream`; other content types are not accepted.
+New content of the attachment, stored as sent. Send text as `text/plain`, JSON as `text/plain` or `application/json`, and binary data (such as an image or a PDF) as `application/octet-stream`; other content types are refused with `400 UNSUPPORTED_CONTENT_TYPE`.
 
-*   `text/plain`: `string`
-*   `application/octet-stream`: `string (binary)`
+=== "`text/plain`: `string`"
+
+=== "`application/json`: `any`"
+
+    ```json
+    {
+        "key": "value"
+    }
+    ```
+
+=== "`application/octet-stream`: `string (binary)`"
 
 **Responses**
 
@@ -2719,7 +2737,7 @@ returns an "inbox" note, into which note can be created. Date will be used depen
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -2832,7 +2850,7 @@ returns a day note for a given date. Gets created if doesn't exist.
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -2945,7 +2963,7 @@ Returns the day note for the first day of the week containing the given date, ho
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3058,7 +3076,7 @@ Returns a week note for a given ISO week (format YYYY-Www, e.g., 2025-W01). The 
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3171,7 +3189,7 @@ Returns a month note for a given month (format YYYY-MM, e.g., 2022-02). The note
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3284,7 +3302,7 @@ Returns a year note for a given year (format YYYY, e.g., 2022). The note is crea
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3563,13 +3581,13 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
 | `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
 | `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
 | `description` | `string`  <br>Plain text, which can have line breaks. |
-| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note. |
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
-| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
 | `progressLabel` | `string` |
 | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
@@ -3624,7 +3642,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -3689,7 +3707,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -4149,7 +4167,7 @@ Returns the notification with the given id
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -4428,7 +4446,7 @@ The text can be changed only by the token that raised the notification. A notifi
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -4642,15 +4660,17 @@ Returns what an answer to the notification of a reminder needs: whether it waits
     | `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
     | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
     | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+    | `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
     | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+    | `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
     | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
     | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
     | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
-    | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
-    | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+    | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
+    | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry or of a task, which a new start moves with all of its reminders |
     | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+    | `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
     | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
 
     </div>
@@ -4661,6 +4681,7 @@ Returns what an answer to the notification of a reminder needs: whether it waits
         "id": "backup",
         "raisedAt": "2021-12-31 19:18:11.930Z",
         "noteId": "evnnmvHTCgIn",
+        "class": "reminder",
         "occurrence": "2026-12-14T09:00",
         "isWaiting": true,
         "answer": "snoozed",
@@ -4670,6 +4691,7 @@ Returns what an answer to the notification of a reminder needs: whether it waits
         "asksForReschedule": true,
         "isEntryDate": true,
         "start": "2026-12-14 09:00",
+        "notifyBefore": "start",
         "zone": "Europe/Bucharest"
     }
     ```
@@ -4755,7 +4777,7 @@ Snoozes the notification of a reminder, as its Snooze button does, on every devi
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 </div>
 <div class="trilium-multicolumn-column">
@@ -4940,7 +4962,7 @@ Snoozes the notification of a reminder, as its Snooze button does, on every devi
 
 `POST /notifications/{id}/dismiss` · `dismissNotificationReminder`
 
-Dismisses the notification of a reminder, as its Dismiss button does, on every device. With `start`, the reminder also moves to that date, for a reminder that asks for a new date, does not repeat, and is no calendar entry whose dates other notes read; a date that the reminder cannot take is refused before anything is written, and the date that the reminder already has moves nothing. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
+Dismisses the notification of a reminder, as its Dismiss button does, on every device. With `start`, the reminder also moves to that date, for a reminder that asks for a new date, does not repeat, and is no calendar entry or task whose dates other notes read; a date that the reminder cannot take is refused before anything is written, and the date that the reminder already has moves nothing. The request names the notification that it answers by its `raisedAt`. The notification is replaced by a read entry where the list can keep one; while the category of reminders is turned off, it is removed instead. The answer counts either way, so a later 404 for the id says nothing about it.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -5369,7 +5391,7 @@ The reminders of notes, found by the dates of their occurrences.
 
 `GET /reminders` · `searchReminders`
 
-Returns the reminders that have an occurrence in a range of dates, each with the note that reminds and the occurrence that was found: the earliest one that is not dismissed, which can be one that is still going on. A program creates and removes a reminder by writing its `#reminder` label through the attribute routes.
+Returns the reminders that have an occurrence in a range of dates, each with the note that reminds and the occurrence that was found: the earliest one that is not dismissed, which can be one that is still going on. The due dates that notify are among them, with the class `due`. A program creates and removes a reminder by writing its `#reminder` or `#due` label through the attribute routes.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -5378,8 +5400,9 @@ Returns the reminders that have an occurrence in a range of dates, each with the
 | Name | Description |
 | --- | --- |
 | `range`  <br>_required_ | `string`  <br>a date (`2027-03-16`), a date and a time, a time, a month, a year or a relative date (`TODAY+6`), alone or two joined by an arrow (`TODAY -> TODAY+6`); `TODAY` and `NOW` follow the clock of the server |
+| `class` | `string`  <br>only the reminders of one class: `due` for the due dates that notify, or `reminder` for the others; without it, both. One of `reminder`, `due`. |
 | `includeDismissed` | `boolean`  <br>set to 'true' to include the occurrences that were dismissed |
-| `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with a lead time |
+| `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the calculated time of each of its notifications: the start minus the lead time of the notification about the start, and the end minus the lead time of the notification about the end |
 | `startsAfter` | `string`  <br>only an occurrence that starts after this date or time counts, such as `NOW` for the next start of each reminder; a date counts until its end |
 | `ancestorNoteId` | [`EntityId`](#schema-EntityId)  <br>search only in the subtree of this note. By default the whole tree is searched. |
 | `ancestorDepth` | `string`  <br>how deep under the ancestor the notes can lie, such as `eq1` or `lt4` |
@@ -5408,17 +5431,22 @@ Returns the reminders that have an occurrence in a range of dates, each with the
         "results": [
             {
                 "noteId": "evnnmvHTCgIn",
-                "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
+                "class": "due",
+                "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist",
+                "notifyBefore": "start",
                 "startDate": "2027-03-16",
                 "startTime": "14:30",
                 "endDate": "string",
                 "endTime": "string",
                 "recurrence": "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
                 "description": "string",
-                "notifyInAdvanceMinutes": 30,
+                "notifyBeforeStartMinutes": 30,
+                "notifyBeforeEndMinutes": 10,
+                "priority": "low",
                 "snoozeMinutes": 0,
                 "askForReschedule": true,
                 "trackOngoingProgress": true,
+                "isSuppressed": true,
                 "occurrence": {
                     "date": "2027-03-16",
                     "time": "14:30",
@@ -6028,7 +6056,7 @@ The same data is served by GET /api/metrics to the web session.
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
 | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
 | `mime` | `string` |
 | `isProtected` | `boolean` |
@@ -6074,7 +6102,7 @@ Attachment is owned by a note, has title and content
 | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
 | `role` | `string` |
 | `mime` | `string` |
-| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
 | `position` | `integer (int32)` |
 | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
 | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -6203,8 +6231,8 @@ Represents a recent change event (creation, modification, or deletion).
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title at the time of the change (may be "\[protected\]" for protected notes) |
-| `current_title` | `string`  <br>Current title of the note (may be "\[protected\]" for protected notes) |
+| `title` | `string`  <br>Title at the time of the change, or "\[protected\]" for protected notes |
+| `current_title` | `string`  <br>Current title of the note, or "\[protected\]" for protected notes |
 | `current_isDeleted` | `boolean`  <br>Whether the note is currently deleted |
 | `current_deleteId` | `string`  <br>Delete ID if the note is deleted |
 | `current_isProtected` | `boolean`  <br>Whether the note is protected |
@@ -6260,7 +6288,7 @@ Example: `backup`
 
 Type: `string`
 
-One of `general`, `reminder`, `security`, `softwareUpdate`.
+One of `general`, `reminder`, `security`.
 
 ### <a id="schema-NotificationState"></a>`NotificationState`
 
@@ -6287,13 +6315,13 @@ A notification needs a title, a noteId or a link.
 | `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
 | `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
 | `description` | `string`  <br>Plain text, which can have line breaks. |
-| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note. |
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
-| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
 | `progressLabel` | `string` |
 | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
@@ -6311,7 +6339,7 @@ A stored notification. The text of a notification about a protected note is priv
 | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
 | `type` | `string`  <br>One of `standard`, `persistent`. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
 | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
 | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
 | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -6352,15 +6380,17 @@ A stored notification. The text of a notification about a protected note is priv
 | `id`  <br>_required_ | [`NotificationId`](#schema-NotificationId) |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
+| `class`  <br>_required_ | `string \| null`  <br>`due` for a due date, `reminder` for another reminder, and null while the instance does not have the reminder, which changed or was removed. One of `reminder`, `due`, `null`. |
 | `occurrence`  <br>_required_ | `string`  <br>the occurrence of the notification, in the zone of the reminders. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?`. |
-| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer |
+| `isWaiting`  <br>_required_ | `boolean`  <br>whether a program can answer the notification, which an answer that the instance knows covers no longer; false also for a date that counts no more, since its task is done or canceled, or moved on to its next date, or since the reminder lost the date, for example through `#recurrenceException` |
 | `answer` | `string`  <br>how the occurrence was answered, as it counts now, for a notification that does not wait; the entry in the list can show another device's answer. One of `snoozed`, `dismissed`. |
 | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
 | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
-| `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
-| `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
+| `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
+| `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry or of a task, which a new start moves with all of its reminders |
 | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+| `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
 | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
 
 ### <a id="schema-ReminderSearchResponse"></a>`ReminderSearchResponse`
@@ -6371,22 +6401,27 @@ A stored notification. The text of a notification about a protected note is priv
 
 ### <a id="schema-Reminder"></a>`Reminder`
 
-a reminder of a note; a field that the reminder does not set is left out
+one notification of a reminder of a note, about its start or its end; a reminder that notifies about both is two of them. The fields are those of the label as written, without an option that the reminder ignores, and a field at its default is left out
 
 | Property | Description |
 | --- | --- |
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
-| `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value |
+| `class` | `string`  <br>`due` for a due date that notifies, left out for another reminder. One of `due`. |
+| `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value; `due:<noteId>` for the due date of a task, and `due:<noteId>@<value>` for a `#due` label |
+| `notifyBefore`  <br>_required_ | `string`  <br>whether the notification is about the start or the end of the event. One of `start`, `end`. |
 | `startDate`  <br>_required_ | `string`  <br>the date of the reminder, as its label writes it; for a repeating reminder, its first date |
 | `startTime` | `string`  <br>the time of the reminder; without it, the reminder comes at the time of the All-day reminders setting |
 | `endDate` | `string`  <br>the last day of the event, where the label writes one |
 | `endTime` | `string`  <br>the time at which the event ends, where the label writes one |
 | `recurrence` | `string`  <br>the rule that repeats the reminder |
 | `description` | `string`  <br>the text of the notification |
-| `notifyInAdvanceMinutes` | `integer`  <br>how many minutes before the start the notification comes; each 1,440 minutes count as one calendar day |
-| `snoozeMinutes` | `integer`  <br>how many minutes the Snooze button suggests |
+| `notifyBeforeStartMinutes` | `integer \| boolean`  <br>how many minutes before the start the notification about the start comes, each 1,440 minutes counted as one calendar day; false for no notification about the start, left out for the start itself |
+| `notifyBeforeEndMinutes` | `integer \| boolean`  <br>how many minutes before the end the notification about the end comes, 0 for the end itself; left out for no notification about the end |
+| `priority` | `string`  <br>the attention level of the notifications, left out for medium. One of `low`, `high`. |
+| `snoozeMinutes` | `integer`  <br>how many minutes Custom starts from, in the list that the Snooze button opens |
 | `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
-| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
+| `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, an upcoming feature which has no effect yet |
+| `isSuppressed` | `boolean`  <br>true for a reminder of a task that is done or canceled, while no date of it is left that notifies; left out otherwise |
 | `occurrence` | [`ReminderOccurrence`](#schema-ReminderOccurrence)  <br>the occurrence of a reminder that the search found, on the wall clock of the reminder zone |
 
 ### <a id="schema-ReminderOccurrence"></a>`ReminderOccurrence`
@@ -6397,8 +6432,8 @@ the occurrence of a reminder that the search found, on the wall clock of the rem
 | --- | --- |
 | `date`  <br>_required_ | `string`  <br>the start date of the occurrence; a year outside 0000 to 9999 has a sign and six digits |
 | `time` | `string`  <br>the start time of the occurrence, left out for a reminder without a time |
-| `notifyDate`  <br>_required_ | `string`  <br>the date on which the notification is calculated to come |
-| `notifyTime`  <br>_required_ | `string`  <br>the time at which the notification is calculated to come |
+| `notifyDate`  <br>_required_ | `string`  <br>the date on which the notification of this result, about the start or the end, is calculated to come |
+| `notifyTime`  <br>_required_ | `string`  <br>the time at which the notification of this result is calculated to come |
 | `isDismissed`  <br>_required_ | `boolean`  <br>whether the last answer of the reminder covers the occurrence |
 
 ### <a id="schema-SnoozeReminder"></a>`SnoozeReminder`
@@ -6406,7 +6441,7 @@ the occurrence of a reminder that the search found, on the wall clock of the rem
 | Property | Description |
 | --- | --- |
 | `raisedAt`  <br>_required_ | [`UtcDateTime`](#schema-UtcDateTime) |
-| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the duration that the Snooze button suggests |
+| `duration` | `string`  <br>from 1m to 366d, in days, hours and minutes; without it, the snooze duration of the reminder, or 10 minutes |
 
 ### <a id="schema-DismissReminder"></a>`DismissReminder`
 

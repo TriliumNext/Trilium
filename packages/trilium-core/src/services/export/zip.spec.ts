@@ -141,6 +141,37 @@ describe.skipIf(isBrowserRuntime)("zip export (real DB)", () => {
     afterAll(() => initZipExportProviderFactory(platformFactory));
 
     describe("exportToZip", () => {
+        it("keeps the translations of the labels of a script, also in a safe import", async () => {
+            const importZip = (await import("../import/zip.js")).default;
+            const TaskContext = (await import("../task_context.js")).default;
+            const { note, branch } = createNote("root", {
+                title: "Script", content: "1;", type: "code",
+                mime: "application/javascript;env=frontend"
+            });
+            const labels = {
+                executeTitle: "Insert diagram", "locale:ro:executeTitle": "Inserare diagramă",
+                greeting: "Hello", "locale:en_GB:greeting": "#Hiya \"you\""
+            };
+            getContext().init(() => {
+                for (const [ name, value ] of Object.entries(labels)) {
+                    note.addLabel(name, value);
+                }
+            });
+
+            for (const format of [ "html", "markdown" ] as const) {
+                const { buffer } = await exportSubtree(branch, format);
+                for (const safeImport of [ false, true ]) {
+                    const context = new TaskContext(
+                        "no-progress-reporting", "importNotes", { safeImport });
+                    const imported = await getContext().init(() =>
+                        importZip.importZip(context, buffer, becca.getNoteOrThrow("root")));
+                    const importedLabels = Object.fromEntries(imported.getOwnedAttributes("label")
+                        .map(({ name, value }) => [ name, value ]));
+                    expect(importedLabels, `${format}, ${safeImport}`).toMatchObject(labels);
+                }
+            }
+        });
+
         it("produces a meta file plus the note's data file and sets the zip headers", async () => {
             const { note } = createNote("root", { title: "ExportRoot", content: "<p>body text</p>" });
             const branch = note.getParentBranches()[0];
@@ -950,6 +981,46 @@ describe.skipIf(isBrowserRuntime)("zip export (real DB)", () => {
 
             // A markdown code note stores Markdown, not HTML, so the HTML link rewriter can't reach it.
             expect(dataFile).toContain("[the target](MdTarget.html)");
+        });
+
+        it("keeps the links in code through an export and back, in every format", async () => {
+            const { note: parent } = createNote("root", { title: "CodeParent", content: "" });
+            const { note: target } = createNote(parent.noteId, { title: "CodeTarget" });
+            const image = `api/images/${target.noteId}/a.png`;
+            const htmlExample = `href="#root/${target.noteId}" src="${image}"`;
+            createNote(parent.noteId, {
+                title: "CodeText",
+                content: `<pre><code class="language-text-html">${htmlExample}</code></pre>`
+                    + `<p><a href="#root/${target.noteId}">real</a></p>`
+            });
+            const markdownExample = `\`[a](#root/x/${target.noteId}) ![b](${image})\``;
+            createNote(parent.noteId, {
+                title: "CodeMarkdown",
+                type: "code",
+                mime: "text/x-markdown",
+                content: `${markdownExample} [real](#root/${target.noteId})`
+            });
+
+            for (const format of [ "html", "markdown" ] as const) {
+                const branch = parent.getParentBranches()[0];
+                const { buffer, entries } = await exportSubtree(branch, format);
+                const extension = format === "html" ? "html" : "md";
+                expect(entries[`CodeParent/CodeText.${extension}`].toString())
+                    .toContain(htmlExample);
+                expect(entries["CodeParent/CodeMarkdown.md"].toString())
+                    .toBe(`${markdownExample} [real](CodeTarget.${extension})`);
+
+                const TaskContext = (await import("../task_context.js")).default;
+                const importZip = (await import("../import/zip.js")).default;
+                const context = new TaskContext("no-progress-reporting", "importNotes", {});
+                const imported = await getContext().init(() =>
+                    importZip.importZip(context, buffer, becca.getNoteOrThrow("root")));
+                const [ newTarget, text, markdown ] = imported.getChildNotes();
+                expect(text.getContent()).toContain(htmlExample);
+                expect(text.getContent()).toContain(`<a href="#root/${newTarget.noteId}">real</a>`);
+                expect(markdown.getContent())
+                    .toBe(`${markdownExample} [real](#root/${newTarget.noteId})`);
+            }
         });
 
         it("refuses to export a subtree whose own root is marked #excludeFromExport", async () => {

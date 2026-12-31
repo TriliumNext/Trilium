@@ -13,9 +13,11 @@ import appContext, { type CommandNames } from "../components/app_context.js";
 import type FAttachment from "../entities/fattachment.js";
 import type FNote from "../entities/fnote.js";
 import type { AttachmentAction } from "../services/attachment_actions.js";
+import { copyReferenceWithToast } from "../services/clipboard_ext.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
 import type { ViewScope } from "../services/link.js";
+import { calculateHash } from "../services/navigation_state.js";
 import open, { openUrlExternally } from "../services/open.js";
 import utils, { escapeHtml, isMobile, isShare } from "../services/utils.js";
 import { DISPLAY_MODE_OPTIONS } from "../widgets/type_widgets/helpers/split_editor_mode.js";
@@ -96,11 +98,18 @@ const POSITION_TILE_ICONS: Record<PositionValue, string> = {
 
 let lastMenuRequest = 0;
 
+/**
+ * Opens the menu of a link to `notePath`. `extraItems` follow the note's own items, for a view that
+ * offers actions of its own on the note, such as setting a task's due date. `onSelect` runs when
+ * any item is picked, for a host that then closes, such as the launch bar's calendar.
+ */
 async function openContextMenu(
     notePath: string,
     e: LinkMenuOrigin,
     viewScope: ViewScope = {},
-    hoistedNoteId: string | null = null
+    hoistedNoteId: string | null = null,
+    extraItems: MenuItem<CommandNames>[] = [],
+    onSelect?: () => void
 ) {
     const request = ++lastMenuRequest;
     const noteId = getNoteId(notePath);
@@ -118,8 +127,14 @@ async function openContextMenu(
     contextMenu.show({
         x: e.pageX,
         y: e.pageY,
-        items: [ ...getItems(e), ...ownItems ],
-        selectMenuItemHandler: ({ command }) => handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId),
+        items: [
+            ...getItems(e), ...getReminderItems(noteId, viewScope), ...getCopyItems(notePath, viewScope),
+            ...ownItems, ...extraItems
+        ],
+        selectMenuItemHandler: ({ command }) => {
+            onSelect?.();
+            handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId);
+        },
         ...(editor ? keepEditorFocused(editor) : {})
     });
 }
@@ -148,8 +163,8 @@ async function openEmbedContextMenu(e: LinkMenuOrigin) {
 
 /**
  * The entries of the menu of the toolbar of a link to `notePath` in a text note being edited, for
- * the editor's `linkMenu`: `target`, the places to open the note in, `actions`, the groups of the
- * actions on an attachment the link points to, and `afterUnlink`, deleting the attachment,
+ * the editor's `linkMenu`: `target`, the places to open the note in, `actions`, _Copy link_ then the
+ * groups of the actions on an attachment the link points to, and `afterUnlink`, deleting the attachment,
  * converting a reference link to an embed, then the attachment into a note. `element` is the
  * reference link, or the editable for a link in the text. `run` wraps the action of an entry, as
  * the menu runs it.
@@ -202,7 +217,12 @@ async function getLinkToolbarEntries(
     const toEntries = (items: (ActionItem | null)[]) => items
         .filter((item) => item !== null)
         .map((item) => toEntry(item, item.handler));
-    return { target, actions: actions.map(toEntries), afterUnlink: toEntries(afterUnlink) };
+    const copyGroup = [ getCopyItem(notePath, viewScope) ];
+    return {
+        target,
+        actions: [ copyGroup, ...actions ].map(toEntries),
+        afterUnlink: toEntries(afterUnlink)
+    };
 }
 
 /**
@@ -348,6 +368,44 @@ function getOpenItems(e: LinkMenuOrigin | GeoMouseEvent): OpenItem[] {
         { title: !isMobileSplitOpen ? t("link_context_menu.open_note_in_new_split") : t("link_context_menu.open_note_in_other_split"), command: "openNoteInNewSplit", uiIcon: "bx bx-dock-right" },
         { title: t("link_context_menu.open_note_in_new_window"), command: "openNoteInNewWindow", uiIcon: "bx bx-window-open" }
     ];
+}
+
+/**
+ * The item that opens the reminders of the linked note, after Quick edit and a separator. A shared
+ * page, a link to an attachment and a link to an options or help page have none.
+ */
+function getReminderItems(noteId: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
+    const isOptionsOrHelp = noteId.startsWith("_options") || noteId.startsWith("_help");
+    if (isShare || viewScope.viewMode === "attachments" || isOptionsOrHelp) {
+        return [];
+    }
+    return [ { kind: "separator" }, {
+        title: t("reminder_dialog.set_reminder"),
+        uiIcon: "bx bx-alarm",
+        handler: () => appContext.triggerCommand("showReminderDialog", { noteId })
+    } ];
+}
+
+/**
+ * The item that copies the link, as a link that other applications can open and that keeps the
+ * place it points to (such as blocks or a heading). A shared page has none.
+ */
+function getCopyItems(notePath: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
+    return isShare ? [] : [ { kind: "separator" }, getCopyItem(notePath, viewScope) ];
+}
+
+function getCopyItem(notePath: string, viewScope: ViewScope): ActionItem {
+    // `calculateHash()` leaves out `bookmark`, which the window's address does not keep.
+    const hash = calculateHash({ notePath, viewScope });
+    const { bookmark } = viewScope;
+    const href = bookmark
+        ? `${hash}${hash.includes("?") ? "&" : "?"}bookmark=${encodeURIComponent(bookmark)}`
+        : hash;
+    return {
+        title: t("link_context_menu.copy_link"),
+        uiIcon: "bx bx-link",
+        handler: () => void copyReferenceWithToast(href, { isPortable: true })
+    };
 }
 
 /** Opens the note in a popup over the current one. */
@@ -648,7 +706,7 @@ async function getConvertToEmbedItem(
     }
 
     // Imported on demand: `content_renderer` imports `link`, which imports this module.
-    const [ entity, { getEmbedBoxDefaults } ] = await Promise.all([
+    const [ entity, { getEmbedBoxDefaults, loadEmbedBoxInputs } ] = await Promise.all([
         getLinkedEntity(),
         import("../services/content_renderer.js")
     ]);
@@ -656,6 +714,7 @@ async function getConvertToEmbedItem(
         return null;
     }
 
+    await loadEmbedBoxInputs(entity);
     const box = getEmbedBoxDefaults(entity);
     return {
         title,

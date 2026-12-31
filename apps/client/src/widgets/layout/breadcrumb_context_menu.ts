@@ -6,7 +6,7 @@ import link_context_menu from "../../menus/link_context_menu";
 import { getDuplicateItems, type TreeCommandNames } from "../../menus/tree_context_menu";
 import attributes from "../../services/attributes";
 import branches from "../../services/branches";
-import { copyTextWithToast } from "../../services/clipboard_ext";
+import { copyNoteLinkWithToast, copyTextWithToast } from "../../services/clipboard_ext";
 import froca from "../../services/froca";
 import { t } from "../../services/i18n";
 import options from "../../services/options";
@@ -140,6 +140,17 @@ export function showEmptyAreaContextMenu(e: MouseEvent, parentComponent: Compone
                 checked: hideArchivedNotes
             },
             { kind: "separator" },
+            {
+                title: t("tree-context-menu.copy-link-to-note"),
+                command: "copyNoteLink",
+                uiIcon: "bx bx-link",
+                enabled: !!notePath,
+                handler: () => {
+                    if (notePath) {
+                        void copyNoteLinkWithToast(notePath);
+                    }
+                }
+            },
             {
                 title: t("tree-context-menu.copy-note-path-to-clipboard"),
                 command: "copyNotePathToClipboard",

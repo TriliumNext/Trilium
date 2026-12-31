@@ -40,14 +40,25 @@ export interface AttributeRemoval {
     isOwnerGoingAway?: () => boolean;
 }
 
+/** A write that changes attributes or branches, as its hook gets it before the write. */
+export interface StateChange {
+    /** Each row before the write, `null` for a new one, and after it, `null` for a deleted one. */
+    attributes?: { before: StoredAttributeRow | null; after: StoredAttributeRow | null }[];
+    branches?: { before: StoredBranchRow | null; after: StoredBranchRow | null }[];
+    /** The date of the write, as its rows carry it afterwards. Without one, it is now. */
+    changedAt: string | undefined;
+}
+
 /**
- * A change of an attribute or a branch that sync applied: the local row before it, `null` when
- * there was none, and the row that it left, `null` for an erasure.
+ * A change that sync applied: of an attribute or a branch, with the local row before it, `null`
+ * when there was none, and the row that it left, `null` for an erasure; or a new order of the
+ * children of a note.
  */
 export type TouchedChange =
     | { entityName: "attributes"; before: StoredAttributeRow | null;
         after: StoredAttributeRow | null }
-    | { entityName: "branches"; before: StoredBranchRow | null; after: StoredBranchRow | null };
+    | { entityName: "branches"; before: StoredBranchRow | null; after: StoredBranchRow | null }
+    | { entityName: "note_reordering"; before: null; after: { parentNoteId: string } };
 
 /**
  * The notes that a sync server holds back for its clients, in the answer of a pull. `notes` pairs
@@ -66,6 +77,13 @@ export interface ReminderHooks {
      * @throws only when the database fails, which fails the write of the caller.
      */
     recordRemoval(removal: AttributeRemoval): void;
+    /**
+     * Records the closings of tasks that a write ends, before the write and inside its
+     * transaction (`state_change.ts`).
+     *
+     * @throws only when the database fails, which fails the write of the caller.
+     */
+    recordStateChange(change: StateChange): void;
     /**
      * Which of two rows of one label of the service wins by its value (plan 3.4), or `null` to
      * leave the two to the date rule.
@@ -109,6 +127,7 @@ export interface ReminderHooks {
  */
 export const NO_REMINDER_RULES: Readonly<ReminderHooks> = {
     recordRemoval: () => {},
+    recordStateChange: () => {},
     mergeServiceLabel: () => null,
     takePullBatch: () => {},
     takePushBatch: () => {},

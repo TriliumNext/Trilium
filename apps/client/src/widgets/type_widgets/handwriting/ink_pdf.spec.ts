@@ -1,8 +1,10 @@
 import { PAGE_HEIGHT } from "@triliumnext/commons/src/lib/handwriting.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PageLayout, type SheetSpec } from "./ink_document";
-import PdfLayer, { fitPage, MAX_PAGE_PIXELS, type PdfPages, toSheetSize } from "./ink_pdf";
+import PdfLayer, {
+    fitPage, MAX_PAGE_PIXELS, openPdf as openPdfFile, type PdfPages, toSheetSize
+} from "./ink_pdf";
 
 describe("PDF layer", () => {
     const URL = "api/attachments/abc/open";
@@ -99,6 +101,37 @@ describe("PDF layer", () => {
         expect(renders).toHaveLength(2);
     });
 
+    it("draws a page in dark colors for dark paper, and none whose sheet is gone once it is drawn", async () => {
+        const pixels = { data: new Uint8ClampedArray([ 255, 255, 255, 255 ]) };
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+            { drawImage() {}, getImageData: () => pixels, putImageData() {} } as unknown as CanvasRenderingContext2D);
+        onTestFinished(() => void vi.restoreAllMocks());
+        const draw = (dark: boolean) => {
+            const drawImage = vi.fn();
+            layer.draw({ drawImage } as unknown as CanvasRenderingContext2D,
+                { minX: 0, minY: 1, maxX: 794, maxY: PAGE_HEIGHT }, dark);
+            return drawImage.mock.calls.map(([ drawnPicture ]) => drawnPicture);
+        };
+        draw(true);
+        await settle();
+        const [ light ] = draw(false);
+        const [ dark ] = draw(true);
+        expect(light).toBe(picture);
+        expect(dark).toBeInstanceOf(HTMLCanvasElement);
+        expect(dark).not.toBe(picture);
+        // The dark copy is made once.
+        expect(draw(true)).toEqual([ dark ]);
+        expect(draw(true)[0]).toBe(dark);
+
+        layout = new PageLayout(sheetsOf(URL, 3, 3));
+        redrawBounds.mockClear();
+        draw(false);
+        layout = new PageLayout([ { width: 794, height: 1123 } ]);
+        await settle();
+        expect(renders.at(-1)).toEqual([ URL, 3, PAGE_HEIGHT ]);
+        expect(redrawBounds).not.toHaveBeenCalled();
+    });
+
     it("draws the pages of several PDFs, and drops those of a PDF that is closed", async () => {
         layout = new PageLayout([ ...sheetsOf(URL, 0, 1), ...sheetsOf(OTHER, 0, 1) ]);
         drawSheets(0, 3);
@@ -186,5 +219,81 @@ describe("PDF layer", () => {
         await settle();
         expect(drawSheets(0)).toEqual([]);
         expect(openPdf).toHaveBeenCalledOnce();
+    });
+});
+
+describe("openPdf", () => {
+    const base = new URL("pdfjs/", document.baseURI).href;
+    const library = { GlobalWorkerOptions: { workerSrc: "" }, getDocument: vi.fn() };
+    const render = vi.fn((_options: { canvas: HTMLCanvasElement, viewport: object }) =>
+        ({ promise: Promise.resolve() }));
+    const cleanup = vi.fn();
+    const destroy = vi.fn();
+    const fetchPdf = vi.fn();
+    /** The sizes of the pages, in points. */
+    const pages = [ [ 960, 540 ], [ 300, 600 ] ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.doMock(`${base}build/pdf.mjs`, () => library);
+        vi.stubGlobal("fetch", fetchPdf);
+        fetchPdf.mockResolvedValue(new Response("%PDF"));
+        library.getDocument.mockReturnValue({
+            destroy,
+            promise: Promise.resolve({
+                numPages: pages.length,
+                getPage: async (pageNumber: number) => ({
+                    cleanup, render,
+                    getViewport: ({ scale }: { scale: number }) => {
+                        const [ width, height ] = pages[pageNumber - 1];
+                        return { width: width * scale, height: height * scale };
+                    }
+                })
+            })
+        });
+    });
+
+    afterEach(() => {
+        vi.doUnmock(`${base}build/pdf.mjs`);
+        vi.unstubAllGlobals();
+    });
+
+    it("reads the pages with the pdf.js that the app serves, and draws one", async () => {
+        const pdf = await openPdfFile("api/attachments/a/open");
+        expect(fetchPdf).toHaveBeenCalledExactlyOnceWith("api/attachments/a/open");
+        expect(library.GlobalWorkerOptions.workerSrc).toBe(`${base}build/pdf.worker.mjs`);
+        const [ { data, ...urls } ] = library.getDocument.mock.calls[0];
+        expect(new TextDecoder().decode(data)).toBe("%PDF");
+        expect(urls).toEqual({
+            cMapUrl: `${base}web/cmaps/`, iccUrl: `${base}web/iccs/`,
+            standardFontDataUrl: `${base}web/standard_fonts/`, wasmUrl: `${base}web/wasm/`
+        });
+        expect(pdf?.pageCount).toBe(2);
+        expect(pdf?.sizes).toEqual([ { width: 1280, height: 720 }, { width: 400, height: 800 } ]);
+
+        const page = await pdf?.render(1, 1201);
+        expect(page).toMatchObject({ width: 300, height: 600 });
+        expect([ page?.picture.width, page?.picture.height ]).toEqual([ 601, 1201 ]);
+        expect(render.mock.calls[0][0]).toMatchObject({
+            canvas: page?.picture, viewport: { width: 600.5, height: 1201 }
+        });
+        expect(cleanup).toHaveBeenCalledOnce();
+        expect(destroy).not.toHaveBeenCalled();
+        pdf?.destroy();
+        expect(destroy).toHaveBeenCalledOnce();
+    });
+
+    it("opens nothing for a PDF that is gone or damaged", async () => {
+        fetchPdf.mockResolvedValueOnce(new Response("", { status: 404 }));
+        expect(await openPdfFile("api/attachments/gone/open")).toBeUndefined();
+        expect(library.getDocument).not.toHaveBeenCalled();
+
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        library.getDocument.mockImplementation(() => ({
+            destroy, promise: Promise.reject(new Error("Invalid PDF structure"))
+        }));
+        expect(await openPdfFile("api/attachments/damaged/open")).toBeUndefined();
+        expect(logged).toHaveBeenCalledOnce();
+        logged.mockRestore();
     });
 });

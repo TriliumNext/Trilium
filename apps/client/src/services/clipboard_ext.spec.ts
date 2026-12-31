@@ -6,11 +6,15 @@ vi.mock("./i18n.js", async (importOriginal) => ({
     t: (key: string) => key
 }));
 
+import type FNote from "../entities/fnote.js";
+import froca from "./froca.js";
 import toast, { type ToastOptions } from "./toast.js";
 import utils from "./utils.js";
 import { buildNote } from "../test/easy-froca";
 import {
     canReadClipboardText, type CopiedContent, copyHtml, copyHtmlWithToast,
+    copyNoteLinkWithToast,
+    copyReferenceLinkWithToast,
     copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText,
     toReferenceLinkHtml
 } from "./clipboard_ext.js";
@@ -490,6 +494,67 @@ describe("copyHtmlWithToast", () => {
     });
 });
 
+describe("copyNoteLinkWithToast", () => {
+    it("copies the address of the note in a browser and an app link in the desktop app, by the whole path", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockImplementation((noteId) => (noteId === "noteId1"
+            ? { title: "My <note>" } as unknown as FNote
+            : undefined));
+        const copied = () => copyHtmlToClipboard.mock.lastCall;
+
+        // In a browser, the address of the page with the whole note path.
+        isElectron.mockReturnValue(false);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        const pageAddress = new URL("#root/parent/noteId1", document.baseURI).href;
+        expect(copied()).toEqual([ toReferenceLinkHtml(pageAddress, "My <note>"), pageAddress ]);
+        expect(copied()?.[0]).toContain("My &lt;note&gt;");
+
+        // In the desktop app, an app link with the whole note path.
+        isElectron.mockReturnValue(true);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/root/parent/noteId1">My &lt;note&gt;</a>`,
+            "trilium://notes/root/parent/noteId1"
+        ]);
+
+        // A note that is not loaded keeps its path, and the address stands in for the title.
+        await copyNoteLinkWithToast("root/unknownId");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/root/unknownId">trilium://notes/root/unknownId</a>`,
+            "trilium://notes/root/unknownId"
+        ]);
+
+        expect(getNoteFromCache).toHaveBeenLastCalledWith("unknownId");
+        expect(showMessage).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("copyReferenceLinkWithToast", () => {
+    it("copies a reference link whose address other applications can open", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const href = "#root/noteAbc?bookmark=my%20anchor";
+
+        isElectron.mockReturnValue(false);
+        await copyReferenceLinkWithToast(href, "a<b>");
+        const pageAddress = new URL(href, document.baseURI).href;
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(toReferenceLinkHtml(pageAddress, "a<b>"), pageAddress);
+        expect(copyHtmlToClipboard.mock.lastCall?.[0]).toContain("a&lt;b&gt;");
+
+        isElectron.mockReturnValue(true);
+        await copyReferenceLinkWithToast(href, "Note");
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(
+            `<a class="reference-link" href="trilium://notes/root/noteAbc?bookmark=my%20anchor">Note</a>`,
+            "trilium://notes/root/noteAbc?bookmark=my%20anchor"
+        );
+    });
+});
+
 describe("copyReferenceWithToast", () => {
     it("copies a reference link drawn from what the href points at", async () => {
         setClipboard(undefined);
@@ -511,6 +576,25 @@ describe("copyReferenceWithToast", () => {
         // What a Markdown or code note pastes, where the rich flavour is of no use.
         expect(plainText).toBe(href);
         expect(showMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("copies the address other applications can open when portable", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        vi.spyOn(utils, "isElectron").mockReturnValue(true);
+        const pdf = buildNote({ title: "Paper" });
+        const href = `#root/${pdf.noteId}?page=5&annotation=12R`;
+
+        await copyReferenceWithToast(href, { isPortable: true });
+
+        const address = `trilium://notes/root/${pdf.noteId}?page=5&annotation=12R`;
+        const [ html, plainText ] = copyHtmlToClipboard.mock.calls[0];
+        const parsed = document.createElement("div");
+        parsed.innerHTML = html;
+        expect(parsed.querySelector("a.reference-link")?.getAttribute("href")).toBe(address);
+        expect(parsed.querySelector("a.reference-link")?.textContent).toContain("Paper");
+        expect(plainText).toBe(address);
     });
 
     it("starts the write before the label of the link is loaded", async () => {

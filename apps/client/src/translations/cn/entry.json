@@ -138,7 +138,8 @@
         "sync-from-server-failed": "同步失败",
         "server-totp-token": "一次性密码或恢复码（可选）",
         "totp-required": "此服务器要求提供一次性密码或恢复码。",
-        "wrong-totp": "一次性密码或恢复码不正确，请重试。"
+        "wrong-totp": "一次性密码或恢复码不正确，请重试。",
+        "unlock-no-password": "此知识库没有密码，因此无法通过网络解锁设置。请重启 Trilium 以返回应用。"
     },
     "login": {
         "heading": "登录 Trilium Notes",
@@ -154,7 +155,11 @@
         "sign_in_with_sso": "使用 {{ssoIssuerName}} 登录",
         "sso-wrong-account": "该账户不是绑定到此 Trilium 实例的账户，请使用已绑定的账户登录。",
         "sso-not-enrolled": "单点登录尚未设置。请先使用密码登录，然后在设置中绑定你的账户。",
-        "sso-connection-failed": "无法访问认证提供商。请重试，或查看服务器日志了解详情。"
+        "sso-connection-failed": "无法访问认证提供商。请重试，或查看服务器日志了解详情。",
+        "totp-wait": "错误验证码过多。请在 {{time}} 之后重试。",
+        "totp-step-ahead": "在服务器时钟超前时使用过一个验证码。验证码将在 {{time}} 之后恢复可用。",
+        "factor-unreadable": "此服务器无法校验二次验证。要移除它，请用 TRILIUM_RESET_SECOND_FACTOR 变量重启服务器。",
+        "factor-removed": "二次验证已被移除。请用 TRILIUM_RESET_SECOND_FACTOR 变量重启服务器，并把该变量的字词作为验证码输入，直到设置好新的二次验证。"
     },
     "set_password": {
         "heading": "设置密码",
@@ -164,6 +169,9 @@
         "button": "设置密码",
         "password-too-short": "密码长度不能少于 {{length}} 个字符。",
         "passwords-dont-match": "两次输入的密码不一致。",
-        "desktop-description": "此 Trilium 桌面应用尚未设置密码，因此无法从浏览器中打开。请在桌面应用中进入“选项 → 密码和身份认证”并设置密码，然后重新加载此页面以登录。"
+        "desktop-description": "此 Trilium 桌面应用尚未设置密码，因此无法从浏览器中打开。请在桌面应用中进入“选项 → 密码和身份认证”并设置密码，然后重新加载此页面以登录。",
+        "restore-description": "此知识库的密码已被移除，但其受保护笔记仍被它锁定。请输入它原来的密码，之后该密码会重新成为密码。",
+        "restore-refused": "这不是此知识库原来的密码。",
+        "refused": "密码未被接受。"
     }
 }

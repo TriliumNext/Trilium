@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dayjs } from "./dayjs.js";
 import {
     DEFAULT_WEEK_SETTINGS,
@@ -338,4 +338,84 @@ describe("week_utils", () => {
             expect(parsed.format("YYYY-MM-DD")).toBe(weekStart.format("YYYY-MM-DD"));
         });
     });
+
+    describe("dates in UTC mode, in America/Los_Angeles", () => {
+        useTimeZone("America/Los_Angeles");
+        const mondayWeekOfJan1 = { firstDayOfWeek: 1, firstWeekOfYear: 0, minDaysInFirstWeek: 4 };
+        const sundayWeekOfJan4 = { firstDayOfWeek: 7, firstWeekOfYear: 1, minDaysInFirstWeek: 4 };
+
+        it("get the week strings of local dates, for each first day and first-week rule", () => {
+            const allSettings: WeekSettings[] = [];
+            for (let firstDayOfWeek = 1; firstDayOfWeek <= 7; firstDayOfWeek++) {
+                allSettings.push({ firstDayOfWeek, firstWeekOfYear: 0, minDaysInFirstWeek: 4 });
+                allSettings.push({ firstDayOfWeek, firstWeekOfYear: 1, minDaysInFirstWeek: 4 });
+                for (let minDaysInFirstWeek = 1; minDaysInFirstWeek <= 7; minDaysInFirstWeek++) {
+                    allSettings.push({ firstDayOfWeek, firstWeekOfYear: 2, minDaysInFirstWeek });
+                }
+            }
+            // January 1 falls on each weekday once in these windows; March 2026 has a clock change.
+            const windowStarts = [
+                "2018-12-20", "2022-12-20", "2023-12-20", "2024-12-20", "2025-12-20",
+                "2026-12-20", "2027-12-20", "2026-03-01"
+            ];
+
+            const days: string[] = [];
+            for (const windowStart of windowStarts) {
+                for (let offset = 0; offset < 24; offset++) {
+                    days.push(dayjs.utc(windowStart).add(offset, "day").format("YYYY-MM-DD"));
+                }
+            }
+
+            const mismatches: string[] = [];
+            for (const settings of allSettings) {
+                for (const day of days) {
+                    const utcWeek = getWeekString(dayjs.utc(day), settings);
+                    const localWeek = getWeekString(dayjs(day), settings);
+                    if (utcWeek !== localWeek) {
+                        mismatches.push(`${day} ${JSON.stringify(settings)}: ${utcWeek}`);
+                    }
+                }
+            }
+            expect(mismatches).toStrictEqual([]);
+        });
+
+        it("number the weeks around January 1, 2026", () => {
+            const days = [ "2025-12-29", "2026-01-05" ];
+            expect(days.map((day) => getWeekString(dayjs.utc(day), mondayWeekOfJan1)))
+                .toStrictEqual([ "2026-W01", "2026-W02" ]);
+            expect(days.map((day) => getWeekString(dayjs.utc(day), sundayWeekOfJan4)))
+                .toStrictEqual([ "2025-W53", "2026-W01" ]);
+
+            // Local dates keep their results.
+            expect(days.map((day) => getWeekString(dayjs(day), mondayWeekOfJan1)))
+                .toStrictEqual([ "2026-W01", "2026-W02" ]);
+            expect(days.map((day) => getWeekString(dayjs(day), sundayWeekOfJan4)))
+                .toStrictEqual([ "2025-W53", "2026-W01" ]);
+        });
+
+        it("get the first day of week 1 in the mode asked for, local by default", () => {
+            const utcStart = getFirstDayOfWeek1(2026, mondayWeekOfJan1, true);
+            expect([ utcStart.isUTC(), utcStart.format("YYYY-MM-DD") ])
+                .toStrictEqual([ true, "2025-12-29" ]);
+
+            const localStart = getFirstDayOfWeek1(2026, mondayWeekOfJan1);
+            expect([ localStart.isUTC(), localStart.format("YYYY-MM-DD") ])
+                .toStrictEqual([ false, "2025-12-29" ]);
+        });
+    });
 });
+
+/** Runs the specs of the enclosing `describe` with the local time zone set to `timeZone`. */
+function useTimeZone(timeZone: string) {
+    const originalTimeZone = process.env.TZ;
+    beforeAll(() => {
+        process.env.TZ = timeZone;
+    });
+    afterAll(() => {
+        if (originalTimeZone === undefined) {
+            delete process.env.TZ;
+        } else {
+            process.env.TZ = originalTimeZone;
+        }
+    });
+}

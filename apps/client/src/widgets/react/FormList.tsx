@@ -23,9 +23,13 @@ import {
     MenuLevelContext, type OpenSubmenu, pointerMoved, shouldDropStart, useMenu
 } from "./menu_context";
 import type MenuSubmenuPage from "./MenuSubmenuPage";
+import { ACTING_ELEMENTS } from "./open_popups";
 import { placeFloating } from "./Popup";
 import { joinElements } from "./react_utils";
 import { renderShortcutKbds } from "./shortcut_kbd";
+
+/** The elements that `focusListItem()` moves the focus between. */
+const LIST_ITEMS = ".dropdown-item, [data-list-item]";
 
 interface FormListOpts {
     children: ComponentChildren;
@@ -118,14 +122,16 @@ function onDropdownMenuKeyDown(e: KeyboardEvent) {
 
 /**
  * Focuses an enabled item that belongs to `list` itself, not to a nested submenu: the first, the
- * last, or the one after or before `from`, wrapping at either end.
+ * last, or the one after or before `from`, wrapping at either end. An item is a `.dropdown-item`,
+ * or an element with `data-list-item`, for a list that does not look like a menu.
  */
 export function focusListItem(list: HTMLElement, where: "first" | "last" | "next" | "previous", from?: Element) {
-    const items = [ ...list.querySelectorAll<HTMLElement>(".dropdown-item:not(.disabled):not(:disabled)") ]
-        .filter((item) => item.parentElement?.closest(".dropdown-menu") === list);
+    const items = [ ...list.querySelectorAll<HTMLElement>(LIST_ITEMS) ]
+        .filter((item) => !item.matches(".disabled, :disabled")
+            && item.parentElement?.closest(".dropdown-menu") === list);
     if (!items.length) return;
 
-    const current = from?.closest<HTMLElement>(".dropdown-item");
+    const current = from?.closest<HTMLElement>(LIST_ITEMS);
     const index = current ? items.indexOf(current) : -1;
     let target: HTMLElement | undefined;
     if (where === "first" || (where === "next" && index < 0)) target = items[0];
@@ -372,13 +378,15 @@ function tooltipWidth(tip: HTMLElement) {
 }
 
 export function FormListToggleableItem({
-    title, currentValue, onChange, disabled, helpPage, helpTooltip, className, ...props
+    title, currentValue, onChange, disabled, helpPage, helpTooltip, afterName, className, ...props
 }: Omit<FormListItemOpts, "onClick" | "children"> & {
     title: string;
     currentValue: boolean;
     helpPage?: string;
     /** What the setting does, shown beside the menu while the row is hovered. */
     helpTooltip?: string;
+    /** Shown after the name. A press on a `ContextualHelp` icon here doesn't flip the switch. */
+    afterName?: ComponentChildren;
     /** Called with the click that flipped the switch, which a press of Enter stands in for. */
     onChange(newValue: boolean, e: MouseEvent): void | Promise<void>;
 }) {
@@ -391,11 +399,16 @@ export function FormListToggleableItem({
             title={helpTooltip}
             disabled={disabled}
             onClick={async (e) => {
-                if ((e.target as HTMLElement | null)?.classList.contains("contextual-help")) {
+                const pressed = (e.target as HTMLElement | null)?.classList;
+                if (pressed?.contains("contextual-help")) {
                     return;
                 }
 
                 e.stopPropagation();
+                if (pressed?.contains("contextual-help-icon")) {
+                    return;
+                }
+
                 if (!disabled && !isWaiting.current) {
                     isWaiting.current = true;
                     await onChange(!currentValue, e);
@@ -414,6 +427,7 @@ export function FormListToggleableItem({
                             onClick={() => openInAppHelpFromUrl(helpPage)}
                         />
                     )}
+                    {afterName}
                     <span class="switch-spacer" />
                 </>}
             />
@@ -895,8 +909,8 @@ export function titleId(rowId: string) {
 
 /**
  * A row holding a control of its own, such as the color picker. The keys stand on it when its
- * content marks a way in with `tabindex="0"`, and a click on something in it that acts closes the
- * menu it stands in.
+ * content marks a way in with `tabindex="0"`, Tab moves between the tab stops of its content, and
+ * a click on something in it that acts closes the menu it stands in.
  */
 export function FormListCustomItem({ children }: { children: ComponentChildren }) {
     // Outside a `Menu`, as in a dropdown's plain list, there is none to join.
@@ -924,10 +938,6 @@ export function FormListCustomItem({ children }: { children: ComponentChildren }
         </li>
     );
 }
-
-/** What a custom row's content acts with: the elements a click on does something. */
-const ACTING_ELEMENTS = "button, a[href], input, select, textarea, [tabindex], "
-    + "[role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], [role='switch']";
 
 /** Whether a click on `target` inside `row` landed on an enabled element that acts. */
 function actsOnClick(target: EventTarget | null, row: HTMLElement) {

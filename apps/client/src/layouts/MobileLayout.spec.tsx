@@ -86,8 +86,11 @@ describe("MobileLayout", () => {
         expect(scroller?.children[2]?.classList.contains("note-detail")).toBe(true);
         expect(scroller?.children[3]?.classList.contains("note-list-widget")).toBe(true);
         expect(scroller?.children[4]?.classList.contains("search-result-host")).toBe(true);
-        // The scroll padding ends the scroller; with no note open, it is an empty element.
-        expect(scroller?.children).toHaveLength(6);
+        // The scroll padding follows; with no note open, it is an empty element. The host of the
+        // page buttons ends the scroller, empty outside E-ink mode.
+        expect(scroller?.children).toHaveLength(7);
+        expect(scroller?.lastElementChild?.classList.contains("page-buttons-host")).toBe(true);
+        expect(scroller?.lastElementChild?.childElementCount).toBe(0);
         const typeBar = scroller?.nextElementSibling;
         expect(typeBar?.classList.contains("note-type-switcher-bar")).toBe(true);
         expect(typeBar?.nextElementSibling?.classList.contains("classic-toolbar-outer-container")).toBe(true);
@@ -141,6 +144,21 @@ describe("MobileLayout", () => {
         expect(root?.classList.contains("tablet")).toBe(false);
     });
 
+    it("holds the place of a tablet's tab bar while it loads", () => {
+        const layout = stubLayoutWidth("portrait");
+        let container: HTMLElement | undefined;
+        act(() => { container = renderLayout(); });
+        const root = container?.querySelector("#root-widget.mobile-layout");
+        const placeholder = root?.firstElementChild;
+        expect(placeholder?.classList.contains("tab-row-container")).toBe(true);
+        expect(placeholder?.classList.contains("full-width")).toBe(true);
+        expect(placeholder?.querySelector(".tab-row-widget")).toBeNull();
+
+        act(() => layout.turnTo("tablet"));
+        const restPane = root?.querySelector("#mobile-rest-pane");
+        expect(restPane?.firstElementChild?.classList.contains("tab-row-container")).toBe(true);
+    });
+
     it("turns into a tablet's layout as a foldable unfolds, and back as it folds", async () => {
         const layout = stubLayoutWidth("phone");
         let container: HTMLElement | undefined;
@@ -150,7 +168,7 @@ describe("MobileLayout", () => {
 
         act(() => layout.turnTo("portrait"));
         expect(root?.classList.contains("tablet")).toBe(true);
-        await vi.waitFor(() => expect(root?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
+        await vi.waitFor(() => expect(root?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget")).toBeInstanceOf(HTMLElement));
 
         act(() => layout.turnTo("phone"));
         expect(root?.classList.contains("tablet")).toBe(false);
@@ -173,8 +191,7 @@ describe("MobileLayout", () => {
         await vi.waitFor(() => expect(rail?.lastElementChild?.classList.contains("left-pane-toggle-button")).toBe(true));
         expect(rail?.nextElementSibling?.id).toBe("mobile-sidebar-wrapper");
         const restPane = root?.querySelector(":scope > #mobile-rest-container > #mobile-rest-pane");
-        await vi.waitFor(() => expect(restPane?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
-        expect(restPane?.querySelector(".tab-row-widget")).toBeInstanceOf(HTMLElement);
+        await vi.waitFor(() => expect(restPane?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget")).toBeInstanceOf(HTMLElement));
         expect(restPane?.querySelector(".right-pane-toggle-button")).toBeNull();
         // The desktop's launchers hold no bell, so the tab bar shows it.
         const bell = ".tab-row-container .notification-bell-button";
@@ -192,8 +209,7 @@ describe("MobileLayout", () => {
         expect(root?.classList.contains("tablet")).toBe(true);
         expect(root?.querySelector("#launcher-pane.vertical")).toBeNull();
         expect(restPane?.querySelector(".tab-row-container")).toBeNull();
-        await vi.waitFor(() => expect(root?.firstElementChild?.classList.contains("tab-row-container")).toBe(true));
-        expect(root?.querySelector(":scope > .tab-row-container .tab-row-widget.full-width")).toBeInstanceOf(HTMLElement);
+        await vi.waitFor(() => expect(root?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget.full-width")).toBeInstanceOf(HTMLElement));
         expect(root?.querySelector(`:scope > ${bell}`)).toBeInstanceOf(HTMLElement);
         expect(root?.firstElementChild?.nextElementSibling?.id).toBe("mobile-rest-container");
         // The notes stay as they are, so turning the device does not rebuild them.
@@ -259,6 +275,14 @@ describe("MobileLayout", () => {
                 document.body.style.removeProperty(name);
             }
         }
+    });
+
+    it("opens the password-not-set dialog, as the desktop layout does", async () => {
+        act(() => { renderLayout(); });
+        expect(document.querySelector(".password-not-set-dialog")).toBeNull();
+
+        await act(async () => { await appContext.triggerEvent("showPasswordNotSet", {}); });
+        await vi.waitFor(() => expect(document.querySelector(".password-not-set-dialog")).not.toBeNull());
     });
 });
 
