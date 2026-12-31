@@ -85,19 +85,19 @@ The `api` global available inside **frontend** script notes (`application/javasc
         </tr>
         <tr>
             <td><code>createReminder</code></td>
-            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Promise&lt;Reminder&gt;</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it once the change has reached this window. A reminder of the note with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p></td>
+            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Promise&lt;Reminder&gt;</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, or a due date, as a <code>#due</code> label, and returns it once the change has reached this window. A reminder of the note of the same class with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p></td>
         </tr>
         <tr>
             <td><code>searchForReminders</code></td>
-            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search. <code>TODAY</code> and <code>NOW</code> follow the clock of the server.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><p>A reminder of a task that is done or canceled is found too, with <code>isSuppressed</code> while it does not notify.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.hasReminderFor()</code> takes in the search. <code>TODAY</code> and <code>NOW</code> follow the clock of the server.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getReminders</code></td>
-            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders of a note, one object for each notification, or an empty array if it has none. Of two labels that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
+            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders and the due dates of a note, one object for each notification, or an empty array if it has none. Of two labels of one class that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
         </tr>
         <tr>
             <td><code>removeReminder</code></td>
-            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): Promise&lt;boolean&gt;</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition, and resolves once the change has reached this window. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>Promise&lt;boolean&gt;</code>: whether a reminder was removed.</p></td>
+            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): Promise&lt;boolean&gt;</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition, and resolves once the change has reached this window. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. In the same way, a task keeps its <code>#dueDate</code> and gets <code>#due=off</code> where its task list makes it notify. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>Promise&lt;boolean&gt;</code>: whether a reminder was removed.</p></td>
         </tr>
         <tr>
             <td><code>getNote</code></td>
@@ -117,11 +117,11 @@ The `api` global available inside **frontend** script notes (`application/javasc
         </tr>
         <tr>
             <td><code>setLabel</code></td>
-            <td><pre><code class="language-application-typescript">setLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. Works on the frontend, without backend scripting, and resolves once the frontend cache holds the change.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value; an empty string when omitted</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">setLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. Works on the frontend, without backend scripting, and resolves once the frontend cache holds the change. Translations of the label stay as they are. To set one, give its own name, such as <code>locale:ro:greeting</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value; an empty string when omitted</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>removeLabel</code></td>
-            <td><pre><code class="language-application-typescript">removeLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Removes the labels of that name that the note owns. Inherited labels stay. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value to match; when omitted, labels of any value are removed</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">removeLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Removes the labels of that name that the note owns. Inherited labels stay, and so do translations of the label, which have no effect without it. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value to match; when omitted, labels of any value are removed</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>setRelation</code></td>
@@ -134,6 +134,18 @@ The `api` global available inside **frontend** script notes (`application/javasc
         <tr>
             <td><code>getInstanceName</code></td>
             <td><pre><code class="language-application-typescript">getInstanceName(): string | null</code></pre><p>Instance name identifies particular Trilium instance. It can be useful for scripts if some action needs to happen on only one specific instance.</p></td>
+        </tr>
+        <tr>
+            <td><code>useCustomTranslations</code></td>
+            <td><pre><code class="language-application-typescript">useCustomTranslations(files: Record&lt;string, string | TranslationTexts&gt;, fallbackLanguage?: string): Translate</code></pre><p>Loads the translations of the script. Returns a function, usually called <code>t()</code>, that gives the text of a key in the language that Trilium is displayed in. A text that this language lacks comes from the same language without its region, such as <code>pt</code> for <code>pt-BR</code>, and then from the fallback language.</p><p>Write out the name of each file in the script, as in the example. The list can also be in a variable of the same note.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>files</code></td><td><code>Record&lt;string, string</code> | <a href="#type-TranslationTexts"><code>TranslationTexts</code></a><code>&gt;</code><br>the JSON file of each language: the title of an attachment of the script note, or <code>rel:</code> and the name of a relation of the script note to a note with the JSON. The texts themselves work too, as an object. A language is a code such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</td></tr><tr><td><code>fallbackLanguage</code><br><em>optional</em></td><td><code>string</code><br>the language for all other languages and for missing texts, <code>en</code> by default</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getAppTranslation</code></td>
+            <td><pre><code class="language-application-typescript">getAppTranslation(key: string, options?: TranslationOptions): string</code></pre><p>Returns one of Trilium's own texts in the language that Trilium is displayed in, such as <code>common.save</code>. The keys can change with each version of Trilium, so give a <code>defaultValue</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>key</code></td><td><code>string</code><br>the key of the text</td></tr><tr><td><code>options</code><br><em>optional</em></td><td><a href="#type-TranslationOptions"><code>TranslationOptions</code></a><br>the values of the placeholders, and <code>defaultValue</code></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getCurrentLanguage</code></td>
+            <td><pre><code class="language-application-typescript">getCurrentLanguage(): string</code></pre><p>Returns the language that Trilium is displayed in, as a code that <code>Intl</code> and <code>toLocaleString()</code> accept, such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</p></td>
         </tr>
         <tr>
             <td><code>addTextToActiveContextEditor</code></td>
@@ -492,11 +504,11 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, including inherited ones, or <code>null</code> if the note has none.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, including inherited ones, or <code>null</code> if the note has none. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getOwnedAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first of the note's own attributes with the given type and name, or <code>null</code> if the note has none.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first of the note's own attributes with the given type and name, or <code>null</code> if the note has none. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>hasAttribute</code></td>
@@ -524,7 +536,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabel</code></td>
-            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, including inherited ones, or <code>undefined</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, including inherited ones, or <code>undefined</code> if the note has none. Its <code>value</code> is never a translation.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabel</code></td>
@@ -532,11 +544,11 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, including inherited ones, or <code>null</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, including inherited ones, or <code>null</code> if the note has none. If the label has a translation for the language that Trilium is displayed in, returns the translation. To compare, sort or save a value, use <code>getLabel(name)?.value</code>, which is the same in every language.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first of the note's own labels with the given name, or <code>null</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first of the note's own labels with the given name, or <code>null</code> if the note has none. Gives the translation of the label, as <code>getLabelValue()</code> does.</p></td>
         </tr>
         <tr>
             <td><code>hasLabel</code></td>
@@ -588,7 +600,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabelOrRelation</code></td>
-            <td><pre><code class="language-application-typescript">getLabelOrRelation(nameWithPrefix: string): string | null</code></pre><p>Returns the value of a label or relation, inherited ones included, or <code>null</code> if the note has none. A relation's value is the ID of its target note.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>nameWithPrefix</code></td><td><code>string</code><br>the attribute name prefixed with <code>#</code> for a label or <code>~</code> for a relation. A name without a prefix is looked up as a label.</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getLabelOrRelation(nameWithPrefix: string): string | null</code></pre><p>Returns the value of a label or relation, inherited ones included, or <code>null</code> if the note has none. A relation's value is the ID of its target note. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>nameWithPrefix</code></td><td><code>string</code><br>the attribute name prefixed with <code>#</code> for a label or <code>~</code> for a relation. A name without a prefix is looked up as a label.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getRelationTarget</code></td>
@@ -1283,6 +1295,7 @@ The fields of a reminder, as `api.createReminder()` takes them.
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>`reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or `trackOngoingProgress`. |
 | `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
 | `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
 | `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
@@ -1292,9 +1305,9 @@ The fields of a reminder, as `api.createReminder()` takes them.
 | `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
 | `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
-| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 
 ### <a id="type-Reminder"></a>`Reminder`
 
@@ -1302,6 +1315,7 @@ One notification of a reminder of a note: a reminder that notifies about the sta
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>`reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. A due date takes no `endDate`, `endTime`, `notifyBeforeEndMinutes` or `trackOngoingProgress`. |
 | `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
 | `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
 | `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
@@ -1311,12 +1325,13 @@ One notification of a reminder of a note: a reminder that notifies about the sta
 | `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
 | `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
 | `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
-| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
-| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. This is an upcoming feature, which has no effect yet. |
 | `noteId` | `string`  <br>The ID of the note that reminds. |
 | `notifyBefore` | `"start" \| "end"`  <br>Whether the notification is about the start or the end. `api.createReminder()` ignores it. |
-| `definition` | `string`  <br>The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. It changes when the label changes, so do not store it. |
+| `definition` | `string`  <br>The labels that define the reminder, as `api.removeReminder()` takes them: `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and for a `#due` label. It changes when the label changes, so do not store it. |
+| `isSuppressed`  <br>_optional_ | `true`  <br>Set while the note is a task that is done or canceled, and no date of the reminder is left that notifies until the task is open again. `api.createReminder()` ignores it. |
 | `occurrence`  <br>_optional_ | [`ReminderOccurrence`](#type-ReminderOccurrence)  <br>The occurrence that `api.searchForReminders()` found. Absent in every other result. |
 
 ### <a id="type-ReminderSearchParams"></a>`ReminderSearchParams`
@@ -1325,6 +1340,7 @@ Options of `api.searchForReminders()`.
 
 | Property | Description |
 | --- | --- |
+| `class`  <br>_optional_ | `"reminder" \| "due"`  <br>Only the reminders of this class; without it, reminders and due dates are found. |
 | `includeDismissed`  <br>_optional_ | `boolean`  <br>Whether to return dismissed occurrences. Defaults to `false`. |
 | `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. Defaults to `false`. |
 | `ancestorNoteId`  <br>_optional_ | `string`  <br>The ID of a note to search under. |
@@ -1352,6 +1368,28 @@ Options accepted by [`FrontendApi.createNote`](#type-FrontendApi).
 | `target`  <br>_optional_ | `string`  <br>Where to place the note relative to the parent/target: "into" (default) or "after". |
 | `targetBranchId`  <br>_optional_ | `string`  <br>Branch ID used together with `target: "after"`. |
 | `attributes`  <br>_optional_ | [`CreateAttribute`](#type-CreateAttribute)`[]`  <br>Attributes to set atomically on creation. |
+
+### <a id="type-TranslationTexts"></a>`TranslationTexts`
+
+The texts of a language by their keys. A key can have an object with more keys, which are joined with a dot: `dialog.title`.
+
+### <a id="type-Translate"></a>`Translate`
+
+Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them if the text becomes HTML.
+
+```typescript
+type Translate = (key: string, options?: TranslationOptions) => string
+```
+
+### <a id="type-TranslationOptions"></a>`TranslationOptions`
+
+The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below have a special meaning.
+
+| Property | Description |
+| --- | --- |
+| `count`  <br>_optional_ | `number`  <br>A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. Some languages have more forms, such as `items_few`. |
+| `context`  <br>_optional_ | `string`  <br>Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. |
+| `defaultValue`  <br>_optional_ | `string`  <br>The text to return if no language has the key. Without it, the key itself is returned. |
 
 ### <a id="type-TextEditor"></a>`TextEditor`
 

@@ -103,9 +103,10 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
             codeBlockStyle: "fenced",
             headerlessTables,
             tableBlockId: getTableBlockId,
+            keepReplacement: (_content, node) => toInlineHtml(node as Element),
             blankReplacement(_content, node) {
                 if (isContentEmbed(node)) {
-                    return node.outerHTML;
+                    return toInlineHtml(node);
                 }
 
                 // Only reached by a link preview without a data-url (the fallback anchor injected
@@ -151,16 +152,42 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
         instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
         const escapeText = instance.escape.bind(instance);
-        instance.escape = (text: string) => EXTRA_TEXT_ESCAPES.reduce(
-            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text));
+        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
 
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
     return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+}
+
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
+function unescapeUnderscoresInBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
+}
+
+/**
+ * Writes an element as HTML within a line of Markdown. A `$` in it can form a formula with another
+ * one in the text around it, so every `$` becomes `&#36;`.
+ */
+function toInlineHtml(node: { outerHTML: string }): string {
+    return node.outerHTML.replaceAll("$", "&#36;");
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
@@ -392,7 +419,7 @@ function buildImageFilter() {
 
             // Preserve image verbatim if it has a width or height attribute.
             if (node.hasAttribute("width") || node.hasAttribute("height")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // TODO: Deduplicate with upstream.
@@ -474,7 +501,7 @@ function buildInlineLinkFilter(): Rule {
 
             // Return reference links verbatim.
             if (node.classList.contains("reference-link")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // Otherwise treat as normal.
@@ -512,7 +539,7 @@ function buildFigureFilter(): Rule {
                 || isContentEmbed(node);
         },
         replacement(content, node) {
-            return (node as HTMLElement).outerHTML;
+            return toInlineHtml(node as HTMLElement);
         }
     };
 }
@@ -579,7 +606,8 @@ function isLinkPreview(node: LinkPreviewNodeLike): boolean {
 }
 
 function linkPreviewReplacement(node: LinkPreviewNodeLike): string {
-    return node.nodeName === "SECTION" ? `\n\n${node.outerHTML}\n\n` : node.outerHTML;
+    const html = toInlineHtml(node);
+    return node.nodeName === "SECTION" ? `\n\n${html}\n\n` : html;
 }
 
 function buildLinkPreviewFilter(): Rule {

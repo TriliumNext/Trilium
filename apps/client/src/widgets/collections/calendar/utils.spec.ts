@@ -1,7 +1,9 @@
 import rrulePlugin from "@fullcalendar/rrule";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { walkAttributes } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { Calendar } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
 
 import type FAttribute from "../../../entities/fattribute";
@@ -23,6 +25,7 @@ import {
     parseStartEndDateFromEvent,
     parseStartEndTimeFromEvent,
     readEndLeadLimit,
+    readRecurrenceExceptions,
     updateEventTitles
 } from "./utils";
 
@@ -296,13 +299,18 @@ describe("getEventLabelReaders", () => {
                 "~template": ringIds[(index + 1) % ringIds.length] });
         }
         const note = buildNote({ id: "ringEntry", title: "Entry", "#startDate": "2026-12-16",
-            "~template": "ring0" });
+            "#place": "Room", "#locale:ro:place": "Sala", "~template": "ring0" });
         noteAttributeCache.invalidate();
 
         expect(walkAttributes(toWalkNote(note))).toBeNull();
         const { read, readInherited } = getEventLabelReaders(note);
         expect([ read("startDate"), readInherited("startDate"), readInherited("ringLabel") ])
             .toEqual([ "2026-12-16", null, "ring0" ]);
+        const language = i18next.language;
+        i18next.language = "ro";
+        const place = read("place");
+        i18next.language = language;
+        expect(place).toBe("Room");
         const events = await buildEvents([ note.noteId ]);
         expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
     });
@@ -318,6 +326,22 @@ describe("readEndLeadLimit", () => {
         }))).toBe(2 * 1440);
         expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
             .toBeNull();
+        // The due date of a task has no end, whatever the event has.
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18",
+            "#dueDate": "2027-03-16"
+        }), getReminderClass("due"))).toBeNull();
+    });
+});
+
+describe("readRecurrenceExceptions", () => {
+    it("gives the existing dates in order, once each, and none for the rule of a task", () => {
+        const note = buildNote({
+            title: "Standup",
+            "#recurrenceException": [ "2027-03-18", " 2027-03-17", "2027-02-30", "2027-03-18" ]
+        });
+        expect(readRecurrenceExceptions(note)).toEqual([ "2027-03-17", "2027-03-18" ]);
+        expect(readRecurrenceExceptions(note, getReminderClass("due"))).toEqual([]);
     });
 });
 

@@ -189,6 +189,17 @@ describe("InsertMediaDialog", () => {
         expect(field()?.value).toBe("");
     });
 
+    it("stays open on Enter over text that is no web address", async () => {
+        await open();
+        const form = container.querySelector("form");
+        if (!form) throw new Error("The dialog has no form.");
+        await type(field(), "not a video");
+        await submit(form);
+        expect(onInsert).not.toHaveBeenCalled();
+        expect(BootstrapModal.prototype.hide).not.toHaveBeenCalled();
+        expect(field()?.value).toBe("not a video");
+    });
+
     it("inserts nothing when the modal is closed without the video", async () => {
         await open();
         await type(field(), VIDEO_URL);

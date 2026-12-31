@@ -73,6 +73,28 @@ export class Mutex {
 }
 
 /**
+ * The marks that a search ignores. `Diacritic` leaves out the Arabic hamza, madda and small alef,
+ * which NFD splits from their letter (`أ` is `ا` and a hamza), and which many people do not type.
+ */
+export const DIACRITICS = /[\p{Diacritic}\u{653}-\u{65f}\u{670}]/gu;
+
+/** The text without its diacritics. */
+export function removeDiacritic(str: string) {
+    if (!str) {
+        return "";
+    }
+    str = str.toString();
+    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
+    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
+    return str.normalize("NFD").replace(DIACRITICS, "").normalize("NFC");
+}
+
+/** The text without its diacritics, in lower case, as a search compares it. */
+export function normalize(str: string) {
+    return removeDiacritic(str).toLowerCase();
+}
+
+/**
  * Hashes a string with FNV-1a, returning the digest as an unsigned 32-bit number.
  *
  * Not a security primitive and not asked to be one: callers use it to tell two values apart. Web

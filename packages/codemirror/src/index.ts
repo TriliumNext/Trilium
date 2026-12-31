@@ -1,19 +1,29 @@
-import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
-import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
+import {
+    defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
+} from "@codemirror/commands";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, runScopeHandlers, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
+import {
+    defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
+} from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
-    type Extension
+    type Extension, type Text
 } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
-import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import {
+    addStatistics, countText, type TextStatistics
+} from "@triliumnext/commons/src/lib/text_statistics.js";
+import { loadLanguageExtension } from "./syntax_highlighting.js";
 import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
+import arrowKeyScrolling from "./extensions/arrow_key_scrolling.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
+import { isInHostSelection, selectInHost, selectOutsideHost } from "./extensions/host_selection.js";
 import { isHostedCompletionShown } from "./extensions/hosted_completion.js";
+import instantScroll from "./extensions/instant_scroll.js";
 import type SharedHistory from "./shared_history.js";
 import {
     buildTypeCompletion, type ScriptApiContext, type TypeCompleter
@@ -77,12 +87,19 @@ type ContentChangedListener = () => void;
 
 export interface EditorConfig {
     parent: HTMLElement;
+    /** The text that the editor starts with, outside the undo history. */
+    doc?: string;
     placeholder?: string;
     lineWrapping?: boolean;
     /** Whether to show the line numbers in the gutter. Defaults to true. */
     lineNumbers?: boolean;
     vimKeybindings?: boolean;
     readOnly?: boolean;
+    /**
+     * Whether the arrow keys scroll the code while the editor is read-only, instead of moving its
+     * hidden cursor. Defaults to false.
+     */
+    hasArrowKeyScrolling?: boolean;
     /** Disables some of the nice-to-have features (bracket matching, syntax highlighting, indentation markers) in order to improve performance. */
     preferPerformance?: boolean;
     tabIndex?: number;
@@ -96,6 +113,13 @@ export interface EditorConfig {
      * type, sets it to true.
      */
     allowKeyboardSuggestions?: boolean;
+    /**
+     * Whether a script gets the completions, hover docs and diagnostics of a TypeScript language
+     * service, which takes tens of megabytes per editor. Defaults to true.
+     */
+    hasLanguageService?: boolean;
+    /** Translations of the texts of CodeMirror, by the English text. */
+    phrases?: Record<string, string>;
     onContentChanged?: ContentChangedListener;
 }
 
@@ -166,12 +190,14 @@ export default class CodeMirror extends EditorView {
 
         let extensions: Extension[] = [
             vimCompartment.of([]),
-            languageCompartment.of([]),
-            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : []),
+            languageCompartment.of(noExtension),
+            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : noExtension),
             keyboardSuggestionsCompartment.of(config.allowKeyboardSuggestions ? proseKeyboardAttributes : noKeyboardSuggestions),
             searchMatchHighlightTheme,
             lintTooltipTheme,
             tooltips({ parent: getTooltipHost() }),
+            instantScroll,
+            EditorState.phrases.of(config.phrases ?? {}),
             searchHighlightCompartment.of([]),
             typeCompletionCompartment.of([]),
             completionSourceCompartment.of([]),
@@ -199,19 +225,23 @@ export default class CodeMirror extends EditorView {
                 bracketMatching(),
                 unfocusedBracketsTheme,
                 codeFolding(),
-                foldGutter(),
-                indentationMarkers(),
+                foldGutter({
+                    markerDOM: (isExpanded) => buildFoldMarker(isExpanded, config.phrases)
+                }),
+                foldMarkerTheme,
+                sharedIndentationMarkers
             ];
         }
 
         extensions.push(
             EditorView.updateListener.of((v) => this.#onDocumentUpdated(v)),
-            editabilityCompartment.of(buildEditability(!!config.readOnly, config.placeholder)),
+            editabilityCompartment.of(buildEditability(!!config.readOnly, config)),
             historyCompartment.of(config.readOnly ? [] : history())
         );
 
         super({
             parent: config.parent,
+            doc: config.doc,
             extensions
         });
 
@@ -281,6 +311,13 @@ export default class CodeMirror extends EditorView {
         return isReadOnly ? [] : history();
     }
 
+    /** Puts `extension` in `compartment`. Does not update the view if it is there already. */
+    private reconfigure(compartment: Compartment, extension: Extension) {
+        if (extension === compartment.get(this.state)) return;
+
+        this.dispatch({ effects: compartment.reconfigure(extension) });
+    }
+
     #updateListeners: Array<(v: ViewUpdate) => void> = [];
 
     /**
@@ -346,6 +383,18 @@ export default class CodeMirror extends EditorView {
         return this.state.doc.toString();
     }
 
+    /** Counts the text. After an edit, only the lines around it are counted again. */
+    getTextStatistics(): TextStatistics {
+        return countDocument(this.state.doc);
+    }
+
+    /** Counts the selected text, which shares most parts of a long selection with the whole text. */
+    getSelectionStatistics(): TextStatistics {
+        const { doc, selection } = this.state;
+        return addStatistics(selection.ranges.map(({ from, to }) =>
+            countDocument(doc.slice(from, to))));
+    }
+
     /**
      * Returns the currently selected text.
      *
@@ -386,20 +435,21 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
-     * Applies `theme`, at once if an editor has loaded it before, and names it in the
-     * `data-theme-name` attribute of `dom`.
+     * Applies `theme`, at once if an editor has loaded it before, and sets the `data-theme-name`
+     * and `data-theme-variant` attributes of `dom` to its ID and its variant.
      */
     async setTheme(theme: ThemeDefinition) {
         let extension = loadedThemes.get(theme);
         if (!extension) {
-            extension = await theme.load();
+            extension = [
+                await theme.load(),
+                EditorView.editorAttributes.of({
+                    "data-theme-name": theme.id, "data-theme-variant": theme.variant
+                })
+            ];
             loadedThemes.set(theme, extension);
         }
-        this.dispatch({
-            effects: [ this.themeCompartment.reconfigure([
-                extension, EditorView.editorAttributes.of({ "data-theme-name": theme.id })
-            ]) ]
-        });
+        this.reconfigure(this.themeCompartment, extension);
     }
 
     /**
@@ -412,7 +462,7 @@ export default class CodeMirror extends EditorView {
         this.dispatch({
             effects: [
                 this.editabilityCompartment.reconfigure(
-                    buildEditability(isReadOnly, this.config.placeholder)
+                    buildEditability(isReadOnly, this.config)
                 ),
                 this.historyCompartment.reconfigure(this.buildHistory(isReadOnly))
             ]
@@ -420,9 +470,9 @@ export default class CodeMirror extends EditorView {
     }
 
     setLineWrapping(wrapping: boolean) {
-        this.dispatch({
-            effects: [ this.lineWrappingCompartment.reconfigure(wrapping ? EditorView.lineWrapping : []) ]
-        });
+        this.reconfigure(
+            this.lineWrappingCompartment, wrapping ? EditorView.lineWrapping : noExtension
+        );
     }
 
     setLineNumbers(isShown: boolean) {
@@ -459,9 +509,10 @@ export default class CodeMirror extends EditorView {
     }
 
     setAllowKeyboardSuggestions(allow: boolean) {
-        this.dispatch({
-            effects: [ this.keyboardSuggestionsCompartment.reconfigure(allow ? proseKeyboardAttributes : noKeyboardSuggestions) ]
-        });
+        this.reconfigure(
+            this.keyboardSuggestionsCompartment,
+            allow ? proseKeyboardAttributes : noKeyboardSuggestions
+        );
     }
 
     setIndent(size: number, useTabs: boolean) {
@@ -469,10 +520,12 @@ export default class CodeMirror extends EditorView {
         if (size > 16) size = 16;
         this.config.indentSize = size;
         this.config.useTabs = useTabs;
+        const unit = buildIndentUnit(size, useTabs);
+        if (size === this.state.tabSize && unit === this.state.facet(indentUnit)) return;
+
         this.dispatch({
             effects: [ this.indentUnitCompartment.reconfigure([
-                indentUnit.of(buildIndentUnit(size, useTabs)),
-                EditorState.tabSize.of(size)
+                indentUnit.of(unit), EditorState.tabSize.of(size)
             ]) ]
         });
     }
@@ -483,6 +536,25 @@ export default class CodeMirror extends EditorView {
 
     setUseTabs(useTabs: boolean) {
         this.setIndent(this.config.indentSize ?? 4, useTabs);
+    }
+
+    /** Indents the selected lines by one level more, or by one level less. */
+    changeIndent(change: "more" | "less") {
+        const command = change === "more" ? indentMore : indentLess;
+        command(this);
+    }
+
+    /**
+     * Inserts `text` in place of the selection, with the cursor after it, in an undo step of its
+     * own.
+     */
+    insertText(text: string) {
+        this.dispatch({
+            ...this.state.replaceSelection(text),
+            userEvent: "input",
+            annotations: isolateHistory.of("full"),
+            scrollIntoView: true
+        });
     }
 
     /**
@@ -512,6 +584,18 @@ export default class CodeMirror extends EditorView {
     focusAt(edge: DocumentEdge) {
         const position = edge === "start" ? 0 : this.state.doc.length;
         this.dispatch({ selection: EditorSelection.cursor(position), scrollIntoView: true });
+        this.focus();
+    }
+
+    /**
+     * Focuses the editor with its own selection. After an input had the focus, `focus()` alone
+     * leaves the cursor at the start in WebKit, which does not tell CodeMirror that the selection
+     * of the page has moved.
+     */
+    restoreFocus() {
+        const { anchor, head } = this.state.selection.main;
+        const [ start, end ] = [ this.domAtPos(anchor), this.domAtPos(head) ];
+        getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
         this.focus();
     }
 
@@ -639,6 +723,53 @@ export default class CodeMirror extends EditorView {
     }
 
     /**
+     * Selects from `anchor` to `head` as the part of the text that the selection of the host
+     * includes, as that of a text note includes a part of a code block. The selection of the host
+     * covers the editor, which draws only the part and does not take the focus.
+     */
+    selectInHost(anchor: number, head: number) {
+        const { main } = this.state.selection;
+        if (!isInHostSelection(this.state) || main.anchor !== anchor || main.head !== head) {
+            this.dispatch(selectInHost(this.state, anchor, head));
+        }
+    }
+
+    /**
+     * Runs the key binding of `event` on the part that `selectInHost()` selects. Returns whether
+     * the head of the selection moved.
+     */
+    moveInHost(event: KeyboardEvent) {
+        const { head } = this.state.selection.main;
+        runScopeHandlers(this, event, "editor");
+        return this.state.selection.main.head !== head;
+    }
+
+    /** Ends the part that `selectInHost()` selects, and leaves the cursor at its head. */
+    leaveHostSelection() {
+        if (isInHostSelection(this.state)) {
+            const { head } = this.state.selection.main;
+            this.dispatch(selectOutsideHost(head, head));
+        }
+    }
+
+    /** The text that the selection of the host includes: a part of it, or else the whole text. */
+    getTextInHost() {
+        return isInHostSelection(this.state) ? this.getSelectedText() : this.getText();
+    }
+
+    /** Focuses the editor with the text from `anchor` to `head` selected. */
+    focusSelection(anchor: number, head: number) {
+        this.dispatch(selectOutsideHost(anchor, head));
+        this.focus();
+    }
+
+    /** Ends the selection that the user drags, for the host to extend it outside the editor. */
+    endMouseSelection() {
+        // CodeMirror ends it on a move without a pressed button.
+        this.contentDOM.ownerDocument.dispatchEvent(new MouseEvent("mousemove"));
+    }
+
+    /**
      * Inserts a blank line at the very top of the document and places the cursor on it — the code-note
      * analog of the Notion-like behavior when pressing Enter in the note title. If the first line is
      * already empty, the cursor is simply moved there instead of inserting another blank line, so a
@@ -760,26 +891,11 @@ export default class CodeMirror extends EditorView {
 
     async setMimeType(mime: string) {
         this.currentMime = mime;
-        let newExtension: Extension[] = [];
+        const language = await loadLanguageExtension(mime) ?? noExtension;
+        // A call made while the language loads wins over this one.
+        if (mime !== this.currentMime) return;
 
-        const correspondingSyntax = byMimeType[MIME_ALIASES[mime] ?? mime];
-        if (correspondingSyntax) {
-            const resolvedSyntax = await correspondingSyntax();
-
-            if ("token" in resolvedSyntax) {
-                const extension = StreamLanguage.define(resolvedSyntax);
-                newExtension.push(extension);
-            } else if (Array.isArray(resolvedSyntax)) {
-                newExtension = [ ...newExtension, ...resolvedSyntax ];
-            } else {
-                newExtension.push(resolvedSyntax);
-            }
-        }
-
-        this.dispatch({
-            effects: this.languageCompartment.reconfigure(newExtension)
-        });
-
+        this.reconfigure(this.languageCompartment, language);
         await this.#updateTypeCompletion(mime);
     }
 
@@ -802,7 +918,9 @@ export default class CodeMirror extends EditorView {
      * A request for the MIME type and context of the latest build joins that build,
      * since a code note's effects request the same one several times on mount.
      */
-    #updateTypeCompletion(mime: string) {
+    async #updateTypeCompletion(mime: string) {
+        if (this.config.hasLanguageService === false) return;
+
         const key = typeCompletionKey(mime, this.scriptApiContext);
         if (this.typeCompletionBuild?.key === key) {
             return this.typeCompletionBuild.done;
@@ -949,9 +1067,15 @@ function getTooltipHost() {
 }
 
 /** The read-only facet with a hidden caret, or the placeholder of an editable editor. */
-function buildEditability(isReadOnly: boolean, placeholderText: string | undefined): Extension {
-    if (isReadOnly) return [ EditorState.readOnly.of(true), hiddenCaretTheme ];
-    return placeholderText ? placeholder(placeholderText) : [];
+function buildEditability(isReadOnly: boolean, config: EditorConfig): Extension {
+    if (isReadOnly) {
+        return [
+            EditorState.readOnly.of(true),
+            hiddenCaretTheme,
+            config.hasArrowKeyScrolling ? arrowKeyScrolling : []
+        ];
+    }
+    return config.placeholder ? placeholder(config.placeholder) : [];
 }
 
 /**
@@ -979,7 +1103,31 @@ const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
     }
 }));
 
-/** The extension of each theme that an editor has loaded. */
+/** The counts of documents and of their parts. */
+const countedParts = new WeakMap<Text, TextStatistics>();
+
+/**
+ * Counts `text`, a document or a part of one. A document is a tree of parts that never change: an
+ * edit creates the parts around it and shares all others, which keep their counts.
+ */
+function countDocument(text: Text): TextStatistics {
+    let statistics = countedParts.get(text);
+    if (!statistics) {
+        statistics = text.children
+            ? addStatistics(text.children.map(countDocument))
+            : countText(text.toString());
+        countedParts.set(text, statistics);
+    }
+    return statistics;
+}
+
+/** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
+const sharedIndentationMarkers = indentationMarkers();
+
+/** The content of an empty compartment. One for all, as `reconfigure()` compares by identity. */
+const noExtension: Extension = [];
+
+/** The extension of each theme that an editor has loaded, with the attribute that names it. */
 const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
 
 /**
@@ -987,18 +1135,47 @@ const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
  * code area. The fold markers left in a hidden gutter take no highlight.
  */
 function buildLineNumbers(isShown: boolean): Extension {
-    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbersTheme;
+    return isShown ? [ lineNumbers(), highlightActiveLineGutter() ] : hiddenLineNumbers;
 }
 
 /**
  * Merges the gutter, which still holds the fold markers, into the code area while the line
- * numbers are off, and keeps the markers off the edge of the editor. `Prec.highest` outranks the
- * `.cm-gutters` rule of the color theme.
+ * numbers are off, and keeps the markers off the edge of the editor. The gutter has the
+ * background of the editor, because long lines scroll under it. `Prec.highest` outranks the
+ * `.cm-gutters` rule of the color theme. The class is for stylesheets.
  */
-const hiddenLineNumbersTheme = Prec.highest(EditorView.theme({
-    ".cm-gutters": {
-        border: "none",
-        paddingInlineStart: "8px",
-        backgroundColor: "transparent"
+const hiddenLineNumbers: Extension = [
+    EditorView.editorAttributes.of({ class: "cm-no-line-numbers" }),
+    Prec.highest(EditorView.theme({
+        ".cm-scroller": {
+            backgroundColor: "inherit"
+        },
+        ".cm-gutters": {
+            border: "none",
+            paddingInlineStart: "8px",
+            backgroundColor: "inherit"
+        }
+    }))
+];
+
+/**
+ * The arrow beside a line that folds, or beside a folded one. CSS draws it, so that a stylesheet
+ * can replace the arrows of `foldMarkerTheme`.
+ */
+function buildFoldMarker(isExpanded: boolean, phrases: EditorConfig["phrases"]) {
+    const marker = document.createElement("span");
+    marker.className = isExpanded ? "cm-fold-marker expanded" : "cm-fold-marker";
+    const title = isExpanded ? "Fold line" : "Unfold line";
+    marker.title = phrases?.[title] ?? title;
+    return marker;
+}
+
+/** The arrows that `foldGutter()` has by default. */
+const foldMarkerTheme = EditorView.baseTheme({
+    ".cm-fold-marker::before": {
+        content: "\"›\""
+    },
+    ".cm-fold-marker.expanded::before": {
+        content: "\"⌄\""
     }
-}));
+});

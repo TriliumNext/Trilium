@@ -104,4 +104,8 @@ pnpm --filter desktop test trim-locales
 One `feat(i18n): add <Language> as a display language` commit. The body states the coverage figures,
 then one line per mapping and what it maps to, and names every `null` and why (no Univer bundle, no
 website because it is below 50%). Precedents: `git log --grep "as a display language"`,
-`git log --grep "enable Irish"`. No User Guide page lists the languages, so there are no docs to update.
+`git log --grep "enable Irish"`. No User Guide page lists the languages. The
+database format guide of the Developer Guide does, because the ID is stored in options and in the label
+`#language`: add the ID to _Language IDs_ on the page _Option reference_ in the same PR, with the version since
+which it exists. This is a mandatory acceptance criterion: see the
+[index of the guide](../evolving-the-data-model/references/database-format-guide.md).

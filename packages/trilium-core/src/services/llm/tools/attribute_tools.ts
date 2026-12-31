@@ -61,7 +61,7 @@ export const attributeTools = defineTools({
     },
 
     set_attribute: {
-        description: "Add or update an attribute on a note. In the default mode 'set', an existing attribute with the same type and name is updated (the reply gives the value it replaced); otherwise a new one is created. Mode 'add' always creates a new attribute, so a note can carry several values of one name (e.g. #tag=MCP and #tag=Blender). To change one of several same-name attributes, pass its attributeId from get_attributes. Use type 'label' for text values, 'relation' for linking to another note (value must be a noteId). Attributes that run code (such as #run, #widget, ~renderNote) are saved with a 'disabled:' prefix (e.g. #disabled:run) and stay inactive until the user enables them; when that happens, tell the user which note to open and how to enable it (the reply says how). Labels of reminders (#reminder, #reminder:..., #notificationGroup) are saved disabled in the same way, beside the active ones, which stay as they are. To give a note a reminder, use create_reminder or create_event_reminder instead.",
+        description: "Add or update an attribute on a note. In the default mode 'set', an existing attribute with the same type and name is updated (the reply gives the value it replaced); otherwise a new one is created. Mode 'add' always creates a new attribute, so a note can carry several values of one name (e.g. #tag=MCP and #tag=Blender). To change one of several same-name attributes, pass its attributeId from get_attributes. Use type 'label' for text values, 'relation' for linking to another note (value must be a noteId). Attributes that run code (such as #run, #widget, ~renderNote) are saved with a 'disabled:' prefix (e.g. #disabled:run) and stay inactive until the user enables them; when that happens, tell the user which note to open and how to enable it (the reply says how). Labels of reminders (#reminder, #reminder:..., #due, #due:..., #notificationGroup) are saved disabled in the same way, beside the active ones, which stay as they are. To give a note a reminder, use create_reminder or create_event_reminder instead. The due date of a task is its label #dueDate, which is saved as any label. The relations ~template and ~inherit are refused when the target note, or a child note that the template copies, has attributes that run code; the user adds those.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note"),
             type: z.enum(["label", "relation"]).describe("The attribute type"),
@@ -87,6 +87,13 @@ export const attributeTools = defineTools({
             const sigil = type === "label" ? "#" : "~";
             if (isReminderServiceLabel(name)) {
                 return { error: `${sigil}${name.trim()} is kept by Trilium, and no tool sets it` };
+            }
+
+            if (type === "relation" && bringsRunningCode(name, value)) {
+                return {
+                    error: `${sigil}${name.trim()} would give the note attributes that run code, so it was not set. `
+                        + `Tell the user to review note ${value} and to add the relation themselves if they trust it.`
+                };
             }
 
             const target = attributeId ? becca.getAttribute(attributeId) : null;
@@ -198,8 +205,8 @@ export const attributeTools = defineTools({
 
     delete_attribute: {
         description: "Remove an attribute from a note by its attribute ID. Labels of reminders "
-            + "(#reminder, #reminder:..., #notificationGroup) are not deleted here: "
-            + "delete_reminder removes a reminder.",
+            + "(#reminder, #reminder:..., #due, #due:..., #notificationGroup) are not deleted "
+            + "here: delete_reminder removes a reminder.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note that owns the attribute"),
             attributeId: z.string().describe("The ID of the attribute to delete")
@@ -255,4 +262,22 @@ function writeAttribute(note: BNote, type: AttributeType, name: string, value: s
         existing.value = value;
         existing.save();
     }
+}
+
+/**
+ * Whether the relation makes the note inherit attributes that run code, or copies child notes that
+ * have some, as a template does.
+ */
+function bringsRunningCode(name: string, targetNoteId: string): boolean {
+    const effectiveName = name.trim().toLowerCase().replace(/^(child:)+/, "");
+    const target = [ "template", "inherit" ].includes(effectiveName) ? becca.getNote(targetNoteId) : null;
+    if (!target) {
+        return false;
+    }
+
+    const sources = effectiveName === "template"
+        ? target.getSubtree({ includeHidden: true }).notes
+        : [ target ];
+    return sources.some((source) => source.getAttributes()
+        .some(({ type, name }) => attributeService.isAttributeDangerous(type, name)));
 }

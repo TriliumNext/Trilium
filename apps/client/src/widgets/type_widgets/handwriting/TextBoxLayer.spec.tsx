@@ -12,11 +12,11 @@ const editorMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock("./TextBoxEditor", async () => {
     const { useEffect } = await import("preact/hooks");
     return {
-        default: ({ edited }: { edited?: { key: string } }) => {
+        default: ({ edited, onChange }: { edited?: { key: string }, onChange(html: string): void }) => {
             useEffect(() => {
                 editorMounts.count++;
             }, []);
-            return <div className="mock-editor" data-key={edited?.key} />;
+            return <div className="mock-editor" data-key={edited?.key} onClick={() => onChange("<p>typed</p>")} />;
         }
     };
 });
@@ -43,7 +43,7 @@ describe("TextBoxLayer", () => {
     });
 
     function renderLayer(props: {
-        noteId: string, boxes: InkTextBox[], isAdding?: boolean, drag?: BoxDrag,
+        noteId: string, boxes: InkTextBox[], isAdding?: boolean, isSelecting?: boolean, drag?: BoxDrag,
         editRef?: { current: ((id: string) => void) | undefined }
     }) {
         const surfaceRef = { current: surface };
@@ -55,7 +55,7 @@ describe("TextBoxLayer", () => {
                 noteId={props.noteId}
                 boxes={props.boxes}
                 isAdding={props.isAdding ?? false}
-                isSelecting={!props.isAdding}
+                isSelecting={props.isSelecting ?? !props.isAdding}
                 drag={props.drag}
                 editRef={props.editRef}
             />, host));
@@ -181,6 +181,54 @@ describe("TextBoxLayer", () => {
         expect(inkSurface.commitBoxEdits).not.toHaveBeenCalled();
     });
 
+    it("passes on what is typed, and ends the edit with Escape unless the editor used the key", () => {
+        renderLayer({ noteId: "a", isAdding: true, boxes: [
+            { id: "one", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 }
+        ] });
+        const editorBox = () => host.querySelector<HTMLElement>(".handwriting-text-editor-box");
+        dispatch(host.querySelector(".handwriting-text-box"), "pointerdown");
+        expect(editorBox()?.hidden).toBe(false);
+        act(() => host.querySelector<HTMLElement>(".mock-editor")?.click());
+        expect(inkSurface.editTextBox).toHaveBeenCalledExactlyOnceWith("one", { html: "<p>typed</p>" });
+
+        // A press in the box, or in a balloon of the editor outside it, belongs to the edit.
+        const balloon = document.createElement("div");
+        balloon.className = "ck-body-wrapper";
+        document.body.append(balloon);
+        dispatch(host.querySelector(".mock-editor"), "pointerdown");
+        dispatch(balloon, "pointerdown");
+        balloon.remove();
+        expect(editorBox()?.hidden).toBe(false);
+
+        const press = (key: string, isUsed = false) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            if (isUsed) event.preventDefault();
+            act(() => void host.querySelector(".mock-editor")?.dispatchEvent(event));
+            return event.defaultPrevented;
+        };
+        // The first Escape closes a balloon of the editor.
+        press("Escape", true);
+        expect(press("a")).toBe(false);
+        expect(editorBox()?.hidden).toBe(false);
+        expect(press("Escape")).toBe(true);
+        expect(editorBox()?.hidden).toBe(true);
+        expect(inkSurface.commitBoxEdits).toHaveBeenCalledExactlyOnceWith("one");
+    });
+
+    it("leaves the boxes alone while another tool is picked", () => {
+        const box = { id: "one", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
+        renderLayer({ noteId: "a", boxes: [ box ], isSelecting: false });
+        const element = host.querySelector<HTMLElement>(".handwriting-text-box");
+        expect(element?.classList.contains("interactive")).toBe(false);
+        for (let i = 0; i < 2; i++) dispatch(element, "pointerdown", { clientX: 10, clientY: 10 });
+        expect(inkSurface.pressBox).not.toHaveBeenCalled();
+        expect(host.querySelector(".handwriting-text-editor-box")).toBeNull();
+        renderLayer({ noteId: "a", boxes: [ box ] });
+        expect(element?.classList.contains("interactive")).toBe(true);
+        dispatch(element, "pointerdown", { clientX: 10, clientY: 10 });
+        expect(inkSurface.pressBox).toHaveBeenCalledOnce();
+    });
+
     it("moves one editor from box to box instead of creating one for each", () => {
         const first = { id: "one", order: 0, html: "<p>A</p>", x: 10, y: 20, width: 100 };
         const second = { id: "two", order: 1, html: "<p>B</p>", x: 200, y: 40, width: 150, fontSize: 24 };
@@ -226,6 +274,12 @@ describe("TextBoxLayer", () => {
         renderLayer({ noteId: "a", boxes: [ box ], drag: { ids: new Set([ "b" ]), transform } });
         expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform)
             .toBe("translate(15px, 20px) scale(2)");
+        renderLayer({ noteId: "a", boxes: [ box ], drag: {
+            ids: new Set([ "b" ]), transform: { ...transform, scale: 1 }
+        } });
+        expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform).toBe("translate(5px, 0px)");
+        renderLayer({ noteId: "a", boxes: [ box ], drag: { ids: new Set([ "other" ]), transform } });
+        expect(host.querySelector<HTMLElement>(".handwriting-text-box")?.style.transform).toBe("");
 
         const turned = { ...box, rotation: Math.PI / 2 };
         renderLayer({ noteId: "a", boxes: [ turned ] });

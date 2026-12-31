@@ -39,7 +39,7 @@ pnpm dev:check-startup [--update]        # client startup requests vs the allowl
 
 ### Commit messages
 
-- **Format**: `type(area): imperative summary`, e.g. `fix(search): keep result paths out of the bookmarks clone (closes #10021)`. The area names the subsystem (`search`, `share`, `desktop`, `collections/table`), never a file; the types in use are `fix`, `feat`, `perf`, `docs`, `chore` and `build`.
+- **Format**: `type(area): imperative summary`, e.g. `fix(search): keep result paths out of the bookmarks clone (closes #10021)`. The area names the subsystem (`search`, `share`, `desktop`, `collections/table`), never a file; the types in use are `fix`, `feat`, `perf`, `docs`, `test`, `chore` and `build` (`test` for a change made for the tests' sake, such as closing a coverage gap).
 - **Subject**: imperative mood, short (aim for 50 characters before any suffix), no trailing period, and it states the user-visible outcome rather than the mechanism.
 - **Issue references go in the subject**: `(closes #N)` for a bugfix, `(#N)` when the issue stays open, `(regression of #N)` for a regression. The body never carries the closing keyword.
 - **Body**: separated from the subject by a blank line, wrapped at 72 characters, and omitted when the subject says it all. Use it to explain what the user saw and why the code did it (naming the offending identifier), what changes and why that shape — including the alternative rejected — and what is deliberately unchanged or out of scope. Measurements, before/after numbers and red/green verification belong here, not in code comments.
@@ -66,7 +66,7 @@ apps/
   standalone/           # whole stack in the browser: core in a Web Worker on SQLite WASM + OPFS, no Node (see developing-standalone skill)
   mobile/               # Capacitor shell around standalone (see developing-capacitor-mobile skill)
   showcase/             # Play Store and Flathub listings, website hero and screenshots, from a demo document (building-showcase-assets skill)
-  web-clipper/, website/, db-compare/, dump-db/, edit-docs/, build-docs/, icon-pack-builder/, script-deployer/
+  web-clipper/, website/, db-compare/, dump-db/, edit-docs/, build-docs/, icon-pack-builder/
 packages/
   trilium-core/         # entities, services, SQL, sync, most API routes — shared by server, desktop, standalone
   commons/              # types + utilities shared with the client
@@ -156,6 +156,9 @@ Shared components live in `apps/client/src/widgets/react/` — **always** reuse 
 ### Electron Desktop App
 `apps/desktop` runs server + client in one Electron process; the renderer loads over the `trilium-app://` custom protocol and talks to main only through the preload bridge (`window.electronApi`, typed by `packages/commons/src/lib/electron_api_interface.ts`). The main process bundles to **ESM with code splitting** (`dist/main.mjs` + lazy `chunks/`, via `buildBackend(..., { format: "esm" })`); the preload and `image_worker.cjs` stay CJS. `nodeIntegration` is off, `contextIsolation` is on, `@electron/remote` is gone — never `require("electron")` in client code. Adding an API means interface + `preload.ts` + an `ipcMain` handler in the owning service + a spec. Load the **`developing-electron-desktop` skill** for the recipe, the security model, running/launch errors and testing.
 
+### App links (`trilium://`)
+The desktop app opens a note from a `trilium://notes/<note ID or note path>` link handed over by the OS (`apps/desktop/src/services/app_links.ts`, then `openNotePath()` in the client). The link is outside input, so it is validated in the main process and never changes data without a confirmation. Read `docs/Developer Guide/Developer Guide/Concepts/App links.md` before touching it: the flow, the rules, what is not built yet and how to test without registering the scheme.
+
 ### Flathub packaging
 `apps/desktop/flatpak/` holds the whole recipe — manifest, `trilium.sh`, `flathub.json`, `.desktop`, metainfo — and `scripts/flatpak/` writes it into the Flathub repo (`update-repo.mts` pins the ref and the pnpm sources, `generate-sources.mts` rebuilds the offline `generated-sources.json`); `.github/workflows/release-flathub.yml` runs both and opens the PR. **Never hand-edit the packaging repo** — the next run overwrites it. The manifest runs the checkout's own `apps/desktop/electron-forge/{flip-fuses,trim-locales}.ts` and `chore:update-build-info --from-commit`, each shared with the forge build, so **a change there lands in both the `.deb`/`.rpm`/Forge flatpak and Flathub** — keep the run-as-script guard and the argument the manifest passes. The sandboxed data dir is a **review condition**: `trilium.sh` reads `$XDG_DATA_HOME/trilium-data` and the Flathub reviewer struck every grant for the legacy `~/.local/share/trilium-data`, so existing users' notes are unreachable by design until the migration is built — never "fix" that by adding a `--filesystem=` back. Load the **`packaging-for-flathub` skill** before touching any of it.
 
@@ -204,6 +207,8 @@ Three inheritance mechanisms:
 3. **Template relation**: `#template=noteNoteId` includes template's inheritable attributes
 
 Use `note.getOwnedAttribute()` for direct, `note.getAttribute()` for inherited.
+
+**Read a value that is compared, sorted or saved with `getLabel(name)?.value`, not `getLabelValue(name)`.** `getLabelValue()`, `getOwnedLabelValue()` and the hooks `useNoteLabel()` and `useNoteLabelByName()` return the translation for the display language if there is one (the label `locale:ro:greeting` for `greeting`). Only labels that the user names, and built-in ones marked `isLocalizable`, can have translations; for any other label, `getLabelValue()` is fine.
 
 ### Client-Side API Restrictions
 - **Do not use `crypto.randomUUID()`** or other Web Crypto APIs that require secure contexts - Trilium can run over HTTP, not just HTTPS
@@ -256,6 +261,8 @@ Use `note.getOwnedAttribute()` for direct, `note.getAttribute()` for inherited.
 - `docs/User Guide/` — Markdown pages plus `!!!meta.json`; the in-app help artifacts `apps/server/src/assets/help/help_meta.json` and `help_content.json` are **generated from it and never hand-edited**. Edit the Markdown by hand or in the editor (`pnpm edit-docs:edit-docs`), then run `pnpm edit-docs:sync-docs` so both artifacts follow. A page's shape (a new page, an image, a rename, a move) is meta work — the **`writing-documentation` skill**'s `docs.mjs` does it (`new`, `image`, `rename`, `move`, `delete`) and audits the trees (`check`); load the skill before touching `docs/`
 - Generated User Guide pages — the ETAPI, internal API, Electron API and frontend/backend script API references are rendered by `apps/edit-docs` (`openapi_markdown.ts`, `typedoc_markdown.ts`) from the sources listed under `openApiPages` / `typeDocPages` in `edit-docs-config.yaml`, on every `sync-docs` and `edit-docs` run. Never hand-edit them: change the OpenAPI document or the TypeScript comments, then `sync-docs`
 - `docs/Developer Guide/` and `docs/Release Notes/` — Safe for direct Markdown editing (also normalized by `sync-docs`)
+- **Every change that affects the content of an exported ZIP, including the way content is serialized, updates the _Trilium ZIP export format_ pages of the Developer Guide in the same PR, and names the version since which it applies. This is a mandatory acceptance criterion.** It applies to a diff without export code too, such as a new field in the JSON of a note type. The baseline is Trilium v0.110.0, and every later change names the version of Trilium. Each change is also listed on the page _Version change log_ of that guide, with links to all the sections that it updated. The **`managing-exporters` skill** has the form of the list and an index that leads from a change to its pages (`references/zip-export-format-guide.md`)
+- **Every change that affects the database format, or the format of the content stored in the database, updates the _Trilium database format_ pages of the Developer Guide in the same PR, and names the version since which it applies. This is a mandatory acceptance criterion.** It applies to a diff without a migration too, such as a new label, a new option or a new field in the JSON of a note type. The baseline is Trilium v0.110.0 with version 249 of the database: a change with a migration names the version of the database, any other change the version of Trilium. Each change is also listed on the page _Version change log_, with links to all the sections that it updated. The **`evolving-the-data-model` skill** has the form of the list and an index that leads from a change to its pages (`references/database-format-guide.md`)
 
 ### In-app help (the `_help` subtree)
 

@@ -20,7 +20,7 @@ card shows _Via ETAPI: <name>_ from `etapiTokenName`, the current name of the to
 | Raises and updates in a minute | 30; then raises are queued, updates still apply | 30, then `budget` | 30 per session, then `budget` | 30 per token, then `budget` |
 | All producers that are not built in, in a minute | not counted | 120 together | 120 together | 120 together |
 | Raises and updates in a day | not counted | 500, then `daily-budget` | 500 per session | 500 per token |
-| Stored notifications at which a new raise is `full` | 1,000 | 800 | 800 | 800 |
+| Stored notifications at which a new raise is `full` | 1,020; `trilium:reminders` stops its cards at 1,000 by itself | 800 | 800 | 800 |
 | Runs a client handler named `trilium:…` | yes | no | no | no |
 | Share of a channel's 30 sends an hour | first, up to 30; `trilium:reminders` within the 20 | 10 each, 20 together | 10 each, within the 20 | 10 each, within the 20 |
 
@@ -146,6 +146,10 @@ export function raiseCard(card: {
   request find the same one. `create()` also takes `whenStored: "return"`, which returns a stored
   generation of the same `id` and `raisedAt` before the category, the budgets and the limit are
   checked, and draws and writes nothing.
+- **A producer with many raises** asks `getBudgetLeft(producer, nowMs)` before it raises, and
+  `getBudgetWait(producer, nowMs, count)` for the milliseconds until its minute budget allows
+  `count` raises, as the reminder service does. A raise past the budget is queued, or refused
+  with `whenOverBudget: "refuse"`.
 - **Watching the view:** `subscribeToChanges(listener)` calls the listener after each committed
   change of a notification, a mark, a private text, or a note that a stored notification refers
   to, and returns the function that ends the subscription. `ws.ts` calls `notifyChanged()` after
@@ -438,8 +442,9 @@ A `GET` reads every notification, Trilium's own too.
     the read flag, is 404 `REMINDER_NOT_FOUND` before the body is read: a card is never a
     token's own.
   - `raisedAt` is required and names the generation. An answer to a generation that the view no
-    longer shows, to an entry, or to a card that a stored answer covers is 409
-    `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never 200.
+    longer shows, to an entry, to a card that a stored answer covers, or to one whose occurrence
+    counts no more is 409 `REMINDER_NOT_WAITING`, so a repeat after a lost response gets 409, never
+    200.
   - `duration` and `start` are checked with the grammar of commons (`parseReminderDuration()`,
     `parseReminderStart()`). A new date is planned and checked before any write: 409
     `REMINDER_NO_RESCHEDULE`, 400 `REMINDER_DATE_PASSED`, 400 `REMINDER_DATE_UNWRITABLE`.

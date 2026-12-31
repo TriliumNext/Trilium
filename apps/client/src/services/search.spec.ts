@@ -22,6 +22,18 @@ describe("search service", () => {
         expect(result).toEqual(["id1", "id2"]);
     });
 
+    it("searchForNotes finds hidden notes only when asked to", async () => {
+        const get = vi.fn(async () => []);
+        server.get = get as typeof server.get;
+
+        await searchService.searchForNotes("#widget", true);
+        await searchService.searchForNotes("#widget");
+        expect(get.mock.calls).toEqual([
+            [ "search?searchString=%23widget&includeHiddenNotes=true" ],
+            [ "search?searchString=%23widget" ]
+        ]);
+    });
+
     it("searchForNotes resolves the returned ids into froca notes", async () => {
         const noteA = buildNote({ title: "Note A" });
         const noteB = buildNote({ title: "Note B" });

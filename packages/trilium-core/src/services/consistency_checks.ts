@@ -17,7 +17,7 @@ import ws from "./ws.js";
 import { default as eraseService } from "./erase.js";
 import becca_loader from "../becca/becca_loader.js";
 
-class ConsistencyChecks {
+export class ConsistencyChecks {
     private autoFix: boolean;
     private unrecoveredConsistencyErrors: boolean;
     private fixedIssues: boolean;
@@ -71,9 +71,12 @@ class ConsistencyChecks {
             childToParents[childNoteId].push(parentNoteId);
         }
 
+        /** The notes above which every path is walked already. */
+        const checkedNoteIds = new Set<string>();
+
         /** @returns true if cycle was found and we should try again */
         const checkTreeCycle = (noteId: string, path: string[]) => {
-            if (noteId === "root") {
+            if (noteId === "root" || checkedNoteIds.has(noteId)) {
                 return false;
             }
 
@@ -103,6 +106,7 @@ class ConsistencyChecks {
                 }
             }
 
+            checkedNoteIds.add(noteId);
             return false;
         };
 
@@ -349,17 +353,10 @@ class ConsistencyChecks {
         );
 
         this.findAndFixIssues(
-            // The unary '+' on branches.isDeleted makes that term non-indexable, which is
-            // deliberate: without ANALYZE statistics the planner otherwise picks
-            // IDX_branches_isDeleted_utcDateModified for the inner loop of this join. That index
-            // has a single distinct value across nearly every branch, so the join degenerates
-            // into a scan of all branches per note (~486M iterations on a 20k-note database,
-            // measured at 95s, which blocks the Electron main process). Suppressing it forces
-            // IDX_branches_noteId_parentNoteId and the same query runs in ~0.1s.
             `
             SELECT DISTINCT notes.noteId
             FROM notes
-            LEFT JOIN branches ON notes.noteId = branches.noteId AND +branches.isDeleted = 0
+            LEFT JOIN branches ON notes.noteId = branches.noteId AND branches.isDeleted = 0
             WHERE notes.isDeleted = 0
             AND branches.branchId IS NULL
         `,

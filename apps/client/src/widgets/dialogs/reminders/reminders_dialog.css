@@ -10,4 +10,8 @@
         align-items: center;
         height: 0;
     }
+
+    .modal-mobile-header .reminders-dialog-back {
+        display: none;
+    }
 }

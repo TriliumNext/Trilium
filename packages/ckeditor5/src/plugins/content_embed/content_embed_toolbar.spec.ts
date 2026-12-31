@@ -1,6 +1,6 @@
 import {
-    ClassicEditor, Essentials, Paragraph, Plugin, type PositioningFunction, Rect, toWidget, Widget,
-    WidgetToolbarRepository, _setModelData as setModelData
+    ClassicEditor, ContextualBalloon, Essentials, Paragraph, Plugin, type PositioningFunction, Rect,
+    toWidget, Widget, WidgetToolbarRepository, _setModelData as setModelData
 } from "ckeditor5";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -177,6 +177,36 @@ describe("ContentEmbedToolbar", () => {
             "contentEmbedPositionDropdown",
             CONTENT_EMBED_MENU
         ]);
+    });
+
+    it("shows the content's tools as soon as the first embed is selected", async () => {
+        const tools: ContentEmbedToolProvider = {
+            getTools: () => [
+                { id: "language", label: "Language", text: "JavaScript", opensMenu: true }
+            ],
+            execute: () => {},
+            subscribe: () => () => {}
+        };
+        const editor = await createTestEditor(
+            [ Essentials, Paragraph, ContentEmbedToolbar ],
+            { contentEmbed: { getTools: () => tools } }
+        );
+        editor.ui.focusTracker.isFocused = true;
+        setModelData(editor.model, "<paragraph>a[]</paragraph>"
+            + "<contentEmbed noteId=\"n1\" boxSize=\"medium\"></contentEmbed>");
+        const balloon = editor.plugins.get(ContextualBalloon);
+        expect(balloon.visibleView).toBeNull();
+
+        editor.model.change((writer) => {
+            const embed = editor.model.document.getRoot()?.getChild(1);
+            if (embed?.is("element", "contentEmbed")) {
+                writer.setSelection(embed, "on");
+            }
+        });
+        const toolsElement = balloon.visibleView?.element
+            ?.querySelector(".ck-content-embed-tools");
+        expect(toolsElement?.textContent).toBe("JavaScript");
+        expect(toolsElement?.classList.contains("ck-hidden")).toBe(false);
     });
 
     it("is level with the edge that the embed is placed against, else centered", () => {

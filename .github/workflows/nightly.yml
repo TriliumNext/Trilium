@@ -123,7 +123,7 @@ jobs:
           GPG_SIGNING_KEY: ${{ secrets.GPG_SIGN_KEY }}
 
       - name: Publish release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         with:
           make_latest: false
@@ -166,7 +166,7 @@ jobs:
           apps/mobile/android/app/build/outputs/apk/release/TriliumNotes-mobile-nightly.apk
 
       - name: Publish release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: ${{ github.ref == 'refs/heads/main' }}
         with:
           make_latest: false
@@ -209,7 +209,7 @@ jobs:
           arch: ${{ matrix.arch }}
 
       - name: Publish release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         with:
           make_latest: false
@@ -226,6 +226,19 @@ jobs:
         with:
           name: TriliumNotes server linux ${{ matrix.arch }}
           path: upload
+
+  # Not in the `needs` of nightly-notes, which would wait for the emulated arm64 VM.
+  nightly-freebsd:
+    if: ${{ github.repository == vars.REPO_MAIN }}
+    name: Deploy FreeBSD server nightly (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    uses: ./.github/workflows/freebsd-server.yml
+    with:
+      arch: ${{ matrix.arch }}
+      release-tag: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'nightly' || '' }}
 
   nightly-notes:
     if: ${{ !cancelled() && github.repository == vars.REPO_MAIN }}
@@ -256,7 +269,7 @@ jobs:
         run: cat "$RUNNER_TEMP/nightly-body.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
         with:
           make_latest: false

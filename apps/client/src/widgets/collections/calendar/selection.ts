@@ -1,16 +1,14 @@
-import { formatDateToLocalISO, getTimedDurationMinutes } from "./utils";
+import { formatTime } from "../../../utils/date_text";
+import {
+    daysBetween, type EventDates, formatDateToLocalISO, getTimedDurationMinutes, minuteOfDay
+} from "./utils";
 
 /**
  * An event still being decided on: the range the reader dragged out, standing for a note that does
  * not exist yet. Nothing is created until the draft is committed (see GhostPopover), so a ghost
  * dismissed costs nothing — no note to clean up, no tombstone in the sync history.
  */
-export interface EventDraft {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
-}
+export type EventDraft = EventDates;
 
 /** The hours an event gets when it stops being all-day, for the user to edit. */
 const DEFAULT_START_TIME = "09:00";
@@ -59,13 +57,11 @@ export function withStart(event: EventDraft, start: { startDate?: string; startT
     const duration = getTimedDurationMinutes(current);
 
     if (duration !== null && next.startTime) {
-        const [ hours, minutes ] = next.startTime.split(":").map(Number);
-        const endMinute = hours * 60 + minutes + duration;
-        const endOfDay = endMinute % (24 * 60);
+        const endMinute = minuteOfDay(next.startTime) + duration;
         const endDay = Math.floor(endMinute / (24 * 60));
         // A missing end date stays `undefined` rather than becoming `null`.
         next.endDate = endDay > 0 ? addDays(next.startDate, endDay) : (current.endDate ? null : current.endDate);
-        next.endTime = `${pad(Math.floor(endOfDay / 60))}:${pad(endOfDay % 60)}`;
+        next.endTime = formatTime(endMinute % (24 * 60));
     } else if (current.endDate) {
         next.endDate = addDays(current.endDate, daysBetween(current.startDate, next.startDate));
     }
@@ -169,21 +165,24 @@ export function eventAnchorRect(container: HTMLElement | null, noteId: string, o
         ? occurrenceChips
         : container?.querySelectorAll<HTMLElement>(noteSelector);
 
-    if (chips?.length) {
-        let pick: HTMLElement | undefined;
-        if (point) {
-            for (const el of chips) {
-                const r = el.getBoundingClientRect();
-                if (r.left <= point.x && point.x <= r.right && r.top <= point.y && point.y <= r.bottom) {
-                    pick = el;
-                    break;
-                }
-            }
-        }
-        return narrowAnchorRect((pick ?? chips[0]).getBoundingClientRect(), point);
-    }
+    return pieceAnchorRect(chips, "first", point);
+}
 
-    return new DOMRect(point?.x ?? 0, point?.y ?? 0, 0, 0);
+/**
+ * Returns the rect of the piece under `point`, else of the `fallback` one, narrowed by
+ * {@link narrowAnchorRect}. Without pieces, returns `point` itself.
+ */
+export function pieceAnchorRect(
+    pieces: Iterable<HTMLElement> | undefined, fallback: "first" | "last", point: AnchorPoint | null
+): DOMRect {
+    const rects = Array.from(pieces ?? [], (piece) => piece.getBoundingClientRect());
+    const pick = rects.find((rect) => point
+        && rect.left <= point.x && point.x <= rect.right
+        && rect.top <= point.y && point.y <= rect.bottom)
+        ?? rects.at(fallback === "first" ? 0 : -1);
+    return pick
+        ? narrowAnchorRect(pick, point)
+        : new DOMRect(point?.x ?? 0, point?.y ?? 0, 0, 0);
 }
 
 /** How wide a piece may be and still be stood beside: the width of the widest card the calendar
@@ -198,12 +197,4 @@ function addDays(isoDate: string, days: number) {
     const [ year, month, day ] = isoDate.split("-").map(Number);
     const date = new Date(Date.UTC(year, month - 1, day + days));
     return date.toISOString().slice(0, 10);
-}
-
-function daysBetween(from: string, to: string) {
-    return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / (24 * 60 * 60 * 1000);
-}
-
-function pad(value: number) {
-    return String(value).padStart(2, "0");
 }

@@ -54,18 +54,62 @@ describe("AutoLink", () => {
         editor.execute("shiftEnter");
         expect(getModelData(editor.model)).toBe(
             `<paragraph>${link("obsidian://open")}<softBreak></softBreak>[]</paragraph>`);
+
+        setModelData(editor.model, "<paragraph>plain text[]</paragraph>");
+        editor.execute("enter");
+        expect(getModelData(editor.model)).toBe(
+            "<paragraph>plain text</paragraph><paragraph>[]</paragraph>");
     });
 
     it("links a URL pasted over selected text", () => {
         setModelData(editor.model, "<paragraph>[capsule]</paragraph>");
-        const dataTransfer = { getData: () => "gemini://example.org" };
-        editor.plugins.get("ClipboardPipeline").fire("inputTransformation", {
-            content: editor.data.htmlProcessor.toView("gemini://example.org"),
-            dataTransfer,
-            method: "paste"
-        });
+        paste("gemini://example.org");
         expect(getModelData(editor.model)).toBe(
             `<paragraph>[<$text linkHref="gemini://example.org">capsule</$text>]</paragraph>`);
+    });
+
+    it("extends the link pasted over selected text to the whole links the selection touches", () => {
+        setModelData(editor.model, `<paragraph>${link("gemini://a.org", "fi[rst")} and ${
+            link("gemini://b.org", "sec]ond")}</paragraph>`);
+        paste("gemini://c.org");
+        expect(getModelData(editor.model)).toBe(
+            `<paragraph>[${link("gemini://c.org", "first and second")}]</paragraph>`);
+    });
+
+    it("leaves pastes alone unless a lone URL is pasted over selected text", () => {
+        const passedOn = vi.fn();
+        editor.plugins.get("ClipboardPipeline").on("inputTransformation", (evt) => {
+            passedOn();
+            evt.stop();
+        });
+        const cases: [ string, string, string ][] = [
+            [ "[capsule]", "gemini://example.org", "drop" ],
+            [ "[capsule]", "", "paste" ],
+            [ "[capsule]", "not a link", "paste" ],
+            [ "caps[]ule", "gemini://example.org", "paste" ]
+        ];
+        for (const [ data, text, method ] of cases) {
+            setModelData(editor.model, `<paragraph>${data}</paragraph>`);
+            paste(text, method);
+            expect(getModelData(editor.model)).toBe(`<paragraph>${data}</paragraph>`);
+        }
+
+        editor.commands.get("link")?.forceDisabled("spec");
+        setModelData(editor.model, "<paragraph>[capsule]</paragraph>");
+        paste("gemini://example.org");
+        expect(getModelData(editor.model)).toBe("<paragraph>[capsule]</paragraph>");
+        expect(passedOn).toHaveBeenCalledTimes(cases.length + 1);
+    });
+
+    it("leaves URLs that are already linked alone", () => {
+        setModelData(editor.model,
+            `<paragraph>${link("gemini://b.org", "gemini://a.org")}[]</paragraph>`);
+        editor.model.change((writer) => {
+            writer.setSelectionAttribute("linkHref", "gemini://b.org");
+        });
+        editor.execute("insertText", { text: " " });
+        expect(getModelData(editor.model)).toBe(
+            `<paragraph>${link("gemini://b.org", "gemini://a.org ")}[]</paragraph>`);
     });
 
     it("leaves schemes without a target, unknown schemes, lookalikes and code blocks alone", () => {
@@ -89,8 +133,35 @@ describe("AutoLink", () => {
         });
         expect(getModelData(editor.model)).toBe("<paragraph>gemini://example.org []</paragraph>");
     });
+
+    function paste(text: string, method = "paste") {
+        editor.plugins.get("ClipboardPipeline").fire("inputTransformation", {
+            content: editor.data.htmlProcessor.toView(text),
+            dataTransfer: { getData: () => text },
+            method
+        });
+    }
 });
 
-function link(url: string) {
-    return `<$text linkHref="${url}">${url}</$text>`;
+describe("AutoLink without a link configuration or the enter commands", () => {
+    it("links web URLs only, and only those with a protocol", async () => {
+        const editor = await createTestEditor([ Paragraph, AutoLink ]);
+        expect(editor.commands.get("enter")).toBeUndefined();
+        expect(editor.commands.get("shiftEnter")).toBeUndefined();
+
+        setModelData(editor.model, "<paragraph>https://example.org[]</paragraph>");
+        editor.execute("insertText", { text: " " });
+        expect(getModelData(editor.model)).toBe(
+            `<paragraph>${link("https://example.org")} []</paragraph>`);
+
+        for (const text of [ "www.example.org", "gemini://example.org" ]) {
+            setModelData(editor.model, `<paragraph>${text}[]</paragraph>`);
+            editor.execute("insertText", { text: " " });
+            expect(getModelData(editor.model)).toBe(`<paragraph>${text} []</paragraph>`);
+        }
+    });
+});
+
+function link(url: string, text = url) {
+    return `<$text linkHref="${url}">${text}</$text>`;
 }

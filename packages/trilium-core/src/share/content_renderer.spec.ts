@@ -19,6 +19,7 @@ import {
     assetUrlFragment, ensureShareHighlighting, getContent, preparePageContent, renderCode,
     renderNoteContent, renderNoteForExport, renderShareTemplate, type Result
 } from "./content_renderer.js";
+import SBranch from "./shaca/entities/sbranch.js";
 import type SNote from "./shaca/entities/snote.js";
 import shaca from "./shaca/shaca.js";
 import { getShareProvider } from "./share_provider.js";
@@ -640,7 +641,8 @@ describe("content_renderer", () => {
                 + `<div class="include-note-unavailable" data-trilium-block-id="b2">${message}</div>`);
         });
 
-        it("renders an embedded large code note without hanging or re-parsing it as HTML (#9717)", () => {
+        it("renders an embedded large code note without hanging or re-parsing it as HTML (#9717)", async () => {
+            await ensureShareHighlighting();
             // ~2 MiB of angle-bracket-heavy code that previously exploded node-html-parser.
             const codeLine = `const x: Array<Map<string, List<number>>> = a < b && c > d; // <div>\n`;
             const bigCode = codeLine.repeat(Math.ceil((2 * 1024 * 1024) / codeLine.length));
@@ -658,66 +660,135 @@ describe("content_renderer", () => {
             // under V8 coverage with several forked workers, where 2s was at the noise floor.
             expect(elapsed).toBeLessThan(15_000);
             if (typeof result.content !== "string") throw new Error("expected string content");
-            // The code is escaped, not re-parsed into markup, and not highlighted (over the limit).
+            // The code is escaped, not re-parsed into markup.
             expect(result.content).toContain("&lt;Map&lt;string");
-            expect(result.content).not.toContain("hljs");
             expect(result.content).toContain("<p>Before</p>");
             expect(result.content).toContain("<p>After</p>");
         });
 
-        it("handles syntax highlight for code blocks with escaped syntax", async () => {
+        it("shows a code block as the app does, in the elements it is saved in", async () => {
             await ensureShareHighlighting();
-            const note = buildShareNote({
-                id: "note",
-                content: trimIndentation`\
-                    <h2>
-                        Defining the options
-                    </h2>
-                    <pre>
-                    <code class="language-text-x-trilium-auto">&lt;t t-name="module.SectionWidthOption"&gt;
-                    &lt;BuilderRow label.translate="Section Width"&gt;
-                    &lt;/BuilderRow&gt;
-                    &lt;/t&gt;</code>
-                    </pre>
-                `
+            mockOptions({
+                codeBlockWordWrap: "false", codeBlockLineNumbers: "true", codeBlockTabWidth: "4"
             });
-            const result = getContent(note);
-            expect(result.content).toStrictEqual(trimIndentation`\
-                <h2>
-                    Defining the options
-                </h2>
-                <pre>
-                <code class="language-text-x-trilium-auto hljs"><span class="hljs-tag">&lt;<span class="hljs-name">t</span> <span class="hljs-attr">t-name</span>=<span class="hljs-string">&quot;module.SectionWidthOption&quot;</span>&gt;</span>
-                <span class="hljs-tag">&lt;<span class="hljs-name">BuilderRow</span> <span class="hljs-attr">label.translate</span>=<span class="hljs-string">&quot;Section Width&quot;</span>&gt;</span>
-                <span class="hljs-tag">&lt;/<span class="hljs-name">BuilderRow</span>&gt;</span>
-                <span class="hljs-tag">&lt;/<span class="hljs-name">t</span>&gt;</span></code>
-                </pre>
-            `);
+            try {
+                const result = getContent(buildShareNote({
+                    content: `<pre data-trilium-block-id="b1" style="color:red;">`
+                        + `<code class="language-text-plain">a\n\t&lt;b&gt;</code></pre>`
+                }));
+                expect(result.content).toBe(`<pre data-trilium-block-id="b1"`
+                    + ` style="color:red;--code-preview-digits: 1"`
+                    + ` class="code-preview code-block-preview"`
+                    + ` data-code-theme-l="vs-code-light" data-code-theme-d="vs-code-dark">`
+                    + `<code class="language-text-plain code-preview-content" style="tab-size:4">`
+                    + `<span class="code-preview-line">a</span>\n`
+                    + `<span class="code-preview-line">\t&lt;b&gt;</span></code></pre>`);
+            } finally {
+                vi.restoreAllMocks();
+            }
         });
 
-        it("highlights a code block in the language it declares", async () => {
+        it("shows the lines of a code block as its `<pre>` sets, else by the options", async () => {
             await ensureShareHighlighting();
-            const xml = "&lt;t t-name=&quot;x&quot;&gt;&lt;/t&gt;";
-            // text-x-cobol is not enabled by default, so it is never registered.
-            const languages = [
-                "text-x-python", "text-plain", "text-x-cobol", "text-x-trilium-auto"
-            ];
-            const note = buildShareNote({
-                content: languages
-                    .map((lang) => `<pre><code class="language-${lang}">${xml}</code></pre>`)
-                    .join("")
-            });
+            const getView = (attributes: string) => {
+                const [ code ] = getCodeBlocks(getContent(buildShareNote({
+                    content: `<pre${attributes}><code>x</code></pre>`
+                })));
+                const classes = code.parentNode?.classList;
+                return {
+                    isWrapped: classes?.contains("code-preview-wrap"),
+                    hasLineNumbers: !classes?.contains("code-preview-no-line-numbers"),
+                    style: code.getAttribute("style")
+                };
+            };
+            const attributes = (isWrapped: boolean, hasLineNumbers: boolean) =>
+                ` data-code-wrap-lines="${isWrapped}" data-code-line-numbers="${hasLineNumbers}"`
+                + ` data-code-tab-width="2"`;
 
-            const result = getContent(note);
-            if (typeof result.content !== "string") throw new Error("expected string content");
-            const [ python, plain, cobol, auto ] = parse(result.content, { blockTextElements: {} })
-                .querySelectorAll("code");
-            expect(python.classList.contains("hljs")).toBe(true);
-            expect(python.innerHTML).toContain("hljs-string");
-            expect(python.innerHTML).not.toContain("hljs-tag");
-            expect(plain.innerHTML).toBe(xml);
-            expect(cobol.innerHTML).toBe(xml);
-            expect(auto.innerHTML).toContain("hljs-tag");
+            for (const isOn of [ true, false ]) {
+                mockOptions({
+                    codeBlockWordWrap: String(isOn), codeBlockLineNumbers: String(isOn),
+                    codeBlockTabWidth: "8"
+                });
+                try {
+                    expect(getView("")).toEqual({
+                        isWrapped: isOn, hasLineNumbers: isOn, style: "tab-size:8"
+                    });
+                    expect(getView(attributes(!isOn, !isOn))).toEqual({
+                        isWrapped: !isOn, hasLineNumbers: !isOn, style: "tab-size:2"
+                    });
+                } finally {
+                    vi.restoreAllMocks();
+                }
+            }
+
+            mockOptions({
+                codeBlockWordWrap: null, codeBlockLineNumbers: null, codeBlockTabWidth: null
+            });
+            try {
+                expect(getView("")).toEqual({
+                    isWrapped: false, hasLineNumbers: false, style: undefined
+                });
+            } finally {
+                vi.restoreAllMocks();
+            }
+        });
+
+        it("colors a code block in its language, or in the one its code reads as", async () => {
+            await ensureShareHighlighting();
+            const source = `<t t-name="x"></t>`;
+            const html = "&lt;t t-name=&quot;x&quot;&gt;&lt;/t&gt;";
+            // `text-x-cobol` is not enabled by default, and Trilium never saves `xml`.
+            const languages = [
+                "text-x-python", "text-plain", "text-x-cobol", "text-x-trilium-auto", "xml"
+            ];
+            const blocks = getCodeBlocks(getContent(buildShareNote({
+                content: [
+                    ...languages.map((name) =>
+                        `<pre><code class="language-${name}">${html}</code></pre>`),
+                    `<pre><code>${html}</code></pre>`,
+                    `<pre><code>Just words.</code></pre>`
+                ].join("")
+            })));
+
+            expect(blocks.map((code) => code.text))
+                .toEqual([ ...Array.from({ length: 6 }, () => source), "Just words." ]);
+            const [ python, plain, cobol, ...detected ] = blocks.map(getColoredTokens);
+            expect(python).toContain(`"x"`);
+            expect(python).not.toContain("t-name");
+            expect([ plain, cobol ]).toEqual([ [], [] ]);
+            const xml = expect.arrayContaining([ "t-name", `"x"` ]);
+            expect(detected).toEqual([ xml, xml, xml, [] ]);
+        });
+
+        it("keeps the links and icons in code that no language colors", async () => {
+            await ensureShareHighlighting();
+            const html = `a <a href="https://example.com/">b</a><br>c`;
+            const languages = [ "text-plain", "text-x-cobol", "text-x-python" ];
+            const note = buildShareNote({
+                content: languages.map((name) =>
+                    `<pre><code class="language-${name}">${html}</code></pre>`).join("")
+                    + `<pre><code class="language-text-plain">a<br>b</code></pre>`
+            });
+            mockOptions({ codeBlockLineNumbers: "true" });
+            let blocks: HTMLElement[];
+            try {
+                blocks = getCodeBlocks(getContent(note));
+            } finally {
+                vi.restoreAllMocks();
+            }
+            const [ plain, cobol, python, lines ] = blocks;
+
+            for (const code of [ plain, cobol ]) {
+                expect(code.innerHTML).toBe(html);
+                expect(code.parentNode?.getAttribute("class"))
+                    .toBe("code-preview code-preview-no-line-numbers code-block-preview");
+            }
+            expect(python.querySelector("a") === null).toBe(true);
+            expect(python.text).toBe("a b\nc");
+            // A line break is no content to keep.
+            expect(lines.querySelectorAll(".code-preview-line").map((line) => line.text))
+                .toEqual([ "a", "b" ]);
         });
 
         it("renders an embedded code note with CodeMirror, in its own language", async () => {
@@ -741,7 +812,7 @@ describe("content_renderer", () => {
             expect(code?.querySelectorAll("span:not(.code-preview-line)")
                 .map((token) => token.getAttribute("class")))
                 .toEqual(expect.arrayContaining([ expect.stringMatching(/^l\d+ d\d+$/) ]));
-            expect(result.content).not.toContain("hljs");
+            expect(code?.parentNode?.classList.contains("code-block-preview")).toBe(false);
         });
 
         it("numbers the lines of a code embed as it sets, else by the option", async () => {
@@ -1179,6 +1250,28 @@ describe("content_renderer", () => {
                     expect(link.getAttribute("target")).toBe("_blank");
                     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
                 }
+            });
+
+            it("shows the title of an attachment as text", () => {
+                const href = "#root/note?viewMode=attachments&amp;attachmentId=markupTitle1";
+                const note = buildShareNote({
+                    id: "note",
+                    content: `<p><a href="${href}">report</a></p>`
+                        + `<p><a class="reference-link" href="${href}">report</a></p>`,
+                    attachments: [ {
+                        id: "markupTitle1", title: "Q&A <img src=x onerror=alert(1)>.pdf"
+                    } ]
+                });
+
+                const document = parse(getContent(note).content as string);
+
+                const links = document.querySelectorAll("a.attachment-link");
+                expect(links.map((link) => ({
+                    text: link.text, images: link.querySelectorAll("img").length
+                }))).toEqual([
+                    { text: "Q&A <img src=x onerror=alert(1)>.pdf", images: 0 },
+                    { text: "Q&A <img src=x onerror=alert(1)>.pdf", images: 0 }
+                ]);
             });
 
             it("replaces a reference link to a missing attachment with its text", () => {
@@ -1700,7 +1793,8 @@ describe("content_renderer", () => {
         it("escapes the code until ensureShareHighlighting() loads CodeMirror", async () => {
             // A fresh copy of the module, which no test has loaded CodeMirror into.
             vi.resetModules();
-            const { renderCode: renderUnloaded } = await import("./content_renderer.js");
+            const { renderCode: renderUnloaded, getContent: getUnloadedContent } =
+                await import("./content_renderer.js");
 
             const result: Result = { header: "", content: "\tHello\nworld" };
             renderUnloaded(result);
@@ -1712,9 +1806,12 @@ describe("content_renderer", () => {
                 content: `const x: Array<Map<string, number>> = a < b && c > d; // <div>`
             };
             renderUnloaded(markup, "application/typescript");
-            expect(markup.content).toBe(`<pre><code class="language-application-typescript">`
+            expect(markup.content).toBe("<pre><code>"
                 + "const x: Array&lt;Map&lt;string, number&gt;&gt; = a &lt; b &amp;&amp; c &gt; d; "
                 + "// &lt;div&gt;</code></pre>");
+
+            const block = `<pre><code class="language-text-x-python">x = 1</code></pre>`;
+            expect(getUnloadedContent(buildShareNote({ content: block })).content).toBe(block);
         });
 
         it("renders a code note as CodeMirror shows it, with line numbers", async () => {
@@ -1736,14 +1833,15 @@ describe("content_renderer", () => {
                 .toMatch(/^l\d+ d\d+$/);
             expect(python?.innerHTML).toContain("&lt;a&gt;");
 
-            // No MIME type, a language that is not enabled, and code too long to highlight.
-            const long = Array.from({ length: 600 }, () => "x = 1").join("\n");
-            const plain = [
-                render("x = 1"), render("x = 1", "text/x-cobol"), render(long, "text/x-python")
-            ];
-            expect(plain.map((pre) => pre?.querySelectorAll(".code-preview-line span").length))
-                .toEqual([ 0, 0, 0 ]);
-            expect(plain[2]?.querySelectorAll(".code-preview-line").length).toBe(600);
+            // No MIME type, and a language that is not enabled.
+            for (const plain of [ render("x = 1"), render("x = 1", "text/x-cobol") ]) {
+                expect(plain?.querySelectorAll(".code-preview-line span").length).toBe(0);
+            }
+
+            const long = render(new Array(600).fill("x = 1").join("\n"), "text/x-python");
+            const lines = long?.querySelectorAll(".code-preview-line") ?? [];
+            expect(lines.map((line) => line.querySelectorAll("span").length > 0))
+                .toEqual(Array.from({ length: 600 }, (_, index) => index < 500));
         });
 
         it("wraps the lines by the `#wrapLines` label of the note, else by the option", async () => {
@@ -1770,7 +1868,32 @@ describe("content_renderer", () => {
     });
 
     describe("ensureShareHighlighting", () => {
-        it("registers once per option value and drops a disabled language", async () => {
+        it("ends with the last list of languages, however long an earlier one loads", async () => {
+            const getOption = vi.spyOn(options, "getOptionOrNull");
+            const load = (value: string) => {
+                getOption.mockReturnValue(value);
+                return ensureShareHighlighting();
+            };
+            try {
+                // The second list waits for the first, which fails, and the third for the second,
+                // which takes longer to load, as no other test loads Haxe.
+                const failed = load("{");
+                const slow = load(JSON.stringify([ "text/x-python", "text/x-haxe" ]));
+                await failed;
+                await Promise.all([ slow, load(JSON.stringify([ "text/x-go" ])) ]);
+
+                const [ python ] = getCodeBlocks(getContent(buildShareNote({
+                    content: `<pre><code class="language-text-x-python">x = 1</code></pre>`
+                })));
+                expect(python.parentNode?.classList.contains("code-block-preview")).toBe(true);
+                expect(getColoredTokens(python)).toEqual([]);
+            } finally {
+                vi.restoreAllMocks();
+                await ensureShareHighlighting();
+            }
+        });
+
+        it("loads once per option value and drops a disabled language", async () => {
             const getOption = vi.spyOn(options, "getOptionOrNull");
             const pythonBlock = () => buildShareNote({
                 content: `<pre><code class="language-text-x-python">def x(): pass</code></pre>`
@@ -1786,16 +1909,17 @@ describe("content_renderer", () => {
             const first = ensureShareHighlighting();
             expect(ensureShareHighlighting()).toBe(first);
             await first;
-            expect(getContent(pythonBlock()).content).toContain("hljs-keyword");
+            expect(getContent(pythonBlock()).content).toMatch(highlightedToken);
             expect(pythonNote()).toMatch(highlightedToken);
 
             getOption.mockReturnValue(JSON.stringify([ "text/x-go" ]));
             const second = ensureShareHighlighting();
             expect(second).not.toBe(first);
             await second;
-            expect(getContent(pythonBlock()).content).not.toContain("hljs");
-            expect(pythonNote()).toContain("code-preview-line");
-            expect(pythonNote()).not.toMatch(highlightedToken);
+            for (const html of [ String(getContent(pythonBlock()).content), pythonNote() ]) {
+                expect(html).toContain("code-preview-line");
+                expect(html).not.toMatch(highlightedToken);
+            }
 
             getOption.mockRestore();
             await ensureShareHighlighting();
@@ -2339,10 +2463,11 @@ describe("content_renderer pages", () => {
         });
         const markdownPage = parse(String(markdown.content), { blockTextElements: {} });
         expect(markdownPage.querySelector("p a")?.getAttribute("href")).toBe("./otherNote");
-        const [ python, mermaid, auto ] = markdownPage.querySelectorAll("pre code");
-        expect(python.classList.contains("hljs")).toBe(true);
-        expect(mermaid.classList.contains("hljs")).toBe(false);
-        expect(auto.classList.contains("hljs")).toBe(false);
+        const [ python, mermaid, auto ] = getCodeBlocks(markdown);
+        expect(getColoredTokens(python)).toContain("'a'");
+        expect(mermaid.classList.contains("code-preview-content")).toBe(false);
+        expect(auto.classList.contains("code-preview-content")).toBe(true);
+        expect(getColoredTokens(auto)).toEqual([]);
         expect(render({ type: "code", mime: "text/x-markdown", content: "  " }).isEmpty).toBe(true);
 
         for (const type of [ "image", "canvas", "mindMap" ]) {
@@ -2516,7 +2641,8 @@ describe("content_renderer pages", () => {
             .toStrictEqual([ "no target", "binary" ]);
         expect(document.querySelector("#fnref1")?.getAttribute("href")).toBe("#fn1");
         expect(document.querySelector("p")?.text).toBe("mention1 Gone");
-        expect(document.querySelector("code")?.classList.contains("hljs")).toBe(false);
+        expect(document.querySelector("code")?.classList.contains("code-preview-content"))
+            .toBe(false);
     });
 
     it("keeps links to a bookmark of the note itself", () => {
@@ -2529,20 +2655,6 @@ describe("content_renderer pages", () => {
         expect(document.querySelector("p a")?.getAttribute("href")).toBe("#schema-note");
     });
 
-    it("detects the language of a code block naming none, unless it is too long", async () => {
-        await ensureShareHighlighting();
-        const long = Array.from({ length: 600 }, (_, index) => `x = ${index}`).join("\n");
-        const result = getContent(buildShareNote({
-            content: `<pre><code>&lt;t t-name="x"&gt;&lt;/t&gt;</code></pre>`
-                + `<pre><code class="language-text-x-python">${long}</code></pre>`
-        }));
-
-        const [ detected, tooLong ] = parse(String(result.content), { blockTextElements: {} })
-            .querySelectorAll("code");
-        expect(detected.innerHTML).toContain("hljs-tag");
-        expect(tooLong.classList.contains("hljs")).toBe(false);
-    });
-
     it("logs a languages option it cannot read and reads it again for the next page", async () => {
         const logError = vi.spyOn(getLog(), "error").mockImplementation(() => {});
         mockOptions({ codeNotesMimeTypes: "not json" });
@@ -2551,7 +2663,7 @@ describe("content_renderer pages", () => {
         await ensureShareHighlighting();
 
         expect(logError).toHaveBeenCalledTimes(2);
-        expect(String(logError.mock.calls[0][0])).toContain("Unable to register the languages");
+        expect(String(logError.mock.calls[0][0])).toContain("Unable to load the languages");
 
         vi.restoreAllMocks();
         mockOptions({ codeNotesMimeTypes: null });
@@ -2608,6 +2720,61 @@ describe("content_renderer pages", () => {
             .toBe(`console.log("Protected note cannot be exported.");`);
     });
 
+    it("exports an embed behind credentials only with the notes that have them", () => {
+        const embed = (noteId: string) => `<section class="include-note" data-note-id="${noteId}">&nbsp;</section>`;
+        const site = buildNote({
+            id: "credSite",
+            title: "Site",
+            content: "",
+            "#shareCredentials": "site:password",
+            children: [ {
+                id: "credPage", title: "Page",
+                content: [ "credOpen", "credSame", "credOther", "credExported" ].map(embed).join("")
+            } ]
+        });
+        buildNote({ id: "credOther", title: "Other", content: "", "#shareCredentials": "other:password" });
+        buildShareNotes([
+            { id: "credOpen", content: "<p>Open body</p>" },
+            { id: "credSame", content: "<p>Same body</p>", "#shareCredentials": "site:password" },
+            { id: "credOther", title: "Other", content: "<p>Other body</p>", "#shareCredentials": "other:password" },
+            { id: "credExported", content: "<p>Exported body</p>", "#shareCredentials": "other:password" }
+        ]);
+
+        const [ page ] = site.getChildNotes();
+        const getLink = (noteId: string) => (noteId === "credExported" ? "./exported.html" : null);
+        const content = parse(String(renderNoteForExport(page, page.getParentBranches()[0], "../",
+            [ "credSite" ], [], getLink))).querySelector("#content");
+
+        expect(content?.text).toContain("Open body");
+        expect(content?.text).toContain("Same body");
+        expect(content?.text).toContain("Exported body");
+        expect(content?.text).not.toContain("Other");
+        expect(content?.querySelectorAll(".include-note-forbidden").length).toBe(1);
+    });
+
+    it("finds the site of a page whose first parent is below the page itself", () => {
+        buildShareNote({
+            id: shareRoot.SHARE_ROOT_NOTE_ID,
+            children: [ { id: "cycleSite", title: "Cycle site", children: [
+                { id: "cycleChild", title: "Cycle child", content: "", children: [ { id: "cycleInner", content: "" } ] }
+            ] } ]
+        });
+        const child = shaca.getNote("cycleChild");
+        new SBranch([ "cycle", "cycleChild", "cycleInner", "", "", false ]);
+        child.parentBranches.reverse();
+
+        // The page model follows parents on its own, so the cycle ends before it reads them.
+        const getParentNotes = vi.spyOn(child, "getParentNotes")
+            .mockReturnValue([ shaca.getNote("cycleSite") ]);
+        const page = parse(String(renderNoteContent(child)));
+        expect(page.querySelector("body")?.getAttribute("data-ancestor-note-id")).toBe("cycleSite");
+        getParentNotes.mockRestore();
+
+        // A note without a way to the share root is a site of its own.
+        const lone = String(renderNoteContent(buildShareNote({ id: "loneNote", content: "" })));
+        expect(lone).toContain(`data-ancestor-note-id="loneNote"`);
+    });
+
     it("hosts an exported collection with the app's view, linking the exported notes", () => {
         const site = buildNote({
             id: "hostSite",
@@ -2659,6 +2826,16 @@ function buildSitePage(page: Parameters<typeof buildShareNote>[0]) {
         children: [ { id: `${pageId}Site`, title: "Site", children: [ { ...page, id: pageId } ] } ]
     });
     return shaca.getNote(pageId);
+}
+
+/** The `<code>` of each code block of `result`, a rendered note. */
+function getCodeBlocks(result: Result) {
+    return parse(String(result.content), { blockTextElements: {} }).querySelectorAll("pre > code");
+}
+
+/** The tokens of `code`, a code block, that have a color of their own. */
+function getColoredTokens(code: HTMLElement) {
+    return code.querySelectorAll("span:not(.code-preview-line)").map((token) => token.text);
 }
 
 /** Answers the given options with the given values and every other option as it is. */

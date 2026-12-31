@@ -76,11 +76,12 @@ describe("etapi/import of the labels of reminders", () => {
 
     it.each([
         [ "with", [ "notifications:read", "notifications:write" ], [
-            "notificationGroup", "reminder", "reminder:description", "startDate"
+            "due", "due:priority", "dueDate", "notificationGroup", "reminder",
+            "reminder:description", "startDate"
         ] ],
         [ "without", [ "notifications:read" ], [
-            "disabled:notificationGroup", "disabled:reminder", "disabled:reminder:description",
-            "startDate"
+            "disabled:due", "disabled:due:priority", "disabled:notificationGroup",
+            "disabled:reminder", "disabled:reminder:description", "dueDate", "startDate"
         ] ]
     ] as const)("arms reminders only for a token %s notifications:write, and drops the service's",
         async (_, flags, names) => {
@@ -104,6 +105,7 @@ async function createReminderArchive() {
     const attributes = [
         [ "startDate", "2026-12-16" ], [ "reminder", "2026-12-16 09:00" ],
         [ "reminder:description", "Pay" ], [ "notificationGroup", "Bills" ],
+        [ "due", "" ], [ "due:priority", "high" ], [ "dueDate", "2026-12-16" ],
         [ "reminder:state", "k3Jd82LmQp0x 2026-12-16 dismissed 2026-12-16T07:00:00.000Z "
             + "2026-12-16T07:20:04.512Z" ],
         [ "reminder:activated", "all 2026-12-04T10:00:00.000Z" ], [ "reminder:mark", "x" ]

@@ -6,6 +6,7 @@ enum Command {
     createNoteIntoInbox,
     showRecentChanges,
     showDeletedNotes,
+    showReminderList,
     showOptions,
     commandPalette,
     toggleZenMode

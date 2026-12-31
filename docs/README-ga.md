@@ -389,8 +389,6 @@ Linn" thuas.
   fheidhmchláir.
 * [nriver](https://github.com/nriver) as a chuid oibre ar an idirnáisiúnú.
 * [Thomas Frei](https://github.com/thfrei) as a shaothar bunaidh ar an Chanbhás.
-* [antoniotejada](https://github.com/nriver) don ghiuirléid aibhsithe comhréire
-  bunaidh.
 * [Deilbhíní Tábla](https://tabler.io/icons) do na deilbhíní sa tráidire córais.
 *   Is as: na deilbhíní feidhmchláir sa dialóg allmhairithe:
     *   [Deilbhíní Dearaidh Ábhair](https://pictogrammers.com/library/mdi/) le

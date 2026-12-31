@@ -158,6 +158,34 @@ describe("SearchResult", () => {
         expect(container.textContent).toContain("Result");
     });
 
+    it("draws again for a search run in its own tab, or for its own note", async () => {
+        const savedSearch = buildNote({
+            id: "sharedEvents", title: "Search", type: "search", "#searchString": "#book",
+            "#viewType": "searchPreview"
+        });
+        const result = buildNote({ id: "sharedResult", title: "Result" });
+        window.glob.TRILIUM_SAFE_MODE = true;
+        shownNote.current = savedSearch;
+        await mount();
+        const isWaiting = () => !!container.querySelector(".no-items .bx-file-find");
+        expect(isWaiting()).toBe(true);
+
+        // The results arrive without an event, so only the events under test draw them.
+        savedSearch.searchResultsLoaded = true;
+        savedSearch.children = [ result.noteId ];
+        const send = (name: "searchRefreshed" | "notesReloaded", data: object) =>
+            settle(() => { void parent.handleEvent(name, data as never); });
+        await send("searchRefreshed", { ntxId: "ntx2" });
+        await send("notesReloaded", { noteIds: [ "sharedResult" ] });
+        expect(isWaiting()).toBe(true);
+        await send("searchRefreshed", { ntxId: "ntx1" });
+        expect(isWaiting()).toBe(false);
+
+        savedSearch.searchResultsLoaded = false;
+        await send("notesReloaded", { noteIds: [ "sharedResult", "sharedEvents" ] });
+        expect(isWaiting()).toBe(true);
+    });
+
     it("reports an error from the saved search as a toast", async () => {
         const savedSearch = buildNote({ id: "badSearch", title: "Bad search", type: "search", "#searchString": "#" });
         vi.spyOn(froca, "loadSearchNote").mockResolvedValue({ error: "Invalid saved search" });

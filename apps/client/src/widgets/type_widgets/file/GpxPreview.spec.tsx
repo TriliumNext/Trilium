@@ -1,4 +1,5 @@
 import { render } from "preact";
+import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const serverGet = vi.fn<(url: string) => Promise<string | Uint8Array>>();
@@ -49,7 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    render(null, container);
+    act(() => render(null, container));
     container.remove();
     vi.clearAllMocks();
 });
@@ -137,6 +138,103 @@ describe("GpxPreview", () => {
         // 0.01° and 0.02° along the equator: ~1.11 km and ~2.22 km.
         expect(rows[0].querySelector(".gpx-journey-distance")?.textContent).toMatch(/^gpx_preview\.unit_km\|1[.,]11$/);
         expect(rows[1].querySelector(".gpx-journey-distance")?.textContent).toMatch(/^gpx_preview\.unit_km\|2[.,]22$/);
+    });
+
+    it("heads a listing of one kind of journey by that kind, with its count", async () => {
+        const points = `lat="0" lon="0"/><POINT lat="0" lon="0.01"/>`;
+        const track = `<trk><trkseg><trkpt ${points.replace("POINT", "trkpt")}</trkseg></trk>`;
+        const route = `<rte><rtept ${points.replace("POINT", "rtept")}</rte>`;
+        const headings: (string | null | undefined)[] = [];
+        const counts: (string | undefined)[][] = [];
+        for (const [ noteId, journeys ] of [
+            [ "tracks", track + track ], [ "routes", route + route ]
+        ]) {
+            serverGet.mockResolvedValue(
+                `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">${journeys}</gpx>`);
+            mount({ noteId });
+            await vi.waitFor(() => expect(container.querySelector(
+                `.${noteId === "tracks" ? "bx-trip" : "bx-directions"}`
+            )).not.toBeNull());
+            headings.push(container.querySelector(".gpx-journeys .collapsible-title")?.textContent);
+            counts.push([ tileValue("gpx_preview.tracks"), tileValue("gpx_preview.routes") ]);
+        }
+
+        expect(headings[0]).toContain("gpx_preview.tracks_with_count|2");
+        expect(headings[1]).toContain("gpx_preview.routes_with_count|2");
+        expect(counts).toEqual([ [ "2", undefined ], [ undefined, "2" ] ]);
+        // Without times or elevations, the file has neither these tiles nor a profile.
+        expect(tileValue("gpx_preview.distance")).toBeDefined();
+        expect(tileValue("gpx_preview.duration")).toBeUndefined();
+        expect(tileValue("gpx_preview.elevation_gain")).toBeUndefined();
+        expect(container.querySelector(".gpx-profile")).toBeNull();
+    });
+
+    it("gives a trip under an hour in minutes", async () => {
+        serverGet.mockResolvedValue(GPX.replace("T10:30:00Z", "T10:20:00Z")
+            .replace("T11:00:00Z", "T10:45:00Z"));
+        mount();
+        await vi.waitFor(() => expect(tileValue("gpx_preview.duration"))
+            .toBe("gpx_preview.duration_minutes|45"));
+    });
+
+    it("gives no speed for a recording that never moved", async () => {
+        serverGet.mockResolvedValue(GPX.replace("lon=\"0.05\"", "lon=\"0\"")
+            .replace("lon=\"0.1\"", "lon=\"0\""));
+        mount();
+        await vi.waitFor(() => expect(tileValue("gpx_preview.duration")).toBeDefined());
+        expect(tileValue("gpx_preview.avg_speed")).toBeUndefined();
+    });
+
+    it("shows a file that holds waypoints only, without a track to measure", async () => {
+        serverGet.mockResolvedValue(`<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+            <wpt lat="0" lon="0"/></gpx>`);
+        mount();
+        await vi.waitFor(() => expect(tileValue("gpx_preview.waypoints")).toBe("1"));
+        expect(container.querySelector(".gpx-waypoint-name")?.textContent)
+            .toBe("gpx_preview.unnamed");
+        expect(container.querySelectorAll(".gpx-stat")).toHaveLength(1);
+    });
+
+    it("reads out the point of the profile nearest to the pointer", async () => {
+        serverGet.mockResolvedValue(GPX);
+        mount();
+        await vi.waitFor(() => expect(container.querySelector(".gpx-profile-plot")).not.toBeNull());
+        const plot = container.querySelector<HTMLElement>(".gpx-profile-plot");
+        const hover = async (clientX: number) => {
+            await act(async () => {
+                plot?.dispatchEvent(new PointerEvent("pointermove", { clientX, bubbles: true }));
+            });
+            return container.querySelector(".gpx-profile-tooltip")?.textContent ?? null;
+        };
+
+        // A plot that is not laid out has no position to read.
+        expect(await hover(100)).toBeNull();
+        if (plot) plot.getBoundingClientRect = () => new DOMRect(50, 0, 200, 100);
+
+        // The three points are at 0, half and all of the track, as high as 100, 150 and 120 meters.
+        expect(await hover(50 + 80)).toContain("gpx_preview.unit_m|150");
+        expect(container.querySelector(".gpx-profile-crosshair")?.getAttribute("x1"))
+            .toMatch(/^(500|499\.9|500\.0)/);
+        expect(await hover(50 + 40)).toContain("gpx_preview.unit_m|100");
+        expect(await hover(50 + 170)).toContain("gpx_preview.unit_m|120");
+        // Past either end, the pointer reads the end.
+        expect(await hover(0)).toContain("gpx_preview.unit_m|100");
+        expect(await hover(900)).toContain("gpx_preview.unit_m|120");
+
+        await act(async () => { plot?.dispatchEvent(new PointerEvent("pointerleave")); });
+        expect(container.querySelector(".gpx-profile-tooltip, .gpx-profile-crosshair")).toBeNull();
+    });
+
+    it("ignores the answer for a note it no longer shows", async () => {
+        const answers: ((xml: string) => void)[] = [];
+        serverGet.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+        await act(async () => mount({ noteId: "first" }));
+        await act(async () => mount({ noteId: "second" }));
+        expect(answers).toHaveLength(2);
+
+        await act(async () => answers[1](GPX));
+        await act(async () => answers[0](GPX.replace("Ridge loop", "Late answer")));
+        expect(container.querySelector(".gpx-preview-name")?.textContent).toBe("Ridge loop");
     });
 
     it("lists the waypoints under a collapsed section, one row apiece", async () => {

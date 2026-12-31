@@ -29,6 +29,7 @@ const {
 }));
 
 const mocks = vi.hoisted(() => ({
+    isStandalone: false,
     getInt: vi.fn<(name: string) => number | null>(() => -1),
     /** Reads the `revisionIgnoreNamedSnapshots` option, which the named-revisions field follows. */
     is: vi.fn<(name: string) => boolean>(() => false),
@@ -60,6 +61,11 @@ const mocks = vi.hoisted(() => ({
     showMessage: vi.fn<(message: string, timeout?: number) => void>(),
     showPersistent: vi.fn(),
     closePersistent: vi.fn()
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    get isStandalone() { return mocks.isStandalone; }
 }));
 
 vi.mock("../../../services/options", () => ({
@@ -226,6 +232,7 @@ async function click(button: HTMLButtonElement | undefined) {
 }
 
 beforeEach(() => {
+    mocks.isStandalone = false;
     mocks.storedOption = "{}";
     mocks.weighed = [ MEASURED_BEFORE, MEASURED_AFTER ];
     mocks.listeners.length = 0;
@@ -318,6 +325,39 @@ describe("showCleanupDialog", () => {
         expect(compact?.querySelector(".cleanup-item-size")?.textContent).toBe(formatSize(FREE_PAGES));
         expect(document.body.querySelectorAll(".donut-segment").length).toBe(4);
         expect(document.body.querySelector(".cleanup-segment-compactDatabase")).not.toBeNull();
+    });
+
+    it("leaves compacting out of the build that cannot rebuild its database", async () => {
+        mocks.isStandalone = true;
+        await openDialog();
+
+        expect(document.body.querySelector(".cleanup-item-compact")).toBeNull();
+        expect(document.body.querySelector(".cleanup-segment-compactDatabase")).toBeNull();
+        expect(document.body.querySelectorAll(".donut-segment")).toHaveLength(3);
+        expect(mocks.get).not.toHaveBeenCalledWith("database/compaction-estimate");
+        expect(textOf(".cleanup-chart-total")).toBe(t("space_usage.cleanup_amount_of", {
+            total: formatSize(REVISIONS_ALL + DELETED + UNUSED)
+        }));
+    });
+
+    it("takes the number of revisions to keep, reading anything else as none", async () => {
+        mocks.storedOption = JSON.stringify({ revisionSnapshots: true, snapshotsToKeep: 2 });
+        await openDialog();
+        const type = async (value: string) => {
+            const field = document.body.querySelector<HTMLInputElement>(".cleanup-item-number");
+            if (!field) throw new Error("the field was not rendered");
+            await act(async () => {
+                field.value = value;
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            const [ , saved ] = mocks.save.mock.lastCall as unknown as [ string, string ];
+            return JSON.parse(saved).snapshotsToKeep;
+        };
+
+        expect(await type("7")).toBe(7);
+        expect(await type("-3")).toBe(0);
+        expect(await type("4")).toBe(4);
+        expect(await type("")).toBe(0);
     });
 
     it("says what compacting costs beneath its switch, once it is switched on", async () => {

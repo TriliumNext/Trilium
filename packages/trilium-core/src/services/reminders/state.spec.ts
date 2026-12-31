@@ -1,3 +1,4 @@
+import { parseReminderTag, type ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { describe, expect, it } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -16,7 +17,6 @@ import {
     type ReminderState,
     writeState
 } from "./state.js";
-import { parseReminderTag, type ReminderTag } from "./tags.js";
 
 const KEY = "k3Jd82LmQp0x";
 const SECOND = 1000;

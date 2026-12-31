@@ -1,5 +1,7 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
+import { findTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
+import i18next from "i18next";
 
 import cssClassManager from "../services/css_class_manager.js";
 import type { Froca } from "../services/froca-interface.js";
@@ -13,6 +15,9 @@ import type { AttributeType, default as FAttribute } from "./fattribute.js";
 
 const LABEL = "label";
 const RELATION = "relation";
+
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
 
 export interface NotePathRecord {
     isArchived: boolean;
@@ -411,21 +416,32 @@ export default class FNote {
         return this.noteId === "root";
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes().filter((note) => note.type !== "search");
+        const walk = (note: FNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    if (parentNote.type !== "search") {
+                        walk(parentNote);
+                    }
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -634,15 +650,11 @@ export default class FNote {
     }
 
     getOwnedAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     hasOwnedLabel(name: string) {
@@ -695,6 +707,10 @@ export default class FNote {
         return this.getOwnedAttributeValue(LABEL, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string) {
         return this.getAttributeValue(LABEL, name);
     }
@@ -769,9 +785,9 @@ export default class FNote {
         }
 
         for (const template of this.__getTemplatesForNewChild(childType)) {
-            const value = template.getAttributeValue(type, name);
-            if (value !== null) {
-                return value;
+            const attribute = template.getAttribute(type, name);
+            if (attribute) {
+                return attribute.value;
             }
         }
 
@@ -1047,4 +1063,17 @@ export default class FNote {
     async getMetadata() {
         return await server.get<NoteMetaData>(`notes/${this.noteId}/metadata`);
     }
+}
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: FAttribute | undefined) {
+    if (!attribute) {
+        return null;
+    }
+    // `getAttributes()` is cached, and `getOwnedAttributes()` collects the attributes on each call.
+    const ownerAttributes = attribute.getNote()?.getAttributes() ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
 }

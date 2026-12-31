@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
+import type { EntityChange } from "../../server_types";
 import froca from "../../services/froca";
+import LoadResults from "../../services/load_results";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { ParentComponent } from "./react_utils";
@@ -22,6 +24,7 @@ const SNOOZE = "reminder_default_options.snooze";
 
 describe("ReminderDefaultOptions", () => {
     let container: HTMLElement;
+    let parent: Component;
     const put = vi.spyOn(server, "put");
     const remove = vi.spyOn(server, "remove");
 
@@ -39,8 +42,9 @@ describe("ReminderDefaultOptions", () => {
 
     function open(note: FNote | undefined) {
         if (!note) throw new Error("expected the note to be built");
+        parent = new Component();
         act(() => render(
-            <ParentComponent.Provider value={new Component()}>
+            <ParentComponent.Provider value={parent}>
                 <ReminderDefaultOptions note={note} />
             </ParentComponent.Provider>,
             container));
@@ -57,6 +61,24 @@ describe("ReminderDefaultOptions", () => {
             .find((option) => option.querySelector(".tn-card-option-title")?.textContent === title);
         if (!found) throw new Error(`expected the row ${title}`);
         return found;
+    }
+
+    /** The number and the unit of the custom duration in the row with the title `title`. */
+    function durationField(title: string) {
+        const field = row(title).querySelector(".duration-input");
+        const amount = field?.querySelector("input");
+        const unit = field?.querySelector("select");
+        if (!amount || !unit) throw new Error(`expected the duration field of the row ${title}`);
+        return { amount, unit };
+    }
+
+    /** Types a number into the custom duration of a row, which keeps the focus. */
+    function typeDuration(title: string, text: string) {
+        const { amount } = durationField(title);
+        act(() => {
+            amount.value = text;
+            amount.dispatchEvent(new Event("input", { bubbles: true }));
+        });
     }
 
     /** The labels that the card wrote, as the name, the value and whether it is inheritable. */
@@ -84,18 +106,17 @@ describe("ReminderDefaultOptions", () => {
 
         expect(titles()).toEqual([
             TITLE_PREFIX, AT_START, NOTIFY, AT_END, "reminders.priority",
-            "reminders.track_progress", "reminders.request_reschedule", SNOOZE
+            "reminders.request_reschedule", SNOOZE
         ]);
         expect(row(NOTIFY).classList.contains("tn-card-section-nested")).toBe(true);
         expect([ toggleOf(row(AT_START)).checked, toggleOf(row(AT_END)).checked ])
             .toEqual([ true, false ]);
     });
 
-    it("writes the switches, the priority and the flags as inheritable labels", async () => {
+    it("writes the switches, the priority and the reschedule as inheritable labels", async () => {
         open(buildNote({ title: "Calendar" }));
         await flip(toggleOf(row(AT_END)));
         await pick(selectOf(row("reminders.priority")), "high");
-        await flip(toggleOf(row("reminders.track_progress")));
         await flip(toggleOf(row("reminders.request_reschedule")));
 
         expect(writes()).toEqual([
@@ -103,7 +124,6 @@ describe("ReminderDefaultOptions", () => {
             [ "reminder:notifyBeforeEnd", "on", true ],
             [ "reminder", "", true ],
             [ "reminder:priority", "high", true ],
-            [ "reminder:trackOngoingProgress", "", true ],
             [ "reminder:askForReschedule", "", true ]
         ]);
     });
@@ -142,7 +162,28 @@ describe("ReminderDefaultOptions", () => {
         expect(titles().filter((title) => title === NOTIFY)).toHaveLength(1);
     });
 
-    it("writes a preset time, and a custom one with the number and the unit after the list",
+    it("writes only the last of the changes made while a write runs", async () => {
+        let release = () => {};
+        put.mockImplementationOnce(() => new Promise((resolve) => {
+            release = () => resolve(undefined);
+        }));
+        open(buildNote({ title: "Calendar" }));
+
+        await pick(selectOf(row("reminders.priority")), "high");
+        await pick(selectOf(row("reminders.priority")), "low");
+        await pick(selectOf(row(SNOOZE)), "5m");
+        expect(writes()).toEqual([ [ "reminder:priority", "high", true ] ]);
+
+        await act(async () => {
+            release();
+            await settle();
+        });
+        expect(writes().slice(1)).toEqual([
+            [ "reminder:snooze", "5m", true ], [ "reminder:priority", "low", true ]
+        ]);
+    });
+
+    it("writes a preset time, and a custom one from a minute up, in a field after the list",
         async () => {
             open(buildNote({ title: "Meetings", "#reminder(inheritable)": "" }));
             const notify = row(NOTIFY);
@@ -153,13 +194,15 @@ describe("ReminderDefaultOptions", () => {
             expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "15m", true ] ]);
 
             put.mockClear();
+            // The field can't pick the time of the event itself, which the labels still give.
             await pick(selectOf(notify), "custom");
-            const controls = [ ...notify.children ]
-                .filter((child) => child.matches("select, input"));
-            expect(controls.map((control) => control.tagName))
-                .toEqual([ "SELECT", "INPUT", "SELECT" ]);
-            await type(notify.querySelector("input"), "90");
-            expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1h30m", true ] ]);
+            expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1m", true ] ]);
+            const [ , list, field ] = notify.children;
+            expect([ list?.tagName, field?.classList.contains("duration-input") ])
+                .toEqual([ "SELECT", true ]);
+            const { amount, unit } = durationField(NOTIFY);
+            expect(amount.getAttribute("aria-label")).toBe("reminders.remind_before");
+            expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
         });
 
     it("writes the title prefix once the box is left, and removes it once emptied", async () => {
@@ -167,7 +210,10 @@ describe("ReminderDefaultOptions", () => {
         open(work);
         const box = row(TITLE_PREFIX).querySelector("input");
         expect(box?.value).toBe("Work");
+        expect(box?.placeholder).toBe("reminder_default_options.title_prefix_placeholder");
 
+        await leave(box, "Work");
+        expect(put).not.toHaveBeenCalled();
         await leave(box, " Office ");
         const groupId = work.getOwnedLabel("notificationGroup")?.attributeId;
         expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${work.noteId}/attribute`, {
@@ -180,7 +226,7 @@ describe("ReminderDefaultOptions", () => {
         expect(writes()).toEqual([ [ "removed", groupId ] ]);
     });
 
-    it("offers the default snooze, presets and a custom one of a minute at least", async () => {
+    it("offers the default snooze, presets and a custom one in the duration field", async () => {
         const calendar = buildNote({ title: "Calendar", "#reminder:snooze(inheritable)": "30m" });
         open(calendar);
         const snooze = row(SNOOZE);
@@ -198,10 +244,123 @@ describe("ReminderDefaultOptions", () => {
         put.mockClear();
         remove.mockClear();
         await pick(selectOf(snooze), "custom");
-        const amount = snooze.querySelector("input");
-        expect(amount?.value).toBe("30");
-        await type(amount, "0");
-        expect(writes()).toEqual([ [ "reminder:snooze", "1m", true ] ]);
+        const { amount, unit } = durationField(SNOOZE);
+        expect(amount.value).toBe("30");
+        expect(amount.getAttribute("aria-label")).toBe("reminder_default_options.snooze_for");
+        // A label of a snooze can't name a month.
+        expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
+        expect(writes()).toEqual([]);
+    });
+
+    it("starts a custom snooze from a length of its own where none is set", async () => {
+        open(buildNote({ title: "Calendar" }));
+        await pick(selectOf(row(SNOOZE)), "custom");
+        expect(Number(durationField(SNOOZE).amount.value)).toBeGreaterThan(0);
+    });
+
+    describe("a custom duration", () => {
+        let calendar: FNote;
+
+        beforeEach(() => {
+            calendar = buildNote({
+                title: "Calendar",
+                "#reminder(inheritable)": "",
+                "#reminder:notifyBeforeStart(inheritable)": "25m",
+                "#reminder:trackOngoingProgress(inheritable)": "false",
+                "#reminder:snooze(inheritable)": "25m"
+            });
+            open(calendar);
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("is written once, after the last step of an edit", async () => {
+            for (const [ title, label ] of [
+                [ NOTIFY, "reminder:notifyBeforeStart" ], [ SNOOZE, "reminder:snooze" ]
+            ]) {
+                put.mockClear();
+                typeDuration(title, "9");
+                await rest(200);
+                typeDuration(title, "90");
+                await rest(400);
+                expect(writes(), title).toEqual([]);
+                expect(durationField(title).amount.value).toBe("90");
+
+                await rest(200);
+                expect(writes()).toEqual([ [ label, "1h30m", true ] ]);
+                await rest(5000);
+                expect(put).toHaveBeenCalledOnce();
+            }
+        });
+
+        it("is written with a change made before the edit rests, and by a card closed meanwhile",
+            async () => {
+                typeDuration(SNOOZE, "0");
+                pickNow(selectOf(row("reminders.priority")), "high");
+                await rest(0);
+                expect(writes()).toEqual([
+                    [ "reminder:snooze", "1m", true ], [ "reminder:priority", "high", true ]
+                ]);
+
+                await rest(5000);
+                put.mockClear();
+                typeDuration(SNOOZE, "50");
+                act(() => render(null, container));
+                await rest(0);
+                const written = [ [ "reminder:snooze", "50m", true ] ];
+                expect(writes()).toEqual(written);
+                await rest(5000);
+                expect(writes()).toEqual(written);
+            });
+
+        it("is written with an edit of another duration, over what changes elsewhere meanwhile",
+            async () => {
+                typeDuration(NOTIFY, "40");
+                typeDuration(SNOOZE, "50");
+                const flag = calendar.getOwnedLabel("reminder:trackOngoingProgress");
+                if (!flag) throw new Error("expected the progress flag of the calendar");
+                flag.value = "true";
+                const loadResults = new LoadResults([ {
+                    entityName: "attributes", entityId: flag.attributeId, entity: flag.dto
+                } as unknown as EntityChange ]);
+                loadResults.addAttribute(flag.attributeId, "other");
+                await act(async () => {
+                    await parent.handleEvent("entitiesReloaded", { loadResults });
+                });
+                expect([ NOTIFY, SNOOZE ].map((title) => durationField(title).amount.value))
+                    .toEqual([ "40", "50" ]);
+
+                await rest(5000);
+                expect(writes()).toHaveLength(2);
+                expect(writes()).toEqual(expect.arrayContaining([
+                    [ "reminder:notifyBeforeStart", "40m", true ],
+                    [ "reminder:snooze", "50m", true ]
+                ]));
+            });
+
+        it("stays on the card when an earlier write ends during the edit", async () => {
+            let release = () => {};
+            put.mockImplementationOnce(() => new Promise((resolve) => {
+                release = () => resolve(undefined);
+            }));
+            pickNow(selectOf(row("reminders.priority")), "high");
+            await rest(0);
+            expect(put).toHaveBeenCalledOnce();
+            typeDuration(SNOOZE, "50");
+            release();
+            await rest(100);
+            expect(durationField(SNOOZE).amount.value).toBe("50");
+        });
+
+        it("gives way to a preset picked before the edit rests", async () => {
+            typeDuration(SNOOZE, "50");
+            pickNow(selectOf(row(SNOOZE)), "5m");
+            await rest(5000);
+            expect(writes()).toEqual([ [ "reminder:snooze", "5m", true ] ]);
+        });
     });
 
     it("blocks a notification that a parent turns off, and locks a time that it sets", () => {
@@ -286,13 +445,18 @@ async function pick(select: HTMLSelectElement, value: string) {
     });
 }
 
-/** Types a number and commits it, as leaving the box does. */
-async function type(input: HTMLInputElement | null, value: string) {
-    if (!input) throw new Error("expected the number of the custom duration");
+/** Picks an item of a list without waiting for the writes. */
+function pickNow(select: HTMLSelectElement, value: string) {
+    act(() => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+}
+
+/** Lets `ms` milliseconds of the fake clock pass, with the writes that they start. */
+async function rest(ms: number) {
     await act(async () => {
-        input.value = value;
-        input.dispatchEvent(new Event("change"));
-        await settle();
+        await vi.advanceTimersByTimeAsync(ms);
     });
 }
 

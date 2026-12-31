@@ -76,7 +76,7 @@ let isColumnMotion = false;
 const COMMAND_ARGUMENTS: Record<string, (value: string) => unknown[]> = {
     link: (href) => [ href ],
     insertText: (text) => [ { text } ],
-    codeBlock: (language) => [ { language, forceValue: true } ],
+    codeBlock: (language) => [ { language } ],
     admonition: (forceValue) => [ { forceValue } ],
     listStyle: (type) => [ { type } ],
     referenceLink: (href) => [ { href } ],
@@ -595,8 +595,6 @@ function put(
             !!actionArgs.after, content, text, actionArgs.repeat);
         if (start) {
             setCursorOnLineOf(adapter, start);
-        } else {
-            notifyNothingPut(adapter, cursorLine);
         }
         return;
     }
@@ -637,7 +635,6 @@ function putOverSelection(
     const put = putLines(adapter.editor, adapter.index(), last, true, content, text, count);
     if (!put) {
         adapter.setCursor(start);
-        notifyNothingPut(adapter, last);
         return;
     }
     const putStart = ModelLivePosition.fromPosition(put, "toNext");
@@ -652,13 +649,6 @@ function putOverSelection(
 function setCursorOnLineOf(adapter: VimAdapter, position: ModelPosition) {
     const { line } = adapter.locatePosition(position);
     adapter.setCursor(line, Math.max(adapter.getLine(line).search(/\S/), 0));
-}
-
-/** Says why lines were not put at line `line`, a code line that takes no widget. */
-function notifyNothingPut(adapter: VimAdapter, line: number) {
-    if (adapter.index().getElement(line)?.is("element", "codeBlock")) {
-        adapter.host.notify(adapter.editor.t("A widget cannot be put into a code block"));
-    }
 }
 
 /** Where a put goes: the version of the note, the mode and the selection, as one key. */

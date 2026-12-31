@@ -8,8 +8,7 @@ import noteService from "../../services/notes.js";
 import searchService from "../../services/search/services/search.js";
 import { buildNote } from "../../test/becca_easy_mocking.js";
 import type BBranch from "./bbranch.js";
-import type BNote from "./bnote.js";
-import { compareNotePathRecords } from "./bnote.js";
+import BNote, { compareNotePathRecords } from "./bnote.js";
 
 let counter = 0;
 
@@ -132,6 +131,78 @@ describe("BNote tree / note-path / subtree methods (real DB)", () => {
             const parentIds = child.parents.map((p) => p.noteId);
             expect(parentIds).toContain(archivedParent.noteId);
             expect(parentIds).toContain(hiddenParent.note.noteId);
+        });
+    });
+
+    describe("isHiddenCompletely", () => {
+        it("gives the answers of the recursive rule on random graphs of parents", () => {
+            const root = becca.getNoteOrThrow("root");
+            const hidden = becca.getNoteOrThrow("_hidden");
+            for (let seed = 1; seed <= 20; seed++) {
+                let state = seed;
+                const random = () => {
+                    state = (state * 1103515245 + 12345) % 2147483648;
+                    return state / 2147483648;
+                };
+                const graph: BNote[] = [];
+                for (let index = 0; index < 30; index++) {
+                    const parents: BNote[] = [];
+                    for (let count = 1 + Math.floor(random() * 3); count > 0; count--) {
+                        const choice = Math.floor(random() * (graph.length + 2));
+                        parents.push(choice === 0 ? root : choice === 1 ? hidden
+                            : graph[choice - 2]);
+                    }
+                    graph.push(detachedNote(`hc${seed}x${index}`, random() < 0.1 ? [] : parents));
+                }
+                for (const note of [ ...graph, root, hidden ]) {
+                    expect(note.isHiddenCompletely(), `seed ${seed}, ${note.noteId}`)
+                        .toBe(isHiddenByRule(note));
+                }
+                for (const note of graph) {
+                    delete becca.notes[note.noteId];
+                }
+            }
+        });
+
+        it("names root, _hidden, a note below _hidden alone and one with a visible clone", () => {
+            expect(becca.getNoteOrThrow("root").isHiddenCompletely()).toBe(false);
+            expect(becca.getNoteOrThrow("_hidden").isHiddenCompletely()).toBe(false);
+            const { note, branch } = createNote("root");
+            getContext().init(() => {
+                cloningService.cloneNoteToParentNote(note.noteId, "_hidden");
+                branch.markAsDeleted();
+            });
+            expect(note.isHiddenCompletely()).toBe(true);
+            getContext().init(() => cloningService.cloneNoteToParentNote(note.noteId, "root"));
+            expect(note.isHiddenCompletely()).toBe(false);
+        });
+
+        it("visits each note once under many clone paths, the path to the root last", () => {
+            const root = becca.getNoteOrThrow("root");
+            const hidden = becca.getNoteOrThrow("_hidden");
+            let reads = 0;
+            let level = [ detachedNote("lv0a", [ hidden ]), detachedNote("lv0b", [ hidden ]) ];
+            const created = [ ...level ];
+            for (let depth = 1; depth < 17; depth++) {
+                level = [ detachedNote(`lv${depth}a`, level), detachedNote(`lv${depth}b`, level) ];
+                created.push(...level);
+            }
+            const bottom = detachedNote("lvBottom", [ ...level, root ]);
+            for (const note of [ ...created, bottom ]) {
+                const parents = note.parents;
+                Object.defineProperty(note, "parents", { get: () => {
+                    reads++;
+                    return parents;
+                } });
+            }
+            expect(bottom.isHiddenCompletely()).toBe(false);
+            const deepest = created[created.length - 1];
+            reads = 0;
+            expect(deepest.isHiddenCompletely()).toBe(true);
+            expect(reads).toBeLessThanOrEqual(created.length);
+            for (const note of [ ...created, bottom ]) {
+                delete becca.notes[note.noteId];
+            }
         });
     });
 
@@ -467,6 +538,30 @@ describe("BNote tree / note-path / subtree methods (real DB)", () => {
         });
     });
 
+    describe("a note below many clones", () => {
+        it("lists a limited number of paths, and still finds each note above it", () => {
+            // Both notes of each level are below both notes of the level above, 2^22 paths in all.
+            const top = detachedNote("pathsTop", [ becca.getNoteOrThrow("root") ]);
+            const created = [ top ];
+            let level = [ top ];
+            for (let depth = 0; depth < 22; depth++) {
+                level = [ 0, 1 ].map((index) => detachedNote(`paths${depth}_${index}`, level));
+                created.push(...level);
+            }
+            const start = Date.now();
+            const paths = level[0].getAllNotePaths();
+            const isBelowEach = created.slice(0, -1).every((note) => level[0].isDescendantOfNote(note.noteId));
+            expect(Date.now() - start).toBeLessThan(500);
+            expect(paths[0].slice(0, 2)).toEqual([ "root", "pathsTop" ]);
+            expect(paths[0].at(-1)).toBe(level[0].noteId);
+            expect(isBelowEach).toBe(true);
+            expect(level[0].isDescendantOfNote(level[1].noteId)).toBe(false);
+            for (const note of created) {
+                delete becca.notes[note.noteId];
+            }
+        });
+    });
+
     describe("compareNotePathRecords (pure ordering)", () => {
         const npr = (o: { isInHoistedSubTree?: boolean; isArchived?: boolean; isHidden?: boolean; notePath?: string[] }) => ({
             notePath: o.notePath ?? ["root", "x"],
@@ -551,3 +646,28 @@ describe("BNote tree / note-path / subtree methods (real DB)", () => {
         });
     });
 });
+
+/** A note in Becca alone, with the parents given and no branch. */
+function detachedNote(noteId: string, parents: BNote[]) {
+    const note = new BNote({
+        noteId, title: noteId, type: "text", mime: "text/html", isProtected: false, blobId: ""
+    });
+    note.parents = parents;
+    return note;
+}
+
+/** The recursive rule that `isHiddenCompletely()` follows, on a graph without cycles. */
+function isHiddenByRule(note: BNote): boolean {
+    if (note.noteId === "root") {
+        return false;
+    }
+    for (const parent of note.parents) {
+        if (parent.noteId === "root") {
+            return false;
+        }
+        if (parent.noteId !== "_hidden" && !isHiddenByRule(parent)) {
+            return false;
+        }
+    }
+    return true;
+}

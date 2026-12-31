@@ -197,7 +197,7 @@ describe("Vim mode structure", () => {
             expect(getLines(editor)).toBe("x|a|S|b|I");
         });
 
-        it("take quotes, code blocks and widgets", async () => {
+        it("take quotes and widgets", async () => {
             const quote = `<blockQuote>${paragraphs("[]q1", "q2")}</blockQuote>`
                 + paragraphs("", "x");
             const editor = await createVimEditor(quote);
@@ -206,12 +206,6 @@ describe("Vim mode structure", () => {
             press(editor, "u");
             press(editor, "gg0dip");
             expect(getContent(editor)).toBe(paragraphs("", "x"));
-
-            const code = await createVimEditor(
-                "<codeBlock language=\"plaintext\">[]c1<softBreak></softBreak>c2</codeBlock>"
-                + paragraphs("", "x"));
-            press(code, "jdap");
-            expect(getLines(code)).toBe("x");
 
             const widget = await createVimEditor(
                 `[<horizontalLine></horizontalLine>]${paragraphs("", "x")}`);
@@ -344,8 +338,8 @@ describe("Vim mode structure", () => {
     describe("what the key hints read", () => {
         it("name the block of the paragraph object and whether a fold can act, per line",
             async () => {
-            const editor = await createVimEditor(BODY + "<codeBlock language=\"plaintext\">c"
-                + `</codeBlock><aside admonitionType="note">${paragraphs("n")}</aside>`
+            const editor = await createVimEditor(BODY
+                + `<aside admonitionType="note">${paragraphs("n")}</aside>`
                 + aside(paragraphs("s")));
             const adapter = getAdapter(editor);
             const lines = getLines(editor).split("|");
@@ -354,13 +348,12 @@ describe("Vim mode structure", () => {
                 return [ getParagraphObjectKind(adapter, line), canFold(adapter, line) ];
             };
             expect([
-                "a", "H", "s1", "i1", "a1", "q1", "T", "d", "c1", "p", "\u{FFFC}", "c", "n", "s"
+                "a", "H", "s1", "i1", "a1", "q1", "T", "d", "c1", "p", "\u{FFFC}", "n", "s"
             ].map(read)).toEqual([
                 [ "paragraph", false ], [ "heading", true ], [ "paragraph", true ],
                 [ "listItem", true ], [ "box", true ], [ "quote", true ],
                 [ "collapsibleTitle", true ], [ "collapsibleBody", true ], [ "box", true ],
-                [ "box", true ], [ "widget", true ], [ "codeBlock", true ], [ "admonition", true ],
-                [ "box", true ]
+                [ "box", true ], [ "widget", true ], [ "admonition", true ], [ "box", true ]
             ]);
         });
     });

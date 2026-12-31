@@ -3,11 +3,17 @@
  *
  * Passes a press on a system notification to one window, which runs it as a press on the card in
  * the panel. The press goes to the window that had the focus last among those whose companion
- * listens, and a window that has the notification's handler comes first. The relay also keeps the
- * handler names that the windows report, which decide the buttons of a system notification, and
- * lets a press through once when the system passes it more than once.
+ * listens, and a window that has the notification's handler comes first. The relay also keeps what
+ * the windows report: the handler names, which decide the buttons of a system notification, and the
+ * filters of the render hooks. It lets a press through once when the system passes it more than
+ * once.
  */
-import type { ActionOutcome, ActionRef, RelayedPress } from "@triliumnext/commons";
+import type {
+    ActionOutcome, ActionRef, NotificationRenderFilter, RelayedPress, ShownNotification
+} from "@triliumnext/commons";
+import {
+    matchesRenderFilter
+} from "@triliumnext/commons/src/lib/notification_render_hooks.js";
 import { getLog } from "@triliumnext/core";
 import type { BrowserWindow, WebContents } from "electron";
 
@@ -40,10 +46,11 @@ export const REPEAT_MS = 2000;
 export const CLICK_HOLD_MS = 300;
 export const PRESS_CHANNEL = "notification-press";
 
-/** The window of a companion, and the names of its handlers. */
+/** The window of a companion, the names of its handlers and the filters of its render hooks. */
 interface Companion {
     window: BrowserWindow;
     handlers: Set<string>;
+    renderFilters: NotificationRenderFilter[];
     /** Whether the companion listens. False while the page loads again. */
     isReady: boolean;
     /** Ends the grace of a page that loads again. */
@@ -73,13 +80,21 @@ export class PressRelay {
 
     constructor(private readonly windows: RelayWindows) {}
 
-    /** Records the handlers of a window. Its first report says that its companion listens. */
-    report(webContents: WebContents, window: BrowserWindow, handlers: string[]) {
+    /**
+     * Records the handlers and the filters of the render hooks of a window. Its first report says
+     * that its companion listens.
+     */
+    report(
+        webContents: WebContents,
+        window: BrowserWindow,
+        handlers: string[],
+        renderFilters: NotificationRenderFilter[] = []
+    ) {
         this.watch(webContents);
         this.changeHandlers(() => {
             clearTimeout(this.companions.get(webContents.id)?.graceTimer);
             this.companions.set(webContents.id,
-                { window, handlers: new Set(handlers), isReady: true });
+                { window, handlers: new Set(handlers), renderFilters, isReady: true });
         });
         this.dispatchWaiting();
     }
@@ -98,6 +113,13 @@ export class PressRelay {
     getCompanionWindows() {
         return this.getWindows()
             .filter((window) => this.companions.get(window.webContents.id)?.isReady);
+    }
+
+    /** The windows whose render hooks select the notification, the last focused first. */
+    getRenderWindows(notification: ShownNotification) {
+        return this.getCompanionWindows().filter((window) =>
+            this.companions.get(window.webContents.id)?.renderFilters
+                .some((filter) => matchesRenderFilter(notification, filter)));
     }
 
     /**

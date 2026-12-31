@@ -69,7 +69,8 @@ export function openColumnContextMenu(api: Api, event: ContextMenuEvent, column:
     const copyReference: MenuItem<string> = {
         title: t("board_view.copy-reference"),
         uiIcon: "bx bx-copy",
-        handler: async () => copyReferenceWithToast(await api.getColumnReference(column.value))
+        handler: async () => copyReferenceWithToast(
+            await api.getColumnReference(column.value), { isPortable: true })
     };
 
     // Everything else the menu offers changes the board.
@@ -573,7 +574,7 @@ export function openNoteContextMenu(api: Api, event: ContextMenuEvent, target: N
         {
             title: t("board_view.copy-reference"),
             uiIcon: "bx bx-copy",
-            handler: () => copyReferenceWithToast(api.getCardReference(note.noteId))
+            handler: () => copyReferenceWithToast(api.getCardReference(note.noteId), { isPortable: true })
         }
     ];
     const selectMenuItemHandler: MenuHandler<CommandNames> = ({ command }) =>

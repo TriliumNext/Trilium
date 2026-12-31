@@ -1,5 +1,7 @@
 import { isFontMimeType } from "@triliumnext/commons/src/lib/font_mimes.js";
-import { blobIdFromDigest } from "@triliumnext/commons/src/lib/utils.js";
+import {
+    blobIdFromDigest, normalize, removeDiacritic
+} from "@triliumnext/commons/src/lib/utils.js";
 import {
     CANVAS_ATTACHMENT_MIME, getNoteFileExtension as getKnownNoteFileExtension
 } from "@triliumnext/commons/src/lib/notes.js";
@@ -76,19 +78,7 @@ export function replaceAll(string: string, replaceWhat: string, replaceWith: str
     return string.replace(new RegExp(quotedReplaceWhat, "g"), replaceWith);
 }
 
-export function removeDiacritic(str: string) {
-    if (!str) {
-        return "";
-    }
-    str = str.toString();
-    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
-    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
-    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
-}
-
-export function normalize(str: string) {
-    return removeDiacritic(str).toLowerCase();
-}
+export { normalize, removeDiacritic };
 
 /**
  * Diacritic-stripping + lowercasing normalizer that is GUARANTEED to preserve the
@@ -297,6 +287,10 @@ export function mapCodeMimeToExtension(mime: string): string | null {
         case "text/markdown":
         case "text/x-gfm":
             return "md";
+        case "text/x-ini":
+            return "ini";
+        case "text/x-regex":
+            return "txt";
         default:
             return null;
     }
@@ -406,6 +400,22 @@ export function isEmptyOrWhitespace(str: string | null | undefined) {
 export function escapeRegExp(str: string) {
     return str.replace(/([.*+?^=!:${}()|\[\]\/\\])/g, "\\$1");
 }
+
+/** The longest text that `toLogText()` keeps. */
+export const LOG_TEXT_MAX_LENGTH = 10_000;
+
+/**
+ * Text from outside the instance as one line of a log: each control character but the tab is
+ * written as its code point, `[U+000A]`, and what goes past `maxLength` is cut. A line feed would
+ * start a line that looks like one of the instance's own.
+ */
+export function toLogText(text: string, maxLength = LOG_TEXT_MAX_LENGTH) {
+    const cut = text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+    return cut.replace(CONTROL_CHARACTERS, (character) =>
+        `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+}
+
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u2028\u2029]/g;
 
 export function removeFileExtension(filePath: string, mime?: string) {
     const extension = extname(filePath).toLowerCase();

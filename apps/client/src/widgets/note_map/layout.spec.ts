@@ -33,6 +33,17 @@ describe("computeLayout", () => {
         expect(onProgress).toHaveBeenLastCalledWith(1);
     });
 
+    it("pulls the linked notes to the distance asked for", async () => {
+        const lengthAt = async (linkDistance: number) => {
+            const { nodes } = buildData(2);
+            const data = { ...buildData(2), nodes };
+            await computeLayout(data, { linkDistance });
+            return Math.hypot((nodes[0].x ?? 0) - (nodes[1].x ?? 0),
+                (nodes[0].y ?? 0) - (nodes[1].y ?? 0));
+        };
+        expect(await lengthAt(300)).toBeGreaterThan(await lengthAt(20) + 200);
+    });
+
     it("stops without finishing once it is aborted", async () => {
         const controller = new AbortController();
         const onProgress = vi.fn(() => controller.abort());

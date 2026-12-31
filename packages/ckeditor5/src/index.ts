@@ -16,6 +16,7 @@ export type {
 } from "./plugins/content_embed/content_embed.js";
 export type { PositionValue } from "./plugins/positioned_widgets.js";
 export type { EmbedEdge } from "./plugins/content_embed/content_embed_caret.js";
+export type { CodeBlockPart } from "./plugins/content_embed/code_block_selection.js";
 export { default as EmbedHistory } from "./plugins/content_embed/embed_history.js";
 export type {
     EmbedHistoryEntry, EmbedHistoryStep
@@ -62,6 +63,7 @@ export { default as TriliumAiAssistant } from "./plugins/ai_assistant/ai_assista
 export type { AiAssistantConfig, AiCompletionRequest, AiCompletionUsage, AiConversationTurn, AiDiffFunction, AiDiffResult, AiQuickAction, AiQuickActionFooter, AiQuickActionGroup, AiReviewView, AiSanitizeFunction, AiStreamCallback, AiStreamFunction, AiSurroundings } from "./plugins/ai_assistant/ai_assistant_config.js";
 export { default as getCkLocale, registerCkTranslations } from "./i18n.js";
 export { MESSAGE_KEY_PREFIX, MESSAGE_OVERRIDES, slugify } from "./messages.js";
+export { getSelectionStatistics, getTextStatistics } from "./text_statistics.js";
 export * from "./utils.js";
 
 // Import with sideffects to ensure that type augmentations are present.
@@ -73,6 +75,7 @@ import "./plugins/collapsible_headings/collapsible_headings.js";
 import "./plugins/content_embed/content_embed.js";
 import "./plugins/cuttonote.js";
 import "./plugins/content_embed/content_embed_caret.js";
+import "./plugins/content_embed/code_block_selection.js";
 import "./plugins/delete_blocks.js";
 import "./plugins/find_in_link_widgets.js";
 import "./plugins/find_reveal.js";
@@ -149,12 +152,6 @@ declare module "ckeditor5" {
     }
 
     interface EditorConfig {
-        syntaxHighlighting?: {
-            loadHighlightJs: (mimeType: string) => Promise<any>;
-            mapLanguageName(mimeType: string): string;
-            defaultMimeType: string;
-            enabled: boolean;
-        },
         moveBlockUp?: {
             keystroke: string[];
         },
@@ -164,12 +161,12 @@ declare module "ckeditor5" {
         clipboard?: {
             copy(text: string): void;
             /**
-             * Copies rich HTML, with `plainText` as the plain-text alternative. Provided by the host
-             * because `navigator.clipboard.write()` only exists in secure contexts, and Trilium is
-             * routinely served over plain HTTP on a LAN — the host falls back to a copy-event
-             * handler there.
+             * Copies a reference link to `href`, a link inside Trilium (`#root/…`), whose text is
+             * `title`. The host gives the link an address that other applications can open, and
+             * provides the write because `navigator.clipboard.write()` only exists in secure
+             * contexts, while Trilium is routinely served over plain HTTP on a LAN.
              */
-            copyHtml?(html: string, plainText: string): void;
+            copyReference?(href: string, title: string): void;
         },
         clipboardImageEmbed?: ClipboardImageEmbedConfig,
         imageEditingSource?: ImageEditingSourceConfig,

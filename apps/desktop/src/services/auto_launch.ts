@@ -105,10 +105,15 @@ function getLinuxAutostartDir() {
     return path.join(configHome, "autostart");
 }
 
-function buildLinuxDesktopEntry(hidden: boolean) {
+/** The command of a desktop entry that starts this copy of Trilium. */
+export function getLinuxLaunchCommand() {
     // TRILIUM_LAUNCH_EXEC is a pre-quoted command set by packages that run on a system Electron;
     // otherwise relaunch the AppImage bundle or the running executable.
-    const exec = process.env.TRILIUM_LAUNCH_EXEC || `"${process.env.APPIMAGE ?? process.execPath}"`;
+    return process.env.TRILIUM_LAUNCH_EXEC || `"${process.env.APPIMAGE ?? process.execPath}"`;
+}
+
+function buildLinuxDesktopEntry(hidden: boolean) {
+    const exec = getLinuxLaunchCommand();
     const execLine = hidden ? `Exec=${exec} ${START_HIDDEN_FLAG}` : `Exec=${exec}`;
     return [
         "[Desktop Entry]",

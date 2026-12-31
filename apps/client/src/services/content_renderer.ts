@@ -14,7 +14,6 @@ import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.
 import {
     getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
 } from "@triliumnext/commons/src/lib/notes.js";
-import DOMPurify from "dompurify";
 import { h, type JSX, render } from "preact";
 
 import type Component from "../components/component.js";
@@ -46,9 +45,10 @@ import openService from "./open.js";
 import { waitForPendingRenders } from "./pending_renders.js";
 import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
+import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
-import { getErrorMessage } from "./utils.js";
+import { getErrorMessage, loadOnce } from "./utils.js";
 
 let idCounter = 1;
 
@@ -510,7 +510,7 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
 
     const { renderToHtml } = await CONTENT_RENDERERS.markdown();
     const html = renderToHtml(source, note.title, {
-        sanitize: (dirty) => DOMPurify.sanitize(dirty),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` }
     });
     const $content = $('<div class="ck-content">').html(html);
@@ -1275,11 +1275,9 @@ const INTERACTIVE_MOUNT_ATTR = "data-interactive-mount";
  * written onto its parent component, and `AppContext.triggerCommand` never looks there.
  */
 export async function mountInteractiveWidget(vnode: JSX.Element, container: HTMLElement) {
-    const [ { renderReactWidgetAtElement }, { default: appContext }, { default: Component } ] = await Promise.all([
-        import("../widgets/react/react_utils"),
-        import("../components/app_context"),
-        import("../components/component")
-    ]);
+    const [
+        { renderReactWidgetAtElement }, { default: appContext }, { default: Component }
+    ] = await loadWidgetModules();
     const component = new Component();
     appContext.child(component);
     addContentDisposer(container, () => appContext.removeChild(component));
@@ -1300,6 +1298,12 @@ export async function mountInteractiveWidget(vnode: JSX.Element, container: HTML
         }
     }
 }
+
+const loadWidgetModules = loadOnce(() => Promise.all([
+    import("../widgets/react/react_utils"),
+    import("../components/app_context"),
+    import("../components/component")
+]));
 
 /**
  * Unmounts any interactive widgets (web views, collections) that {@link getRenderedContent} mounted
