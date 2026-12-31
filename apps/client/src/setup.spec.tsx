@@ -655,6 +655,54 @@ describe("SyncFromServer", () => {
         expect(errorOf(totp)).toBeUndefined();
     });
 
+    it("spins and disables the button while the server is contacted, until it can be tried again", async () => {
+        mockRoutes({ "setup/status": {} });
+        const setState = vi.fn();
+        const c = renderInto(<SyncFromServer setState={setState} />);
+        await flushEffects();
+        fillSyncForm(c);
+        await flushEffects();
+
+        const finish = c.querySelector<HTMLButtonElement>("footer button");
+        const isBusy = () => finish?.disabled === true && finish.querySelector(".bx-spin") !== null;
+        const isIdle = () => finish?.disabled === false && finish.querySelector(".bx-spin") === null;
+        const attempt = async () => {
+            let resolve: (response: unknown) => void = () => {};
+            let reject: (error: Error) => void = () => {};
+            serverMock.post.mockReturnValueOnce(new Promise((res, rej) => {
+                resolve = res;
+                reject = rej;
+            }));
+            finish?.click();
+            await flushEffects();
+            expect(isBusy()).toBe(true);
+            return { resolve, reject };
+        };
+        expect(isIdle()).toBe(true);
+
+        (await attempt()).resolve({ result: "failure", error: "Incorrect password" });
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+
+        (await attempt()).resolve({ result: "failure", error: "timeout after 30000ms" });
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+        expect(c.querySelector(".page-error-message")?.textContent).toBe("timeout after 30000ms");
+
+        // Another attempt takes the error of the last one away.
+        const rejected = await attempt();
+        expect(c.querySelector(".page-error")).toBeNull();
+        rejected.reject(new Error("offline"));
+        await flushEffects();
+        expect(isIdle()).toBe(true);
+
+        // The page is about to change, so the button stays off.
+        (await attempt()).resolve({ result: "success" });
+        await flushEffects();
+        expect(setState).toHaveBeenCalledExactlyOnceWith("syncFromServerInProgress");
+        expect(isBusy()).toBe(true);
+    });
+
     it("cleans up the address, limits blobs on a phone, and moves on or says why not", async () => {
         const setState = vi.fn();
         const c = renderInto(renderState("syncFromServer", setState));
