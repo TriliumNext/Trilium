@@ -39,7 +39,11 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 }));
 vi.mock("../../../services/clipboard_ext", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../../services/clipboard_ext")>();
-    return { toReferenceLinkHtml: original.toReferenceLinkHtml, copyHtmlWithToast: vi.fn() };
+    return {
+        toReferenceLinkHtml: original.toReferenceLinkHtml,
+        getPortableNoteHref: original.getPortableNoteHref,
+        copyHtmlWithToast: vi.fn()
+    };
 });
 vi.mock("@triliumnext/commons/src/lib/block_reference.js", async (importOriginal) => {
     const original =
@@ -362,12 +366,12 @@ describe("copyMarkdownReference", () => {
         expect(view.dom.querySelectorAll(".cm-block-flash")).toHaveLength(5);
         expect(preview.querySelectorAll(".block-reference-flash")).toHaveLength(3);
         const [ html, href ] = vi.mocked(copyHtmlWithToast).mock.lastCall ?? [];
-        expect(href).toBe(`#root/n?block=${startId}:${endId}`);
+        expect(href).toBe(pageAddress(`#root/n?block=${startId}:${endId}`));
         expect(html).toBe(`<a class="reference-link" href="${href}">Doc - First … Third</a>`);
 
         // A block that has an id resolving to it keeps it.
         await copyMarkdownReference(view, first, first);
-        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(`#root/n?block=${startId}`);
+        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(pageAddress(`#root/n?block=${startId}`));
         expect(view.state.doc.toString()).toBe(doc);
     });
 
@@ -424,7 +428,7 @@ describe("copyMarkdownReference", () => {
         await copyMarkdownReference(view, first, second);
         expect(view.state.doc.toString())
             .toBe(`First ${marker("same")}\n\nSecond ${marker("other")}`);
-        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe("#root/n?block=same:other");
+        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(pageAddress("#root/n?block=same:other"));
     });
 
     it("saves through the source of an embedded editor, and links to its note", async () => {
@@ -442,7 +446,7 @@ describe("copyMarkdownReference", () => {
         const id = /data-trilium-block-id="(\w+)"/.exec(view.state.doc.toString())?.[1];
         expect(save).toHaveBeenCalledOnce();
         expect(triggerEvent).not.toHaveBeenCalled();
-        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(`#root/embedded?block=${id}`);
+        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(pageAddress(`#root/embedded?block=${id}`));
 
         // A save that leaves the changes waiting copies nothing.
         isSaved = false;
@@ -591,7 +595,7 @@ describe("the menu of a marker", () => {
         expect(copy.enabled).toBe(true);
         copy.handler?.();
         await vi.waitFor(() => expect(copyHtmlWithToast).toHaveBeenCalled());
-        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe("#root/n?block=b");
+        expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1]).toBe(pageAddress("#root/n?block=b"));
 
         openMenu(1)[1].handler?.();
         expect(view.state.doc.toString()).toBe(`${marker("a")}\n\n## Heading\n\nText`);
@@ -695,7 +699,7 @@ describe("buildMarkdownReferenceMenuItems", () => {
             .map((match) => match[1]);
         expect(ids).toHaveLength(2);
         expect(vi.mocked(copyHtmlWithToast).mock.lastCall?.[1])
-            .toBe(`#root/n?block=${ids.join(":")}`);
+            .toBe(pageAddress(`#root/n?block=${ids.join(":")}`));
     });
 
     it("pastes no excerpt that cannot be a block of its own, and says so", async () => {
@@ -766,4 +770,9 @@ function mount(view: VanillaCodeMirror | null, source?: MarkdownReferenceSource)
     const unmount = () => act(() => render(null, container));
     unmounts.push(unmount);
     return { hooks: hooksRef.current as ChangeRecordHooks, unmount };
+}
+
+/** The address of the page that `hash` points to, as a copy in a browser writes it. */
+function pageAddress(hash: string) {
+    return new URL(hash, document.baseURI).href;
 }

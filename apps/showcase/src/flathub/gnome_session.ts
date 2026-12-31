@@ -96,11 +96,8 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
     return {
         env,
         evaluate,
-        /**
-         * Resizes the app's window to `width` x `height` logical pixels and saves it with its
-         * frame and shadow, as GNOME's screenshot tool does.
-         */
-        async screenshotWindow(file: string, { width, height }: { width: number; height: number }) {
+        /** Focuses the app's window and resizes it to `width` x `height` logical pixels. */
+        async resizeWindow({ width, height }: { width: number; height: number }) {
             // The overview opens once the shell has started, so it can open after `hide()` above.
             if (evaluate("Main.overview.visible")) {
                 evaluate("Main.overview.hide()");
@@ -108,8 +105,15 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
             }
             // The screenshot is of the focused window, and a new window does not always get focus.
             // A window that nearly fills the monitor opens maximized, without frame or shadow.
+            // GNOME asks whether to allow the app's global shortcuts in a window of its own, which
+            // is closed, so that the app's window is the one left.
             evaluate(`(() => {
-                const appWindow = global.get_window_actors()[0].meta_window;
+                const windows = global.get_window_actors().map((actor) => actor.meta_window);
+                const isPrompt = (window) => window.get_wm_class() === "${PROMPT_WM_CLASS}";
+                for (const prompt of windows.filter(isPrompt)) {
+                    prompt.delete(global.get_current_time());
+                }
+                const appWindow = windows.find((window) => !isPrompt(window));
                 if (appWindow.is_maximized?.() ?? appWindow.get_maximized()) {
                     appWindow.unmaximize(Meta.MaximizeFlags.BOTH);
                 }
@@ -117,6 +121,14 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
                 appWindow.activate(global.get_current_time());
             })()`);
             await new Promise((resolve) => setTimeout(resolve, 1000));
+        },
+        /**
+         * Resizes the app's window as `resizeWindow()` does and saves it with its frame and
+         * shadow, as GNOME's screenshot tool does.
+         */
+        async screenshotWindow(file: string, size: { width: number; height: number }) {
+            // Again, since the overview or a prompt can take the focus while a scene is prepared.
+            await this.resizeWindow(size);
             fs.mkdirSync(path.dirname(file), { recursive: true });
             const output = call("org.gnome.Shell.Screenshot", "/org/gnome/Shell/Screenshot",
                 "org.gnome.Shell.Screenshot.ScreenshotWindow", "true", "false", "false", file);
@@ -127,6 +139,9 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
         stop
     };
 }
+
+/** The window class of GNOME's prompt to allow an app's global shortcuts. */
+const PROMPT_WM_CLASS = "org.gnome.Settings.GlobalShortcutsProvider";
 
 /**
  * Removes the runtime directory once the session is gone. The document portal and GVfs, which

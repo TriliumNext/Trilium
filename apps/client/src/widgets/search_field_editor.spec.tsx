@@ -18,7 +18,27 @@ vi.mock("../services/server", () => ({
 }));
 
 import type { NoteSuggestionOptions, Suggestion } from "../services/note_autocomplete";
-import { createSearchFieldEditor } from "./search_field_editor";
+import froca from "../services/froca";
+import { buildNote } from "../test/easy-froca";
+import { createSearchFieldEditor, resolveNoteChip } from "./search_field_editor";
+
+describe("resolveNoteChip", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("answers at once for a cached note, and loads another one", async () => {
+        const note = buildNote({ title: "Alpha", "#iconClass": "bx bx-star" });
+        const chip = { title: "Alpha", icon: note.getIcon() };
+        const getNote = vi.spyOn(froca, "getNote");
+
+        expect(resolveNoteChip(note.noteId)).toEqual(chip);
+        expect(getNote).not.toHaveBeenCalled();
+
+        vi.spyOn(froca, "getNoteFromCache").mockReturnValue(undefined);
+        getNote.mockResolvedValueOnce(note).mockResolvedValueOnce(null);
+        await expect(resolveNoteChip("elsewhere")).resolves.toEqual(chip);
+        await expect(resolveNoteChip("deleted")).resolves.toBeNull();
+    });
+});
 
 describe("createSearchFieldEditor", () => {
     let editor: ReturnType<typeof createSearchFieldEditor> | undefined;
@@ -98,6 +118,30 @@ describe("createSearchFieldEditor", () => {
         await press("ArrowDown");
         await press("Enter");
         await vi.waitFor(() => expect(text()).toBe("#book note.title"));
+    });
+
+    it("reads a query laid out over several lines as the search does", async () => {
+        type("note.hasReminderFor(month)\nand not(note.hasReminderFor(to");
+        const rows = () => menuRows(".note-autocomplete-menu")
+            .map((row) => row.split("search_completion.")[0]);
+        await vi.waitFor(() => expect(rows()).toContain("today+7"));
+    });
+
+    it("completes a search function with its bracket, then offers its dates", async () => {
+        type("note.isE");
+        const rows = () => menuRows(".note-autocomplete-menu")
+            .map((row) => row.split("search_completion.")[0]);
+        await vi.waitFor(() => expect(rows()).toEqual([ "isEditedOn" ]));
+        await press("ArrowDown");
+        await press("Enter");
+        await vi.waitFor(() => expect(text()).toBe("note.isEditedOn("));
+
+        await vi.waitFor(() => expect(rows()).toContain("today-6 -> today"));
+        type("today-6");
+        await vi.waitFor(() => expect(rows()).toEqual([ "today-6 -> today" ]));
+        await press("ArrowDown");
+        await press("Enter");
+        await vi.waitFor(() => expect(text()).toBe("note.isEditedOn(today-6 -> today"));
     });
 
     function type(inserted: string) {

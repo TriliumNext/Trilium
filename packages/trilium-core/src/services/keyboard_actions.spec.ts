@@ -68,7 +68,7 @@ describe("keyboard_actions service", () => {
         expect(shortcutsOf("zoomIn")).toEqual([ "Ctrl+=", "Ctrl+Plus" ]);
         // The other desktop-only bindings come with it.
         for (const actionName of [ "openNewTab", "closeActiveTab", "reopenLastTab", "activateNextTab",
-            "activatePreviousTab", "openDevTools", "findInText", "zoomOut", "zoomReset" ]) {
+            "activatePreviousTab", "moveActiveTabLeft", "moveActiveTabRight", "openDevTools", "findInText", "zoomOut", "zoomReset" ]) {
             expect(shortcutsOf(actionName).length, actionName).toBeGreaterThan(0);
         }
     });
@@ -95,6 +95,15 @@ describe("keyboard_actions service", () => {
         expect(actions.slice(firstIndex, firstIndex + splitActions.length)
             .map((a) => "actionName" in a && a.actionName)).toEqual(splitActions);
         expect(actions[firstIndex + splitActions.length]).toHaveProperty("separator");
+    });
+
+    it("ships the notification panel action unbound, for the whole window", () => {
+        const action = keyboardActions.getDefaultKeyboardActions()
+            .find((a) => "actionName" in a && a.actionName === "toggleNotificationPanel");
+
+        expect(action).toMatchObject({
+            friendlyName: "Toggle Notification Panel", defaultShortcuts: [], scope: "window"
+        });
     });
 
     it.each([

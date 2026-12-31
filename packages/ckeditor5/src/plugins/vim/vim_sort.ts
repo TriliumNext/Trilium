@@ -4,7 +4,7 @@ import {
 
 import { blockText } from "../sort_selection/sort_runs.js";
 import type VimAdapter from "./vim_adapter.js";
-import type { LineIndex, LineSpan, TextLine } from "./vim_lines.js";
+import type { LineIndex, LineSpan } from "./vim_lines.js";
 import StringStream from "./vim_string_stream.js";
 
 /** How `:sort` compares lines, from its arguments. */
@@ -32,9 +32,8 @@ interface KeyedUnit {
 
 /**
  * Sorts the lines from `line` to `lineEnd` as Vim's `:sort` does, keeping their formatting:
- * paragraphs move whole, list items move with their paragraphs and nested items, and the lines of
- * a code block are sorted as text. Without a range, the list at the level of the cursor or the
- * paragraphs around it are sorted.
+ * paragraphs move whole, and list items move with their paragraphs and nested items. Without a
+ * range, the list at the level of the cursor or the paragraphs around it are sorted.
  */
 export function sortLines(cm: VimAdapter, line: number | undefined, lineEnd: number | undefined,
     argString = "") {
@@ -48,18 +47,10 @@ export function sortLines(cm: VimAdapter, line: number | undefined, lineEnd: num
     const range = line === undefined
         ? getDefaultRange(index, cm.getCursor().line)
         : { first: Math.min(line, lineEnd ?? line), last: Math.max(line, lineEnd ?? line) };
-    const firstEntry = index.lines[range.first];
-    if (!firstEntry || range.first === range.last) {
+    if (!index.lines[range.first] || range.first === range.last) {
         return;
     }
 
-    const codeBlock = firstEntry.kind === "text" && firstEntry.block.is("element", "codeBlock")
-        ? firstEntry.block
-        : null;
-    if (codeBlock && index.getElement(range.last) === codeBlock) {
-        sortCodeLines(cm, range.first, range.last, options);
-        return;
-    }
     const units = getUnits(cm.editor.model, index, range.first, range.last);
     if (!units) {
         cm.host.notify(t("Only whole paragraphs of one kind or whole list items can be sorted"));
@@ -72,8 +63,7 @@ export function sortLines(cm: VimAdapter, line: number | undefined, lineEnd: num
 
 /**
  * The lines that `:sort` without a range sorts: the items of the list at the level of the cursor,
- * the lines of a code block, or the paragraphs around the cursor up to a block of another kind or
- * an empty paragraph.
+ * or the paragraphs around the cursor up to a block of another kind or an empty paragraph.
  */
 function getDefaultRange(index: LineIndex, line: number) {
     const element = index.getElement(line) as ModelElement;
@@ -87,7 +77,7 @@ function getDefaultRange(index: LineIndex, line: number) {
         while (isListBlock(last.nextSibling) && getIndent(last.nextSibling) >= indent) {
             last = last.nextSibling;
         }
-    } else if (!element.is("element", "codeBlock")) {
+    } else {
         while (isSortableNeighbor(first.previousSibling, element)) {
             first = first.previousSibling;
         }
@@ -155,36 +145,6 @@ function getListUnits(model: Model, blocks: ModelElement[]): SortUnit[] | null {
     }
     const isWhole = covered === blocks.length && units[0]?.blocks[0] === blocks[0];
     return isWhole && units.length > 1 ? units : null;
-}
-
-/** Sorts the lines from `first` to `last` of one code block as text. */
-function sortCodeLines(cm: VimAdapter, first: number, last: number, options: SortOptions) {
-    const index = cm.index();
-    const units: SortUnit[] = [];
-    for (let line = first; line <= last; line++) {
-        units.push({ blocks: [], text: index.getText(line) });
-    }
-    const texts = sortUnits(units, options).map((unit) => unit.text);
-    const firstEntry = index.lines[first] as TextLine;
-    const lastEntry = index.lines[last] as TextLine;
-    cm.editor.model.change((writer) => {
-        const block = firstEntry.block;
-        writer.remove(writer.createRange(
-            writer.createPositionAt(block, firstEntry.start),
-                writer.createPositionAt(block, lastEntry.end)));
-        let position = writer.createPositionAt(block, firstEntry.start);
-        for (const [ lineIndex, text ] of texts.entries()) {
-            if (lineIndex > 0) {
-                writer.insertElement("softBreak", position);
-                position = position.getShiftedBy(1);
-            }
-            if (text) {
-                writer.insertText(text, position);
-                position = position.getShiftedBy(text.length);
-            }
-        }
-    });
-    cm.setCursor(first, 0);
 }
 
 /**

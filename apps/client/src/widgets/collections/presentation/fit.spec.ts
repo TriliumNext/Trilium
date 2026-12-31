@@ -34,6 +34,23 @@ describe("fitSlideContent", () => {
         expect(Number(content.style.zoom) + 0.5).toBeLessThanOrEqual(1);
     });
 
+    it("fits a printed slide to the slide's size, not to the pages stacked in `.slides`", () => {
+        const content = buildContent({ height: zoom => 2 * zoom });
+        const page = document.createElement("div");
+        page.className = "reveal-print";
+        const slides = content.parentElement;
+        if (!slides) throw new Error("The content has no slides.");
+        page.append(slides);
+        // Ten pages, unscaled; the content is twice as tall as a slide.
+        slides.getBoundingClientRect = () => DOMRect.fromRect({ width: 1280, height: 7200 });
+        content.getBoundingClientRect = () => DOMRect.fromRect({
+            width: 1280, height: 1440 * Number(content.style.zoom || 1)
+        });
+
+        fitSlideContent(content);
+        expect(Number(content.style.zoom)).toBeCloseTo(0.5);
+    });
+
     it("stops zooming out when the zoom barely shrinks the overflow", () => {
         // A table editor's column resizer, 3px past a full-width table, overflows by the same share at
         // any zoom; the secant step would place the fit at a zoom of almost nothing.

@@ -1,8 +1,10 @@
-import { render } from "preact";
+import { type ComponentChild, render } from "preact";
+import { useRef } from "preact/hooks";
+import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { closeOpenPopups } from "./open_popups";
-import Popup, { placeFloating, type PopupProps } from "./Popup";
+import { closeOpenPopups, isInsideOrOwned, usePressOutside } from "./open_popups";
+import Popup, { ARROW_DEPTH, placeFloating, type PopupProps } from "./Popup";
 
 describe("Popup", () => {
     const host = document.createElement("div");
@@ -56,6 +58,32 @@ describe("Popup", () => {
         const popup = await open({ offset: 2 });
 
         expect(popup.style.top).toBe("82px");
+    });
+
+    it("draws an arrow at the anchor, except where the stylesheet places it", async () => {
+        const getWidth = function (this: HTMLElement) {
+            return this.classList.contains("tn-floating-arrow") ? 12 : 200;
+        };
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(getWidth);
+        anchorAt(100, 50);
+        const popup = await open({ placement: "bottom", offset: 2, hasArrow: true });
+        const arrow = popup.querySelector<HTMLElement>(":scope > .tn-floating-arrow");
+
+        expect(arrow).not.toBeNull();
+        expect(popup.firstElementChild).toBe(arrow);
+        expect(popup.dataset.placement).toBe("bottom");
+        // Centered under the anchor, which ends at 80, past the gap and the arrow's depth.
+        expect(popup.style.left).toBe("40px");
+        expect(popup.style.top).toBe(`${80 + 2 + ARROW_DEPTH}px`);
+        // The arrow's middle is at the anchor's middle, 140.
+        expect(arrow?.style.left).toBe(`${140 - 40 - 6}px`);
+
+        render(
+            <Popup anchor={anchor} placedByStylesheet hasArrow><span>content</span></Popup>,
+            host
+        );
+        expect(popup.querySelector(".tn-floating-arrow")).toBeNull();
+        expect(popup.dataset.placement).toBeUndefined();
     });
 
     it("offsets an arrow along the edge facing the anchor, clear of the corners", async () => {
@@ -224,6 +252,20 @@ describe("Popup", () => {
         expect(onPlaced).not.toHaveBeenCalled();
     });
 
+    it("leaves no placement behind once the stylesheet takes over before it settles", async () => {
+        anchorAt(100, 50);
+        const onPlaced = vi.fn();
+        render(<Popup anchor={anchor} onPlaced={onPlaced}>content</Popup>, host);
+        render(<Popup anchor={anchor} onPlaced={onPlaced} placedByStylesheet>content</Popup>, host);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const popup = document.querySelector<HTMLElement>(".tn-popup");
+        expect([ popup?.style.left, popup?.style.top, popup?.style.maxHeight ])
+            .toEqual([ "", "", "" ]);
+        expect(popup?.dataset.placement).toBeUndefined();
+        expect(onPlaced.mock.calls.map(([ placement ]) => placement)).toEqual([ "stylesheet" ]);
+    });
+
     it("opens at a point, as a menu opened where a right-click landed does", async () => {
         const popup = await open({ anchor: { x: 300, y: 200 }, placement: "right-start" });
 
@@ -276,6 +318,13 @@ describe("Popup", () => {
         pressOn(outside);
         expect(onDismiss).toHaveBeenCalledWith("outside");
 
+        // A context menu opened over it takes Escape first.
+        onDismiss.mockClear();
+        document.body.classList.add("context-menu-shown");
+        popup.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        document.body.classList.remove("context-menu-shown");
+        expect(onDismiss).not.toHaveBeenCalled();
+
         const dialogHeard = vi.fn();
         document.addEventListener("keydown", dialogHeard);
         popup.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -291,6 +340,27 @@ describe("Popup", () => {
         render(null, host);
         closeOpenPopups();
         expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is dismissed by a press inside an iframe outside it, which the page hears only as a blur", async () => {
+        anchorAt(100, 50);
+        const onDismiss = vi.fn();
+        const popup = await open({ onDismiss });
+        const focusFrameIn = async (parent: Element) => {
+            const frame = document.createElement("iframe");
+            parent.append(frame);
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            await new Promise((resolve) => setTimeout(resolve));
+            activeElement.mockRestore();
+            frame.remove();
+        };
+
+        await focusFrameIn(popup);
+        expect(onDismiss).not.toHaveBeenCalled();
+
+        await focusFrameIn(document.body);
+        expect(onDismiss).toHaveBeenCalledExactlyOnceWith("outside");
     });
 
     it("drops the click after a dismissing press unless it lands on what was pressed", async () => {
@@ -343,6 +413,51 @@ describe("Popup", () => {
         icon.remove();
     });
 
+    it("keeps the focus from what a dismissing press uncovered, as it keeps the click", async () => {
+        anchorAt(100, 50);
+        await open({ onDismiss: vi.fn() });
+        const cover = document.createElement("div");
+        const uncovered = document.createElement("input");
+        const heard = vi.fn();
+        uncovered.addEventListener("mousedown", heard);
+        document.body.append(cover, uncovered);
+        const press = (target: Element) =>
+            target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        /** The mouse press that ends a tap, and whether it can move the focus. */
+        const mouseDown = (target: Element) =>
+            target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+
+        press(cover);
+        expect(mouseDown(uncovered)).toBe(false);
+        expect(heard).not.toHaveBeenCalled();
+        uncovered.click();
+
+        // A press on the field itself focuses it.
+        press(uncovered);
+        expect(mouseDown(uncovered)).toBe(true);
+        uncovered.click();
+        expect(mouseDown(uncovered)).toBe(true);
+        expect(heard).toHaveBeenCalledTimes(2);
+        cover.remove();
+        uncovered.remove();
+    });
+
+    it("leaves an Escape that `escapeDismisses` refuses to what has the focus", async () => {
+        anchorAt(100, 50);
+        const onDismiss = vi.fn();
+        const popup = await open({ onDismiss, escapeDismisses: (e) => e.target !== anchor });
+        const heard = vi.fn();
+        document.addEventListener("keydown", heard);
+        const escape = () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+        anchor.dispatchEvent(escape());
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(heard).toHaveBeenCalledTimes(1);
+        popup.dispatchEvent(escape());
+        expect(onDismiss).toHaveBeenCalledExactlyOnceWith("escape");
+        expect(heard).toHaveBeenCalledTimes(1);
+        document.removeEventListener("keydown", heard);
+    });
+
     it("counts a popup opened inside it as inside, and leaves Escape to that popup", async () => {
         anchorAt(100, 50);
         const onOuterDismiss = vi.fn();
@@ -384,5 +499,171 @@ describe("Popup", () => {
 
         render(null, unrelatedHost);
         unrelatedHost.remove();
+    });
+
+    describe("ownership", () => {
+        /** The root of an editor: a field and the element that its popup is placed beside. */
+        function addEditor() {
+            const root = document.createElement("div");
+            root.innerHTML = "<input><button class='anchor'></button>";
+            document.body.append(root);
+            const field = root.querySelector("input");
+            const button = root.querySelector<HTMLElement>(".anchor");
+            if (!field || !button) throw new Error("expected the editor to render");
+            return { root, field, button };
+        }
+
+        /** Renders `popup` into a host of its own, which the returned function removes. */
+        function renderElsewhere(popup: ComponentChild) {
+            const elsewhere = document.createElement("div");
+            document.body.append(elsewhere);
+            render(popup, elsewhere);
+            return () => {
+                render(null, elsewhere);
+                elsewhere.remove();
+            };
+        }
+
+        const popupNamed = (name: string) => document.querySelector(`.tn-popup.${name}`);
+
+        it("counts a popup beside an element of the root as the root's, and its popups", () => {
+            const editor = addEditor();
+            const other = addEditor();
+            render((
+                <Popup anchor={editor.button} className="owned">
+                    <span className="row">Today</span>
+                    {/* As the month list opens from inside a calendar's panel. */}
+                    <Popup anchor={{ x: 300, y: 200 }} className="nested">March</Popup>
+                </Popup>
+            ), host);
+            const row = document.querySelector<HTMLElement>(".tn-popup.owned .row");
+            if (!row) throw new Error("expected the row");
+            // A popup placed beside a row of the owned one, and the popup of another editor.
+            const removeChained = renderElsewhere(
+                <Popup anchor={row} className="chained">14:30</Popup>);
+            const removeOther = renderElsewhere(
+                <Popup anchor={other.button} className="other">X</Popup>);
+
+            expect(isInsideOrOwned(editor.root, editor.field)).toBe(true);
+            expect(isInsideOrOwned(editor.root, row)).toBe(true);
+            expect(isInsideOrOwned(editor.root, popupNamed("nested"))).toBe(true);
+            expect(isInsideOrOwned(editor.root, popupNamed("chained"))).toBe(true);
+            expect(isInsideOrOwned(editor.root, popupNamed("other"))).toBe(false);
+            expect(isInsideOrOwned(editor.root, document.body)).toBe(false);
+            expect(isInsideOrOwned(other.root, popupNamed("other"))).toBe(true);
+            expect(isInsideOrOwned(other.root, row)).toBe(false);
+
+            removeChained();
+            removeOther();
+            editor.root.remove();
+            other.root.remove();
+        });
+
+        it("takes a `null` target as the element that the current press started on", () => {
+            const editor = addEditor();
+            render((
+                <Popup anchor={editor.button} className="owned"><span className="row" /></Popup>
+            ), host);
+            const row = document.querySelector(".tn-popup.owned .row");
+            if (!row) throw new Error("expected the row");
+            const fire = (target: EventTarget, type: string) => {
+                const init = { bubbles: true };
+                target.dispatchEvent(type.startsWith("pointer")
+                    ? new PointerEvent(type, init) : new MouseEvent(type, init));
+            };
+            // A `focusout` without `relatedTarget`.
+            const verdicts: boolean[] = [];
+            editor.root.addEventListener("focusout", (e) => {
+                verdicts.push(isInsideOrOwned(editor.root, e.relatedTarget));
+            });
+
+            expect(isInsideOrOwned(editor.root, null)).toBe(false);
+            // As a press on the padding of the popup moves the focus to the page's body.
+            editor.field.focus();
+            fire(row, "pointerdown");
+            editor.field.blur();
+            expect(isInsideOrOwned(editor.root, null)).toBe(true);
+            fire(row, "pointerup");
+            expect(isInsideOrOwned(editor.root, null)).toBe(false);
+            // A tap moves the focus at its mouse press, which comes after its pointer press ends.
+            fire(row, "mousedown");
+            expect(isInsideOrOwned(editor.root, null)).toBe(true);
+            fire(row, "mouseup");
+            expect(isInsideOrOwned(editor.root, null)).toBe(false);
+
+            fire(document.body, "pointerdown");
+            expect(isInsideOrOwned(editor.root, null)).toBe(false);
+            // A press that the browser takes over, one that opens the system's menu, and one that
+            // ends in another window.
+            for (const end of [ "pointercancel", "contextmenu" ]) {
+                fire(row, "pointerdown");
+                fire(row, end);
+                expect(isInsideOrOwned(editor.root, null)).toBe(false);
+            }
+            fire(row, "pointerdown");
+            window.dispatchEvent(new Event("blur"));
+            expect(isInsideOrOwned(editor.root, null)).toBe(false);
+
+            // Without a press, a `focusout` without `relatedTarget` is outside.
+            editor.field.focus();
+            editor.field.blur();
+            expect(verdicts).toEqual([ true, false ]);
+            editor.root.remove();
+        });
+
+        it("calls back `usePressOutside()` for a press outside what the root owns", async () => {
+            const onPressOutside = vi.fn();
+            function Range() {
+                const rootRef = useRef<HTMLDivElement>(null);
+                usePressOutside(rootRef, onPressOutside);
+                return <div ref={rootRef}><button className="anchor" /></div>;
+            }
+            act(() => render(<Range />, host));
+            const button = host.querySelector(".anchor");
+            if (!(button instanceof HTMLElement)) throw new Error("expected the anchor");
+            const removeOwned = renderElsewhere(
+                <Popup anchor={button} className="owned">Today</Popup>);
+            const removeOther = renderElsewhere(
+                <Popup anchor={{ x: 0, y: 0 }} className="other">X</Popup>);
+            const press = (target: Element | null) =>
+                target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            const pressFrameIn = async (parent: Element | null) => {
+                const frame = document.createElement("iframe");
+                parent?.append(frame);
+                const activeElement = vi.spyOn(document, "activeElement", "get")
+                    .mockReturnValue(frame);
+                window.dispatchEvent(new Event("blur"));
+                await new Promise((resolve) => setTimeout(resolve));
+                activeElement.mockRestore();
+                frame.remove();
+            };
+            // As the note tree stops its own presses.
+            const stopping = document.createElement("div");
+            stopping.addEventListener("pointerdown", (e) => e.stopPropagation());
+            document.body.append(stopping);
+
+            press(button);
+            press(popupNamed("owned"));
+            expect(onPressOutside).not.toHaveBeenCalled();
+            await pressFrameIn(popupNamed("owned"));
+            expect(onPressOutside).not.toHaveBeenCalled();
+
+            for (const target of [ document.body, popupNamed("other"), stopping ]) {
+                onPressOutside.mockClear();
+                press(target);
+                expect(onPressOutside).toHaveBeenCalledTimes(1);
+            }
+            onPressOutside.mockClear();
+            await pressFrameIn(document.body);
+            expect(onPressOutside).toHaveBeenCalledTimes(1);
+
+            onPressOutside.mockClear();
+            act(() => render(null, host));
+            press(document.body);
+            expect(onPressOutside).not.toHaveBeenCalled();
+            removeOwned();
+            removeOther();
+            stopping.remove();
+        });
     });
 });

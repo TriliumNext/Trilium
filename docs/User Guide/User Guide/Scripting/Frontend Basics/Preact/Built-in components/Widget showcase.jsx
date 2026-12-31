@@ -2,8 +2,8 @@ import {
     ActionButton, Button, LinkButton,
     Admonition, Collapsible,
     FormCheckbox, FormDropdownList, FormFileUploadButton, FormGroup, FormRadioGroup, FormTextArea,
-    FormTextBox, FormToggle, Slider, RawHtml, LoadingSpinner, Icon,
-    ColorPicker,
+    FormTextBox, FormToggle, SegmentedChoice, Slider, RawHtml, LoadingSpinner, Icon,
+    ColorPicker, DatePicker, MonthCalendar,
     Dropdown, FormListItem, FormDropdownDivider, FormDropdownSubmenu,
     NoteAutocomplete, NoteLink, Modal,
     Table,
@@ -35,6 +35,7 @@ export default function() {
             </Collapsible>
 
             <FormElements />
+            <DateElements />
             <NoteElements />
             <ModalSample />
             <DropdownSample />
@@ -63,6 +64,7 @@ function FormElements() {
     const [ dropdownValue, setDropdownValue ] = useState("key-1");
     const [ radioGroupValue, setRadioGroupValue ] = useState("key-1");
     const [ sliderValue, setSliderValue ] = useState(50);
+    const [ segmentedValue, setSegmentedValue ] = useState("list");
     const [ color, setColor ] = useState("#43a047");
 
     return (
@@ -117,6 +119,16 @@ function FormElements() {
                         value={sliderValue} onChange={setSliderValue}
                     />
                 </FormGroup>
+                <FormGroup name="segmented-choice" label="Segmented choice">
+                    <SegmentedChoice
+                        options={[
+                            { value: "list", label: "List", icon: "bx-list-ul" },
+                            { value: "grid", label: "Grid", icon: "bx-grid-alt" },
+                            { value: "table", label: "Table", icon: "bx-table" },
+                        ]}
+                        currentValue={segmentedValue} onChange={setSegmentedValue}
+                    />
+                </FormGroup>
                 <FormGroup name="file-upload" label="File upload">
                     <FormFileUploadButton
                         text="Upload"
@@ -139,6 +151,56 @@ function FormElements() {
             </div>
         </>
     )
+}
+
+function DateElements() {
+    const [ date, setDate ] = useState();
+    const [ time, setTime ] = useState("09:00");
+    const [ rangeMode, setRangeMode ] = useState("rangeStart");
+    const [ startDate, setStartDate ] = useState();
+    const [ endDate, setEndDate ] = useState();
+
+    function onRangeDateClicked(clickedDate) {
+        if (rangeMode === "rangeStart") {
+            setStartDate(clickedDate);
+            setRangeMode("rangeEnd");
+        } else {
+            setEndDate(clickedDate);
+        }
+    }
+
+    return (
+        <>
+            <h2>Date elements</h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1em" }}>
+                <FormGroup name="month-calendar" label="Month calendar">
+                    <MonthCalendar activeDate={date} onDateClicked={setDate} />
+                </FormGroup>
+                <FormGroup name="date-picker" label="Date picker">
+                    <DatePicker value={date} onChange={setDate} onClear={() => setDate(undefined)} />
+                </FormGroup>
+                <FormGroup name="date-range" label="Date range">
+                    <SegmentedChoice
+                        options={[
+                            { value: "rangeStart", label: "Start" },
+                            { value: "rangeEnd", label: "End" }
+                        ]}
+                        currentValue={rangeMode} onChange={setRangeMode}
+                    />
+                    <MonthCalendar
+                        mode={rangeMode} startDate={startDate} endDate={endDate}
+                        onDateClicked={onRangeDateClicked}
+                    />
+                </FormGroup>
+                <FormGroup name="date-time" label={`Date and time: ${date ?? "no date"} ${time}`}>
+                    <MonthCalendar
+                        hasTime activeDate={date} onDateClicked={setDate}
+                        time={time} onTimeChanged={setTime}
+                    />
+                </FormGroup>
+            </div>
+        </>
+    );
 }
 
 function NoteElements() {

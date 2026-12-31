@@ -1,6 +1,7 @@
 # System Requirements
 *   Using Docker, the server can be run on Windows, Linux and macOS devices.
 *   Native binaries are provided for Linux x64 and ARM (`aarch64`).
+*   For FreeBSD 14 and 15 on x64 and ARM (`aarch64`), a [packaged version](1.%20Installing%20the%20server/Packaged%20version%20for%20FreeBSD.md) is available on a best-effort basis. It requires Node.js 24.
 
 ## Legacy ARM support
 

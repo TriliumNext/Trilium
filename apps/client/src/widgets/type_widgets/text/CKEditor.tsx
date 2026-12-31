@@ -1,5 +1,5 @@
 import {
-    assignBlockId, type CKEditorError, CKTextEditor, ClassicEditor,
+    assignBlockId, type Batch, type CKEditorError, CKTextEditor, ClassicEditor,
     type ContentEmbedDialogRequest, type DocumentHeading,
     getAnchorNames, getHeadings, getLinkAtSelection, type IconPickerRequest,
     type InsertMediaRequest, isRedrawOnly, type LinkAtSelection, type LinkDialogRequest,
@@ -528,8 +528,8 @@ export default function CKEditor({
     useEffect(() => {
         if (!editor) return;
         const modelDocument = editor.model.document;
-        const listener = () => {
-            if (!isRedrawOnly(modelDocument)) onChange();
+        const listener = (_event: unknown, batch: Batch) => {
+            if (!isRedrawOnly(modelDocument, batch)) onChange();
         };
         modelDocument.on("change:data", listener);
         return () => modelDocument.off("change:data", listener);

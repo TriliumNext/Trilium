@@ -10,7 +10,6 @@ import MergedFind, {
     type FindCheck, type FindOptions, type FindTarget, getScrollingContainerTop,
     type HighlightOptions, type HostFindTarget, toFindResult
 } from "./merged_find";
-import { watchEmbedFindTargets } from "./type_widgets/text/content_embed_tools";
 
 // The content of an embed searches itself, and its title row is not searched.
 const EMBED_EXCLUSION = [ ".include-note-wrapper" ];
@@ -91,7 +90,7 @@ export default class FindInHtml {
             this.find = new MergedFind(this.target);
         }
 
-        this.stopWatching ??= watchEmbedFindTargets(content,
+        this.stopWatching ??= this.find.watchEmbeds(content,
             (reason) => this.parent.invalidateResults(reason));
         return this.find;
     }

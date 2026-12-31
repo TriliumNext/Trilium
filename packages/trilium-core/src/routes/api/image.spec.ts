@@ -90,6 +90,24 @@ describe("Image API (core)", () => {
             expect(res.status).toBe(404);
         });
 
+        it("keeps the style that makes the picture of a plugin note follow the theme", async () => {
+            const style = "<style>svg:root { color: #000; } @media (prefers-color-scheme: dark) { svg:root { color: #ededed; } }</style>";
+            const noteId = await createImageNote({
+                type: "plugin",
+                mime: "text/vnd.abc",
+                attachments: [ { title: "plugin-export.svg", content: `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor">${style}<path d="M0 0h1"/></svg>` } ]
+            });
+            const res = await api.get<string>(`/api/images/${noteId}/file.svg`);
+            expect(res.body).toContain(style);
+            expect(res.body).toContain(`fill="currentColor"`);
+        });
+
+        it("404s for a plugin note without a picture, which only some plugin note types save", async () => {
+            const noteId = await createImageNote({ type: "plugin", mime: "application/x-hello-world" });
+            const res = await api.get(`/api/images/${noteId}/file.svg`);
+            expect(res.status).toBe(404);
+        });
+
         it("400s when the note is not an image type", async () => {
             const { noteId } = await createTextNote(api);
             const res = await api.get(`/api/images/${noteId}/file.png`);
@@ -139,13 +157,16 @@ describe("Image API (core)", () => {
         });
 
         it.each([
-            [ "canvas", "canvas-export.svg" ],
-            [ "mermaid", "mermaid-export.svg" ],
-            [ "mindMap", "mindmap-export.svg" ]
-        ])("renders a real %s note from its SVG attachment", async (type, attachmentTitle) => {
+            [ "canvas", "application/json", "canvas-export.svg" ],
+            [ "mermaid", "application/json", "mermaid-export.svg" ],
+            [ "mindMap", "application/json", "mindmap-export.svg" ],
+            [ "plugin", "text/vnd.abc", "plugin-export.svg" ],
+            // A handwriting note is a code note of a media type of its own.
+            [ "code", "application/vnd.triliumnotes.handwriting+json", "handwriting-export.svg" ]
+        ])("renders a real %s note from its SVG attachment", async (type, mime, attachmentTitle) => {
             const noteId = await createImageNote({
                 type,
-                mime: "application/json",
+                mime,
                 attachments: [ { title: attachmentTitle, content: `<svg id='${type}'><script>alert(9)</script></svg>` } ]
             });
             const res = await api.get<string>(`/api/images/${noteId}/file.svg`);

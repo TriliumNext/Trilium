@@ -50,6 +50,7 @@ describe("Board drag and drop", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         (document.activeElement as HTMLElement | null)?.blur?.();
         const mounted = container;
         if (mounted) {
@@ -64,6 +65,135 @@ describe("Board drag and drop", () => {
      * among them instead, it changes what the column holds, and the board restyles every element
      * it holds for that, on every step of a drag.
      */
+    it("moves only the cards below the gap aside as the pointer goes down the column", async () => {
+        const { columns } = await renderBoard({ statuses: [ "To Do", "To Do", "To Do", "To Do" ] });
+        const over = (clientY: number) =>
+            drag(columns[0], "dragover", { types: [ TREE_CLIPBOARD_TYPE ] }, clientY);
+        const aside = () => [ ...columns[0].querySelectorAll<HTMLElement>(".board-note") ]
+            .map(card => card.style.transform !== "");
+
+        await over(120);
+        expect(aside()).toEqual([ false, true, true, true ]);
+        await over(320);
+        expect(aside()).toEqual([ false, false, false, true ]);
+        await over(20);
+        expect(aside()).toEqual([ true, true, true, true ]);
+
+        // Onto a card of the same column, which is not leaving the column.
+        const card = columns[0].querySelector(".board-note");
+        await drag(columns[0], "dragleave", { types: [ TREE_CLIPBOARD_TYPE ] }, 20, card);
+        expect(aside()).toEqual([ true, true, true, true ]);
+        await drag(columns[0], "dragleave", { types: [ TREE_CLIPBOARD_TYPE ] });
+        expect(aside()).toEqual([ false, false, false, false ]);
+    });
+
+    it("takes no note for a payload that lists none, nor for a drop it saw no drag of",
+        async () => {
+        const { columns } = await renderBoard();
+        const stranger = buildNote({ title: "Stranger" });
+        const link = { noteId: stranger.noteId, branchId: "far" };
+        const drop = (payload: unknown) => drag(columns[0], "drop", {
+            types: [ TREE_CLIPBOARD_TYPE ], data: { text: JSON.stringify(payload) }
+        });
+        const over = () =>
+            drag(columns[0], "dragover", { types: [ TREE_CLIPBOARD_TYPE ] }, 120);
+
+        await over();
+        await drop(link);
+        await drop([ link ]);
+        expect(branches.cloneNoteAfter).not.toHaveBeenCalled();
+        expect(branches.cloneNoteToParentNote).not.toHaveBeenCalled();
+
+        await over();
+        await drop([ link ]);
+        expect(branches.cloneNoteAfter).toHaveBeenCalledOnce();
+    });
+
+    it("carries every selected card, and gives the selection up for a card outside it",
+        async () => {
+        const { columns } = await renderBoard({ statuses: [ "To Do", "To Do", "To Do", "Doing" ] });
+        const titles = (index: number) => [ ...columns[index].querySelectorAll(".title") ]
+            .slice(1).map(title => title.textContent);
+        const cardAt = (index: number) =>
+            columns[0].querySelectorAll<HTMLElement>(".board-note")[index];
+        const selected = () => columns[0].querySelectorAll(".board-note.selected").length;
+        const pick = (index: number) => act(async () => {
+            cardAt(index).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+        });
+        await pick(0);
+        await pick(1);
+        expect(selected()).toBe(2);
+
+        await pointer(cardAt(2), "pointerdown", 50, 250);
+        await pointer(columns[0], "pointermove", 50, 260);
+        expect(selected()).toBe(0);
+        await pointer(columns[0], "pointercancel", 50, 260);
+
+        await pick(0);
+        await pick(1);
+        await pointer(cardAt(0), "pointerdown", 50, 50);
+        await pointer(columns[0], "pointermove", 250, 20);
+        await act(async () => { await settle(); });
+        await pointer(columns[0], "pointerup", 250, 20);
+        await act(async () => { await settle(); });
+        expect(columns[1].querySelectorAll(".board-note.selected")).toHaveLength(2);
+        expect(titles(0)).toEqual([ "Third" ]);
+        expect(titles(1)).toEqual([ "First", "Second", "Fourth" ]);
+    });
+
+    it("opens a collapsed column once a carried card has rested on it", async () => {
+        const { columns, cards } = await renderBoard({
+            statuses: [ "To Do", "Doing" ], columns: [ {}, { collapsed: true } ]
+        });
+        const isCollapsed = () => columns[1].classList.contains("collapsed");
+        const card = columns[0].querySelector<HTMLElement>(".board-note");
+        if (!card) throw new Error("expected a card");
+
+        // The gesture listens from an effect, which Preact defers past the render.
+        await act(async () => { await settle(); });
+        vi.useFakeTimers();
+        const send = async (type: string, clientX: number) => {
+            await act(async () => {
+                (type === "pointerdown" ? card : columns[0])
+                    .dispatchEvent(pointerEvent(type, clientX, type === "pointerdown" ? 50 : 350));
+                await vi.advanceTimersByTimeAsync(100);
+            });
+        };
+        await send("pointerdown", 50);
+        await send("pointermove", 250);
+        expect(isCollapsed()).toBe(true);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+        expect(isCollapsed()).toBe(false);
+
+        // Below the card that the open column draws, which the drag has measured since.
+        await send("pointermove", 250);
+        await send("pointerup", 250);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect([ ...columns[1].querySelectorAll<HTMLElement>(".board-note") ]
+            .map(each => each.dataset.noteId)).toEqual([ cards[1].noteId, cards[0].noteId ]);
+    });
+
+    it("shows where a sorted column has put the card carried into it", async () => {
+        const { columns, cards } = await renderBoard({
+            statuses: [ "To Do", "Doing", "Doing" ], columns: [ {}, { orderBy: "title" } ]
+        });
+        const card = columns[0].querySelector<HTMLElement>(".board-note");
+        if (!card) throw new Error("expected a card");
+
+        await pointer(card, "pointerdown", 50, 50);
+        await pointer(columns[0], "pointermove", 250, 350);
+        await act(async () => { await settle(); });
+        await pointer(columns[0], "pointerup", 250, 350);
+        await act(async () => { await settle(); });
+        // First of three by title, although it was let go below the others.
+        const drawn = [ ...columns[1].querySelectorAll<HTMLElement>(".board-note") ];
+        expect(drawn.map(each => each.dataset.noteId))
+            .toEqual([ cards[0].noteId, cards[1].noteId, cards[2].noteId ]);
+        expect(drawn.map(each => each.classList.contains("appearing")))
+            .toEqual([ true, false, false ]);
+    });
+
     it("marks the card a drop would land before, from where the pointer is", async () => {
         const { columns } = await renderBoard();
 
@@ -497,31 +627,41 @@ describe("Board drag and drop", () => {
     }
 
     async function pointer(target: HTMLElement, type: string, clientX: number, clientY: number) {
+        await act(async () => {
+            target.dispatchEvent(pointerEvent(type, clientX, clientY));
+            await settle();
+        });
+    }
+
+    function pointerEvent(type: string, clientX: number, clientY: number) {
         const event = new Event(type, { bubbles: true, cancelable: true });
         for (const [ name, value ] of Object.entries({
             clientX, clientY, pointerId: 1, button: 0, pointerType: "mouse"
         })) {
             Object.defineProperty(event, name, { value, configurable: true });
         }
-        await act(async () => {
-            target.dispatchEvent(event);
-            await settle();
-        });
+        return event;
     }
 
-    /** A board of one column of two cards, each given a height the pointer can be placed in. */
-    async function renderBoard(
-        { collapsed, saveConfig, orderBy }:
-            { collapsed?: boolean, saveConfig?: () => void, orderBy?: string } = {}
-    ) {
+    /**
+     * A board of one column of two cards, each given a height the pointer can be placed in. More
+     * `statuses` make more cards, and a column 200px further along for each one that differs.
+     */
+    async function renderBoard({
+        collapsed, saveConfig, orderBy, statuses = [ "To Do", "To Do" ],
+        columns: settings = [ { collapsed, orderBy } ]
+    }: {
+        collapsed?: boolean, saveConfig?: () => void, orderBy?: string, statuses?: string[],
+        columns?: { collapsed?: boolean, orderBy?: string }[]
+    } = {}) {
+        const names = [ ...new Set(statuses) ];
         const note = buildNote({
             title: "Board",
             "#collection": "",
             "#viewType": "board",
-            children: [
-                { title: "First", "#status": "To Do" },
-                { title: "Second", "#status": "To Do" }
-            ]
+            children: statuses.map((status, index) => ({
+                title: [ "First", "Second", "Third", "Fourth" ][index], "#status": status
+            }))
         });
 
         const mountPoint = document.createElement("div");
@@ -536,7 +676,9 @@ describe("Board drag and drop", () => {
                         notePath={`root/${note.noteId}`}
                         noteIds={[ ...note.getChildNoteIds() ]}
                         highlightedTokens={null}
-                        viewConfig={{ columns: [ { value: "To Do", collapsed, orderBy } ] }}
+                        viewConfig={{
+                            columns: names.map((value, at) => ({ value, ...settings[at] }))
+                        }}
                         saveConfig={saveConfig ?? (() => {})}
                         media="screen"
                         onReady={() => {}}
@@ -549,21 +691,27 @@ describe("Board drag and drop", () => {
 
         const columns = [ ...mountPoint.querySelectorAll<HTMLElement>(".board-column") ];
         // happy-dom lays nothing out, so the cards are given the geometry the drop maths reads.
-        for (const [ index, card ] of [ ...columns[0].querySelectorAll(".board-note") ].entries()) {
-            card.getBoundingClientRect = () => ({
-                left: 0, top: index * 100, width: 100, height: 100
-            }) as DOMRect;
+        for (const [ at, column ] of columns.entries()) {
+            const drawn = column.querySelectorAll<HTMLElement>(".board-note");
+            for (const [ index, card ] of drawn.entries()) {
+                place(card, { left: at * 200, top: index * 100, width: 100, height: 100 });
+            }
         }
 
         // The pointer gesture measures the board itself, so its boxes are declared as well.
         const board = mountPoint.querySelector<HTMLElement>(".board-view-container");
         place(board, { left: 0, top: 0, width: 400, height: 400 });
         Object.defineProperty(board, "scrollLeft", { value: 0, configurable: true });
-        place(columns[0], { left: 0, top: 0, width: 100, height: 400 });
-        const area = columns[0].querySelector<HTMLElement>(".board-column-content");
-        if (area) {
-            place(area, { left: 0, top: 0, width: 100, height: 400 });
-            Object.defineProperty(area, "scrollTop", { value: 0, configurable: true });
+        for (const [ at, column ] of columns.entries()) {
+            const box = { left: at * 200, top: 0, width: 100, height: 400 };
+            place(column, box);
+            if (column.classList.contains("collapsed")) place(column.querySelector("h3"), box);
+            const area = column.querySelector<HTMLElement>(".board-column-content");
+            if (area) {
+                place(area, box);
+                Object.defineProperty(area, "scrollTop", { value: 0, configurable: true });
+                Object.defineProperty(area, "clientHeight", { value: 400, configurable: true });
+            }
         }
 
         const cards = note.getChildBranches()
@@ -579,7 +727,8 @@ describe("Board drag and drop", () => {
         target: HTMLElement,
         type: "dragover" | "dragleave" | "drop",
         clipboard: { types: string[], data?: Record<string, string> },
-        clientY = 0
+        clientY = 0,
+        relatedTarget: Element | null = null
     ) {
         const event = new Event(type, {
             bubbles: true,
@@ -589,7 +738,7 @@ describe("Board drag and drop", () => {
         // does not get past.
         for (const [ name, value ] of Object.entries({
             clientY,
-            relatedTarget: null,
+            relatedTarget,
             dataTransfer: {
                 types: clipboard.types,
                 getData: (dataType: string) => clipboard.data?.[dataType] ?? ""

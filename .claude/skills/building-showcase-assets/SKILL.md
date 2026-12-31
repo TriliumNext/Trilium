@@ -18,12 +18,14 @@ pnpm --filter showcase flathub    # Flathub: desktop window screenshots + previe
 pnpm --filter showcase hero       # website hero → apps/website/public/hero{,-mobile}.html
 pnpm --filter showcase website    # website screenshots → apps/website/public/*.webp
 pnpm --filter showcase user-guide # User Guide heroes → docs/User Guide/**/*_demo.webp
+pnpm --filter showcase readme     # README picture → docs/app.png, docs/app-dark.png
+pnpm --filter showcase play-upload # replace the Play listing's screenshots and texts (PLAY_SERVICE_ACCOUNT)
 pnpm --filter showcase start <targets…> [--only tree,text] [--devices phone,tablet,iphone,ipad]
     [--url http://localhost:8080] [--port 37991]
 ```
 
 Targets: `icon`, `screenshots`, `feature`, `preview` (the `play` group, the default),
-`appstore-screenshots`, `appstore-preview` (the `appstore` group), `flathub`, `flathub-preview`, `hero`, `website`, `user-guide` (never `docs`: `pnpm docs` is a
+`appstore-screenshots`, `appstore-preview` (the `appstore` group), `flathub`, `flathub-preview`, `hero`, `website`, `user-guide`, `readme` (never `docs`: `pnpm docs` is a
 pnpm built-in). `--only` takes scene IDs (or website file names, or User Guide image names),
 `--url` reuses a running server that already holds the demo plus the seed and needs
 no login (`flathub` always boots its own).
@@ -32,7 +34,7 @@ no login (`flathub` always boots its own).
 
 | Target | Output in `out/` | Destination | How it gets there |
 |---|---|---|---|
-| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | **By hand** in the Play Console; nothing uploads |
+| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | the screenshots by `play-upload` (below), with the texts of `listing.json`; the icon and feature graphic **by hand** in the Play Console |
 | `preview` | `preview.html` (+ `listing-data.js`) | nowhere: a review mock of the Play page, light and dark | open the file |
 | `appstore-screenshots` | `appstore/{iphone,ipad}/NN-<scene>.png` | App Store product page (6.9" iPhone, 13" iPad displays) | **By hand** in App Store Connect; the app icon comes from the build (`AppIcon.appiconset`), not the listing |
 | `appstore-preview` | `appstore-preview.html` (+ `appstore-data.js`, `appstore/icon.png`) | nowhere: a review mock of the product page, light and dark, with the keywords | open the file |
@@ -41,6 +43,7 @@ no login (`flathub` always boots its own).
 | `hero` | `hero/hero.html`, `hero/hero-mobile.html` (+ app/snapshot/diff PNGs per variant) | `apps/website/public/`, iframed by the home page | copied **only when** every snapshot differs from the app by ≤ 0.5 % of pixels in both schemes |
 | `website` | `website/<file>.webp`, `<file>-dark.webp` | `apps/website/public/` | copied on every run; the home page serves `-dark` through `darkSrc` / `darkImageUrl` in `pages/Home/index.tsx` |
 | `user-guide` | `docs/<image>.webp` | the attachments of User Guide pages | overwritten on every run, and the page's `<img>` resized to match; then `docs.mjs sync` (below) |
+| `readme` | `readme/app-{light,dark}.png` | `docs/app.png`, `docs/app-dark.png`, shown by the README's `<picture>` (and `app.png` by `docs/index.md` and the translated READMEs) | written on every run, through `pngquant` (`PNGQUANT`) when one is found |
 
 The Play texts live in `src/play/listing.json` (name, developer, category, short and full
 description, feature graphic tagline and alt). The Flathub texts live in the metainfo,
@@ -52,6 +55,33 @@ promotional text, description, keywords, and the developer the preview shows): i
 is the Play one with "your iPhone and iPad" for "your phone", and its promotional text the Play
 short description. Metadata must not name other mobile platforms (App Review 2.3.10), so it
 never says Android. Change one, then the others.
+
+### Google Play upload
+
+`play-upload` (`src/play/upload.ts`) replaces the default listing's screenshots and texts
+through the Play Developer API: it runs the Play checks and refuses on a failure, opens an edit,
+per image type deletes every screenshot and uploads the files in listing order, and patches the
+listing with the title, short and full description of `listing.json` (a `PATCH`, so the promo
+video stays). Phone goes to
+`phoneScreenshots`, tablet to both `sevenInchScreenshots` and `tenInchScreenshots`. Committing
+sends the edit for review; an app under managed publishing refuses that, so the edit is committed
+with `changesNotSentForReview` and waits in the Play Console's _Publishing overview_.
+
+- **Credentials**: a Google Cloud service account invited in the Play Console (_Users and
+  permissions_) with three permissions on the Trilium app: _View app information_, _Manage store
+  presence_ and _Edit and delete draft apps_. Without the last one, uploads succeed but the
+  commit fails with 403 "The caller does not have permission", since an app with only testing
+  releases counts as a draft. The Google Play Android Developer API must be enabled in the
+  service account's project.
+  `PLAY_SERVICE_ACCOUNT` is its **email address**: the script asks `gcloud` for the signed-in
+  user's token (`nix shell nixpkgs#google-cloud-sdk`, `gcloud auth login`) and exchanges it
+  for a one-hour token of the service account, which needs the user to hold _Service Account Token
+  Creator_ on it and the project to enable the IAM Service Account Credentials API. The project's
+  organization enforces `iam.disableServiceAccountKeyCreation`, so there is no key file; a path
+  to a JSON key still works where keys are allowed.
+- Translated listings keep screenshots of their own only when they override the default ones;
+  the target touches the default language alone.
+- The icon and the feature graphic are not uploaded.
 
 ### Flathub wiring
 
@@ -91,6 +121,16 @@ never says Android. Change one, then the others.
 - A shot whose view draws after `settle()` returns needs a `prepare` that waits for it:
   `waitForCalendar` waits for a `.calendar-event` chip. FullCalendar's own classes are hashed
   (`fc-forma-…`), so `.fc-event` never matches.
+
+### README wiring
+
+- `readme` needs no demo server: it boots the website's own Vite dev server in-process
+  (`createServer()`, which skips the CLI's lock against a second dev server), opens the home page
+  at 2200×1100 and 1.5x, hides the hero's gradient and screenshots `.screenshot-container` with
+  `omitBackground`, so the PNGs are transparent around the window and the phone. It shows what
+  `apps/website/public/hero*.html` hold, so run `hero` first when the app changed.
+- It waits for the assets of the hero iframes only: the home page's lazy images never decode
+  while off screen, and `waitForAssets()` on the main frame hangs.
 
 ### User Guide wiring
 
@@ -139,17 +179,20 @@ document with the demo, then `seedDocument()` runs `SEED` and `PIN_NOTE_DATES`, 
   seed, not imported.
 
 The notes the shots show live in the demo itself, under "Trilium Demo": the "Trip to Rome"
-subtree (itinerary, board, calendar, table, budget, Python and Markdown notes, the PDF, the
+subtree (itinerary, board, task list, calendar, table, budget, Python and Markdown notes, the PDF, the
 packing list, the dashboard), the "Introducing Trilium Notes" presentation and the geo map's
 view. `SEED` (in `shared/seed.ts`) adds only the "Packing for Rome" AI chat, which stays out of
 the demo because it names a provider and model the user has not set up, and returns early
-when it exists. `PIN_NOTE_DATES` fixes every note's dates so the shots do not depend on the
+when it exists. `SEED_TASK_DATES` gives the demo's "Before the trip" Task List its due dates and
+groups it by them: in the demo it has none and is grouped by priority, since they would all be
+overdue there. Its scene sets the page's clock with `now` (`TASKS_NOW`), so its groups do not
+depend on the day of the build. `PIN_NOTE_DATES` fixes every note's dates so the shots do not depend on the
 day of the build.
 
 ### Scenes
 
 `SCENES` in `scenes.ts` is the listing order. Each scene: `query` (finds the note), optional
-`prepare(page)` (runs in Node after the note shows), `tablet` (replaces `query`, `prepare`,
+`now` (the moment the page's clock shows), `prepare(page)` (runs in Node after the note shows), `tablet` (replaces `query`, `prepare`,
 `alt` in the tablet layout), `desktopQuery` / `desktopPrepare` (Flathub and website),
 `keepFocus`, `colorScheme`, `caption` (`\n` between its two lines), `alt` (≤ 140 chars).
 

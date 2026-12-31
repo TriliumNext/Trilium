@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type BNote from "../becca/entities/bnote.js";
 import attributeService from "./attributes.js";
@@ -101,4 +101,84 @@ describe("date_notes (real DB)", () => {
             root.isProtected = false;
         }
     });
+
+    describe("in Pacific/Apia, which skipped December 30, 2011", () => {
+        useTimeZone("Pacific/Apia");
+
+        it("titles the day note of a skipped day after that day, under its own week", () => {
+            // With weeks from Saturday, December 30 and December 31 are in different weeks.
+            useWeekStart("6");
+            const root = createCalendarRoot([ "enableWeekNote" ]);
+            const dayNote = inContext(() => dateNotesService.getDayNote("2011-12-30", root));
+            expect(dayNote.getLabelValue("dateNote")).toBe("2011-12-30");
+            expect(dayNote.title).toBe("30 - Friday");
+            expect(dayNote.getParentNotes()[0].getLabelValue("weekNote")).toBe("2011-W52");
+
+            const isoRoot = createCalendarRoot();
+            inContext(() => {
+                attributeService.createLabel(isoRoot.noteId, "datePattern", "{isoDate}");
+            });
+            const isoDayNote = inContext(() => dateNotesService.getDayNote("2011-12-30", isoRoot));
+            expect(isoDayNote.title).toBe("2011-12-30");
+        });
+    });
+
+    describe("in Pacific/Kiritimati, which skipped December 31, 1994", () => {
+        useTimeZone("Pacific/Kiritimati");
+
+        it("puts a week note only under the months of its days", () => {
+            useWeekStart("7");
+            const root = createCalendarRoot([ "enableWeekNote" ]);
+            const dayNote = inContext(() => dateNotesService.getDayNote("1994-12-31", root));
+            expect(dayNote.title).toBe("31 - Saturday");
+            expect(dayNote.getParentNotes()[0].getLabelValue("weekNote")).toBe("1994-W53");
+
+            const lastWeek = inContext(() => dateNotesService.getWeekNote("1994-W53", root));
+            expect(getMonthLabels(lastWeek)).toStrictEqual([ "1994-12" ]);
+            const firstWeek = inContext(() => dateNotesService.getWeekNote("2026-W01", root));
+            expect(getMonthLabels(firstWeek)).toStrictEqual([ "2025-12", "2026-01" ]);
+        });
+
+        it("creates today's note for the local date", () => {
+            // 02:00 on December 18 in Kiritimati.
+            vi.useFakeTimers({ now: new Date("2026-12-17T12:00:00Z"), toFake: [ "Date" ] });
+            try {
+                const today = inContext(() => dateNotesService.getTodayNote(createCalendarRoot()));
+                expect(today.getLabelValue("dateNote")).toBe("2026-12-18");
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+    });
 });
+
+/** Runs the specs of the enclosing `describe` with the local time zone set to `timeZone`. */
+function useTimeZone(timeZone: string) {
+    const originalTimeZone = process.env.TZ;
+    beforeAll(() => {
+        process.env.TZ = timeZone;
+    });
+    afterAll(() => {
+        if (originalTimeZone === undefined) {
+            delete process.env.TZ;
+        } else {
+            process.env.TZ = originalTimeZone;
+        }
+    });
+}
+
+/** Makes the week options start a week on `firstDayOfWeek`, with January 1 in week 1. */
+function useWeekStart(firstDayOfWeek: string) {
+    const getOptionOrNull = optionService.getOptionOrNull;
+    vi.spyOn(optionService, "getOptionOrNull").mockImplementation((name) => {
+        if (name === "firstDayOfWeek") return firstDayOfWeek;
+        if (name === "firstWeekOfYear") return "0";
+        return getOptionOrNull(name);
+    });
+}
+
+function getMonthLabels(weekNote: BNote | null) {
+    return (weekNote?.getParentNotes() ?? [])
+        .map((note) => note.getLabelValue("monthNote"))
+        .sort();
+}

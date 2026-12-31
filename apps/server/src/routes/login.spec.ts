@@ -4,7 +4,14 @@ import { SessionData } from "express-session";
 import supertest, { type Response } from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { cls, events, initMessaging, options, password as passwordService } from "@triliumnext/core";
+import {
+    cls,
+    date_utils,
+    events,
+    initMessaging,
+    options,
+    password as passwordService
+} from "@triliumnext/core";
 import { refreshAuth } from "../services/auth.js";
 import config from "../services/config.js";
 import { markAsInternalElectronRequest } from "../services/electron_request.js";
@@ -121,6 +128,18 @@ describe("set-password handlers", () => {
         expect(setPassword).toHaveBeenCalledWith("secret");
         expect(res.redirect).toHaveBeenCalledWith("login");
     });
+
+    it("answers 400 to a password the data key refuses, which the limiter counts", async () => {
+        vi.spyOn(passwordService, "isPasswordSet").mockReturnValue(false);
+        vi.spyOn(passwordService, "setPassword").mockResolvedValue({
+            success: false, message: "Enter the password it had.", code: "password-not-restored"
+        });
+
+        const { result, res } = setPasswordWith({ password1: "a-visitor", password2: "a-visitor" });
+
+        await expect(result).rejects.toMatchObject({ statusCode: 400 });
+        expect(res.redirect).not.toHaveBeenCalled();
+    });
 });
 
 describe("login with OpenID enabled", () => {
@@ -169,6 +188,18 @@ describe("Login Route test", () => {
         expect(res.headers.location).toBe("./?login");
     });
 
+    it("refuses a login or a password sent by the page of another site, which would choose the account", async () => {
+        const body = { password: "demo1234", password1: "demo1234", password2: "demo1234" };
+        for (const url of [ "/login", "/set-password" ]) {
+            for (const site of [ "cross-site", "same-site" ]) {
+                const res = await supertest(app).post(url).set("Sec-Fetch-Site", site).send(body);
+                expect.soft(res.status, `${url} ${site}`).toBe(403);
+                expect.soft(res.headers["set-cookie"], url).toBeUndefined();
+            }
+        }
+        await supertest(app).post("/login").set("Sec-Fetch-Site", "same-origin").send(body).expect(302);
+    });
+
     it("returns a 401 status, when login fails with wrong password", async () => {
 
         await supertest(app)
@@ -189,6 +220,7 @@ describe("Login Route test", () => {
 
     it("rejects a TOTP token that is not a string without verifying it", async () => {
         vi.spyOn(totp, "isTotpEnabled").mockReturnValue(true);
+        vi.spyOn(totp, "getTotpSecret").mockReturnValue("JBSWY3DPEHPK3PXP");
         const verifyTOTP = vi.spyOn(totp, "verifyTOTP");
 
         try {
@@ -201,6 +233,36 @@ describe("Login Route test", () => {
             expect(verifyTOTP).not.toHaveBeenCalled();
         } finally {
             vi.restoreAllMocks();
+        }
+    });
+
+    it("says why a second factor was refused besides a wrong code", async () => {
+        vi.spyOn(totp, "isTotpEnabled").mockReturnValue(true);
+        const secret = vi.spyOn(totp, "getTotpSecret").mockReturnValue(null);
+
+        try {
+            const unreadable = await supertest(app)
+                .post("/login")
+                .send({ password: "demo1234", totpToken: "123456" })
+                .expect(401);
+            expect(unreadable.body).toEqual({
+                success: false,
+                factor: "totp",
+                reason: "unreadable"
+            });
+
+            secret.mockReturnValue("JBSWY3DPEHPK3PXP");
+            const wrongCodes = { count: 5, lastAt: date_utils.utcNowDateTime() };
+            cls.init(() => options.setOption("totpWrongCodeCount", JSON.stringify(wrongCodes)));
+            const waiting = await supertest(app)
+                .post("/login")
+                .send({ password: "demo1234", totpToken: "123456" })
+                .expect(401);
+            expect(waiting.body).toMatchObject({ success: false, factor: "totp", reason: "wait" });
+            expect(waiting.body.waitUntil).toBeGreaterThan(Date.now());
+        } finally {
+            vi.restoreAllMocks();
+            cls.init(() => options.setOption("totpWrongCodeCount", ""));
         }
     });
 
@@ -402,12 +464,14 @@ describe("Login Route test", () => {
     describe("Password change revokes sessions", () => {
         let originalHash: string;
         const disconnectAllClients = vi.fn();
+        const disconnectSessionClients = vi.fn();
 
         beforeAll(() => {
             originalHash = cls.init(() => options.getOption("passwordVerificationHash"));
             initMessaging({
                 attachToHttpServer() {},
                 disconnectAllClients,
+                disconnectSessionClients,
                 sendMessageToAllClients() {},
                 sendMessageToClient: () => false,
                 setClientMessageHandler() {}
@@ -428,6 +492,18 @@ describe("Login Route test", () => {
             expect((await getSessionFromCookie(cookie)).session?.loggedIn).toBe(true);
             return cookie;
         }
+
+        it("closes the WebSocket connections of a session that logs out", async () => {
+            const agent = supertest.agent(app);
+            const res = await agent.post("/login").send({ password: "demo1234" }).expect(302);
+            const sessionId = decodeURIComponent(res.headers["set-cookie"][0].split(";")[0].split("=")[1]).slice(2).split(".")[0];
+            const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+            expect(disconnectSessionClients).not.toHaveBeenCalled();
+
+            await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
+
+            expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
+        });
 
         it("keeps sessions when an unrelated option changes", async () => {
             const cookie = await logIn();
@@ -460,6 +536,33 @@ describe("Login Route test", () => {
         });
     });
 }, 100_000);
+
+// Runs last: it spends the budget of failed logins, which the apps of this file share.
+describe("password checks of a signed-in session", () => {
+    it("limit how often the password can be guessed", async () => {
+        const { default: buildApp } = await import("../app.js");
+        const agent = supertest.agent(await buildApp());
+        await agent.post("/login").send({ password: "demo1234" }).expect(302);
+        const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+        const guess = async () => {
+            const statuses: number[] = [];
+            for (const [ url, body ] of [
+                [ "/api/login/protected", { password: "a guess" } ],
+                [ "/api/password/change", { current_password: "a guess", new_password: "new12345" } ]
+            ] as const) {
+                statuses.push((await agent.post(url).set("x-csrf-token", csrfToken).send(body)).status);
+            }
+            return statuses;
+        };
+
+        // The logins refused by the specs above count too, so only the end is certain.
+        expect(await guess()).toEqual([ 400, 400 ]);
+        for (let i = 0; i < 5; i++) {
+            await guess();
+        }
+        expect(await guess()).toEqual([ 429, 429 ]);
+    });
+});
 
 const MAX_REDIRECT_HOPS = 5;
 

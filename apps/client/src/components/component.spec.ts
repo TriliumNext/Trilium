@@ -56,4 +56,40 @@ describe("Component handlers", () => {
         expect(removed).toHaveBeenCalledTimes(1);
         expect(late).toHaveBeenCalledTimes(1);
     });
+
+    it("waits for the handlers of an event, and logs one that fails", async () => {
+        const component = new Component();
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const failure = new Error("broken handler");
+        const finished = vi.fn();
+        register(component, () => Promise.reject(failure));
+        register(component, async () => {
+            await new Promise((resolve) => setTimeout(resolve));
+            finished();
+        });
+        await component.handleEvent("entitiesReloaded" as never, {} as never);
+        expect(finished).toHaveBeenCalledOnce();
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
+        error.mockRestore();
+    });
+});
+
+describe("Component commands", () => {
+    it("run in the closest component that has them, and nowhere without one", async () => {
+        const run = vi.fn(async (_data: unknown) => "done");
+        class Host extends Component {
+            openNewTabCommand = run;
+        }
+        const child = new Component();
+        const middle = new Component().child(child);
+        new Host().child(middle);
+        const data = {} as never;
+        expect(await child.triggerCommand("openNewTab", data)).toBe("done");
+        expect(run).toHaveBeenCalledExactlyOnceWith(data);
+        expect(child.triggerCommand("closeActiveTab", data)).toBeUndefined();
+
+        middle.removeChild(child);
+        expect(child.triggerCommand("openNewTab", data)).toBeUndefined();
+        expect(run).toHaveBeenCalledOnce();
+    });
 });

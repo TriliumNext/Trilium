@@ -228,6 +228,9 @@ describe("the targets of one heading", () => {
             kind: "heading", line: 5, title: "Install", blobId: "shown"
         });
         expect(byLine.createLinkPath()).toBe("root/abc?block=New");
+        // A target with a reference already requests none again.
+        await byLine.createReference?.();
+        expect(post).toHaveBeenCalledOnce();
 
         const byIndex = createSavedHeadingTarget("abc", "root/abc", {
             index: 1, title: "Install", blobId: "shown"
@@ -460,6 +463,8 @@ describe("the parameters of a link to a target", () => {
         expect(toLandingTarget({ page: "5", heading: "h1" }))
             .toStrictEqual({ page: 5, heading: "h1" });
         expect(toLandingTarget({ heading: "h1" })).toStrictEqual({ heading: "h1" });
+        expect(toLandingTarget({ page: undefined, heading: "h1" }))
+            .toStrictEqual({ page: undefined, heading: "h1" });
         expect(toLandingTarget({ page: "0", annotation: "12R" }))
             .toStrictEqual({ page: undefined, annotation: "12R" });
     });

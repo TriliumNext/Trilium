@@ -5,10 +5,9 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_DATABASE_NAME, readCurrentDatabaseName } from "./current_database.js";
 import {
-    DEFAULT_DATABASE_NAME,
     eraseDatabase,
-    readCurrentDatabaseName,
     readInSlices,
     restoreDatabase,
     type RestoreProgress,
@@ -182,21 +181,31 @@ beforeEach(() => {
         storage: {
             getDirectory: async () => ({
                 getFileHandle: async (_name: string, opts?: { create?: boolean }) => {
-                    if (pointer === undefined && !opts?.create) {
-                        throw new Error("NotFoundError");
+                    if (pointer === undefined) {
+                        if (!opts?.create) {
+                            throw new Error("NotFoundError");
+                        }
+                        pointer = "";
                     }
 
                     return {
                         getFile: async () => ({ text: async () => pointer ?? "" }),
-                        createWritable: async () => ({
-                            write: async (text: string) => {
-                                if (refusePointer?.(text)) {
-                                    throw new Error("the pointer could not be written");
-                                }
-                                pointer = text;
-                            },
-                            close: async () => {}
-                        })
+                        // As in a browser, the stream writes to a copy that only `close()` commits.
+                        createWritable: async () => {
+                            let copy = "";
+                            return {
+                                write: async (text: string) => {
+                                    if (refusePointer?.(text)) {
+                                        throw new Error("the pointer could not be written");
+                                    }
+                                    copy += text;
+                                },
+                                close: async () => {
+                                    pointer = copy;
+                                },
+                                abort: async () => undefined
+                            };
+                        }
                     };
                 }
             })

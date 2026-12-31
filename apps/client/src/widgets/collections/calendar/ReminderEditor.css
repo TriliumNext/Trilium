@@ -1,0 +1,102 @@
+:where(:root) {
+    --calendar-event-reminder-disabled-color: var(--muted-text-color);
+}
+
+.calendar-event-row.calendar-event-reminder-row {
+    align-items: flex-start;
+
+    > .calendar-event-row-icon {
+        line-height: var(--calendar-event-control-height);
+    }
+}
+
+.calendar-event-reminders {
+    display: grid;
+    flex: 1;
+    grid-template-columns: auto 1fr minmax(0, max-content) auto;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+
+    .calendar-event-reminder,
+    .calendar-event-reminder-custom {
+        display: grid;
+        grid-template-columns: subgrid;
+        align-items: center;
+        min-height: var(--calendar-event-control-height);
+
+        > label {
+            margin: 0;
+        }
+
+        &.is-disabled > label {
+            color: var(--calendar-event-reminder-disabled-color);
+        }
+    }
+
+    .calendar-event-reminder {
+        grid-column: 1 / 4;
+
+        > .form-select {
+            min-width: 0;
+        }
+
+        .switch-button {
+            margin-inline-start: 0;
+        }
+    }
+
+    .calendar-event-reminder-menu {
+        grid-row: 1;
+        grid-column: 4;
+    }
+
+    .calendar-event-reminder-custom {
+        grid-column: 2 / 4;
+
+        @container calendar-event-row (max-width: 25em) {
+            grid-column: 1 / 4;
+            grid-template-columns: 1fr max-content;
+        }
+
+        > .duration-input {
+            min-width: 0;
+
+            > .form-control.duration-input-amount {
+                width: 3em;
+            }
+
+            > .form-select.duration-input-unit {
+                padding-inline-start: 0.25rem;
+            }
+        }
+    }
+
+    &.has-one-switch {
+        grid-template-columns: auto minmax(0, max-content) 0 1fr;
+
+        .calendar-event-reminder > .form-select {
+            grid-column: 2 / -1;
+        }
+
+        .calendar-event-reminder-menu {
+            justify-self: start;
+        }
+
+        .calendar-event-reminder-custom {
+            grid-column-end: -1;
+            grid-template-columns: max-content minmax(0, max-content);
+            column-gap: 6px;
+        }
+    }
+
+    .form-select {
+        padding-block: 0;
+        height: var(--calendar-event-control-height);
+    }
+
+    .duration-input-amount {
+        padding: 0.25rem 0.5rem;
+        height: var(--calendar-event-control-height);
+    }
+}

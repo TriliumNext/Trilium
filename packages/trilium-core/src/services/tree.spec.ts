@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { beforeEach, describe, expect, it } from "vitest";
 import {note, NoteBuilder} from "../test/becca_mocking.js";
 import becca from "../becca/becca.js";
@@ -409,6 +410,22 @@ describe("Tree", () => {
             });
             expect(note.children.map((child) => child.title)).toStrictEqual([...expected]);
         }
+    });
+
+    it("sorts by the default of a label, whatever the display language", () => {
+        const parent = buildNote({
+            children: [
+                { title: "second", "#greeting": "b" },
+                { title: "first", "#greeting": "a", "#locale:ro:greeting": "z" }
+            ],
+            "#sorted": "#greeting"
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        getContext().init(() => tree.sortNotesIfNeeded(parent.noteId));
+        i18next.language = language;
+
+        expect(parent.children.map((child) => child.title)).toEqual([ "first", "second" ]);
     });
 
     it("keeps #top and #bottom outside a grouping level unless #sorted names them", () => {

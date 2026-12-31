@@ -170,6 +170,13 @@
     max-width: 100% !important;
 }
 
+.note-detail-split.svg-editor .render-container img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
 /* OverlayControlGroup pins the controls by its `placement`. The z-index keeps them above
    `.note-detail-error-card`, which uses 10 as well. */
 .note-detail-split.svg-editor .svg-preview-controls {

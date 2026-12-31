@@ -207,6 +207,31 @@ describe("Board keyboard", () => {
          * Going back and forward through notes is bound on the document with Alt and an arrow. A
          * board is no reason for it to stop working, so the board answers to Ctrl instead.
          */
+        it("leaves the combinations it does not answer to the page", async () => {
+            const board = await renderBoard();
+            focusCard(board, 0, 0);
+            const isTaken = (key: string, modifiers: KeyboardEventInit = {}) => {
+                const event = new KeyboardEvent("keydown", {
+                    key, bubbles: true, cancelable: true, ...modifiers
+                });
+                act(() => { document.activeElement?.dispatchEvent(event); });
+                return event.defaultPrevented;
+            };
+
+            const move = vi.spyOn(BoardApi.prototype, "reorderColumn");
+            expect([
+                isTaken("ArrowDown", { metaKey: true }),
+                isTaken("End", { shiftKey: true }),
+                isTaken("b", { ctrlKey: true }),
+                isTaken("End", { ctrlKey: true, altKey: true, shiftKey: true })
+            ]).toEqual([ false, false, false, false ]);
+            expect(focusedName(board)).toBe("First");
+            expect(move).not.toHaveBeenCalled();
+
+            expect(isTaken("End", { ctrlKey: true, altKey: true })).toBe(true);
+            expect(move).toHaveBeenCalledOnce();
+        });
+
         it("lets Alt and an arrow through to the app's own back and forward", async () => {
             const board = await renderBoard();
             const reachedDocument: string[] = [];
@@ -426,6 +451,23 @@ describe("Board keyboard", () => {
             expect(branches.deleteNotes).not.toHaveBeenCalled();
         });
 
+        it("moves the focus to the column beside the one that goes, unless it is kept",
+            async () => {
+            const board = await renderBoard();
+            const remove = vi.spyOn(BoardApi.prototype, "confirmAndRemoveColumn")
+                .mockResolvedValue(false);
+            focusHeader(board, 2);
+            press(board, "Delete");
+            await redraw();
+            expect(focusedName(board)).toBe("Done");
+
+            // The last column has nothing after it, so the one before it takes the focus.
+            remove.mockResolvedValue(true);
+            press(board, "Delete");
+            await redraw();
+            expect(focusedName(board)).toBe("Doing");
+        });
+
         /** Escalating a column would take every note in it, which nothing else here offers. */
         it("leaves Shift and Delete on a header unanswered", async () => {
             const board = await renderBoard();
@@ -504,6 +546,20 @@ describe("Board keyboard", () => {
 
             expect(columnAt(board, 1).classList.contains("collapsed")).toBe(false);
             expect(focusedName(board)).toBe("Third");
+        });
+
+        it("opens a column kept collapsed for now only, without storing it as open", async () => {
+            const setCollapsed = vi.spyOn(BoardApi.prototype, "setColumnCollapsed");
+            const keepsCollapsed = vi.spyOn(BoardApi.prototype, "isColumnKeptCollapsed")
+                .mockReturnValue(true);
+            const board = await renderBoard("Doing");
+            focusHeader(board, 1);
+            press(board, "Enter");
+            await act(async () => { await flush(); });
+            expect(columnAt(board, 1).classList.contains("collapsed")).toBe(false);
+            expect(setCollapsed).not.toHaveBeenCalled();
+            keepsCollapsed.mockRestore();
+            setCollapsed.mockRestore();
         });
 
         /** This harness never reads the write back, so `index.spec.tsx` covers the strip. */
@@ -1007,6 +1063,19 @@ describe("Board keyboard", () => {
             await redraw();
 
             expect(focusedName(board)).toBe("Second");
+        });
+
+        it("holds the focus for no card whose move has failed", async () => {
+            const board = await renderBoard();
+            vi.spyOn(BoardApi.prototype, "moveWithinBoard").mockRejectedValue(new Error("offline"));
+            focusCard(board, 0, 1);
+
+            press(board, "ArrowUp", { ctrlKey: true });
+            await settleWrites();
+            (document.activeElement as HTMLElement | null)?.blur();
+            await redraw();
+
+            expect(focusedName(board)).toBeNull();
         });
 
         it("leaves focus where the reader has since put it", async () => {

@@ -1,5 +1,5 @@
 import {
-    type DifferItemAttribute, DomEventObserver, type Editor, type ModelDocument,
+    type Batch, type DifferItemAttribute, DomEventObserver, type Editor, type ModelDocument,
     type ModelDocumentFragment, type ModelElement, type ModelNode, type ViewDocumentDomEventData
 } from "ckeditor5";
 
@@ -26,11 +26,15 @@ export type ViewDocumentContextMenuEvent = {
 /**
  * Whether the change that `document` reports holds only elements drawn again, as
  * `editor.editing.reconvertItem()` draws them, and no change of the model. Call it from a
- * `change:data` listener, before the differ resets.
+ * `change:data` listener with the `batch` it receives, before the differ resets.
+ *
+ * The list feature also reports an element that becomes or stops being a list item as a refresh,
+ * so `batch` must hold no operation as well.
  */
-export function isRedrawOnly(document: ModelDocument): boolean {
+export function isRedrawOnly(document: ModelDocument, batch: Batch): boolean {
     const changes = document.differ.getChanges();
-    return changes.length > 0
+    return batch.operations.length === 0
+        && changes.length > 0
         && changes.every((change) => change.type !== "attribute" && change.action === "refresh");
 }
 

@@ -1,3 +1,5 @@
+import { DIACRITICS } from "@triliumnext/commons/src/lib/utils.js";
+
 import { escapeRegExp } from "./utils.js";
 
 /**
@@ -125,7 +127,8 @@ export class WindowedHighlight {
 
     /** The ranges of each block. */
     private readonly blocks = new Map<Element, Range[]>();
-    private readonly drawn = new Set<Element>();
+    /** The ranges of each drawn block. */
+    private readonly drawn = new Map<Element, Range[]>();
     private observer: IntersectionObserver | null = null;
 
     constructor(private readonly name: HighlightName, private readonly root: HTMLElement) {}
@@ -162,8 +165,8 @@ export class WindowedHighlight {
     clear() {
         this.observer?.disconnect();
         this.observer = null;
-        for (const block of this.drawn) {
-            removeHighlights(this.name, this.blocks.get(block) ?? []);
+        for (const ranges of this.drawn.values()) {
+            removeHighlights(this.name, ranges);
         }
         this.drawn.clear();
         this.blocks.clear();
@@ -200,13 +203,15 @@ export class WindowedHighlight {
     private draw(block: Element) {
         const ranges = this.blocks.get(block);
         if (!ranges || this.drawn.has(block)) return;
-        this.drawn.add(block);
+        this.drawn.set(block, ranges);
         addHighlights(this.name, ranges);
     }
 
     private undraw(block: Element) {
-        if (!this.drawn.delete(block)) return;
-        removeHighlights(this.name, this.blocks.get(block) ?? []);
+        const ranges = this.drawn.get(block);
+        if (!ranges) return;
+        this.drawn.delete(block);
+        removeHighlights(this.name, ranges);
     }
 
 }
@@ -384,7 +389,7 @@ function createJoinedRange(segments: TextSegment[], [ start, end ]: Offsets) {
         startOffset = 0;
     }
     const last = findSegment(segments, end - 1);
-    if (first >= segments.length || first > last) return null;
+    if (first > last) return null;
 
     // A match that ends on an added space ends with the text node before it.
     const { node: endNode, start: endNodeStart } = segments[last];
@@ -433,7 +438,7 @@ function fold(text: string) {
 
     for (const char of text) {
         const end = index + char.length;
-        const replacement = char.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+        const replacement = char.normalize("NFD").replace(DIACRITICS, "").toLowerCase()
             .replace("ς", "σ");
         if (replacement.length === 0 && ends.length > 0) {
             ends[ends.length - 1] = end;

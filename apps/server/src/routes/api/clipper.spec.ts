@@ -12,6 +12,12 @@ const saveImageToAttachment = vi.hoisted(() => vi.fn(() => ({ attachmentId: "foo
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
+    imageService: {
+        saveImageToAttachment,
+        // The clipping is read as soon as this answers, so the picture has to be stored by
+        // then; nothing here defers, so there is nothing for the wait to do.
+        awaitImageWrite: async () => {}
+    },
     resolveYouTubePreview,
     storeFavicon
 }));
@@ -30,15 +36,6 @@ vi.mock("../../services/utils.js", async (importOriginal) => {
         }
     };
 });
-
-vi.mock("../../services/image.js", () => ({
-    default: {
-        saveImageToAttachment,
-        // The clipping is read as soon as this answers, so the picture has to be stored by
-        // then; nothing here defers, so there is nothing for the wait to do.
-        awaitImageWrite: async () => {}
-    }
-}));
 
 let note!: BNote;
 

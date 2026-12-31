@@ -26,7 +26,7 @@
     "toggle-tray": "システムトレイアイコンの表示/非表示",
     "dialogs": "ダイアログ",
     "show-note-source": "「ノートのソース」ダイアログを表示",
-    "show-options": "「設定」ページを開く",
+    "show-options": "\"オプション\" ページを開く",
     "show-recent-changes": "「最近の変更」ダイアログを表示",
     "show-sql-console": "「SQLコンソール」ページを開く",
     "show-backend-log": "「バックエンドログ」ページを開く",
@@ -75,10 +75,14 @@
     "move-split-left": "アクティブな分割画面を左側の分割画面と入れ替える（ノートが移動し、フォーカスもそれに追従する）",
     "move-split-right": "アクティブな分割画面を右側の分割画面と入れ替える（ノートが移動し、フォーカスもそれに追従する）",
     "note-panels": "ノートパネル",
-    "show-note-map": "右ペインにノートマップを表示",
+    "show-note-map": "ポップアップでノートマップを表示",
     "focus-collection-properties": "コレクションの表示タイプセレクターにフォーカスを移動",
     "focus-formatting-toolbar": "固定の書式設定ツールバーとエディター間でフォーカスを移動",
-    "peek-left-pane": "コンテンツの上に浮かぶ一時的なパネルとしてノートツリーを表示する"
+    "peek-left-pane": "コンテンツの上に浮かぶ一時的なパネルとしてノートツリーを表示する",
+    "move-tab-left": "アクティブなタブを 1 つ左に移動",
+    "move-tab-right": "アクティブなタブを 1 つ右に移動",
+    "copy-note-link": "他のアプリケーションから開けるアクティブなノートのリンクをコピー",
+    "show-reminder-list": "\"リマインダー\" ページを開く"
   },
   "keyboard_action_names": {
     "back-in-note-history": "ノートの履歴を戻る",
@@ -125,7 +129,7 @@
     "switch-to-ninth-tab": "9番目のタブに切り替え",
     "switch-to-last-tab": "最後のタブに切り替え",
     "show-note-source": "ノートのソースを表示",
-    "show-options": "設定を表示",
+    "show-options": "オプションを表示",
     "show-recent-changes": "最近の変更を表示",
     "show-sql-console": "SQLコンソールを表示",
     "show-backend-log": "バックエンドログを表示",
@@ -189,7 +193,11 @@
     "show-note-info": "ノート情報を表示",
     "show-note-paths": "ノートパスを表示",
     "toggle-similar-notes": "類似ノートの表示を切り替え",
-    "peek-left-pane": "ツリーペインをピーク表示"
+    "peek-left-pane": "ツリーペインをピーク表示",
+    "move-tab-left": "タブを左に移動",
+    "move-tab-right": "タブを右に移動",
+    "copy-note-link": "ノートへのリンクをコピー",
+    "show-reminder-list": "リマインダーを表示"
   },
   "login": {
     "title": "ログイン",
@@ -260,11 +268,11 @@
     "sql-console-history-title": "SQLコンソール履歴",
     "new-note-title": "新しいノート",
     "bookmarks-title": "ブックマーク",
-    "open-today-journal-note-title": "今日の日記を開く",
+    "open-today-journal-note-title": "今日のジャーナルノートを開く",
     "quick-search-title": "クイック検索",
     "recent-changes-title": "最近の変更",
     "root-title": "非表示ノート",
-    "note-map-title": "ノートマップ",
+    "note-map-title": "グローバルノートマップ",
     "shared-notes-title": "共有ノート",
     "bulk-action-title": "一括操作",
     "backend-log-title": "バックエンドログ",
@@ -285,8 +293,8 @@
     "calendar-title": "カレンダー",
     "protected-session-title": "保護されたセッション",
     "sync-status-title": "同期状態",
-    "settings-title": "設定",
-    "options-title": "設定",
+    "settings-title": "オプション",
+    "options-title": "オプション",
     "multi-factor-authentication-title": "多要素認証",
     "etapi-title": "ETAPI",
     "visible-launchers-title": "可視化されたランチャー",
@@ -319,7 +327,13 @@
     "space-usage-title": "スペース使用状況",
     "record-meeting-title": "ミーティングの文字起こし",
     "transcription-title": "文字起こし",
-    "resources-title": "ダウンロード済みリソース"
+    "resources-title": "ダウンロード済みリソース",
+    "plugins-title": "プラグイン",
+    "handwriting-title": "手書き",
+    "notifications-title": "通知",
+    "resources-folder-title": "リソース",
+    "notification-sound-title": "通知音",
+    "reminder-list-title": "リマインダー"
   },
   "notes": {
     "new-note": "新しいノート",
@@ -330,7 +344,8 @@
   "backend_log": {
     "log-does-not-exist": "バックエンドのログファイル '{{ fileName }}' は（まだ）存在しません。",
     "reading-log-failed": "バックエンドのログファイル '{{ fileName }}' の読み込みに失敗しました。",
-    "log-file-unavailable": "ログファイルを開けなかったため、メモリ上に保持されている最新の記録のみを表示しています。Trilium は引き続きファイルを開こうと試み、開くことができ次第、これらの記録を書き込みます。"
+    "log-file-unavailable": "ログファイルを開けなかったため、メモリ上に保持されている最新の記録のみを表示しています。Trilium は引き続きファイルを開こうと試み、開くことができ次第、これらの記録を書き込みます。",
+    "earlier-entries-omitted": "ログが長すぎて全文を表示できないため、最初の {{size}} MiB が省略されています。ログの全文はファイル {{fileName}} に保存されています。"
   },
   "content_renderer": {
     "note-cannot-be-displayed": "このノートタイプは表示できません。",
@@ -354,7 +369,7 @@
     "close": "Triliumを終了",
     "recents": "最近のノート",
     "bookmarks": "ブックマーク",
-    "today": "今日の日記を開く",
+    "today": "今日のジャーナルノートを開く",
     "new-note": "新しいノート",
     "show-windows": "ウィンドウを表示",
     "open_new_window": "新しいウィンドウを開く"
@@ -452,14 +467,23 @@
       "misplaced-expression": "\"{{- token}}\" という式が不適切または不完全です",
       "fulltext-after-expression": "\"{{- token}}\" は有効な式ではありません。テキストを検索するには、属性フィルターの前に記述してください（例: \"#label {{- token}}\" ではなく \"{{- token}} #label\"）。",
       "unrecognized-expression": "認識されない式 \"{{- token}}\"",
-      "regex-not-allowed": "ここでは正規表現演算子 \"%=\" は使用できません。"
+      "regex-not-allowed": "ここでは正規表現演算子 \"%=\" は使用できません。",
+      "reminder-operator": "\"note.reminder\" の比較には \"=\" のみ使用できます。例: note.reminder = TODAY",
+      "reminder-date-missing": "\"note.reminder =\" の後に日付または日付の範囲を入力してください。例: note.reminder = TODAY",
+      "reminder-range": "\"{{- value}}\" は有効な日付または日付の範囲ではありません。例: note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "範囲 \"{{- value}}\" の終了日が開始日より前になっています。",
+      "reminder-not-available": "ここではリマインダーを検索できません。",
+      "not-empty": "\"not()\" の括弧内には条件を指定する必要があります。例: #book and not(#read)"
     }
   },
   "script": {
     "wrong-environment": "ノート \"{{- noteTitle}}\" ({{- noteId}}) を実行できません。これは {{- actualEnv}} スクリプトですが、{{- expectedEnv}} で実行しようとしました。"
   },
   "password": {
-    "incorrect": "入力されたパスワードが間違っています。"
+    "incorrect": "入力されたパスワードが間違っています。",
+    "change-data-key-unreadable": "保護されたノートの鍵を読み取れないため、パスワードは変更されませんでした。",
+    "restore-refused": "このナレッジベースのパスワードは削除されています。以前設定していたパスワードを入力してください。",
+    "session-data-key-unreadable": "パスワードは正しいですが、保護されたノートの鍵を読み取れません。"
   },
   "security-dialog": {
     "enable-title": "{{settingLabel}} を有効",
@@ -533,7 +557,8 @@
   },
   "note_conversion": {
     "revision_before_markdown": "マークダウンへの変換前",
-    "revision_before_text": "テキストノートへの変換前"
+    "revision_before_text": "テキストノートへの変換前",
+    "revision_before_handwriting": "手書きノートへの変換前"
   },
   "backup": {
     "custom_directory_unwritable": "データベースのバックアップに失敗しました: {{- location}} への書き込みができませんでした。代わりにデフォルトの場所にバックアップします。",
@@ -619,5 +644,128 @@
   "revisions": {
     "draft_description": "未保存の変更",
     "fragment_description": "抜粋に対する未保存の変更"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（注釈）"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "このファイルは Samsung Notes のノートではありません。Samsung Notes から \"Samsung Notes ファイル\" (.sdocx) としてエクスポートし、そちらをインポートしてください。"
+  },
+  "oauth_loopback": {
+    "page-title": "Trilium サインイン",
+    "signed-in": "サインインしました。このウィンドウを閉じて Trilium に戻ってください。",
+    "declined": "サインインが拒否されました。このウィンドウを閉じて Trilium に戻ってください。",
+    "failed": "サインインを完了できませんでした。このウィンドウを閉じて、Trilium でもう一度お試しください。",
+    "declined-error": "サインインが拒否されました。",
+    "failed-error": "サインインを完了できませんでした。",
+    "expired-error": "10 分以内にサインインが完了しませんでした。もう一度お試しください。",
+    "cancelled-error": "サインインがキャンセルされました。"
+  },
+  "second_factor": {
+    "refused-wait": "コードの入力間違いが多すぎます。{{time}} 以降にもう一度お試しください。",
+    "refused-step-ahead": "サーバーの時刻が進んでいる状態でコードが使用されました。コードは {{time}} 以降に再び有効になります。",
+    "refused-unreadable": "二要素認証を確認できません。解除するには、TRILIUM_RESET_SECOND_FACTOR を設定してサーバーを再起動してください。",
+    "refused-removed": "二要素認証が解除されました。TRILIUM_RESET_SECOND_FACTOR を設定してサーバーを再起動し、その文字列をコードとして送信してください。",
+    "download-refused": "二要素認証を再度設定するまでは、ダウンロード時にパスワードと現在のコードの入力が求められます。"
+  },
+  "notifications": {
+    "budget-toast": "スクリプトまたはクライアントが短時間に大量の通知を発行したため、一部の通知が破棄されました。",
+    "full-toast": "このデバイスに通知が上限まで溜まっているため、新しい通知を表示できません。空きを作るために一部の通知を削除してください。",
+    "startup-repair-title": "このデバイスの設定が元に戻されました",
+    "startup-repair-description": "同期先によってこのデバイスデバイス固有の設定が変更されたため、元に戻されました: {{- names}}。サインイン設定には変更履歴が保持されます。",
+    "wrong-codes-title": "二要素認証のコード入力エラー",
+    "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
+    "wrong-codes-description_other": "正しいパスワードの入力後に誤ったコードが {{count}} 回連続で入力されたため、コードの検証に待機時間が設けられました。心当たりがない場合は、パスワードを変更してください。",
+    "channel-type-webhook": "Webhook",
+    "channel-type-email": "メール",
+    "email-body": "Trilium に新しい通知があります:\n\nタイトル: {{title}}\n説明: {{description}}\n日時: {{date}}",
+    "email-body-without-description": "Trilium に新しい通知があります:\n\nタイトル: {{title}}\n日時: {{date}}",
+    "email-sign-in-page-title": "Trilium サインイン",
+    "email-sign-in-page": "サインインが成功したかどうかは Trilium に戻って確認してください。このタブは閉じて構いません。",
+    "payload-title-general": "通知",
+    "payload-title-reminder": "リマインダー",
+    "payload-title-security": "セキュリティ通知",
+    "channel-stopped-title": "通知チャネルが停止しました",
+    "channel-disabled-description": "チャネル \"{{- title}}\" が無効化されたため、再度有効にするまで通知は転送されません。",
+    "channel-changed-description": "チャネル \"{{- title}}\" は有効化された後に変更されたため、再度有効にするまで通知は転送されません。",
+    "channel-record-description": "このデバイスの配信記録に、このチャネルが有効化された履歴がありません。通知設定で再度有効にするか、無効にしてください。",
+    "channel-scripting-description": "チャネル \"{{- title}}\" はバックエンドで実行されますが、このサーバーではバックエンドスクリプトがオフになっているため、通知は転送されません。",
+    "forwarding-paused-title": "通知の転送が一時停止されました",
+    "forwarding-paused-description": "データベースが復元、移動、またはロールバックされたため、通知設定で確認を行うまで通知は転送されません。",
+    "forwarding-record-title": "通知の転送が停止しました",
+    "forwarding-record-description": "配信記録を読み取れないため、読み取れるようになるまで通知は転送されません。対象ファイル名は通知設定で確認できます。",
+    "channel-address-description": "チャンネル \"{{- title}}\" は有効になっていますが、このデバイスに送信先アドレスが設定されていないため、通知は転送されません。通知設定でアドレスを入力してください。",
+    "channel-failing-title": "通知チャンネルでエラーが発生しています",
+    "channel-failing-description": "チャネル経由で通知を送信できていません。サインインが拒否されたか、安全な接続に失敗したか、1 時間にわたりすべての試行が失敗しました。直近のエラーは通知設定で確認できます。",
+    "channel-replaced-title": "通知チャネルの転送先が変更されました",
+    "channel-replaced-description": "チャネル \"{{- title}}\" の通知転送先が新しくなりました。心当たりがない場合は、通知設定でチャネルを確認してください。",
+    "system-hint": "詳細を確認するには、Trilium を開いてください。",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "{{count}} 件のリマインダーが待機中",
+    "system-progress": "{{percentage}} % 完了",
+    "system-in-progress": "進行中",
+    "system-close": "閉じる",
+    "system-test-title": "テスト通知",
+    "system-test-description": "Triliumの アラートはこのように表示されます。",
+    "software-update-title": "Trilium {{version}} が利用可能です",
+    "software-update-release-notes": "リリースノートを表示",
+    "software-update-skip": "このバージョンをスキップ"
+  },
+  "keyring": {
+    "locked-title": "保存されたシークレットを使用できません",
+    "locked-description": "{{- device}} のキーリングがロックされているため、Webhook とスクリプトでシークレットを使用できません。{{- reason}} キーリングは詳細オプションにあります。",
+    "device-server": "サーバー",
+    "device-server-named": "サーバー {{- name}}",
+    "device-desktop": "デスクトップアプリ",
+    "device-desktop-named": "デスクトップアプリ {{- name}}",
+    "reason-key-missing": "キー ファイル keyring.json が見つかりませんが、データベースにはシークレットが存在します。",
+    "reason-key-unreadable": "キーファイル keyring.json を読み取れません。",
+    "reason-version-unsupported": "キーファイルが新しいバージョンの Trilium で作成されています。",
+    "reason-kdf-unsupported": "キーファイルで、このバージョンの Trilium がサポートしていない設定が使用されています。",
+    "reason-password-missing": "キーはパスワードで保護されていますが、TRILIUM_KEYRING_PASSWORD が設定されていません。",
+    "reason-password-wrong": "TRILIUM_KEYRING_PASSWORD に設定されたパスワードが正しくありません。",
+    "reason-password-weak": "TRILIUM_KEYRING_PASSWORD に設定されたパスワードが 8 文字未満です。",
+    "reason-os-keyring": "オペレーティングシステムのキーリングではキーを開くことができません。",
+    "reason-configuration": "キーリングの環境変数同士が競合しています。",
+    "approval-title": "スクリプトがシークレットを使用するには承認が必要です",
+    "approval-description": "このスクリプトの現在のコードは {{- device}} で承認されていません。詳細オプション で内容を確認して承認できます。",
+    "confirm-ticket": "チケット {{ticketId}}",
+    "confirm-approve-heading": "{{- owner}} のコードがこのデバイスでシークレットを使用できるよう承認してください。",
+    "confirm-note": "ノート: {{- title}} ({{noteId}})",
+    "confirm-secrets": "シークレット: {{- names}}",
+    "confirm-no-secrets": "#secret ラベルで指定されたものはありません",
+    "confirm-digest": "ダイジェスト: {{digest}}",
+    "confirm-reset-heading": "このデバイスのキーリングをリセットします。",
+    "confirm-reset-counts": "削除されるシークレット: {{items}}。 削除される承認: {{approvals}}。キーも削除されます。",
+    "confirm-reset-locked": "これにより、キーとすべてのシークレットおよび承認が削除されます。",
+    "confirm-summary-approve": "{{- owner}} のコードを承認",
+    "confirm-summary-reset": "キーリングをリセット",
+    "confirm-console-heading": "キーリング: 変更の確認待ちです。",
+    "confirm-console-change": "変更内容:  {{- summary}}",
+    "confirm-console-review": "確認:  {{- fileName}}",
+    "confirm-console-code": "コード:    {{code}}",
+    "native-title": "キーリングの変更を確認",
+    "native-cancel": "キャンセル",
+    "native-approve": "承認",
+    "native-reset": "リセット",
+    "native-approve-message": "このデバイスでシークレットを使用できるよう、このコードを承認しますか？",
+    "native-reset-message": "このデバイスのキーリングをリセットしますか？",
+    "native-detail": "このダイアログの背後にあるウィンドウに、この変更の内容が表示されています（チケット {{ticketId}}）。\n\n心当たりがない場合は キャンセル を押してください。"
+  },
+  "reminders": {
+    "snooze": "スヌーズ",
+    "dismiss": "閉じる",
+    "default-text": "{{- start}} に予定されています。",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "{{- until}} までスヌーズ中",
+    "dismissed": "解除済み",
+    "withdrawn": "このリマインダーは変更されました",
+    "fault-unreadable": "このノートのリマインダーを読み取れませんでした",
+    "fault-unsupported": "このノートのリマインダーの繰り返しはまだサポートされていません",
+    "more-due": "他にも期限を迎えたリマインダーがあります",
+    "starts-at": "{{- start}} に開始します。",
+    "starts-on": "{{- start}} に開始します。",
+    "ends-at": "{{- end}} に終了します。",
+    "ends-on": "{{- end}} に終了します。"
   }
 }

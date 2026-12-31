@@ -1015,6 +1015,7 @@ describe("parseRange", () => {
         expect(parseRange("zzz")).toBeNull();
         // A malformed end endpoint yields null too (covers the `!end` half of the guard).
         expect(parseRange("A1:zz")).toBeNull();
+        expect(parseRange("$A$1: $XFD$1048576")).toEqual({ startRow: 0, endRow: 1048575, startColumn: 0, endColumn: 16383 });
     });
 });
 

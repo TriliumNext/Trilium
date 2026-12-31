@@ -7,6 +7,7 @@ import path from "path";
 
 import dataDir from "./data_dir.js";
 import sql from "./sql.js";
+import { getNativeBinding } from "./sqlite_binding.js";
 
 /** A copy is written under this name and renamed once it is scrubbed. The listing refuses it. */
 const STAGING_NAME = /^anonymizing-[0-9a-f]{12}\.tmp$/;
@@ -19,7 +20,8 @@ const stagingInProgress = new Set<string>();
 
 /**
  * Blanks what neither kind of copy must hold: the password, the document and sync secrets, the
- * second factor, the enrolled OpenID account and the sessions with their tokens.
+ * second factor, the enrolled OpenID account, the sessions with their tokens and the sealed items
+ * of the keyring.
  */
 const CREDENTIALS_SCRIPT = /*sql*/`
 UPDATE options SET value = 'anonymized' WHERE name IN
@@ -34,6 +36,25 @@ UPDATE options SET value = '' WHERE name IN
 UPDATE options SET value = 'false' WHERE name = 'encryptedRecoveryCodes';
 DELETE FROM user_data;
 DELETE FROM sessions;
+DELETE FROM keyring;
+`;
+
+/**
+ * Deletes every notification with what belongs to it, and the entity changes of the four tables
+ * that sync: the change of an erased notification keeps its time and the hash of its ID. Blanks
+ * the owned labels of channel notes, where a channel keeps its settings.
+ */
+const NOTIFICATIONS_SCRIPT = /*sql*/`
+UPDATE attributes SET value = '' WHERE type = 'label' AND noteId IN
+                    (SELECT noteId FROM attributes WHERE type = 'label'
+                    AND name IN ('notificationChannel', 'disabled:notificationChannel'));
+DELETE FROM notifications;
+DELETE FROM notification_marks;
+DELETE FROM notification_private_texts;
+DELETE FROM notification_channel_records;
+DELETE FROM notification_deliveries;
+DELETE FROM entity_changes WHERE entityName IN ('notifications', 'notification_marks',
+                    'notification_private_texts', 'notification_channel_records');
 `;
 
 function getFullAnonymizationScript() {
@@ -56,6 +77,7 @@ UPDATE attributes SET name = 'name', value = 'value' WHERE type = 'label' AND na
 UPDATE attributes SET name = 'name' WHERE type = 'relation' AND name NOT IN (${builtinAttrNames});
 UPDATE branches SET prefix = 'prefix' WHERE prefix IS NOT NULL AND prefix != 'recovered';
 ${CREDENTIALS_SCRIPT}
+${NOTIFICATIONS_SCRIPT}
 VACUUM;
 `;
 
@@ -71,6 +93,7 @@ function getLightAnonymizationScript() {
                 SELECT blobId FROM revisions WHERE mime IN ('application/javascript;env=backend', 'application/javascript;env=frontend')
             );
 ${CREDENTIALS_SCRIPT}
+${NOTIFICATIONS_SCRIPT}
 VACUUM;`;
 }
 
@@ -114,7 +137,7 @@ async function createAnonymizedCopy(type: "full" | "light") {
 }
 
 function runScript(databaseFile: string, script: string) {
-    const db = new Database(databaseFile);
+    const db = new Database(databaseFile, { nativeBinding: getNativeBinding() });
     try {
         // A rollback journal leaves no `-wal` file beside the copy, so the rename moves all of it.
         db.pragma("journal_mode = DELETE");

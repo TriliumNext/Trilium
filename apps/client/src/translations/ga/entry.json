@@ -138,7 +138,8 @@
         "sync-from-server-failed": "Theip ar an sioncronú",
         "server-totp-token": "Pasfhocal aonuaire nó cód aisghabhála (roghnach)",
         "totp-required": "Éilíonn an freastalaí seo pasfhocal aonuaire nó cód aisghabhála.",
-        "wrong-totp": "Pasfhocal aonuaire nó cód aisghabhála mícheart. Bain triail as arís, le do thoil."
+        "wrong-totp": "Pasfhocal aonuaire nó cód aisghabhála mícheart. Bain triail as arís, le do thoil.",
+        "unlock-no-password": "Níl pasfhocal ag an mbunachar eolais seo, mar sin níl aon rud ann a dhíghlasálann an socrú thar an líonra. Atosaigh Trilium chun filleadh ar an aip."
     },
     "login": {
         "password": "Pasfhocal",
@@ -154,7 +155,11 @@
         "connection-error": "Níorbh fhéidir teacht ar an bhfreastalaí. Seiceáil do nasc agus déan iarracht eile.",
         "sign_in_with_sso": "Sínigh isteach le {{ssoIssuerName}}",
         "sso-wrong-account": "Ní hé an cuntas sin an ceann atá nasctha leis an gcás Trilium seo. Sínigh isteach leis an gcuntas nasctha.",
-        "sso-connection-failed": "Níorbh fhéidir teacht ar an soláthraí fíordheimhnithe. Déan iarracht eile, nó seiceáil logaí an fhreastalaí le haghaidh sonraí."
+        "sso-connection-failed": "Níorbh fhéidir teacht ar an soláthraí fíordheimhnithe. Déan iarracht eile, nó seiceáil logaí an fhreastalaí le haghaidh sonraí.",
+        "totp-wait": "An iomarca cód mícheart. Bain triail as arís tar éis {{time}}.",
+        "totp-step-ahead": "Úsáideadh cód nuair a bhí clog an fhreastalaí chun tosaigh. Beidh cóid ag obair arís tar éis {{time}}.",
+        "factor-unreadable": "Ní féidir an dara fachtóir a sheiceáil ar an bhfreastalaí seo. Chun é a bhaint, athsheol an freastalaí leis an athróg TRILIUM_RESET_SECOND_FACTOR.",
+        "factor-removed": "Baineadh an dara fachtóir. Atosaigh an freastalaí leis an athróg TRILIUM_RESET_SECOND_FACTOR agus cuir isteach na focail a bhaineann leis mar chód, go dtí go socrófar dara fachtóir nua."
     },
     "set_password": {
         "password": "Pasfhocal",
@@ -164,6 +169,9 @@
         "button": "Socraigh pasfhocal",
         "password-too-short": "Ní mór don phasfhocal a bheith {{length}} carachtar ar a laghad.",
         "passwords-dont-match": "Ní hionann na pasfhocail a iontráladh.",
-        "desktop-description": "Níl pasfhocal ar an aip deisce Trilium seo go fóill, mar sin ní féidir í a oscailt ó bhrabhsálaí. San aip deisce, téigh chuig Options → Password & Auth agus socraigh pasfhocal; ansin, athlódáil an leathanach seo chun logáil isteach."
+        "desktop-description": "Níl pasfhocal ar an aip deisce Trilium seo go fóill, mar sin ní féidir í a oscailt ó bhrabhsálaí. San aip deisce, téigh chuig Options → Password & Auth agus socraigh pasfhocal; ansin, athlódáil an leathanach seo chun logáil isteach.",
+        "restore-description": "Baineadh an focal faire den bhunachar eolais seo, ach tá na nótaí atá cosanta ann fós faoi ghlas leis an bhfocal faire sin. Cuir isteach an focal faire a bhí aige; tiocfaidh sé chun bheith ina fhocal faire arís dá bharr.",
+        "restore-refused": "Ní hé sin an focal faire a bhí ag an mbunachar eolais seo.",
+        "refused": "Níor glacadh leis an bhfocal faire."
     }
 }

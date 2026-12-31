@@ -8,9 +8,9 @@ export interface WeekSettings {
     firstDayOfWeek: number;
     /**
      * How to determine the first week of the year:
-     * - 0: First week contains first day of the year
-     * - 1: First week contains first Thursday (ISO 8601 standard)
-     * - 2: First week has minimum days
+     * - 0: the week that contains January 1
+     * - 1: the first week with at least 4 days in the new year (ISO 8601 when weeks start on Monday)
+     * - 2: the first week with at least `minDaysInFirstWeek` days in the new year
      */
     firstWeekOfYear: number;
     /** Minimum days in first week (used when firstWeekOfYear=2) */
@@ -31,12 +31,17 @@ export const DEFAULT_WEEK_SETTINGS: WeekSettings = {
  *
  * @param year The year to calculate for
  * @param settings Week calculation settings
+ * @param isUtc Whether to return a date in the UTC mode of dayjs instead of a local one
  * @returns The first day of week 1
  */
-export function getFirstDayOfWeek1(year: number, settings: WeekSettings = DEFAULT_WEEK_SETTINGS): Dayjs {
+export function getFirstDayOfWeek1(
+    year: number,
+    settings: WeekSettings = DEFAULT_WEEK_SETTINGS,
+    isUtc = false
+): Dayjs {
     const { firstDayOfWeek, firstWeekOfYear, minDaysInFirstWeek } = settings;
 
-    const jan1 = dayjs(`${year}-01-01`);
+    const jan1 = isUtc ? dayjs.utc(`${year}-01-01`) : dayjs(`${year}-01-01`);
     const jan1Weekday = jan1.isoWeekday(); // 1=Monday, 7=Sunday
 
     // Calculate the first day of the week containing Jan 1
@@ -47,8 +52,8 @@ export function getFirstDayOfWeek1(year: number, settings: WeekSettings = DEFAUL
         // First week contains first day of the year
         return weekContainingJan1Start;
     } else if (firstWeekOfYear === 1) {
-        // First week contains first Thursday (ISO 8601 standard)
-        const jan4 = dayjs(`${year}-01-04`);
+        // The week containing January 4 is the first one with at least 4 days in the new year.
+        const jan4 = isUtc ? dayjs.utc(`${year}-01-04`) : dayjs(`${year}-01-04`);
         const jan4Weekday = jan4.isoWeekday();
         const daysToSubtractFromJan4 = (jan4Weekday - firstDayOfWeek + 7) % 7;
         return jan4.subtract(daysToSubtractFromJan4, "day");
@@ -66,12 +71,13 @@ export function getFirstDayOfWeek1(year: number, settings: WeekSettings = DEFAUL
 /**
  * Gets the week year and week number for a given date based on user settings.
  *
- * @param date The date to calculate week info for
+ * @param date The date to calculate week info for, local or in the UTC mode of dayjs
  * @param settings Week calculation settings
  * @returns Object with weekYear and weekNumber
  */
 export function getWeekInfo(date: Dayjs, settings: WeekSettings = DEFAULT_WEEK_SETTINGS): { weekYear: number; weekNumber: number } {
     const { firstDayOfWeek } = settings;
+    const isUtc = date.isUTC();
 
     // Get the start of the week containing this date
     const dateWeekday = date.isoWeekday();
@@ -80,15 +86,15 @@ export function getWeekInfo(date: Dayjs, settings: WeekSettings = DEFAULT_WEEK_S
 
     // Try current year first
     let year = date.year();
-    let firstDayOfWeek1 = getFirstDayOfWeek1(year, settings);
+    let firstDayOfWeek1 = getFirstDayOfWeek1(year, settings, isUtc);
 
     // If the week start is before week 1 of current year, it belongs to previous year
     if (weekStart.isBefore(firstDayOfWeek1)) {
         year--;
-        firstDayOfWeek1 = getFirstDayOfWeek1(year, settings);
+        firstDayOfWeek1 = getFirstDayOfWeek1(year, settings, isUtc);
     } else {
         // Check if this might belong to next year's week 1
-        const nextYearFirstDayOfWeek1 = getFirstDayOfWeek1(year + 1, settings);
+        const nextYearFirstDayOfWeek1 = getFirstDayOfWeek1(year + 1, settings, isUtc);
         if (!weekStart.isBefore(nextYearFirstDayOfWeek1)) {
             year++;
             firstDayOfWeek1 = nextYearFirstDayOfWeek1;

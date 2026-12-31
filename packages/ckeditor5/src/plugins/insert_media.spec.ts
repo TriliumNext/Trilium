@@ -1,7 +1,6 @@
 import {
     _getModelData as getModelData, _setModelData as setModelData, ButtonView, type ClassicEditor,
-    CodeBlock, ContextualBalloon, Essentials, LinkEditing, type ModelRootElement, type ModelWriter,
-    Paragraph
+    ContextualBalloon, Essentials, LinkEditing, type ModelRootElement, type ModelWriter, Paragraph
 } from "ckeditor5";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
@@ -11,7 +10,7 @@ import {
 } from "../../test/link-embed-kit.js";
 import InsertMediaPlugin, { COMMAND_NAME, type InsertMediaRequest } from "./insert_media.js";
 
-const PLUGINS = [ Essentials, Paragraph, CodeBlock, LinkEditing, InsertMediaPlugin ];
+const PLUGINS = [ Essentials, Paragraph, LinkEditing, InsertMediaPlugin ];
 const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
 describe("InsertMediaPlugin", () => {
@@ -192,7 +191,8 @@ describe("InsertMediaPlugin", () => {
         const command = editor.commands.get(COMMAND_NAME);
         expect(command?.isEnabled).toBe(true);
 
-        setModelData(editor.model, "<codeBlock language=\"plaintext\">foo[]</codeBlock>");
+        setModelData(editor.model,
+            "<contentEmbed noteId=\"n1\"><caption>foo[]</caption></contentEmbed>");
         expect(command?.isEnabled).toBe(false);
     });
 

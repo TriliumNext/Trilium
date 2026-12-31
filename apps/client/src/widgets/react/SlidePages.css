@@ -19,12 +19,12 @@
 .slide-pages-in-flow {
     display: block;
     position: relative;
-    /*
-     * The page on its way out is translated a full width sideways, which would otherwise reach past
-     * the container and give the scrolling ancestor something to scroll to. Anything that then asks
-     * to be revealed, a field taking focus most of all, scrolls the whole screen sideways mid-slide.
-     */
-    overflow: clip;
+
+    /* While a page is off to the side, the clip keeps the scrolling ancestor from scrolling to it
+       when a field takes focus. At rest, outlines at the edges stay visible. */
+    &.slide-pages-sliding {
+        overflow: clip;
+    }
 
     > .slide-page {
         position: static;

@@ -281,7 +281,9 @@ export async function renderTooltip(
     if (isDeleted) {
         // Plain, unlinked title — there is no live note to navigate to.
         content = `<h5 class="${titleClasses.join(" ")}">${utils.escapeHtml(note.title)}</h5>`;
+    /* v8 ignore start -- a note that is not deleted has a path, or the guard above returned */
     } else if (bestNotePath) {
+    /* v8 ignore stop */
         const noteTitleWithPathAsSuffix = await treeService.getNoteTitleWithPathAsSuffix(
             bestNotePath,
             attachment?.title

@@ -222,6 +222,10 @@ div.ck.ck-balloon-panel.ck-dropdown-menu__nested-menu__panel {
     min-height: var(--ck-dropdown-item-height);
 }
 
+:root .ck.ck-heading_heading1 .ck-button__label {
+    font-size: 1.5em;
+}
+
 :root .ck.ck-heading_heading2 .ck-button__label {
     font-size: 1.4em;
 }

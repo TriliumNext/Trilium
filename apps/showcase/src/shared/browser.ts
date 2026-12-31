@@ -1,7 +1,7 @@
 import { execFileSync, type StdioOptions } from "child_process";
 import fs from "fs";
 import path from "path";
-import { type Browser, chromium, type LaunchOptions, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type LaunchOptions, type Page } from "playwright";
 import { pathToFileURL } from "url";
 
 import { templatesDir } from "./build.ts";
@@ -81,7 +81,7 @@ export async function renderTemplate(browser: Browser, template: string,
     await page.close();
 }
 
-export async function waitForAssets(page: Page) {
+export async function waitForAssets(page: Page | Frame) {
     await page.evaluate(() => Promise.all([
         document.fonts.ready,
         ...[ ...document.images ].map((image) => image.decode().catch(() => {}))
@@ -106,6 +106,15 @@ export async function openNote(page: Page, noteId: string, { hoist = false } = {
         if (hoisted) await noteContext?.setHoistedNoteId(id);
         await noteContext?.setNote(id);
     }, { id: noteId, hoisted: hoist });
+}
+
+/**
+ * Sets the page's clock to `now`, or back to the real time without it, and lets it run on. The
+ * `focus` event makes a Task List that is already open read the time again.
+ */
+export async function setClock(page: Page, now?: string) {
+    await page.clock.setSystemTime(now ? new Date(now) : new Date());
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 /** Sets an option through the API, from a page of the app that supplies the CSRF headers. */

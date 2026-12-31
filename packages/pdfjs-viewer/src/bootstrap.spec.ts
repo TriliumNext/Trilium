@@ -210,6 +210,17 @@ describe("boot sequence", () => {
         expect(window.TRILIUM_HIDE_SIDEBAR).toBe(true);
     });
 
+    it("closes the overflow menu when the focus leaves the viewer", async () => {
+        viewer = await installViewerApp(allFeaturesPdf());
+        await bootWith("editable=1");
+        const close = vi.fn();
+        Object.assign(window.PDFViewerApplication ?? {}, { secondaryToolbar: { close } });
+
+        window.dispatchEvent(new Event("blur"));
+
+        expect(close).toHaveBeenCalledOnce();
+    });
+
     it("waits for pdf.js to publish its application object before wiring anything", async () => {
         vi.useFakeTimers();
         // main() is loaded from a script tag that can run before viewer.mjs has created

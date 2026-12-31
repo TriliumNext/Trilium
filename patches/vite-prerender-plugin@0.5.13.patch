@@ -1,0 +1,14 @@
+diff --git a/src/plugins/prerender-plugin.js b/src/plugins/prerender-plugin.js
+index 36e1e98aaefec6369fe022bec37bbe57be918849..7d1f9ae947e8512d99eedb0a05ed0618a7e4dc95 100644
+--- a/src/plugins/prerender-plugin.js
++++ b/src/plugins/prerender-plugin.js
+@@ -321,7 +321,8 @@ export function prerenderPlugin({ prerenderScript, renderTarget, additionalPrere
+                 await fs.mkdir(path.dirname(assetPath), { recursive: true });
+                 await fs.writeFile(
+                     assetPath,
+-                    /** @type {OutputChunk} */ (bundle[output]).code,
++                    // Vite 8.4 suffixes each preload marker with a hash; `__VITE_PRELOAD__` above stands in for all of them.
++                    /** @type {OutputChunk} */ (bundle[output]).code.replace(/__VITE_PRELOAD__[\da-f]{32}/g, '__VITE_PRELOAD__'),
+                 );
+ 
+                 if (/** @type {OutputChunk} */ (bundle[output]).exports?.includes('prerender')) {

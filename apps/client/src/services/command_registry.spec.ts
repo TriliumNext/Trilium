@@ -96,7 +96,6 @@ describe("CommandRegistry default commands", () => {
         const ids = registry.getAllCommands().map((c) => c.id);
         expect(ids).toEqual(
             expect.arrayContaining([
-                "export-note",
                 "show-attachments",
                 "search-notes",
                 "search-in-subtree",
@@ -111,12 +110,6 @@ describe("CommandRegistry default commands", () => {
 
     it("default command handlers trigger the right app commands", async () => {
         const registry = await freshRegistry();
-
-        await registry.executeCommand("export-note");
-        expect(triggerCommand).toHaveBeenCalledWith("showExportDialog", {
-            notePath: "root/abc",
-            defaultType: "single"
-        });
 
         await registry.executeCommand("show-attachments");
         expect(triggerCommand).toHaveBeenCalledWith("showAttachments");
@@ -134,11 +127,10 @@ describe("CommandRegistry default commands", () => {
         expect(triggerCommand).toHaveBeenCalledWith("showLaunchBarSubtree");
     });
 
-    it("export-note and search-in-subtree skip triggering when there is no active note path", async () => {
+    it("search-in-subtree skips triggering when there is no active note path", async () => {
         const registry = await freshRegistry();
         getActiveContextNotePath.mockImplementation(() => null);
 
-        await registry.executeCommand("export-note");
         await registry.executeCommand("search-in-subtree");
         expect(triggerCommand).not.toHaveBeenCalled();
     });
@@ -195,7 +187,7 @@ describe("CommandRegistry keyboard actions", () => {
     it("skips already-registered, electron-only and ignored actions, but registers description-less ones", async () => {
         getActions.mockImplementation(async () => [
             // Collides with a manually-registered default command id -> skipped.
-            action({ actionName: "export-note" }),
+            action({ actionName: "show-attachments" }),
             // No description -> still registered (separators are filtered out upstream).
             action({ actionName: "noDesc", description: undefined }),
             // Electron-only while not in electron -> skipped.
@@ -208,8 +200,8 @@ describe("CommandRegistry keyboard actions", () => {
 
         const registry = await freshRegistry();
 
-        // export-note stays the manually-registered command (has a handler).
-        expect(registry.getCommand("export-note")!.handler).toBeTypeOf("function");
+        // show-attachments stays the manually-registered command (has a handler).
+        expect(registry.getCommand("show-attachments")!.handler).toBeTypeOf("function");
         expect(registry.getCommand("noDesc")).toBeDefined();
         expect(registry.getCommand("noDesc")!.description).toBeUndefined();
         expect(registry.getCommand("electronOnly")).toBeUndefined();

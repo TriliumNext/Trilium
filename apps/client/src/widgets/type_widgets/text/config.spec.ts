@@ -4,7 +4,6 @@ import froca from "../../../services/froca.js";
 import type { DISPLAYABLE_LOCALE_IDS } from "@triliumnext/commons";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
 import { IMAGE_MIMES } from "@triliumnext/commons/src/lib/image_mimes.js";
-import { MIME_TYPE_AUTO } from "@triliumnext/commons/src/lib/mime_type.js";
 import { SANITIZER_DEFAULT_ALLOWED_TAGS } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -12,14 +11,11 @@ import linkContextMenu from "../../../menus/link_context_menu.js";
 import imageService from "../../../services/image.js";
 import linkService from "../../../services/link.js";
 import type { LinkTarget } from "../../../services/link_targets.js";
-import {
-    detectCodeLanguage, ensureMimeTypesForHighlighting
-} from "../../../services/syntax_highlight.js";
+import { detectCodeLanguage } from "../../../services/syntax_highlight.js";
 import type { EditLinkOpts } from "../../dialogs/edit_link.js";
 import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers.js";
-import {
-    buildConfig, type BuildEditorOptions, type ContentEmbedHandlers, OPEN_SOURCE_LICENSE_KEY
-} from "./config.js";
+import { buildConfig, type BuildEditorOptions, OPEN_SOURCE_LICENSE_KEY } from "./config.js";
+import { createSlashCommandList, openSlashCommandMenu } from "./mention_list_view.js";
 
 // Mutable option values, reset before each test (see `beforeEach`).
 const optionsState = vi.hoisted(() => ({
@@ -58,13 +54,8 @@ vi.mock("i18next", () => ({
     }
 }));
 
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
 vi.mock("../../../services/catalogue_requests.js", () => ({
     takeCatalogue: async (lng: string, ns: string) => (lng === "en" && ns === "translation" ? catalogState.bundle : {})
-}));
-
-vi.mock("../../../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
 }));
 
 vi.mock("../../../services/options.js", () => ({
@@ -105,12 +96,6 @@ vi.mock("../../../services/image.js", () => ({
     }
 }));
 
-// Keep the real module, but skip the actual theme/mime loading the lazy loader would trigger.
-vi.mock("../../../services/syntax_highlight.js", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../../services/syntax_highlight.js")>()),
-    ensureMimeTypesForHighlighting: vi.fn(async () => {})
-}));
-
 // Heavy modules pulled in lazily by the editor config — replace with light stubs.
 const promptState = vi.hoisted(() => ({ answer: null as string | null, seen: [] as unknown[] }));
 vi.mock("../../../services/dialog.js", () => ({
@@ -119,7 +104,6 @@ vi.mock("../../../services/dialog.js", () => ({
         return promptState.answer;
     })
 }));
-vi.mock("@triliumnext/highlightjs", () => ({ default: { name: "hljs-stub" } }));
 // The editor functions that the `@` list reads the headings and anchors of its own note with.
 const editorTargets = vi.hoisted(() => ({
     getHeadings: vi.fn(),
@@ -193,7 +177,6 @@ interface DynamicConfig {
     };
     math: { enableMathField: boolean; lazyLoad(): Promise<void> };
     contentEmbed: { inlineLanguages: string[] };
-    syntaxHighlighting: { loadHighlightJs(mimeType: string): Promise<{ default: unknown }> };
     mention?: {
         feeds: unknown[];
         hostedFeeds?: {
@@ -210,7 +193,6 @@ async function buildDynamicConfig(overrides: Partial<BuildEditorOptions> = {}) {
 beforeEach(() => {
     optionsState.map = {};
     optionsState.json = {};
-    experimentalState.enabled.clear();
     imageState.copySupported = false;
     catalogState.bundle = undefined;
     catalogState.language = "en";
@@ -222,6 +204,35 @@ afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+});
+
+describe("CK config host callbacks", () => {
+    interface HostConfig {
+        insertMedia: { showPrompt(request: unknown): unknown };
+        inlineIcon: { showPicker(request: unknown): unknown };
+        internalLink: { showDialog(request: unknown): unknown };
+        imageToDrawing: { convert(src: string): Promise<string | null> };
+    }
+
+    it("answers null where the editor has no host for a dialog or no note", async () => {
+        const bare = await buildConfig(baseOpts()) as unknown as HostConfig;
+        expect(bare.insertMedia.showPrompt({})).toBeNull();
+        expect(bare.inlineIcon.showPicker({})).toBeNull();
+        expect(bare.internalLink.showDialog({})).toBeNull();
+        expect(await bare.imageToDrawing.convert("a.png")).toBeNull();
+        expect(convertImageToDrawing).not.toHaveBeenCalled();
+
+        const prompt = { close() {} };
+        const showInsertMediaPrompt = vi.fn(() => prompt);
+        const hosted = await buildConfig(baseOpts({
+            showInsertMediaPrompt, getNoteId: () => "note", getComponentId: () => "comp"
+        } as unknown as Partial<BuildEditorOptions>)) as unknown as HostConfig;
+        const request = { kind: "video" };
+        expect(hosted.insertMedia.showPrompt(request)).toBe(prompt);
+        expect(showInsertMediaPrompt).toHaveBeenCalledExactlyOnceWith(request);
+        expect(await hosted.imageToDrawing.convert("a.png")).toBe("d1");
+        expect(convertImageToDrawing).toHaveBeenCalledExactlyOnceWith("note", "a.png", "comp");
+    });
 });
 
 describe("CK config", () => {
@@ -297,16 +308,11 @@ describe("CK config", () => {
         expect(translations.at(-1)?.de.dictionary["Insert a table."]).toBe("Tabelle einfügen");
     });
 
-    it("excludes Trilium frontend/backend script JS variants from code-block languages", async () => {
+    it("offers the enabled languages of a code block, but no variants of a script", async () => {
         const config = await buildConfig(baseOpts());
 
-        const languages = (config.codeBlock?.languages ?? []).map((l) => l.language);
-        // Plain JavaScript (and other code languages) remain selectable.
-        expect(languages).toContain("text-javascript");
-        expect(languages).toContain("text-css");
-        // The script-environment variants are meaningless in a display-only code block.
-        expect(languages).not.toContain("application-javascript-env-frontend");
-        expect(languages).not.toContain("application-javascript-env-backend");
+        expect((config.codeBlock?.languages ?? []).map(({ language }) => language))
+            .toEqual([ "text-plain", "text-javascript", "text-css" ]);
     });
 
     it("wires the MathLive→KaTeX compatibility macros into the math engine", async () => {
@@ -966,18 +972,11 @@ describe("CK config - image actions", () => {
 });
 
 describe("CK config - lazy loaders", () => {
-    it("lazy-loads KaTeX and highlight.js on demand", async () => {
+    it("lazy-loads KaTeX on demand", async () => {
         const config = await buildDynamicConfig();
 
         await config.math.lazyLoad();
         expect((window as unknown as { katex: unknown }).katex).toEqual({ name: "katex-stub" });
-
-        // The language of the code block, or every language for one that is auto-detected.
-        const hljs = await config.syntaxHighlighting.loadHighlightJs("text-css");
-        expect(hljs.default).toEqual({ name: "hljs-stub" });
-        expect(ensureMimeTypesForHighlighting).toHaveBeenLastCalledWith("text-css");
-        await config.syntaxHighlighting.loadHighlightJs(MIME_TYPE_AUTO);
-        expect(ensureMimeTypesForHighlighting).toHaveBeenLastCalledWith(undefined);
     });
 });
 
@@ -987,33 +986,9 @@ describe("CK config - inline embeds", () => {
         expect(config.contentEmbed.inlineLanguages).toEqual([ "mermaid" ]);
     });
 
-    it("makes the code blocks extended ones where the host renders embeds", async () => {
-        const handlers = {} as ContentEmbedHandlers;
-        const build = async (hasHandlers: boolean) => {
-            const config = await buildConfig(baseOpts({
-                getContentEmbedHandlers: () => (hasHandlers ? handlers : undefined)
-            }));
-            return {
-                isExtended: config.contentEmbed?.isCodeBlockExtended,
-                languages: (config.codeBlock?.languages ?? []).map((l) => l.language),
-                detectLanguage: config.contentEmbed?.detectLanguage
-            };
-        };
-
-        const plain = await build(true);
-        expect([ plain.isExtended, plain.languages[0] ]).toEqual([ false, MIME_TYPE_AUTO ]);
-
-        experimentalState.enabled.add("extendedCodeBlocks");
-        const extended = await build(true);
-        expect(extended.isExtended).toBe(true);
-        // An extended code block has a language of its own, so the list offers no detection.
-        expect(extended.languages).toEqual([ "text-plain", "text-javascript", "text-css" ]);
-        expect(extended.detectLanguage).toBe(detectCodeLanguage);
-
-        // An editor whose host renders no embeds, such as the one of a chat, keeps its code blocks.
-        const bare = await build(false);
-        expect([ bare.isExtended, bare.languages[0] ]).toEqual([ false, MIME_TYPE_AUTO ]);
-        expect((await buildConfig(baseOpts())).contentEmbed?.isCodeBlockExtended).toBe(false);
+    it("detects the language of a code block with highlight.js", async () => {
+        const config = await buildConfig(baseOpts());
+        expect(config.contentEmbed?.detectLanguage).toBe(detectCodeLanguage);
     });
 });
 
@@ -1109,16 +1084,26 @@ describe("CK config - disabled plugins", () => {
         expect(disabledConfig.math.enableMathField).toBe(false);
     });
 
-    it("removes the emoji and slash-command plugins based on their option toggles", async () => {
+    it("removes the emoji plugin based on its option toggle", async () => {
         const disabled = await buildConfig(baseOpts());
         expect(disabled.removePlugins).toContain("TriliumEmojiMention");
-        expect(disabled.removePlugins).toContain("TriliumSlashCommands");
 
         optionsState.map["textNoteEmojiCompletionEnabled"] = "true";
-        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
         const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumEmojiMention");
+    });
+
+    it("turns off only the `/` key with the slash commands option, not the block handle's insert menu", async () => {
+        const disabled = await buildConfig(baseOpts());
+        expect(disabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(disabled.slashCommand).toEqual({ removeCommands: [ "bulletedList", "numberedList" ] });
+        expect(disabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
+
+        optionsState.map["textNoteSlashCommandsEnabled"] = "true";
+        const enabled = await buildConfig(baseOpts());
         expect(enabled.removePlugins).not.toContain("TriliumSlashCommands");
+        expect(enabled.slashCommand?.list).toBe(createSlashCommandList);
+        expect(enabled.blockDragHandle?.openInsertMenu).toBe(openSlashCommandMenu);
     });
 
     it("hands the toolbar's group menus and the color menu to the app's own menu", async () => {

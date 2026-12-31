@@ -474,6 +474,42 @@
                                         },
                                         {
                                             "isClone": false,
+                                            "noteId": "eqv3Wo7rvOpA",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "Otzi9La2YAUX",
+                                                "WOcw2SLH6tbX",
+                                                "Dgg7bR3b6K9j",
+                                                "eqv3Wo7rvOpA"
+                                            ],
+                                            "title": "Packaged version for FreeBSD",
+                                            "notePosition": 20,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "freebsd",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-server",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Packaged version for FreeBSD.md",
+                                            "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
                                             "noteId": "rWX5eY045zbE",
                                             "notePath": [
                                                 "pOsGYCXsbNQG",
@@ -483,7 +519,7 @@
                                                 "rWX5eY045zbE"
                                             ],
                                             "title": "Using Docker",
-                                            "notePosition": 20,
+                                            "notePosition": 30,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -519,7 +555,7 @@
                                                 "moVgBcoxE3EK"
                                             ],
                                             "title": "On NixOS",
-                                            "notePosition": 30,
+                                            "notePosition": 40,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -555,7 +591,7 @@
                                                 "J1Bb6lVlwU5T"
                                             ],
                                             "title": "Manually",
-                                            "notePosition": 40,
+                                            "notePosition": 50,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -591,7 +627,7 @@
                                                 "DCmT6e7clMoP"
                                             ],
                                             "title": "Using Kubernetes",
-                                            "notePosition": 50,
+                                            "notePosition": 60,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -627,7 +663,7 @@
                                                 "klCWNks3ReaQ"
                                             ],
                                             "title": "Multiple server instances",
-                                            "notePosition": 60,
+                                            "notePosition": 70,
                                             "prefix": null,
                                             "isExpanded": false,
                                             "type": "text",
@@ -4152,6 +4188,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "M1yiWZZMAzYQ",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "gh7bpGYxajRS",
+                                "M1yiWZZMAzYQ"
+                            ],
+                            "title": "E-ink screens",
+                            "notePosition": 90,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "e-ink-screens",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-book-reader",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "E-ink screens.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "mHbBMPDPkVV5",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -4159,7 +4229,7 @@
                                 "mHbBMPDPkVV5"
                             ],
                             "title": "Import & Export",
-                            "notePosition": 90,
+                            "notePosition": 100,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4226,22 +4296,6 @@
                                             "mime": "image/gif",
                                             "position": 10,
                                             "dataFileName": "Markdown_markdown-file-import.gif"
-                                        },
-                                        {
-                                            "attachmentId": "lHeoBedkdNGi",
-                                            "title": "markdown-export-subtree.gif",
-                                            "role": "image",
-                                            "mime": "image/gif",
-                                            "position": 10,
-                                            "dataFileName": "Markdown_markdown-export-subtree.gif"
-                                        },
-                                        {
-                                            "attachmentId": "p8I5seD7NUiV",
-                                            "title": "markdown-export-note.gif",
-                                            "role": "image",
-                                            "mime": "image/gif",
-                                            "position": 10,
-                                            "dataFileName": "Markdown_markdown-export-note.gif"
                                         },
                                         {
                                             "attachmentId": "tWIrcy00loZK",
@@ -4622,6 +4676,42 @@
                                             "format": "markdown",
                                             "dataFileName": "Obsidian.md",
                                             "attachments": []
+                                        },
+                                        {
+                                            "isClone": false,
+                                            "noteId": "jQp07WiqIC8E",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "gh7bpGYxajRS",
+                                                "mHbBMPDPkVV5",
+                                                "ckZ2uNWQmVeX",
+                                                "jQp07WiqIC8E"
+                                            ],
+                                            "title": "Samsung Notes",
+                                            "notePosition": 70,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "samsung-notes",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "tn-brand tn-brand-samsung-notes",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Samsung Notes.md",
+                                            "attachments": []
                                         }
                                     ]
                                 }
@@ -4636,7 +4726,7 @@
                                 "rC3pL2aptaRE"
                             ],
                             "title": "Zen mode",
-                            "notePosition": 100,
+                            "notePosition": 110,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -4680,6 +4770,187 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "Q2MCMjHbxohz",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "gh7bpGYxajRS",
+                                "Q2MCMjHbxohz"
+                            ],
+                            "title": "Notifications",
+                            "notePosition": 120,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Notifications.md",
+                            "attachments": [],
+                            "dirFileName": "Notifications",
+                            "children": [
+                                {
+                                    "isClone": false,
+                                    "noteId": "hEKnvzPYgJsx",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "hEKnvzPYgJsx"
+                                    ],
+                                    "title": "Notification channels",
+                                    "notePosition": 10,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "channels",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-broadcast",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notification channels.md",
+                                    "attachments": [],
+                                    "dirFileName": "Notification channels",
+                                    "children": [
+                                        {
+                                            "isClone": false,
+                                            "noteId": "gzVTUaahZ8bL",
+                                            "notePath": [
+                                                "pOsGYCXsbNQG",
+                                                "gh7bpGYxajRS",
+                                                "Q2MCMjHbxohz",
+                                                "hEKnvzPYgJsx",
+                                                "gzVTUaahZ8bL"
+                                            ],
+                                            "title": "Email channels",
+                                            "notePosition": 10,
+                                            "prefix": null,
+                                            "isExpanded": false,
+                                            "type": "text",
+                                            "mime": "text/html",
+                                            "attributes": [
+                                                {
+                                                    "type": "label",
+                                                    "name": "shareAlias",
+                                                    "value": "email",
+                                                    "isInheritable": false,
+                                                    "position": 10
+                                                },
+                                                {
+                                                    "type": "label",
+                                                    "name": "iconClass",
+                                                    "value": "bx bx-envelope",
+                                                    "isInheritable": false,
+                                                    "position": 20
+                                                }
+                                            ],
+                                            "format": "markdown",
+                                            "dataFileName": "Email channels.md",
+                                            "attachments": []
+                                        }
+                                    ]
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "xhLVfLVOrFRw",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "xhLVfLVOrFRw"
+                                    ],
+                                    "title": "Reminders",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reminders",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-alarm",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reminders.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "vWEZkJqRG0Ma",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "vWEZkJqRG0Ma"
+                                    ],
+                                    "title": "Reminder list",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reminder-list",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-alarm-exclamation",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reminder list.md",
+                                    "attachments": []
+                                }
+                            ]
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "YzMcWlCVeW09",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -4687,7 +4958,7 @@
                                 "YzMcWlCVeW09"
                             ],
                             "title": "Active content",
-                            "notePosition": 110,
+                            "notePosition": 130,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -5301,12 +5572,12 @@
                                             "dataFileName": "Developer-specific formatting_image.jpg"
                                         },
                                         {
-                                            "attachmentId": "V9BY5v8WX15Q",
+                                            "attachmentId": "KaNqiEsfiDHe",
                                             "title": "image.png",
                                             "role": "image",
-                                            "mime": "image/jpg",
+                                            "mime": "image/png",
                                             "position": 10,
-                                            "dataFileName": "1_Developer-specific formatting_image.jpg"
+                                            "dataFileName": "Developer-specific formatting_image.png"
                                         }
                                     ],
                                     "dirFileName": "Developer-specific formatting",
@@ -5347,12 +5618,12 @@
                                             "dataFileName": "Code blocks.md",
                                             "attachments": [
                                                 {
-                                                    "attachmentId": "DyHSLO958cdd",
+                                                    "attachmentId": "84Weup3GmOBa",
                                                     "title": "image.png",
                                                     "role": "image",
-                                                    "mime": "image/jpg",
+                                                    "mime": "image/png",
                                                     "position": 10,
-                                                    "dataFileName": "Code blocks_image.jpg"
+                                                    "dataFileName": "Code blocks_image.png"
                                                 }
                                             ]
                                         }
@@ -7245,7 +7516,7 @@
                                 {
                                     "type": "label",
                                     "name": "iconClass",
-                                    "value": "bx bx-pen",
+                                    "value": "bx bx-chalkboard",
                                     "isInheritable": false,
                                     "position": 10
                                 },
@@ -7272,6 +7543,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "BJCquOdYNvni",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "KSZ04uQ2D1St",
+                                "BJCquOdYNvni"
+                            ],
+                            "title": "Handwriting",
+                            "notePosition": 180,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "handwriting",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-pencil",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Handwriting.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "1vHRoWCEjj0L",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -7279,7 +7584,7 @@
                                 "1vHRoWCEjj0L"
                             ],
                             "title": "Web View",
-                            "notePosition": 180,
+                            "notePosition": 190,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7313,7 +7618,7 @@
                                 "gBbsAeiuUxI5"
                             ],
                             "title": "Mind Map",
-                            "notePosition": 190,
+                            "notePosition": 200,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7356,7 +7661,7 @@
                                 "W8vYD3Q1zjCR"
                             ],
                             "title": "File",
-                            "notePosition": 210,
+                            "notePosition": 220,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7574,7 +7879,7 @@
                                 "GWHEkY4I4OE3"
                             ],
                             "title": "Spreadsheets",
-                            "notePosition": 220,
+                            "notePosition": 230,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7617,7 +7922,7 @@
                                 "6RM1Q7ppFVoj"
                             ],
                             "title": "Markdown",
-                            "notePosition": 230,
+                            "notePosition": 240,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7660,7 +7965,7 @@
                                 "jludwdW7N4hg"
                             ],
                             "title": "Converting between note types",
-                            "notePosition": 240,
+                            "notePosition": 250,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -7742,6 +8047,14 @@
                             "mime": "image/webp",
                             "position": 10,
                             "dataFileName": "Collections_collection_table.webp"
+                        },
+                        {
+                            "attachmentId": "JwRcfxZioQIm",
+                            "title": "collection_tasks.webp",
+                            "role": "image",
+                            "mime": "image/webp",
+                            "position": 10,
+                            "dataFileName": "Collections_collection_tasks.webp"
                         },
                         {
                             "attachmentId": "tgdna1b1s44A",
@@ -8314,6 +8627,49 @@
                                     "mime": "image/png",
                                     "position": 10,
                                     "dataFileName": "Dashboard_image.png"
+                                }
+                            ]
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "l5l4ga4e857F",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "GTwFsgaA0lCt",
+                                "l5l4ga4e857F"
+                            ],
+                            "title": "Task List",
+                            "notePosition": 140,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "task-list",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-task",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Task List.md",
+                            "attachments": [
+                                {
+                                    "attachmentId": "T4Y8gIECGt8i",
+                                    "title": "demo.webp",
+                                    "role": "image",
+                                    "mime": "image/webp",
+                                    "position": 10,
+                                    "dataFileName": "Task List_demo.webp"
                                 }
                             ]
                         }
@@ -9890,6 +10246,41 @@
                                     "format": "markdown",
                                     "dataFileName": "API Reference.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "E4FREE4MQt7x",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "tC7s2alapj8V",
+                                        "pgxEVkzLl1OP",
+                                        "E4FREE4MQt7x"
+                                    ],
+                                    "title": "Notifications through ETAPI",
+                                    "notePosition": 20,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "notifications",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-bell",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Notifications through ETAPI.md",
+                                    "attachments": []
                                 }
                             ]
                         },
@@ -10208,6 +10599,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "d5QBXHlmyrSF",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "d5QBXHlmyrSF"
+                            ],
+                            "title": "Keyring",
+                            "notePosition": 210,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "keyring",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-key",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Keyring.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "ivYnonVFBxbQ",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -10400,6 +10825,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "FWE6s9PvHivC",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "FWE6s9PvHivC"
+                            ],
+                            "title": "App links",
+                            "notePosition": 260,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "app-links",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-link-external",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "App links.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "0vTSyvhPTAOz",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -10407,7 +10866,7 @@
                                 "0vTSyvhPTAOz"
                             ],
                             "title": "Internal API",
-                            "notePosition": 260,
+                            "notePosition": 270,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10478,7 +10937,7 @@
                                 "2mUhVmZK8RF3"
                             ],
                             "title": "Hidden Notes",
-                            "notePosition": 270,
+                            "notePosition": 280,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10521,7 +10980,7 @@
                                 "uYF7pmepw27K"
                             ],
                             "title": "Metrics",
-                            "notePosition": 280,
+                            "notePosition": 290,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10594,7 +11053,7 @@
                                 "64ZTlUPgEPtW"
                             ],
                             "title": "Safe mode",
-                            "notePosition": 290,
+                            "notePosition": 300,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10621,6 +11080,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "L62QA7B2XPUT",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "L62QA7B2XPUT"
+                            ],
+                            "title": "Plugins",
+                            "notePosition": 310,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "plugins",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-plug",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Plugins.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "HAIOFBoYIIdO",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -10628,7 +11121,7 @@
                                 "HAIOFBoYIIdO"
                             ],
                             "title": "Nightly release",
-                            "notePosition": 310,
+                            "notePosition": 320,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10662,7 +11155,7 @@
                                 "ZmT9ln8XJX2o"
                             ],
                             "title": "Read-only database",
-                            "notePosition": 320,
+                            "notePosition": 330,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10696,7 +11189,7 @@
                                 "TiQbQDgP8L5t"
                             ],
                             "title": "Text Extraction (OCR)",
-                            "notePosition": 330,
+                            "notePosition": 340,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -12159,6 +12652,108 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "cpyUatFJZklS",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "cpyUatFJZklS"
+                            ],
+                            "title": "Notifications in scripts",
+                            "notePosition": 130,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Notifications in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "e2SOG45X5ca2",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "e2SOG45X5ca2"
+                            ],
+                            "title": "Secrets in scripts",
+                            "notePosition": 140,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "secrets",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-lock-alt",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Secrets in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
+                            "noteId": "LPDY6xGzqvSC",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "CdNpE2pqjmI6",
+                                "LPDY6xGzqvSC"
+                            ],
+                            "title": "Translations in scripts",
+                            "notePosition": 150,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "translations",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-globe",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Translations in scripts.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "cNpC0ITcfX0N",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -12166,7 +12761,7 @@
                                 "cNpC0ITcfX0N"
                             ],
                             "title": "Breaking changes",
-                            "notePosition": 130,
+                            "notePosition": 160,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "book",
@@ -12397,7 +12992,7 @@
                                 "fiHicjpHjIRJ"
                             ],
                             "title": "Security",
-                            "notePosition": 140,
+                            "notePosition": 170,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

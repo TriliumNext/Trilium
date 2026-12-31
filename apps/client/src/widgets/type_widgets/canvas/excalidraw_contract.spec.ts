@@ -7,13 +7,12 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@excalidraw/excalidraw", () => ({ MainMenu: {}, useI18n: vi.fn() }));
 
 const {
-    DEFAULT_SIDEBAR, EXTRA_TOOLS, HISTORY_ACTIONS, LOCK, MAIN_TOOLS, MENU_COMMANDS, SEARCH_TAB,
-    ZOOMS
+    DEFAULT_SIDEBAR, HISTORY_ACTIONS, INSERT_TOOLS, LOCK, MAIN_TOOLS, MENU_COMMANDS,
+    MERMAID_COMMAND, SEARCH_TAB, ZOOMS
 } = await import("./CanvasEmbedTools");
 const { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } = await import("./drawing_view");
-const {
-    FITTED_MENU_STYLES, PICKER_SELECTOR, PROPERTIES_PANEL_CLASS
-} = await import("./CanvasDrawing");
+const { PICKER_SELECTOR } = await import("./Canvas");
+const { FITTED_MENU_STYLES, PROPERTIES_PANEL_CLASS } = await import("./CanvasDrawing");
 const { FOOTER_ACTIONS, SELECTED_BUTTON_CLASS, SHOWN_BUTTON_CLASS } =
     await import("./CanvasDrawingRail");
 const { DRAWING_DARK_FILTER, IMAGE_DARK_FILTER } = await import("./persistence");
@@ -74,9 +73,9 @@ describe("Excalidraw contract of the canvas drawing", () => {
     it("names every button of the toolbar with Excalidraw's own translations", () => {
         const source = readBundle(developmentDir, [ ".js" ]);
         const keys = [
-            ...[ ...MAIN_TOOLS, ...EXTRA_TOOLS, LOCK, "extraTools" ].map((id) => `toolBar.${id}`),
+            ...[ ...MAIN_TOOLS, ...INSERT_TOOLS, LOCK ].map((id) => `toolBar.${id}`),
             ...[ ...HISTORY_ACTIONS, ...Object.keys(ZOOMS) ].map((id) => `buttons.${id}`),
-            ...MENU_COMMANDS.map((command) => command.label),
+            ...[ MERMAID_COMMAND, ...MENU_COMMANDS ].map((command) => command.label),
             ...FOOTER_ACTIONS.map((action) => action.label)
         ];
 
@@ -85,6 +84,15 @@ describe("Excalidraw contract of the canvas drawing", () => {
             return !getEnglishKeys(source, section).has(name);
         });
         expect(missing).toEqual([]);
+    });
+
+    it("opens the pickers of the properties from triggers with `aria-expanded`", () => {
+        const source = readBundle(developmentDir, [ ".js" ]);
+        for (const name of [ "ColorPickerTrigger", "FontPickerTrigger" ]) {
+            expect(source).toMatch(new RegExp(`${name} = [^;]*?;?[^;]*?Popover\\d*\\.Trigger`));
+        }
+        const popover = createRequire(entry).resolve("@radix-ui/react-popover");
+        expect(readFileSync(popover, "utf8")).toContain('"aria-expanded": context.open');
     });
 
     it("renders the footer buttons of the phone layout that `CanvasDrawingRail` finds", () => {
@@ -163,6 +171,25 @@ describe("Excalidraw contract of the canvas drawing", () => {
 
         expect(source).toContain(`varDEFAULT_SIDEBAR={name:"${DEFAULT_SIDEBAR}"`);
         expect(source).toContain(`varCANVAS_SEARCH_TAB="${SEARCH_TAB}";`);
+    });
+
+    it("updates the library of an editor from its own items, as `LibraryFiles` does", () => {
+        for (const dir of [ developmentDir, productionDir ]) {
+            const source = readBundle(dir, [ ".js" ]).replace(/\s+/g, "");
+            // `updateLibrary()` gives the items of the editor to a function, keeps the IDs of the
+            // items that it returns, and reports the result.
+            expect(source).toMatch(/\?(\w+)\(this\.currLibraryItems\):\1[;),]/);
+            expect(source).toMatch(/id:(\w+)\.id\|\|\w+\(\),status:\1\.status\|\|/);
+            expect(source).toContain("this.app.props.onLibraryChange?.(");
+            // The library counts the selected items and marks them, until its tab unmounts.
+            const names = [ "library-actions-counter", "library-unit__checkbox", "is-checked" ];
+            for (const name of names) {
+                expect(source).toContain(`"${name}"`);
+            }
+            // Imported items come before those of the library.
+            expect(source).toMatch(
+                /\((\w+),(\w+)\).{0,5}?(\w+)\.push\(\2\);\}*return\[\.{3}\3,\.{3}\1\]/);
+        }
     });
 
     it("shows the keystrokes that Excalidraw binds to the commands of the menu", () => {

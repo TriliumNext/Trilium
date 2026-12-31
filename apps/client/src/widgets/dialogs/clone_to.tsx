@@ -36,6 +36,8 @@ export default function CloneToDialog() {
         }
 
         setClonedNoteIds(clonedNoteIds);
+        setPrefix("");
+        setSuggestion(null);
         setShown(true);
     });
 

@@ -1,7 +1,8 @@
 import { becca, cls } from "@triliumnext/core";
 import type { Request } from "express";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import etapiTokenService from "../../services/etapi_tokens.js";
 import senderRoute from "./sender.js";
 
 // A real 9x16 PNG so image-type / sharp accept it.
@@ -96,5 +97,42 @@ describe("Sender API", () => {
             expect(note.title).toBe("Plain");
             expect(note.getOwnedAttributes("label")).toEqual([]);
         });
+    });
+
+    describe("the labels of reminders", () => {
+        const LABELS = [
+            { name: "reminder", value: "2026-12-16" },
+            { name: "notificationGroup", value: "Bills" },
+            { name: "reminder:state", value: "x" }, { name: "src", value: "phone" }
+        ];
+
+        afterEach(() => vi.restoreAllMocks());
+
+        it.each([
+            [ "with", [ "notifications:read", "notifications:write" ], [
+                "notificationGroup", "reminder", "src"
+            ] ],
+            [ "without", [ "notifications:read" ], [
+                "disabled:notificationGroup", "disabled:reminder", "src"
+            ] ]
+        ] as const)("are saved active only for a token %s notifications:write",
+            async (_, flags, names) => {
+                vi.spyOn(etapiTokenService, "getPermissions").mockReturnValue(new Set(flags));
+
+                const sent = await cls.init(() => senderRoute.saveNote({
+                    headers: { "x-local-date": "2025-01-01" },
+                    body: { title: "Reminded", content: "<p>r</p>", labels: LABELS }
+                } as unknown as Request)) as { noteId: string };
+                const image = await cls.init(() => senderRoute.uploadImage(imageReq({
+                    file: { mimetype: "image/png", buffer: PNG },
+                    headers: { "x-local-date": "2025-01-01", "x-labels": JSON.stringify(LABELS) }
+                }))) as { noteId: string };
+
+                const namesOf = (noteId: string) => becca.getNoteOrThrow(noteId)
+                    .getOwnedAttributes("label").map((label) => label.name).sort();
+                expect(namesOf(sent.noteId)).toEqual(names);
+                expect(namesOf(image.noteId)).toEqual(
+                    [ ...names, "originalFileName", "sentFromSender" ].sort());
+            });
     });
 });

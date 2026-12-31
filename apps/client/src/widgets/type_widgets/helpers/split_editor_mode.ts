@@ -1,5 +1,3 @@
-import type FNote from "../../../entities/fnote";
-
 export type DisplayMode = "source" | "split" | "preview";
 
 /** The display modes, in the order their switchers show them, with the icon and label of each. */
@@ -18,12 +16,4 @@ export function resolveDisplayMode(displayMode: string | null | undefined, readO
     return displayMode === "source" || displayMode === "split" || displayMode === "preview"
         ? displayMode
         : readOnly ? "preview" : "split";
-}
-
-/**
- * File-type icon packs can't be edited as text, so their split editor is always read-only (the
- * SplitEditor gets this via its `forceReadOnly` prop; the switcher buttons derive it from the note).
- */
-export function isSplitEditorForcedReadOnly(note: FNote | null | undefined) {
-    return Boolean(note?.isIconPack() && note.type === "file");
 }

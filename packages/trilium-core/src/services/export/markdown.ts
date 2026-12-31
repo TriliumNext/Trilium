@@ -1,7 +1,7 @@
 import {
     BLOCK_ID_ATTRIBUTE, CAPTIONED_CONTENT_EMBED_CLASS, formatBlockMarker,
     getMarkdownNameFromCKEditorLanguage, isValidBlockId, MIME_TYPE_AUTO, MULTICOLUMN_COLUMN_CLASS,
-    MULTICOLUMN_LAYOUT_CLASS, safeLinkPreviewHref, type TaskStateDef
+    MULTICOLUMN_LAYOUT_CLASS, safeLinkPreviewHref
 } from "@triliumnext/commons";
 import {
     ADMONITION_TYPE_MAPPINGS, BARE_ASIDE_BACKGROUND, BARE_ASIDE_POSITION
@@ -17,8 +17,8 @@ import { escapeHtml } from "../utils/index.js";
 /** One converter per headerless-table mode, built lazily and reused across invocations. */
 const instances = new Map<HeaderlessTableMode, Turnish>();
 
-/** Task states for the current `toMarkdown` invocation, consulted by the list-item filter. */
-let currentTaskStates: TaskStateDef[] = [];
+/** Task markers for the current `toMarkdown` invocation, consulted by the list and list-item filters. */
+let currentTaskMarkers = new Map<string, string>();
 
 /** Whether the current `toMarkdown` invocation writes block markers, read by the table rule. */
 let isWritingBlockMarkers = false;
@@ -72,8 +72,22 @@ const fencedCodeBlockFilter: Rule = {
     }
 };
 
+/**
+ * Text that Turnish leaves unescaped but a Markdown reader still parses: an entity reference
+ * (`&copy;` would be imported back as "©"), an ordered list marker closed by a parenthesis
+ * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
+ * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
+ * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
+ */
+const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
+    [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
+    [ /^(\d+)\) /g, "$1\\) " ],
+    [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
+    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
+];
+
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
-    currentTaskStates = getTaskStates();
+    currentTaskMarkers = new Map(getTaskStates().map((state) => [state.name, state.markdownSymbol]));
     isWritingBlockMarkers = options.blockIds === "markers";
 
     const headerlessTables = options.headerlessTables ?? "keepHtml";
@@ -86,9 +100,10 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
             codeBlockStyle: "fenced",
             headerlessTables,
             tableBlockId: getTableBlockId,
+            keepReplacement: (_content, node) => toInlineHtml(node as Element),
             blankReplacement(_content, node) {
                 if (isContentEmbed(node)) {
-                    return node.outerHTML;
+                    return toInlineHtml(node);
                 }
 
                 // Only reached by a link preview without a data-url (the fallback anchor injected
@@ -131,15 +146,45 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         // formula stays a formula instead of being flattened into `==\(x\)==`.
         instance.addRule("highlight", buildHighlightFilter());
         instance.addRule("math", buildMathFilter());
+        instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
         instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
+        const escapeText = instance.escape.bind(instance);
+        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
 
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
     return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+}
+
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
+function unescapeUnderscoresInBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
+}
+
+/**
+ * Writes an element as HTML within a line of Markdown. A `$` in it can form a formula with another
+ * one in the text around it, so every `$` becomes `&#36;`.
+ */
+function toInlineHtml(node: { outerHTML: string }): string {
+    return node.outerHTML.replaceAll("$", "&#36;");
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
@@ -152,7 +197,7 @@ const EMPTY_PARAGRAPH_ATTRIBUTE = "data-trilium-empty-paragraph";
  * Places a block marker where the renderer reads each block id back on the same block, for the
  * blocks that the export writes as Markdown. Tables are left to the table rule, which alone knows
  * whether a table becomes Markdown. A block written as raw HTML keeps the attribute on its tag,
- * and so does everything in a `<details>`.
+ * and so does everything in a `<details>` or a to-do list kept as HTML.
  */
 function injectBlockMarkers(content: string): string {
     if (!content.includes(BLOCK_ID_ATTRIBUTE)) {
@@ -162,9 +207,13 @@ function injectBlockMarkers(content: string): string {
     // The `<code>` of a code block holds its id, so `<pre>` is parsed as elements.
     const textElements = { script: true, noscript: true, style: true };
     const root = parseHtml(content, { blockTextElements: textElements });
-    for (const element of root.querySelectorAll(`[${BLOCK_ID_ATTRIBUTE}]`)) {
+    const blockSelector = `[${BLOCK_ID_ATTRIBUTE}]`;
+    const rawTodoBlocks = new Set(root.querySelectorAll("ul.todo-list")
+        .filter(keepTodoListAsHtml)
+        .flatMap((list) => list.querySelectorAll(blockSelector)));
+    for (const element of root.querySelectorAll(blockSelector)) {
         const id = element.getAttribute(BLOCK_ID_ATTRIBUTE);
-        if (!isValidBlockId(id) || element.closest("details, table")) {
+        if (!isValidBlockId(id) || element.closest("details, table") || rawTodoBlocks.has(element)) {
             continue;
         }
 
@@ -367,7 +416,7 @@ function buildImageFilter() {
 
             // Preserve image verbatim if it has a width or height attribute.
             if (node.hasAttribute("width") || node.hasAttribute("height")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // TODO: Deduplicate with upstream.
@@ -449,14 +498,15 @@ function buildInlineLinkFilter(): Rule {
 
             // Return reference links verbatim.
             if (node.classList.contains("reference-link")) {
-                return node.outerHTML;
+                return toInlineHtml(node);
             }
 
             // Otherwise treat as normal.
             // TODO: Call super() somehow instead of duplicating the implementation.
             let href = node.getAttribute('href');
+            // A space ends the destination, so encode it as the image rule does.
             /* v8 ignore next -- the filter requires a non-empty href, so this never falls through. */
-            if (href) href = href.replace(/([()])/g, '\\$1');
+            if (href) href = href.replace(/([\\()])/g, '\\$1').replace(/ /g, "%20");
             let title = cleanAttribute(node.getAttribute('title'));
             if (title) title = ` "${title.replace(/"/g, '\\"')}"`;
             return `[${content}](${href}${title})`;
@@ -486,7 +536,7 @@ function buildFigureFilter(): Rule {
                 || isContentEmbed(node);
         },
         replacement(content, node) {
-            return (node as HTMLElement).outerHTML;
+            return toInlineHtml(node as HTMLElement);
         }
     };
 }
@@ -553,7 +603,8 @@ function isLinkPreview(node: LinkPreviewNodeLike): boolean {
 }
 
 function linkPreviewReplacement(node: LinkPreviewNodeLike): string {
-    return node.nodeName === "SECTION" ? `\n\n${node.outerHTML}\n\n` : node.outerHTML;
+    const html = toInlineHtml(node);
+    return node.nodeName === "SECTION" ? `\n\n${html}\n\n` : html;
 }
 
 function buildLinkPreviewFilter(): Rule {
@@ -780,6 +831,31 @@ const TAB_CLASS = "trilium-tab";
 const TAB_TITLE_CLASS = "trilium-tab-title";
 const TAB_PANEL_CLASS = "trilium-tab-panel";
 
+// A custom state can have no Markdown symbol, or its definition may have been deleted.
+// Keep the list together as HTML rather than turning such an item into an ordinary checkbox.
+function keepTodoListAsHtml(node: Element | ParsedElement): boolean {
+    if (node.tagName !== "UL" || !node.classList.contains("todo-list")) {
+        return false;
+    }
+    const items = node.children;
+    for (let i = 0; i < items.length; i++) {
+        const state = items[i].getAttribute("data-trilium-task-state");
+        if (state && !currentTaskMarkers.get(state)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function buildTodoListFilter(): Rule {
+    return {
+        filter: keepTodoListAsHtml,
+        replacement(_content, node) {
+            return `\n\n${serializeStructuralHtml(node, ["UL"])}\n\n`;
+        }
+    };
+}
+
 // Keep in line with https://github.com/mixmark-io/turndown/blob/master/src/commonmark-rules.js.
 function buildListItemFilter(): Rule {
     return {
@@ -796,9 +872,7 @@ function buildListItemFilter(): Rule {
                 indentWidth = prefix.length;
             } else if (parent.classList.contains("todo-list")) {
                 const state = (node as HTMLElement).getAttribute("data-trilium-task-state");
-                const stateMarker = state
-                    ? currentTaskStates.find((s) => s.name === state)?.markdownSymbol
-                    : undefined;
+                const stateMarker = state && currentTaskMarkers.get(state);
                 if (stateMarker) {
                     prefix = `- [${stateMarker}] `;
                 } else {

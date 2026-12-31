@@ -14,7 +14,7 @@ import { t } from "../../../services/i18n";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import ActionButton from "../../react/ActionButton";
 import { useElementSize, useSpacedUpdate } from "../../react/hooks/dom";
-import { useNoteLabelBoolean } from "../../react/hooks/note";
+import { useNoteColorClass, useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
 import { useCollectionTreeDrag } from "../../react/hooks/drag";
 import Icon from "../../react/Icon";
@@ -338,12 +338,13 @@ function DashboardWidget({ note, parentNote, highlightedTokens, includeArchived,
     // (re-runs the script) and web views (reloads the embedded page).
     const [ refreshKey, setRefreshKey ] = useState(0);
     const canRefresh = note.type === "render" || note.type === "webView";
+    const colorClass = useNoteColorClass(note);
 
     /* The outer .grid-stack-item class list must stay constant across renders so that Preact never
        clobbers the classes gridstack adds there; dynamic classes go on the inner content element. */
     return (
         <div className="grid-stack-item" data-note-id={note.noteId}>
-            <div className={clsx("grid-stack-item-content", "dashboard-widget", "no-tooltip-preview", note.getColorClass(), {
+            <div className={clsx("grid-stack-item-content", "dashboard-widget", "no-tooltip-preview", colorClass, {
                 "archived": note.isArchived
             })}>
                 <div className="dashboard-widget-header">
@@ -360,7 +361,7 @@ function DashboardWidget({ note, parentNote, highlightedTokens, includeArchived,
                             // WebSocket update arrives); without it there's nothing to remove.
                             const branchId = note.parentToBranch[parentNote.noteId];
                             if (!branchId) return;
-                            openWidgetContextMenu(notePath, branchId, e, {
+                            openWidgetContextMenu(note, notePath, branchId, e, {
                                 isReadOnly,
                                 onRefresh: canRefresh ? () => setRefreshKey((key) => key + 1) : undefined
                             });

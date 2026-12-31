@@ -41,6 +41,8 @@ The following types are supported:
 *   _Date,_ which provides a date picker.
 *   _Date & Time,_ which provides a date & time picker.
 *   _Time,_ which provides a time picker.
+    *   The minutes are shown in steps of 5, or in steps of 1 on mobile. To switch between steps of 1, 5 and 10 minutes, hold <kbd>Ctrl</kbd> and scroll with the mouse wheel over the time, or pinch on a touchpad or a touch screen. This also applies to the _Date & Time_ type.
+    *   To select a minute that is not shown, use the arrows above and below the minutes, or type the time in the field.
 *   _URL,_ which provides a button to open the web address in a new window.
 *   _Email_, which provides a button to quickly send an email to that address using your operating system's default app.
 *   _Phone_, which provides a button to quickly call that number using your operating system's default app.

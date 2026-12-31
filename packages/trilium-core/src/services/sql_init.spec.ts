@@ -7,7 +7,7 @@ import { getContext } from "./context.js";
 import eventService from "./events.js";
 import { enterSetupMode, leaveSetupMode } from "./setup_mode.js";
 import { getSql } from "./sql/index.js";
-import sqlInit, { applySetupLanguage, initDemoArchive } from "./sql_init.js";
+import sqlInit, { applySetupLanguage, initDatabaseOpenHook, initDemoArchive } from "./sql_init.js";
 
 describe("sql_init (real DB)", () => {
     beforeAll(() => {
@@ -27,6 +27,32 @@ describe("sql_init (real DB)", () => {
             // Sanity: the underlying option really is "true" in the fixture.
             expect(getSql().getValue("SELECT value FROM options WHERE name = 'initialized'")).toBe("true");
             expect(sqlInit.isDbInitialized()).toBe(true);
+        });
+
+        it("takes a database holding zoomFactor as opened, whatever its initialized flag", () => {
+            const zoomFactor = getSql().getValue<string>(
+                "SELECT value FROM options WHERE name = 'zoomFactor'"
+            );
+            getContext().init(() =>
+                getSql().execute("UPDATE options SET value = 'false' WHERE name = 'initialized'")
+            );
+            try {
+                expect(sqlInit.isDbInitialized()).toBe(true);
+
+                getContext().init(() =>
+                    getSql().execute("DELETE FROM options WHERE name = 'zoomFactor'")
+                );
+                expect(sqlInit.isDbInitialized()).toBe(false);
+            } finally {
+                getContext().init(() => {
+                    getSql().execute(
+                        "UPDATE options SET value = 'true' WHERE name = 'initialized'"
+                    );
+                    getSql().execute(/*sql*/`INSERT OR REPLACE INTO options
+                        (name, value, isSynced, utcDateModified)
+                        VALUES ('zoomFactor', ?, 0, '2020-01-01 00:00:00.000Z')`, [ zoomFactor ]);
+                });
+            }
         });
     });
 
@@ -141,6 +167,22 @@ describe("sql_init startup", () => {
         expect(execute).not.toHaveBeenCalled();
     });
 
+    it("waits for the database open hook, which runs once", async () => {
+        let finishHook = () => {};
+        const hook = vi.fn(() => new Promise<void>((resolve) => { finishHook = resolve; }));
+        initDatabaseOpenHook(hook);
+        const connected = vi.fn();
+        const connections = [ 1, 2 ].map(() =>
+            getContext().init(() => sqlInit.initDbConnection()).then(connected));
+
+        await vi.waitFor(() => expect(hook).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(connected).not.toHaveBeenCalled();
+        finishHook();
+        await Promise.all(connections);
+        expect(hook).toHaveBeenCalledOnce();
+    });
+
     it("schedules backups and optimizes the database periodically unless it is read-only", async () => {
         vi.useFakeTimers();
         const scheduleBackups = vi.spyOn(getBackup(), "scheduleBackups").mockImplementation(() => {});
@@ -174,6 +216,7 @@ describe("createInitialDatabase with demo content", () => {
 
     async function createAgain(locale: string) {
         getSql().execute("UPDATE options SET value = 'false' WHERE name = 'initialized'");
+        getSql().execute("DELETE FROM options WHERE name = 'zoomFactor'");
         await getContext().init(() => sqlInit.createInitialDatabase(false, locale));
     }
 

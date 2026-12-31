@@ -62,22 +62,25 @@ export const APP_STORE_TARGETS: Record<string, Builder> = {
  */
 export async function checkAppStoreAssets(browser: Browser) {
     console.log("Checking the App Store assets...");
-    const shots = listStoreShots(shotsDir, APP_STORE_DEVICES);
-    reportChecks(runChecks(shots, await measureCaptions(browser, APP_STORE_DEVICES)));
+    const shots = listStoreShots(shotsDir, "appstore", APP_STORE_DEVICES);
+    const captions = await measureCaptions(browser, "appstore", APP_STORE_DEVICES);
+    reportChecks(runChecks(shots, captions));
 }
 
 async function buildScreenshots(browser: Browser, options: BuildOptions) {
     const server = await openDemo(browser, options);
     try {
         await setOption(browser, server.baseUrl, "rightPaneVisible", "false");
-        await captureStoreShots(browser, options, server.baseUrl, APP_STORE_DEVICES, shotsDir);
+        await captureStoreShots(browser, options, server.baseUrl, "appstore", APP_STORE_DEVICES,
+            shotsDir);
     } finally {
         server.stop();
     }
 }
 
 function buildPreview() {
-    const screenshots = listStoreShots(shotsDir, APP_STORE_DEVICES).map(({ device, file }) => ({
+    const shots = listStoreShots(shotsDir, "appstore", APP_STORE_DEVICES);
+    const screenshots = shots.map(({ device, file }) => ({
         device, file: path.join("appstore", file)
     }));
     const script = `window.LISTING = ${JSON.stringify({ listing, screenshots }, null, 4)};\n`;

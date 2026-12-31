@@ -32,6 +32,10 @@
 :where(:root) {
     --tree-item-light-theme-max-color-lightness: 50;
     --tree-item-dark-theme-min-color-lightness: 75;
+    --tree-reminder-scheduled-color: var(--admonition-tip-accent-color, #40c025);
+    --tree-reminder-due-color: var(--admonition-caution-accent-color, #ff2e2e);
+    --tree-reminder-snoozed-color: var(--admonition-warning-accent-color, #e2aa03);
+    --tree-reminder-dismissed-color: var(--muted-text-color);
 }
 
 body#trilium-app.motion-disabled *,
@@ -169,12 +173,12 @@ body.desktop {
         }
 
         #launcher-pane,
-        #left-pane:has(> .custom-widgets:last-child),
+        #left-pane.has-trailing-custom-widgets,
         #rest-pane {
             padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
         }
 
-        #left-pane:not(:has(> .custom-widgets:last-child)) {
+        #left-pane:not(.has-trailing-custom-widgets) {
             .tree::after {
                 content: "";
                 display: block;
@@ -443,12 +447,6 @@ input::placeholder,
 
 .modal-backdrop {
     background-color: var(--modal-backdrop-color) !important;
-}
-
-body.mobile .modal .modal-dialog {
-    left: 50%;
-    transform: translateX(-50%);
-    width: 100%;
 }
 
 .component {
@@ -791,19 +789,28 @@ body[dir=rtl] .ck.ck-block-toolbar-button {
     transform: translateX(-10px);
 }
 
-pre:not(.hljs) {
-    color: var(--main-text-color) !important;
-    white-space: pre-wrap;
-    font-size: 100%;
-}
-
-:root pre {
+:root pre,
+:root .code-embed-content {
     --padding-size: 1em;
     --copy-button-margin-size: .35em;
     --copy-button-width: 37px;
 
     position: relative;
+}
+
+:root pre {
     padding: var(--padding-size);
+    color: var(--main-text-color) !important;
+    white-space: pre-wrap;
+    font-size: 100%;
+}
+
+:root pre.code-preview {
+    color: var(--code-preview-foreground) !important;
+}
+
+pre.code-preview > :is(.copy-button, .code-block-copy) {
+    color: inherit;
 }
 
 pre:has(> .cm-editor) {
@@ -811,7 +818,8 @@ pre:has(> .cm-editor) {
     margin: 0;
 }
 
-pre > button.copy-button {
+pre > button.copy-button,
+.code-embed-content > button.copy-button {
     position: absolute;
     top: var(--copy-button-margin-size);
     inset-inline-end: var(--copy-button-margin-size);
@@ -1014,7 +1022,7 @@ table.promoted-attributes-in-tooltip th {
 }
 
 /* this is because bootstrap (?) sets code color to red for some reason */
-code {
+code:where(:not(.code-preview-content)) {
     color: inherit !important;
 }
 
@@ -1391,11 +1399,14 @@ figure.captioned-content-embed {
 }
 
 /* Includes in a series share flush edges, as link previews and collapsible blocks do. */
-.include-note:not([data-position^="wrap-"]) + .include-note:not([data-position^="wrap-"]) {
+.include-note:not([data-position^="wrap-"], .extended-code-block)
+    + .include-note:not([data-position^="wrap-"], .extended-code-block) {
     --_include-note-top-border-radius: 0px;
 }
 
-.include-note:not([data-position^="wrap-"]):has(+ .include-note:not([data-position^="wrap-"])) {
+.include-note:not([data-position^="wrap-"], .extended-code-block):has(
+    + .include-note:not([data-position^="wrap-"], .extended-code-block)
+) {
     --_include-note-bottom-border-radius: 0px;
     margin-bottom: 3px;
 }
@@ -1877,7 +1888,8 @@ body.mobile :is(.include-note, .link-embed)[data-position] {
 }
 
 pre.code-embed-editor.read-only,
-pre.code-embed-editor > .cm-editor:not(.cm-focused) {
+pre.code-embed-editor > .cm-editor:not(.cm-focused),
+.code-block-sample > .cm-editor:not(.cm-focused) {
     .cm-activeLine {
         background-color: transparent;
     }
@@ -1909,24 +1921,6 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
                    var(--_include-note-content-bottom-radius)
                    var(--_include-note-content-bottom-radius);
     overflow: hidden;
-
-    .cm-gutters {
-        padding-inline: 4px;
-    }
-
-    /* `.cm-line` adds 6px before each line. */
-    .cm-content {
-        padding-block: var(--padding-size, 1em);
-        padding-inline-start: calc(var(--padding-size, 1em) - 6px);
-    }
-
-    .cm-editor[data-theme-name="vs-code-light"] {
-        background-color: #f6f6f6;
-    }
-
-    .cm-editor[data-theme-name="vs-code-dark"] {
-        background-color: #1c1b1b;
-    }
 }
 
 .include-note-content.type-extendedCodeBlock {
@@ -1945,44 +1939,145 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
     }
 }
 
-.include-note-content.type-extendedCodeBlock .code-embed-content {
-    --_copy-button-size: 37px;
-    --_copy-button-inset: .35em;
+:where(:root) {
+    --code-block-background-vs-code-light: #f6f6f6;
+    --code-block-background-vs-code-dark: #1c1b1b;
 
-    position: relative;
+    --code-block-indent-marker-color-vs-code-light: #d3d3d3;
+    --code-block-indent-marker-active-color-vs-code-light: #bbbbbb;
 
-    > button.copy-button {
-        position: absolute;
-        top: var(--_copy-button-inset);
-        inset-inline-end: var(--_copy-button-inset);
-    }
+    /* The height of the badge, and the padding above and below the code. */
+    --code-language-badge-height: 19px;
 
-    &:has(> button.copy-button) .cm-content {
-        padding-inline-end: calc(var(--_copy-button-size) + var(--_copy-button-inset) * 2);
-    }
+    /* As `--left-pane-text-color` of the light and the dark theme. */
+    --code-block-expander-color-light: #383838;
+    --code-block-expander-color-dark: #aaaaaa;
 }
 
+:root .type-extendedCodeBlock .code-embed-content,
+:root .code-block-sample,
 :root pre.code-preview.code-block-preview {
-    padding: 0;
+    font-size: .875em;
+}
 
-    > .code-preview-content {
-        padding-block: var(--padding-size, 1em);
-        padding-inline-end: calc(var(--copy-button-width) + var(--copy-button-margin-size) * 2);
+.type-extendedCodeBlock .code-embed-content {
+    --vertical-padding-size: var(--code-language-badge-height);
+    --copy-button-margin-size: calc(.35em + 4px);
+}
+
+:root :is(.type-extendedCodeBlock, .code-block-sample) {
+    .cm-scroller,
+    .cm-content {
+        line-height: 1.5;
     }
 
-    &.code-preview-no-line-numbers > .code-preview-content {
-        padding-inline-start: var(--padding-size, 1em);
+    .cm-gutters {
+        padding-inline: 4px;
+    }
+
+    .cm-gutter-lint {
+        order: 1;
+
+        .cm-gutterElement {
+            padding-block: .25em;
+        }
+    }
+
+    .cm-foldGutter {
+        width: 1em;
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    .cm-fold-marker {
+        display: block;
+        padding: 0;
+        text-align: center;
+
+        &::before {
+            margin-inline: -.5em;
+            font: 1.56em/0 "boxicons"; /* 24px, as in the note tree */
+            vertical-align: round(-.205em, 1px);
+            content: "\ea50"; /* bx-chevron-right */
+        }
+
+        &.expanded::before {
+            vertical-align: round(-.17em, 1px);
+            content: "\ea4a"; /* bx-chevron-down */
+        }
+    }
+
+    .cm-editor[data-theme-variant="light"] .cm-fold-marker {
+        color: var(--code-block-expander-color-light);
+    }
+
+    .cm-editor[data-theme-variant="dark"] .cm-fold-marker {
+        color: var(--code-block-expander-color-dark);
+    }
+
+    /* CodeMirror aligns the gutter with the code by the whole pixels of `padding-top`, and
+       `.cm-line` adds 6px before each line. */
+    .cm-content {
+        padding-block: var(--code-language-badge-height);
+        padding-inline-start: calc(var(--padding-size, 1em) - 6px);
+    }
+
+    .cm-no-line-numbers {
+        .cm-gutters {
+            padding: 0;
+        }
+
+        .cm-foldGutter {
+            width: calc(var(--padding-size, 1em) + .8em);
+        }
+
+        .cm-fold-marker {
+            margin-inline-start: 6px;
+        }
+
+        .cm-content {
+            padding-inline-start: 0;
+        }
+    }
+
+    .cm-editor[data-theme-name="vs-code-light"] {
+        --indent-marker-bg-color: var(--code-block-indent-marker-color-vs-code-light);
+        --indent-marker-active-bg-color: var(--code-block-indent-marker-active-color-vs-code-light);
+
+        &, .cm-gutters {
+            background-color: var(--code-block-background-vs-code-light);
+        }
+    }
+
+    .cm-editor[data-theme-name="vs-code-dark"] {
+        &, .cm-gutters {
+            background-color: var(--code-block-background-vs-code-dark);
+        }
+    }
+
+    .has-copy-button .cm-content {
+        padding-inline-end: calc(var(--copy-button-width) + var(--copy-button-margin-size) * 2);
     }
 }
 
 pre.code-block-preview[data-code-theme-t="vs-code-light"],
 body:not(.dark-theme) pre.code-block-preview[data-code-theme-l="vs-code-light"] {
-    --code-preview-background: #f6f6f6;
+    --code-preview-background: var(--code-block-background-vs-code-light);
+    --code-preview-gutter-background: var(--code-block-background-vs-code-light);
 }
 
 pre.code-block-preview[data-code-theme-t="vs-code-dark"],
 body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
-    --code-preview-background: #1c1b1b;
+    --code-preview-background: var(--code-block-background-vs-code-dark);
+    --code-preview-gutter-background: var(--code-block-background-vs-code-dark);
+}
+
+/* As `.cm-lineWrapping` of CodeMirror. */
+:root :is(td, th) .type-extendedCodeBlock .cm-content {
+    flex-shrink: 1;
+    white-space: break-spaces;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 /* Takes the wheel and the touch gestures for the page until the content has the focus. */
@@ -2012,6 +2107,19 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
 
     outline: var(--ck-widget-outline-thickness, 3px) solid
              var(--_include-note-active-outline-color, var(--input-focus-outline-color));
+}
+
+/* A code block of a read-only text note. */
+:root .include-note.extended-code-block:not(.ck-widget) {
+    outline: none;
+
+    > .include-note-wrapper > .include-note-body.keyboard-focus {
+        outline: var(--ck-widget-outline-thickness, 3px) solid var(--input-focus-outline-color);
+        border-radius: var(--_include-note-content-top-radius)
+                       var(--_include-note-content-top-radius)
+                       var(--_include-note-content-bottom-radius)
+                       var(--_include-note-content-bottom-radius);
+    }
 }
 
 /* Hides what a larger box size drew, until the Compact row replaces it. */
@@ -2645,20 +2753,6 @@ body.electron:not(.platform-darwin) .tab-row-container {
     font-size: 18px;
 }
 
-.recent-changes-content li > span:first-child::after {
-    content: " - ";
-}
-
-.recent-changes-content li {
-    border: 1px solid transparent;
-}
-
-.recent-changes-content li:not(.deleted-note):hover {
-    border-color: var(--hover-item-border-color);
-    background: var(--hover-item-background-color);
-    color: var(--hover-item-text-color);
-}
-
 /* Content renderer */
 
 footer.file-footer,
@@ -2816,23 +2910,6 @@ footer.webview-footer button {
     0% { opacity: 0.3; }
     50% { opacity: 1; }
     100% { opacity: 0.3; }
-}
-
-/* Reset on every item, so the nested items of a checked item are not struck through. */
-.ck-content ul.todo-list li {
-    --todo-description-decoration: none;
-    --todo-description-opacity: 1;
-}
-
-.ck-content ul.todo-list li:has(> span.todo-list__label input[type="checkbox"]:checked) {
-    --todo-description-decoration: line-through;
-    --todo-description-opacity: 0.6;
-}
-
-.ck-content ul.todo-list li span.todo-list__label__description {
-    text-decoration: var(--todo-description-decoration);
-    opacity: var(--todo-description-opacity);
-    transition: opacity 200ms ease;
 }
 
 /*

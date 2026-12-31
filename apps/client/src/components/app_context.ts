@@ -26,6 +26,8 @@ import type { PrintPreviewData } from "../widgets/dialogs/print_preview.jsx";
 import type { NotePickerDialogOptions } from "../widgets/dialogs/note_picker.js";
 import type { ItemPickerDialogOptions } from "../widgets/dialogs/item_picker.js";
 import type { PromptDialogOptions } from "../widgets/dialogs/prompt.js";
+import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
+import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import type { InsertMediaOpts } from "../widgets/dialogs/insert_media.js";
 import type NoteTreeWidget from "../widgets/note_tree.js";
 import type { PaneId, PaneMode } from "../widgets/react/peek_pane.js";
@@ -124,6 +126,10 @@ export type CommandMappings = {
         searchString?: string;
         ancestorNoteId?: string | null;
     };
+    /** Runs a search that comes from outside the app, such as a link, in the one search note of links. */
+    openLinkSearch: CommandData & {
+        searchString: string;
+    };
     closeTocCommand: CommandData;
     closeHlt: CommandData;
     showLaunchBarSubtree: CommandData;
@@ -139,10 +145,6 @@ export type CommandMappings = {
         section?: string;
     };
     showContentLanguagesDialog: CommandData;
-    showExportDialog: CommandData & {
-        notePath: string;
-        defaultType: "single" | "subtree";
-    };
     showDeleteNotesDialog: CommandData & {
         branchIdsToDelete: string[];
         callback: (value: ResolveOptions) => void;
@@ -163,6 +165,15 @@ export type CommandMappings = {
     showRecentChanges: CommandData & { ancestorNoteId: string };
     showDeletedNotes: CommandData & { ancestorNoteId?: string };
     showImportDialog: CommandData & { noteId: string };
+    /**
+     * Opens the reminders of a note: their list, or the form of a new one when it has none. With
+     * `reminderId`, an attribute ID or that of `getLonghandId()`, the form of that reminder.
+     */
+    showReminderDialog: CommandData & { noteId: string; reminderId?: string };
+    /** Opens the dialog for the new dates of a reminder that a Dismiss offers to move. */
+    showRescheduleReminderDialog: RescheduleDialogOptions;
+    /** Opens the dialog for a snooze of any duration, which _Custom_ of Snooze offers. */
+    showSnoozeReminderDialog: SnoozeDialogOptions;
     openNewNoteSplit: NoteCommandData;
     openInWindow: NoteCommandData;
     /** Opens a note in the quick-edit popup. A `viewScope` carrying an `attachmentId` opens that attachment instead of the note itself. */
@@ -216,6 +227,7 @@ export type CommandMappings = {
     collapseSubtree: ContextMenuCommandData;
     toggleArchivedNotes: CommandData;
     sortChildNotes: ContextMenuCommandData;
+    copyNoteLink: ContextMenuCommandData;
     copyNotePathToClipboard: ContextMenuCommandData;
     recentChangesInSubtree: ContextMenuCommandData;
     cutNotesToClipboard: ContextMenuCommandData;
@@ -226,7 +238,6 @@ export type CommandMappings = {
     cloneNotesTo: ContextMenuCommandData;
     deleteNotes: ContextMenuCommandData;
     importIntoNote: ContextMenuCommandData;
-    exportNote: ContextMenuCommandData;
     searchInSubtree: CommandData & { notePath: string; };
     moveNoteUp: ContextMenuCommandData;
     moveNoteDown: ContextMenuCommandData;
@@ -348,6 +359,8 @@ export type CommandMappings = {
     openNewTab: CommandData;
     activateNextTab: CommandData;
     activatePreviousTab: CommandData;
+    moveActiveTabLeft: CommandData;
+    moveActiveTabRight: CommandData;
     openNewWindow: CommandData;
     toggleTray: CommandData;
     firstTab: CommandData;
@@ -369,6 +382,13 @@ export type CommandMappings = {
     showSQLConsole: CommandData;
     showBackendLog: CommandData;
     showSpaceUsage: CommandData;
+    /**
+     * Opens the list of reminders in a new tab, of the subtree of `ancestorNoteId` if given, and
+     * at a day, month or year (`period`) if given, else at _Now_.
+     */
+    showReminderList: CommandData & { ancestorNoteId?: string; period?: string };
+    /** Opens or closes the panel of the notification bell. Does nothing while the bell is hidden. */
+    toggleNotificationPanel: CommandData;
     showCheatsheet: CommandData;
     showShortcutHints: CommandData;
     showHelp: CommandData;
@@ -402,11 +422,6 @@ export type CommandMappings = {
          * at the tab and shouldn't reflow the content around it. An already docked pane stays docked.
          */
         peek?: boolean;
-        /**
-         * The id of a widget of that tab (see `RightPanelWidget`) to expand, so that an entry point
-         * aimed at one widget doesn't land on it collapsed.
-         */
-        expandWidgetId?: string;
     };
     printActiveNote: CommandData;
     exportAsPdf: CommandData;
@@ -483,6 +498,20 @@ type EventMappings = {
         noteId: string;
         messages: string[];
     };
+    /**
+     * The status of the reminders of the notes can have changed, as the reminder service reports
+     * it. `null` stands for every note, after a reconnect lost the reports.
+     */
+    reminderStatusChanged: {
+        noteIds: string[] | null;
+    };
+    /**
+     * The list of reminders can have changed: a page that shows it reads it again, unless its
+     * answer has this revision. Without one after a reconnect, which can have lost a message.
+     */
+    reminderListChanged: {
+        revision?: string;
+    };
     entitiesReloaded: {
         loadResults: LoadResults;
     };
@@ -517,6 +546,10 @@ type EventMappings = {
     };
     beforeNoteSwitch: {
         noteContext: NoteContext;
+    };
+    /** Makes the search string field of the search note `noteId` drop its unsaved text and focus. */
+    beforeSearchStringReplace: {
+        noteId: string;
     };
     /** Makes every editor of the note `noteId` in this window save its pending changes now. */
     saveNoteChanges: {
@@ -569,6 +602,8 @@ type EventMappings = {
     };
     exportSvg: { ntxId: string | null | undefined; };
     exportPng: { ntxId: string | null | undefined; };
+    /** Opens the export dialog of the open canvas, with its options. */
+    showImageExportDialog: { ntxId: string | null | undefined; };
     exportXlsx: { ntxId: string | null | undefined; };
     exportCsv: { ntxId: string | null | undefined; };
     geoMapCreateChildNote: {
@@ -585,6 +620,8 @@ type EventMappings = {
         ntxId: string | null;
         pinned: boolean;
     };
+    /** The tab manager reordered its tabs; the tab row follows the model order. */
+    tabsReordered: {};
     refreshNoteList: {
         noteId: string;
     };
@@ -734,7 +771,7 @@ function registerWindowHandlers(appContext: AppContext) {
         if (notePath || ntxId) {
             appContext.tabManager.switchToHistoryEntry(ntxId, notePath, viewScope);
         } else if (searchString) {
-            appContext.triggerCommand("searchNotes", { searchString });
+            appContext.triggerCommand("openLinkSearch", { searchString });
         }
     });
 }

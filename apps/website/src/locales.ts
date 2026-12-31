@@ -32,6 +32,7 @@ export const LOCALES: Locale[] = [
     { id: "pl", name: "Polski" },
     { id: "pt-BR", name: "Português (Brasil)" },
     { id: "ro", name: "Română" },
+    { id: "tr", name: "Türkçe" },
     { id: "ru", name: "Русский" },
     { id: "ug", name: "ئۇيغۇرچە", rtl: true },
     { id: "uk", name: "Українська" },

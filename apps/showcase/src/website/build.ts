@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { Browser, BrowserContext, Page } from "playwright";
 
-import { openApp, openNote, settle } from "../shared/browser.ts";
+import { openApp, openNote, setClock, settle } from "../shared/browser.ts";
 import { type BuildOptions, outDir, repoRoot } from "../shared/build.ts";
 import { findNoteId, openDemo } from "../shared/demo_server.ts";
 import { SCENES, zoomOutMindMap } from "../shared/scenes.ts";
@@ -19,12 +19,14 @@ const WEBSITE_SHOTS: WebsiteShot[] = [
     { scene: "text", file: "type_text", area: "note" },
     { scene: "dark", file: "type_code", area: "note" },
     { scene: "canvas", file: "type_canvas", area: "note" },
+    { scene: "handwriting", file: "type_handwriting", area: "note" },
     { scene: "diagram", file: "type_mermaid", area: "note" },
     {
         scene: "mind-map", file: "type_mindmap", area: "note",
         prepare: (page) => zoomOutMindMap(page, 2)
     },
     { scene: "board", file: "collection_board", area: "note" },
+    { scene: "tasks", file: "collection_tasks", area: "note" },
     { scene: "geo-map", file: "collection_geomap", area: "note" },
     { query: "note.title = 'Getting around'", file: "type_markdown", area: "note" },
     { query: "note.title = 'Trip budget'", file: "type_spreadsheet", area: "note" },
@@ -150,6 +152,7 @@ export async function captureShots<S extends Shot>(browser: Browser, options: Bu
                 if (shot.colorSchemes && !shot.colorSchemes.includes(colorScheme)) continue;
                 const size = shot.window ?? WINDOW;
                 const noteLeft = await fitWindow(page, size);
+                if (scene?.now) await setClock(page, scene.now);
                 await openNote(page, noteId);
                 await settle(page);
                 await scene?.desktopPrepare?.(page);
@@ -167,6 +170,7 @@ export async function captureShots<S extends Shot>(browser: Browser, options: Bu
                     };
                 if (!clip) throw new Error("The note tree is not shown.");
                 await write(shot, colorScheme, await stableScreenshot(page, clip));
+                if (scene?.now) await setClock(page);
             }
         }
     } finally {

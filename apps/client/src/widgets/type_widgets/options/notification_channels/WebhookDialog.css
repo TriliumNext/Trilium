@@ -1,0 +1,103 @@
+:where(:root) {
+    --webhook-entry-state-color: var(--muted-text-color);
+    --webhook-template-missing-color: var(--admonition-warning-accent-color, #e2aa03);
+}
+
+.modal.webhook-dialog {
+    .tn-card,
+    .modal-body > .admonition {
+        margin-bottom: 1rem;
+    }
+
+    .tn-card-option > input:not([type="number"]) {
+        width: auto;
+        max-width: 100%;
+    }
+
+    .webhook-template-text {
+        font-family: var(--monospace-font-family);
+    }
+
+    .webhook-template-box {
+        position: relative;
+
+        > pre {
+            margin: 0;
+            padding: 0;
+        }
+
+        .cm-editor {
+            background: transparent;
+            font-size: inherit;
+        }
+
+        .cm-scroller {
+            line-height: inherit;
+        }
+
+        .cm-content {
+            padding: 0;
+            min-height: 15em;
+            caret-color: var(--input-text-color);
+        }
+
+        .cm-line {
+            padding: 0;
+        }
+
+        .cm-activeLine {
+            background: transparent;
+        }
+
+        .cm-gutters {
+            display: none;
+        }
+
+        > .webhook-template-starters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .5em;
+            position: absolute;
+            bottom: 0;
+            inset-inline-start: 0;
+            padding: inherit;
+        }
+    }
+
+    .webhook-template-missing {
+        margin: .5em 0 0;
+        color: var(--webhook-template-missing-color);
+    }
+
+    .webhook-secret-entry {
+        display: flex;
+        align-items: center;
+        gap: .5em;
+
+        code {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .webhook-secret-entry-state {
+        flex: 1 1 auto;
+        color: var(--webhook-entry-state-color);
+        font-size: .9em;
+    }
+
+    .webhook-secret-entry-new {
+        display: flex;
+        gap: .5em;
+
+        > .form-control {
+            flex: 1 1 0;
+            min-width: 0;
+        }
+
+        > .btn {
+            flex-shrink: 0;
+        }
+    }
+}

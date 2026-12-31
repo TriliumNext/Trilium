@@ -48,6 +48,7 @@ All iterate `loadResults.getAttributeRows()` and keep rows where `attributes.isA
 | `useNoteLabelBoolean(note, name)` | `[bool, setter]`; setter uses `attributes.setBooleanWithInheritance`. |
 | `useNoteLabelOptionalBool(note, name)` | `undefined` when the label is absent → distinguishes "unset" from "false". |
 | `useNoteLabelInt(note, name)` | parsed int, `undefined` when absent/non-finite. |
+| `useAttributeRevision(note)` | renders again on any attribute row that `isAffecting` the note, for a component that reads several labels itself (`note.getLabels()`, a model such as `reminder_model.ts`). Returns a growing number, for the dependencies of an effect. |
 
 ## Relations
 
@@ -153,6 +154,7 @@ All react to `loadResults.getOptionNames()` and persist via `options.save`.
 | `useColorScheme()` | `"dark"` / `"light"`, reacting to theme + `prefers-color-scheme`. |
 | `useDelayedVisibility(active, opts?)` | flicker-free loading phase `"hidden"` / `"visible"` / `"stalled"` (grace + min-visible + stall escalation). |
 | `useDebouncedValue(value, delay)` | the value, settled after `delay` ms without a change. |
+| `useLostFocus(focused, onLost)` | runs `onLost` after a render that removed or moved the focused element, to focus the entry in its place. Pass what has the focus, read from the DOM during the render. `SortableCard` and the notification panel use it. |
 
 ---
 

@@ -1,5 +1,6 @@
 import {
-    getImageAttachmentTitle, imageMimeForExtension, isAcceptedImageMime, isMarkdownMime, NoteType
+    getImageAttachmentTitle, imageMimeForExtension, isAcceptedImageMime, isMarkdownMime,
+    isReminderServiceLabel, NoteType
 } from "@triliumnext/commons";
 import mimeTypes from "mime-types";
 import sanitize from "sanitize-filename";
@@ -24,7 +25,7 @@ import { ValidationError } from "../../errors";
 import { extname } from "../utils/path";
 import { truncateUtf8Bytes } from "../utils/binary";
 import {
-    getArchivedLinkSuffix, getLinkAttachmentId, rewriteMarkdownContentLinks
+    getArchivedLinkSuffix, getLinkAttachmentId, mapStartTags, rewriteMarkdownContentLinks
 } from "./rewrite_links.js";
 import { stripListItemIds } from "./strip_list_item_ids.js";
 import { getVirtualNoteAssets, referenceAssetsAsAttachments, type VirtualNoteAsset } from "../virtual_notes.js";
@@ -186,7 +187,8 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
         meta.type = note.type;
         meta.mime = note.mime;
         meta.attributes = note.getOwnedAttributes()
-            .filter((attribute) => !isRebuiltOnImport(attribute))
+            .filter((attribute) => !isRebuiltOnImport(attribute)
+                && !isReminderServiceLabel(attribute.name))
             .map((attribute) => {
                 const attrMeta: AttributeMeta = {
                     type: attribute.type,
@@ -341,7 +343,7 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
         // typed as always present, so guard it explicitly rather than leaning on `attachmentTitle`
         // happening to be undefined in that case.
         const targetMeta = noteIdToMeta[targetNoteId];
-        const attachmentTitle = getImageAttachmentTitle(targetMeta?.type);
+        const attachmentTitle = getImageAttachmentTitle(targetMeta?.type, targetMeta?.mime);
         const attachmentMeta = targetMeta && attachmentTitle
             ? targetMeta.attachments?.find((attMeta) => attMeta.title === attachmentTitle)
             : undefined;
@@ -352,6 +354,10 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
     }
 
     function rewriteLinks(content: string, noteMeta: NoteMeta): string {
+        return mapStartTags(content, (tag) => rewriteTagLinks(tag, noteMeta));
+    }
+
+    function rewriteTagLinks(content: string, noteMeta: NoteMeta): string {
         content = content.replace(/src="[^"]*api\/images\/([a-zA-Z0-9_]+)\/[^"]*"/g, (match, targetNoteId) => {
             const url = getEmbeddedImageUrl(targetNoteId, noteMeta);
 

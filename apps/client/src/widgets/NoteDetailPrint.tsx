@@ -11,18 +11,19 @@ import type { ExtendedNoteType } from "./note_types";
 import { NoteListWithLinks } from "./react/NoteList";
 
 /**
- * Prints the note `NoteDetail` shows: through the print preview on Electron, from the screen for a
- * render note, and otherwise from the print page in a hidden iframe. `NoteDetail` imports this
- * module on the first print.
+ * Prints the note `NoteDetail` shows: through the print preview on Electron, with "Save as PDF"
+ * selected for a `pdf` destination, from the screen for a render note, and otherwise from the
+ * print page in a hidden iframe. `NoteDetail` imports this module on the first print.
  */
 export function printNote(
-    note: FNote, noteContext: NoteContext, container: HTMLElement | null, type: ExtendedNoteType | undefined
+    note: FNote, noteContext: NoteContext, container: HTMLElement | null, type: ExtendedNoteType | undefined,
+    destination?: "pdf"
 ) {
     // A render note prints from the screen, keeping its script's state.
     const liveTarget = getLivePrintTarget(container, type);
 
     if (isElectron() && noteContext.notePath) {
-        appContext.triggerCommand("showPrintPreview", { note, notePath: noteContext.notePath, liveTarget });
+        appContext.triggerCommand("showPrintPreview", { note, notePath: noteContext.notePath, liveTarget, destination });
         return;
     }
 

@@ -1,4 +1,4 @@
-import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
+import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
 import {
     getContentFormat, isNoteEmbed, type NoteSaveBase, type SaveConflictReason,
     type SaveConflictResponse, type SavedAttachmentBase, type SavedAttachmentRow,
@@ -10,9 +10,9 @@ import { parse as parseHtml } from "node-html-parser";
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
-import BAttribute from "../becca/entities/battribute.js";
+import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
-import BNote from "../becca/entities/bnote.js";
+import BNote, { matchAttachmentRows } from "../becca/entities/bnote.js";
 import { DetailedConflictError, ValidationError } from "../errors.js";
 import { getLog } from "../services/log.js";
 import protectedSessionService from "../services/protected_session.js";
@@ -24,6 +24,8 @@ import { getLinkTargetParameters } from "./export/rewrite_links.js";
 import imageService from "./image.js";
 import { downloadImages, storeLinkPreviewPictures } from "./image_download.js";
 import noteTypesService from "./note_types.js";
+import { getNotificationService } from "./notifications/index.js";
+import { getNotificationErrorCode } from "./notifications/model.js";
 import optionService from "./options.js";
 import revisionService from "./revisions.js";
 import { evaluateTemplateSafe } from "./safe_template.js";
@@ -32,7 +34,7 @@ import { getSql } from "./sql/index.js";
 import type TaskContext from "./task_context.js";
 import { decodeBase64, decodeUtf8, encodeBase64 } from "./utils/binary.js";
 import date_utils from "./utils/date.js";
-import { isValidEntityId, newEntityId, replaceAll, toMap, unescapeHtml } from "./utils/index.js";
+import { isValidEntityId, newEntityId, replaceAll, unescapeHtml } from "./utils/index.js";
 import ws from "./ws.js";
 
 interface FoundLink {
@@ -122,7 +124,7 @@ function copyChildAttributes(parentNote: BNote, childNote: BNote, isTypeDefaulte
     const hasUserChosenTemplate = childNote.hasOwnedRelation("template");
 
     for (const attr of parentNote.getAttributes()) {
-        if (attr.name.startsWith("child:")) {
+        if (attr.name.startsWith("child:") && !isReminderServiceLabel(attr.name)) {
             const name = attr.name.substring(6);
 
             if (attr.type === "relation" && name === "template") {
@@ -342,6 +344,9 @@ function createNewNote(params: NoteParams): {
 
             // Create attributes atomically.
             for (const attribute of params.attributes || []) {
+                if (isReminderServiceLabel(attribute.name)) {
+                    continue;
+                }
                 new BAttribute({
                     ...attribute,
                     noteId: note.noteId
@@ -422,8 +427,9 @@ function createNewNoteWithTarget(target: "into" | "after" | "before", targetBran
         const parentNote = becca.notes[rawParams.parentNoteId];
 
         // code note type can be inherited, otherwise "text" is the default
-        rawParams.type = parentNote.type === "code" ? "code" : "text";
-        rawParams.mime = parentNote.type === "code" ? parentNote.mime : "text/html";
+        const inheritsCode = parentNote.type === "code" && !parentNote.isHandwriting();
+        rawParams.type = inheritsCode ? "code" : "text";
+        rawParams.mime = inheritsCode ? parentNote.mime : "text/html";
         // the type is not an explicit user choice, so a child:template of another type may still convert the note
         rawParams.isTypeDefaulted = true;
     }
@@ -499,6 +505,9 @@ function protectNote(note: BNote, protect: boolean) {
         }
 
         revisionService.protectRevisions(note);
+        if (protect) {
+            protectNotificationsAbout(note.noteId);
+        }
 
         for (const attachment of note.getAttachments()) {
             if (protect !== attachment.isProtected) {
@@ -521,6 +530,19 @@ function protectNote(note: BNote, protect: boolean) {
         log.error(`Could not un/protect note '${note.noteId}'`);
 
         throw e;
+    }
+}
+
+/**
+ * Moves the text of the note's notifications to their private text. A failure protects the note
+ * all the same: housekeeping then drops the text that it left in their rows.
+ */
+function protectNotificationsAbout(noteId: string) {
+    try {
+        getNotificationService().protectNotificationsAbout(noteId);
+    } catch (e) {
+        const code = getNotificationErrorCode(e);
+        getLog().error(`Could not make the notifications of note '${noteId}' private: ${code}.`);
     }
 }
 
@@ -552,12 +574,8 @@ function writeExtractedText(blobId: string | undefined, extractedText: string, i
         return;
     }
 
-    getSql().execute(
-        /*sql*/`UPDATE blobs SET textRepresentation = ? WHERE blobId = ?`,
-        [blobService.encryptTextRepresentation(extractedText, isProtected), blobId]
-    );
-
-    entityChangesService.putBlobEntityChange(blobId);
+    entityChangesService.putBlobTextRepresentation(
+        blobId, blobService.encryptTextRepresentation(extractedText, isProtected));
 }
 
 export function checkImageAttachments(note: BNote, content: string) {
@@ -577,15 +595,17 @@ export function checkImageAttachments(note: BNote, content: string) {
     if (!isCanvas) {
         let match;
 
-        // Spreadsheet and mind map content is JSON storing images as bare
+        // Spreadsheet, mind map and handwriting content is JSON storing images as bare
         // `api/attachments/{id}/image/...` URLs (no `src="..."` wrapper), so they scan with the same
         // loose pattern as Markdown.
-        const patterns: { pattern: RegExp, previewPicture?: boolean }[] = (note.isMarkdown() || note.type === "spreadsheet" || note.type === "mindMap")
+        const patterns: { pattern: RegExp, previewPicture?: boolean }[] = (note.isMarkdown() || note.type === "spreadsheet" || note.type === "mindMap" || note.isHandwriting())
             ? [
                 // ![...](api/attachments/{id}/image/...) or similar markdown image syntax
                 { pattern: /api\/attachments\/([a-zA-Z0-9_]+)\/image/g },
                 // [...](#root/{noteId}?viewMode=attachments&attachmentId={id})
-                { pattern: /attachmentId=([a-zA-Z0-9_]+)/g }
+                { pattern: /attachmentId=([a-zA-Z0-9_]+)/g },
+                // "pdfs":["api/attachments/{id}/open"], the PDFs whose pages lie on a handwriting note's sheets
+                ...(note.isHandwriting() ? [ { pattern: /api\/attachments\/([a-zA-Z0-9_]+)\/open/g } ] : [])
             ]
             : [
                 // <img src="api/attachments/{id}/image/...">
@@ -638,6 +658,11 @@ export function checkImageAttachments(note: BNote, content: string) {
 
         // Likewise for the mind map SVG export preview, which the map JSON never references.
         if (note.type === "mindMap" && attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap) {
+            continue;
+        }
+
+        // Likewise for the picture of a handwriting note, which its JSON never references.
+        if (note.isHandwriting() && attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting) {
             continue;
         }
 
@@ -712,6 +737,8 @@ export function checkImageAttachments(note: BNote, content: string) {
         // at the foreign attachment made them resolve to another note's picture until a later save
         // happened to fix one more, each one announcing itself with a toast.
         content = replaceAll(content, `api/attachments/${unknownAttachment.attachmentId}/image`, `api/attachments/${localAttachment.attachmentId}/image`);
+        // Likewise for the PDF of a handwriting note.
+        content = replaceAll(content, `api/attachments/${unknownAttachment.attachmentId}/open`, `api/attachments/${localAttachment.attachmentId}/open`);
         // Replace reference links, keeping the `LINK_TARGET_PARAMS` of each, such as a PDF page.
         const localHref = `#root/${localAttachment.ownerId}?viewMode=attachments`
             + `&amp;attachmentId=${localAttachment.attachmentId}`;
@@ -916,7 +943,7 @@ function saveBookmarks(note: BNote, content: string) {
 }
 
 function findInternalLinks(content: string, foundLinks: FoundLink[]) {
-    const re = /href="[^"]*#root[a-zA-Z0-9_\/]*\/([a-zA-Z0-9_]+)\/?(?:\?[^"]*)?"/g;
+    const re = /href="[^"]*#root(?=\/)[a-zA-Z0-9_\/]*\/([a-zA-Z0-9_]+)\/?(?:\?[^"]*)?"/g;
     let match;
 
     while ((match = re.exec(content))) {
@@ -927,7 +954,7 @@ function findInternalLinks(content: string, foundLinks: FoundLink[]) {
     }
 
     // removing absolute references to server to keep it working between instances
-    return content.replace(/href="[^"]*#root/g, 'href="#root');
+    return content.replace(/href="[^"]*#root(?=[/?"])/g, 'href="#root');
 }
 
 function findMarkdownImageLinks(content: string, foundLinks: FoundLink[]) {
@@ -954,8 +981,8 @@ function findMarkdownInternalLinks(content: string, foundLinks: FoundLink[]) {
         });
     }
 
-    // [[noteId]] or [[noteId?query]] wiki-links
-    const wikiLinkRe = /\[\[([a-zA-Z0-9_]+)(?:\?[^[\]]*)?\]\]/g;
+    // [[noteId]] or [[root/parent/noteId]] wiki-links, each with an optional ?query
+    const wikiLinkRe = /\[\[(?:[a-zA-Z0-9_]+\/)*([a-zA-Z0-9_]+)(?:\?[^[\]]*)?\]\]/g;
 
     while ((match = wikiLinkRe.exec(content))) {
         foundLinks.push({
@@ -1123,6 +1150,28 @@ function collectMindMapLinks(value: unknown, foundLinks: FoundLink[]) {
 }
 
 /**
+ * Finds the notes that the text boxes of a handwriting note link to, from the HTML of each box,
+ * and the notes that its note boxes show. The boxes are the `objects` whose `o` is `"text"` and
+ * `"note"`.
+ */
+function findHandwritingLinks(content: string, foundLinks: FoundLink[]) {
+    type SavedObject = { o?: unknown, html?: unknown, noteId?: unknown } | null;
+    let saved: { objects?: unknown };
+    try {
+        saved = JSON.parse(content) ?? {};
+    } catch {
+        return;
+    }
+    const objects: SavedObject[] = Array.isArray(saved.objects) ? saved.objects : [];
+    for (const object of objects) {
+        if (object?.o === "text" && typeof object.html === "string") findInternalLinks(object.html, foundLinks);
+        if (object?.o === "note" && typeof object.noteId === "string") {
+            foundLinks.push({ name: "includeNoteLink", value: object.noteId });
+        }
+    }
+}
+
+/**
  * Derives a plain-text attachment title from the inner HTML of an inline
  * attachment's link label: strips tags, decodes HTML entities, collapses
  * whitespace and trims.
@@ -1188,7 +1237,7 @@ function stripStaleSrcset(content: string): string {
 
 
 export function saveLinks(note: BNote, content: string | Uint8Array) {
-    if ((note.type !== "text" && note.type !== "relationMap" && note.type !== "llmChat" && note.type !== "spreadsheet" && note.type !== "canvas" && note.type !== "mindMap" && !note.isMarkdown()) || (note.isProtected && !protectedSessionService.isProtectedSessionAvailable())) {
+    if ((note.type !== "text" && note.type !== "relationMap" && note.type !== "llmChat" && note.type !== "spreadsheet" && note.type !== "canvas" && note.type !== "mindMap" && !note.isHandwriting() && !note.isMarkdown()) || (note.isProtected && !protectedSessionService.isProtectedSessionAvailable())) {
         return {
             forceFrontendReload: false,
             content
@@ -1228,6 +1277,12 @@ export function saveLinks(note: BNote, content: string | Uint8Array) {
         // Mind map node images are stored as attachments referenced by URL from the map JSON; scan
         // for orphans (inserted-then-removed images) so they get scheduled for erasure.
         ({ forceFrontendReload, content } = checkImageAttachments(note, content));
+    } else if (note.isHandwriting() && typeof content === "string") {
+        findHandwritingLinks(content, foundLinks);
+        // The images of a handwriting note are attachments referenced by URL from its JSON; scan for
+        // orphans (inserted-then-removed images) so they get scheduled for erasure, and for the
+        // images of the note it was duplicated from, which it takes copies of.
+        ({ forceFrontendReload, content } = checkImageAttachments(note, content));
     } else if (note.type === "relationMap" && typeof content === "string") {
         findRelationMapLinks(content, foundLinks);
     } else if (note.type === "llmChat" && typeof content === "string") {
@@ -1236,7 +1291,8 @@ export function saveLinks(note: BNote, content: string | Uint8Array) {
         throw new Error(`Unrecognized type '${note.type}'`);
     }
 
-    const existingLinks = note.getRelations().filter((rel) => ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(rel.name));
+    // The links that the note inherits belong to the content of its template.
+    const existingLinks = note.getOwnedRelations().filter((rel) => ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(rel.name));
 
     for (const foundLink of foundLinks) {
         const targetNote = becca.notes[foundLink.value];
@@ -1299,7 +1355,7 @@ export interface SavePrecondition {
 /** An attachment row of a save, as the client sends it. */
 type AttachmentSaveRow = Omit<AttachmentRow, "ownerId">
     & Partial<Pick<AttachmentRow, "ownerId">>
-    & Pick<SavedAttachmentRow, "blobId">;
+    & Pick<SavedAttachmentRow, "blobId" | "isDeleted">;
 
 /**
  * Saves `content` and the `attachments` rows as the content of the note `noteId`, and returns
@@ -1338,12 +1394,18 @@ function updateNoteData(
     // Saved before the links, so that `checkImageAttachments()` reads the drawings of this save.
     const savedAttachments: SavedAttachmentBase[] = [];
     if (attachments?.length > 0) {
-        const existingAttachmentsByTitle = toMap(note.getAttachments(), "title");
+        const matches = matchAttachmentRows(note.getAttachments(), attachments);
+        for (const [ row, attachment ] of matches) {
+            if (row.isDeleted) attachment.markAsDeleted();
+        }
 
         for (const row of attachments) {
+            if (row.isDeleted) continue;
+
             const { attachmentId, role, mime, title, position } = row;
+            const existing = matches.get(row);
             // An attachment deleted since the client read it, or one of another note, is not saved.
-            if (attachmentId && becca.getAttachment(attachmentId)?.ownerId !== noteId) {
+            if (attachmentId && !existing) {
                 getLog().info(
                     `Skipped attachment '${attachmentId}', which note '${noteId}' does not own.`
                 );
@@ -1353,7 +1415,6 @@ function updateNoteData(
             const decodedContent = row.encoding === "base64" && typeof row.content === "string"
                 ? decodeBase64(row.content) : row.content;
 
-            const existing = existingAttachmentsByTitle.get(title);
             let attachment: BAttachment;
             if (attachmentId || !existing) {
                 attachment = note.saveAttachment({
@@ -1391,8 +1452,8 @@ function updateNoteData(
 
 /**
  * Throws a {@link DetailedConflictError} when `note` has another format or another version than
- * `precondition` names, or when an attachment row does not hold: one that replaces an attachment
- * at another blob, or one that creates an attachment whose title the note has.
+ * `precondition` names, or when an attachment row does not hold: one that replaces or deletes an
+ * attachment at another blob, or one that creates an attachment whose title the note has.
  */
 function checkSavePrecondition(
     note: BNote,
@@ -1406,8 +1467,9 @@ function checkSavePrecondition(
             `Note '${note.noteId}' has another format than the save is based on.`, attachments);
     }
 
+    const matches = matchAttachmentRows(note.getAttachments(), attachments);
     const isSameVersion = note.blobId === base.blobId
-        && attachments.every((row) => isAttachmentRowValid(note, row));
+        && attachments.every((row) => isAttachmentRowValid(matches.get(row), row));
     if (!isSameVersion) {
         throw createSaveConflict(note, "version",
             `Note '${note.noteId}' has changed since the version that the save is based on.`,
@@ -1418,11 +1480,10 @@ function checkSavePrecondition(
 /** The attachments of `note` that `rows` name, by ID or by title, as the note has them now. */
 function getNamedAttachments(note: BNote, rows: AttachmentSaveRow[]): SavedAttachmentBase[] {
     const named: SavedAttachmentBase[] = [];
+    const matches = matchAttachmentRows(note.getAttachments(), rows);
     for (const row of rows) {
-        const attachment = row.attachmentId
-            ? becca.getAttachment(row.attachmentId)
-            : note.getAttachmentByTitle(row.title);
-        if (attachment?.ownerId === note.noteId && attachment.attachmentId && attachment.blobId) {
+        const attachment = matches.get(row);
+        if (attachment?.attachmentId && attachment.blobId) {
             const { attachmentId, title, blobId } = attachment;
             named.push({ attachmentId, title, blobId });
         }
@@ -1430,13 +1491,17 @@ function getNamedAttachments(note: BNote, rows: AttachmentSaveRow[]): SavedAttac
     return named;
 }
 
-/** Whether the attachment row `row` of a save with a base can be saved into `note`. */
-function isAttachmentRowValid(note: BNote, row: AttachmentSaveRow) {
-    if (!row.attachmentId) {
-        return !note.getAttachmentByTitle(row.title);
-    }
-    const attachment = becca.getAttachment(row.attachmentId);
-    return !row.blobId || attachment?.ownerId !== note.noteId || attachment.blobId === row.blobId;
+/** Whether a save with a base can replace or delete `attachment`, the one that `row` names. */
+function isAttachmentRowValid(attachment: BAttachment | undefined, row: AttachmentSaveRow) {
+    return !attachment || attachment.blobId === row.blobId
+        || (!!row.attachmentId && !row.blobId)
+        // The save is repeated, as its answer got lost.
+        || (!row.isDeleted && isSameContent(attachment, row));
+}
+
+function isSameContent(attachment: BAttachment, row: AttachmentSaveRow) {
+    const content: string | Uint8Array = attachment.getContent();
+    return content === row.content;
 }
 
 function createSaveConflict(
@@ -1593,7 +1658,10 @@ function restoreNoteAndDescendants(noteRow: NoteRow, deleteId: string, taskConte
 
     for (const attributeRow of attributeRows) {
         // relation might point to a note which hasn't been undeleted yet and would thus throw up
-        new BAttribute(attributeRow).save({ skipValidation: true });
+        new BAttribute(attributeRow).save({
+            skipValidation: true,
+            writer: isReminderServiceLabel(attributeRow.name) ? REMINDER_WRITE : undefined
+        });
     }
 
     const attachmentRows = sql.getRows<AttachmentRow>(
@@ -1647,8 +1715,9 @@ const SCANNED_ON_IMPORT: NoteType[] = ["text", "relationMap", "mindMap", "llmCha
 function scanForLinks(note: BNote, content: string | Uint8Array) {
     // Scanned here as well as on save, so that a note arriving by import carries its links to the
     // notes it points at without having to be opened and edited first. A Markdown note is asked
-    // separately: it is a `code` note, whose type alone says nothing about the links it holds.
-    if (!note || !(SCANNED_ON_IMPORT.includes(note.type) || note.isMarkdown())) {
+    // separately: it is a `code` note, whose type alone says nothing about the links it holds. So
+    // is a handwriting note, which is scanned for the images it takes copies of.
+    if (!note || !(SCANNED_ON_IMPORT.includes(note.type) || note.isMarkdown() || note.isHandwriting())) {
         return;
     }
 
@@ -1777,8 +1846,12 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         }
 
         newNote.setContent(content);
+        duplicateAttachments(origNote, newNote);
 
         for (const attribute of origNote.getOwnedAttributes()) {
+            if (isReminderServiceLabel(attribute.name)) {
+                continue;
+            }
             const attr = new BAttribute({
                 ...attribute,
                 attributeId: undefined,
@@ -1826,6 +1899,21 @@ function duplicateSubtreeInner(origNote: BNote, origBranch: BBranch | null | und
         branch: createDuplicatedBranch()
     };
 
+}
+
+/**
+ * Copies the attachments of `origNote` to `newNote`, apart from those scheduled for erasure. A
+ * canvas refers to its images by the title of the attachment, so its copies are found as they
+ * are. Content that names an attachment by its ID still names the original: for those,
+ * `checkImageAttachments()` finds the copy by its role and its blob, and rewrites the content.
+ */
+function duplicateAttachments(origNote: BNote, newNote: BNote) {
+    for (const attachment of origNote.getAttachments()) {
+        if (attachment.utcDateScheduledForErasureSince) continue;
+        const copy = attachment.copy();
+        copy.ownerId = newNote.noteId;
+        copy.setContent(attachment.getContent(), { forceSave: true });
+    }
 }
 
 function getNoteIdMapping(origNote: BNote) {

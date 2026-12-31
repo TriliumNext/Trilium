@@ -202,6 +202,10 @@ html body .dropdown-item[disabled] {
     color: var(--menu-item-group-header-color) !important;
 }
 
+.dropdown-menu li:first-child > h6 {
+    padding-top: 4px;
+}
+
 /* The delimiter line */
 .dropdown-menu h6::before,
 .excalidraw .dropdown-menu-container .dropdown-menu-group-title::before,

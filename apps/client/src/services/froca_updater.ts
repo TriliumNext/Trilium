@@ -1,15 +1,17 @@
 import type { AttachmentRow, OptionNames } from "@triliumnext/commons";
+import { PLUGIN_OPTION_PREFIX } from "@triliumnext/commons/src/lib/shared_constants.js";
 
 import appContext from "../components/app_context.js";
 import FAttachment, { type FAttachmentRow } from "../entities/fattachment.js";
 import FAttribute, { type FAttributeRow } from "../entities/fattribute.js";
 import FBranch, { type FBranchRow } from "../entities/fbranch.js";
 import type { default as FNote, FNoteRow } from "../entities/fnote.js";
-import type { EntityChange } from "../server_types.js";
+import type { EntityChange, EntityType } from "../server_types.js";
 import froca from "./froca.js";
 import { invalidateNoteImages } from "./image_urls.js";
 import LoadResults from "./load_results.js";
 import noteAttributeCache from "./note_attribute_cache.js";
+import notificationStore from "./notifications.js";
 import options from "./options.js";
 
 async function processEntityChanges(changes: EntityChange[]) {
@@ -33,6 +35,10 @@ async function processEntityChanges(changes: EntityChange[]) {
                 if (attributeEntity.name === "openNoteContexts") {
                     continue; // only noise
                 }
+                if (attributeEntity.name.startsWith(PLUGIN_OPTION_PREFIX)) {
+                    loadResults.addPluginOption(attributeEntity.name);
+                    continue;
+                }
 
                 options.set(attributeEntity.name as OptionNames, attributeEntity.value);
                 loadResults.addOption(attributeEntity.name as OptionNames);
@@ -40,15 +46,24 @@ async function processEntityChanges(changes: EntityChange[]) {
                 processAttachment(loadResults, ec);
             } else if (ec.entityName === "blobs") {
                 // NOOP - these entities are handled at the backend level and don't require frontend processing
+            } else if (NOTIFICATION_ENTITY_NAMES.has(ec.entityName)) {
+                // Not part of froca: the notification store takes them below.
             } else if (ec.entityName === "etapi_tokens") {
                 loadResults.hasEtapiTokenChanges = true;
             } else {
                 throw new Error(`Unknown entityName '${ec.entityName}'`);
             }
         } catch (e: any) {
-            throw new Error(`Can't process entity ${JSON.stringify(ec)} with error ${e.message} ${e.stack}`);
+            const loggable = JSON.stringify(getLoggableEntityChange(ec));
+            throw new Error(`Can't process entity ${loggable} with error ${e.message} ${e.stack}`);
         }
     }
+
+    notificationStore.applyEntityChanges(
+        entityChanges.filter(({ entityName }) => NOTIFICATION_ENTITY_NAMES.has(entityName)));
+    notificationStore.applyEtapiTokenChanges(entityChanges
+        .filter(({ entityName }) => entityName === "etapi_tokens")
+        .map(({ entityId }) => entityId));
 
     // froca is supposed to contain all notes currently being visible to the users in the tree / otherwise being processed
     // and their complete "ancestor relationship", so it's always possible to go up in the hierarchy towards the root.
@@ -85,6 +100,34 @@ async function processEntityChanges(changes: EntityChange[]) {
             noteAttributeCache.invalidate();
         }
 
+        await appContext.triggerEvent("entitiesReloaded", { loadResults });
+    }
+}
+
+/**
+ * Reloads the content of the notes and attachments whose blob `blobId` the backend has just
+ * downloaded from the sync server. Filling a stub changes no entity, so no entity change reports it.
+ */
+async function processDownloadedBlob(blobId: string) {
+    const loadResults = new LoadResults([]);
+    const noteIds: string[] = [];
+
+    for (const note of Object.values(froca.notes)) {
+        if (note.blobId === blobId) {
+            delete froca.blobPromises[`notes-${note.noteId}`];
+            loadResults.addNoteContent(note.noteId, "");
+            noteIds.push(note.noteId);
+        }
+    }
+    for (const attachment of Object.values(froca.attachments)) {
+        if (attachment.blobId === blobId) {
+            delete froca.blobPromises[`attachments-${attachment.attachmentId}`];
+            noteIds.push(attachment.ownerId);
+        }
+    }
+
+    invalidateNoteImages(noteIds);
+    if (!loadResults.isEmpty()) {
         await appContext.triggerEvent("entitiesReloaded", { loadResults });
     }
 }
@@ -378,6 +421,22 @@ function getImageNoteIds(entityChanges: EntityChange[]) {
     return noteIds;
 }
 
+const NOTIFICATION_ENTITY_NAMES = new Set<EntityType>([
+    "notifications", "notification_marks", "notification_private_texts",
+    "notification_channel_records"
+]);
+
+/**
+ * A change as the console and error messages show it. A change of notifications shows its entity,
+ * its ID and its number only, since its row can hold private text.
+ */
+export function getLoggableEntityChange(ec: EntityChange) {
+    return NOTIFICATION_ENTITY_NAMES.has(ec.entityName)
+        ? { entityName: ec.entityName, entityId: ec.entityId, id: ec.id }
+        : ec;
+}
+
 export default {
-    processEntityChanges
+    processEntityChanges,
+    processDownloadedBlob
 };

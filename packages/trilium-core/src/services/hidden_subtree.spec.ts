@@ -2,6 +2,7 @@ import type { HiddenSubtreeItem } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { getContext } from "./context.js";
@@ -68,7 +69,8 @@ describe("hidden_subtree (real DB)", () => {
             // directly under _hidden. (_help is deliberately absent: it is a virtual
             // subtree owned by the in-app help provider, not by checkHiddenSubtree —
             // see in_app_help.spec.ts.)
-            for (const childId of ["_search", "_options", "_taskStates", "_lbRoot"]) {
+            const containers = [ "_search", "_options", "_taskStates", "_lbRoot", "_resources" ];
+            for (const childId of containers) {
                 const child = becca.notes[childId];
                 expect(child, `${childId} should exist`).toBeDefined();
                 expect(
@@ -81,6 +83,15 @@ describe("hidden_subtree (real DB)", () => {
             const taskStateNone = becca.notes["_taskStateNone"];
             expect(taskStateNone).toBeDefined();
             expect(taskStateNone.getParentBranches().some((b) => b.parentNoteId === "_taskStates")).toBe(true);
+        });
+
+        it("creates the list of reminders, which keeps the hoisting and the content width", () => {
+            const list = becca.notes["_reminderList"];
+            expect(list?.type).toBe("contentWidget");
+            expect(list?.getParentBranches().some((b) => b.parentNoteId === "_hidden")).toBe(true);
+            expect(list?.hasOwnedLabel("keepCurrentHoisting")).toBe(true);
+            expect(list?.hasOwnedLabel("fullContentWidth")).toBe(false);
+            expect(list?.getOwnedLabelValue("iconClass")).toBe("bx bx-alarm-exclamation");
         });
 
         it("derives an iconClass label from the item icon", () => {
@@ -126,11 +137,28 @@ describe("hidden_subtree (real DB)", () => {
         it("marks the settings pages that have nothing to set in the standalone build", () => {
             // The client's settings navigation reads these (isOptionPageVisibleOnPlatform); a rename
             // here would silently put the pages back rather than fail anywhere.
-            for (const pageId of [ "_optionsPassword", "_optionsEtapi" ]) {
-                expect(becca.notes[pageId]?.isLabelTruthy("notInStandalone"), pageId).toBe(true);
-            }
+            expect(becca.notes._optionsEtapi?.isLabelTruthy("notInStandalone")).toBe(true);
             // Not a blanket mark: the pages that do apply everywhere carry nothing.
             expect(becca.notes._optionsAppearance?.isLabelTruthy("notInStandalone")).toBe(false);
+        });
+
+        it("removes the #notInStandalone label earlier versions wrote on the password page", () => {
+            const passwordPage = becca.getNoteOrThrow("_optionsPassword");
+            getContext().init(() => {
+                new BAttribute({
+                    attributeId: "_optionsPassword_lnotInStandalone",
+                    noteId: "_optionsPassword",
+                    type: "label",
+                    name: "notInStandalone",
+                    value: ""
+                }).save();
+            });
+            expect(passwordPage.isLabelTruthy("notInStandalone")).toBe(true);
+
+            checkHiddenSubtree();
+
+            expect(passwordPage.isLabelTruthy("notInStandalone")).toBe(false);
+            expect(passwordPage.getOwnedLabelValue("iconClass")).toBe("bx bx-lock");
         });
     });
 
@@ -260,6 +288,12 @@ describe("hidden_subtree (real DB)", () => {
             checkHiddenSubtree();
 
             expect(pageOrder()).toEqual(before);
+        });
+
+        it("lists the notifications page right above the sync page", () => {
+            const order = pageOrder();
+            expect(order.indexOf("_optionsNotifications")).toBeGreaterThan(-1);
+            expect(order.indexOf("_optionsSync") - order.indexOf("_optionsNotifications")).toBe(1);
         });
 
         it("leaves a group the user arranges alone, the launcher bar declaring no order", () => {

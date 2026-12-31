@@ -42,13 +42,13 @@ export default function Render(props: TypeWidgetProps) {
 
     if (disabledRenderNote) {
         return isReadOnly
-            ? <NoItems icon="bx bx-extension" text={t("render.disabled_read_only")} />
+            ? <NoItems icon="bx bx-detail" text={t("render.disabled_read_only")} />
             : <DisabledRender {...props} />;
     }
 
     if (!renderNote) {
         return isReadOnly
-            ? <NoItems icon="bx bx-extension" text={t("render.nothing_to_display")} />
+            ? <NoItems icon="bx bx-detail" text={t("render.nothing_to_display")} />
             : <SetupRenderContent {...props} />;
     }
 
@@ -118,7 +118,7 @@ function RenderContent({ note, noteContext, ntxId }: TypeWidgetProps) {
 function DisabledRender({ note }: TypeWidgetProps) {
     return (
         <SetupForm
-            icon="bx bx-extension"
+            icon="bx bx-detail"
             inAppHelpPage={HELP_PAGE}
         >
             <p>{t("render.disabled_description")}</p>
@@ -135,7 +135,7 @@ function DisabledRender({ note }: TypeWidgetProps) {
 function SetupRenderContent({ note }: TypeWidgetProps) {
     return (
         <SetupForm
-            icon="bx bx-extension"
+            icon="bx bx-detail"
             inAppHelpPage={HELP_PAGE}
         >
             <FormGroup name="render-target-note" label={t("render.setup_title")}>

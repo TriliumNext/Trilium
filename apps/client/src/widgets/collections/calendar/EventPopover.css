@@ -102,3 +102,13 @@
     overflow: visible;
     scrollbar-gutter: auto;
 }
+
+.calendar-event-occurrence {
+    .calendar-event-occurrence-hint {
+        margin: 0;
+        /* The row's icon column plus its 6px gap, so the hint lines up with the date. */
+        padding-inline-start: calc(var(--icon-button-size) + 6px);
+        font-size: 0.85em;
+        color: var(--muted-text-color);
+    }
+}

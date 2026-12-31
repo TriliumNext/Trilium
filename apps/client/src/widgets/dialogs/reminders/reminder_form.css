@@ -1,0 +1,17 @@
+.reminder-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    > .reminder-form-class {
+        align-self: center;
+    }
+
+    > .admonition {
+        margin: 0;
+    }
+
+    &.reminder-form-desktop .tn-card {
+        container-type: normal;
+    }
+}

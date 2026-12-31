@@ -6,8 +6,9 @@
  *      they hold a breaking change, a highlight, a compatibility change or a new feature, when the
  *      sync or database version changed, or when there are many of them; a minor one
  *      (0.106.1 → 0.106.2) for a few fixes;
- *   3. drafts the release note when there is none, registers it in `!!!meta.json`, warns about the
- *      entries changed after it, then consumes the entries and commits the note;
+ *   3. drafts the release note when there is none, registers it in `!!!meta.json`, removes the
+ *      notes of its pre-releases for a final release, warns about the entries changed after it,
+ *      then consumes the entries and commits the note;
  *   4. sets the root `package.json` version, propagates it with `chore:update-version`, commits it
  *      and runs the release pre-flight check;
  *   5. tags the commit, pushes the branch and the tag, which starts the Release workflow;
@@ -266,6 +267,48 @@ export function registerReleaseNote(source: string, version: string, noteId: str
     return JSON.stringify(meta, null, 4);
 }
 
+/**
+ * Removes the notes of the pre-releases of `version` (`v0.107.0-rc.1` for `v0.107.0`) from the
+ * Release Notes folder of `!!!meta.json` and numbers the remaining notes again, as the docs sync
+ * does. The final note lists every change of its pre-releases, and Trilium's natural title sort
+ * would list them above it. Returns the files of the removed notes, relative to the folder.
+ */
+export function dropPreReleaseNotes(source: string, version: string) {
+    const release = parseVersion(version);
+    const meta = JSON.parse(source);
+    const folder = meta.files?.[0];
+    if (!release || release.preRelease || !folder?.children) {
+        return { source, files: [] };
+    }
+
+    interface NoteMeta {
+        title: string;
+        notePosition: number;
+        dataFileName?: string;
+        attachments?: { dataFileName?: string }[];
+    }
+    const children: NoteMeta[] = folder.children;
+    const isPreRelease = (child: NoteMeta) => {
+        const note = parseVersion(child.title);
+        return !!note?.preRelease
+            && compareVersions({ ...note, preRelease: undefined }, release) === 0;
+    };
+    const dropped = children.filter(isPreRelease);
+    if (dropped.length === 0) {
+        return { source, files: [] };
+    }
+
+    folder.children = children.filter((child) => !isPreRelease(child));
+    for (const [ index, child ] of folder.children.entries()) {
+        child.notePosition = (index + 1) * 10;
+    }
+    const files = dropped.flatMap((child) => [
+        child.dataFileName,
+        ...(child.attachments ?? []).map((attachment) => attachment.dataFileName)
+    ]).filter((file): file is string => !!file);
+    return { source: JSON.stringify(meta, null, 4), files };
+}
+
 function checkBranch(branch: string) {
     if (branch === "HEAD") {
         throw new Error("HEAD is detached; check out the branch to release from.");
@@ -372,6 +415,13 @@ async function prepareReleaseNote(rl: Interface, version: string) {
     const registered = registerReleaseNote(meta, version, randomNoteId());
     if (registered !== meta) {
         write(NOTES_META_PATH, registered, `register ${version} in the Release Notes folder`);
+    }
+    const { source: pruned, files } = dropPreReleaseNotes(registered, version);
+    if (files.length > 0) {
+        write(NOTES_META_PATH, pruned, `remove the pre-release notes of ${version}`);
+        for (const file of files) {
+            remove(join(NOTES_DIR, file));
+        }
     }
 
     for (;;) {
@@ -615,6 +665,15 @@ function write(path: string, content: string, description: string) {
     }
     writeFileSync(path, content);
     console.log(`Updated ${relative(ROOT, path)}: ${description}.`);
+}
+
+function remove(path: string) {
+    if (dryRun) {
+        console.log(`[dry-run] delete ${relative(ROOT, path)}`);
+        return;
+    }
+    rmSync(path, { force: true });
+    console.log(`Deleted ${relative(ROOT, path)}.`);
 }
 
 /** Runs a command that changes the repository; under `--dry-run`, prints it instead. */

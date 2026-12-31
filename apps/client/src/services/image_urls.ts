@@ -44,6 +44,7 @@ export function resolveContentImageUrls(html: string) {
 
     return html.replace(CONTENT_IMAGE_URL, (match, attribute: string, noteId?: string,
         attachmentId?: string) => {
+        /* v8 ignore next -- `CONTENT_IMAGE_URL` captures either a note id or an attachment id */
         const target = noteId ? { noteId } : { attachmentId: attachmentId ?? "" };
         const url = resolveImageUrl?.(target);
         return url ? `${attribute}="${url}"` : match;

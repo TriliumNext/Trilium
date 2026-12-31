@@ -75,7 +75,11 @@ function DiffHunk({ edit, markdown }: { edit: NoteContentEdit; markdown: boolean
             {diffBlocks(edit.oldText, edit.newText).map((block, idx) => (
                 <div key={idx} className={`llm-diff-block llm-diff-block-${block.type}`}>
                     {markdown
-                        ? <ReadOnlyTextContent html={renderMarkdown(block.text)} className="llm-chat-markdown" />
+                        ? <ReadOnlyTextContent
+                            html={renderMarkdown(block.text)}
+                            className="llm-chat-markdown"
+                            hasStaticCode
+                        />
                         : <div className="llm-diff-code">{block.text || " "}</div>}
                 </div>
             ))}

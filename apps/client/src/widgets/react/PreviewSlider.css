@@ -1,0 +1,30 @@
+.preview-slider {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 232px;
+    padding: 4px 10px;
+
+    .preview-slider-preview {
+        display: flex;
+        justify-content: center;
+    }
+
+    .preview-slider-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        .slider {
+            flex: 1;
+            width: auto;
+            min-width: 0;
+        }
+    }
+
+    .preview-slider-value {
+        min-width: 3ch;
+        text-align: end;
+        font-variant-numeric: tabular-nums;
+    }
+}

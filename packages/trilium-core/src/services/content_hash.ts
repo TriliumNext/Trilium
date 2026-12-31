@@ -1,3 +1,4 @@
+import entity_constructor from "../becca/entity_constructor.js";
 import eraseService from "./erase.js";
 import { getLog } from "./log.js";
 import { getSql } from "./sql/index.js";
@@ -70,6 +71,12 @@ function getEntityHashes() {
     const hashMap: Record<string, SectorHash> = {};
 
     for (const [entityName, entityId, hash, isErased] of hashRows) {
+        // `updateEntities()` skips a kind this version does not know, such as one a migration
+        // removed, so a peer never receives its changes and the hashes could never match.
+        if (!entity_constructor.isEntityName(entityName)) {
+            continue;
+        }
+
         const entityHashMap = (hashMap[entityName] = hashMap[entityName] || {});
 
         const sector = entityId[0];
@@ -98,9 +105,14 @@ function checkContentHashes(otherHashes: Record<string, SectorHash>) {
     const entityHashes = getEntityHashes();
     const failedChecks: FailedCheck[] = [];
 
-    for (const entityName in entityHashes) {
-        const thisSectorHashes: SectorHash = entityHashes[entityName];
-        const otherSectorHashes: SectorHash = otherHashes[entityName] || {};
+    // The entity kinds of both sides, so that a kind only one side holds fails in every sector.
+    // An older peer can also report a kind this version does not know, which sync cannot repair.
+    for (const entityName of new Set([
+        ...Object.keys(entityHashes),
+        ...Object.keys(otherHashes).filter((name) => entity_constructor.isEntityName(name))
+    ])) {
+        const thisSectorHashes: SectorHash = entityHashes[entityName] ?? {};
+        const otherSectorHashes: SectorHash = otherHashes[entityName] ?? {};
 
         const sectors = new Set(Object.keys(thisSectorHashes).concat(Object.keys(otherSectorHashes)));
 
@@ -111,10 +123,6 @@ function checkContentHashes(otherHashes: Record<string, SectorHash>) {
                 failedChecks.push({ entityName, sector });
             }
         }
-    }
-
-    if (failedChecks.length === 0) {
-        getLog().info("Content hash checks PASSED");
     }
 
     return failedChecks;

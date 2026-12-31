@@ -148,6 +148,7 @@ export async function showLauncherContextMenu<T extends string>(
         items,
         selectMenuItemHandler: ({ command }) => {
             if (command === REMOVE_COMMAND) {
+                /* v8 ignore else -- the removal item exists only when `launcherNote` is set */
                 if (launcherNote) {
                     void removeFromLaunchBar(launcherNote, options.parentNoteId);
                 }

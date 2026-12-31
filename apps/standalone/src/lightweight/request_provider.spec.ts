@@ -1,5 +1,5 @@
 import type { ExecOpts } from "@triliumnext/core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import FetchRequestProvider from "./request_provider.js";
 
@@ -23,6 +23,11 @@ function lastInit(spy: ReturnType<typeof mockFetch>): RequestInit {
     return spy.mock.calls[0][1] as RequestInit;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -39,6 +44,31 @@ describe("FetchRequestProvider.exec", () => {
         const headers = init.headers as Record<string, string>;
         expect(headers["Content-Type"]).toBe("application/json");
         expect(init.credentials).toBe("include");
+    });
+
+    it("reports the request as sent once fetch() has it, before the response arrives", async () => {
+        let respond = (_response: FakeResponse) => {};
+        const spy = vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+            new Promise((resolve) => { respond = resolve as typeof respond; }));
+        const onSent = vi.fn<() => void>();
+
+        const result = provider.exec<{ ok: boolean }>({ method: "GET", url: `${location.origin}/api/x`, proxy: null, timeout: 0, onSent });
+
+        expect(onSent).toHaveBeenCalledTimes(1);
+        expect(onSent.mock.invocationCallOrder[0]).toBeGreaterThan(spy.mock.invocationCallOrder[0]);
+        respond({ status: 200, text: async () => JSON.stringify({ ok: true }) });
+        await expect(result).resolves.toEqual({ ok: true });
+    });
+
+    it("sends a byte body as is, as application/octet-stream", async () => {
+        const spy = mockFetch({ status: 204, text: async () => "" });
+        const body = new Uint8Array([ 1, 2, 255 ]);
+
+        await provider.exec({ method: "PUT", url: `${location.origin}/api/x`, proxy: null, timeout: 0, body, paging: { pageIndex: 0, pageCount: 2, requestId: "r1" } });
+
+        const init = lastInit(spy);
+        expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/octet-stream");
+        expect(init.body).toBe(body);
     });
 
     it("uses text/plain and paging headers for multi-page requests", async () => {
@@ -75,6 +105,16 @@ describe("FetchRequestProvider.exec", () => {
         expect((lastInit(spy).headers as Record<string, string>)["trilium-totp"]).toBe("123456");
     });
 
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const spy = mockFetch({ status: 200, text: async () => "{}" });
+            await provider.exec({ method: "GET", url: `${location.origin}/x`, auth: { password } } as ExecOpts);
+            const headers = lastInit(spy).headers as Record<string, string>;
+            expect(decodeCredHeader(headers["trilium-cred"])).toBe(`dummy:${password}`);
+            spy.mockRestore();
+        }
+    });
+
     it("serializes object bodies as JSON and passes string bodies through", async () => {
         const spy = mockFetch({ status: 200, text: async () => "{}" });
         await provider.exec({ proxy: null, timeout: 0, method: "POST", url: `${location.origin}/x`, body: { a: 1 } });
@@ -83,6 +123,100 @@ describe("FetchRequestProvider.exec", () => {
         spy.mockClear();
         await provider.exec({ method: "POST", url: `${location.origin}/x`, body: "raw" } as ExecOpts);
         expect(lastInit(spy).body).toBe("raw");
+    });
+
+    it("resolves raw bytes for 200 and null for 404 in bytes mode, and still throws for other statuses", async () => {
+        const opts = { method: "GET", url: `${location.origin}/x`, responseType: "bytes" } as ExecOpts;
+
+        mockFetch({ status: 200, arrayBuffer: async () => new Uint8Array([ 0, 255, 7 ]).buffer });
+        expect([ ...await provider.exec<Uint8Array>(opts) ]).toEqual([ 0, 255, 7 ]);
+
+        vi.restoreAllMocks();
+        mockFetch({ status: 404, text: async () => "missing" });
+        expect(await provider.exec(opts)).toBeNull();
+
+        vi.restoreAllMocks();
+        mockFetch({ status: 500, text: async () => JSON.stringify({ message: "boom" }) });
+        await expect(provider.exec(opts)).rejects.toThrow("boom");
+    });
+
+    it("rejects an unwanted status with a RequestStatusError that carries it", async () => {
+        mockFetch({ status: 502, text: async () => JSON.stringify({ message: "upstream down" }) });
+        await expect(provider.exec({ method: "GET", url: `${location.origin}/x`, responseType: "bytes" } as ExecOpts))
+            .rejects.toMatchObject({ name: "RequestStatusError", status: 502, message: expect.stringContaining("upstream down") });
+    });
+
+    describe("idleTimeout", () => {
+        const opts = { method: "GET", url: `${location.origin}/x`, responseType: "bytes", idleTimeout: 1000 } as ExecOpts;
+
+        /** A fetch whose body the test feeds chunk by chunk, and which rejects once aborted, like the real one. */
+        function streamingFetch() {
+            let push: ((bytes: number[]) => void) | undefined;
+            let close: (() => void) | undefined;
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    push = (bytes) => controller.enqueue(new Uint8Array(bytes));
+                    close = () => controller.close();
+                }
+            });
+            vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(stream, { status: 200 }));
+            return { push: (bytes: number[]) => push?.(bytes), close: () => close?.() };
+        }
+
+        beforeEach(() => vi.useFakeTimers());
+
+        it("lets a body take longer than the idle timeout while data keeps arriving, as bytes or as JSON", async () => {
+            let body = streamingFetch();
+
+            const promise = provider.exec<Uint8Array>(opts);
+            for (const byte of [ 1, 2, 3 ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                body.push([ byte ]);
+            }
+            await vi.advanceTimersByTimeAsync(0);
+            body.close();
+
+            expect([ ...await promise ]).toEqual([ 1, 2, 3 ]);
+
+            body = streamingFetch();
+            const json = provider.exec<{ ok: boolean }>({ ...opts, responseType: undefined });
+            for (const part of [ '{"ok"', ":true}" ]) {
+                await vi.advanceTimersByTimeAsync(900);
+                body.push([ ...new TextEncoder().encode(part) ]);
+            }
+            await vi.advanceTimersByTimeAsync(0);
+            body.close();
+
+            expect(await json).toEqual({ ok: true });
+        });
+
+        it("rejects with a RequestStallError once the body stops arriving", async () => {
+            const body = streamingFetch();
+
+            const rejection = expect(provider.exec(opts)).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(500);
+            body.push([ 1 ]);
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+        });
+
+        it("reads a response that exposes no body stream whole", async () => {
+            mockFetch({ status: 200, arrayBuffer: async () => new Uint8Array([ 9, 8 ]).buffer });
+
+            expect([ ...await provider.exec<Uint8Array>(opts) ]).toEqual([ 9, 8 ]);
+        });
+
+        it("counts the wait for the response headers as a stall too", async () => {
+            vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+            }));
+
+            const rejection = expect(provider.exec(opts)).rejects.toMatchObject({ name: "RequestStallError" });
+            await vi.advanceTimersByTimeAsync(1001);
+
+            await rejection;
+        });
     });
 
     it("throws with the JSON error message for non-2xx responses", async () => {

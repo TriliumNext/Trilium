@@ -293,8 +293,8 @@ describe("markTextHeadings", () => {
     it("marks each listed heading first in its opening tag, and keeps every other byte", () => {
         const parts = [
             "<h2", ">Start</h2><p class=\"a\\b\">Text</p><h3", " class=\"x\\y\">Same</h3><h3",
-            ">Same</h3><h2></h2><pre><h2>Code</h2></pre><textarea><h2",
-            ">Raw</h2></textarea><h2", ">Outer<h3", ">Inner</h3></h2><h4",
+            ">Same</h3><h2></h2><pre><h2>Code</h2></pre><textarea><h2>Raw</h2></textarea><h2",
+            ">Outer<h3", ">Inner</h3></h2><h4",
             " data-trilium-heading-index=\"0\">End</h4>"
         ];
         const content = parts.join("");
@@ -304,8 +304,8 @@ describe("markTextHeadings", () => {
         expect(createToken).toHaveBeenCalledTimes(2);
         expect(result).toStrictEqual({
             headings: [
-                heading("Start", 2), heading("Same", 3), heading("Same", 3), heading("Raw", 2),
-                heading("Outer", 2), heading("Inner", 3), heading("End", 4)
+                heading("Start", 2), heading("Same", 3), heading("Same", 3), heading("Outer", 2),
+                heading("Inner", 3), heading("End", 4)
             ],
             markedContent: parts.map((part, index) =>
                 (index < parts.length - 1 ? `${part}${mark(index)}` : part)).join(""),

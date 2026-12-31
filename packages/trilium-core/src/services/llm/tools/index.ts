@@ -7,7 +7,9 @@ export { attachmentTools } from "./attachment_tools.js";
 export { attributeTools } from "./attribute_tools.js";
 export { hierarchyTools } from "./hierarchy_tools.js";
 export { iconTools } from "./icon_tools.js";
+export { noteDataTools } from "./note_data_tools.js";
 export { noteTools } from "./note_tools.js";
+export { reminderTools } from "./reminder_tools.js";
 export { skillTools } from "./skill_tools.js";
 export type { ToolDefinition } from "./tool_registry.js";
 export { ToolRegistry } from "./tool_registry.js";
@@ -17,8 +19,10 @@ import { attributeTools } from "./attribute_tools.js";
 import { helpTools } from "./help_tools.js";
 import { hierarchyTools } from "./hierarchy_tools.js";
 import { iconTools } from "./icon_tools.js";
+import { noteDataTools } from "./note_data_tools.js";
 import { noteTools } from "./note_tools.js";
 import { drainToolRegistryLoaders } from "./registration.js";
+import { reminderTools } from "./reminder_tools.js";
 import { skillTools } from "./skill_tools.js";
 import type { ToolRegistry } from "./tool_registry.js";
 
@@ -39,7 +43,9 @@ export const allToolRegistries: ToolRegistry[] = [
     attachmentTools,
     hierarchyTools,
     iconTools,
-    skillTools
+    skillTools,
+    reminderTools,
+    noteDataTools
 ];
 
 /**

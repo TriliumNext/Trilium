@@ -1,11 +1,13 @@
-import { Autoformat, AutoLink, BlockQuote, BlockToolbar, Bold, CKFinderUploadAdapter, Clipboard, Code, CodeBlock, Enter, Font, FontBackgroundColor, FontColor, GeneralHtmlSupport, Heading, HeadingButtonsUI, HorizontalLine, Image, ImageCaption, ImageInline, ImageResize, ImageStyle, ImageToolbar, ImageUpload, Alignment, Indent, IndentBlock, Italic, Link, List, ListProperties, MentionEditing, PageBreak, Paragraph, ParagraphButtonUI, PasteFromOffice, PictureEditing, RemoveFormat, SelectAll, ShiftEnter, SpecialCharacters, SpecialCharactersEssentials, Strikethrough, Style, Subscript, Superscript, Table, TableCaption, TableCellProperties, TableColumnResize, TableProperties, TableSelection, TableToolbar, TextPartLanguage, TextTransformation, TodoList, Typing, Underline, Undo, Bookmark, EmojiPicker, FindAndReplaceEditing } from "ckeditor5";
+import { Autoformat, BlockQuote, BlockToolbar, Bold, CKFinderUploadAdapter, Clipboard, Code, CodeBlock, Enter, Font, FontBackgroundColor, FontColor, GeneralHtmlSupport, Heading, HeadingButtonsUI, HorizontalLine, Image, ImageCaption, ImageInline, ImageResize, ImageStyle, ImageToolbar, ImageUpload, Alignment, Indent, IndentBlock, Italic, LinkEditing, LinkUI, List, ListProperties, MentionEditing, PageBreak, Paragraph, ParagraphButtonUI, PasteFromOffice, PictureEditing, RemoveFormat, SelectAll, ShiftEnter, SpecialCharacters, SpecialCharactersEssentials, Strikethrough, Style, Subscript, Superscript, Table, TableCaption, TableCellProperties, TableColumnResize, TableProperties, TableSelection, TableToolbar, TextPartLanguage, TextTransformation, TodoList, Typing, Underline, Undo, Bookmark, EmojiPicker, FindAndReplaceEditing } from "ckeditor5";
 // Nothing here comes from `ckeditor5-premium-features` any more: every premium plugin Trilium
 // once loaded has an in-tree GPL replacement — `SlashCommand` -> `TriliumSlashCommands`,
 // `FormatPainter` -> `TriliumFormatPainter`, `Template` -> `TriliumSnippets`. See each plugin's
 // doc comment for the details.
 import type { Plugin } from "ckeditor5";
 import AdaptiveColors from "./plugins/adaptive_colors.js";
+import AutoLink from "./plugins/autolink/autolink.js";
 import ChildNotePlugin from "./plugins/child_note.js";
+import ClipboardPasteTarget from "./plugins/clipboard_paste_target.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
 import UploadimagePlugin from "./plugins/uploadimage.js";
 import ItalicAsEmPlugin from "./plugins/italic_as_em.js";
@@ -33,11 +35,11 @@ import TriliumFormatPainter from "./plugins/format_painter/format_painter.js";
 import ContentEmbed from "./plugins/content_embed/content_embed.js";
 import BlockReference from "./plugins/block_reference/block_reference.js";
 import InlineIcon from "./plugins/inline_icon/inline_icon.js";
+import InlineIconEditing from "./plugins/inline_icon/inline_icon_editing.js";
 import LinkEmbed from "./plugins/link_embed/link_embed.js";
 import InsertMediaPlugin from "./plugins/insert_media.js";
 import Uploadfileplugin from "./plugins/file_upload/uploadfileplugin.js";
 import FindInLinkWidgets from "./plugins/find_in_link_widgets.js";
-import SyntaxHighlighting from "./plugins/syntax_highlighting/index.js";
 import Kbd from "./plugins/keyboard_marker/keyboard_marker.js";
 import Mermaid from "./plugins/mermaid/mermaid.js";
 import Admonition from "./plugins/admonition/admonition.js";
@@ -57,14 +59,12 @@ import ClipboardImageEmbed from "./plugins/clipboard_image_embed.js";
 import ImageEditingSource from "./plugins/image_editing_source.js";
 import ClipboardPageStyles from "./plugins/clipboard_page_styles.js";
 import ClipboardPlainTextIndent from "./plugins/clipboard_plain_text_indent.js";
+import ClipboardTrailingObject from "./plugins/clipboard_trailing_object.js";
 import PasteFromVsCode from "./plugins/paste_from_vscode.js";
+import PasteFromWps from "./plugins/paste_from_wps.js";
 import TriliumSnippets from "./plugins/snippets/snippets.js";
 import TriliumAiAssistant from "./plugins/ai_assistant/ai_assistant.js";
 
-import CodeBlockToolbar from "./plugins/code_block_toolbar.js";
-import CodeBlockLanguageDropdown from "./plugins/code_block_language_dropdown.js";
-import CodeBlockInsertParagraph from "./plugins/code_block_insert_paragraph.js";
-import CodeBlockHljsClass from "./plugins/code_block_hljs_class.js";
 import MoveBlockUpDownPlugin from "./plugins/move_block_updown.js";
 import DeleteBlocks from "./plugins/delete_blocks.js";
 import ScrollOnUndoRedoPlugin from "./plugins/scroll_on_undo_redo.js"
@@ -78,6 +78,8 @@ import ContentEmbedPositionDropdown
     from "./plugins/content_embed/content_embed_position_dropdown.js";
 import ContentEmbedToolbar from "./plugins/content_embed/content_embed_toolbar.js";
 import ContentEmbedCaret from "./plugins/content_embed/content_embed_caret.js";
+import CodeBlockSelection from "./plugins/content_embed/code_block_selection.js";
+import ContentEmbedInsert from "./plugins/content_embed/content_embed_insert.js";
 import ExtendedCodeBlock from "./plugins/content_embed/extended_code_block.js";
 import LinkEmbedToolbar from "./plugins/link_embed/link_embed_toolbar.js";
 import LinkMenu from "./plugins/link_menu.js";
@@ -132,11 +134,6 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     LinkEmbed,
     InsertMediaPlugin,
     Uploadfileplugin,
-    SyntaxHighlighting,
-    CodeBlockLanguageDropdown,
-    CodeBlockToolbar,
-    CodeBlockInsertParagraph,
-    CodeBlockHljsClass,
     MoveBlockUpDownPlugin,
     DeleteBlocks,
     ScrollOnUndoRedoPlugin,
@@ -148,6 +145,8 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ContentEmbedPositionDropdown,
     ContentEmbedToolbar,
     ContentEmbedCaret,
+    ContentEmbedInsert,
+    CodeBlockSelection,
     ExtendedCodeBlock,
     LinkEmbedToolbar,
     NoteLinkToolbar,
@@ -186,7 +185,9 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ClipboardBareImage,
     ClipboardPageStyles,
     ClipboardPlainTextIndent,
+    ClipboardTrailingObject,
     PasteFromVsCode,
+    PasteFromWps,
     AdaptiveColors,
     TriliumSnippets,
     TriliumAiAssistant,
@@ -215,7 +216,7 @@ const EXTERNAL_PLUGINS: typeof Plugin[] = [
  * The minimal set of plugins required for the editor to work. This is used both in normal text editors (floating or fixed toolbar) and in the attribute editor.
  */
 export const CORE_PLUGINS: typeof Plugin[] = [
-    Clipboard, Enter, SelectAll,
+    Clipboard, ClipboardPasteTarget, Enter, SelectAll,
     ShiftEnter, Typing, Undo,
 	Paragraph,
 
@@ -249,7 +250,8 @@ export const CHAT_INPUT_PLUGINS: typeof Plugin[] = [
     BlockQuote,
     CodeBlock,
     List,
-    Link,
+    LinkEditing,
+    LinkUI,
     AutoLink
 ];
 
@@ -282,6 +284,58 @@ export const MEMO_PLUGINS: typeof Plugin[] = [
 ];
 
 /**
+ * `MEMO_PLUGINS` and the formatting of a page: headings, tables, to-do lists, images, icons, and
+ * the size and the colors of the text, which `AdaptiveColors` saves for the theme. For the text
+ * boxes of a handwriting note, whose text can come from an imported page. Added to an
+ * `AttributeEditor` through `extraPlugins`, as the memo's set is.
+ */
+export const TEXT_BOX_PLUGINS: typeof Plugin[] = [
+    ...MEMO_PLUGINS,
+    Underline,
+    Subscript,
+    Superscript,
+    Heading,
+    HorizontalLine,
+    Alignment,
+    Font,
+    ListProperties,
+    TodoList,
+    Table,
+    TableToolbar,
+    TableProperties,
+    TableCellProperties,
+    TableColumnResize,
+    Image,
+    ImageCaption,
+    ImageStyle,
+    ImageResize,
+    InlineIconEditing,
+    ClipboardTrailingObject,
+    AdaptiveColors,
+    Math,
+    AutoformatMath,
+    Admonition,
+    AdmonitionTypeDropdown,
+    AdmonitionToolbar,
+    BlockToolbar,
+    TriliumSlashCommands
+];
+
+/** The toolbar over the selection in a text box, which formats the text. */
+export const TEXT_BOX_TOOLBAR = [
+    "bold", "italic", "underline", "strikethrough", "code",
+    "|", "fontSize", "fontColor", "fontBackgroundColor",
+    "|", "link"
+];
+
+/** The block toolbar of a text box, beside the block of the caret, which inserts content. */
+export const TEXT_BOX_BLOCK_TOOLBAR = [
+    "heading",
+    "|", "bulletedList", "numberedList", "todoList",
+    "|", "blockQuote", "admonition", "codeBlock", "insertTable", "math", "horizontalLine"
+];
+
+/**
  * The set of plugins that are required for the editor to work. This is used in normal text editors (floating or fixed toolbar) but not in the attribute editor.
  */
 export const COMMON_PLUGINS: typeof Plugin[] = [
@@ -306,7 +360,8 @@ export const COMMON_PLUGINS: typeof Plugin[] = [
 	ImageUpload,
 	ImageResize,
 	ImageInline,
-	Link,
+	LinkEditing,
+	LinkUI,
 	AutoLink,
 	List,
 	ListProperties,
@@ -330,7 +385,6 @@ export const COMMON_PLUGINS: typeof Plugin[] = [
 	Font,
 	FontColor,
 	FontBackgroundColor,
-	CodeBlock,
 	SelectAll,
 	HorizontalLine,
 	RemoveFormat,

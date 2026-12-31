@@ -5,7 +5,7 @@ import { ViewTypeOptions } from "../widgets/collections/interface";
 import type { BlockType } from "./block_reference";
 
 export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
-    canvas: null,
+    canvas: "grjYqerjn243",
     code: null,
     contentWidget: null,
     doc: null,
@@ -21,7 +21,8 @@ export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
     text: null,
     webView: null,
     spreadsheet: null,
-    llmChat: null
+    llmChat: null,
+    plugin: null
 };
 
 export const byBookType: Record<ViewTypeOptions, string | null> = {
@@ -33,7 +34,8 @@ export const byBookType: Record<ViewTypeOptions, string | null> = {
     geoMap: "81SGnPGMk7Xc",
     board: "CtBQqbwXDx1w",
     presentation: "zP3PMqaG71Ct",
-    dashboard: "IF7Q6I9x7zuw"
+    dashboard: "IF7Q6I9x7zuw",
+    tasks: "l5l4ga4e857F"
 };
 
 /** The help page of each type of block, which the heading of the block handle menu opens. */
@@ -131,6 +133,8 @@ export type SidebarSectionId = keyof typeof bySidebarSection;
 export function getHelpUrlForNote(note: FNote | null | undefined) {
     if (note?.isMarkdown()) {
         return "6RM1Q7ppFVoj";
+    } else if (note?.isHandwriting()) {
+        return "BJCquOdYNvni";
     } else if (note && note.type !== "book" && byNoteType[note.type]) {
         return byNoteType[note.type];
     } else if (note?.hasLabel("calendarRoot")) {

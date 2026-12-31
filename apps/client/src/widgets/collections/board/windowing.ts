@@ -10,7 +10,8 @@
 import { RefObject } from "preact";
 import { flushSync } from "preact/compat";
 import {
-    useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState
+    type Dispatch, type StateUpdater, useCallback, useEffect, useLayoutEffect, useMemo, useRef,
+    useState
 } from "preact/hooks";
 
 import { cardSpacing } from "./drag_measure";
@@ -188,7 +189,7 @@ export function useColumnWindow(
     enabled: boolean
 ) {
     const [ revision, setRevision ] = useState(0);
-    const [ scroll, setScroll ] = useState({ top: 0, viewport: 0 });
+    const [ scroll, setScroll ] = useState<ScrollState>({ top: 0, viewport: 0 });
     /** Height this column assumes for its unmeasured cards, once its own have settled it. */
     const estimate = useRef<{ at: number, value?: number }>({ at: generation });
     if (estimate.current.at !== generation) {
@@ -216,36 +217,20 @@ export function useColumnWindow(
     const changed = enabled && !sameWindow(drawn.current, bounds);
     drawn.current = bounds;
 
-    // Reads the scroll position in the listener rather than from state, so the window keeps up
-    // with the pointer instead of trailing it by a frame.
+    // Compared on every commit rather than listed as a dependency: `areaRef` stays the same object
+    // when the column draws its area later, as a column collapsed when the board opens does.
+    const listening = useRef<{ area: HTMLElement, stop: () => void } | undefined>(undefined);
     useEffect(() => {
-        const area = areaRef.current;
-        if (!area || !enabled) return;
+        const area = enabled ? areaRef.current : null;
+        if (listening.current?.area === area) return;
 
-        const read = () => setScroll((current) => (
-            current.top === area.scrollTop && current.viewport === area.clientHeight
-                ? current
-                : { top: area.scrollTop, viewport: area.clientHeight }));
-
-        read();
-        area.addEventListener("scroll", read, { passive: true });
-        // A resize is read on the next frame. Drawing inside the observer's pass mounts cards
-        // whose first resize the browser can no longer deliver, which it reports as an error.
-        let frame: number | undefined;
-        const resize = new ResizeObserver(() => {
-            frame ??= requestAnimationFrame(() => {
-                frame = undefined;
-                read();
-            });
-        });
-        resize.observe(area);
-
-        return () => {
-            area.removeEventListener("scroll", read);
-            resize.disconnect();
-            if (frame !== undefined) cancelAnimationFrame(frame);
-        };
-    }, [ areaRef, enabled ]);
+        listening.current?.stop();
+        listening.current = area ? { area, stop: followScroll(area, setScroll) } : undefined;
+    });
+    useEffect(() => () => {
+        listening.current?.stop();
+        listening.current = undefined;
+    }, []);
 
     /** The previous `above` and `from`, used to detect an estimate correction. */
     const above = useRef({ from: bounds.from, height: bounds.above });
@@ -331,6 +316,44 @@ export function useColumnWindow(
     }, [ areaRef, enabled, heights, spacing ]);
 
     return { bounds, windowChanged: changed, scrollToCard };
+}
+
+interface ScrollState {
+    top: number;
+    viewport: number;
+}
+
+/**
+ * Reports the area's scroll position and height to `setScroll` as they change, and returns the
+ * function that stops it.
+ *
+ * Reads the scroll position in the listener rather than from state, so the window keeps up with
+ * the pointer instead of trailing it by a frame.
+ */
+function followScroll(area: HTMLElement, setScroll: Dispatch<StateUpdater<ScrollState>>) {
+    const read = () => setScroll((current) => (
+        current.top === area.scrollTop && current.viewport === area.clientHeight
+            ? current
+            : { top: area.scrollTop, viewport: area.clientHeight }));
+
+    read();
+    area.addEventListener("scroll", read, { passive: true });
+    // A resize is read on the next frame. Drawing inside the observer's pass mounts cards whose
+    // first resize the browser can no longer deliver, which it reports as an error.
+    let frame: number | undefined;
+    const resize = new ResizeObserver(() => {
+        frame ??= requestAnimationFrame(() => {
+            frame = undefined;
+            read();
+        });
+    });
+    resize.observe(area);
+
+    return () => {
+        area.removeEventListener("scroll", read);
+        resize.disconnect();
+        if (frame !== undefined) cancelAnimationFrame(frame);
+    };
 }
 
 /**

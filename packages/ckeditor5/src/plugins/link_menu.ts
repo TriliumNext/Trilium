@@ -16,9 +16,9 @@ import LinkEmbed, {
 } from "./link_embed/link_embed.js";
 import type { ChangeLinkDisplayCommand } from "./link_embed/link_embed_commands.js";
 import NoteLinkToolbar, {
-    getInNoteTarget, getOpenLinkLabel, jumpInNote, NOTE_LINK, UNLINK_REFERENCE_COMMAND
+    getInNoteTarget, getOpenLinkLabel, jumpInNote, UNLINK_REFERENCE_COMMAND
 } from "./note_link_toolbar.js";
-import { getAttachmentId, getSelectedReference } from "./referencelink.js";
+import { getAttachmentId, getSelectedReference, NOTE_LINK } from "./referencelink.js";
 import ToolbarGroupMenu, {
     openListAsMenu, type ToolbarGroupMenuEntry, type ToolbarGroupMenuItem
 } from "./toolbar_group_menu.js";

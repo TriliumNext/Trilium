@@ -1,11 +1,18 @@
 import type { Page } from "playwright";
 
+import { TASKS_NOW } from "./seed.ts";
+
+/** A store whose screenshots `captureStoreShots()` captures. */
+export type Store = "play" | "appstore";
+
 export interface Scene {
     id: string;
     query: string;
     desktopQuery?: string;
     prepare?(page: Page): Promise<unknown>;
     desktopPrepare?(page: Page): Promise<unknown>;
+    /** The moment the scene takes place, for a view that depends on the current day. */
+    now?: string;
     /** Keeps the focus where `prepare` left it, such as in an editor whose toolbar shows. */
     keepFocus?: boolean;
     colorScheme?: "light" | "dark";
@@ -14,6 +21,8 @@ export interface Scene {
     tablet?: { query: string; prepare?(page: Page): Promise<unknown>; alt: string };
     /** Replaces `caption` on Flathub. */
     flathubCaption?: string;
+    /** The stores that leave the scene out, such as Play, which takes at most 8 screenshots. */
+    skipOn?: Store[];
     alt: string;
 }
 
@@ -98,11 +107,27 @@ export const SCENES: Scene[] = [
             + "checklist, with the formatting toolbar open"
     },
     {
+        id: "handwriting",
+        query: "note.mime = 'application/vnd.triliumnotes.handwriting+json'",
+        desktopPrepare: zoomOutHandwriting,
+        caption: "Write by hand\nwith a pen",
+        alt: "A handwriting note with a geometry problem: a typed statement, a pyramid annotated "
+            + "in color and the solution written by hand"
+    },
+    {
         id: "board",
         query: "note.title = 'Trip planning'",
         caption: "Keep track\nof your tasks",
         alt: "A board collection with to-do, in-progress and done columns of cards for "
             + "planning a trip"
+    },
+    {
+        id: "tasks",
+        query: "note.title = 'Before the trip'",
+        now: TASKS_NOW,
+        desktopPrepare: selectColosseumTask,
+        caption: "See what's due\nand check it off",
+        alt: "A task list for a trip, grouped into overdue, today, tomorrow and later tasks"
     },
     {
         id: "geo-map",
@@ -128,6 +153,7 @@ export const SCENES: Scene[] = [
     {
         id: "canvas",
         query: "note.title = 'Canvas' AND note.type = 'canvas'",
+        skipOn: [ "play" ],
         prepare: async (page) => {
             await page.locator(".excalidraw canvas").last().click({ position: { x: 20, y: 300 } });
             await page.keyboard.press("Shift+Digit1");
@@ -135,6 +161,8 @@ export const SCENES: Scene[] = [
         desktopPrepare: async (page) => {
             await page.locator(".excalidraw canvas").last().click({ position: { x: 20, y: 300 } });
             await page.keyboard.press("Shift+Digit1");
+            // Keeps the drawing clear of the toolbar above it.
+            await page.keyboard.press("Control+Minus");
         },
         caption: "Sketch out\nyour ideas",
         alt: "A canvas note with hand-drawn shapes and arrows"
@@ -142,6 +170,7 @@ export const SCENES: Scene[] = [
     {
         id: "diagram",
         query: "note.title = 'Flow' AND note.type = 'mermaid'",
+        skipOn: [ "play" ],
         caption: "Draw flowcharts\nfrom plain text",
         alt: "A Mermaid flowchart above the text it is drawn from"
     },
@@ -154,6 +183,17 @@ export const SCENES: Scene[] = [
             + "in the dark theme"
     }
 ];
+
+/**
+ * Selects a task of the "Before the trip" list, which shows its details beside the list, unless the
+ * window is too narrow for both, such as Flathub's.
+ */
+async function selectColosseumTask(page: Page) {
+    if (await page.evaluate(() => window.innerWidth) < 1200) return;
+    await page.locator(".task-item", { hasText: "Book the Colosseum tickets" })
+        .click({ position: { x: 400, y: 10 } });
+    await page.locator(".task-detail-pane .ck-editor__editable").waitFor();
+}
 
 /**
  * Zooms the mind map out by `steps`. Mind Elixir zooms on a wheel event with `ctrlKey`, which
@@ -170,6 +210,13 @@ export async function zoomOutMindMap(page: Page, steps: number) {
         }
     }, steps);
     await page.waitForTimeout(3000);
+}
+
+/** Zooms the open handwriting note out by one step of its zoom controls. */
+async function zoomOutHandwriting(page: Page) {
+    await page.locator(".handwriting-zoom button").first().click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(1000);
 }
 
 function collapseMapAttribution(page: Page) {

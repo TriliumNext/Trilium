@@ -137,6 +137,18 @@ consequences:
   (`12R`); one drawn since the document loaded has an editor id (`pdfjs_internal_editor_N`) that the
   next load does not reuse.
 
+## What the viewer stores
+
+The last-read position is in the attachment `pdfHistory.json` of the file note, and the saved signatures
+are in the option `pdfSignatures`. Other programs read both, so a change of their form updates two guides
+of the Developer Guide in the same PR, which is a mandatory acceptance criterion:
+
+- the database format guide, with the version since which the change applies: _The reading position of a
+  PDF_ in _Files and images_, and _Saved signatures_ in _Option reference_
+  ([index](../evolving-the-data-model/references/database-format-guide.md));
+- the ZIP export format guide: _PDF file_ in _JSON Schemas/Collections_
+  ([index](../managing-exporters/references/zip-export-format-guide.md)).
+
 ## Testing
 
 | Level | What | Command |

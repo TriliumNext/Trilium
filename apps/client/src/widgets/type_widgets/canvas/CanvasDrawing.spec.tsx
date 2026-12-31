@@ -43,7 +43,10 @@ vi.mock("../../react/hooks/dom", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../react/hooks/dom")>()),
     useElementSize: () => measured.size
 }));
-vi.mock("./Canvas", () => ({ CanvasEditor: MockCanvasEditor }));
+vi.mock("./Canvas", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./Canvas")>()),
+    CanvasEditor: MockCanvasEditor
+}));
 vi.mock("./persistence", () => ({
     useCanvasDrawingPersistence: (...args: unknown[]) => {
         persistenceArgs(...args);
@@ -841,6 +844,14 @@ describe("useTopLayerContextMenu", () => {
         // Nothing is left to close.
         document.dispatchEvent(new Event("scroll"));
         expect(api.updateScene).toHaveBeenCalledTimes(1);
+
+        // The focus stays where the user moved it before the scroll.
+        await openMenu(100, 50);
+        elsewhere.tabIndex = -1;
+        elsewhere.focus();
+        document.dispatchEvent(new Event("scroll"));
+        expect(api.updateScene).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(elsewhere);
         elsewhere.remove();
     });
 });
@@ -1496,6 +1507,56 @@ describe("CanvasDrawing", () => {
         await save("a1");
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(exportToSvg).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows nothing for an empty drawing, until it saves a shape", async () => {
+        const parent = new Component();
+        sceneContent = JSON.stringify({
+            elements: [ { x: 0, y: 0, width: 10, height: 10, isDeleted: true } ],
+            appState: { viewBackgroundColor: "#ffc9c9" }
+        });
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={parent}>
+                    <CanvasDrawing attachment={ATTACHMENT} />
+                </ParentComponent.Provider>,
+                box
+            );
+        });
+        const getLayer = () => box.querySelector<HTMLElement>(".canvas-drawing-view");
+        await vi.waitFor(() => expect(getLayer()?.style
+            .getPropertyValue("--canvas-drawing-view-background")).toBe("#ffc9c9"));
+        expect(getLayer()?.childElementCount).toBe(0);
+        expect(exportToSvg).not.toHaveBeenCalled();
+
+        sceneContent = SCENE;
+        const loadResults = new LoadResults([]);
+        loadResults.addAttachmentRow({ attachmentId: "a1" } as never, "any");
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await vi.waitFor(() => expect(getLayer()?.querySelector("svg")).toBeTruthy());
+    });
+
+    it("draws in the colors of the theme, also of one picked later", async () => {
+        const parent = new Component();
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={parent}>
+                    <CanvasDrawing attachment={ATTACHMENT} />
+                </ParentComponent.Provider>,
+                box
+            );
+        });
+        const isDark = () => [
+            box.querySelector(".canvas-drawing-view")?.classList.contains("theme-dark"),
+            vi.mocked(exportToSvg).mock.lastCall?.[0].appState?.exportWithDarkMode
+        ];
+        await vi.waitFor(() => expect(isDark()).toEqual([ false, false ]));
+        await act(async () => {
+            await parent.handleEvent("themeChanged", { themeStyle: "dark" });
+        });
+        await vi.waitFor(() => expect(isDark()).toEqual([ true, true ]));
     });
 
     it("is editable outside an embed, which has no Editable toggle", async () => {

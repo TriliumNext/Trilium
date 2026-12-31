@@ -9,6 +9,10 @@ When exporting, images are usually kept in the basic Markdown syntax but will us
 
 Simple tables are supported with the Markdown syntax. If the table is too complex or contains elements that would render as HTML, the table is also rendered as HTML.
 
+## To-do lists
+
+A task state without a Markdown symbol cannot be written as a checkbox marker. Trilium keeps the list as HTML so the state identifier survives, even if its definition was deleted. When reading a note with `get_note_content`, look for `data-trilium-task-state` on the list item.
+
 ## Links
 
 Standard Markdown links are supported.

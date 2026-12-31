@@ -11,9 +11,9 @@ import { isIOS, isMobile } from "./utils.js";
 /**
  * Applies the appearance options to the page: the classes and custom properties on the body that
  * the stylesheets read (motion, shadows, backdrop effects, ligatures, sticky table headers, content
- * width), the color scheme and theme, the locale, the user's fonts, the experimental features and
- * the `theme-color` meta tag. A layout calls it once before its first paint, and
- * {@link applyReloadedAppearance} whenever options are reloaded.
+ * width, tab width of code blocks), the color scheme and theme, the locale, the user's fonts, the
+ * experimental features and the `theme-color` meta tag. A layout calls it once before its first
+ * paint, and {@link applyReloadedAppearance} whenever options are reloaded.
  */
 export function applyAppearance() {
     onEffectiveThemeStyleChange(updateColorSchemeClasses);
@@ -24,11 +24,13 @@ export function applyAppearance() {
         document.body.classList.add("ios");
     }
     setMaxContentWidth();
+    setEInkMode();
     setMotion();
     setShadows();
     setBackdropEffects();
     setMonospaceLigatures();
     setStickyTableHeaders();
+    setCodeBlockTabWidth();
     updateThemeCapabilities();
     setLocaleAndDirection(options.get("locale"));
     // The fonts stylesheet went out with the page; the files the user's own fonts are stored in
@@ -42,7 +44,8 @@ export function applyAppearance() {
 
 /** Applies the appearance options among those in `loadResults`; see {@link applyAppearance}. */
 export function applyReloadedAppearance(loadResults: LoadResults) {
-    if (loadResults.isOptionReloaded("theme")) {
+    const eInkReloaded = loadResults.isOptionReloaded("eInkMode");
+    if (eInkReloaded || loadResults.isOptionReloaded("theme")) {
         void applyThemeFromOptions();
     }
 
@@ -54,15 +57,19 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
         void applyCustomFontsFromOptions();
     }
 
-    if (loadResults.isOptionReloaded("motionEnabled")) {
+    if (eInkReloaded) {
+        setEInkMode();
+    }
+
+    if (eInkReloaded || loadResults.isOptionReloaded("motionEnabled")) {
         setMotion();
     }
 
-    if (loadResults.isOptionReloaded("shadowsEnabled")) {
+    if (eInkReloaded || loadResults.isOptionReloaded("shadowsEnabled")) {
         setShadows();
     }
 
-    if (loadResults.isOptionReloaded("backdropEffectsEnabled")) {
+    if (eInkReloaded || loadResults.isOptionReloaded("backdropEffectsEnabled")) {
         setBackdropEffects();
     }
 
@@ -76,6 +83,15 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
 
     if (loadResults.isOptionReloaded("maxContentWidth") || loadResults.isOptionReloaded("centerContent")) {
         setMaxContentWidth();
+    }
+
+    if (loadResults.isOptionReloaded("codeBlockTabWidth")) {
+        setCodeBlockTabWidth();
+    }
+
+    if (loadResults.getOptionNames().some((name) => name.startsWith("codeBlock"))) {
+        void import("./syntax_highlight.js")
+            .then(({ refreshCodeBlocks }) => refreshCodeBlocks());
     }
 }
 
@@ -100,18 +116,31 @@ function setMaxContentWidth() {
     document.body.classList.toggle("prefers-centered-content", options.is("centerContent"));
 }
 
+/**
+ * An e-ink screen refreshes too slowly for motion and renders shadows and translucency as smudges,
+ * so the mode turns them off and takes the window's background effects with them.
+ */
+function setEInkMode() {
+    const enabled = options.is("eInkMode");
+    document.body.classList.toggle("eink", enabled);
+    if (enabled) document.body.classList.remove("background-effects");
+    else if (window.glob?.hasBackgroundEffects) document.body.classList.add("background-effects");
+}
+
 function setMotion() {
-    const enabled = options.is("motionEnabled");
+    const enabled = options.is("motionEnabled") && !options.is("eInkMode");
     document.body.classList.toggle("motion-disabled", !enabled);
     jQuery.fx.off = !enabled;
 }
 
 function setShadows() {
-    document.body.classList.toggle("shadows-disabled", !options.is("shadowsEnabled"));
+    const enabled = options.is("shadowsEnabled") && !options.is("eInkMode");
+    document.body.classList.toggle("shadows-disabled", !enabled);
 }
 
 function setBackdropEffects() {
-    const enabled = options.is("backdropEffectsEnabled") && (!isMobile() || isIOS());
+    const enabled = options.is("backdropEffectsEnabled") && !options.is("eInkMode")
+        && (!isMobile() || isIOS());
     document.body.classList.toggle("backdrop-effects-disabled", !enabled);
 }
 
@@ -125,6 +154,12 @@ function setMonospaceLigatures() {
 
 function setStickyTableHeaders() {
     document.body.classList.toggle("sticky-table-headers-disabled", !options.is("textNoteStickyTableHeadersEnabled"));
+}
+
+/** Sets the tab width of the code blocks of CKEditor, which its small editors have. */
+function setCodeBlockTabWidth() {
+    const width = options.get("codeBlockTabWidth") || "4";
+    document.body.style.setProperty("--code-block-tab-width", width);
 }
 
 function setLocaleAndDirection(locale: string) {

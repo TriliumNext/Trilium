@@ -20,6 +20,7 @@ vi.mock("./share_link.js", async (importOriginal) => ({
 }));
 
 import { showTargetReferenceMenu, type TargetReferenceSource } from "./link_target_copy.js";
+import utils from "./utils.js";
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
@@ -100,6 +101,11 @@ describe("showTargetReferenceMenu", () => {
             [ "block_reference.copy_share_link", "bx bx-world" ]
         ]);
         expect(openMenu({ ...source, hasPublicLinks: false })).toHaveLength(1);
+
+        // The rows do their work in their own handlers, so the menu's own pick handler does nothing.
+        const { selectMenuItemHandler } = showMenu.mock.calls.at(-1)?.[0] ?? {};
+        expect(selectMenuItemHandler?.()).toBeUndefined();
+        expect(navigator.clipboard.write).not.toHaveBeenCalled();
     });
 
     it("starts the write in the pick, and copies a reference link once the target has one", async () => {
@@ -114,9 +120,11 @@ describe("showTargetReferenceMenu", () => {
         pick(items, 0);
         expect(navigator.clipboard.write).toHaveBeenCalledTimes(1);
         resolveTarget(heading("Setup", undefined, "New"));
+        // In a browser, the address of the page, as the link and as the plain text.
+        const pageAddress = new URL("#root/abc?block=New", document.baseURI).href;
         expect(await writes[0]).toStrictEqual({
-            "text/plain": "#root/abc?block=New",
-            "text/html": `<a class="reference-link" href="#root/abc?block=New">Guide - Setup</a>`
+            "text/plain": pageAddress,
+            "text/html": `<a class="reference-link" href="${pageAddress}">Guide - Setup</a>`
         });
         await flush();
         expect(showMessage).toHaveBeenCalledExactlyOnceWith("clipboard.copy_success");
@@ -124,6 +132,17 @@ describe("showTargetReferenceMenu", () => {
         // A target without a title is named by the note.
         pick(openMenu({ note, getTarget: async () => heading("", { block: "a" }), hasPublicLinks: true }), 0);
         expect((await writes[1])["text/html"]).toContain(">Guide</a>");
+
+        // In the desktop app, an app link, with every parameter of a heading of a document.
+        const isElectron = vi.spyOn(utils, "isElectron").mockReturnValue(true);
+        const documentHeading: LinkTarget = {
+            kind: "heading", title: "Intro", params: { page: "3", heading: "h1" },
+            createLinkPath: () => "root/abc?viewMode=attachments&attachmentId=att1&page=3&heading=h1"
+        };
+        pick(openMenu({ note, getTarget: async () => documentHeading, hasPublicLinks: false }), 0);
+        expect((await writes[2])["text/plain"])
+            .toBe("trilium://notes/root/abc?viewMode=attachments&attachmentId=att1&page=3&heading=h1");
+        isElectron.mockRestore();
     });
 
     it("copies the link on the shared page, with the block alone", async () => {

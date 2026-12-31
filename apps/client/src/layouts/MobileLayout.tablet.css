@@ -94,8 +94,6 @@
         }
 
         .modal-dialog {
-            margin: var(--bs-modal-margin) 0;
-            max-width: 80%;
             max-height: calc(100% - 2 * var(--bs-modal-margin));
         }
 
