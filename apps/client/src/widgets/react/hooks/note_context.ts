@@ -187,12 +187,21 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
     }, [noteContext, isLocked]);
 
     useEffect(() => {
-        if (note && noteContext) {
-            isNoteReadOnly(note, noteContext).then((readOnly) => {
-                setIsReadOnly(readOnly);
-                setTemporarilyEditable(false);
-            });
-        }
+        if (!note || !noteContext) return;
+
+        // The check reads the note's blob, so it can finish after the context has moved on to
+        // another note — a collection, say, and back. An answer for the note that was shown
+        // then must not decide how the note shown now is read: the sidebar would keep reading
+        // the outline and highlights from the wrong source until it is rebuilt.
+        let cancelled = false;
+        isNoteReadOnly(note, noteContext).then((readOnly) => {
+            if (cancelled) return;
+            setIsReadOnly(readOnly);
+            setTemporarilyEditable(false);
+        });
+        return () => {
+            cancelled = true;
+        };
     }, [ note, noteContext, noteContext?.viewScope, noteType, readOnlyAttr, autoReadOnlyDisabledAttr ]);
 
     useTriliumEvent("readOnlyTemporarilyDisabled", ({noteContext: eventNoteContext}) => {
