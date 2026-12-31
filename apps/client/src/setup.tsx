@@ -655,6 +655,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
     const [ totpToken, setTotpToken ] = useState("");
     const totpRef = useRef<HTMLInputElement>(null);
     const [ refusedFactor, setRefusedFactor ] = useState<RefusedFactor | null>(null);
+    const [ isConnecting, setIsConnecting ] = useState(false);
     const isValid = syncServerHost.trim() !== "" && password !== "";
 
     useEffect(() => {
@@ -681,6 +682,8 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
 
     async function handleFinishSetup() {
         setRefusedFactor(null);
+        setError(null);
+        setIsConnecting(true);
         try {
             const resp = await server.post<SetupSyncFromServerResponse>("setup/sync-from-server", {
                 syncServerHost: syncServerHost.trim().replace(/\/+$/, ""),
@@ -704,6 +707,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
             // before it builds, so a failure past that point leaves nothing behind the wizard. Only
             // the server knows which of the two happened, so it is asked rather than guessed at.
             await refreshExistingData();
+            setIsConnecting(false);
 
             const factor = getRefusedFactor(resp.error);
             if (!factor) {
@@ -719,6 +723,7 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
                 totpRef.current?.focus();
             }
         } catch (e) {
+            setIsConnecting(false);
             raiseError(e instanceof Error ? e.message : String(e));
         }
     }
@@ -733,7 +738,15 @@ export function SyncFromServer({ setState }: { setState: (state: State) => void 
             errorTitle={t("setup.sync-from-server-failed")}
             errorId={errorId}
             onBack={() => setState("firstOptions")}
-            footer={<Button text={t("setup.button-finish-setup")} kind="primary" onClick={handleFinishSetup} disabled={!isValid} />}
+            footer={
+                <Button
+                    text={t("setup.button-finish-setup")}
+                    icon={isConnecting ? "bx-loader-circle bx-spin" : undefined}
+                    kind="primary"
+                    onClick={handleFinishSetup}
+                    disabled={!isValid || isConnecting}
+                />
+            }
         >
             <form>
                 <Card>
