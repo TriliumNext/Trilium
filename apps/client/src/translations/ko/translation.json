@@ -939,7 +939,10 @@
     "due": "할 일의 마감일에 알림을 보냅니다. 비워 두면 할 일의 <code>#dueDate</code> 및 <code>#dueTime</code> 값을 사용하며, 할 일 목록에서 상속되도록 설정하면 모든 할 일에 적용됩니다. <code>off</code> 값은 할 일이 상속한 알림을 끕니다. 다른 값은 별도의 마감일을 지정합니다. 예: <code>2026-12-28 09:00 | Pay the invoice</code>.",
     "due_notify_before_start": "마감일 알림 시점을 지정합니다: 마감일 당일은 <code>on</code> 값, 사전 알림은 <code>1d</code> 또는 <code>1h30m</code>, 알림을 끄려면 <code>off</code> 값을 사용합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
     "due_description": "알림에 표시할 텍스트입니다. 지정하지 않으면 알림에 마감일이 표시됩니다.",
-    "task_series": "반복되는 할 일의 최초 마감일을 기록하여 다음 마감일로 이동해도 동일한 미리 알림으로 유지되도록 합니다. Trilium에서 관리합니다."
+    "task_series": "반복되는 할 일의 최초 마감일을 기록하여 다음 마감일로 이동해도 동일한 미리 알림으로 유지되도록 합니다. Trilium에서 관리합니다.",
+    "annotated_attachment": "이 손글씨 노트가 주석을 추가하는 PDF 첨부 파일의 ID입니다. Trilium에서 설정합니다.",
+    "translation_language_title": "라벨을 번역하려면 같은 이름으로 언어를 지정한 라벨을 하나 더 추가하세요.",
+    "translation_language_default": "기본값"
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -987,7 +990,8 @@
     "copied_other": "속성 {{count}}개가 복사되었습니다",
     "pasted_other": "속성 {{count}}개를 붙여넣었습니다",
     "delete_selection_other": "속성 {{count}}개 삭제",
-    "to_copy_other": "복사할 속성 {{count}}개"
+    "to_copy_other": "복사할 속성 {{count}}개",
+    "add_translation": "번역 추가"
   },
   "attribute_names": {
     "system": "시스템",
