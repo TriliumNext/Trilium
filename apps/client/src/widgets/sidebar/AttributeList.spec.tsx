@@ -1,3 +1,4 @@
+import { getTranslationName } from "@triliumnext/commons/src/lib/localized_labels.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +35,12 @@ vi.mock("../../menus/context_menu", () => ({ default: { show: showContextMenu } 
 
 /** What the add button asks the context menu to show: a kind per entry, and a rule between groups. */
 interface AddMenuCall {
-    items: { kind?: string; uiIcon?: string; handler?: () => void }[];
+    items: {
+        kind?: string;
+        uiIcon?: string;
+        handler?: () => void;
+        items?: { title: string; handler: () => void }[];
+    }[];
 }
 
 // Copying and pasting report what they did; the toasts themselves belong to no widget.
@@ -64,6 +70,7 @@ import {
 } from "../../services/attribute_clipboard";
 import type { Attribute } from "../../services/attribute_parser";
 import froca from "../../services/froca";
+import { getDisplayLocales } from "../../services/i18n";
 import type LoadResults from "../../services/load_results";
 import noteAttributeCache from "../../services/note_attribute_cache";
 import options from "../../services/options";
@@ -141,6 +148,28 @@ describe("splitIntoSections", () => {
         expect(owned.map((entry) => entry.attribute.name)).toEqual([ "rating", "author", "cssClass", "archived" ]);
         expect(owned.map((entry) => entry.isSystem)).toEqual([ false, false, true, true ]);
     });
+
+    it("puts the translations below the label of their note, in the group of the label", () => {
+        const { owned, inherited } = splitIntoSections(
+            [
+                plain("locale:ro:greeting"), plain("locale:ro:executeTitle"), plain("executeTitle"),
+                plain("greeting"), plain("rating"), plain("locale:de:greeting"),
+                plain("locale:ro:missing")
+            ],
+            [
+                plain("greeting", "a"), plain("rating", "a"), plain("greeting", "b"),
+                plain("locale:ro:greeting", "b"), plain("locale:ro:greeting", "a")
+            ]
+        );
+
+        expect(owned.map(({ attribute }) => attribute.name)).toEqual([
+            "greeting", "locale:ro:greeting", "locale:de:greeting", "rating", "locale:ro:missing",
+            "executeTitle", "locale:ro:executeTitle"
+        ]);
+        expect(inherited.map(({ attribute }) => `${attribute.noteId} ${attribute.name}`)).toEqual([
+            "a greeting", "a locale:ro:greeting", "a rating", "b greeting", "b locale:ro:greeting"
+        ]);
+    });
 });
 
 describe("getAttributeKind / getDisplayName", () => {
@@ -160,6 +189,15 @@ describe("getAttributeKind / getDisplayName", () => {
             expect(attrType, name).toBe(expectedKind);
             expect(getDisplayName({ type, name }, attrType), name).toBe(expectedName);
         }
+    });
+
+    it("shows a translation as its label with the language", () => {
+        const nameOf = (name: string) => getDisplayName({ type: "label", name }, "label");
+        expect(nameOf("locale:ro:greeting")).toBe("greeting (Română)");
+        // A color cannot have translations, so this is a label like any other.
+        expect(nameOf("locale:ro:color")).toBe("locale:ro:color");
+        expect(getDisplayName({ type: "relation", name: "locale:ro:greeting" }, "relation"))
+            .toBe("locale:ro:greeting");
     });
 });
 
@@ -889,6 +927,201 @@ describe("AttributeList", () => {
         expect(container.querySelector(".attribute-creation-editor")).toBeNull();
         expect(put).not.toHaveBeenCalled();
         expect(namesIn(container)).not.toContain("discarded");
+    });
+
+    describe("translations", () => {
+        const TRANSLATED = {
+            title: "Translated", "#author": "Elian", "#greeting": "Hello", "#rating": "5",
+            "#locale:ro:greeting": "Salut"
+        };
+
+        /** The languages that the menu of a row offers, or `undefined` without the submenu. */
+        function languagesOf(index: number) {
+            rightPress(index);
+            return menuItem("bx bx-world")?.items?.map(({ title }) => title);
+        }
+
+        /** Opens the row of a new translation of the label in a row, and gives its field. */
+        function addGerman(index = 1) {
+            rightPress(index);
+            const german = menuItem("bx bx-world")?.items?.find(({ title }) => title === "Deutsch");
+            expect(german).toBeDefined();
+            act(() => german?.handler());
+            return valueField();
+        }
+
+        function valueField() {
+            const input = container.querySelector(".attribute-value-editor input");
+            expect(input).not.toBeNull();
+            return input as HTMLInputElement;
+        }
+
+        async function leaveField(input: HTMLInputElement) {
+            await act(async () => {
+                input.dispatchEvent(
+                    new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
+            });
+        }
+
+        /** The labels of the last save, which must be of the given note. */
+        function savedLabels(note: FNote) {
+            const [ url, saved ] = put.mock.lastCall as [ string, Attribute[] ];
+            expect(url).toBe(`notes/${note.noteId}/attributes`);
+            return saved.map(({ name, value }) => `${name}=${value}`);
+        }
+
+        it("are shown below their label, with the language beside the name", () => {
+            renderPanel(buildNote(TRANSLATED));
+            expect(namesIn(container)).toEqual([ "author", "greeting", "greeting", "rating" ]);
+            expect(rows().map((row) => !!row.querySelector(".attribute-translation-badge")))
+                .toEqual([ false, false, true, false ]);
+
+            // The editor covers the badge of the row, so it has one of its own.
+            act(() => rows()[2].querySelector<HTMLElement>(".attribute-value")?.click());
+            expect(valueField().value).toBe("Salut");
+            expect(container.querySelector(".attribute-value-editor .attribute-translation-badge"))
+                .not.toBeNull();
+        });
+
+        it("are named with their language where a deletion is confirmed", async () => {
+            const note = buildNote(TRANSLATED);
+            renderPanel(note);
+            confirm.mockResolvedValueOnce(true);
+            await act(async () => rows()[2]
+                .querySelector<HTMLElement>(".attribute-delete-button")?.click());
+            expect(savedLabels(note)).toEqual([ "author=Elian", "greeting=Hello", "rating=5" ]);
+        });
+
+        it("are offered in the languages left, for one label that can have them", () => {
+            const note = buildNote({
+                ...TRANSLATED, "#empty": "", "~reviewer": "tpl", "#color": "red"
+            });
+            noteAttributeCache.attributes[note.noteId] = [
+                ...note.getOwnedAttributes(), inherited({ name: "inheritedLabel", value: "x" })
+            ];
+            renderPanel(note);
+            expect(namesIn(container)).toEqual([
+                "author", "greeting", "greeting", "rating", "empty", "reviewer", "color",
+                "inheritedLabel"
+            ]);
+
+            const languages = languagesOf(1);
+            expect(languages).toContain("Deutsch");
+            expect(languages).not.toContain("Română");
+            // Another label has no translation yet, and a language for content only has none.
+            expect(languagesOf(0)).toContain("Română");
+            expect(languagesOf(0)).not.toContain("עברית");
+            // A translation, a label without a value, a relation, a setting and an inherited label.
+            for (const index of [ 2, 4, 5, 6, 7 ]) {
+                expect(languagesOf(index), String(index)).toBeUndefined();
+            }
+
+            pick(0, { ctrlKey: true });
+            pick(1, { ctrlKey: true });
+            expect(languagesOf(1)).toBeUndefined();
+        });
+
+        it("are not offered once there is one for each language", () => {
+            const translations = getDisplayLocales()
+                .map(({ id, name }) => [ `#${getTranslationName("greeting", id)}`, name ]);
+            renderPanel(buildNote({
+                title: "Note", "#greeting": "Hello", ...Object.fromEntries(translations)
+            }));
+            expect(rows()).toHaveLength(translations.length + 1);
+            expect(languagesOf(0)).toBeUndefined();
+        });
+
+        it("are typed into a row of their own, saved once the field is left", async () => {
+            const note = buildNote(TRANSLATED);
+            renderPanel(note);
+            const input = addGerman();
+            expect(namesIn(container)).toEqual([
+                "author", "greeting", "greeting", "greeting", "rating"
+            ]);
+            expect(put).not.toHaveBeenCalled();
+
+            await typeInto(input, "Hallo");
+            await leaveField(input);
+            expect(put).toHaveBeenCalledOnce();
+            expect(savedLabels(note)).toContain("locale:de:greeting=Hallo");
+        });
+
+        it("are inheritable where their label is", async () => {
+            const note = buildNote({
+                title: "Note", "#greeting(inheritable)": "Hello", "#author": "Elian"
+            });
+            renderPanel(note);
+            for (const index of [ 0, 2 ]) {
+                const input = addGerman(index);
+                await typeInto(input, "Hallo");
+                await leaveField(input);
+            }
+            const [ , saved ] = put.mock.lastCall as [ string, Attribute[] ];
+            expect(saved.map(({ name, isInheritable }) => [ name, isInheritable ])).toEqual([
+                [ "greeting", true ], [ "author", false ],
+                [ "locale:de:greeting", true ], [ "locale:de:author", false ]
+            ]);
+        });
+
+        it("are not kept without a value", async () => {
+            renderPanel(buildNote(TRANSLATED));
+            const before = namesIn(container);
+
+            await leaveField(addGerman());
+            expect(namesIn(container)).toEqual(before);
+
+            const input = addGerman();
+            await typeInto(input, "Hal");
+            await pressKey(input, "Escape");
+            expect(namesIn(container)).toEqual(before);
+
+            addGerman();
+            showNote(buildNote({ title: "Elsewhere", "#other": "x" }));
+            const saved = put.mock.calls.flatMap(([ , attributes ]) => attributes as Attribute[]);
+            expect(saved.filter(({ name }) => name === "locale:de:greeting")).toEqual([]);
+        });
+
+        it("stay when a saved one is emptied", async () => {
+            const note = buildNote(TRANSLATED);
+            renderPanel(note);
+            act(() => rows()[2].querySelector<HTMLElement>(".attribute-value")?.click());
+            const input = valueField();
+            await typeInto(input, "");
+            await leaveField(input);
+            expect(savedLabels(note)).toContain("locale:ro:greeting=");
+            expect(namesIn(container)).toEqual([ "author", "greeting", "greeting", "rating" ]);
+        });
+
+        it("are saved to their note when another one is shown", async () => {
+            const note = buildNote(TRANSLATED);
+            renderPanel(note);
+            await typeInto(addGerman(), "Hallo");
+            showNote(buildNote({ title: "Elsewhere", "#other": "x" }));
+            expect(savedLabels(note)).toEqual([
+                "author=Elian", "greeting=Hello", "rating=5", "locale:ro:greeting=Salut",
+                "locale:de:greeting=Hallo"
+            ]);
+        });
+
+        it("are not saved empty along with a form that is open", async () => {
+            const note = buildNote(TRANSLATED);
+            renderPanel(note);
+            act(() => rows()[3].click());
+            expect(document.querySelector(".attr-detail")).not.toBeNull();
+            addGerman();
+            expect(document.querySelector(".attr-detail")).toBeNull();
+            expect(put).toHaveBeenCalledOnce();
+            expect(savedLabels(note)).not.toContain("locale:de:greeting=");
+        });
+
+        it("are edited in the field of their label", () => {
+            renderPanel(buildNote({
+                title: "Scored", "#label:score": "promoted,single,number,precision=2",
+                "#score": "3", "#locale:ro:score": "4"
+            }));
+            act(() => rows()[1].querySelector<HTMLElement>(".attribute-value")?.click());
+            expect(valueField().type).toBe("number");
+        });
     });
 
     describe("date and time labels", () => {

@@ -2,7 +2,10 @@ import type {
     AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
     RevisionRow, RevisionSource, SavedAttachmentRow
 } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons";
+import {
+    dayjs, findTranslation, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime
+} from "@triliumnext/commons";
+import i18next from "i18next";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
@@ -532,6 +535,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getOwnedAttribute(RELATION, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string): string | null {
         return this.getAttributeValue(LABEL, name);
     }
@@ -559,15 +566,11 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getAttributeValue(type: string, name: string): string | null {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     getOwnedAttributeValue(type: string, name: string): string | null {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getLabels(name?: string): BAttribute[] {
@@ -1823,3 +1826,16 @@ export function decodeAttachmentRow(row: Pick<SavedAttachmentRow, "content" | "e
 }
 
 export default BNote;
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: BAttribute | null) {
+    if (!attribute) {
+        return null;
+    }
+    // Becca can drop a note before its attributes, as during a sync.
+    const ownerAttributes = attribute.note?.ownedAttributes ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
+}

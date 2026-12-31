@@ -84,6 +84,12 @@ export function getAvailableLocales(): Locale[] {
     });
 }
 
+/** The locales of {@link getAvailableLocales} that the app itself can be displayed in. */
+export function getDisplayLocales(): Locale[] {
+    return getAvailableLocales()
+        .filter((locale) => !locale.contentOnly && (!locale.devOnly || window.glob.isDev));
+}
+
 /**
  * The English name a development build shows after the native name of `locale`, or `null` in
  * production and where the English name would repeat the native one.

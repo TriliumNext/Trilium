@@ -37,7 +37,40 @@ Runnable code notes (frontend or backend) and saved SQL consoles can optionally 
 To do so, apply the following [labels](Advanced%20Usage/Attributes/Labels.md):
 
 *   A `#executeButton` with the value of the label being displayed as the label of the button.
+*   An optional `#executeTitle` which is displayed instead of the value of `#executeButton`.
 *   An optional `#executeDescription` which adds explanatory text beside it.
+
+`#executeTitle` and `#executeDescription` can be translated, for example with `#executeTitle="Insert diagram" #executeTitle=<ro>"Inserare diagramă"`.
+
+## Translated texts
+
+A script can show its texts in the language in which Trilium is displayed. To do so, add each text to the script note as a [label](Advanced%20Usage/Attributes/Labels.md), together with its translations:
+
+```
+#greeting="Hello" #greeting=<ro>"Salut"
+```
+
+For the other way of adding translations and for the codes of the languages, see _Translations_ in <a class="reference-link" href="Advanced%20Usage/Attributes/Labels.md">Labels</a>.
+
+`getLabelValue()` then returns the text in the right language. For example, this frontend script shows _Salut_ if Trilium is displayed in Romanian, and _Hello_ if it is displayed in any other language:
+
+```javascript
+api.showMessage(api.currentNote.getLabelValue("greeting"));
+```
+
+A backend script can read and change the label in these ways:
+
+| Purpose | Code |
+| --- | --- |
+| Get the text in the language of Trilium | `note.getLabelValue("greeting")` |
+| Get the default | `note.getLabel("greeting")?.value` |
+| Change the default, but not its translations | `note.setLabel("greeting", "Hi")` |
+| Add or change the Romanian translation | `note.setLabel("locale:ro:greeting", "Salut")` |
+
+The first two also work in a frontend script. To change a label there, use `api.setLabel(noteId, name, value)` with the same names.
+
+> [!IMPORTANT]
+> Translate only the texts that the user reads. If a script compares, sorts or saves the value of a label, use `getLabel()` to read it. Otherwise, the script works differently in each language.
 
 ## Autocomplete & linting
 

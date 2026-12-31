@@ -104,7 +104,7 @@ together. This is part of the acceptance criterion. The list has this form, with
 | `Tables.md` | All tables with the complete SQL schema and the indexes, the ETAPI tokens, and the tables that belong to one device |
 | `Notes and branches.md` | The tables `notes` and `branches`, the rules of the tree, positions, and how to add, move and clone a note |
 | `Sorted children.md` | The label `sorted` and its criteria, how two children are compared, and where a new child goes |
-| `Attributes.md` | The table `attributes`, names and values, inheritance, templates, attributes for new children, definitions of promoted attributes, inverse relations, and disabled attributes |
+| `Attributes.md` | The table `attributes`, names and values, inheritance, templates, attributes for new children, translations of labels, definitions of promoted attributes, inverse relations, and disabled attributes |
 | `Attribute reference.md` | Every label and relation with a meaning, in a table for each feature, and the list of those that a reader needs |
 | `Content storage.md` | Blobs with their IDs, text and binary content, missing content, extracted text, attachments and when they count as unused, and revisions |
 | `Protected notes.md` | The encryption: the encrypted columns, the keys, the format of encrypted values, blob IDs, a new password, the private text of notifications, and test values |
@@ -154,7 +154,7 @@ Two neighboring pages complete the guide, and the rule applies to them as well:
 | The rules of the tree, positions, clones | `core/services/tree.ts`, `core/services/cloning.ts`, `core/becca/entities/bbranch.ts` | _Notes and branches_ |
 | How children are sorted | `sortNotes()` and `sortNotesIfNeeded()` in `core/services/tree.ts`, `commons/sort_criteria.ts` | _Sorted children_; _Sorting of children_ in _Attribute reference_ |
 | A label or a relation that Trilium reads or writes | `BUILTIN_ATTRIBUTES` in `commons/builtin_attributes.ts` | The table of its feature in _Attribute reference_; _Attributes that a reader needs_ when it changes what a reader shows; the page that describes the feature |
-| How attributes are stored, inherited or defined | `core/becca/entities/battribute.ts`, `core/becca/entities/bnote.ts`, `commons/attribute_names.ts`, `commons/promoted_attribute_definition_parser.ts`, `copyChildAttributes()` in `core/services/notes.ts`, `processInverseRelations()` in `core/services/handlers.ts` | _Attributes_ |
+| How attributes are stored, inherited or defined | `core/becca/entities/battribute.ts`, `core/becca/entities/bnote.ts`, `commons/attribute_names.ts`, `commons/localized_labels.ts`, `commons/promoted_attribute_definition_parser.ts`, `copyChildAttributes()` in `core/services/notes.ts`, `processInverseRelations()` in `core/services/handlers.ts` | _Attributes_ |
 | An option or its default value | `OptionDefinitions` in `commons/options_interface.ts`, `defaultOptions` in `core/services/options_init.ts` | The table of its area in _Option reference_, and _Lists and objects_ for JSON; _Options that a reader needs_ in _Options_ when it matters for the data; _Giving a copy to somebody else_ in _Database file_ for a secret or for text of the user |
 | A keyboard shortcut | `core/services/keyboard_actions.ts` | _Keyboard shortcuts_ in _Option reference_ |
 | A built-in note, a launcher or a template | `core/services/hidden_subtree.ts`, `core/services/hidden_subtree_launcherbar.ts`, `core/services/hidden_subtree_templates.ts`, `core/services/virtual_notes.ts` | _Built-in notes_; _Templates for new items_ in _Collections_ |

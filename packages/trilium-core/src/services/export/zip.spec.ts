@@ -141,6 +141,37 @@ describe.skipIf(isBrowserRuntime)("zip export (real DB)", () => {
     afterAll(() => initZipExportProviderFactory(platformFactory));
 
     describe("exportToZip", () => {
+        it("keeps the translations of the labels of a script, also in a safe import", async () => {
+            const importZip = (await import("../import/zip.js")).default;
+            const TaskContext = (await import("../task_context.js")).default;
+            const { note, branch } = createNote("root", {
+                title: "Script", content: "1;", type: "code",
+                mime: "application/javascript;env=frontend"
+            });
+            const labels = {
+                executeTitle: "Insert diagram", "locale:ro:executeTitle": "Inserare diagramă",
+                greeting: "Hello", "locale:en_GB:greeting": "#Hiya \"you\""
+            };
+            getContext().init(() => {
+                for (const [ name, value ] of Object.entries(labels)) {
+                    note.addLabel(name, value);
+                }
+            });
+
+            for (const format of [ "html", "markdown" ] as const) {
+                const { buffer } = await exportSubtree(branch, format);
+                for (const safeImport of [ false, true ]) {
+                    const context = new TaskContext(
+                        "no-progress-reporting", "importNotes", { safeImport });
+                    const imported = await getContext().init(() =>
+                        importZip.importZip(context, buffer, becca.getNoteOrThrow("root")));
+                    const importedLabels = Object.fromEntries(imported.getOwnedAttributes("label")
+                        .map(({ name, value }) => [ name, value ]));
+                    expect(importedLabels, `${format}, ${safeImport}`).toMatchObject(labels);
+                }
+            }
+        });
+
         it("produces a meta file plus the note's data file and sets the zip headers", async () => {
             const { note } = createNote("root", { title: "ExportRoot", content: "<p>body text</p>" });
             const branch = note.getParentBranches()[0];

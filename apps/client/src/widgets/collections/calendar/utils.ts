@@ -202,7 +202,7 @@ export function getEventLabelReaders(
     const attributes = walkAttributes(toWalkNote(note), pass);
     if (!attributes) {
         return {
-            read: (name) => note.getLabelValue(name),
+            read: (name) => note.getLabel(name)?.value ?? null,
             readInherited: (name) => note.getAttributes("label", name)
                 .find((label) => label.noteId !== note.noteId)?.value ?? null
         };

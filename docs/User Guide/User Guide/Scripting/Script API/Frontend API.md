@@ -117,11 +117,11 @@ The `api` global available inside **frontend** script notes (`application/javasc
         </tr>
         <tr>
             <td><code>setLabel</code></td>
-            <td><pre><code class="language-application-typescript">setLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. Works on the frontend, without backend scripting, and resolves once the frontend cache holds the change.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value; an empty string when omitted</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">setLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. Works on the frontend, without backend scripting, and resolves once the frontend cache holds the change. Translations of the label stay as they are. To set one, give its own name, such as <code>locale:ro:greeting</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value; an empty string when omitted</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>removeLabel</code></td>
-            <td><pre><code class="language-application-typescript">removeLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Removes the labels of that name that the note owns. Inherited labels stay. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value to match; when omitted, labels of any value are removed</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">removeLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Removes the labels of that name that the note owns. Inherited labels stay, and so do translations of the label, which have no effect without it. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value to match; when omitted, labels of any value are removed</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>setRelation</code></td>
@@ -492,11 +492,11 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, including inherited ones, or <code>null</code> if the note has none.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first attribute of the given type and name, including inherited ones, or <code>null</code> if the note has none. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getOwnedAttributeValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first of the note's own attributes with the given type and name, or <code>null</code> if the note has none.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getOwnedAttributeValue(type: string, name: string): string | null</code></pre><p>Returns the value of the first of the note's own attributes with the given type and name, or <code>null</code> if the note has none. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>type</code></td><td><code>string</code><br><code>label</code> or <code>relation</code>.</td></tr><tr><td><code>name</code></td><td><code>string</code></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>hasAttribute</code></td>
@@ -524,7 +524,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabel</code></td>
-            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, including inherited ones, or <code>undefined</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getLabel(name: string): Attribute | null</code></pre><p>Returns the first label with the given name, including inherited ones, or <code>undefined</code> if the note has none. Its <code>value</code> is never a translation.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabel</code></td>
@@ -532,11 +532,11 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, including inherited ones, or <code>null</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getLabelValue(name: string): string | null</code></pre><p>Returns the value of the first label with the given name, including inherited ones, or <code>null</code> if the note has none. If the label has a translation for the language that Trilium is displayed in, returns the translation. To compare, sort or save a value, use <code>getLabel(name)?.value</code>, which is the same in every language.</p></td>
         </tr>
         <tr>
             <td><code>getOwnedLabelValue</code></td>
-            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first of the note's own labels with the given name, or <code>null</code> if the note has none.</p></td>
+            <td><pre><code class="language-application-typescript">getOwnedLabelValue(name: string): string | null</code></pre><p>Returns the value of the first of the note's own labels with the given name, or <code>null</code> if the note has none. Gives the translation of the label, as <code>getLabelValue()</code> does.</p></td>
         </tr>
         <tr>
             <td><code>hasLabel</code></td>
@@ -588,7 +588,7 @@ A note as seen by frontend scripts (subset of the client's `FNote`).
         </tr>
         <tr>
             <td><code>getLabelOrRelation</code></td>
-            <td><pre><code class="language-application-typescript">getLabelOrRelation(nameWithPrefix: string): string | null</code></pre><p>Returns the value of a label or relation, inherited ones included, or <code>null</code> if the note has none. A relation's value is the ID of its target note.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>nameWithPrefix</code></td><td><code>string</code><br>the attribute name prefixed with <code>#</code> for a label or <code>~</code> for a relation. A name without a prefix is looked up as a label.</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">getLabelOrRelation(nameWithPrefix: string): string | null</code></pre><p>Returns the value of a label or relation, inherited ones included, or <code>null</code> if the note has none. A relation's value is the ID of its target note. Gives the translation of a label, as <code>getLabelValue()</code> does.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>nameWithPrefix</code></td><td><code>string</code><br>the attribute name prefixed with <code>#</code> for a label or <code>~</code> for a relation. A name without a prefix is looked up as a label.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getRelationTarget</code></td>

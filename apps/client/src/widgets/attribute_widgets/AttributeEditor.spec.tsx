@@ -146,6 +146,30 @@ describe("AttributeEditor", () => {
         expect(container.querySelector(".save-attributes-button")).toBeNull();
     });
 
+    it("does not take the next label for the missing value of a translation", async () => {
+        const note = buildNote({ title: "N", "#greeting": "Hello", "#archived": "" });
+        const { container } = await renderEditor(note);
+        const save = () => act(async () => container
+            .querySelector<HTMLElement>(".save-attributes-button")?.click());
+
+        for (const text of [
+            "#greeting=Hello #greeting=&lt;ro&gt; #archived",
+            "#greeting=Hello #archived #greeting=&lt;ro&gt;"
+        ]) {
+            await type(`<p>${text}</p>`);
+            await save();
+            expect(put).not.toHaveBeenCalled();
+        }
+
+        await type("<p>#greeting=Hello #greeting=&lt;ro&gt;\"#archived\" #archived</p>");
+        await save();
+        expect(put.mock.calls[0][1]).toMatchObject([
+            { name: "greeting", value: "Hello" },
+            { name: "locale:ro:greeting", value: "#archived" },
+            { name: "archived" }
+        ]);
+    });
+
     it("blinks for a moment once saved", async () => {
         const { container } = await renderEditor(buildNote({ title: "N" }));
         vi.useFakeTimers();

@@ -333,14 +333,14 @@ A search can have actions that change all of its results at once. Each action is
 {"name":"renameNote","newTitle":"${note.dateCreatedObj.format('YYYY-MM-DD')} ${note.title}"}
 ```
 
-The field `name` selects the action, and it is the only field that every action has. All values are strings:
+The field `name` selects the action, and it is the only field that every action has. All values are strings, except `keepTranslations`, which is a boolean:
 
 | `name` | Other fields | What the action does with each result |
 | --- | --- | --- |
 | `addLabel` | `labelName`, and optionally `labelValue` | Adds the label, even when the note already has one with this name |
 | `updateLabelValue` | `labelName`, `labelValue` | Changes the value of all labels with this name |
-| `renameLabel` | `oldLabelName`, `newLabelName` | Replaces the labels with labels of another name and the same value |
-| `deleteLabel` | `labelName` | Deletes all labels with this name |
+| `renameLabel` | `oldLabelName`, `newLabelName` | Replaces the labels with labels of another name and the same value. The [translations](../Attributes.md?bookmark=translations) get the new name too, unless the note already has a label with this name, or the name can't have translations. |
+| `deleteLabel` | `labelName`, and optionally `keepTranslations` | Deletes all labels with this name and their translations. If `keepTranslations` is `true`, the translations stay. The interface never writes this field, and removes it when the user edits the action. |
 | `addRelation` | `relationName`, `targetNoteId` | Adds the relation |
 | `updateRelationTarget` | `relationName`, `targetNoteId` | Changes the target of all relations with this name |
 | `renameRelation` | `oldRelationName`, `newRelationName` | Replaces the relations with relations of another name and the same target |
@@ -372,7 +372,7 @@ The field `newTitle` of the action `renameNote` can contain expressions between 
 | `${note.isProtected}` | `true` or `false` |
 | `${note.dateCreated}`, `${note.dateModified}`, `${note.utcDateCreated}`, `${note.utcDateModified}` | The dates, in the same form as in the database |
 | `${note.dateCreatedObj.format('YYYY-MM-DD')}`, `${note.utcDateCreatedObj.format('YYYY')}` | The date of the creation in a [format of Day.js](https://day.js.org/docs/en/display/format) |
-| `${note.getLabelValue('status')}`, `${note.getRelationValue('author')}` | The value of the first label with this name, or the note ID of the first relation. Without one, the expression gives no text. |
+| `${note.getLabelValue('status')}`, `${note.getRelationValue('author')}` | The value of the first label with this name, which is never a [translation](../Attributes.md?bookmark=translations), or the note ID of the first relation. Without one, the expression gives no text. |
 | `${note.getLabelValues('status')}` | The values of all labels with this name, separated by commas |
 
 Trilium doesn't change the text outside the expressions. The names can be in single or double quotes. With any other expression, such as `${1+1}`, the note keeps its title. A `${` without a `}` is ordinary text.

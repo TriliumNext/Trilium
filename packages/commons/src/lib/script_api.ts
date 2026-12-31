@@ -358,14 +358,15 @@ export interface ScriptFNote {
     getOwnedAttribute(type: string, name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first attribute of the given type and name, including inherited
-     * ones, or `null` if the note has none.
+     * ones, or `null` if the note has none. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first of the note's own attributes with the given type and name, or
-     * `null` if the note has none.
+     * `null` if the note has none. Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `label` or `relation`.
      */
@@ -404,7 +405,7 @@ export interface ScriptFNote {
     getOwnedLabels(name?: string): ScriptAttribute[];
     /**
      * Returns the first label with the given name, including inherited ones, or `undefined` if the
-     * note has none.
+     * note has none. Its `value` is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -414,12 +415,14 @@ export interface ScriptFNote {
     getOwnedLabel(name: string): ScriptAttribute | null;
     /**
      * Returns the value of the first label with the given name, including inherited ones, or
-     * `null` if the note has none.
+     * `null` if the note has none. If the label has a translation for the language that Trilium is
+     * displayed in, returns the translation. To compare, sort or save a value, use
+     * `getLabel(name)?.value`, which is the same in every language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first of the note's own labels with the given name, or `null` if the
-     * note has none.
+     * note has none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /** Returns whether the note has a label with the given name, including inherited ones. */
@@ -474,7 +477,8 @@ export interface ScriptFNote {
     hasOwnedRelation(name: string): boolean;
     /**
      * Returns the value of a label or relation, inherited ones included, or `null` if the note has
-     * none. A relation's value is the ID of its target note.
+     * none. A relation's value is the ID of its target note. Gives the translation of a label, as
+     * `getLabelValue()` does.
      *
      * @param nameWithPrefix the attribute name prefixed with `#` for a label or `~` for a relation.
      * A name without a prefix is looked up as a label.
@@ -1582,7 +1586,8 @@ export interface FrontendApi {
     /**
      * Sets the value of the first label of that name that the note owns, or adds a label that is
      * not inheritable when the note owns none. Works on the frontend, without backend scripting,
-     * and resolves once the frontend cache holds the change.
+     * and resolves once the frontend cache holds the change. Translations of the label stay as they
+     * are. To set one, give its own name, such as `locale:ro:greeting`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -1590,8 +1595,8 @@ export interface FrontendApi {
      */
     setLabel(noteId: string, name: string, value?: string): Promise<void>;
     /**
-     * Removes the labels of that name that the note owns. Inherited labels stay. Works like
-     * `setLabel()`.
+     * Removes the labels of that name that the note owns. Inherited labels stay, and so do
+     * translations of the label, which have no effect without it. Works like `setLabel()`.
      *
      * @param noteId the note to change
      * @param name the name of the label, without `#`
@@ -2856,13 +2861,15 @@ export interface ScriptBNote {
     /**
      * Returns the value of the first attribute of the given type and name, inherited ones
      * included, or `null` if there is none. For a relation, the value is the target note's ID.
+     * Gives the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
     getAttributeValue(type: string, name: string): string | null;
     /**
      * Returns the value of the first attribute of the given type and name defined directly on this
-     * note, or `null` if there is none. For a relation, the value is the target note's ID.
+     * note, or `null` if there is none. For a relation, the value is the target note's ID. Gives
+     * the translation of a label, as `getLabelValue()` does.
      *
      * @param type `"label"` or `"relation"`.
      */
@@ -2919,7 +2926,7 @@ export interface ScriptBNote {
     // --- Labels ------------------------------------------------------------
     /**
      * Returns the first label with the given name, inherited ones included, or `null` if there is
-     * none. Pass the name without the leading `#`.
+     * none. Pass the name without the leading `#`. The `value` of the label is never a translation.
      */
     getLabel(name: string): ScriptAttribute | null;
     /**
@@ -2936,17 +2943,20 @@ export interface ScriptBNote {
     getOwnedLabels(name: string): ScriptAttribute[];
     /**
      * Returns the value of the first label with the given name, inherited ones included, or `null`
-     * if there is none. A label without a value returns an empty string.
+     * if there is none. A label without a value returns an empty string. If the label has a
+     * translation for the language that Trilium is displayed in, returns the translation. To
+     * compare, sort or save a value, use `getLabel(name)?.value`, which is the same in every
+     * language.
      */
     getLabelValue(name: string): string | null;
     /**
      * Returns the value of the first label with the given name defined directly on this note, or
-     * `null` if there is none.
+     * `null` if there is none. Gives the translation of the label, as `getLabelValue()` does.
      */
     getOwnedLabelValue(name: string): string | null;
     /**
      * Returns the values of all labels with the given name, inherited ones included, for labels
-     * that can occur more than once.
+     * that can occur more than once. Translations are left out.
      */
     getLabelValues(name: string): string[];
     /** Returns the values of all labels with the given name defined directly on this note. */
@@ -3059,7 +3069,8 @@ export interface ScriptBNote {
     /**
      * Sets the value of the first label with the given name defined directly on this note, or adds
      * a non-inheritable label if the note has none of its own. Inherited labels are left alone. The
-     * change is saved immediately.
+     * change is saved immediately. Translations of the label stay as they are. To set one, give its
+     * own name: `note.setLabel("locale:ro:greeting", "Salut")`.
      *
      * @param value The new value. Defaults to an empty string.
      */
@@ -3109,7 +3120,7 @@ export interface ScriptBNote {
     toggleAttribute(type: string, enabled: boolean, name: string, value?: string): void;
     /**
      * Removes every label with the given name defined directly on this note. Inherited labels are
-     * not affected.
+     * not affected. Translations of the label stay, and have no effect without it.
      *
      * @param value The value to match; when omitted, labels with any value are removed.
      */
