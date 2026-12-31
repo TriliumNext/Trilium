@@ -1,7 +1,29 @@
 import { ColorKit, invertColorByMatrix } from "@univerjs/core";
 import { describe, expect, it } from "vitest";
 
-import { buildDarkTheme } from "./theme";
+import { buildDarkTheme, readTriliumColors } from "./theme";
+
+describe("readTriliumColors", () => {
+    it("reads the colors of the app as opaque hex, and leaves no probe behind", () => {
+        const container = document.createElement("div");
+        const colors = {
+            "--main-background-color": "rgb(36, 36, 36)",
+            "--main-text-color": "rgba(204, 204, 204, 0.5)",
+            "--main-border-color": "#454545",
+            "--link-color": "rgb(149, 195, 217)"
+        };
+        for (const [ name, value ] of Object.entries(colors)) {
+            container.style.setProperty(name, value);
+        }
+        document.body.append(container);
+
+        expect(readTriliumColors(container)).toEqual({
+            background: "#242424", text: "#cccccc", border: "#454545", accent: "#95c3d9"
+        });
+        expect(container.childElementCount).toBe(0);
+        container.remove();
+    });
+});
 
 describe("buildDarkTheme", () => {
     const theme = buildDarkTheme({

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyFontCss, createFontPreloadLink, createFontStylesheet, quoteFamily } from "./font.js";
+import { applyFontCss, createFontPreloadLink, createFontStylesheet, onFontChange, quoteFamily } from "./font.js";
 
 function fontStylesheets() {
     return Array.from(document.head.querySelectorAll<HTMLStyleElement>("style[data-font-stylesheet]"));
@@ -28,6 +28,16 @@ describe("font options stylesheet", () => {
         applyFontCss("");
         expect(fontStylesheets()).toEqual([ style ]);
         expect(style.textContent).toBe("");
+    });
+
+    it("tells the listeners of a change of the fonts until they are removed", () => {
+        const listener = vi.fn();
+        const removeListener = onFontChange(listener);
+        applyFontCss("html:root {--main-font-family: Arial;}");
+        expect(listener).toHaveBeenCalledOnce();
+        removeListener();
+        applyFontCss("");
+        expect(listener).toHaveBeenCalledOnce();
     });
 
     it("adds the stylesheet where none was rendered", () => {

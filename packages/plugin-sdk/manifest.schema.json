@@ -51,6 +51,13 @@
                         "type": "string",
                         "pattern": "^bx[sl]?-[a-z0-9-]+$"
                     },
+                    "extensions": {
+                        "description": "The extensions of the files that hold a note of this type, lowercase and without the dot, such as drawio. Trilium imports such a file as a note of this type, and names the file of an exported or downloaded note with the first one.",
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "type": "string", "pattern": "^[a-z0-9]+$" }
+                    },
                     "printable": {
                         "description": "Whether a note of this type can be printed and exported as PDF, as the picture that the note type saves of the note. A note type that names a 'print' script is printable without it.",
                         "type": "boolean"
@@ -78,6 +85,14 @@
                         "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(\\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.[jt]sx?$"
                     }
                 }
+            }
+        },
+        "permissions": {
+            "description": "What the plugin may do beyond displaying its notes. A plugin that leaves one out is refused it. 'downloads' lets the plugin hand files to Trilium, which saves them to the device of the user.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+                "enum": [ "downloads" ]
             }
         },
         "resources": {

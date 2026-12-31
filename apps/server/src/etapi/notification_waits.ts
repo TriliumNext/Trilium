@@ -2,15 +2,20 @@
  * @module
  *
  * The long poll of the notification list. A request with the version of its selection and a time
- * to wait gets an answer when the selection has another version, and 204 when the time ends. One
- * read of the view serves every waiting request until `getViewStamp()` shows a change.
+ * to wait gets an answer when the selection has another version, and 204 when the time ends. The
+ * port of `trilium:etapi` keeps the read of the view and wakes the requests; each wake of the
+ * stored view compares every waiting request, and each deadline keeps a timer of its own.
  */
-import type { NotificationFilter, TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationFeedChange, NotificationFilter, TriliumNotification
+} from "@triliumnext/commons";
 import { matchesNotificationFilter } from "@triliumnext/commons/src/lib/notification_rules.js";
-import { cls, utils } from "@triliumnext/core";
+import { utils } from "@triliumnext/core";
 import { logRouteFailure } from "@triliumnext/core/src/routes/api/notifications.js";
-import type NotificationService from "@triliumnext/core/src/services/notifications/service.js";
-import type { ViewStamp } from "@triliumnext/core/src/services/notifications/service.js";
+import type {
+    BackendNotificationPort
+} from "@triliumnext/core/src/services/notifications/core_channels.js";
+import type { ClockSample } from "@triliumnext/core/src/services/notifications/feed_watcher.js";
 import type { Response } from "express";
 
 import eu from "./etapi_utils.js";
@@ -38,7 +43,8 @@ export interface WaitRequest {
 }
 
 export interface NotificationWaitsDependencies {
-    getService(): Pick<NotificationService, "getViewStamp" | "list" | "subscribeToChanges">;
+    /** The port of `trilium:etapi`, which the requests read the view through. */
+    getPort(): Pick<BackendNotificationPort, "getView" | "subscribe" | "wakeIfDue">;
     /** The refusal of a request with this header that can no longer read the list, or `null`. */
     checkAccess(authorization: string | undefined): Refusal | null;
 }
@@ -51,12 +57,6 @@ interface Waiter extends WaitRequest {
     onClose(): void;
 }
 
-/** The view as it was read last, with the stamp of that read. */
-interface KeptList {
-    stamp: ViewStamp;
-    entries: ListEntry[];
-}
-
 /** The entries of a selection, and their version. */
 interface Selection {
     entries: ListEntry[];
@@ -66,19 +66,19 @@ interface Selection {
 /** The most waiting requests of one token, and of the server. */
 const TOKEN_WAIT_LIMIT = 10;
 const SERVER_WAIT_LIMIT = 100;
-/** The time from the first change of a burst to the comparison of the waiting requests. */
-const WAKE_DELAY_MS = 100;
+
+/** The entry of each notification object, which a port reuses while its fields stay the same. */
+const listEntries = new WeakMap<TriliumNotification, ListEntry>();
 
 export default class NotificationWaits {
 
     private readonly dependencies: NotificationWaitsDependencies;
     private readonly waiters = new Set<Waiter>();
-    private kept: KeptList | null = null;
     private timer: ReturnType<typeof setTimeout> | null = null;
-    /** When the waiting requests are compared after a change, on the monotonic clock. */
-    private wakeAt: number | null = null;
-    /** Ends the subscription to the changes of the service, `null` while no request waits. */
+    /** Ends the subscription to the port, `null` while no request waits. */
     private unsubscribe: (() => void) | null = null;
+    /** The sample that `onDeadline()` passes to `wakeIfDue()`, which `onChange()` compares at. */
+    private sample: ClockSample | null = null;
 
     constructor(dependencies: NotificationWaitsDependencies) {
         this.dependencies = dependencies;
@@ -91,7 +91,8 @@ export default class NotificationWaits {
      * @throws EtapiError `NOTIFICATION_WAIT_LIMIT` at a bound, with a `Retry-After` header.
      */
     wait(request: WaitRequest, nowMs: number) {
-        const selection = this.select(request.filter, nowMs, new Map());
+        const view = this.dependencies.getPort().getView({ nowMs });
+        const selection = select(request.filter, () => view, new Map());
         if (selection.version !== request.version) {
             sendList(request.res, selection.entries, selection.version);
             return;
@@ -107,22 +108,30 @@ export default class NotificationWaits {
             }
         };
         request.res.on("close", waiter.onClose);
-        this.subscribe();
+        this.unsubscribe ??= this.dependencies.getPort()
+            .subscribe((change) => this.onChange(change));
         this.waiters.add(waiter);
         this.arm();
     }
 
-    private subscribe() {
-        this.unsubscribe ??= this.dependencies.getService()
-            .subscribeToChanges(() => this.onChange());
-    }
-
-    /** Sets the comparison of the waiting requests for 100 ms after the first change of a burst. */
-    private onChange() {
-        if (this.waiters.size > 0 && this.wakeAt === null) {
-            this.wakeAt = performance.now() + WAKE_DELAY_MS;
-            this.arm();
+    /**
+     * Compares every waiting request at a wake of the stored view, at the clocks of the deadline
+     * that asked for it, or else at now. A transient notification, a budget, Silent and the name
+     * of a token are in no answer, so their wakes pass by.
+     */
+    private onChange(change: NotificationFeedChange) {
+        if (!change.isViewWake) {
+            return;
         }
+
+        const monotonicMs = this.sample?.monotonicMs ?? performance.now();
+        const readView = change.cause === "failed"
+            ? () => {
+                throw change.error;
+            }
+            : () => change.feed.notifications;
+        this.answer([ ...this.waiters ], readView, monotonicMs);
+        this.arm();
     }
 
     /**
@@ -153,8 +162,8 @@ export default class NotificationWaits {
     }
 
     /**
-     * Sets the one timer for the next wake, moment of the view or deadline. Without a waiting
-     * request, it ends the subscription instead.
+     * Sets the timer of the earliest deadline. Without a waiting request, it ends the subscription
+     * to the port instead.
      */
     private arm() {
         if (this.timer !== null) {
@@ -162,41 +171,33 @@ export default class NotificationWaits {
             this.timer = null;
         }
         if (this.waiters.size === 0) {
-            this.wakeAt = null;
             this.unsubscribe?.();
             this.unsubscribe = null;
             return;
         }
 
-        const monotonicNow = performance.now();
-        const delays = [ ...this.waiters ].map(({ deadline }) => deadline - monotonicNow);
-        if (this.wakeAt !== null) {
-            delays.push(this.wakeAt - monotonicNow);
-        }
-        const momentMs = this.kept?.stamp.validUntilMs ?? null;
-        if (momentMs !== null) {
-            delays.push(momentMs - Date.now());
-        }
-        this.timer = setTimeout(() => this.onTimer(), Math.max(0, Math.ceil(Math.min(...delays))));
+        const earliestMs = getEarliestDeadline([ ...this.waiters ]);
+        this.timer = setTimeout(() => this.onDeadline(),
+            Math.max(0, Math.ceil(earliestMs - performance.now())));
     }
 
     /**
-     * Compares every waiting request after a change, and when the wall clock leaves the span of
-     * the kept list; otherwise the requests whose deadline came.
+     * Reads both clocks once, runs the wake of the stored view that is due at them, which compares
+     * every request, then answers the requests whose deadline came at that same sample.
      */
-    private onTimer() {
+    private onDeadline() {
         this.timer = null;
-        const nowMs = Date.now();
-        const monotonicNow = performance.now();
-        const isWake = (this.wakeAt !== null && monotonicNow >= this.wakeAt)
-            || (this.kept !== null && !isWithinSpan(this.kept.stamp, nowMs));
-        if (isWake) {
-            this.wakeAt = null;
+        const sample = { nowMs: Date.now(), monotonicMs: performance.now() };
+        const port = this.dependencies.getPort();
+        this.sample = sample;
+        try {
+            port.wakeIfDue(sample);
+        } finally {
+            this.sample = null;
         }
 
-        const concerned = [ ...this.waiters ]
-            .filter(({ deadline }) => isWake || monotonicNow >= deadline);
-        this.answer(concerned, nowMs, monotonicNow);
+        const due = [ ...this.waiters ].filter(({ deadline }) => sample.monotonicMs >= deadline);
+        this.answer(due, () => port.getView({ nowMs: sample.nowMs }), sample.monotonicMs);
         this.arm();
     }
 
@@ -204,7 +205,11 @@ export default class NotificationWaits {
      * Answers each request that lost its access, whose selection has another version, or whose
      * deadline came. A read or a check that throws ends the requests left with 500, logged once.
      */
-    private answer(concerned: Waiter[], nowMs: number, monotonicNow: number) {
+    private answer(
+        concerned: Waiter[],
+        readView: () => readonly TriliumNotification[],
+        monotonicMs: number
+    ) {
         const selections = new Map<string, Selection>();
         try {
             for (const waiter of concerned) {
@@ -215,11 +220,11 @@ export default class NotificationWaits {
                     continue;
                 }
 
-                const selection = this.select(waiter.filter, nowMs, selections);
+                const selection = select(waiter.filter, readView, selections);
                 if (selection.version !== waiter.version) {
                     this.remove(waiter);
                     sendList(waiter.res, selection.entries, selection.version);
-                } else if (monotonicNow >= waiter.deadline) {
+                } else if (monotonicMs >= waiter.deadline) {
                     this.remove(waiter);
                     sendUnchanged(waiter.res);
                 }
@@ -235,33 +240,6 @@ export default class NotificationWaits {
         }
     }
 
-    /** The selection of a filter, cut once for each distinct filter of a comparison. */
-    private select(filter: NotificationFilter, nowMs: number, selections: Map<string, Selection>) {
-        const key = JSON.stringify([ filter.tag, filter.category, filter.state ]);
-        let selection = selections.get(key);
-        if (!selection) {
-            const entries = this.getKept(nowMs).entries
-                .filter(({ fields }) => matchesNotificationFilter(fields, filter));
-            selection = { entries, version: getListVersion(entries) };
-            selections.set(key, selection);
-        }
-        return selection;
-    }
-
-    /** The kept list, read again when `getViewStamp()` shows a change since the last read. */
-    private getKept(nowMs: number): KeptList {
-        const service = this.dependencies.getService();
-        return cls.init(() => {
-            const stamp = service.getViewStamp({ nowMs });
-            if (!this.kept || this.kept.stamp.seq !== stamp.seq
-                || !isWithinSpan(this.kept.stamp, nowMs)) {
-                const view = service.list(undefined, { isPublicOnly: true, nowMs });
-                this.kept = { stamp, entries: view.map(toListEntry) };
-            }
-            return this.kept;
-        });
-    }
-
     private remove(waiter: Waiter) {
         this.waiters.delete(waiter);
         waiter.res.off("close", waiter.onClose);
@@ -269,11 +247,19 @@ export default class NotificationWaits {
 
 }
 
-/** A notification as JSON of a list answer, with the hash of that JSON. */
+/**
+ * A notification as JSON of a list answer, with the hash of that JSON. The entry of an object is
+ * computed once, so a view that keeps its objects costs one entry per change.
+ */
 export function toListEntry(notification: TriliumNotification): ListEntry {
-    const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
-    const { tag, category, state } = notification;
-    return { fields: { tag, category, state }, json, hash: utils.hashedBlobId(json) };
+    let entry = listEntries.get(notification);
+    if (!entry) {
+        const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
+        const { tag, category, state } = notification;
+        entry = { fields: { tag, category, state }, json, hash: utils.hashedBlobId(json) };
+        listEntries.set(notification, entry);
+    }
+    return entry;
 }
 
 /**
@@ -300,10 +286,24 @@ export function sendUnchanged(res: Response) {
     res.set("Cache-Control", "no-store").status(204).end();
 }
 
-/** Whether the wall clock is within the span of a stamp. */
-function isWithinSpan(stamp: ViewStamp, nowMs: number) {
-    return nowMs >= stamp.validFromMs
-        && (stamp.validUntilMs === null || nowMs < stamp.validUntilMs);
+/**
+ * The selection of a filter, cut once for each distinct filter of a comparison. The view is read
+ * at the first selection that needs it.
+ */
+function select(
+    filter: NotificationFilter,
+    readView: () => readonly TriliumNotification[],
+    selections: Map<string, Selection>
+) {
+    const key = JSON.stringify([ filter.tag, filter.category, filter.state ]);
+    let selection = selections.get(key);
+    if (!selection) {
+        const entries = readView().map(toListEntry)
+            .filter(({ fields }) => matchesNotificationFilter(fields, filter));
+        selection = { entries, version: getListVersion(entries) };
+        selections.set(key, selection);
+    }
+    return selection;
 }
 
 function getEarliestDeadline(waiters: Waiter[]) {

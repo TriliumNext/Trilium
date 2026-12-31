@@ -138,8 +138,8 @@ describe("WebSocketMessagingProvider", () => {
     }
 
     /** Opens a connection and sends the page's token, as the client does first. */
-    function admit(server: any, ws = makeSocket()) {
-        server.emit("connection", ws, {});
+    function admit(server: any, ws = makeSocket(), request: unknown = {}) {
+        server.emit("connection", ws, request);
         ws.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
         return ws;
     }
@@ -329,7 +329,7 @@ describe("WebSocketMessagingProvider", () => {
             const open = admit(server, makeSocket(OPEN));
             const closed = admit(server, makeSocket(CLOSED));
 
-            provider.sendMessageToAllClients({ type: "sync-finished" } as WebSocketMessage);
+            provider.sendMessageToAllClients({ type: "reload-frontend", reason: "test" } as WebSocketMessage);
             expect(open.sent).toHaveLength(1);
             expect(closed.sent).toHaveLength(0);
             expect(getLogMock.info).toHaveBeenCalled();
@@ -341,11 +341,12 @@ describe("WebSocketMessagingProvider", () => {
 
             provider.sendMessageToAllClients({ type: "frontend-update" } as WebSocketMessage);
             provider.sendMessageToAllClients({ type: "sync-failed" } as WebSocketMessage);
+            provider.sendMessageToAllClients({ type: "sync-finished" } as WebSocketMessage);
             provider.sendMessageToAllClients({ type: "api-log-messages" } as WebSocketMessage);
 
             expect(getLogMock.info).not.toHaveBeenCalled();
             // suppressing the log must not suppress delivery
-            expect(open.sent).toHaveLength(3);
+            expect(open.sent).toHaveLength(4);
         });
 
         it("is a no-op when the server is not initialized", () => {
@@ -376,6 +377,39 @@ describe("WebSocketMessagingProvider", () => {
 
         it("is a no-op when the server is not initialized", () => {
             expect(() => provider.disconnectAllClients("password changed")).not.toThrow();
+        });
+    });
+
+    describe("disconnectSessionClients", () => {
+        it("reloads and closes only the connections of one session", () => {
+            const { server } = init();
+            const here = makeSocket(OPEN);
+            const elsewhere = makeSocket(OPEN);
+            for (const [ sessionID, socket ] of [ [ "this-browser", here ], [ "other-browser", elsewhere ] ] as const) {
+                randomStringMock.mockReturnValueOnce(sessionID);
+                admit(server, socket, { sessionID });
+            }
+
+            provider.disconnectSessionClients("this-browser", "logged out");
+
+            expect([ here.closed, elsewhere.closed ]).toEqual([ true, false ]);
+            expect(here.sent.map((data) => JSON.parse(data))).toEqual([
+                { type: "reload-frontend", reason: "logged out" }
+            ]);
+            expect(elsewhere.sent).toEqual([]);
+        });
+
+        it("closes a connection that has not sent its CSRF token, and never admits it", () => {
+            const { server } = init();
+            const pending = makeSocket(OPEN);
+            server.clients.add(pending);
+            server.emit("connection", pending, { sessionID: "this-browser" });
+
+            provider.disconnectSessionClients("this-browser", "logged out");
+            expect(pending.closed).toBe(true);
+            // A message that was on its way when the session ended.
+            pending.emit("message", JSON.stringify({ type: "csrf-token", token: PAGE_TOKEN }));
+            expect(provider.getClientCount()).toBe(0);
         });
     });
 

@@ -1,0 +1,7 @@
+.date-input .picker-input-frame > input {
+    width: 8.5em;
+}
+
+.date-input.has-time .picker-input-frame > input {
+    width: 13em;
+}

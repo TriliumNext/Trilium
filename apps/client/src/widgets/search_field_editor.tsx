@@ -152,7 +152,7 @@ function searchLintMessages(): SearchLintMessages {
         relationNeedsProperty: t("search_lint.relation_needs_property"),
         textNeedsContains: t("search_lint.text_needs_contains"),
         contentNotOrdered: t("search_lint.content_not_ordered"),
-        reminderNeedsEquals: t("search_lint.reminder_needs_equals"),
+        functionNeedsParentheses: t("search_lint.function_needs_parentheses"),
         compareTheTitle: t("search_lint.compare_the_title"),
         useOperator: (operator) => t("search_lint.use_operator", { operator })
     };

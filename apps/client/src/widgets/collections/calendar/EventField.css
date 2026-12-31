@@ -32,6 +32,7 @@
 }
 
 .calendar-event-row {
+    container: calendar-event-row / inline-size;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -40,14 +41,39 @@
     --calendar-event-control-height: 2rem;
     min-height: var(--calendar-event-control-height);
 
-    /* A native date or time input with `width: auto` is as wide as its fields and picker icon.
-       It can still shrink when the row is narrower than that, as on a phone. */
-    > input {
+    > .picker-input {
         flex: 0 1 auto;
-        width: auto;
         min-width: 0;
-        height: var(--calendar-event-control-height);
-        padding: 0.25rem 0.5rem;
+
+        .picker-input-frame > input,
+        .picker-input-button {
+            height: var(--calendar-event-control-height);
+        }
+
+        .picker-input-frame > input {
+            padding: 0.25rem 0.5rem;
+        }
+
+        .picker-input-button {
+            padding-block: 0;
+        }
+
+        @container calendar-event-row (max-width: 25em) {
+            flex: 1 0 auto;
+
+            .picker-input-frame {
+                padding-inline-end: 0;
+            }
+
+            .picker-input-frame > input {
+                width: auto;
+                field-sizing: content;
+            }
+
+            .picker-input-button {
+                display: none;
+            }
+        }
     }
 
     .calendar-event-add-time {
@@ -89,5 +115,11 @@
         white-space: nowrap;
         font-size: 0.9em;
         color: var(--muted-text-color);
+
+        @container calendar-event-row (max-width: 25em) {
+            flex: 0 1 auto;
+            line-height: 1.2;
+            white-space: normal;
+        }
     }
 }

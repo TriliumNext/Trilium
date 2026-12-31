@@ -23,6 +23,7 @@ import { createUniver, FUniver, mergeLocales } from '@univerjs/presets';
 import { CalculationMode } from '@univerjs/sheets-formula';
 import { IEditorBridgeService, SheetCellEditorResizeService } from '@univerjs/sheets-ui';
 import { IDialogService, IShortcutService, ISidebarService } from '@univerjs/ui';
+import clsx from "clsx";
 import { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -30,6 +31,7 @@ import type NoteContext from "../../../components/note_context";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
 import { useTriliumEvent, useTriliumEvents } from "../../react/hooks/events";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { TypeWidgetProps } from "../type_widget";
 import useStripPastedFontFamily from "./clipboard";
@@ -104,7 +106,8 @@ function SpreadsheetEditor({ note, noteContext, readOnly, locale }: TypeWidgetPr
     useClampEdgeNavigation(apiRef);
     useAnchorCellEditorOnScroll(apiRef);
     useStripPastedFontFamily(apiRef);
-    useDarkMode(apiRef);
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    useDarkMode(apiRef, containerRef, isAlwaysLight);
     useTriliumTheme(apiRef, containerRef);
     const spacedUpdate = usePersistence(note, noteContext, apiRef, containerRef, readOnly);
     useSpreadsheetExport(apiRef, note, noteContext, spacedUpdate);
@@ -120,7 +123,7 @@ function SpreadsheetEditor({ note, noteContext, readOnly, locale }: TypeWidgetPr
         }
     });
 
-    return <div ref={containerRef} className="spreadsheet" />;
+    return <div ref={containerRef} className={clsx("spreadsheet", isAlwaysLight && "always-light")} />;
 }
 
 interface SpreadsheetFileProps extends Omit<WorkbookFileSource, "componentId"> {
@@ -148,7 +151,7 @@ function SpreadsheetFileViewer({ entity, noteContext, componentId, isVisible, lo
 
     useInitializeSpreadsheet(containerRef, apiRef, true, locale);
     useClampEdgeNavigation(apiRef);
-    useDarkMode(apiRef);
+    useDarkMode(apiRef, containerRef, false);
     useTriliumTheme(apiRef, containerRef);
     useWorkbookFile({ entity, noteContext, componentId, isVisible }, apiRef, containerRef, onError);
     useSearchIntegration(apiRef, noteContext);

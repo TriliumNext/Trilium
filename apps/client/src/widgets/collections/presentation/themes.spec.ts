@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { getPresentationThemes, loadPresentationTheme } from "./themes";
+import {
+    getPresentationMermaidTheme, getPresentationThemes, isPresentationThemeDark, loadPresentationTheme
+} from "./themes";
 
 describe("Presentation themes", () => {
     it("can load all themes", async () => {
@@ -33,5 +35,8 @@ describe("Presentation themes", () => {
 
     it("falls back to the default theme for an unknown name", async () => {
         expect(await loadPresentationTheme("no-such-theme")).toBe(await loadPresentationTheme("white"));
+        expect(isPresentationThemeDark("no-such-theme")).toBe(false);
+        expect(getPresentationMermaidTheme("no-such-theme")).toBe("default");
+        expect(getPresentationMermaidTheme("black")).toBe("dark");
     });
 });

@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MenuHeaderAction, MenuHeaderActions, MenuItem } from "../../menus/context_menu";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListHeader, FormListItem } from "./FormList";
+import {
+    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem
+} from "./FormList";
 import Menu, { bottomUpOrder, MenuItemRows, type MenuProps, MenuTile } from "./Menu";
-import { shouldDropStart } from "./menu_context";
+import { isAimingAt, shouldDropStart } from "./menu_context";
 
 vi.mock("../../services/keyboard_actions", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../services/keyboard_actions")>();
@@ -46,6 +48,35 @@ describe("shouldDropStart", () => {
     it("treats the left as the end in a right-to-left layout", () => {
         expect(shouldDropStart(at(750), 1000, true, false)).toBe(false);
         expect(shouldDropStart(at(50), 1000, true, false)).toBe(true);
+    });
+});
+
+describe("isAimingAt", () => {
+    /** A layer from x 200 to 400 and y 100 to 300. */
+    const layer = {
+        getBoundingClientRect: () => DOMRect.fromRect({ x: 200, y: 100, width: 200, height: 200 })
+    };
+    const trail = (...points: [number, number][]) => points.map(([ x, y ]) => ({ x, y }));
+
+    it("aims at a layer the pointer moves towards, diagonally included", () => {
+        expect(isAimingAt(trail([ 100, 150 ], [ 110, 150 ]), layer)).toBe(true);
+        expect(isAimingAt(trail([ 100, 50 ], [ 110, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 105, 60 ], [ 110, 70 ]), layer)).toBe(true);
+        // Within the tolerance above the layer's top corner.
+        expect(isAimingAt(trail([ 100, 50 ], [ 150, 70 ]), layer)).toBe(true);
+    });
+
+    it("aims nowhere when the pointer moves away, along the rows, or rests", () => {
+        expect(isAimingAt(trail([ 110, 50 ], [ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 100, 20 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt([], layer)).toBe(false);
+    });
+
+    it("aims at a layer that opened towards the start, and not from over the layer", () => {
+        expect(isAimingAt(trail([ 500, 200 ], [ 490, 210 ]), layer)).toBe(true);
+        expect(isAimingAt(trail([ 300, 200 ], [ 310, 200 ]), layer)).toBe(false);
     });
 });
 
@@ -169,6 +200,36 @@ describe("Menu with declared rows", () => {
         expect(trailingText?.previousElementSibling?.textContent).toBe("Plan");
     });
 
+    it("adds the badges an item loads once they come, and stops the load as the menu closes",
+        async () => {
+            const loads: { signal: AbortSignal; resolve(titles: string[]): void }[] = [];
+            const loadBadges = (signal: AbortSignal) =>
+                new Promise<{ title: string }[]>((resolve) => {
+                    loads.push({
+                        signal, resolve: (titles) => resolve(titles.map((title) => ({ title })))
+                    });
+                });
+            const badges = () => [ ...document.querySelectorAll("li.dropdown-item") ]
+                .map((row) => [ ...row.querySelectorAll(".badge") ]
+                    .map(({ textContent }) => textContent));
+            const items = [
+                { title: "Reminders", badges: [ { title: "New" } ], loadBadges },
+                { title: "Tasks", loadBadges },
+                { title: "Notes", loadBadges: () => Promise.reject(new Error("timeout")) }
+            ];
+            await act(async () => render(
+                <Menu anchor={{ x: 10, y: 10 }} onClose={vi.fn()} items={items} />, host));
+            expect(badges()).toEqual([ [ "New" ], [], [] ]);
+
+            await act(async () => loads[0]?.resolve([ "3" ]));
+            expect(badges()).toEqual([ [ "New", "3" ], [], [] ]);
+            expect(loads).toHaveLength(2);
+
+            expect(loads[1]?.signal.aborted).toBe(false);
+            await act(async () => render(null, host));
+            expect(loads[1]?.signal.aborted).toBe(true);
+        });
+
     it("draws an item marked as a switch with a switch, on while it is checked", () => {
         const onSelect = vi.fn();
         const items: MenuItem<string>[] = [
@@ -286,8 +347,16 @@ describe("Menu with declared rows", () => {
         expect(activeTitle(menu)).toBe("Copy");
     });
 
-    it("keeps a submenu in view open for 750ms once the pointer moves onto another row", async () => {
+    it("keeps a submenu open while the pointer heads for it across other rows", async () => {
         vi.useFakeTimers();
+        // happy-dom lays nothing out: every layer stands from x 200 to 400 and y 0 to 200.
+        const originalRect = HTMLElement.prototype.getBoundingClientRect;
+        const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(function (this: HTMLElement) {
+                return this.matches(".dropdown-submenu > .dropdown-menu")
+                    ? DOMRect.fromRect({ x: 200, y: 0, width: 200, height: 200 })
+                    : originalRect.call(this);
+            });
         try {
             render((
                 <Menu anchor={{ x: 10, y: 10 }} onClose={vi.fn()}>
@@ -310,6 +379,15 @@ describe("Menu with declared rows", () => {
             const wait = (ms: number) => act(async () => {
                 await vi.advanceTimersByTimeAsync(ms);
             });
+            const move = (x: number, y: number) => act(() => {
+                document.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+            });
+            /** Moves the pointer three times towards the layers, which replaces its whole trail. */
+            const aim = () => {
+                move(100, 10);
+                move(103, 13);
+                move(106, 16);
+            };
 
             // happy-dom runs no animation, so a submenu the pointer opened never leaves the
             // stylesheet's opening delay: unseen, it closes at once.
@@ -319,42 +397,63 @@ describe("Menu with declared rows", () => {
             expect(layers(menu)).toEqual([]);
 
             // Opened by a press, it shows at once, and stays while the pointer crosses a row on its
-            // way into the layer.
+            // way into the layer, a row with a submenu of its own included.
             act(() => press(rowTitled("Advanced")));
+            move(100, 10);
+            move(105, 15);
             enter(rowTitled("Copy"));
-            await wait(749);
+            await wait(299);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             expect(activeTitle(menu)).toBe("Copy");
+            move(110, 20);
+            enter(rowTitled("Export"));
+            await wait(299);
+            expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             enter(layer());
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
 
-            // The delay runs from the first row the pointer moves onto; the row it rests on then
-            // opens its own submenu, at once, as it replaces one in view.
+            // Once the pointer stops, the last row it crossed decides, 300ms later.
+            aim();
             enter(rowTitled("Copy"));
-            await wait(400);
             enter(rowTitled("Export"));
-            await wait(349);
+            await wait(299);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             await wait(1);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
             expect(layer()?.classList).toContain("tn-menu-immediate");
 
+            // Moving any other way, it changes at once.
+            aim();
+            enter(rowTitled("Copy"));
+            expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            move(90, 30);
+            expect(layers(menu)).toEqual([]);
+            act(() => press(rowTitled("Export")));
+            move(100, 50);
+            enter(rowTitled("Advanced"));
+            expect(layers(menu)).toEqual([ [ "Reload" ] ]);
+            act(() => press(rowTitled("Export")));
+
             // Back on the submenu's row, off the menu, or with a key, the submenu stays.
+            aim();
             enter(rowTitled("Copy"));
             enter(rowTitled("Export"));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            aim();
             enter(rowTitled("Copy"));
             act(() => void menu.dispatchEvent(new PointerEvent("pointerleave")));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            aim();
             enter(rowTitled("Copy"));
             act(() => void key(menu, "ArrowDown"));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
             expect(activeTitle(menu)).toBe("Export");
         } finally {
+            rect.mockRestore();
             vi.useRealTimers();
         }
     });
@@ -452,6 +551,9 @@ describe("Menu with declared rows", () => {
 
         exportRow.dispatchEvent(new PointerEvent("pointerenter"));
         press(exportRow);
+        const arrow = exportRow.querySelector<HTMLElement>(".tn-menu-split-toggle");
+        if (!arrow) throw new Error("expected the split row to draw its arrow as a target");
+        press(arrow);
         // Anything opened is rendered after the fact, so the layers are checked a turn later.
         await new Promise((resolve) => setTimeout(resolve));
         expect(layers(menu)).toEqual([]);
@@ -462,6 +564,67 @@ describe("Menu with declared rows", () => {
         await vi.waitFor(() => expect(activeTitle(menu)).toBe("Copy"));
         key(menu, "ArrowDown");
         expect(activeTitle(menu)).toBe("Copy");
+    });
+
+    it.each([ [ false, "right", 620 ], [ true, "left", 500 ] ] as const)(
+        "opens a submenu at the end of its row, with isRtl %s on the %s", async (isRtl, _, edge) => {
+            vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
+            vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(768);
+            const measure = HTMLElement.prototype.getBoundingClientRect;
+            vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+                .mockImplementation(function (this: HTMLElement) {
+                    return this.matches(".tn-menu, .dropdown-item")
+                        ? DOMRect.fromRect({ x: 500, y: 10, width: 120, height: 20 })
+                        : measure.call(this);
+                });
+            window.glob.isRtl = isRtl;
+            try {
+                const { menu } = renderMenu();
+                rowTitled("Advanced").dispatchEvent(new PointerEvent("pointerenter"));
+                await vi.waitFor(() => expect(layers(menu)).toHaveLength(1));
+                const layer = menu.querySelector<HTMLElement>(
+                    ":scope > div.dropdown-submenu > .dropdown-menu");
+                // happy-dom gives the layer no width, and it overlaps its row by 2 px.
+                await vi.waitFor(() => expect(
+                    Math.abs(parseFloat(layer?.style.left ?? "") - edge)).toBeLessThanOrEqual(2));
+            } finally {
+                window.glob.isRtl = false;
+                vi.restoreAllMocks();
+            }
+        });
+
+    it("keeps the row of the keys under a pointer at rest, also for a submenu", async () => {
+        const { menu } = renderMenu();
+        act(() => {
+            key(menu, "ArrowDown");
+        });
+        const advanced = rowTitled("Advanced");
+        act(() => {
+            advanced.dispatchEvent(new PointerEvent("pointerenter"));
+        });
+        act(() => {
+            advanced.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+        });
+        expect(activeTitle(menu)).toBe("Copy");
+        expect(layers(menu)).toEqual([]);
+        act(() => {
+            advanced.dispatchEvent(
+                new PointerEvent("pointermove", { bubbles: true, movementX: 3 }));
+        });
+        expect(activeTitle(menu)).toBe("Advanced");
+        expect(layers(menu)).toHaveLength(1);
+    });
+
+    it("marks no row that a finger touches on a phone", () => {
+        for (const [ device, title ] of [ [ "mobile", undefined ], [ "desktop", "Copy" ] ]) {
+            window.glob.device = device as typeof window.glob.device;
+            const { menu } = renderMenu();
+            act(() => {
+                rowTitled("Copy").dispatchEvent(new PointerEvent("pointerenter"));
+            });
+            expect(activeTitle(menu), device).toBe(title);
+            render(null, host);
+        }
     });
 
     it("opens submenus towards the start when the end has no room, arrows still at the end", async () => {
@@ -489,6 +652,60 @@ describe("Menu with declared rows", () => {
         } finally {
             vi.restoreAllMocks();
         }
+    });
+});
+
+describe("Menu with a custom row", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => render(null, host));
+
+    /** Dispatches a key at the focused element, as a keypress would. */
+    const press = (name: string, init: KeyboardEventInit = {}) =>
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", {
+            key: name, bubbles: true, cancelable: true, ...init
+        }));
+
+    it("moves the focus with Tab round the controls of a custom row", () => {
+        render((
+            <Menu anchor={{ x: 10, y: 10 }} onClose={() => {}}>
+                <FormListItem>Copy</FormListItem>
+                <FormListCustomItem>
+                    <div>
+                        <button type="button" className="first" tabIndex={0}>1</button>
+                        <button type="button" className="between" tabIndex={-1}>2</button>
+                        <button type="button" tabIndex={0} disabled>3</button>
+                        <div inert><button type="button" tabIndex={0}>4</button></div>
+                        <button type="button" className="middle" tabIndex={0}>5</button>
+                        <button type="button" className="hidden" tabIndex={0}>6</button>
+                        <button type="button" className="last" tabIndex={0}>7</button>
+                    </div>
+                </FormListCustomItem>
+            </Menu>
+        ), host);
+        const [ first, between, hidden ] = [ "first", "between", "hidden" ].map((name) => {
+            const found = document.querySelector<HTMLElement>(`.tn-menu .${name}`);
+            if (!found) throw new Error(`expected the ${name} control`);
+            return found;
+        });
+        // As a control in a hidden view, it takes no focus.
+        hidden.focus = () => {};
+        /** Presses Tab, with Shift for `back`, and names the control that has the focus then. */
+        const tab = (back = false) => {
+            press("Tab", { shiftKey: back });
+            return document.activeElement?.className;
+        };
+
+        first.focus();
+        expect([ tab(), tab(), tab(), tab(true), tab(true), tab(true) ])
+            .toEqual([ "middle", "last", "first", "last", "middle", "first" ]);
+        expect(press("Tab")).toBe(false);
+
+        // From a control without a tab stop, such as a day just clicked, Tab moves on from there.
+        between.focus();
+        expect(tab()).toBe("middle");
+        between.focus();
+        expect(tab(true)).toBe("first");
     });
 });
 
@@ -549,6 +766,35 @@ describe("Menu with an action row", () => {
 
         key(menu, "Enter");
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ command: "cut" }), expect.any(KeyboardEvent));
+    });
+
+    it("opens the submenu of a tile on a press only, and marks it for a pointer that moves", () => {
+        render((
+            <Menu anchor={{ x: 10, y: 10 }} onClose={vi.fn()}>
+                <li className="tn-menu-actions" role="group">
+                    <MenuTile icon="bx bx-copy" title="Copy" onSelect={vi.fn()} />
+                    <FormDropdownSubmenu tile icon="bx bx-grid" title="Tiles">
+                        <FormListItem>Inner</FormListItem>
+                    </FormDropdownSubmenu>
+                </li>
+            </Menu>
+        ), host);
+        const menu = document.querySelector<HTMLElement>(".tn-popup.tn-menu");
+        const tile = menu?.querySelectorAll<HTMLElement>(".tn-menu-action")[1];
+        if (!menu || !tile) throw new Error("expected the menu to render");
+        const point = (movementX: number) => act(() => {
+            tile.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, movementX }));
+        });
+        point(0);
+        expect(active(menu)).toBeUndefined();
+        point(3);
+        expect(active(menu)).toBe("Tiles");
+        expect(tile.getAttribute("aria-expanded")).toBe("false");
+        act(() => tile.click());
+        expect(tile.getAttribute("aria-expanded")).toBe("true");
+        // The pointer going on over the tile keeps its submenu open.
+        point(3);
+        expect(tile.getAttribute("aria-expanded")).toBe("true");
     });
 
     it("closes a row's submenu once the pointer turns to the actions, a disabled one included", async () => {
@@ -821,6 +1067,165 @@ describe("Menu with heading actions", () => {
     });
 });
 
+describe("Menu of filterable items", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => {
+        render(null, host);
+        window.glob.isRtl = false;
+    });
+
+    function open(props: Partial<MenuProps<unknown>>) {
+        const onClose = vi.fn();
+        render(<Menu anchor={{ x: 10, y: 10 }} onClose={onClose} {...props} />, host);
+        const menu = document.querySelector<HTMLElement>(".tn-popup.tn-menu");
+        if (!menu) throw new Error("expected the menu to render");
+        return { menu, onClose };
+    }
+
+    /** Presses a key at an element. Returns whether the menu left it to the page. */
+    const key = (target: Element, name: string) => target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    const active = (menu: HTMLElement) =>
+        menu.querySelector(".tn-menu-active .tn-menu-action-title, li.tn-menu-active > span")
+            ?.textContent;
+    const layers = (menu: HTMLElement) =>
+        menu.querySelectorAll(":scope > div.dropdown-submenu > .dropdown-menu").length;
+    const matches = (menu: HTMLElement) =>
+        [ ...menu.querySelectorAll(".tn-menu-filter-title") ].map((title) => title.textContent);
+    async function filterInput(menu: HTMLElement, value: string) {
+        const input = menu.querySelector<HTMLInputElement>(".tn-menu-filter input");
+        if (!input) throw new Error("expected the filter input");
+        await vi.waitFor(() => expect(input.value).toBe(value));
+        return input;
+    }
+
+    it("enters and leaves a submenu and its filter with mirrored arrows, right to left", async () => {
+        window.glob.isRtl = true;
+        const { menu } = open({ items: [
+            { title: "Python" },
+            { title: "More", filterable: true, items: [
+                { title: "Ruby" },
+                { title: "Rust", items: [ { title: "Nightly" } ] }
+            ] }
+        ] });
+        key(menu, "ArrowUp");
+        await vi.waitFor(() => expect(active(menu)).toBe("More"));
+        key(menu, "ArrowRight");
+        expect(layers(menu)).toBe(0);
+        key(menu, "ArrowLeft");
+        await vi.waitFor(() => expect(active(menu)).toBe("Ruby"));
+        key(menu, "ArrowRight");
+        await vi.waitFor(() => expect(layers(menu)).toBe(0));
+        expect(active(menu)).toBe("More");
+
+        key(menu, "ArrowLeft");
+        await vi.waitFor(() => expect(active(menu)).toBe("Ruby"));
+        key(menu, "r");
+        const input = await filterInput(menu, "r");
+        await vi.waitFor(() => expect(document.activeElement).toBe(input));
+        // The caret moves through a text; only from an empty input does the arrow go back.
+        expect(key(input, "ArrowRight")).toBe(true);
+        expect(layers(menu)).toBe(1);
+        input.value = "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        await vi.waitFor(() => expect(matches(menu)).toEqual([]));
+        expect(key(input, "ArrowRight")).toBe(false);
+        await vi.waitFor(() => expect(layers(menu)).toBe(0));
+        expect(active(menu)).toBe("More");
+    });
+
+    it("matches the actions of a strip, and leaves out what is disabled", async () => {
+        const { menu } = open({ filterable: true, items: [
+            { kind: "actions", items: [
+                { title: "Cut" }, { title: "Copy", enabled: false }
+            ] },
+            { title: "Clone" }, { title: "Collapse", enabled: false }
+        ] });
+        key(menu, "c");
+        await vi.waitFor(() => expect(matches(menu)).toEqual([ "Cut", "Clone" ]));
+    });
+
+    it("filters the nearest filterable submenu from one inside it", async () => {
+        const { menu } = open({ items: [ { title: "More", filterable: true, items: [
+            { title: "Inner", items: [ { title: "Deep" } ] }, { title: "Desk" }, { title: "Pen" }
+        ] } ] });
+        for (const [ name, title ] of [ [ "ArrowDown", "More" ], [ "ArrowRight", "Inner" ],
+            [ "ArrowRight", "Deep" ] ]) {
+            key(menu, name);
+            await vi.waitFor(() => expect(active(menu)).toBe(title));
+        }
+        key(menu, "d");
+        await vi.waitFor(() => expect(matches(menu)).toEqual([ "Deep", "Desk" ]));
+        expect(layers(menu)).toBe(1);
+    });
+
+    it("finds a row by the letters typed in turn", async () => {
+        const { menu } = open({ items: [
+            { title: "Copy" }, { title: "Cut" }, { title: "Cover" }
+        ] });
+        for (const [ letter, title ] of [ [ "c", "Copy" ], [ "o", "Copy" ], [ "v", "Cover" ] ]) {
+            act(() => {
+                key(menu, letter);
+            });
+            expect(active(menu), letter).toBe(title);
+        }
+    });
+
+    it("starts at the first row once it renders, and nowhere without a row", async () => {
+        let load = () => {};
+        function LoadedRows() {
+            const [ items, setItems ] = useState<MenuItem<unknown>[]>([]);
+            load = () => setItems([ { title: "Python" }, { title: "Ruby" } ]);
+            return <MenuItemRows items={items} />;
+        }
+        const { menu } = open({ startAt: "first", children: <LoadedRows /> });
+        await vi.waitFor(() => expect(menu.classList).toContain("tn-menu-keyboard"));
+        expect(key(menu, "ArrowDown")).toBe(false);
+        expect(active(menu)).toBeUndefined();
+        load();
+        await vi.waitFor(() => expect(active(menu)).toBe("Python"));
+    });
+
+    it("keeps the menu open for the action of a submenu row, and closes it for a plain row",
+        async () => {
+            const handler = vi.fn();
+            const { menu, onClose } = open({ children: <MenuItemRows items={[
+                { title: "Export", titleIcon: "bx bx-lock", handler, items: [ { title: "PDF" } ] },
+                { title: "Rename", handler }
+            ]} /> });
+            const [ exporting, renaming ] = menu.querySelectorAll<HTMLElement>("li.dropdown-item");
+            expect(exporting.querySelector(".bx-lock")).not.toBeNull();
+            expect(renaming.querySelector(".bx-lock")).toBeNull();
+            for (const [ row, calls ] of [ [ exporting, 1 ], [ renaming, 2 ] ] as const) {
+                expect(onClose).not.toHaveBeenCalled();
+                const title = row.querySelector(":scope > span:not(.tn-icon)");
+                for (const type of [ "mousedown", "click" ]) {
+                    title?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+                }
+                expect(handler).toHaveBeenCalledTimes(calls);
+            }
+            expect(onClose).toHaveBeenCalledTimes(1);
+        });
+
+    it("marks an action for a pointer that moves, not for one at rest", async () => {
+        const { menu } = open({ items: [ { kind: "actions", items: [
+            { title: "Cut" }, { title: "Paste" }
+        ] } ] });
+        const [ cut, paste ] = menu.querySelectorAll(".tn-menu-action");
+        const point = (element: Element, movementX: number) => element.dispatchEvent(
+            new PointerEvent("pointermove", { bubbles: true, movementX }));
+        point(cut, 3);
+        await vi.waitFor(() => expect(active(menu)).toBe("Cut"));
+        act(() => {
+            point(paste, 0);
+        });
+        expect(active(menu)).toBe("Cut");
+        point(paste, 3);
+        await vi.waitFor(() => expect(active(menu)).toBe("Paste"));
+    });
+});
+
 describe("bottomUpOrder", () => {
     const header = (title: string): MenuItem<unknown> => ({ kind: "header", title });
     const separator: MenuItem<unknown> = { kind: "separator" };
@@ -839,6 +1244,9 @@ describe("bottomUpOrder", () => {
             .toEqual([ "H1", "b", "---", "a" ]);
         expect(drawn([ header("H1"), row("a"), separator, row("b") ]))
             .toEqual([ "H1", "b", "---", "a" ]);
+        // A header without rows of its own keeps the separator that follows it.
+        expect(drawn([ header("H1"), separator, header("H2"), row("a") ]))
+            .toEqual([ "H2", "a", "---", "H1" ]);
         expect(drawn([])).toEqual([]);
     });
 });

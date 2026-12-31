@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
-import LabelValueInput from "../../attribute_widgets/label_value_input";
+import DateInput from "../../react/DateInput";
+import TimeInput from "../../react/TimeInput";
 import { EventDuration, EventRow, EventTimeRow } from "./EventField";
 import { useEventLabel } from "./hooks";
 import { EventDraft, normalizeEventDates, withAllDay, withStart } from "./selection";
@@ -55,8 +56,10 @@ export default function EventDatesEditor({ note, repeats }: {
 }
 
 /**
- * The date and time rows of an event, used by `EventPopover` and `GhostPopover`. Each field commits
- * on blur and passes the whole edited event to `onChange`.
+ * The date and time rows of an event, used by `EventPopover` and `GhostPopover`. Each field passes
+ * the whole edited event to `onChange` when it commits. A new start moves the whole event (see
+ * `withStart()`), so only the end is limited by the start. The calendars of both dates mark the
+ * days of the event.
  */
 export function EventDatesFields({ value, onChange }: {
     value: EventDraft;
@@ -69,22 +72,22 @@ export function EventDatesFields({ value, onChange }: {
     return (
         <>
             <EventRow icon="bx-calendar" title={t("calendar.dates.date")}>
-                <LabelValueInput
-                    labelType="date"
+                <DateInput
                     value={startDate}
-                    commitOn="blur"
-                    // An empty start date is ignored, since a note without one is not an event.
-                    onCommit={(date) => date && change(withStart(event, { startDate: date }))}
-                    inputProps={{ className: "form-control", "aria-label": t("calendar.dates.start_date") }}
+                    isRequired
+                    startDate={startDate}
+                    endDate={endDate ?? undefined}
+                    onChange={(date) => date && change(withStart(event, { startDate: date }))}
+                    inputProps={{ "aria-label": t("calendar.dates.start_date") }}
                 />
                 <span className="calendar-event-row-separator" aria-hidden="true">–</span>
-                <LabelValueInput
-                    labelType="date"
+                <DateInput
                     value={endDate ?? ""}
-                    commitOn="blur"
+                    mode="rangeEnd"
+                    startDate={startDate}
                     // An empty end date removes the label, which makes it a single-day event.
-                    onCommit={(date) => change({ ...event, endDate: date || null })}
-                    inputProps={{ className: "form-control", "aria-label": t("calendar.dates.end_date") }}
+                    onChange={(date) => change({ ...event, endDate: date })}
+                    inputProps={{ "aria-label": t("calendar.dates.end_date") }}
                 />
             </EventRow>
 
@@ -93,21 +96,20 @@ export function EventDatesFields({ value, onChange }: {
                 onAdd={() => change(withAllDay(event, false))}
                 onRemove={() => change(withAllDay(event, true))}
             >
-                <LabelValueInput
-                    labelType="time"
+                <TimeInput
                     value={startTime ?? ""}
-                    commitOn="blur"
-                    // An empty start time is ignored; `EventTimeRow`'s remove button makes it all-day.
-                    onCommit={(time) => time && change(withStart(event, { startTime: time }))}
-                    inputProps={{ className: "form-control", "aria-label": t("calendar.dates.start_time") }}
+                    isRequired
+                    onChange={(time) => time && change(withStart(event, { startTime: time }))}
+                    inputProps={{ "aria-label": t("calendar.dates.start_time") }}
                 />
                 <span className="calendar-event-row-separator" aria-hidden="true">–</span>
-                <LabelValueInput
-                    labelType="time"
+                <TimeInput
                     value={endTime ?? ""}
-                    commitOn="blur"
-                    onCommit={(time) => time && change({ ...event, endTime: time })}
-                    inputProps={{ className: "form-control", "aria-label": t("calendar.dates.end_time") }}
+                    // An end on a later day can be earlier in the day than the start.
+                    minTime={endDate ? undefined : startTime ?? undefined}
+                    // An empty end time is ignored, and the field shows the stored one again.
+                    onChange={(time) => time && change({ ...event, endTime: time })}
+                    inputProps={{ "aria-label": t("calendar.dates.end_time") }}
                 />
                 {startDate && <EventDuration event={event} />}
             </EventTimeRow>

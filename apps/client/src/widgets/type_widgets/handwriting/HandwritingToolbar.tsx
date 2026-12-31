@@ -11,6 +11,7 @@ import {
     FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem,
     FormListToggleableItem
 } from "../../react/FormList";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
 import TilePicker from "../../react/TilePicker";
@@ -77,6 +78,7 @@ export default function HandwritingToolbar({
     onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf, onInsertNote
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
 
     return (
         <div className="handwriting-toolbar">
@@ -119,9 +121,9 @@ export default function HandwritingToolbar({
                     </FormListCustomItem>
                     <FormListToggleableItem
                         icon="bx bx-sun"
-                        title={t("handwriting.paper_always_light")}
-                        currentValue={state.lightPaper}
-                        onChange={(lightPaper) => surfaceRef.current?.setLightPaper(lightPaper)}
+                        title={t("always_light_switch.title")}
+                        currentValue={isAlwaysLight}
+                        onChange={setIsAlwaysLight}
                     />
                     {state.pdfs.length > 0 && (
                         <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>

@@ -23,6 +23,8 @@ export interface CodeSettings {
     useTabs: boolean | undefined;
     /** Sets each setting given, and follows the global option again for each given as `null`. */
     setIndentation(indentation: { tabWidth?: number | null; useTabs?: boolean | null }): void;
+    /** What applies in place of the options of code notes while a setting is `undefined`. */
+    defaultIndentation?: { tabWidth: number; useTabs: boolean };
 }
 
 /** A menu of the code settings, and what the control that opens it shows. */
@@ -144,11 +146,13 @@ const TAB_WIDTH_OPTIONS = [ 1, 2, 3, 4, 6, 8 ] as const;
  * `getCodeEditor()`, and do nothing while it returns no editor.
  */
 export function useTabWidthMenu<T = unknown>(
-    { tabWidth, useTabs, setIndentation }: CodeSettings,
+    { tabWidth, useTabs, setIndentation, defaultIndentation }: CodeSettings,
     getCodeEditor: () => Promise<CodeText | null | undefined>
 ): CodeMenu<T> {
-    const [ globalTabWidth ] = useTriliumOptionInt("codeNoteTabWidth");
-    const [ globalUseTabs ] = useTriliumOptionBool("codeNoteIndentWithTabs");
+    const [ codeNoteTabWidth ] = useTriliumOptionInt("codeNoteTabWidth");
+    const [ codeNoteIndentWithTabs ] = useTriliumOptionBool("codeNoteIndentWithTabs");
+    const globalTabWidth = defaultIndentation?.tabWidth ?? codeNoteTabWidth;
+    const globalUseTabs = defaultIndentation?.useTabs ?? codeNoteIndentWithTabs;
     const effectiveTabWidth = tabWidth ?? globalTabWidth ?? 4;
     const effectiveUseTabs = useTabs ?? globalUseTabs;
 

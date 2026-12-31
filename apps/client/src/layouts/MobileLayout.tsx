@@ -1,6 +1,8 @@
 import "./MobileLayout.css";
 import "./MobileLayout.phone.css";
 import "./MobileLayout.tablet.css";
+// The tab bar's height, for its placeholder before the lazy `TabBar` loads.
+import "./TabBar.css";
 
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "preact/hooks";
@@ -111,7 +113,9 @@ function LazyTabBar({ fullWidth, notificationBell }: {
     notificationBell: boolean;
 }) {
     const tabBar = useLazyModule(loadTabBar);
-    return tabBar && (
+    // An empty `.tab-row-container` takes the tab bar's height until it loads.
+    if (!tabBar) return <div className={clsx("tab-row-container", fullWidth && "full-width")} />;
+    return (
         <tabBar.default
             fullWidth={fullWidth} leftPaneToggle={false} rightPaneToggle={false}
             notificationBell={notificationBell}

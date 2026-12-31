@@ -1,4 +1,6 @@
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    REMINDER_HANDLERS, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
+} from "@triliumnext/commons/src/lib/notifications.js";
 
 import bundleService from "../services/bundle.js";
 import { setupClipboardImageEmbed } from "../services/clipboard_image_embed.js";
@@ -7,6 +9,7 @@ import glob from "../services/glob.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
 import { setupLinkHandlers } from "../services/link.js";
+import { startCoreChannels } from "../services/notification_core_channels.js";
 import notificationStore from "../services/notifications.js";
 import options from "../services/options.js";
 import { whenPluginsListed } from "../plugins/plugins.js";
@@ -42,6 +45,13 @@ export async function startAppAroundLayout(root: HTMLElement) {
     setupClipboardImageEmbed();
     setupLinkHandlers();
 
+    if (window.glob.areNotesLoading) {
+        // Nothing else happens until the note tree arrives.
+        preloadCommonNoteTypes();
+        void import("../services/note_bootstrap_items.js")
+            .then(({ NoteBootstrapItemsLoader }) => appContext.child(new NoteBootstrapItemsLoader()));
+    }
+
     try {
         await Promise.all([ froca.initializedPromise, whenPluginsListed() ]);
         await appContext.tabManager.loadTabs();
@@ -57,19 +67,53 @@ export async function startAppAroundLayout(root: HTMLElement) {
     }
 
     registerReminderHandler();
+    registerSoftwareUpdateHandler();
     notificationStore.start();
+    startCoreChannels();
+    startSystemNotifications();
     checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();
     return true;
 }
 
-/** Registers the handler of reminder cards. Its module loads at the first press. */
+/** Registers one handler for the cards of every class. Its module loads at the first press. */
 function registerReminderHandler() {
-    notificationStore.registerActionHandler(REMINDER_HANDLER, async (context) => {
-        const { handleReminderAction } = await import("../services/reminder_actions.js");
-        await handleReminderAction(context);
+    for (const name of REMINDER_HANDLERS) {
+        notificationStore.registerActionHandler(name, async (context) => {
+            const { handleReminderAction } = await import("../services/reminder_actions.js");
+            await handleReminderAction(context);
+        });
+    }
+}
+
+/**
+ * Runs the actions of the notice of a newer release: the skip action stores its release in
+ * `skippedSoftwareUpdateVersion`, which the backend reads to end the notice, and the other action
+ * and a click on the card open the release page.
+ */
+function registerSoftwareUpdateHandler() {
+    notificationStore.registerActionHandler(SOFTWARE_UPDATE_NOTIFICATION, async ({ action }) => {
+        if (action?.id.startsWith(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX)) {
+            const version = action.id.slice(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX.length);
+            await options.save("skippedSoftwareUpdateVersion", version);
+        } else {
+            window.open(RELEASES_PAGE_URL);
+        }
     });
+}
+
+const RELEASES_PAGE_URL = "https://github.com/TriliumNext/Trilium/releases/latest";
+
+/** Starts the part of the system notifications that runs in a window of the desktop application. */
+function startSystemNotifications() {
+    if (!utils.isElectron()) {
+        return;
+    }
+
+    import("../services/desktop_notifications.js")
+        .then(({ startDesktopNotifications }) => startDesktopNotifications())
+        .catch((e) => console.error("Could not start the system notifications.", e));
 }
 
 /** Sets the zone of reminders when none is set. Loads `services/reminders.ts` only then. */

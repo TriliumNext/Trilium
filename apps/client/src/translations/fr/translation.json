@@ -47,7 +47,7 @@
     "open-script-note": "Ouvrir une note script",
     "scripting-error": "La note de script n'a pas pu s'exécuter",
     "unhandled-error": {
-      "title": "Une tâche en arrière-plan a échoué",
+      "title": "Une  tâche  à échoue en arrière plan",
       "details-button": "Voir plus de détails...",
       "details-intro": "L'application est toujours en cours d'exécution et vos notes ne sont pas affectées. Si cela continue à se produire, envisagez de le signaler sur GitHub en collant les informations ci-dessous.",
       "details-title": "Informations techniques"
@@ -77,13 +77,20 @@
     "anchors": "Titres / ancres",
     "target_anchor": "Ancres",
     "headings": "Titres",
-    "no_headings_or_anchors": "Ce note ne contient ni rubrique ni ancre.",
+    "no_headings_or_anchors": "Cette note ne contient ni rubrique ni ancre.",
     "title_from_heading": "Si non précisé, correspondra toujours au texte de la rubrique",
     "display_embed": "YouTube intégré",
     "invalid_url": "Adresse URL invalide.",
     "script_link_not_allowed": "Les liens débutant par {{scheme}} peuvent exécuter du code, et ne sont donc pas autorisés.",
     "display_inline": "Icône & texte",
-    "retrieving_from_page": "Récupération depuis la page web..."
+    "retrieving_from_page": "Récupération depuis la page web...",
+    "title_from_attachment": "Si non précisé, correspondra toujours au titre du label",
+    "top_of_note": "Lien de la note (par défaut)",
+    "select_note_for_targets": "Sélectionnez une note pour afficher les en-têtes et les signets vers lesquels vous pouvez créer un lien.",
+    "inspecting_note": "Analyse de la structure de la note",
+    "heading_reference_failed": "Impossible de créer une référence vers l'en-tête indiqué",
+    "link_to_heading": "Lien vers une en-tête",
+    "link_to_anchor": "Lien vers une ancre"
   },
   "branch_prefix": {
     "edit_branch_prefix": "Modifier le préfixe de branche",
@@ -167,7 +174,6 @@
     "delete": "Supprimer"
   },
   "export": {
-    "export_note_title": "Exporter la note",
     "close": "Fermer",
     "export_type_subtree": "Cette note et tous ses descendants",
     "export_type_single": "Seulement cette note",
@@ -175,25 +181,12 @@
     "choose_export_type": "Choisissez d'abord le type d'export",
     "export_finished_successfully": "L'exportation s'est terminée avec succès.",
     "format_pdf": "PDF - pour l'impression ou le partage de documents.",
-    "what_to_export": "exporter quoi",
-    "format_html_description": "Garde tout le formatage",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Préserve la plupart du formatage",
     "format_opml_name": "OPML",
-    "format_opml_description": "format extérieur avec contenu HTML",
     "format_share_name": "HTML pour internet",
-    "format_share_description": "Site statique pouvant être publié avec le thème des notes partagées",
-    "recommended": "Recommandé",
-    "format": "Format",
     "format_html_name": "HTML",
-    "result_subtree_html": "Une archive ZIP dans laquelle les notes texte sont enregistrées en HTML. Le code, les images et les autres fichiers conservent leur format initial.",
-    "result_single_html": "Un fichier HTML unique. Les images et les documents joints sont intégrés.",
     "export_in_progress_with_total": "{{progressCount}} notes exportées sur {{totalCount}}",
-    "preparing_export": "Préparation de l'exportation…",
-    "result_subtree_markdown": "Une archive ZIP où les notes de texte sont enregistrées en Markdown. Le code, les images et les autres fichiers conservent leur format d'origine.",
-    "result_share": "Une archive ZIP contenant un site statique publiable qui utilise le thème des notes partagées.",
-    "result_single_markdown": "Un fichier Markdown (.md) unique.",
-    "result_opml": "Un unique fichier de plan OPML. Les titres et texte de la note sont inclus ; les images, fichiers de code et pièces jointes ne le sont pas."
+    "preparing_export": "Préparation de l'exportation…"
   },
   "help": {
     "noteNavigation": "Navigation dans les notes",
@@ -495,7 +488,8 @@
     "original_file_name": "Le nom qu'avait le fichier lorsqu'il a été importé, conservé afin qu'il puisse être de nouveau exporté sous ce nom.",
     "no_other_notes_title": "Aucune autre note n'a l'attribut {{attributeType}} \"{{attributeName}}\".",
     "icon_pack": "Identifie un pack d'icône personnalisé par le préfixe par lequel ses icônes sont nommées.",
-    "definition": "Définition de l'attribut"
+    "definition": "Définition de l'attribut",
+    "indent_with_tabs": "Indenter cette note de code avec des tabulations plutôt que des espaces."
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
@@ -677,8 +671,6 @@
     "logout": "Déconnexion",
     "show-cheatsheet": "Raccourcis clavier",
     "toggle-zen-mode": "Mode zen",
-    "new-version-available": "Nouvelle mise à jour disponible",
-    "download-update": "Obtenir la version {{latestVersion}}",
     "search_notes": "Rechercher des notes",
     "show_deleted_notes": "Notes supprimées",
     "show_space_usage": "Utilisation de l'espace",
@@ -713,7 +705,6 @@
     "open_note_externally_title": "Le fichier sera ouvert dans une application externe et les modifications apportées seront surveillées. Vous pourrez ensuite téléverser la version modifiée dans Trilium.",
     "open_note_custom": "Ouvrir la note avec",
     "import_files": "Importer des fichiers",
-    "export_note": "Exporter la note",
     "delete_note": "Supprimer la note",
     "save_revision": "Enregistrer une révision",
     "convert_into_attachment_failed": "La conversion de la note '{{title}}' a échoué.",
@@ -723,9 +714,6 @@
     "open_note_on_server": "Ouvrir la note sur le serveur",
     "view_revisions": "Révisions...",
     "advanced": "Avancé",
-    "export_as_image": "Exporter en tant qu'image",
-    "export_as_image_png": "PNG",
-    "export_as_image_svg": "SVG (vectoriel)",
     "note_map": "Carte des notes",
     "word_wrap": "Retour à la ligne",
     "word_wrap_auto": "Auto",
@@ -742,9 +730,6 @@
   "protected_session_status": {
     "active": "La session protégée est active. Cliquez pour quitter la session protégée.",
     "inactive": "Cliquez pour accéder à une session protégée"
-  },
-  "update_available": {
-    "update_available": "Mise à jour disponible"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Ce raccourci ne définit pas de note cible."
@@ -1219,11 +1204,6 @@
     "erase_attachments_after_description": "Délai avant l'effacement définitif des pièces jointes inutilisées.",
     "erase_now_button": "Supprimer maintenant"
   },
-  "network_connections": {
-    "network_connections_title": "Réseau",
-    "check_for_updates": "Rechercher automatiquement les mises à jour",
-    "check_for_updates_description": "Vérifie les nouvelles versions sur GitHub et affiche une notification dans le menu global lorsqu’une mise à jour est disponible."
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Notes supprimées",
     "erase_notes_after": "Effacer les notes après",
@@ -1445,7 +1425,6 @@
     "close": "Fermer"
   },
   "attachment_detail_2": {
-    "link_copied": "Référence de la pièce jointe copiée dans le presse-papiers.",
     "unrecognized_role": "Rôle de pièce jointe « {{role}} » non reconnu."
   },
   "bookmark_switch": {
@@ -1458,12 +1437,6 @@
     "note_is_editable": "La note est modifiable si elle n'est pas trop longue.",
     "note_is_read_only": "La note est en lecture seule, mais peut être modifiée en cliquant sur un bouton.",
     "note_is_always_editable": "La note est toujours modifiable, quelle que soit sa longueur."
-  },
-  "note-map": {
-    "button-link-map_one": "Carte des liens",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Carte de l'arborescence"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Ouvrir dans un nouvel onglet",
@@ -1490,7 +1463,6 @@
     "paste-into": "Coller dans",
     "paste-after": "Coller après",
     "duplicate": "Dupliquer",
-    "export": "Exporter",
     "import-into-note": "Importer dans la note",
     "apply-bulk-actions": "Appliquer des Actions groupées",
     "converted-to-attachments_one": "{{count}} note a été convertie en pièce jointe.",
@@ -1985,8 +1957,6 @@
   },
   "command_palette": {
     "tree-action-name": "Arborescence : {{name}}",
-    "export_note_title": "Exporter la note",
-    "export_note_description": "Exporter la note actuelle",
     "show_attachments_title": "Afficher les pièces jointes",
     "show_attachments_description": "Afficher les pièces jointes des notes",
     "search_notes_title": "Rechercher des notes",
@@ -2534,7 +2504,9 @@
       "math": "équation",
       "collapsible_summary": "Résumé",
       "collapsible_details": "Détails",
-      "table_column": "Colonne {{number}}"
+      "table_column": "Colonne {{number}}",
+      "tab_content": "Contenu",
+      "tab_title": "Onglet {{number}}"
     },
     "page_break": "Insérer un saut de page (pour l'impression)",
     "table": "Insérer un tableau",
@@ -2623,8 +2595,6 @@
   },
   "spreadsheet": {
     "read-only": "Cette note est en lecture seule.",
-    "export-xlsx": "Exporter vers Excel (.xlsx)",
-    "export-csv": "Exporter vers CSV (.csv)",
     "export-failed": "Échec de l'exportation de la feuille de calcul vers Excel.",
     "export-csv-failed": "Échec de l'exportation de la feuille de calcul vers CSV."
   },

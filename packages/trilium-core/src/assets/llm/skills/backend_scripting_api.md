@@ -49,11 +49,11 @@ interface BackendApi {
     searchForNotes(query: string, searchParams?: SearchParams): BNote[];
     /** This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". */
     searchForNote(query: string, searchParams?: SearchParams): BNote | null;
-    /** Gives a note a reminder, as a `#reminder` label, and returns it. */
+    /** Gives a note a reminder, as a `#reminder` label, or a due date, as a `#due` label, and returns it. */
     createReminder(noteId: string, reminder: ReminderInput): Reminder;
     /** Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. */
     searchForReminders(range: string, params?: ReminderSearchParams): Reminder[];
-    /** Returns the reminders of a note, or an empty array if it has none. */
+    /** Returns the reminders and the due dates of a note, one object for each notification, or an empty array if it has none. */
     getReminders(noteId: string): Reminder[];
     /** Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it, or by its definition. */
     removeReminder(target: string | Reminder): boolean;
@@ -110,6 +110,12 @@ interface BackendApi {
     sql: Sql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): AppInfo;
+    /** Loads the translations of the script. */
+    useCustomTranslations(files: Record<string, string | TranslationTexts>, fallbackLanguage?: string): Translate;
+    /** Returns one of the texts of Trilium's backend in the language that Trilium is displayed in, such as `weekdays.monday`. */
+    getAppTranslation(key: string, options?: TranslationOptions): string;
+    /** Returns the language that Trilium is displayed in, as a code that `Intl` and `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`. */
+    getCurrentLanguage(): string;
     /** Creates a new launcher to the launchbar. */
     createOrUpdateLauncher(opts: { id: string; type: "note" | "script" | "customWidget"; title: string; isVisible: boolean; icon: string; keyboardShortcut: string; targetNoteId?: string; scriptNoteId?: string; widgetNoteId?: string }): { note: BNote };
     exportSubtreeToZipFile(noteId: string, format: "markdown" | "html", zipFilePath: string): Promise<void>;
@@ -715,6 +721,8 @@ interface SearchParams {
 
 /** The fields of a reminder, as `api.createReminder()` takes them. */
 interface ReminderInput {
+    /** `reminder`, the default, for a `#reminder` label, or `due` for the due date of a task, a `#due` label. */
+    class?: "reminder" | "due";
     /** The date of the reminder, as `YYYY-MM-DD`. */
     startDate: string;
     /** The time of the reminder, as `HH:mm`. */
@@ -727,9 +735,13 @@ interface ReminderInput {
     recurrence?: string;
     /** The text of the notification. */
     description?: string;
-    /** How many minutes before the start the notification comes. */
-    notifyInAdvanceMinutes?: number;
-    /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
+    /** How many minutes before the start the notification about the start comes. */
+    notifyBeforeStartMinutes?: number | false;
+    /** How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. */
+    notifyBeforeEndMinutes?: number | false;
+    /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. */
+    priority?: "low" | "medium" | "high";
+    /** How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. */
     askForReschedule?: boolean;
@@ -737,21 +749,27 @@ interface ReminderInput {
     trackOngoingProgress?: boolean;
 }
 
-/** A reminder of a note. */
+/** One notification of a reminder of a note: a reminder that notifies about the start and about the end is two of them. */
 interface Reminder extends ReminderInput {
     /** The ID of the note that reminds. */
     noteId: string;
-    /** The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. */
+    /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
+    notifyBefore: "start" | "end";
+    /** The labels that define the reminder, as `api.removeReminder()` takes them: `reminder:<noteId>` for the reminder of a calendar entry, `reminder:<noteId>@<value>` for a `#reminder` label with that value, and the same with `due:` for the `#dueDate` of a task and for a `#due` label. */
     definition: string;
+    /** Set while the note is a task that is done or canceled, and no date of the reminder is left that notifies until the task is open again. `api.createReminder()` ignores it. */
+    isSuppressed?: true;
     /** The occurrence that `api.searchForReminders()` found. */
     occurrence?: ReminderOccurrence;
 }
 
 /** Options of `api.searchForReminders()`. */
 interface ReminderSearchParams {
+    /** Only the reminders of this class; without it, reminders and due dates are found. */
+    class?: "reminder" | "due";
     /** Whether to return dismissed occurrences. */
     includeDismissed?: boolean;
-    /** Whether to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with `notifyInAdvanceMinutes`. */
+    /** Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. */
     includeAdvanceNotification?: boolean;
     /** The ID of a note to search under. */
     ancestorNoteId?: string;
@@ -799,13 +817,29 @@ interface AppInfo {
     utcDateTime: string;
 }
 
+/** The texts of a language by their keys. */
+interface TranslationTexts {}
+
+/** Returns the text of a key. */
+type Translate = (key: string, options?: TranslationOptions) => string;
+
+/** The values of the placeholders of a text by their names: `name` fills `{{name}}`. */
+interface TranslationOptions {
+    /** A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. */
+    defaultValue?: string;
+}
+
 /** What a notification channel script receives as `api.notification`. */
 interface ChannelPayload {
     /** The delivery key, the same for every attempt of a delivery: a receiver drops a repeat. */
     key: string;
     title: string;
     description?: string;
-    category: "general" | "reminder" | "security" | "softwareUpdate";
+    category: "general" | "reminder" | "security";
     attentionLevel: "low" | "medium" | "high";
     raisedAt: string;
     noteId?: string;
@@ -886,9 +920,9 @@ interface ReminderOccurrence {
     date: string;
     /** The start time of the occurrence, as `HH:mm`. */
     time?: string;
-    /** The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
+    /** The date on which the notification of this result, about the start or the end, is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
     notifyDate: string;
-    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    /** The time at which the notification of this result is calculated to come, as `HH:mm`. */
     notifyTime: string;
     /** Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. */
     isDismissed: boolean;
@@ -913,7 +947,7 @@ interface NotificationInput {
     /** Groups notifications for `getByTag()`. */
     tag?: string;
     /** `general` by default. */
-    category?: "general" | "reminder" | "security" | "softwareUpdate";
+    category?: "general" | "reminder" | "security";
     /** `standard` by default. */
     type?: "standard" | "persistent";
     /** `medium` by default. */
@@ -943,7 +977,7 @@ interface Notification extends NotificationInput {
     /** Changes whenever the stored text changes. `update()` with a notification compares it. */
     revision: string;
     /** `general` by default. */
-    category: "general" | "reminder" | "security" | "softwareUpdate";
+    category: "general" | "reminder" | "security";
     /** `standard` by default. */
     type: "standard" | "persistent";
     /** `medium` by default. */

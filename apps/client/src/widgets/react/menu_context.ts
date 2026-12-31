@@ -66,8 +66,9 @@ export interface MenuContextValue {
     /**
      * As {@link openSubmenu}, for the pointer moving onto a row at `level`, except that without a
      * row it also moves the active row out of the submenus it closes. A submenu in view at `level`
-     * stays open until 750ms after the pointer moved onto the first other row, so the pointer can
-     * cross rows on its way into it; the pointer back on its row or over its layer keeps it.
+     * stays open while the pointer heads for its layer (see {@link isAimingAt}), so the pointer can
+     * cross rows on its way into it, and until 300ms after the pointer stops; the pointer back on
+     * its row or over its layer keeps it. A pointer moving any other way changes it at once.
      */
     hoverSubmenu(level: number, id?: string, anchor?: HTMLElement): void;
     /** Records that the layer of `submenu` is past the stylesheet's opening delay, and in view. */
@@ -142,4 +143,36 @@ export function isRightToLeft() {
  */
 export function pointerMoved(e: PointerEvent) {
     return e.movementX !== 0 || e.movementY !== 0;
+}
+
+/** A pointer position, in client coordinates. */
+export interface Point {
+    x: number;
+    y: number;
+}
+
+/** How far above and below a submenu's layer the pointer still counts as heading for it, in px. */
+const AIM_TOLERANCE = 20;
+
+/**
+ * Whether the pointer, at the newest position of `trail`, is heading for `layer`: it lies inside
+ * the triangle between the oldest position and the corners of the layer's near edge, widened by
+ * `AIM_TOLERANCE`. A pointer at rest, or over the layer's width, is heading nowhere.
+ */
+export function isAimingAt(trail: Point[], layer: Pick<Element, "getBoundingClientRect">) {
+    const from = trail.at(0);
+    const to = trail.at(-1);
+    if (!from || !to || (from.x === to.x && from.y === to.y)) return false;
+    const rect = layer.getBoundingClientRect();
+    const edge = to.x <= rect.left ? rect.left : to.x >= rect.right ? rect.right : undefined;
+    if (edge === undefined) return false;
+    const top = { x: edge, y: rect.top - AIM_TOLERANCE };
+    const bottom = { x: edge, y: rect.bottom + AIM_TOLERANCE };
+    const sides = [ cross(from, top, to), cross(top, bottom, to), cross(bottom, from, to) ];
+    return sides.every((side) => side >= 0) || sides.every((side) => side <= 0);
+}
+
+/** Which side of the line from `a` to `b` the point `p` lies on, as the sign of the result. */
+function cross(a: Point, b: Point, p: Point) {
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 }

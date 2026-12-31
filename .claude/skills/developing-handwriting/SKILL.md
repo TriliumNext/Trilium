@@ -40,6 +40,7 @@ Client, under `apps/client/src/widgets/type_widgets/handwriting/`:
 | `HandwritingToolbar.tsx`, `InkRails.tsx`, `BoxBar.tsx` | The toolbar, the pen and eraser rails (colors from the synced `handwritingColors` palette, read by `useInkPalette()` in `ink_palette.ts`, which the settings page shares without loading the rails), the bar over a selected box. The ⋮ menu holds its pickers directly, with no submenus: Layout and Paper as `TilePicker` grids of previews drawn by `createPaperLines()`, and `PressureSlider`. |
 | `PressureSlider.tsx` | The pressure sensitivity as a `PreviewSlider` over a sample stroke, shared by the ⋮ menu and the settings page. |
 | `options/handwriting.tsx` (in `type_widgets/`) | Settings → Handwriting (`_optionsHandwriting`): pressure sensitivity, left-handed, finger drawing, the color palette. See the **`adding-settings`** skill. |
+| `stylus_button.ts` | Tells `StylusButtonPlugin` of the Android app where the paper is. Chromium on Android keeps a stroke that starts with the pen's side button held for text selection, so the app turns it into an eraser stroke (`buttons: 32`) before the WebView gets it. It passes the button of a hovering pen on as `buttons: 2`, so the toolbar shows the eraser before the pen touches. |
 | `handwriting_files.ts`, `handwriting_fullscreen.ts` | Uploads (images, PDFs), `getThumbnailRow()`, fullscreen. |
 
 Elsewhere:
@@ -70,6 +71,13 @@ Elsewhere:
   `checkImageAttachments()` keeps the attachments a note uses by these shapes, and the importers
   and the canvas conversion write them. A new kind of URL needs both sides.
 - Strokes are encoded as deltas in tenths of a world unit, so a round trip rounds positions.
+- **The format is published in two guides of the Developer Guide**, for programs that read a database or an
+  exported ZIP. A change of the format updates both in the same PR, which is a mandatory acceptance
+  criterion. The page _Handwriting_ of the database format guide explains every field, and has the exact
+  algorithm of the outline with test values, so a change of the outline counts too. It names the version
+  since which a change applies ([index](../evolving-the-data-model/references/database-format-guide.md)).
+  The page _Handwriting notes_ of the ZIP export format guide has the JSON Schema
+  ([index](../managing-exporters/references/zip-export-format-guide.md)).
 
 ## From the pen to the outline
 

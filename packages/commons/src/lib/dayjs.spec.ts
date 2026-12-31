@@ -5,11 +5,12 @@ import "dayjs/plugin/isoWeek.js";
 import "dayjs/plugin/isSameOrAfter.js";
 import "dayjs/plugin/isSameOrBefore.js";
 import "dayjs/plugin/quarterOfYear.js";
+import "dayjs/plugin/relativeTime.js";
 import "dayjs/plugin/utc.js";
 
 import { LOCALES } from "./i18n.js";
 import { DAYJS_LOADER, dayjs, setDayjsLocale } from "./dayjs.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 describe("dayjs", () => {
     it("all dayjs locales are valid", async () => {
@@ -64,6 +65,18 @@ describe("dayjs", () => {
         it("sets the locale when present in the loader", async () => {
             await setDayjsLocale("en");
             expect(dayjs.locale()).toBe("en");
+        });
+
+        it("switches back to English without downloading its locale", async () => {
+            const loadEnglish = vi.spyOn(DAYJS_LOADER, "en");
+            await setDayjsLocale("ro");
+            expect(dayjs("2023-10-02").format("MMMM")).toBe("Octombrie");
+
+            await setDayjsLocale("en");
+            expect(dayjs("2023-10-02").format("MMMM")).toBe("October");
+            expect(dayjs("2023-10-02").from(dayjs("2023-10-04"))).toBe("2 days ago");
+            expect(loadEnglish).not.toHaveBeenCalled();
+            loadEnglish.mockRestore();
         });
 
         it("leaves the locale unchanged when not present in the loader", async () => {

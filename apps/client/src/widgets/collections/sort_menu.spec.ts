@@ -5,6 +5,7 @@ import type { PromotedAttribute } from "./promoted_attributes";
 import {
     buildSortMenuItems, sortEntries, sortMenuTitle, type SortMenuOptions
 } from "./sort_menu";
+import type { StoredSortKey } from "./sorting";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
@@ -206,6 +207,8 @@ describe("sortMenuTitle", () => {
     it("names an attribute as the collection names it, and an unknown one by its own name", () => {
         expect(sortMenuTitle({ orderBy: "attr:dueDate", attributes })).toBe("Due date");
         expect(sortMenuTitle({ orderBy: "attr:owner", attributes })).toBe("owner");
+        // A key of neither kind has no name but itself.
+        expect(sortMenuTitle({ orderBy: "priority" as StoredSortKey, attributes })).toBe("priority");
     });
 });
 

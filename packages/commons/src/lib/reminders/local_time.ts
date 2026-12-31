@@ -3,7 +3,8 @@
  *
  * Dates and times without a zone, as the labels of an event write them: `YYYY-MM-DD` and `HH:mm`.
  * A local time is a number of minutes since 1970-01-01 00:00 on the wall clock, and a day is a
- * number of days since that date, so both compare and subtract as numbers.
+ * number of days since that date, so both compare and subtract as numbers. `getWallClockNow()`
+ * reads the local time from the clock of a zone.
  */
 
 export const MINUTES_PER_DAY = 24 * 60;
@@ -113,6 +114,40 @@ export function getDayNumber(year: number, month: number, dayOfMonth: number): n
     const date = new Date(0);
     date.setUTCFullYear(year, month - 1, dayOfMonth);
     return date.getTime() / MS_PER_DAY;
+}
+
+/** The same day of the month `months` months after `day`, or the last day of a shorter month. */
+export function addMonths(day: number, months: number): number {
+    const { year, month, day: dayOfMonth } = getDateParts(day);
+    const target = getDateParts(getDayNumber(year, month + months, 1));
+    const lastDay = getDaysInMonth(target.year, target.month);
+    return getDayNumber(target.year, target.month, Math.min(dayOfMonth, lastDay));
+}
+
+/**
+ * The wall clock of `zone` at `nowMs` as a local time, the runtime's own for an empty or unknown
+ * zone.
+ */
+export function getWallClockNow(zone: string, nowMs = Date.now()): number {
+    let format: Intl.DateTimeFormat;
+    try {
+        format = createWallClockFormat(zone || undefined);
+    } catch {
+        format = createWallClockFormat(undefined);
+    }
+    const parts: Record<string, number> = {};
+    for (const part of format.formatToParts(nowMs)) {
+        parts[part.type] = Number(part.value);
+    }
+    return getDayNumber(parts.year, parts.month, parts.day) * MINUTES_PER_DAY
+        + parts.hour * 60 + parts.minute;
+}
+
+function createWallClockFormat(timeZone: string | undefined) {
+    return new Intl.DateTimeFormat("en-US", {
+        timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+        hour: "numeric", minute: "numeric"
+    });
 }
 
 function pad(value: number, length: number) {

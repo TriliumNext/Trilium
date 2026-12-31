@@ -7,6 +7,10 @@ import { formatUtcDateTime } from "@triliumnext/core/src/services/notifications/
 import { clearProgramAnswers } from "@triliumnext/core/src/services/reminders/answers.js";
 import type ReminderService from "@triliumnext/core/src/services/reminders/service.js";
 import { deleteReminderNotes } from "@triliumnext/core/src/test/notification_fixtures.js";
+import {
+    createReminderNote,
+    raiseReminderCards
+} from "@triliumnext/core/src/test/reminder_cards.js";
 import type { Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +68,6 @@ describe("etapi/notifications, the answers to reminders", () => {
             deleteReminderNotes();
             options.setOption("reminderTimeZone", ZONE);
             options.setOption("reminderAllDayTime", "09:00");
-            options.setOption("reminderDefaultSnooze", "10m");
             options.setOption("notificationDisabledCategories", "[]");
         }));
     });
@@ -80,9 +83,10 @@ describe("etapi/notifications, the answers to reminders", () => {
         const read = await getReminder(card.id).expect(200);
         expect(read.headers["cache-control"]).toBe("no-store");
         expect(read.body).toEqual({
-            id: card.id, raisedAt: card.raisedAt, noteId: note.noteId,
+            id: card.id, raisedAt: card.raisedAt, noteId: note.noteId, class: "reminder",
             occurrence: "2026-12-14T09:00", isWaiting: true, isHeld: true, snooze: "5m",
-            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00", zone: ZONE
+            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00",
+            notifyBefore: "start", zone: ZONE
         });
         // A service that vouches for the card releases it.
         reminders.setReminderService({ isHeld: () => false } as unknown as ReminderService);
@@ -153,6 +157,32 @@ describe("etapi/notifications, the answers to reminders", () => {
             }
         });
 
+    it("offers a new date only on the card scheduled last, of a reminder with both notifications",
+        async () => {
+            const late = Date.UTC(2026, 11, 14, 9, 40, 0);
+            const cases = [
+                [ "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on askForReschedule", "end" ],
+                [ "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=2h askForReschedule", "start" ]
+            ] as const;
+            for (const [ value, asking ] of cases) {
+                const note = createReminderNote(value, { writtenAtMs: WRITTEN });
+                const cards = raiseReminderCards(note, { zone: ZONE, nowMs: late });
+                const edges: string[] = [];
+                for (const card of cards) {
+                    const read = (await getReminder(card.id).expect(200)).body;
+                    edges.push(read.notifyBefore);
+                    expect(read.asksForReschedule, `${value}: ${read.notifyBefore}`)
+                        .toBe(read.notifyBefore === asking);
+                    if (read.notifyBefore !== asking) {
+                        const refused = await dismiss(card.id,
+                            { raisedAt: card.raisedAt, start: "2026-12-20 10:00" }).expect(409);
+                        expect(refused.body.code).toBe("REMINDER_NO_RESCHEDULE");
+                    }
+                }
+                expect(edges.sort()).toEqual([ "end", "start" ]);
+            }
+        });
+
     it("takes the generation that the list shows, as the list and the notification do",
         async () => {
             // A generation dated more than an hour ahead hides nothing.
@@ -186,6 +216,22 @@ describe("etapi/notifications, the answers to reminders", () => {
         expect((await snooze(card.id, { raisedAt: card.raisedAt }).expect(404)).body.code)
             .toBe("REMINDER_NOT_FOUND");
         await getReminder(card.id).expect(404);
+    });
+
+    it("answers a card that sync brought without its handler and its buttons", async () => {
+        const { note, card } = raise("2026-12-14 09:00 | Synced");
+        const raisedAtMs = DUE + 5 * MINUTE;
+        syncInRow({ ...peerRow(card.id, raisedAtMs, REMINDER_PRODUCER_NAME, "Synced"),
+            tag: card.tag, noteId: note.noteId, category: "reminder", type: "persistent",
+            attentionLevel: "high" });
+        const shown = (await getNotification(card.id).expect(200)).body;
+        expect(shown).toMatchObject({ raisedAt: formatUtcDateTime(raisedAtMs) });
+        expect(shown).not.toHaveProperty("handler");
+        expect(shown).not.toHaveProperty("actions");
+
+        expect((await snooze(card.id, { raisedAt: shown.raisedAt }).expect(200)).body)
+            .toMatchObject({ answer: "snoozed", occurrence: "2026-12-14T09:00" });
+        expect(stateOf(note)).toContain(" snoozed ");
     });
 
     it("refuses a body of another form before anything is read", async () => {
@@ -235,6 +281,33 @@ describe("etapi/notifications, the answers to reminders", () => {
         await getReminder(foreign).expect(404);
         expect((await dismiss(foreign, { raisedAt: formatUtcDateTime(DUE) }).expect(404)).body
             .code).toBe("REMINDER_NOT_FOUND");
+    });
+
+    it("reads the card of a due date, and refuses it once its task is closed", async () => {
+        const { note, card } = raise("2026-12-14 | Invoice", "due");
+        expect((await getReminder(card.id).expect(200)).body).toMatchObject({ class: "due",
+            occurrence: "2026-12-14", isWaiting: true, start: "2026-12-14",
+            notifyBefore: "start" });
+        expect((await snooze(card.id, { raisedAt: card.raisedAt, duration: "1h" }).expect(200))
+            .body.answer).toBe("snoozed");
+        expect((await getReminder(card.id).expect(200)).body).toMatchObject({ class: "due",
+            isWaiting: false, answer: "snoozed" });
+
+        const closed = raise("2026-12-14 | Closed", "due");
+        cls.init(() => closed.note.setLabel("taskState", "done"));
+        const read = (await getReminder(closed.card.id).expect(200)).body;
+        expect(read).toMatchObject({ class: "due", isWaiting: false });
+        expect(read).not.toHaveProperty("answer");
+        for (const refused of [ snooze(closed.card.id, { raisedAt: closed.card.raisedAt }),
+            dismiss(closed.card.id, { raisedAt: closed.card.raisedAt }) ]) {
+            expect((await refused.expect(409)).body.code).toBe("REMINDER_NOT_WAITING");
+        }
+
+        // Without its label, the card has no reminder, and no class.
+        const gone = raise("2026-12-14 | Gone", "due");
+        cls.init(() => gone.note.removeLabel("due"));
+        expect((await getReminder(gone.card.id).expect(200)).body.class).toBeNull();
+        expect(note.getOwnedLabelValue("due")).toBe("2026-12-14 | Invoice");
     });
 
     it("needs both notification flags of the token", async () => {
@@ -309,8 +382,9 @@ describe("etapi/notifications, the answers to reminders", () => {
     });
 });
 
-function raise(reminder: string) {
-    return raiseReminderCard(reminder, { writtenAtMs: WRITTEN, nowMs: NOW, zone: ZONE });
+function raise(reminder: string, reminderClass?: "due") {
+    return raiseReminderCard(reminder,
+        { writtenAtMs: WRITTEN, nowMs: NOW, zone: ZONE, reminderClass });
 }
 
 function getReminder(id: string) {

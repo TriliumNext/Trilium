@@ -1,14 +1,19 @@
 import "./AttributeValueEditor.css";
 
 import type { LabelType } from "@triliumnext/commons";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { parseTranslationName } from "@triliumnext/commons/src/lib/localized_labels.js";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import type { Attribute } from "../../services/attribute_parser";
 import { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute } from "../../services/attributes";
-import { t } from "../../services/i18n";
+import { getLocaleById, t } from "../../services/i18n";
 import LabelValueInput, { getTypedInputForLabel } from "../attribute_widgets/label_value_input";
+import { getLocaleName } from "../layout/language_switcher";
+import { Badge } from "../react/Badge";
+import DateInput from "../react/DateInput";
 import NoteAutocomplete from "../react/NoteAutocomplete";
+import TimeInput from "../react/TimeInput";
 import AttributeEditorOverlay from "./AttributeEditorOverlay";
 
 interface AttributeValueEditorProps {
@@ -67,7 +72,9 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
     useEffect(() => {
         const field = containerRef.current?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select");
         field?.focus();
-        if ((field instanceof HTMLInputElement && SELECT_ALL_TYPES.has(field.type)) || field instanceof HTMLTextAreaElement) {
+        const isTextBox = field instanceof HTMLInputElement
+            && SELECT_ALL_TYPES.has(field.type) && !field.readOnly;
+        if (isTextBox || field instanceof HTMLTextAreaElement) {
             field.select();
         } else if (field instanceof HTMLInputElement && field.type === "color") {
             try {
@@ -96,6 +103,8 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
                 }
             }}
         >
+            {/* Repeated, as the overlay covers the badge of the row. */}
+            <TranslationBadge attribute={attribute} />
             {typed ? (
                 <LabelField typed={typed} attribute={attribute} onEdit={onEdit} onCommit={onCommit} />
             ) : (
@@ -107,6 +116,24 @@ export default function AttributeValueEditor({ note, attribute, onEdit, onCommit
             )}
         </AttributeEditorOverlay>
     );
+}
+
+/** The language of a label that is a translation, and nothing for any other attribute. */
+export function TranslationBadge({ attribute }: { attribute: Attribute }) {
+    const locale = getLocaleById(getTranslation(attribute)?.localeId);
+    return locale && (
+        <Badge
+            className="attribute-translation-badge"
+            outline
+            text={getLocaleName(locale)}
+            tooltip={locale.name}
+        />
+    );
+}
+
+/** The label that an attribute translates and the language, or `null` for any other attribute. */
+export function getTranslation({ type, name }: Attribute) {
+    return type === "label" ? parseTranslationName(name) : null;
 }
 
 /**
@@ -121,6 +148,16 @@ function LabelField({ typed, attribute, onEdit, onCommit }: {
     onEdit(value: string): void;
     onCommit(): void;
 }) {
+    if (isDateTimeType(typed.labelType)) {
+        return (
+            <DateTimeField
+                labelType={typed.labelType}
+                initialValue={attribute.value}
+                onChange={onEdit}
+            />
+        );
+    }
+
     const isBoolean = typed.labelType === "boolean";
     const input = (
         <LabelValueInput
@@ -151,6 +188,43 @@ function LabelField({ typed, attribute, onEdit, onCommit }: {
     return isBoolean ? <label className="tn-checkbox">{input}</label> : input;
 }
 
+type DateTimeType = "date" | "datetime" | "time";
+
+/** Whether a label of `labelType` is edited in `DateInput` or `TimeInput`. */
+export function isDateTimeType(labelType: LabelType): labelType is DateTimeType {
+    return labelType === "date" || labelType === "datetime" || labelType === "time";
+}
+
+/**
+ * The `DateInput` or `TimeInput` of a label in an overlay. It keeps the value that it reported, as
+ * the host writes the value into its row without a render.
+ */
+export function DateTimeField({ labelType, initialValue, onChange }: {
+    labelType: DateTimeType;
+    initialValue: string | undefined;
+    onChange(value: string): void;
+}) {
+    const [ value, setValue ] = useState<string | null | undefined>(initialValue);
+    const fieldProps = {
+        value,
+        onChange: (newValue: string | null) => {
+            setValue(newValue);
+            onChange(newValue ?? "");
+        },
+        // Escape goes on to the overlay, which closes and puts the value back, rather than first
+        // ending the edit of the field.
+        inputProps: {
+            onKeyDown: (e: KeyboardEvent) => {
+                if (e.key === "Escape") e.preventDefault();
+            }
+        }
+    };
+
+    return labelType === "time"
+        ? <TimeInput {...fieldProps} />
+        : <DateInput {...fieldProps} hasTime={labelType === "datetime"} />;
+}
+
 /** The input types whose content `select()` applies to; the pickers select nothing and mind nothing. */
 const SELECT_ALL_TYPES = new Set([ "text", "number", "url", "email", "tel" ]);
 
@@ -166,15 +240,17 @@ export const TARGET_NOTE_OPTS = { allowCreatingNotes: true, hideAllButtons: true
  * What kind of field the label's value is edited through: for a system label the same closed sets and
  * kinds the detail form offers, exclusions included (a flag means what its presence means, so no
  * checkbox over it); for the rest whatever definition reaches the note for the name, promoted or not,
- * down to the plain text box a label defined by nothing is typed into.
+ * down to the plain text box a label defined by nothing is typed into. A translation has the field
+ * of its label.
  *
  * Exported for the row's preview, which reads the same answer to know a colour when it shows one.
  */
-export function resolveValueField(note: FNote, name: string): {
+export function resolveValueField(note: FNote, attributeName: string): {
     labelType: LabelType;
     selectOptions?: readonly string[];
     numberPrecision?: number;
 } {
+    const name = parseTranslationName(attributeName)?.name ?? attributeName;
     if (isBuiltinAttribute("label", name)) {
         const labelType = getTypedInputForLabel(getBuiltinLabelValueType(name));
         return {

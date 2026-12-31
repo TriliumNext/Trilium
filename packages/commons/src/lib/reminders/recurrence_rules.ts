@@ -5,8 +5,9 @@
  * frequency of a day, a week, a month or a year, an interval, the days of a weekly rule, and
  * `COUNT` or `UNTIL`. Occurrences are local times, in minutes, all at the time of day of the start,
  * as `rrule` gives them: a date that does not exist is skipped, and a start that the rule does not
- * match is no occurrence. Each question about a rule takes constant time, except the end of a rule
- * with `COUNT`, which `getLastOccurrence()` steps to once.
+ * match is no occurrence, except where `withCountedStart()` makes it one. Each question about a
+ * rule takes constant time, except the end of a rule with `COUNT`, which `getLastOccurrence()`
+ * steps to once.
  */
 
 import {
@@ -30,8 +31,8 @@ export const RULE_MAX_COUNT = 10_000;
 
 const UNTIL_MIN_YEAR = 1900;
 const UNTIL_MAX_YEAR = 9999;
-/** The first local time after the year 9999. */
-const SERIES_END_BOUND = getDayNumber(UNTIL_MAX_YEAR + 1, 1, 1) * MINUTES_PER_DAY;
+/** The first local time after the year 9999, where a series without an end stops counting. */
+export const SERIES_END_BOUND = getDayNumber(UNTIL_MAX_YEAR + 1, 1, 1) * MINUTES_PER_DAY;
 const UNTIL_SHAPE = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/;
 const DIGITS = /^\d+$/;
 
@@ -45,6 +46,17 @@ export interface SimpleRule {
     /** The last local time of the series, in minutes, or `null`. A `Z` is read as local time. */
     until: number | null;
     count: number | null;
+    /**
+     * The days, as day numbers, whose occurrence the series skips: the `#recurrenceException`
+     * labels of a calendar entry (see `withExceptions()`). A skipped occurrence still counts
+     * towards `count`, as an `EXDATE` does in iCalendar.
+     */
+    exceptions?: ReadonlySet<number>;
+    /**
+     * Whether the start is the first occurrence also where the rule does not match it. It then
+     * takes one of `count`, and `until` ends the later occurrences alone.
+     */
+    countsStart?: boolean;
 }
 
 /**
@@ -99,12 +111,38 @@ export function parseSimpleRule(value: string): SimpleRule | null {
     return { frequency, interval, weekdays, until, count };
 }
 
+/**
+ * Returns `rule` with the days of `exceptions` skipped, or `rule` itself when none of them
+ * reads as an existing `YYYY-MM-DD` date. Values that do not read are ignored.
+ */
+export function withExceptions(rule: SimpleRule, exceptions: readonly string[]): SimpleRule {
+    const days = new Set<number>();
+    for (const value of exceptions) {
+        const day = parseExistingDate(value.trim());
+        if (day !== null) {
+            days.add(day);
+        }
+    }
+    return days.size > 0 ? { ...rule, exceptions: days } : rule;
+}
+
+/** Returns `rule` with its start counted: the due date of a task, whatever its rule says. */
+export function withCountedStart(rule: SimpleRule): SimpleRule {
+    return { ...rule, countsStart: true };
+}
+
 /** The latest occurrence at or before a local time, without the end of the rule, or `null`. */
 export function getOccurrenceAtOrBefore(rule: SimpleRule, start: number, time: number) {
     const series = getSeries(rule, start);
     const lastDay = Math.floor((time - series.timeOfDay) / MINUTES_PER_DAY);
-    const day = lastDay < series.startDay ? null : getLatestDay(series, lastDay);
-    return day === null ? null : day * MINUTES_PER_DAY + series.timeOfDay;
+    let day = lastDay < series.startDay ? null : getLatestDay(series, lastDay);
+    while (day !== null && rule.exceptions?.has(day)) {
+        day = day - 1 < series.startDay ? null : getLatestDay(series, day - 1);
+    }
+    if (day === null) {
+        return time >= start && isStartCounted(series) ? start : null;
+    }
+    return day * MINUTES_PER_DAY + series.timeOfDay;
 }
 
 /** The latest occurrence before a local time, without the end of the rule, or `null`. */
@@ -115,30 +153,45 @@ export function getOccurrenceBefore(rule: SimpleRule, start: number, time: numbe
 /** The earliest occurrence after a local time, without the end of the rule. */
 export function getOccurrenceAfter(rule: SimpleRule, start: number, time: number) {
     const series = getSeries(rule, start);
-    const firstDay = Math.floor((time - series.timeOfDay) / MINUTES_PER_DAY) + 1;
-    return getEarliestDay(series, Math.max(firstDay, series.startDay)) * MINUTES_PER_DAY
-        + series.timeOfDay;
+    if (time < start && isStartCounted(series)) {
+        return start;
+    }
+    let day = getUnskippedOccurrenceAfter(series, time);
+    while (rule.exceptions?.has(day)) {
+        day = getEarliestDay(series, day + 1);
+    }
+    return day * MINUTES_PER_DAY + series.timeOfDay;
 }
 
 /**
  * The last occurrence of a series: `Infinity` for a rule without an end or with an end after the
- * year 9999, and `-Infinity` for one that ends before its first occurrence. A rule with `COUNT`
- * is stepped through, so a caller keeps the answer while the rule and the start stay the same.
+ * year 9999, and `-Infinity` for one that ends before its first occurrence or whose occurrences
+ * are all skipped. A rule with `COUNT` is stepped through, so a caller keeps the answer while the
+ * rule and the start stay the same.
  */
 export function getLastOccurrence(rule: SimpleRule, start: number): number {
     if (rule.until !== null) {
-        return getOccurrenceAtOrBefore(rule, start, rule.until) ?? -Infinity;
+        return getOccurrenceAtOrBefore(rule, start, rule.until)
+            ?? (isStartCounted(getSeries(rule, start)) ? start : -Infinity);
     }
     if (rule.count === null) {
         return Infinity;
     }
 
-    // Stop at the bound: past the year 275,760, `Date.UTC()` returns NaN.
-    let occurrence = getOccurrenceAfter(rule, start, start - 1);
+    // Stop at the bound: past the year 275,760, `Date.UTC()` returns NaN. Skipped occurrences
+    // count, so the steps ignore `exceptions`.
+    const series = getSeries(rule, start);
+    const toTime = (day: number) => day * MINUTES_PER_DAY + series.timeOfDay;
+    let occurrence = rule.countsStart
+        ? start
+        : toTime(getUnskippedOccurrenceAfter(series, start - 1));
     for (let index = 1; index < rule.count && occurrence < SERIES_END_BOUND; index++) {
-        occurrence = getOccurrenceAfter(rule, start, occurrence);
+        occurrence = toTime(getUnskippedOccurrenceAfter(series, occurrence));
     }
-    return occurrence < SERIES_END_BOUND ? occurrence : Infinity;
+    if (occurrence >= SERIES_END_BOUND) {
+        return Infinity;
+    }
+    return getOccurrenceAtOrBefore(rule, start, occurrence) ?? -Infinity;
 }
 
 /**
@@ -158,7 +211,9 @@ export function isSurelyWithinCount(rule: SimpleRule, start: number, occurrence:
         case "WEEKLY": {
             const firstMonday = series.startDay - getWeekday(series.startDay);
             const week = Math.floor((day - firstMonday) / 7 / rule.interval);
-            return (week + 1) * getWeekdays(series).length <= rule.count;
+            // A counted start can lie on none of the days of the rule, and takes one of the count.
+            const count = rule.countsStart ? rule.count - 1 : rule.count;
+            return (week + 1) * getWeekdays(series).length <= count;
         }
         default: {
             const { firstMonth, step } = getMonthlySteps(series);
@@ -177,6 +232,17 @@ interface Series {
 function getSeries(rule: SimpleRule, start: number): Series {
     const startDay = Math.floor(start / MINUTES_PER_DAY);
     return { rule, startDay, timeOfDay: start - startDay * MINUTES_PER_DAY };
+}
+
+/** Whether the start is an occurrence whatever the rule says. An exception on its day wins. */
+function isStartCounted({ rule, startDay }: Series) {
+    return rule.countsStart === true && !rule.exceptions?.has(startDay);
+}
+
+/** The day of the earliest occurrence after a local time, counting skipped days. */
+function getUnskippedOccurrenceAfter(series: Series, time: number) {
+    const firstDay = Math.floor((time - series.timeOfDay) / MINUTES_PER_DAY) + 1;
+    return getEarliestDay(series, Math.max(firstDay, series.startDay));
 }
 
 /**

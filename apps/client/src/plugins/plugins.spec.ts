@@ -5,7 +5,7 @@ import type FNote from "../entities/fnote.js";
 import { findNoteTypeMapping, isCurrentNoteType } from "../services/note_types.js";
 import server from "../services/server.js";
 import {
-    canDisplayPluginNote, getPluginManifestOfMime, getPluginNoteTypeIcon, getPluginOfMime, isPluginNoteTypeFullWidth,
+    canDisplayPluginNote, getPluginManifestOfMime, getPluginNoteTypeIcon, getPluginOfMime, isPluginNoteTypeDrawn, isPluginNoteTypeFullWidth,
     isPluginNoteTypePrintable, isPluginNoteTypeReadOnlyCapable, loadPlugins, loadPluginScript, pluginNoteTypeMappings
 } from "./plugins.js";
 
@@ -30,7 +30,7 @@ describe("loadPlugins", () => {
     it("lists the note types from the manifests, and reads no script of a plugin to do so", async () => {
         const get = install([
             { id: "provider", noteTypes: [ { mime: MIME, title: "<b>Example</b>" } ] },
-            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten", print: "src/print.ts" }, { mime: "application/x-kept", title: "Kept", icon: "bx-music", printable: true, readOnly: true, fullWidth: true } ] },
+            { id: "forgetful", noteTypes: [ { mime: "application/x-forgotten", title: "Forgotten", print: "src/print.ts" }, { mime: "application/x-kept", title: "Kept", icon: "bx-music", printable: true, readOnly: true, fullWidth: true, editor: "split" } ] },
             { id: "idle" }
         ]);
         const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -48,6 +48,8 @@ describe("loadPlugins", () => {
         expect([ MIME, "application/x-kept", "application/x-missing" ].map(isPluginNoteTypeReadOnlyCapable))
             .toEqual([ false, true, false ]);
         expect([ MIME, "application/x-kept", "application/x-missing" ].map(isPluginNoteTypeFullWidth))
+            .toEqual([ false, true, false ]);
+        expect([ MIME, "application/x-kept", "application/x-missing" ].map(isPluginNoteTypeDrawn))
             .toEqual([ false, true, false ]);
         expect(getPluginManifestOfMime("application/x-kept")?.id).toBe("forgetful");
         expect(getPluginManifestOfMime("application/x-missing")).toBeUndefined();

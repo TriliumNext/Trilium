@@ -20,6 +20,9 @@ on:
       - "apps/icon-pack-builder/**"
       - "apps/client/src/translations/**"
       - "apps/server/src/assets/translations/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "apps/mobile/**"
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -35,6 +38,9 @@ on:
       - "apps/icon-pack-builder/**"
       - "apps/client/src/translations/**"
       - "apps/server/src/assets/translations/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "apps/mobile/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

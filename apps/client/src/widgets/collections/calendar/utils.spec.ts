@@ -1,7 +1,9 @@
 import rrulePlugin from "@fullcalendar/rrule";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { walkAttributes } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { Calendar } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
 
 import type FAttribute from "../../../entities/fattribute";
@@ -9,6 +11,7 @@ import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
 import { buildNote } from "../../../test/easy-froca";
+import { toWalkNote } from "../reminder_model";
 import { buildEvents } from "./event_builder";
 import {
     formatDateToLocalISO,
@@ -21,7 +24,8 @@ import {
     offsetDate,
     parseStartEndDateFromEvent,
     parseStartEndTimeFromEvent,
-    toWalkNote,
+    readEndLeadLimit,
+    readRecurrenceExceptions,
     updateEventTitles
 } from "./utils";
 
@@ -277,6 +281,17 @@ describe("getEventLabelReaders", () => {
         expect([ readInherited("startTime"), readInherited("endTime") ]).toEqual([ "09:00", null ]);
     });
 
+    it("passes over a template that Froca has not loaded, as Froca does", () => {
+        const note = buildNote({ id: "unloadedEntry", title: "Entry", "#startDate": "2026-12-16",
+            "~template": "notLoaded01" });
+        noteAttributeCache.invalidate();
+
+        expect(walkAttributes(toWalkNote(note))?.map(({ name }) => name))
+            .toEqual([ "startDate", "template" ]);
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), readInherited("startDate") ]).toEqual([ "2026-12-16", null ]);
+    });
+
     it("reads Froca for a note that takes from a group of templates past its limits", async () => {
         const ringIds = Array.from({ length: 51 }, (_, index) => `ring${index}`);
         for (const [ index, ringId ] of ringIds.entries()) {
@@ -284,15 +299,49 @@ describe("getEventLabelReaders", () => {
                 "~template": ringIds[(index + 1) % ringIds.length] });
         }
         const note = buildNote({ id: "ringEntry", title: "Entry", "#startDate": "2026-12-16",
-            "~template": "ring0" });
+            "#place": "Room", "#locale:ro:place": "Sala", "~template": "ring0" });
         noteAttributeCache.invalidate();
 
         expect(walkAttributes(toWalkNote(note))).toBeNull();
         const { read, readInherited } = getEventLabelReaders(note);
         expect([ read("startDate"), readInherited("startDate"), readInherited("ringLabel") ])
             .toEqual([ "2026-12-16", null, "ring0" ]);
+        const language = i18next.language;
+        i18next.language = "ro";
+        const place = read("place");
+        i18next.language = language;
+        expect(place).toBe("Room");
         const events = await buildEvents([ note.noteId ]);
         expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
+    });
+});
+
+describe("readEndLeadLimit", () => {
+    it("gives the longest lead time of the end, or none for an event without an end", () => {
+        expect(readEndLeadLimit(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:30"
+        }))).toBe(90);
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18"
+        }))).toBe(2 * 1440);
+        expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
+            .toBeNull();
+        // The due date of a task has no end, whatever the event has.
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18",
+            "#dueDate": "2027-03-16"
+        }), getReminderClass("due"))).toBeNull();
+    });
+});
+
+describe("readRecurrenceExceptions", () => {
+    it("gives the existing dates in order, once each, and none for the rule of a task", () => {
+        const note = buildNote({
+            title: "Standup",
+            "#recurrenceException": [ "2027-03-18", " 2027-03-17", "2027-02-30", "2027-03-18" ]
+        });
+        expect(readRecurrenceExceptions(note)).toEqual([ "2027-03-17", "2027-03-18" ]);
+        expect(readRecurrenceExceptions(note, getReminderClass("due"))).toEqual([]);
     });
 });
 

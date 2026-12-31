@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
     storedOption: "{}",
     /** URLs the summary asked for, in order, so a re-reading can be told from a first reading. */
     read: [] as string[],
+    /** What a reading waits for before it answers. */
+    reading: undefined as Promise<void> | undefined,
     inventory: {} as Record<string, unknown>,
     info: {} as Record<string, unknown>,
     save: vi.fn(async () => {}),
@@ -66,6 +68,7 @@ vi.mock("../../../services/server", () => ({
             }
 
             mocks.read.push(url);
+            await mocks.reading;
 
             return url.includes("image-info") ? mocks.info : mocks.inventory;
         },
@@ -112,6 +115,9 @@ vi.mock("../../react/Modal", () => ({
     }
 }));
 
+import type { WebSocketMessage } from "@triliumnext/commons";
+
+import * as ws from "../../../services/ws";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { showImageCompressionDialog } from "./image_compression_dialog";
 import { IMAGE_COMPRESSION_TOAST_ID, type ImageCompressionTarget } from "./image_compression_operation";
@@ -254,6 +260,7 @@ async function setAndDispatch(field: HTMLInputElement | null | undefined, value:
 beforeEach(() => {
     mocks.storedOption = "{}";
     mocks.read = [];
+    mocks.reading = undefined;
     mocks.inventory = {
         title: "Holiday", noteCount: 1,
         total: { count: 4, size: 4000 },
@@ -655,6 +662,32 @@ describe("the reading above the settings", () => {
         expect(summaryLines()[2]).toBe('space_usage.compress_info_pixels {"width":100,"height":50}');
     });
 
+    it("names a format it does not know and leaves out a size that was not read", async () => {
+        mocks.info = { ...mocks.info, width: null, height: null };
+        await openImageDialog("unknown", false);
+        const summary = document.body.querySelector(".image-compression-summary")?.textContent;
+        expect(summary).toContain("space_usage.compress_format_unknown");
+        expect(summary).not.toContain("compress_info_pixels");
+        expect(summary).toContain("space_usage.compress_info_bits");
+    });
+
+    it("tells a reading still under way from one that failed", async () => {
+        const detail = () =>
+            document.body.querySelector(".image-compression-summary-detail")?.textContent;
+        let fail: (reason: Error) => void = () => {};
+        mocks.reading = new Promise((_resolve, reject) => {
+            fail = reject;
+        });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        await openDialog();
+        expect(detail()).toBe("space_usage.compress_summary_reading");
+        await act(async () => fail(new Error("offline")));
+        await settle();
+        expect(detail()).toBe("space_usage.compress_summary_failed");
+        expect(titles()).toEqual([ "space_usage.compress_process_child_notes" ]);
+        vi.mocked(console.error).mockRestore();
+    });
+
     it("says a JPEG has been squeezed already, which is what decides whether to squeeze it more", async () => {
         mocks.info = { ...mocks.info, format: "jpg", channels: 3, hasAlpha: false, quality: 62 };
 
@@ -837,6 +870,39 @@ describe("running the compression", () => {
         await closed;
 
         expect(reportedMessage()).toBe(expected);
+    });
+
+    it("counts the images of its own run on the spinner", async () => {
+        let finish: (result: unknown) => void = () => {};
+        mocks.postWithTimeout.mockReturnValueOnce(new Promise((resolve) => {
+            finish = resolve;
+        }));
+        const subscribe = vi.spyOn(ws, "subscribeToMessages");
+        const unsubscribe = vi.spyOn(ws, "unsubscribeToMessage");
+        const { closed } = await openDialog();
+        await click(compressButton());
+        await settle();
+        const { taskId } = postedBody() ?? {};
+        const message = () => mocks.showPersistent.mock.lastCall?.[0].message;
+        const listener = subscribe.mock.lastCall?.[0];
+        if (!listener) throw new Error("The run listens to no message.");
+        const progress = (fields: object) => act(async () => {
+            await listener({ type: "taskProgressCount", ...fields } as unknown as WebSocketMessage);
+        });
+
+        await progress({ taskId: "another", progressCount: 9, totalCount: 9 });
+        expect(message()).toBe("space_usage.compress_running");
+        await progress({ taskId, progressCount: 2, totalCount: 5 });
+        expect(message())
+            .toBe(`space_usage.compress_running_progress ${JSON.stringify({ done: 2, total: 5 })}`);
+        await progress({ taskId, progressCount: 3 });
+        expect(message()).toBe("space_usage.compress_running");
+
+        await act(async () => finish(EMPTY_RESULT));
+        await closed;
+        expect(unsubscribe).toHaveBeenCalledExactlyOnceWith(listener);
+        subscribe.mockRestore();
+        unsubscribe.mockRestore();
     });
 
     it("takes the spinner down and claims nothing when the run fails", async () => {

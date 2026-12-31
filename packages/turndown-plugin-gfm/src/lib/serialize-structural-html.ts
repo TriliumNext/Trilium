@@ -8,7 +8,32 @@
 // code survives untouched. No blank lines are produced, so the result stays a
 // single raw-HTML block on reimport. Inter-element whitespace text nodes are
 // dropped, which makes the output stable across repeated export/import cycles.
-export function serializeStructuralHtml(node: Element, containerTags: string[], depth = 0): string {
+//
+// The `$` around text that reads as a formula become `&#36;`, because the Markdown renderer
+// reads formulas inside HTML too, where a backslash is ordinary text.
+export function serializeStructuralHtml(node: Element, containerTags: string[]): string {
+  return escapeFormulas(serializeElement(node, containerTags, 0));
+}
+
+// `$$x$$` or `$x$`. Mirrors `extractFormulas()` in `packages/commons/src/lib/markdown_renderer.ts`,
+// so `$15 and $6` doesn't match.
+const FORMULA = /(?<![\\$])\$\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$)|(?<![\\$])\$(?![\s$])[^$\n]*?[^\s$]\$(?![$\d])/g;
+
+// The renderer reads no formula in a code span, so the spans are set aside, as it does. Escaping a
+// formula can leave the `$` before and after it as a pair, as in `$5 or $x$ or 6$`, so the
+// replacement repeats until no formula is left.
+function escapeFormulas(html: string): string {
+  const codeSpans: string[] = [];
+  let escaped = html.replace(/`[^`\n]+`/g, (span) => `\0${codeSpans.push(span) - 1}\0`);
+  let previous: string;
+  do {
+    previous = escaped;
+    escaped = previous.replace(FORMULA, (formula) => formula.replaceAll('$', '&#36;'));
+  } while (escaped !== previous);
+  return escaped.replace(/\0(\d+)\0/g, (_match, index) => codeSpans[Number(index)]);
+}
+
+function serializeElement(node: Element, containerTags: string[], depth: number): string {
   const indent = '    '.repeat(depth);
   const closeTag = '</' + node.nodeName.toLowerCase() + '>';
 
@@ -32,7 +57,7 @@ export function serializeStructuralHtml(node: Element, containerTags: string[], 
   for (let i = 0; i < node.childNodes.length; i++) {
     const child = node.childNodes[i];
     if (child.nodeType === 1) { // ELEMENT_NODE — whitespace-only text nodes are skipped
-      lines.push(serializeStructuralHtml(child as Element, containerTags, depth + 1));
+      lines.push(serializeElement(child as Element, containerTags, depth + 1));
     }
   }
   lines.push(indent + closeTag);

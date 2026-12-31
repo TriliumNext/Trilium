@@ -51,7 +51,7 @@ body.mobile #root-widget.tablet.horizontal-layout {
 }
 
 @media (max-width: 991px) {
-    body.mobile:not(.ios):is(.context-menu-shown, .backdrop-open) #background-color-tracker {
+    body.mobile:not(.ios, .eink):is(.context-menu-shown, .backdrop-open) #background-color-tracker {
         /* `--mobile-backdrop-color` (style.css) laid over the page background. */
         color: color-mix(in srgb, var(--main-background-color), black 50%) !important;
     }

@@ -282,6 +282,8 @@ interface Paging {
 const OWNED_CLASS = "detail-has-end-margin";
 const ALIVE_CLASS = "has-scroll-rail";
 const HANDLE_CLASS = "shows-scroll-rail-handle";
+/** The width of the native bar the handle hides, which `scroll_rail.css` keeps as padding. */
+const NATIVE_WIDTH_PROPERTY = "--scroll-rail-native-width";
 /** On the rail while a press holds the handle, whose `:hover` the pointer capture removes. */
 const HELD_CLASS = "is-handle-held";
 /** How far the pointer moves before a press becomes a drag, in CSS px. */
@@ -403,6 +405,7 @@ export class ScrollRailBar {
         this.cancelCheck();
         if (this.handleFrame !== null) cancelAnimationFrame(this.handleFrame);
         this.scroller.classList.remove(ALIVE_CLASS, HANDLE_CLASS);
+        this.scroller.style.removeProperty(NATIVE_WIDTH_PROPERTY);
         this.listeners.clear();
         this.lines = null;
     }
@@ -550,10 +553,19 @@ export class ScrollRailBar {
         style.setProperty("--scroll-rail-handle-travel", `${travel}px`);
     }
 
-    /** Puts `shows-scroll-rail-handle` on the scroller, which hides its native scrollbar. */
+    /**
+     * Puts `shows-scroll-rail-handle` on the scroller, which hides its native scrollbar. The width
+     * of that bar stays as padding, so the content keeps its width and does not rewrap.
+     */
     private toggleHandleClass(isShown: boolean) {
         const classes = this.scroller.classList;
         if (classes.contains(HANDLE_CLASS) === isShown) return;
+        if (isShown) {
+            const width = getNativeBarWidth(this.scroller, getComputedStyle(this.scroller));
+            this.scroller.style.setProperty(NATIVE_WIDTH_PROPERTY, `${width}px`);
+        } else {
+            this.scroller.style.removeProperty(NATIVE_WIDTH_PROPERTY);
+        }
         classes.toggle(HANDLE_CLASS, isShown);
         if (hasWebKitScrollbars()) {
             this.rebuildNativeBar(isShown);
@@ -567,9 +579,7 @@ export class ScrollRailBar {
     private rebuildNativeBar(isHidden: boolean) {
         const scroller = this.scroller;
         const style = getComputedStyle(scroller);
-        const borders = (parseFloat(style.borderLeftWidth) || 0)
-            + (parseFloat(style.borderRightWidth) || 0);
-        const width = scroller.offsetWidth - scroller.clientWidth - borders;
+        const width = getNativeBarWidth(scroller, style);
         const isScrollable = scroller.scrollHeight > scroller.clientHeight && canScroll(style);
         const isMismatched = isHidden ? width > 0 : width <= 0 && isScrollable;
         if (!isMismatched) return;
@@ -860,6 +870,13 @@ export class ScrollRailBar {
 /** How far from a line a press or a hover still picks it, in CSS px. */
 export function getPickDistance(event: PointerEvent) {
     return event.pointerType === "touch" ? 8 : 3;
+}
+
+/** The width of the vertical native scrollbar of `scroller`, in CSS px. */
+function getNativeBarWidth(scroller: HTMLElement, style: CSSStyleDeclaration) {
+    const borders = (parseFloat(style.borderLeftWidth) || 0)
+        + (parseFloat(style.borderRightWidth) || 0);
+    return Math.max(scroller.offsetWidth - scroller.clientWidth - borders, 0);
 }
 
 function canScroll(style: CSSStyleDeclaration) {

@@ -2,22 +2,26 @@
  * @module
  *
  * The notifications of the bell, the answers to reminders and the transient notifications through
- * ETAPI, as an adapter over the notification service and the answers of core: a route checks the
- * token and its flag, names the token as the producer, calls core and maps its answer. The rules
- * of notifications and of reminders stay in core.
+ * ETAPI, as an adapter over core: a route checks the token and its flag, names the token as the
+ * producer, calls core and maps its answer. The routes that read, wait, mark and dismiss act
+ * through the port of the core channel `trilium:etapi`; the routes that raise and change text are
+ * calls of a producer. The rules of notifications and of reminders stay in core.
  */
 import {
-    isBuiltInNotificationProducer, type NotificationErrorCode, type NotificationReach,
-    type TriliumNotification
+    isBuiltInNotificationProducer, type NotificationErrorCode, type NotificationMarkState,
+    type NotificationReach, type TriliumNotification
 } from "@triliumnext/commons";
 import {
-    type FieldCheck, isReservedName, TRANSIENT_NOTIFICATION_CHECKS
+    type FieldCheck, isReservedName, matchesNotificationFilter, TRANSIENT_NOTIFICATION_CHECKS
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 import type { ReminderErrorCode } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { becca, notifications, sql_init as sqlInit } from "@triliumnext/core";
 import { logRouteFailure, refuse } from "@triliumnext/core/src/routes/api/notifications.js";
+import type {
+    BackendNotificationPort
+} from "@triliumnext/core/src/services/notifications/core_channels.js";
 import {
     checkFilter, getLinkNoteId, NOTIFICATION_FILTER_CHECKS, NOTIFICATION_INPUT_CHECKS,
     NOTIFICATION_PATCH_CHECKS, NotificationError
@@ -142,12 +146,29 @@ const REMINDER_REFUSALS: Partial<Record<ReminderErrorCode, [ number, string, str
         + "minute." ]
 };
 
+/** The core channel of ETAPI: a program that reads, waits, marks and dismisses. */
+const ETAPI_CHANNEL_ID = "trilium:etapi";
+
+/** The port of `trilium:etapi`, from the registration of the routes on. */
+let etapiPort: BackendNotificationPort | null = null;
+
 const notificationWaits = new NotificationWaits({
-    getService: () => notifications.getNotificationService(),
+    getPort,
     checkAccess: checkReadAccess
 });
 
 function register(router: Router) {
+    if (!etapiPort) {
+        notifications.registerCoreChannel({
+            id: ETAPI_CHANNEL_ID,
+            actor: "program",
+            text: "public",
+            connect: (port) => {
+                etapiPort = port;
+            }
+        });
+    }
+
     notificationRoute(router, "post", "/etapi/notifications", WRITE, raiseNotification);
     notificationRoute(router, "get", "/etapi/notifications", READ, listNotifications);
     notificationRoute(router, "patch", "/etapi/notifications", WRITE, markNotifications);
@@ -211,8 +232,9 @@ function listNotifications(req: Request, res: Response, nowMs: number) {
         return;
     }
 
-    const entries = notifications.getNotificationService()
-        .list(filter, { isPublicOnly: true, nowMs }).map(toListEntry);
+    const entries = getPort().getView({ nowMs })
+        .filter((notification) => matchesNotificationFilter(notification, filter))
+        .map(toListEntry);
     const current = getListVersion(entries);
     if (version === current) {
         sendUnchanged(res);
@@ -231,8 +253,8 @@ function markNotifications(req: Request, res: Response) {
             "Validation failed on property 'state': mandatory, but not set.");
     }
 
-    const marked = notifications.getNotificationService()
-        .markMatching(filter, state, getReach(res, producer));
+    const marked = getPort()
+        .markMatching(filter, state as NotificationMarkState, getReach(res, producer));
     res.json({ marked });
 }
 
@@ -240,8 +262,7 @@ function markNotifications(req: Request, res: Response) {
 function clearNotifications(req: Request, res: Response) {
     const producer = getProducer(res);
     const filter = getSelection(req);
-    res.json(notifications.getNotificationService()
-        .dismissMatching(filter, getReach(res, producer)));
+    res.json(getPort().dismissMatching(filter, getReach(res, producer)));
 }
 
 /** `GET /etapi/notifications/:id`: the current generation of the ID. */
@@ -262,12 +283,13 @@ function patchNotification(req: Request<{ id: string }>, res: Response, nowMs: n
         throw new NotificationError("not-found");
     }
 
-    const service = notifications.getNotificationService();
     let notification = isUpdate
-        ? service.update(current.id, patch, producer, undefined, { isPublicOnly: true, nowMs })
+        ? notifications.getNotificationService()
+            .update(current.id, patch, producer, undefined, { isPublicOnly: true, nowMs })
         : current;
     if (state !== undefined) {
-        service.setState([ { id: notification.id, raisedAt: notification.raisedAt } ], state);
+        const ref = { id: notification.id, raisedAt: notification.raisedAt };
+        getPort().setState([ ref ], state as NotificationMarkState);
         notification = getCurrent(notification.id, nowMs);
     }
     sendNotification(res, 200, notification);
@@ -278,7 +300,7 @@ function dismissNotification(req: Request<{ id: string }>, res: Response, nowMs:
     const producer = getProducer(res);
     const current = findReached(req.params.id, res, producer, { isUpdate: false, nowMs });
     if (current) {
-        notifications.getNotificationService().dismissById(current.id, { nowMs });
+        getPort().dismiss([ { id: current.id, raisedAt: current.raisedAt } ], "force");
     }
     res.sendStatus(204);
 }
@@ -523,7 +545,16 @@ function getCurrent(id: string, nowMs: number) {
 
 /** The current generation of an ID at the moment of the request, without its private text. */
 function readNotification(id: string, nowMs: number) {
-    return notifications.getNotificationService().getById(id, { isPublicOnly: true, nowMs });
+    return getPort().find(id, { nowMs });
+}
+
+/** The port of `trilium:etapi`, which `register()` connects before any route can run. */
+function getPort(): BackendNotificationPort {
+    /* v8 ignore next -- the routes exist only after register() connected the channel */
+    if (!etapiPort) {
+        throw new Error("The ETAPI notification channel is not connected.");
+    }
+    return etapiPort;
 }
 
 /** Whether the token of the request has the read flag. */

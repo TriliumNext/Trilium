@@ -99,7 +99,12 @@ describe("TabRowWidget tab activation", () => {
             default: class { on() {} destroy() {} }
         }));
         try {
-            const { default: freshAppContext } = await import("../components/app_context");
+            const copyNoteLinkWithToast = vi.fn();
+        vi.doMock("../services/clipboard_ext", async (importOriginal) => ({
+            ...await importOriginal<typeof import("../services/clipboard_ext")>(),
+            copyNoteLinkWithToast
+        }));
+        const { default: freshAppContext } = await import("../components/app_context");
             const { default: FreshTabRowWidget } = await import("./tab_row");
             const activateTabContext = vi.fn();
             freshAppContext.tabManager = {
@@ -127,6 +132,7 @@ describe("TabRowWidget context menus", () => {
         vi.doUnmock("../menus/context_menu");
         vi.doUnmock("../menus/recent_changes_menu_items");
         vi.doUnmock("../services/search");
+        vi.doUnmock("../services/clipboard_ext");
     });
 
     it("loads the menu modules only once a tab is right-clicked", async () => {
@@ -146,10 +152,15 @@ describe("TabRowWidget context menus", () => {
             loaded.add("search");
             return { default: { searchForNotes: async () => [] } };
         });
+        const copyNoteLinkWithToast = vi.fn();
+        vi.doMock("../services/clipboard_ext", async (importOriginal) => ({
+            ...await importOriginal<typeof import("../services/clipboard_ext")>(),
+            copyNoteLinkWithToast
+        }));
         const { default: freshAppContext } = await import("../components/app_context");
         const { default: FreshTabRowWidget } = await import("./tab_row");
 
-        const mainContexts = [ { ntxId: "tab", pinned: false, isEmpty: () => false } ];
+        const mainContexts = [ { ntxId: "tab", notePath: "root/n1", pinned: false, isEmpty: () => false } ];
         freshAppContext.tabManager = {
             getMainNoteContexts: () => mainContexts,
             noteContexts: mainContexts,
@@ -167,6 +178,10 @@ describe("TabRowWidget context menus", () => {
         expect([ ...loaded ]).toEqual([ "context_menu" ]);
         const titles = show.mock.calls[0][0].items.map((item: { title?: string }) => item.title);
         expect(titles).toContain("tab_row.close");
+        expect(titles.at(-1)).toBe("tree-context-menu.copy-link-to-note");
+        // Copying the link of the note in the tab runs in the pick itself.
+        show.mock.calls[0][0].items.at(-1).handler();
+        expect(copyNoteLinkWithToast).toHaveBeenCalledExactlyOnceWith("root/n1");
 
         await widget.showNewTabContextMenu(0, 0);
         expect(show).toHaveBeenCalledTimes(2);

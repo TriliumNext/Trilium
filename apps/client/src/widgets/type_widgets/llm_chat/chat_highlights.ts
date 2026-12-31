@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preac
 
 import type NoteContext from "../../../components/note_context.js";
 import { t } from "../../../services/i18n.js";
-import { randomString } from "../../../services/utils.js";
+import { caretFromPoint, randomString } from "../../../services/utils.js";
 import type { ChatContextMenuItemsProvider } from "./chat_context_menu.js";
 import { createAnchorFromSelection, findMessageContentRoot, resolveAnchorRange } from "./chat_highlights_anchor.js";
 import type { HighlightAnchor } from "./llm_chat_types.js";
@@ -192,7 +192,7 @@ function releaseRangeMap(ref: { current: RangeMap }) {
 
 /** The id of the smallest highlight (of `messageId`) painted under the given viewport point, if any. */
 function highlightAtPoint(ranges: RangeMap, messageId: string, x: number, y: number): string | null {
-    const caret = caretFromPoint(document, x, y);
+    const caret = caretFromPoint(x, y);
     if (!caret) return null;
 
     let bestId: string | null = null;
@@ -211,20 +211,6 @@ function highlightAtPoint(ranges: RangeMap, messageId: string, x: number, y: num
         }
     }
     return bestId;
-}
-
-function caretFromPoint(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
-    if (typeof doc.caretPositionFromPoint === "function") {
-        const pos = doc.caretPositionFromPoint(x, y);
-        return pos?.offsetNode ? { node: pos.offsetNode, offset: pos.offset } : null;
-    }
-    // Older Chromium/Electron only expose the WebKit-prefixed variant.
-    const legacy = (doc as unknown as { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint;
-    if (typeof legacy === "function") {
-        const range = legacy.call(doc, x, y);
-        return range ? { node: range.startContainer, offset: range.startOffset } : null;
-    }
-    return null;
 }
 
 function nearestElement(node: Node): HTMLElement | null {

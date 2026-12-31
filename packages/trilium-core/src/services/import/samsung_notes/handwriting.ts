@@ -66,6 +66,8 @@ export interface ConvertedHandwriting {
     content: string;
     /** How many objects of each kind the handwriting note cannot hold. */
     skipped: Record<string, number>;
+    /** Whether the note writes on PDF pages, which Samsung Notes shows light in a dark theme. */
+    alwaysLight: boolean;
 }
 
 /**
@@ -118,9 +120,10 @@ export function convertHandwriting(
         content: serializeImportedHandwriting({
             paper: PAPERS[pages[0]?.templateType ?? 0] ?? "blank",
             ...handwriting,
-            ...(placement.sheets && { sheets: placement.sheets, lightPaper: true })
+            ...(placement.sheets && { sheets: placement.sheets })
         }),
-        skipped
+        skipped,
+        alwaysLight: !!placement.sheets
     };
 }
 

@@ -1,7 +1,7 @@
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import attribute_parser, { Attribute } from "./attribute_parser.js";
-import { formatValue } from "./attribute_renderer.js";
+import { formatLabel } from "./attribute_renderer.js";
 import froca from "./froca.js";
 
 /**
@@ -169,15 +169,13 @@ export function serializeAttributesAsHtml(attributes: Attribute[]): string {
 
 /** One attribute written out, or `null` where there is nothing to write (a relation with no target). */
 function serializeAttribute(attribute: Attribute): string | null {
-    const head = `${attribute.type === "relation" ? "~" : "#"}${attribute.name}${inheritableSuffix(attribute)}`;
+    const { type, name, value } = attribute;
+    const suffix = inheritableSuffix(attribute);
 
-    if (attribute.type === "relation") {
-        return attribute.value ? `${head}=#root/${attribute.value}` : null;
+    if (type === "relation") {
+        return value ? `~${name}${suffix}=#root/${value}` : null;
     }
-
-    // A label with no value is its name alone: `#archived=` would not parse, and `#archived` is what
-    // a bare label means anyway.
-    return attribute.value ? `${head}=${formatValue(attribute.value)}` : head;
+    return formatLabel(name, value, suffix);
 }
 
 /** Written between the name and the value, which is where the parser looks for it. */

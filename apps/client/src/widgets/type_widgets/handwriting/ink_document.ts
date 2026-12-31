@@ -50,8 +50,38 @@ export type InkTool = "pen" | "highlighter";
 
 /** The color of a stroke that follows the theme's text color. */
 export const AUTO_COLOR = "auto";
-/** The opacity of the highlighter's ink. */
-export const HIGHLIGHTER_ALPHA = 0.35;
+/** How a stroke is laid over what lies under it. */
+export interface StrokePaint {
+    /** From 0 to 1. */
+    opacity: number;
+    /**
+     * Any value but `normal` is both a CSS `mix-blend-mode` and a canvas
+     * `globalCompositeOperation`.
+     */
+    blend: "normal" | "darken" | "lighten";
+}
+
+/** The opacity of a highlighter stroke, as Boox's Notes app gives its marker. */
+const HIGHLIGHTER_OPACITY = 0.5;
+
+/** How ink that neither fades nor blends is laid over what lies under it. */
+export const NORMAL_PAINT: StrokePaint = { opacity: 1, blend: "normal" };
+
+/**
+ * How a stroke of `tool` is laid over what lies under it, wherever it is drawn. A highlighter keeps
+ * the darker of its color and what is under it, or the lighter on dark paper, at half opacity, as
+ * Boox's Notes app draws its marker: ink under it keeps its own color instead of taking a tint.
+ */
+export function getStrokePaint(tool: InkTool, isDarkPaper: boolean): StrokePaint {
+    if (tool !== "highlighter") return NORMAL_PAINT;
+    return { opacity: HIGHLIGHTER_OPACITY, blend: isDarkPaper ? "lighten" : "darken" };
+}
+
+/** Sets `ctx` to lay what it fills next over the canvas with `paint`. */
+export function applyStrokePaint(ctx: CanvasRenderingContext2D, paint: StrokePaint) {
+    ctx.globalAlpha = paint.opacity;
+    ctx.globalCompositeOperation = paint.blend === "normal" ? "source-over" : paint.blend;
+}
 
 export interface Bounds {
     minX: number;
@@ -198,8 +228,6 @@ export interface InkDocument {
      */
     version: number;
     paper: PaperStyle;
-    /** Whether the note is drawn in light colors in a dark theme too, with its PDF pages as they are. */
-    lightPaper?: boolean;
     layout: InkLayout;
     strokes: Stroke[];
     images?: InkImage[];
@@ -228,7 +256,6 @@ export interface InkView {
 interface SerializedDocument {
     version: number;
     paper: PaperStyle;
-    lightPaper?: boolean;
     layout?: InkLayout;
     /** The URLs of the PDFs whose pages lie on sheets. */
     pdfs?: string[];
@@ -247,7 +274,7 @@ interface SerializedDocument {
 
 /** The fields of a saved document and of each kind of object that this build reads. */
 const DOCUMENT_FIELDS = new Set<string>([
-    "version", "paper", "lightPaper", "layout", "view", "pdfs", "sheets", "objects"
+    "version", "paper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
 const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r", "c" ]);
@@ -386,7 +413,6 @@ export function drawTurned(ctx: CanvasRenderingContext2D, image: InkImage, draw:
 /** What `serializeInkDocument()` saves of a note. */
 export interface SavedInkDocument {
     paper: PaperStyle;
-    lightPaper?: boolean;
     layout?: InkLayout;
     view?: InkView;
     strokes: Iterable<Stroke>;
@@ -404,7 +430,7 @@ export interface SavedInkDocument {
  * not encode every point again.
  */
 export function serializeInkDocument({
-    paper, lightPaper, layout = "pages", view, strokes, images = [], texts = [], notes = [], opaque = [], sheets = [], extra = {}
+    paper, layout = "pages", view, strokes, images = [], texts = [], notes = [], opaque = [], sheets = [], extra = {}
 }: SavedInkDocument): string {
     const objects: OpaqueObject[] = [ ...opaque ];
     for (const stroke of strokes) {
@@ -431,7 +457,6 @@ export function serializeInkDocument({
     const fields: Record<string, unknown> = {
         version: getSavedVersion(hasRotation, hasCrop),
         paper,
-        ...(lightPaper && { lightPaper }),
         layout,
         ...(view && { view: { x: round(view.x, 10), y: round(view.y, 10), zoom: round(view.zoom, 1000) } }),
         ...(pdfs.length && { pdfs }),
@@ -589,7 +614,6 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
     const extra = getExtra(raw, DOCUMENT_FIELDS);
     return {
         version, paper, layout, strokes, images, texts, notes,
-        ...(raw.lightPaper === true && { lightPaper: true }),
         view: parseView(raw.view),
         ...(opaque.length && { opaque }), ...(extra && { extra }),
         ...(sheets.length && { sheets })

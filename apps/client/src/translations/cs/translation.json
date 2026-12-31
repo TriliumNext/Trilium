@@ -105,22 +105,16 @@
   },
   "export": {
     "close": "Zavřít",
-    "export_note_title": "Exportovat poznámku",
     "export_type_subtree": "Tato poznámka a všechny její odvozené poznámky",
     "export_type_single": "Pouze tato poznámka",
     "export": "Exportovat",
     "choose_export_type": "Nejprve vyberte typ exportu",
     "export_finished_successfully": "Export byl úspěšně dokončen.",
     "format_pdf": "PDF – pro tisk nebo sdílení.",
-    "format": "Formát",
     "format_html_name": "HTML",
-    "format_html_description": "Zachovat veškeré formátování",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Zachovává většinu formátování",
     "format_opml_name": "OPML",
     "format_share_name": "HTML pro web",
-    "recommended": "Doporučené",
-    "result_single_markdown": "Jeden Markdown (.md) soubor.",
     "preparing_export": "Připravuji pro export…",
     "export_in_progress_with_total": "Exportováno {{progressCount}} z {{totalCount}} poznámek"
   },
@@ -585,8 +579,6 @@
     "logout": "Odhlásit se",
     "show-cheatsheet": "Zobrazit Cheatsheet",
     "toggle-zen-mode": "Zen Režim",
-    "new-version-available": "Je k dispozici nová aktualizace",
-    "download-update": "Získat verzi {{latestVersion}}",
     "search_notes": "Hledání poznámek"
   },
   "zen_mode": {
@@ -619,7 +611,6 @@
     "open_note_custom": "Otevřít poznámku vlastním způsobem",
     "open_note_on_server": "Otevřít poznámku na serveru",
     "import_files": "Importovat soubory",
-    "export_note": "Exportovat poznámku",
     "delete_note": "Smazat poznámku",
     "view_revisions": "Revize poznámky...",
     "save_revision": "Uložit revizi",
@@ -628,9 +619,6 @@
     "convert_into_attachment_successful": "Poznámka '{{title}}' byla převedena na přílohu.",
     "convert_into_attachment_prompt": "Jste si jisti, že chcete převést poznámku '{{title}}' na přílohu nadřazené poznámky?",
     "print_pdf": "Exportovat jako PDF...",
-    "export_as_image": "Exportovat jako obrázek",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vector)",
     "note_map": "Mapa poznámek"
   },
   "onclick_button": {
@@ -639,9 +627,6 @@
   "protected_session_status": {
     "active": "Chráněná relace je aktivní. Klikněte pro ukončení chráněné relace.",
     "inactive": "Klikněte pro vstup do chráněné relace"
-  },
-  "update_available": {
-    "update_available": "Dostupná aktualizace"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Tento spouštěč nedefinuje cílovou poznámku."
@@ -1113,10 +1098,6 @@
     "erase_unused_attachments_now": "Vymazat nepoužité přílohy nyní",
     "unused_attachments_erased": "Nepoužívané přílohy byly vymazány."
   },
-  "network_connections": {
-    "network_connections_title": "Síťová připojení",
-    "check_for_updates": "Automaticky kontrolovat aktualizace"
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Časový limit pro vymazání Poznámky",
     "erase_notes_after": "Vymazat Poznámky po:",
@@ -1302,7 +1283,6 @@
     "close": "Zavřít"
   },
   "attachment_detail_2": {
-    "link_copied": "Odkaz na přílohu byl zkopírován do schránky.",
     "unrecognized_role": "Nerozpoznaná role přílohy '{{role}}'."
   },
   "bookmark_switch": {
@@ -1315,12 +1295,6 @@
     "note_is_editable": "Poznámka je upravitelná, pokud není příliš dlouhá.",
     "note_is_read_only": "Poznámka je pouze pro čtení, ale lze ji upravit kliknutím na tlačítko.",
     "note_is_always_editable": "Poznámka je vždy editovatelná, bez ohledu na její délku."
-  },
-  "note-map": {
-    "button-link-map_one": "Mapa odkazů",
-    "button-link-map_few": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa stromu"
   },
   "tree-context-menu": {
     "open-in-a-new-tab": "Otevřít v nové záložce",
@@ -1352,7 +1326,6 @@
     "paste-into": "Vložit do",
     "paste-after": "Vložit za",
     "duplicate": "Duplikovat",
-    "export": "Export",
     "import-into-note": "Importovat do Poznámky",
     "apply-bulk-actions": "Použít hromadné akce",
     "converted-to-attachments_one": "{{count}} Poznámek bylo převedeno na Přílohy.",
@@ -1828,8 +1801,6 @@
   },
   "command_palette": {
     "tree-action-name": "Strom: {{name}}",
-    "export_note_title": "Exportovat poznámku",
-    "export_note_description": "Exportovat aktuální poznámku",
     "show_attachments_title": "Zobrazit přílohy",
     "show_attachments_description": "Zobrazit přílohy poznámky",
     "search_notes_title": "Hledat poznámky",

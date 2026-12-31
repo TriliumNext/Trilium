@@ -470,6 +470,16 @@ export function registerNativeHttpHandler(handler: NativeHttpHandler) {
     nativeHttpHandler = handler;
 }
 
+const workerEnv: Record<string, string> = {};
+
+/**
+ * Sets an environment variable that the worker's platform provider reports through `getEnv()`.
+ * Must be called before startLocalServerWorker().
+ */
+export function setWorkerEnv(key: string, value: string) {
+    workerEnv[key] = value;
+}
+
 export function startLocalServerWorker() {
     if (localWorker) return localWorker;
     localWorker = new LocalServerWorker();
@@ -488,6 +498,7 @@ export function startLocalServerWorker() {
     localWorker.postMessage({
         type: "INIT",
         queryString: location.search,
+        env: workerEnv,
         useNativeHttp: nativeHttpHandler != null,
         securityPort: security.port2
     }, [ security.port2 ]);

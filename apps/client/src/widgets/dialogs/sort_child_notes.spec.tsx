@@ -101,6 +101,17 @@ describe("SortChildNotesDialog", () => {
         }));
     });
 
+    it("sorts the note of the tree node it is asked for on", async () => {
+        await act(async () => {
+            void host.handleEventInChildren("sortChildNotes", {
+                node: { data: { noteId: "treeNote" } }, selectedOrActiveBranchIds: []
+            } as never);
+        });
+        await submit();
+        expect(put)
+            .toHaveBeenLastCalledWith("notes/treeNote/sort-children", expect.any(Object));
+    });
+
     it("builds a multi-level criteria string from the added levels", async () => {
         await click(container.querySelector(".tn-card-adder"));
         await click(container.querySelector(".tn-card-adder"));

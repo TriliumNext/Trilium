@@ -15,12 +15,11 @@ import Icon from "../../react/Icon";
 import OverlayToolbar, { OverlayToolbarButton } from "../../react/OverlayToolbar";
 import { type Bounds, parseCoordinates, pointPlace } from "./coordinates";
 import { DEFAULT_GEOCODING_PROVIDER_NAME, DEFAULT_PLACE_ICON, type GeoBounds, GEOCODING_PROVIDERS, type GeoSearchResult, SEARCH_RADIUS_M } from "./geocoding";
-import { GPX_MIME } from "./GpxTrack";
 import { ParentMap } from "./map";
 import { describePlace } from "./place_address";
 import { frameResult, type SearchResult } from "./results";
 import { geoShapeBounds } from "./shapes";
-import { geoSpace, locationOf, shapeOf } from "./space";
+import { drawnDistance, isTrackNote, locationOf, type MapSpace, MapSpaceContext, shapeOf } from "./space";
 
 /** Shorter queries are not searched. */
 const MIN_QUERY_LENGTH = 2;
@@ -54,7 +53,7 @@ interface SearchBoxProps {
 
 /** One row of the result list, as `FormEntryAutocomplete` renders it. */
 type SearchEntry = AutocompleteEntry & {
-    /** How far the place is from the middle of the map, in metres. */
+    /** How far the place is from the middle of the map, in metres, or in Mercator units on an image. */
     distance?: number;
 } & (
     /**
@@ -101,12 +100,17 @@ interface GeocodeRun {
  * Enter takes it — `autoActivate`, as the attribute pickers use it. From a field holding nothing but
  * a name, that is: Enter, which runs the geocoder, and Enter again, which takes what it found.
  *
+ * On an image map, only the map's own notes are searched: a place or a latitude and longitude has no
+ * position on an image.
+ *
  * `FormEntryAutocomplete` handles the debounce, stale responses, keyboard navigation, a dropdown
  * portalled out of the map's scrolling container, and emptying the list after a pick. The geocoder
  * row sets `keepsListOpen`, since picking it runs a search.
  */
 export default function SearchBox({ notes, onPickResult }: SearchBoxProps) {
     const map = useContext(ParentMap);
+    const space = useContext(MapSpaceContext);
+    const isGeo = space.kind === "geo";
     const [ query, setQuery ] = useState("");
     const [ geocodeRun, setGeocodeRun ] = useState<GeocodeRun>();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -118,8 +122,17 @@ export default function SearchBox({ notes, onPickResult }: SearchBoxProps) {
         // Measured from the middle of what the map is showing, at the moment the list is built: two
         // places of the same name are told apart by which of them is at hand.
         const origin = map ? map.getCenter().toArray() : null;
+
+        if (!isGeo) {
+            const found = matchMarkers(notes, currentQuery, space)
+                .map((entry) => withDrawnDistance(entry, origin));
+            return found.length
+                ? grouped(found)
+                : [ infoEntry(t("geo-map.no-notes-found"), "bx bx-info-circle") ];
+        }
+
         const { places, notice } = geocodeEntries(geocodeRun, currentQuery, provider.name);
-        const found = [ ...matchMarkers(notes, currentQuery), ...places ]
+        const found = [ ...matchMarkers(notes, currentQuery, space), ...places ]
             .map((entry) => withDistance(entry, origin));
         // Above the groups rather than sorted into them: a reader who typed a point named where
         // they were going, and what a search turned up answers a different question.
@@ -130,7 +143,7 @@ export default function SearchBox({ notes, onPickResult }: SearchBoxProps) {
             ...grouped(found),
             ...(notice ? [ notice ] : [])
         ];
-    }, [ notes, geocodeRun, map, provider ]);
+    }, [ notes, geocodeRun, map, provider, space, isGeo ]);
 
     const changeQuery = useCallback((newQuery: string) => {
         setQuery(newQuery);
@@ -175,9 +188,9 @@ export default function SearchBox({ notes, onPickResult }: SearchBoxProps) {
             const results = walkableResults(offered);
             const index = results.findIndex((result) => keyOf(result) === entry.key);
             onPickResult({ results, index });
-            frameResult(map, results[index]);
+            frameResult(map, results[index], space.noteZoom);
         }
-    }, [ map, runGeocoder, onPickResult ]);
+    }, [ map, space, runGeocoder, onPickResult ]);
 
     // The map failed to initialize, e.g. WebGL is unavailable (see map.tsx).
     if (!map) return null;
@@ -197,7 +210,7 @@ export default function SearchBox({ notes, onPickResult }: SearchBoxProps) {
                 autoActivate
                 openOnFocus
                 openOnEnter
-                placeholder={t("geo-map.search-placeholder")}
+                placeholder={t(isGeo ? "geo-map.search-placeholder" : "geo-map.search-notes-placeholder")}
                 aria-label={t("geo-map.search")}
             />
             {/* Kept in the bar whether or not there is anything to clear, and only shown when there
@@ -250,6 +263,12 @@ function withDistance(entry: SearchEntry, origin: [number, number] | null): Sear
     return { ...entry, distance, trailing: formatDistance(distance, getMeasurementSystem()) };
 }
 
+/** Orders a row of an image map by its distance, without showing it: an image has no kilometers. */
+function withDrawnDistance(entry: SearchEntry, origin: [number, number] | null): SearchEntry {
+    const center = "center" in entry ? entry.center : undefined;
+    return origin && center ? { ...entry, distance: drawnDistance(origin, center) } : entry;
+}
+
 /** The great-circle metres between two `[lng, lat]` points. */
 function metresBetween([ lngA, latA ]: [number, number], [ lngB, latB ]: [number, number]) {
     const toRadians = Math.PI / 180;
@@ -277,7 +296,7 @@ function viewportOf(map: MapLibreGLMap): GeoBounds {
  * All of them, however many: which of them the list has room for is settled once they can be ordered
  * by how far off they stand (see {@link grouped}).
  */
-function matchMarkers(notes: FNote[], query: string): SearchEntry[] {
+function matchMarkers(notes: FNote[], query: string, space: MapSpace): SearchEntry[] {
     const tokens = filterTokens(query);
     const matches: SearchEntry[] = [];
 
@@ -288,9 +307,9 @@ function matchMarkers(notes: FNote[], query: string): SearchEntry[] {
         // location, a drawn shape's geometry, and a GPX track's file. A track's route is in the
         // file rather than on a label, so it stands on no point the list can measure from, and the
         // pane fits the whole of it (see DetailPane).
-        const center = locationOf(note, geoSpace);
-        const bounds = center ? null : shapeBounds(note);
-        if (!center && !bounds && note.mime !== GPX_MIME) continue;
+        const center = locationOf(note, space);
+        const bounds = center ? null : shapeBounds(note, space);
+        if (!center && !bounds && !isTrackNote(note, space)) continue;
 
         matches.push({
             kind: "marker",
@@ -309,8 +328,8 @@ function matchMarkers(notes: FNote[], query: string): SearchEntry[] {
 }
 
 /** The box a note's drawn shape covers, or `null` where the note carries no readable one. */
-function shapeBounds(note: FNote): Bounds | null {
-    const shape = shapeOf(note, geoSpace);
+function shapeBounds(note: FNote, space: MapSpace): Bounds | null {
+    const shape = shapeOf(note, space);
     return shape ? geoShapeBounds(shape) : null;
 }
 
@@ -433,7 +452,7 @@ function placeEntry(result: GeoSearchResult): SearchEntry {
     };
 }
 
-/** A row that reports on the geocoder rather than offering a place. */
-function infoEntry(label: string, icon: string, detail: string): SearchEntry {
+/** A row that reports on the search rather than offering a result. */
+function infoEntry(label: string, icon: string, detail?: string): SearchEntry {
     return { kind: "info", key: STATUS_KEY, label, icon, detail, inert: true };
 }

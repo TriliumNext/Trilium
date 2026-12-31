@@ -22,6 +22,7 @@ import { createDeliveryRecordFile } from "./services/notifications/delivery_reco
 import { createReactiveOidcMiddleware } from "./services/open_id.js";
 import { startSecondFactor, takeResetWords } from "./services/second_factor.js";
 import { setupSecondFactor } from "./services/setup_second_factor.js";
+import { startSoftwareUpdateCheck } from "./services/software_update.js";
 import { RESOURCE_DIR } from "./services/resource_dir.js";
 import utils, { getResourceDir, isDev } from "./services/utils.js";
 
@@ -89,6 +90,18 @@ export default async function buildApp() {
         })
     );
 
+    // Only what no user script needs: a `script-src` would stop render notes, whose inline scripts
+    // and handlers run in the page, and plugin frames, which inherit the policy.
+    app.get("/", (_req, res, next) => {
+        res.setHeader("Content-Security-Policy", "base-uri 'self'");
+        next();
+    });
+
+    // The ETAPI content routes store the body verbatim, so a JSON body is read as bytes.
+    app.use(express.raw({
+        type: (req) => isEtapiContentPut(req) && /\bjson\b/i.test(req.headers["content-type"] ?? ""),
+        limit: "500mb"
+    }));
     app.use(express.text({ limit: "500mb" }));
     app.use(express.json({ limit: "500mb" }));
     app.use(express.raw({ type: ["application/octet-stream", "application/zip"], limit: "500mb" }));
@@ -167,9 +180,15 @@ export default async function buildApp() {
     void becca_loader.beccaLoaded.then(() => {
         notifications.startNotifications();
         reminders.startReminders();
+        startSoftwareUpdateCheck();
     });
 
     erase.startScheduledCleanup();
 
     return app;
+}
+
+function isEtapiContentPut(req: { method?: string; url?: string }) {
+    return req.method === "PUT"
+        && /^\/etapi\/(notes|attachments)\/[^/?]+\/content\/?(\?|$)/i.test(String(req.url));
 }

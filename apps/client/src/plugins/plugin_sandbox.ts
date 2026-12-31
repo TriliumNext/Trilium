@@ -7,8 +7,11 @@ import { useEffect } from "preact/hooks";
 import type { HighlightAnswer, HighlightInit, HighlightRequest } from "./frame/plugin_highlight_frame";
 import { getPluginOfMime, loadPluginScript } from "./plugins.js";
 
-/** What a plugin frame can do beyond showing a page: run scripts, and save a file that the user asks for. */
-export const FRAME_SANDBOX = "allow-scripts allow-downloads";
+/**
+ * What a plugin frame can do beyond showing a page: run scripts. It cannot save a file itself; a
+ * plugin with the `downloads` permission hands it to the page with `downloadFile()`.
+ */
+export const FRAME_SANDBOX = "allow-scripts";
 
 /**
  * What the page delegates to a plugin frame: to start a sound without a click in the frame, once

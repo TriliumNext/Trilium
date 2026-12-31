@@ -86,6 +86,10 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     codeNotesMimeTypes: string;
     contentManagerSortOrder: string;
     contentManagerViewMode: string;
+    /** The period of the groups of the Recent changes dialog. */
+    recentChangesGrouping: "day" | "month" | "year";
+    /** The period of the groups of the list of reminders. */
+    reminderListGrouping: "day" | "month" | "year";
     headingStyle: string;
     highlightsList: string;
     customSearchEngineName: string;
@@ -100,6 +104,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * An empty value means "follow the application's language" rather than "no language".
      */
     defaultContentLanguage: string;
+    /** The CodeMirror theme of code blocks, unless {@link codeBlockThemeMatchesApp}. */
     codeBlockTheme: string;
     codeBlockThemeMatchesApp: boolean;
     codeBlockThemeLight: string;
@@ -191,6 +196,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     firstDayOfWeek: number;
     firstWeekOfYear: number;
     minDaysInFirstWeek: number;
+    /**
+     * Per device. The step of the minutes that a time picker shows in the desktop layout: 1, 5 or
+     * 10. The mobile layout has {@link mobileTimePickerMinuteStep}.
+     */
+    timePickerMinuteStep: number;
+    /** Per device. The {@link timePickerMinuteStep} of the mobile layout. */
+    mobileTimePickerMinuteStep: number;
     languages: string;
 
     // Appearance
@@ -265,6 +277,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneVisible: boolean;
     /** Whether a presentation shows its slide sidebar. Not synced, as the room for it differs by device. */
     presentationSidebarVisible: boolean;
+    /**
+     * Whether a canvas note shows the properties of the selection or the tool. Not synced, as the
+     * room for them differs by device.
+     */
+    canvasPropertiesVisible: boolean;
     nativeTitleBarVisible: boolean;
     hideArchivedNotes_main: boolean;
     debugModeEnabled: boolean;
@@ -298,6 +315,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imagePngHandling: ImagePngHandling;
     downloadImagesAutomatically: boolean;
     checkForUpdates: boolean;
+    /** The release whose notice the user skipped, or an empty string. */
+    skippedSoftwareUpdateVersion: string;
     disableTray: boolean;
     /** When closing the window on desktop, hide it to the system tray instead of quitting. Requires the tray icon to be enabled. */
     closeToTray: boolean;
@@ -307,6 +326,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     hideOnAutoStart: boolean;
     editedNotesOpenInRibbon: boolean;
     codeBlockWordWrap: boolean;
+    /** Whether code blocks show line numbers where a block does not set them. Synced. */
+    codeBlockLineNumbers: boolean;
     codeBlockTabWidth: number;
     codeNoteTabWidth: number;
     codeNoteIndentWithTabs: boolean;
@@ -366,6 +387,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * scrolls past.
      */
     textNoteStickyTableHeadersEnabled: boolean;
+    /**
+     * Whether the status bar shows how many words or characters a text, Markdown or plain text note
+     * has. Synced.
+     */
+    textNoteWordCountEnabled: boolean;
+    /** What the status bar counts while {@link textNoteWordCountEnabled} is on. Synced. */
+    textNoteWordCountUnit: "words" | "characters";
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.
@@ -455,12 +483,15 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     notificationDisabledCategories: string;
     /** Silences the toasts and the sound of notifications on this device. */
     notificationsSilent: boolean;
+    /**
+     * Device option: whether the desktop application shows alerts as system notifications. The
+     * value `default` follows the default of the system.
+     */
+    systemNotifications: "on" | "off" | "default";
     /** The IANA zone of reminders, such as `Europe/Bucharest`. Empty until a client sets it. */
     reminderTimeZone: string;
     /** When a reminder whose start has no time is due, as `HH:mm`. */
     reminderAllDayTime: string;
-    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
-    reminderDefaultSnooze: string;
     /**
      * Device option, JSON: since when each card of a reminder has been held without its reminder,
      * by notification ID, in milliseconds.
@@ -475,6 +506,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     reminderServerHolds: string;
     /** Device option: the holds of pushed batches, one JSON object per line. */
     reminderPushHolds: string;
+    /**
+     * Device option, JSON: the instance IDs under which this device pushed since the last sync
+     * that it completed.
+     */
+    reminderPushers: string;
     /**
      * Device option, JSON: the notification IDs of the generations that this instance announced
      * by an alert or by a summary.

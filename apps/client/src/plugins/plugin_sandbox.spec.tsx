@@ -60,7 +60,7 @@ describe("plugin sandbox", () => {
         // The outer document runs nothing: it holds the policy and the frame of the plugin.
         expect(outer.querySelectorAll("script")).toHaveLength(0);
         const inner = outer.querySelector("iframe");
-        expect(inner?.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+        expect(inner?.getAttribute("sandbox")).toBe("allow-scripts");
         expect(inner?.getAttribute("srcdoc")).toContain("<script>a<\\/script>\"&<\\!--</script>");
 
         // The files of its resources are all that a plugin can frame, read or play.

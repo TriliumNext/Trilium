@@ -569,3 +569,10 @@ fixture, under both core runners.
 A format users can link into is user-facing: describe it where the User Guide covers the file
 type (`docs.mjs impact "table of contents"`; the PDF and office pages describe theirs), and add a
 changelog entry (`writing-documentation` skill).
+
+Other programs read the cache and compute the heading IDs, so the database format guide of the
+Developer Guide describes both: _The headings cache_ on the page _Files and images_, and _The headings of
+a document_ and _Heading IDs_, with test values, on the page _Links and embeds_. A new format, a change
+of the JSON or of how an id is computed updates these sections in the same PR, with the version since
+which it applies. This is a mandatory acceptance criterion: see the
+[index of the guide](../evolving-the-data-model/references/database-format-guide.md).

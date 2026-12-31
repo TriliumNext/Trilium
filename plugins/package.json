@@ -1,0 +1,12 @@
+{
+  "name": "trilium-plugins",
+  "version": "0.0.1",
+  "description": "Sample plugins for Trilium, one per directory.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test"
+  }
+}

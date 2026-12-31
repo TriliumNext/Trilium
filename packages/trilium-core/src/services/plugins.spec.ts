@@ -1,4 +1,4 @@
-import type { InstalledPlugin } from "@triliumnext/commons";
+import { type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE, type NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,10 +6,17 @@ import becca from "../becca/becca.js";
 import { CoreApiTester } from "../test/api_tester";
 import config from "./config.js";
 import { getContext } from "./context.js";
+import { mapByNoteType } from "./export/single.js";
+import { ZipExportProvider } from "./export/zip/abstract_provider.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
+import singleImportService from "./import/single.js";
 import { getPlatform } from "./platform.js";
 import noteService from "./notes.js";
-import { getPluginFile, getPluginNoteTypeIcon, installPlugin } from "./plugins.js";
+import {
+    getPluginFile, getPluginNoteTypeIcon, getPluginNoteTypeOfFile, installPlugin, PLUGIN_FILE_PART_SIZE
+} from "./plugins.js";
+import { getSql } from "./sql/index.js";
+import TaskContext from "./task_context.js";
 
 function buildPackage(manifest: object | null, files: Record<string, string>) {
     return zipSync({
@@ -109,13 +116,64 @@ describe("plugins", () => {
         await getContext().init(() => installPlugin(pluginPackage));
 
         const file = getPluginFile("file_plugin", "vendor/dist/editor.zip");
-        expect(file?.mime).toBe("application/zip");
+        const attachment = becca.getNoteOrThrow("_plugin_file_plugin").getAttachmentByTitle("vendor/dist/editor.zip");
+        expect(attachment?.mime).toBe("application/zip");
+        expect(file?.version).toBe(attachment?.blobId);
         expect([ ...(file?.getContent() ?? []) ]).toEqual([ ...archive ]);
         expect(getPluginFile("file_plugin", "missing.zip")).toBeNull();
         expect(getPluginFile("other_plugin", "vendor/dist/editor.zip")).toBeNull();
 
         config.Security.pluginsEnabled = false;
         expect(getPluginFile("file_plugin", "vendor/dist/editor.zip")).toBeNull();
+    });
+
+    it("splits a file over the part size into parts that mobile syncs, and joins them back", async () => {
+        const file = "vendor/dist/editor.zip";
+        const archive = Uint8Array.from({ length: 2 * PLUGIN_FILE_PART_SIZE + 3 }, (_, i) => i % 251);
+        const install = (content: Uint8Array) => getContext().init(() => installPlugin(zipSync({
+            "manifest.json": strToU8(JSON.stringify({ ...MANIFEST, id: "split_plugin" })),
+            "index.js": strToU8(""),
+            [file]: [ content, { level: 0 } ]
+        })));
+        const note = () => becca.getNoteOrThrow("_plugin_split_plugin");
+        await install(archive);
+
+        const parts = note().getAttachments().filter((attachment) => attachment.title !== "index.js");
+        expect(parts.map((part) => part.title).sort()).toEqual([ 1, 2, 3 ].map((n) => `${file}.part${n}of3`));
+        for (const part of parts) {
+            expect(part.contentLength).toBeLessThanOrEqual(MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE);
+        }
+        const joined = getPluginFile("split_plugin", file);
+        const content = joined?.getContent() ?? new Uint8Array();
+        expect(content.length).toBe(archive.length);
+        expect(content.findIndex((byte, i) => byte !== archive[i])).toBe(-1);
+
+        // A part without content, as a stub or not, or that has not synced, leaves the file missing.
+        const second = note().getAttachmentByTitle(`${file}.part2of3`);
+        getSql().execute("UPDATE blobs SET content = NULL WHERE blobId = ?", [ second?.blobId ?? "" ]);
+        expect(getPluginFile("split_plugin", file)).toBeNull();
+        getSql().execute("UPDATE blobs SET content = '' WHERE blobId = ?", [ second?.blobId ?? "" ]);
+        expect(getPluginFile("split_plugin", file)).toBeNull();
+        getContext().init(() => second?.markAsDeleted());
+        expect(getPluginFile("split_plugin", file)).toBeNull();
+
+        await install(archive.map((byte) => 250 - byte));
+        expect(getPluginFile("split_plugin", file)?.version).not.toBe(joined?.version);
+
+        // A file that fits again replaces its parts.
+        await install(archive.subarray(0, 10));
+        expect(note().getAttachments().map((attachment) => attachment.title).sort()).toEqual([ "index.js", file ]);
+        expect(getPluginFile("split_plugin", file)?.getContent().length).toBe(10);
+    });
+
+    it("refuses a script over the part size, which the client reads as one attachment", async () => {
+        const script = new Uint8Array(PLUGIN_FILE_PART_SIZE + 1).fill(0x20);
+        const pluginPackage = zipSync({
+            "manifest.json": strToU8(JSON.stringify({ ...MANIFEST, id: "huge_script" })),
+            "index.js": [ script, { level: 0 } ]
+        });
+        await expect(getContext().init(() => installPlugin(pluginPackage))).rejects.toThrow("'index.js'");
+        expect(becca.getNote("_plugin_huge_script")).toBeNull();
     });
 
     it("gives a plugin note the icon of its plugin's manifest, also after the plugin changes", async () => {
@@ -135,6 +193,49 @@ describe("plugins", () => {
 
         await install("bx-star");
         expect(iconOf("text/x-with-icon")).toBe("tn-icon bx bx-star");
+    });
+
+    it("imports a file with an extension of a plugin note type as such a note, and exports it with that extension", async () => {
+        await getContext().init(() => installPlugin(buildPackage({
+            ...MANIFEST, id: "extension_plugin",
+            noteTypes: [ { mime: "application/x-diagram", title: "Diagram", extensions: [ "diagram", "dgm" ] } ]
+        }, { "index.js": "" })));
+        const importFile = (originalname: string, replaceUnderscoresWithSpaces = false) => getContext().init(() => singleImportService.importSingleFile(
+            TaskContext.getInstance(`import-${originalname}`, "importNotes", { codeImportedAsCode: true, replaceUnderscoresWithSpaces }),
+            { originalname, mimetype: "application/octet-stream", buffer: strToU8("<mxfile/>") },
+            becca.getNoteOrThrow("root")
+        ));
+
+        const note = await importFile("Flow.DGM");
+        expect(note).toMatchObject({ type: "plugin", mime: "application/x-diagram", title: "Flow" });
+        expect(note.getContent()).toBe("<mxfile/>");
+        // The first extension names the file, whichever one the file came with.
+        expect(mapByNoteType(note, note.getContent(), "html")).toMatchObject({ extension: "diagram", mime: "application/x-diagram" });
+        expect(note.getFileName()).toBe("Flow.diagram");
+        const zipExtension = (type: NoteType, mime: string) => ZipExportProvider.prototype.mapExtension(type, mime, "", "html");
+        expect(zipExtension("plugin", "application/x-diagram")).toBe("diagram");
+        expect(zipExtension("plugin", "application/x-not-installed")).toBe("dat");
+
+        // Only the extension of the plugin is dropped from the title.
+        expect(await importFile("Notes.md.diagram")).toMatchObject({ type: "plugin", title: "Notes.md" });
+        expect(await importFile("Data_flow.diagram", true)).toMatchObject({ type: "plugin", title: "Data flow" });
+        expect(getPluginNoteTypeOfFile("diagram")).toBeUndefined();
+
+        // A revision downloads with the extension too.
+        const api = CoreApiTester.build();
+        const { revisionId } = (await api.post<{ revisionId: string }>(`/api/notes/${note.noteId}/revision`, { body: {} })).body;
+        expect((await api.get(`/api/revisions/${revisionId}/download`)).headers["Content-Disposition"]).toMatch(/"Flow-[\d_]+\.diagram"/);
+
+        // Where two plugins list an extension, the one installed first keeps it.
+        await getContext().init(() => installPlugin(buildPackage({
+            ...MANIFEST, id: "extension_plugin_later",
+            noteTypes: [ { mime: "application/x-later", title: "Later", extensions: [ "dgm", "later" ] } ]
+        }, { "index.js": "" })));
+        expect([ "a.dgm", "a.later" ].map(getPluginNoteTypeOfFile)).toEqual([ "application/x-diagram", "application/x-later" ]);
+
+        config.Security.pluginsEnabled = false;
+        expect(await importFile("Other.diagram")).toMatchObject({ type: "file", title: "Other.diagram" });
+        expect(mapByNoteType(note, note.getContent(), "html").extension).toBe("dat");
     });
 
     it("skips a note under the plugins that is no loadable plugin, and lists none without the plugins note", async () => {

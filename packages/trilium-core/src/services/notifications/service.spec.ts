@@ -1,4 +1,6 @@
-import type { NotificationRow, WebSocketMessage } from "@triliumnext/commons";
+import type {
+    AlertPresentation, NotificationAlert, NotificationRow, WebSocketMessage
+} from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -17,6 +19,9 @@ import { getSql } from "../sql/index.js";
 import syncUpdateService, { getLastSyncedBatchTime } from "../sync_update.js";
 import TaskContext from "../task_context.js";
 import { newEntityId, randomString } from "../utils/index.js";
+import {
+    type BackendAlertOffer, BackendNotificationHost, type BackendNotificationPort
+} from "./core_channels.js";
 import {
     getNotificationService, raiseStartupRepairNotice, raiseWrongCodeNotice
 } from "./index.js";
@@ -198,6 +203,43 @@ function protect(note: BNote) {
 function alerts() {
     return sent.flatMap((message) =>
         message.type === "notification-alert" ? [ message.notificationId ] : []);
+}
+
+/** The alert messages that the clients got, with their fields. */
+function alertMessages() {
+    return sent.filter(({ type }) => type === "notification-alert");
+}
+
+/**
+ * A host of core channels over the service of the spec, to which the service offers its alerts.
+ * `present()` registers a channel that presents alerts, and gives its port.
+ */
+function makeAlertHost() {
+    const host = new BackendNotificationHost({
+        getService: () => service,
+        isSilent: () => false,
+        isSoundOn: () => true,
+        getEtapiTokenName: () => null,
+        subscribeToEntityEvents: () => {}
+    });
+    service.setAlertHost(host);
+    return {
+        present(
+            id: string,
+            alertRank: number,
+            present: (alert: NotificationAlert, offer: BackendAlertOffer) => void
+        ) {
+            const ports: BackendNotificationPort[] = [];
+            host.register({
+                id, actor: "user", text: "public", alertRank,
+                connect: (port) => {
+                    ports.push(port);
+                },
+                presentAlert: present
+            });
+            return ports[0];
+        }
+    };
 }
 
 function countOf(type: WebSocketMessage["type"]) {
@@ -467,6 +509,33 @@ describe("transient notifications", () => {
         expect(codeOf(() => service.dismissTransient("spec-script", token))).toBe("not-owner");
     });
 
+    it("tell their listeners beside each message, of a change and of an expiry", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        const listener = vi.fn(() => expect(countOf("transient-notifications")).toBe(
+            listener.mock.calls.length));
+        const unsubscribe = service.subscribeToTransientChanges(listener);
+        service.subscribeToTransientChanges(() => {
+            throw new Error("specListenerFailure");
+        });
+        service.putTransient("spec-client", { title: "Import" }, CLIENT);
+        expect(service.listTransients()).toEqual(service.getPage().transients);
+        expect(listener).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(300);
+        expect(listener).toHaveBeenCalledOnce();
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+            "A listener of transient notification changes failed: internal.");
+        // The client's notification expires a minute later.
+        vi.advanceTimersByTime(MINUTE);
+        expect(listener).toHaveBeenCalledTimes(2);
+        expect(service.listTransients()).toEqual([]);
+
+        unsubscribe();
+        service.putTransient("spec-script", { title: "Script" }, SCRIPT);
+        vi.advanceTimersByTime(300);
+        expect(listener).toHaveBeenCalledTimes(2);
+    });
+
     it("of an ETAPI request end a minute after their last change", () => {
         const owner = service.putTransient("spec-etapi", { title: "Backup" }, ETAPI_A);
         service.putTransient("spec-none", { title: "Without a token" }, { kind: "etapi" });
@@ -610,7 +679,7 @@ describe("the limit on what an instance admits", () => {
         }));
     }
 
-    it("refuses a new raise of a script or a client from 800, and of a built-in from 1,000", () => {
+    it("refuses a raise of a script or a client from 800, and of a built-in from 1,020", () => {
         const logError = vi.spyOn(getLog(), "error");
         fill(799);
         const last = createStored({ id: "spec:limit:last" });
@@ -622,11 +691,14 @@ describe("the limit on what an instance admits", () => {
         expect(countOf("toast")).toBe(1);
         expect(logError).toHaveBeenCalledTimes(1);
 
+        // The last 20 rows are free for the notices of Trilium itself.
         fill(1000);
+        expect(create({ id: "trilium:spec:notice" }, BUILT_IN).outcome).toBe("new");
+        fill(1020);
         expect(codeOf(() => create({ id: "trilium:spec:refused" }, BUILT_IN))).toBe("full");
         cls.init(() => service.dismissById("spec:fill:0"));
         expect(codeOf(() => create({ id: "trilium:spec:refused" }, BUILT_IN))).toBe("full");
-        expect(store.getStoredNotifications()).toHaveLength(1001);
+        expect(store.getStoredNotifications()).toHaveLength(1022);
     });
 
     it("logs a queued built-in raise that meets the limit by its code", () => {
@@ -635,7 +707,7 @@ describe("the limit on what an instance admits", () => {
             create({ id: `trilium:spec:${index}` }, BUILT_IN);
         }
         expect(create({ id: "trilium:spec:queued" }, BUILT_IN).outcome).toBe("queued");
-        fill(970);
+        fill(990);
 
         vi.advanceTimersByTime(MINUTE);
         expect(getById("trilium:spec:queued")).toBeNull();
@@ -677,6 +749,34 @@ describe("budgets", () => {
         // A draw forgets the producers whose draws have all left the day.
         budgets.draw("script:f", "script", false, NOW + DAY + 17 * MINUTE);
         expect([ ...getDayDraws(budgets).keys() ]).toEqual([ "script:f" ]);
+    });
+
+    it("gives the moment at which the first producer at its daily budget gets a raise back", () => {
+        const budgets = new RaiseBudgets();
+        expect(budgets.getDailyBudgetChangeMs(NOW)).toBeNull();
+        // 500 raises of each of two producers, one a minute apart, the later one in reverse order.
+        for (let index = 0; index < 500; index++) {
+            budgets.draw("script:a", "script:a", false, NOW + index * SECOND);
+            budgets.draw("client:b", "client", false, NOW + MINUTE + (499 - index) * SECOND);
+        }
+        budgets.draw("script:c", "script:c", false, NOW);
+        const atMs = NOW + 600 * SECOND;
+        expect(budgets.getDailyBudgetChangeMs(atMs)).toBe(NOW + DAY);
+        expect(budgets.getDailyBudgetChangeMs(NOW + DAY)).toBe(NOW + MINUTE + DAY);
+        expect(budgets.getDailyBudgetReached(NOW + DAY)).toEqual([ "client" ]);
+        expect(budgets.getDailyBudgetChangeMs(NOW + MINUTE + DAY)).toBeNull();
+
+        // The service gives both from its own budgets.
+        const ofService = (service as unknown as { budgets: RaiseBudgets }).budgets;
+        for (let index = 0; index < 500; index++) {
+            ofService.draw("script:spec0script", "script:spec0script", false, NOW - index);
+        }
+        expect(service.getDailyBudgets()).toEqual({
+            reached: [ "script:spec0script" ], nextChangeMs: NOW - 499 + DAY
+        });
+        expect(service.getDailyBudgets({ nowMs: NOW + DAY })).toEqual({
+            reached: [], nextChangeMs: null
+        });
     });
 
     it("drops a raise over the budget, with one log line and one toast a minute", () => {
@@ -755,6 +855,37 @@ describe("budgets", () => {
         expect(service.checkBudget(BUILT_IN)).toBe("budget");
         expect(service.checkBudget(BUILT_IN, { nowMs: Date.now() + MINUTE })).toBeNull();
         expect(service.checkBudget(SCRIPT)).toBeNull();
+    });
+
+    it("counts the raises left in the minute budget, and the wait for more of them", () => {
+        const startMs = Date.now();
+        expect(service.getBudgetLeft(BUILT_IN, startMs)).toBe(30);
+        expect(service.getBudgetWait(BUILT_IN, startMs, 2)).toBe(0);
+        create({ id: "trilium:spec:first" }, BUILT_IN);
+        vi.advanceTimersByTime(10 * SECOND);
+        for (let index = 0; index < 28; index++) {
+            create({ id: `trilium:spec:${index}` }, BUILT_IN);
+        }
+        const nowMs = Date.now();
+        expect(service.getBudgetLeft(BUILT_IN, nowMs)).toBe(1);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 1)).toBe(0);
+        // Two are left once the first raise is a minute old, three once the second is.
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 2)).toBe(50 * SECOND);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs + 50 * SECOND)).toBe(2);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 3)).toBe(MINUTE);
+
+        create({ id: "trilium:spec:last" }, BUILT_IN);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs)).toBe(0);
+        expect(service.getBudgetWait(BUILT_IN, nowMs, 1)).toBe(50 * SECOND);
+        expect(service.getBudgetLeft(BUILT_IN, nowMs + MINUTE)).toBe(30);
+
+        // A raise from before the clock was set back counts, and comes first in the list.
+        const budgets = new RaiseBudgets();
+        for (const atMs of [ NOW + DAY, NOW, ...Array(28).fill(NOW + 30 * SECOND) ]) {
+            budgets.draw("trilium:x", "trilium:x", true, atMs);
+        }
+        expect(budgets.getLeft("trilium:x", NOW + MINUTE)).toBe(1);
+        expect(budgets.getWait("trilium:x", NOW + MINUTE, 2)).toBe(30 * SECOND);
     });
 
     it("writes the queued raises in their order, each once its producer's budget allows", () => {
@@ -935,6 +1066,172 @@ describe("the gate of a producer", () => {
         expect(alerts()).toEqual([ notification.notificationId ]);
         expect(logError).toHaveBeenCalledWith("Notification task alert failed: internal.");
         expect(JSON.stringify(logError.mock.calls)).not.toContain("Recognizable");
+    });
+});
+
+describe("alerts offered to the core channels of the backend", () => {
+    it("go to the clients with what the channels claimed, and as today without a claim", () => {
+        const today = createStored({ id: "spec:alert:today" });
+        vi.advanceTimersByTime(0);
+        expect(service.hasAlertPresenter()).toBe(false);
+        let claim: AlertPresentation | null = null;
+        const offered: NotificationAlert[] = [];
+        makeAlertHost().present("spec:device", 100, (alert, offer) => {
+            offered.push(alert);
+            if (claim) {
+                offer.claim(claim);
+            }
+        });
+        expect(service.hasAlertPresenter()).toBe(true);
+        const declined = createStored({ id: "spec:alert:declined" });
+        vi.advanceTimersByTime(0);
+        claim = { isSounded: true };
+        const sounded = createStored({ id: "spec:alert:sounded" });
+        vi.advanceTimersByTime(0);
+        claim = { isShown: true };
+        const shown = createStored({ id: "spec:alert:shown", attentionLevel: "high" });
+        vi.advanceTimersByTime(0);
+
+        expect(alertMessages()).toEqual([
+            { type: "notification-alert", notificationId: today.notificationId },
+            { type: "notification-alert", notificationId: declined.notificationId },
+            { type: "notification-alert", notificationId: sounded.notificationId,
+                claimed: { isShown: false, isSounded: true } },
+            { type: "notification-alert", notificationId: shown.notificationId,
+                claimed: { isShown: true, isSounded: false } }
+        ]);
+        expect(offered.map(({ key }) => key)).toEqual([ declined, sounded, shown ]
+            .map(({ notificationId }) => notificationId));
+        expect(offered[0]).toMatchObject({
+            kind: "notification", isSilent: false, isSoundOn: true,
+            notification: { id: "spec:alert:declined", state: "pending" }
+        });
+    });
+
+    it("give the channels the public text alone, also in a protected session", () => {
+        protectedSessionService.setDataKey(DATA_KEY);
+        const offered: NotificationAlert[] = [];
+        makeAlertHost().present("spec:device", 100, (alert) => {
+            offered.push(alert);
+        });
+        const stored = createStored({
+            id: "spec:alert:private", title: undefined, protectedTitle: "specPrivateTitle",
+            protectedDescription: "specPrivateDescription"
+        });
+        vi.advanceTimersByTime(0);
+
+        expect(getById("spec:alert:private")).toMatchObject({ protectedTitle: "specPrivateTitle" });
+        expect(offered).toEqual([ expect.objectContaining({ key: stored.notificationId }) ]);
+        expect(JSON.stringify(offered)).not.toContain("specPrivate");
+    });
+
+    it("read the generation before each turn, and end the offer once it is read, dismissed or "
+        + "replaced", () => {
+        const turns: string[] = [];
+        const changed = new Set<string>();
+        const host = makeAlertHost();
+        host.present("spec:changer", 10, (alert) => {
+            turns.push(`changer ${alert.key}`);
+            if (alert.kind !== "notification" || changed.has(alert.notification.id)) {
+                return;
+            }
+            const { id } = alert.notification;
+            changed.add(id);
+            if (id === "spec:alert:read") {
+                cls.init(() => service.setState([ alert.notification ], "read"));
+            } else if (id === "spec:alert:dismissed") {
+                cls.init(() => service.dismiss([ alert.notification ], "user"));
+            } else {
+                create({ id, raisedAt: formatUtcDateTime(NOW + SECOND) });
+            }
+        });
+        host.present("spec:after", 0, (alert) => {
+            turns.push(`after ${alert.key}`);
+        });
+        const read = createStored({ id: "spec:alert:read" });
+        const dismissed = createStored({ id: "spec:alert:dismissed" });
+        const replaced = createStored({ id: "spec:alert:replaced" });
+        vi.advanceTimersByTime(0);
+        // The newer generation alerts by itself, at the next flush.
+        vi.advanceTimersByTime(1);
+
+        const newer = getNotificationId("spec:alert:replaced", NOW + SECOND);
+        expect(turns).toEqual([
+            ...[ read, dismissed, replaced ]
+                .map(({ notificationId }) => `changer ${notificationId}`),
+            `changer ${newer}`, `after ${newer}`
+        ]);
+    });
+
+    it("keep the gate's record pending during a claim to show, and send the alert again after "
+        + "its release", () => {
+        const told: string[] = [];
+        service.registerProducerGate("trilium:spec", {
+            isHeld: () => false,
+            onAlerted: ({ id }) => told.push(`alerted ${id}`),
+            onAlertPending: ({ id }) => told.push(`pending ${id}`),
+            onAlertDropped: ({ id }) => told.push(`dropped ${id}`)
+        });
+        const port = makeAlertHost().present("spec:device", 100, (_alert, offer) => {
+            offer.claim({ isShown: true });
+        });
+        // A claim keeps the record pending also while no client is connected.
+        clients = 0;
+        const confirmed = createStored(
+            { id: "trilium:spec:confirmed", attentionLevel: "high" }, BUILT_IN);
+        vi.advanceTimersByTime(0);
+        expect(told).toEqual([ "pending trilium:spec:confirmed" ]);
+        expect(port.confirmAlert(confirmed.notificationId)).toBe(true);
+
+        clients = 1;
+        const released = createStored(
+            { id: "trilium:spec:released", attentionLevel: "high" }, BUILT_IN);
+        vi.advanceTimersByTime(0);
+        expect(port.releaseAlert(released.notificationId)).toBe(true);
+        const expired = createStored({ id: "trilium:spec:expired", attentionLevel: "high" },
+            BUILT_IN);
+        vi.advanceTimersByTime(10 * SECOND);
+
+        expect(told).toEqual([
+            "pending trilium:spec:confirmed", "alerted trilium:spec:confirmed",
+            "pending trilium:spec:released", "dropped trilium:spec:released",
+            "pending trilium:spec:expired", "dropped trilium:spec:expired"
+        ]);
+        const claimed = { isShown: true, isSounded: false };
+        const again = { claimed: { isSounded: true }, isReoffer: true };
+        expect(alertMessages()).toEqual([
+            { type: "notification-alert", notificationId: confirmed.notificationId, claimed },
+            { type: "notification-alert", notificationId: released.notificationId, claimed },
+            { type: "notification-alert", notificationId: released.notificationId, ...again },
+            { type: "notification-alert", notificationId: expired.notificationId, claimed },
+            { type: "notification-alert", notificationId: expired.notificationId, ...again }
+        ]);
+    });
+
+    it("go out without a claim when the offer or a channel fails, logged by a code", () => {
+        const logError = vi.spyOn(getLog(), "error");
+        service.setAlertHost({
+            offerAlert: () => {
+                throw new TypeError("Recognizable failure");
+            },
+            hasAlertPresenter: () => true
+        });
+        const failed = createStored({ id: "spec:alert:failed" });
+        vi.advanceTimersByTime(0);
+        makeAlertHost().present("spec:thrower", 100, () => {
+            throw new TypeError("Recognizable failure");
+        });
+        const thrown = createStored({ id: "spec:alert:thrown" });
+        vi.advanceTimersByTime(0);
+
+        expect(alertMessages()).toEqual([
+            { type: "notification-alert", notificationId: failed.notificationId },
+            { type: "notification-alert", notificationId: thrown.notificationId }
+        ]);
+        expect(logError.mock.calls).toEqual([
+            [ "Notification task alert-offer failed: internal." ],
+            [ "The core notification channel spec:thrower failed to present an alert: internal." ]
+        ]);
     });
 });
 
@@ -1495,6 +1792,22 @@ describe("the producer of an ETAPI request", () => {
             "etapiTokenName");
         expect(createStored({ id: "spec:name:script" }, SCRIPT)).not.toHaveProperty(
             "etapiTokenName");
+    });
+
+    it("leaves the name out of a list that omits it, without reading the token", () => {
+        const token = makeToken("Backup job");
+        const getEtapiTokenName = vi.fn(store.getEtapiTokenName);
+        const counted = makeService({ getEtapiTokenName });
+        cls.init(() => counted.create({ id: "spec:omitted", title: "Title" },
+            { kind: "etapi", tokenId: token.etapiTokenId ?? "" }));
+        getEtapiTokenName.mockClear();
+
+        const [ omitted ] = cls.init(() => counted.list(undefined, { isTokenNameOmitted: true }));
+        expect(omitted).toMatchObject({ id: "spec:omitted" });
+        expect(omitted).not.toHaveProperty("etapiTokenName");
+        expect(getEtapiTokenName).not.toHaveBeenCalled();
+        expect(cls.init(() => counted.list())[0].etapiTokenName).toBe("Backup job");
+        expect(counted.getStoredCount()).toBe(1);
     });
 
     it("gives a name only as a line of text of 200 characters at most", () => {

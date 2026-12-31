@@ -1,9 +1,6 @@
 import type {
-    NotificationActionResult, TransientNotification, TriliumNotification
+    NotificationRenderHook, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
-import {
-    REMINDER_HANDLER, REMINDER_PRODUCER_NAME
-} from "@triliumnext/commons/src/lib/notifications.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ isAvailable: false }));
@@ -13,16 +10,13 @@ vi.mock("./protected_session_holder.js", () => ({
 }));
 vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
 
-import appContext from "../components/app_context.js";
+import { buildNote } from "../test/easy-froca.js";
+import froca from "./froca.js";
 import {
-    getNotificationIcon, getNotificationMessage, getNotificationText, getReferencedNoteId,
-    getShownActions, hasPlaceToOpen, markBidiControls, openNotification, runNotificationAction
+    type DescribeContext, describeNotification, getBaseRendition, getNotificationMessage,
+    getReferencedNoteId, markBidiControls, renderNotification, withPrivateTextHint
 } from "./notification_display.js";
-import notificationStore, {
-    type ClientTransientHandle, NotificationRequestError, NotificationView
-} from "./notifications.js";
-import server from "./server.js";
-import toastService from "./toast.js";
+import notificationStore from "./notifications.js";
 
 function makeNotification(
     id: string,
@@ -46,84 +40,76 @@ function makeNotification(
 
 afterEach(() => {
     session.isAvailable = false;
-    notificationStore.actionHandlers.value = new Map();
-    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
-function stubTabs(shownNoteId: string | null) {
-    const context = {
-        ntxId: "tab1", note: { noteId: shownNoteId }, setNote: vi.fn(async () => {})
-    };
-    const tabManager = {
-        getNoteContexts: vi.fn(() => [ context ]),
-        activateNoteContext: vi.fn(async () => {}),
-        openTabWithNoteWithHoisting: vi.fn(async () => {})
-    };
-    appContext.tabManager = tabManager as never;
-    return { context, tabManager };
-}
+describe("getBaseRendition", () => {
+    /** The base of a card, with the title of its note, and whether its private text is hidden. */
+    function ofCard(notification: TriliumNotification | TransientNotification, noteTitle?: string) {
+        const { base, isPrivateTextHidden } =
+            getBaseRendition(notification, { scope: "session", noteTitle });
+        const { icon: _icon, ...text } = base;
+        return { ...text, isPrivateTextHidden };
+    }
 
-describe("getNotificationText", () => {
-    it("shows the title, the note's title or the generic title of the category", () => {
-        expect(getNotificationText(makeNotification("a", { description: "D" }), "Note"))
+    it("has the title, the note's title or the generic title of the category", () => {
+        expect(ofCard(makeNotification("a", { description: "D" }), "Note"))
             .toEqual({ title: "Title of a", description: "D" });
-        expect(getNotificationText(makeNotification("a", { title: undefined }), "Note"))
-            .toEqual({ title: "Note", description: undefined });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "reminder" }), undefined))
-            .toEqual({ title: "notifications.category-title.reminder", description: undefined });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "security" }), undefined))
-            .toMatchObject({ title: "notifications.category-title.security" });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "softwareUpdate" }), undefined))
-            .toMatchObject({ title: "notifications.category-title.softwareUpdate" });
+        expect(ofCard(makeNotification("a", { title: undefined }), "Note"))
+            .toEqual({ title: "Note" });
+        for (const category of [ "general", "reminder", "security" ] as const) {
+            expect(ofCard(makeNotification("a", { title: undefined, category })))
+                .toEqual({ title: `notifications.category-title.${category}` });
+        }
     });
 
-    it("shows the private text of a sensitive notification only while it has it", () => {
-        const publicText = {
-            title: "A note reminder is due", description: undefined, sensitive: true
-        };
-        const sensitive = makeNotification("s", publicText);
-
-        expect(getNotificationText(sensitive, "Dentist")).toEqual({
-            title: "A note reminder is due", description: "notifications.enter-protected-session"
-        });
-        expect(getNotificationText({ ...sensitive, title: undefined }, "Dentist"))
+    it("has the private text of a sensitive notification only while the window has it", () => {
+        const sensitive = makeNotification("s", { title: "A reminder is due", sensitive: true });
+        expect(ofCard(sensitive, "Dentist"))
+            .toEqual({ title: "A reminder is due", isPrivateTextHidden: true });
+        expect(ofCard({ ...sensitive, title: undefined }, "Dentist"))
             .toMatchObject({ title: "notifications.category-title.general" });
-
-        expect(getNotificationText({
+        expect(ofCard({
             ...sensitive, protectedTitle: "Dentist at 10", protectedDescription: "Call first"
         }, "Dentist")).toEqual({ title: "Dentist at 10", description: "Call first" });
-        expect(getNotificationText({ ...sensitive, protectedDescription: "Call first" }, "Dentist"))
+
+        const describedOnly = { ...sensitive, protectedDescription: "Call first" };
+        expect(ofCard(describedOnly, "Dentist"))
             .toEqual({ title: "Dentist", description: "Call first" });
+        expect(ofCard(describedOnly))
+            .toEqual({ title: "A reminder is due", description: "Call first" });
 
         session.isAvailable = true;
-        expect(getNotificationText({ ...sensitive, description: "Public" }, "Dentist"))
+        expect(ofCard({ ...sensitive, description: "Public" }, "Dentist"))
             .toEqual({ title: "Dentist", description: "Public" });
+        expect(ofCard(sensitive)).toEqual({ title: "A reminder is due" });
+        expect(ofCard({ ...sensitive, title: undefined, category: "reminder" }))
+            .toEqual({ title: "notifications.category-title.reminder" });
     });
 
-    it("gives a sensitive notification without a note its public title, then the generic one",
-        () => {
-            const withPrivateText = makeNotification("s", {
-                sensitive: true, protectedDescription: "Call first"
-            });
-            expect(getNotificationText(withPrivateText, undefined))
-                .toEqual({ title: "Title of s", description: "Call first" });
-            expect(getNotificationText({ ...withPrivateText, title: undefined }, undefined))
-                .toEqual({
-                    title: "notifications.category-title.general", description: "Call first"
-                });
+    it("has the title of a plain note alone in the public scope, and no private text", () => {
+        const titleOf = (overrides: Partial<TriliumNotification>, isNoteProtected?: boolean) =>
+            getBaseRendition(makeNotification("a", { title: undefined, ...overrides }), {
+                scope: "public", noteTitle: "Diary", isNoteProtected
+            }).base.title;
+        session.isAvailable = true;
+        expect(titleOf({}, false)).toBe("Diary");
+        for (const isNoteProtected of [ true, undefined ]) {
+            expect(titleOf({}, isNoteProtected)).toBe("notifications.category-title.general");
+        }
+        expect(titleOf({ sensitive: true, protectedTitle: "Bank" }, false))
+            .toBe("notifications.category-title.general");
+    });
 
-            session.isAvailable = true;
-            const sensitive = makeNotification("s", { sensitive: true, category: "reminder" });
-            expect(getNotificationText(sensitive, undefined))
-                .toEqual({ title: "Title of s", description: undefined });
-            expect(getNotificationText({ ...sensitive, title: undefined }, undefined)).toEqual({
-                title: "notifications.category-title.reminder", description: undefined
-            });
-        });
+    it("has a progress with its label, and no label without a progress", () => {
+        const ofProgress = (progress?: number, progressLabel?: string) =>
+            getBaseRendition(makeNotification("a", { progress, progressLabel }),
+                { scope: "session" }).base;
+        const base = { title: "Title of a", icon: "bx bx-bell" };
+        expect(ofProgress(0.4, "Half")).toEqual({ ...base, progress: 0.4, progressLabel: "Half" });
+        expect(ofProgress(0)).toEqual({ ...base, progress: 0 });
+        expect(ofProgress(undefined, "Half")).toEqual(base);
+    });
 
     it("gives the message to copy: the title, then the description, as the card shows them", () => {
         expect(getNotificationMessage(
@@ -145,66 +131,23 @@ describe("getNotificationText", () => {
         }, "Dentist")).toBe("Dentist at 10\n\nCall first");
     });
 
-    it("takes the icon of the category, and opens only a link or a note", () => {
-        expect(getNotificationIcon(makeNotification("a", { icon: "bx bx-star" })))
-            .toBe("bx bx-star");
-        expect(getNotificationIcon(makeNotification("a", { category: "softwareUpdate" })))
-            .toBe("bx bx-download");
-        expect(getNotificationIcon(makeNotification("a", { category: "security" })))
-            .toBe("bx bx-shield-quarter");
+    it("takes its own icon, the icon of its note or the icon of its category", () => {
+        const noteIcon = "tn-icon bx bx-plus-medical";
+        const iconOf = (overrides: Partial<TriliumNotification>, icon?: string) =>
+            getBaseRendition(makeNotification("a", overrides),
+                { scope: "session", noteIcon: icon }).base.icon;
+        expect(iconOf({ icon: "bx bx-star" }, noteIcon)).toBe("bx bx-star");
+        expect(iconOf({ category: "reminder" }, noteIcon)).toBe(noteIcon);
+        expect(iconOf({ category: "reminder" })).toBe("bx bx-alarm");
+        expect(iconOf({ category: "security" })).toBe("bx bx-shield-quarter");
         // A category that this client does not know, from a newer backend, takes the general icon.
-        expect(getNotificationIcon(makeNotification("a", { category: "future" as never })))
-            .toBe("bx bx-bell");
-        expect(hasPlaceToOpen(makeNotification("a", { noteId: "noteAbc1" }))).toBe(true);
-        expect(hasPlaceToOpen(makeNotification("a", { link: "#root/noteAbc1" }))).toBe(true);
-        expect(hasPlaceToOpen(makeNotification("a"))).toBe(false);
+        expect(iconOf({ category: "future" as never })).toBe("bx bx-bell");
     });
 
     it("marks bidirectional formatting characters as code points", () => {
         expect(markBidiControls("abc\u{202E}def\u{2066}g\u{200F}"))
             .toBe("abc[U+202E]def[U+2066]g[U+200F]");
         expect(markBidiControls("plain")).toBe("plain");
-    });
-});
-
-describe("openNotification", () => {
-    it("activates a tab that shows the note before it opens one, and marks it read", async () => {
-        const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-        const withLink = makeNotification("l", { link: "#root/noteAbc1?block=xyz" });
-
-        const shown = stubTabs("noteAbc1");
-        expect(await openNotification(withLink)).toBe(true);
-        expect(shown.tabManager.activateNoteContext).toHaveBeenCalledWith("tab1");
-        expect(shown.context.setNote).toHaveBeenCalledWith("root/noteAbc1",
-            { viewScope: expect.objectContaining({ block: "xyz" }) });
-        expect(markRead).toHaveBeenCalledWith([ withLink ]);
-
-        const elsewhere = stubTabs("other");
-        expect(await openNotification(makeNotification("n", { noteId: "noteAbc1" }))).toBe(true);
-        expect(elsewhere.tabManager.openTabWithNoteWithHoisting)
-            .toHaveBeenCalledWith("noteAbc1", { activate: true, viewScope: undefined });
-
-        const plain = stubTabs("noteAbc1");
-        await openNotification(makeNotification("p", { link: "#root/noteAbc1" }));
-        expect(plain.context.setNote).not.toHaveBeenCalled();
-
-        markRead.mockClear();
-        expect(await openNotification(makeNotification("none"))).toBe(false);
-        expect(markRead).not.toHaveBeenCalled();
-    });
-
-    it("opens the note of a transient notification, which has no state to mark", async () => {
-        const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-        const tabs = stubTabs("other");
-        const transient: TransientNotification = {
-            id: "import", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", noteId: "noteAbc1"
-        };
-
-        expect(await openNotification(transient)).toBe(true);
-        expect(tabs.tabManager.openTabWithNoteWithHoisting)
-            .toHaveBeenCalledWith("noteAbc1", { activate: true, viewScope: undefined });
-        expect(markRead).not.toHaveBeenCalled();
     });
 
     it("names the note of the notification: its noteId, or the note of its link", () => {
@@ -216,326 +159,183 @@ describe("openNotification", () => {
         // A link that is not a note path names no note.
         expect(getReferencedNoteId(makeNotification("a", { link: "#" }))).toBeNull();
     });
+
+    it("adds the hint to open a protected session only where the private text is hidden", () => {
+        expect(withPrivateTextHint("Public", true)).toBe("Public");
+        expect(withPrivateTextHint(undefined, true)).toBe("notifications.enter-protected-session");
+        expect(withPrivateTextHint(undefined, false)).toBeUndefined();
+    });
 });
 
-describe("runNotificationAction", () => {
-    const action = { id: "done", caption: "Done" };
+describe("renderNotification", () => {
+    const base = { title: "Title of a", icon: "bx bx-bell" };
+    const card = { scope: "session", isLive: true, nowMs: 5000 } as const;
 
-    /** Registers a handler that answers with the results given, in order. */
-    function registerResults(results: unknown[]) {
-        const handler = vi.fn(() => results.shift() as NotificationActionResult);
-        notificationStore.registerActionHandler("spec:handler", handler);
-        return handler;
+    function hookOf(render: NotificationRenderHook["render"]): NotificationRenderHook {
+        return { name: "spec:hook", filter: { handler: "spec:handler" }, render };
     }
 
-    it("applies each result of a handler to the generation that it was given", async () => {
-        const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-        const dismiss = vi.spyOn(notificationStore, "dismiss").mockResolvedValue();
-        const update = vi.spyOn(notificationStore, "update")
-            .mockImplementation(async (target) => target as TriliumNotification);
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const results: unknown[] = [];
-        const handler = registerResults(results);
-        const standard = makeNotification("a", {
-            handler: "spec:handler", actions: [ action ], link: "#root/noteAbc1"
-        });
-        stubTabs(null);
-
-        // Nothing marks a standard notification read, and a handler leaves the link closed.
-        expect(await runNotificationAction(standard, null)).toBe(false);
-        expect(handler).toHaveBeenCalledWith({ action: null, notification: standard });
-        expect(markRead).toHaveBeenCalledWith([ standard ]);
-        expect(appContext.tabManager.openTabWithNoteWithHoisting).not.toHaveBeenCalled();
-        markRead.mockClear();
-        await runNotificationAction({ ...standard, type: "persistent" }, action);
-        expect(markRead).not.toHaveBeenCalled();
-
-        results.push({ dismiss: true });
-        await runNotificationAction(standard, action);
-        expect(dismiss).toHaveBeenCalledWith({ id: "a", raisedAt: standard.raisedAt });
-
-        results.push({ update: { title: "Done" } });
-        await runNotificationAction(standard, action);
-        expect(update).toHaveBeenCalledWith(standard, { title: "Done" });
-        expect(warn).not.toHaveBeenCalled();
-
-        // An update that comes back as null changed while the handler ran, and is dropped.
-        update.mockResolvedValue(null);
-        results.push({ update: { title: "Late" } });
-        await runNotificationAction(standard, action);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("was dropped"));
-
-        // `null`, which the first design read as a dismissal, and `{ dismiss: false }` ask nothing.
-        dismiss.mockClear();
-        results.push(null, { dismiss: false });
-        await runNotificationAction(standard, action);
-        await runNotificationAction(standard, action);
-        expect(dismiss).not.toHaveBeenCalled();
-    });
-
-    it("keeps the notification when its handler throws, or its result is refused", async () => {
-        const error = vi.spyOn(console, "error").mockImplementation(() => {});
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const showError = vi.spyOn(toastService, "showError").mockImplementation(() => {});
-        const dismiss = vi.spyOn(notificationStore, "dismiss");
-        const failure = new Error("Broken script");
-        notificationStore.registerActionHandler("spec:handler", async () => {
-            throw failure;
-        });
+    it("applies the hooks of the window, or those that it is given", () => {
         const notification = makeNotification("a", { handler: "spec:handler" });
-
-        expect(await runNotificationAction(notification, action)).toBe(false);
-        expect(error).toHaveBeenCalledWith(failure);
-        expect(showError).toHaveBeenCalledWith("notifications.handler-failed");
-        expect(dismiss).not.toHaveBeenCalled();
-
-        dismiss.mockRejectedValue(new NotificationRequestError("invalid-input"));
-        registerResults([ { dismiss: true } ]);
-        await runNotificationAction(notification, action);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("refused: invalid-input"));
-        expect(showError).toHaveBeenCalledTimes(2);
-
-        // A failure without a code of a notification route is internal.
-        dismiss.mockRejectedValue(new Error("The connection was lost."));
-        registerResults([ { dismiss: true } ]);
-        await runNotificationAction(notification, action);
-        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("refused: internal"));
-        expect(showError).toHaveBeenCalledTimes(3);
-    });
-
-    it("gives a handler the store's notification, which it cannot change", async () => {
-        const error = vi.spyOn(console, "error").mockImplementation(() => {});
-        vi.spyOn(toastService, "showError").mockImplementation(() => {});
-        const view = new NotificationView();
-        view.put(makeNotification("held", {
-            handler: "spec:handler", producer: "script:spec0front"
-        }));
-        notificationStore.registerActionHandler("spec:handler", ({ notification }) => {
-            Object.assign(notification, { producer: "script:spec0other" });
-        });
-
-        const held = view.getCurrent("held");
-        if (!held) {
-            throw new Error("The view holds no notification.");
+        const remove = notificationStore.registerRenderHook(
+            hookOf(({ nowMs, scope }) => ({ title: `${scope} ${nowMs}` })));
+        try {
+            expect(renderNotification(notification, base, card))
+                .toEqual({ ...base, title: "session 5000" });
+            expect(renderNotification(notification, base, { ...card, hooks: [] })).toBe(base);
+            expect(renderNotification(makeNotification("b"), base, card)).toBe(base);
+        } finally {
+            remove();
         }
-        expect(await runNotificationAction(held, action)).toBe(false);
-        expect(error).toHaveBeenCalledWith(expect.any(TypeError));
-        expect(view.getCurrent("held")?.producer).toBe("script:spec0front");
+        expect(renderNotification(notification, base, card)).toBe(base);
     });
 
-    it("opens the place without a handler, and runs no built-in handler of another producer",
-        async () => {
-            const markRead = vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-            const builtIn = vi.fn();
-            notificationStore.registerActionHandler("trilium:spec", builtIn);
-            const tabs = stubTabs(null);
-
-            const unregistered = makeNotification("a", {
-                handler: "spec:missing", link: "#root/noteAbc1"
-            });
-            expect(await runNotificationAction(unregistered, null)).toBe(true);
-            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
-            expect(await runNotificationAction(unregistered, action)).toBe(false);
-            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
-
-            const foreign = makeNotification("trilium:update", {
-                handler: "trilium:spec", producer: "script:abc"
-            });
-            await runNotificationAction(foreign, action);
-            await runNotificationAction({ ...foreign, id: "spec:update", producer: "trilium:x" },
-                action);
-            expect(builtIn).not.toHaveBeenCalled();
-            await runNotificationAction({ ...foreign, producer: "trilium:spec" }, action);
-            expect(builtIn).toHaveBeenCalledOnce();
-            expect(markRead).toHaveBeenCalledTimes(2);
+    it("logs the first failure of each kind of a hook to the console, by its name", () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const notification = makeNotification("a", { handler: "spec:handler" });
+        const error = new Error("broken");
+        const render = vi.fn<NotificationRenderHook["render"]>(() => {
+            throw error;
         });
+        const hooks = [ hookOf(render) ];
+        const run = (given = hooks) => renderNotification(notification, base,
+            { ...card, hooks: given });
+        run();
+        run();
+        expect(consoleError.mock.calls).toEqual(
+            [ [ "The notification render hook spec:hook threw.", error ] ]);
 
-    it("opens the note of a reminder card itself, and gives its handler only the actions",
-        async () => {
-            vi.spyOn(notificationStore, "markRead").mockImplementation(() => {});
-            const handler = vi.fn();
-            notificationStore.registerActionHandler(REMINDER_HANDLER, handler);
-            const tabs = stubTabs(null);
-            const snooze = { id: "snooze", caption: "Snooze" };
-            const reminder = makeNotification(`${REMINDER_PRODUCER_NAME}:a1`, {
-                category: "reminder", producer: REMINDER_PRODUCER_NAME, handler: REMINDER_HANDLER,
-                noteId: "noteAbc1", actions: [ snooze ]
-            });
-
-            expect(await runNotificationAction(reminder, null)).toBe(true);
-            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
-            expect(handler).not.toHaveBeenCalled();
-
-            expect(await runNotificationAction(reminder, snooze)).toBe(false);
-            expect(handler).toHaveBeenCalledExactlyOnceWith({
-                action: snooze, notification: reminder
-            });
-            expect(tabs.tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
-        });
-
-    it("changes a transient notification only through the handle of its own client", async () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const markRead = vi.spyOn(notificationStore, "markRead");
-        const handle = {
-            id: "own", setTitle: vi.fn(), setProgress: vi.fn(), setActions: vi.fn(),
-            dismiss: vi.fn()
-        } as unknown as ClientTransientHandle;
-        vi.spyOn(notificationStore, "getOwnTransient")
-            .mockImplementation((id) => (id === "own" ? handle : undefined));
-        registerResults([
-            undefined, { update: { title: "Paused", progress: 0.5 } }, { dismiss: true },
-            { dismiss: true }
-        ]);
-        const own: TransientNotification = {
-            id: "own", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", handler: "spec:handler"
-        };
-
-        await runNotificationAction(own, action);
-        expect(markRead).not.toHaveBeenCalled();
-        await runNotificationAction(own, action);
-        expect(handle.setTitle).toHaveBeenCalledWith("Paused");
-        expect(handle.setProgress).toHaveBeenCalledWith(0.5);
-        expect(handle.setActions).not.toHaveBeenCalled();
-        await runNotificationAction(own, action);
-        expect(handle.dismiss).toHaveBeenCalledOnce();
-
-        await runNotificationAction({ ...own, id: "other" }, action);
-        expect(handle.dismiss).toHaveBeenCalledOnce();
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("another client"));
-    });
-
-    it("passes every field of an update to the handle of a transient notification", async () => {
-        const handle = {
-            id: "own", makeSensitive: vi.fn(), setTitle: vi.fn(), setDescription: vi.fn(),
-            setProtectedTitle: vi.fn(), setProtectedDescription: vi.fn(), setIcon: vi.fn(),
-            setProgress: vi.fn(), setProgressLabel: vi.fn(), setActions: vi.fn(), dismiss: vi.fn()
-        };
-        vi.spyOn(notificationStore, "getOwnTransient")
-            .mockReturnValue(handle as unknown as ClientTransientHandle);
-        const patch = {
-            title: "Paused", description: "Waits", protectedTitle: "Bank",
-            protectedDescription: "Statement", icon: "bx bx-pause", progress: 0.5,
-            progressLabel: "Half", actions: [ action ], sensitive: true
-        };
-        registerResults([ { update: patch } ]);
-
-        await runNotificationAction({
-            id: "own", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", handler: "spec:handler"
-        }, action);
-        expect(handle.makeSensitive).toHaveBeenCalledOnce();
-        expect(handle.setTitle).toHaveBeenCalledWith("Paused");
-        expect(handle.setDescription).toHaveBeenCalledWith("Waits");
-        expect(handle.setProtectedTitle).toHaveBeenCalledWith("Bank");
-        expect(handle.setProtectedDescription).toHaveBeenCalledWith("Statement");
-        expect(handle.setIcon).toHaveBeenCalledWith("bx bx-pause");
-        expect(handle.setProgress).toHaveBeenCalledWith(0.5);
-        expect(handle.setProgressLabel).toHaveBeenCalledWith("Half");
-        expect(handle.setActions).toHaveBeenCalledWith([ action ]);
-        expect(handle.dismiss).not.toHaveBeenCalled();
-    });
-
-    it("makes a transient notification of its own client sensitive", async () => {
-        vi.useFakeTimers();
-        const put = vi.spyOn(server, "put").mockResolvedValue({});
-        vi.spyOn(server, "remove").mockResolvedValue(undefined);
-        const handle = notificationStore.createTransientNotification({ title: "Import" });
-        await vi.advanceTimersByTimeAsync(0);
-        registerResults([ { update: { sensitive: false } }, { update: { sensitive: true } } ]);
-        const own: TransientNotification = {
-            id: handle.id, type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import", handler: "spec:handler"
-        };
-
-        await runNotificationAction(own, action);
-        await vi.advanceTimersByTimeAsync(250);
-        expect(put).toHaveBeenCalledOnce();
-        await runNotificationAction(own, action);
-        await vi.advanceTimersByTimeAsync(250);
-        expect(put).toHaveBeenCalledTimes(2);
-        expect(put).toHaveBeenLastCalledWith(`notifications/transient/${handle.id}`,
-            {
-                notification: { title: "Import", sensitive: true },
-                token: expect.stringMatching(/^[A-Za-z0-9]{32}$/)
-            },
-            undefined, expect.anything());
-        handle.dismiss();
-    });
-
-    it("applies the results of a handler to a notification of the window scope", async () => {
-        const put = vi.spyOn(server, "put").mockResolvedValue({});
-        const handle = notificationStore.createTransientNotification(
-            { title: "Index", handler: "spec:handler" }, { scope: "window" });
-        const findShown = () => notificationStore.transients.value
-            .find((transient) => transient.id === handle.id);
-        // The handle shows the changes of a task in a microtask.
-        const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-        const handler = registerResults([
-            { update: { title: "Paused", progress: 0.5 } },
-            // One field at a time, the empty title is refused and the old title stays public.
-            { update: { title: "", protectedTitle: "Bank" } },
-            { dismiss: true }
-        ]);
-        const press = async () => {
-            const shown = findShown();
-            expect(shown).toBeDefined();
-            if (shown) {
-                await runNotificationAction(shown, action);
-                expect(handler).toHaveBeenLastCalledWith({ action, notification: shown });
-            }
-            await settle();
-        };
-
-        await settle();
-        await press();
-        expect(findShown()).toEqual(expect.objectContaining({ title: "Paused", progress: 0.5 }));
-        await press();
-        expect(findShown()).toEqual(expect.objectContaining({ sensitive: true, progress: 0.5 }));
-        expect(findShown()).not.toHaveProperty("title");
-        await press();
-        expect(findShown()).toBeUndefined();
-        expect(handler).toHaveBeenCalledTimes(3);
-        expect(notificationStore.getOwnTransient(handle.id)).toBeUndefined();
-        expect(put).not.toHaveBeenCalled();
+        render.mockReturnValue({ title: "" });
+        run();
+        run();
+        expect(consoleError.mock.calls.slice(1)).toEqual(
+            [ [ "The notification render hook spec:hook returned an invalid patch." ] ]);
+        // A hook that takes the place of another one is logged again.
+        run([ hookOf(render) ]);
+        expect(consoleError).toHaveBeenCalledTimes(3);
     });
 });
 
-describe("getShownActions", () => {
-    it("hides actions without a handler that runs here, and says why once", () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const actions = [ { id: "go", caption: "Go" } ];
-        const withoutHandler = makeNotification("no-handler", { actions });
-        expect(getShownActions(withoutHandler)).toEqual([]);
-        expect(getShownActions(withoutHandler)).toEqual([]);
-        expect(warn).toHaveBeenCalledExactlyOnceWith("Notification actions are available only "
-            + "when the \"handler\" property is specified");
+describe("describeNotification", () => {
+    it("shows what the hooks that are not live only make of the base, with the stored buttons",
+        async () => {
+            const actions = [ { id: "apply", caption: "Apply" } ];
+            const dentist = buildNote({ title: "Dentist", "#iconClass": "bx bx-plus-medical" });
+            const notification = makeNotification("a", {
+                title: undefined, noteId: dentist.noteId, handler: "spec:handler", actions,
+                progress: 0.5
+            });
+            const hooks: NotificationRenderHook[] = [
+                {
+                    name: "spec:title", filter: { handler: "spec:handler" },
+                    render: ({ rendition }) => ({
+                        title: `${rendition.title} at 10`, icon: "bx bx-star", progress: 1
+                    })
+                },
+                {
+                    name: "spec:live", filter: { handler: "spec:handler" }, isLiveOnly: true,
+                    render: () => ({ title: "In 5 minutes" })
+                }
+            ];
+            expect(await describeNotification(notification,
+                { scope: "session", actions, isClickable: true, hooks })).toEqual({
+                title: "Dentist at 10", icon: "bx bx-star", isClickable: true,
+                actions: [ { ref: { index: 0, id: "apply", revision: "r1" }, caption: "Apply" } ]
+            });
+        });
 
-        const unregistered = makeNotification("unregistered", { actions, handler: "spec:x" });
-        expect(getShownActions(unregistered)).toEqual([]);
-        expect(warn).toHaveBeenLastCalledWith("Notification action handler spec:x not registered");
-        // A built-in handler named by another producer gets no explanation.
-        getShownActions(makeNotification("foreign", { actions, handler: "trilium:x" }));
-        expect(warn).toHaveBeenCalledTimes(2);
-
-        notificationStore.registerActionHandler("spec:x", () => {});
-        expect(getShownActions(unregistered)).toBe(actions);
-        expect(getShownActions(makeNotification("none"))).toEqual([]);
+    it("keeps the hint of a hidden private text apart from the text of a hook", async () => {
+        const sensitive = makeNotification("s", { sensitive: true, handler: "spec:handler" });
+        const describe = (description: string | null) => describeNotification(sensitive, {
+            scope: "session", actions: [], isClickable: false, hooks: [ {
+                name: "spec:hook", filter: { handler: "spec:handler" },
+                render: () => ({ description })
+            } ]
+        });
+        expect(await describe("Due today"))
+            .toMatchObject({ description: "Due today", isPrivateTextHidden: true });
+        expect(await describe(null))
+            .toMatchObject({ description: undefined, isPrivateTextHidden: true });
     });
 
-    it("says why once for a transient notification, by its ID", () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const transient: TransientNotification = {
-            id: "progress", type: "transient", producer: "client",
-            createdAt: "2026-11-27 10:00:00.000Z", title: "Import",
-            actions: [ { id: "stop", caption: "Stop" } ]
-        };
-        expect(getShownActions(transient)).toEqual([]);
-        expect(getShownActions({ ...transient, title: "Changed" })).toEqual([]);
-        expect(warn).toHaveBeenCalledExactlyOnceWith("Notification actions are available only "
-            + "when the \"handler\" property is specified");
+    it("gives the text, the icon, the buttons with their refs, and whether a click acts",
+        async () => {
+            const actions = [ { id: "apply", caption: "Apply all", icon: "bx bx-check" },
+                { id: "apply", caption: "" } ];
+            const notification = makeNotification("a", { description: "D", actions });
+            expect(await describeNotification(notification,
+                { scope: "session", actions, isClickable: true })).toEqual({
+                title: "Title of a", description: "D", icon: "bx bx-bell", isClickable: true,
+                actions: [
+                    {
+                        ref: { index: 0, id: "apply", revision: "r1" }, caption: "Apply all",
+                        icon: "bx bx-check"
+                    },
+                    {
+                        ref: { index: 1, id: "apply", revision: "r1" },
+                        caption: "notifications.action-generic", icon: undefined
+                    }
+                ]
+            });
 
-        getShownActions({ ...transient, id: "other" });
-        expect(warn).toHaveBeenCalledTimes(2);
-    });
+            // A transient notification has no revision for its refs, and buttons only once a
+            // handler runs them.
+            const transient: TransientNotification = {
+                id: "import", type: "transient", producer: "client",
+                createdAt: "2026-11-27 10:00:00.000Z", title: "Import", actions
+            };
+            const described = await describeNotification(transient,
+                { scope: "public", actions: [ actions[0] ], isClickable: false });
+            expect(described.actions.map(({ ref }) => ref)).toEqual([ { index: 0, id: "apply" } ]);
+            const withoutButtons: DescribeContext = {
+                scope: "public", actions: [], isClickable: false
+            };
+            expect(await describeNotification(transient, withoutButtons))
+                .toMatchObject({ actions: [] });
+
+            // Without an icon of its own, a notification shows the icon of its note.
+            const dentist = buildNote({ title: "Dentist", "#iconClass": "bx bx-plus-medical" });
+            const aboutDentist = makeNotification("d", { noteId: dentist.noteId });
+            expect(await describeNotification(aboutDentist, withoutButtons))
+                .toMatchObject({ icon: "tn-icon bx bx-plus-medical" });
+            expect(await describeNotification({ ...aboutDentist, icon: "bx bx-star" },
+                withoutButtons)).toMatchObject({ icon: "bx bx-star" });
+        });
+
+    it("keeps the title of a protected note and the private text out of the public scope",
+        async () => {
+            session.isAvailable = true;
+            const diary = buildNote({ title: "Diary" });
+            diary.isProtected = true;
+            const plan = buildNote({ title: "Plan" });
+            const sensitive = makeNotification("s", {
+                title: undefined, sensitive: true, noteId: diary.noteId,
+                protectedTitle: "Dentist at 10", protectedDescription: "Call first"
+            });
+            const context = { actions: [], isClickable: false };
+
+            expect(await describeNotification(sensitive, { scope: "session", ...context }))
+                .toMatchObject({ title: "Dentist at 10", description: "Call first" });
+            const { protectedTitle: _t, protectedDescription: _d, ...publicCopy } = sensitive;
+            expect(await describeNotification(publicCopy, { scope: "public", ...context }))
+                .toMatchObject({
+                    title: "notifications.category-title.general", description: undefined,
+                    isPrivateTextHidden: true
+                });
+
+            // A plain notification shows the title of a plain note, and of no protected one.
+            const aboutPlan = makeNotification("p", { title: undefined, noteId: plan.noteId });
+            expect(await describeNotification(aboutPlan, { scope: "public", ...context }))
+                .toMatchObject({ title: "Plan" });
+            const aboutDiary = { ...aboutPlan, noteId: diary.noteId };
+            expect(await describeNotification(aboutDiary, { scope: "public", ...context }))
+                .toMatchObject({ title: "notifications.category-title.general" });
+            expect(await describeNotification(aboutDiary, { scope: "session", ...context }))
+                .toMatchObject({ title: "Diary" });
+
+            // A note that does not load gives no title.
+            vi.spyOn(froca, "getNote").mockRejectedValueOnce(new Error("offline"));
+            expect(await describeNotification(aboutPlan, { scope: "public", ...context }))
+                .toMatchObject({ title: "notifications.category-title.general" });
+        });
 });

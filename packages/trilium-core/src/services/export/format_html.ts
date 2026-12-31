@@ -80,16 +80,16 @@ function isBlock(node: Node) {
     return node.nodeType === NodeType.ELEMENT_NODE && BLOCK_TAGS.has((node as HTMLElement).rawTagName.toLowerCase());
 }
 
-/**
- * Normalizes the attributes of every element below `root`. Walks the tree by hand, since
- * `querySelectorAll("*")` grows faster than quadratically with the element count.
- */
+/** Normalizes the attributes of every element below `root`. */
 function normalizeAllAttributes(root: HTMLElement) {
     const pending = [ ...root.childNodes ];
     for (let node = pending.pop(); node; node = pending.pop()) {
         if (node.nodeType === NodeType.ELEMENT_NODE) {
             const element = node as HTMLElement;
             element.rawAttrs = normalizeAttributes(element.rawAttrs);
+            // `toString()` writes `_rawAttrsSeparator` between the tag name and `rawAttrs`, and only
+            // the attribute setters reset it, so a tag parsed as `<a\n class=…>` keeps the newline.
+            element._rawAttrsSeparator = " ";
             for (const child of element.childNodes) {
                 pending.push(child);
             }

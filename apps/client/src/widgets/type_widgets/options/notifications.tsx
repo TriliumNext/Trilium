@@ -1,10 +1,11 @@
 import "./notifications.css";
 
+import type { SystemNotificationStatus } from "@triliumnext/commons";
 import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
 } from "@triliumnext/commons/src/lib/notifications.js";
-import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import { isKnownTimeZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -13,25 +14,24 @@ import {
 } from "../../../services/notification_sound";
 import { NotificationRequestError } from "../../../services/notifications";
 import toast from "../../../services/toast";
-import { formatSize } from "../../../services/utils";
+import { formatSize, isElectron } from "../../../services/utils";
 import BellIcon from "../../notifications/BellIcon";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { FormFileUploadButton } from "../../react/FormFileUpload";
 import FormSelect from "../../react/FormSelect";
-import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
-import LazyComponent from "../../react/LazyComponent";
+import { WithLazyModule } from "../../react/LazyComponent";
+import TimeInput from "../../react/TimeInput";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
 /** What the file picker offers: the three formats that a custom sound can have. */
 const SOUND_FILE_TYPES = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.oga,.wav";
-/** The value of a time box, `HH:mm`, as `reminderAllDayTime` holds it. */
-const TIME_PATTERN = /^\d\d:\d\d$/;
+const loadChannelsCard = () => import("./notification_channels/ChannelsCard");
 
 export default function NotificationSettings() {
     return (
@@ -40,7 +40,9 @@ export default function NotificationSettings() {
             <CategorySettings />
             <AlertSettings />
             <ReminderSettings />
-            <LazyComponent loader={() => import("./notification_channels/ChannelsCard")} />
+            <WithLazyModule load={loadChannelsCard}>
+                {({ default: ChannelsCard }) => <ChannelsCard />}
+            </WithLazyModule>
         </>
     );
 }
@@ -92,7 +94,60 @@ function AlertSettings() {
             >
                 <FormToggle currentValue={isSoundEnabled} onChange={setIsSoundEnabled} />
             </OptionCardSection>
+            {isElectron() && <SystemNotificationsSection />}
         </Card>
+    );
+}
+
+/** The switch of the system notifications of the desktop application, and their test. */
+function SystemNotificationsSection() {
+    const [ value, setValue ] = useTriliumOption("systemNotifications");
+    const [ status, setStatus ] = useState<SystemNotificationStatus>();
+    const [ isTesting, setIsTesting ] = useState(false);
+
+    useEffect(() => {
+        void readSystemNotificationStatus().then(setStatus);
+    }, []);
+
+    async function change(isOn: boolean) {
+        await setValue(isOn ? "on" : "off");
+        // Once the option is on, the main process asks the system whether it has notifications.
+        setStatus(await readSystemNotificationStatus());
+    }
+
+    async function test() {
+        setIsTesting(true);
+        await window.electronApi?.notifications.sendTest().catch(() => undefined);
+        setStatus(await readSystemNotificationStatus());
+        setIsTesting(false);
+    }
+
+    const reason = status?.unavailableReason;
+    const isOn = value === "on" || (value !== "off" && !!status?.isOnByDefault);
+    return (
+        <OptionCardSection
+            name="system-notifications"
+            label={t("notification_settings.system_notifications")}
+            description={reason
+                ? t(`notification_settings.system_notifications_unavailable_${reason}`)
+                : t("notification_settings.system_notifications_description")}
+            error={status?.failure
+                && t(`notification_settings.system_notifications_failure_${status.failure}`)}
+            actions={(
+                <ActionButton
+                    icon="bx bx-send"
+                    text={t("notification_settings.test_system_notification")}
+                    disabled={!status || !!reason || isTesting}
+                    onClick={test}
+                />
+            )}
+        >
+            <FormToggle
+                currentValue={isOn && !reason}
+                disabled={!status || !!reason}
+                onChange={(isChecked) => void change(isChecked)}
+            />
+        </OptionCardSection>
     );
 }
 
@@ -154,6 +209,7 @@ function CustomSoundSection({ isSet, onChange }: {
 
 function CategorySettings() {
     const [ disabledCategories, setDisabledCategories ] = useDisabledCategories();
+    const [ checkForUpdates, setCheckForUpdates ] = useTriliumOptionBool("checkForUpdates");
 
     return (
         <Card
@@ -172,15 +228,21 @@ function CategorySettings() {
                     />
                 </OptionCardSection>
             ))}
+            <OptionCardSection
+                name="check-for-updates"
+                label={t("notification_settings.categories.softwareUpdate")}
+                description={t("notification_settings.software_updates_description")}
+            >
+                <FormToggle currentValue={checkForUpdates} onChange={setCheckForUpdates} />
+            </OptionCardSection>
         </Card>
     );
 }
 
-/** The settings of reminders: their time zone, the time of all-day ones and the default snooze. */
+/** The settings of reminders: their time zone and the time of all-day ones. */
 export function ReminderSettings() {
     const [ zone, setZone ] = useTriliumOption("reminderTimeZone");
     const [ allDayTime, setAllDayTime ] = useTriliumOption("reminderAllDayTime");
-    const [ defaultSnooze, setDefaultSnooze ] = useTriliumOption("reminderDefaultSnooze");
 
     return (
         <Card
@@ -198,69 +260,21 @@ export function ReminderSettings() {
                     currentValue={zone} onChange={setZone}
                 />
             </OptionCardSection>
-            <CheckedTextOption
+            <OptionCardSection
                 name="reminder-all-day-time"
-                type="time"
                 label={t("notification_settings.reminder_all_day_time")}
                 description={t("notification_settings.reminder_all_day_time_description")}
-                error={t("notification_settings.reminder_all_day_time_invalid")}
-                value={allDayTime}
-                isValid={(text) => TIME_PATTERN.test(text)}
-                onSave={setAllDayTime}
-            />
-            <CheckedTextOption
-                name="reminder-default-snooze"
-                label={t("notification_settings.reminder_default_snooze")}
-                description={t("notification_settings.reminder_default_snooze_description")}
-                error={t("notification_settings.reminder_default_snooze_invalid")}
-                value={defaultSnooze}
-                isValid={(text) => parseReminderDuration(text, "snooze") !== null}
-                onSave={setDefaultSnooze}
-            />
+            >
+                <TimeInput
+                    value={allDayTime}
+                    isRequired
+                    onChange={(time) => {
+                        /* v8 ignore next -- @preserve: `isRequired` reports no empty time */
+                        if (time) void setAllDayTime(time);
+                    }}
+                />
+            </OptionCardSection>
         </Card>
-    );
-}
-
-interface CheckedTextOptionProps {
-    name: string;
-    type?: "text" | "time";
-    label: string;
-    description: string;
-    /** Shown while the text is refused. */
-    error: string;
-    value: string;
-    isValid(text: string): boolean;
-    onSave(text: string): void;
-}
-
-/**
- * A text box that saves its trimmed text when it loses the focus, if `isValid()` takes it. A
- * refused text stays on screen with `error`.
- */
-function CheckedTextOption(
-    { name, type, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
-) {
-    const [ refused, setRefused ] = useState<string | null>(null);
-
-    function commit(text: string) {
-        const trimmed = text.trim();
-        if (!isValid(trimmed)) {
-            setRefused(text);
-            return;
-        }
-        setRefused(null);
-        if (trimmed !== value) {
-            onSave(trimmed);
-        }
-    }
-
-    return (
-        <OptionCardSection
-            name={name} label={label} description={description}
-            error={refused === null ? undefined : error}
-        >
-            <FormTextBox type={type} currentValue={refused ?? value} onBlur={commit} />
-        </OptionCardSection>
     );
 }
 
@@ -287,6 +301,15 @@ function useDisabledCategories(): [
         const others = disabled.filter((name) => name !== category);
         void setValue(JSON.stringify(isOff ? [ ...others, category ] : others));
     } ];
+}
+
+/** The state of the system notifications, or `undefined` when the main process does not answer. */
+async function readSystemNotificationStatus() {
+    try {
+        return await window.electronApi?.notifications.getStatus();
+    } catch {
+        return undefined;
+    }
 }
 
 function parseCategories(value: string): string[] {
@@ -324,17 +347,9 @@ function getZoneError(zone: string) {
     if (!zone) {
         return t("notification_settings.reminder_time_zone_missing");
     }
-    return isKnownZone(zone) ? undefined : t("notification_settings.reminder_time_zone_unknown");
-}
-
-/** Whether the browser knows a zone, tested as the backend tests it. */
-function isKnownZone(name: string) {
-    try {
-        new Intl.DateTimeFormat("en-US", { timeZone: name });
-        return true;
-    } catch {
-        return false;
-    }
+    return isKnownTimeZone(zone)
+        ? undefined
+        : t("notification_settings.reminder_time_zone_unknown");
 }
 
 function getFailureMessage(error: unknown, isUpload: boolean, maxSize: string) {

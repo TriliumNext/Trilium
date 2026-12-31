@@ -36,11 +36,11 @@ describe("Login (protected session) API (core)", () => {
     });
 
     it("rejects a wrong protected-session password", async () => {
-        const res = await api.post<{ success: boolean }>("/api/login/protected", {
+        const res = await api.post("/api/login/protected", {
             body: { password: "wrongpassword" }
         });
-        expect(res.status).toBe(200);
-        expect(res.body.success).toBe(false);
+        // The rate limiter counts only a status of 400 or above.
+        expect(res.status).toBe(400);
         expect(protectedSession.isProtectedSessionAvailable()).toBe(false);
     });
 

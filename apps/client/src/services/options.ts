@@ -10,6 +10,7 @@ class Options {
     private arr!: Record<string, OptionValue>;
     /** Which save was the most recent for a key, so a failing one knows whether it still speaks for it. */
     private latestSave: Record<string, number> = {};
+    private readonly listeners = new Set<(key: OptionNames) => void>();
 
     constructor() {
         // `/bootstrap` brings them to a signed-in client. Don't fetch on the share view, nor on the
@@ -75,6 +76,17 @@ class Options {
 
     set(key: OptionNames, value: OptionValue) {
         this.arr[key] = value;
+        for (const listener of [ ...this.listeners ]) {
+            listener(key);
+        }
+    }
+
+    /** Calls the listener with the name of each option that `set()` writes. */
+    subscribe(listener: (key: OptionNames) => void) {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
     }
 
     async save(key: OptionNames, value: OptionValue) {

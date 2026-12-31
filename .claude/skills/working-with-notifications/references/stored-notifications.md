@@ -25,7 +25,7 @@ written. An empty text field (`title`, `description`, `protectedTitle`, `protect
 | `id` | a token: `[A-Za-z0-9_.:-]`, 1 to 100 characters, other than `.` and `..` (`isPathSafeId()`) | 16 random characters when absent; plain text on every device. A URL path cannot carry `.` or `..`; `getById()`, `update()` and `dismissById()` still take them, for a row that sync brings |
 | `title` | one line: no control character, so no tab and no line feed | required unless `noteId`, `link`, private text or `sensitive: true` is given |
 | `description` | line feeds allowed; no other control character, so no tab and no `\r` | |
-| `icon` | `[A-Za-z0-9 _-]`, 1 to 100 characters, such as `bx bx-calendar` | default: the icon of the category |
+| `icon` | `[A-Za-z0-9 _-]`, 1 to 100 characters, such as `bx bx-calendar` | default: the icon of the note of `noteId` or `link`, else the icon of the category |
 | `noteId` | the charset of an entity ID: `[A-Za-z0-9_]`, 4 to 128 characters | its existence is not checked |
 | `link` | `#`, a note path of entity IDs, then only the parameters below | with `noteId`, the last note of the path must be `noteId` |
 | `tag` | a token | several notifications can share a tag |
@@ -165,7 +165,7 @@ batch of sync for 10 seconds, and at most two minutes after it arrived.
 - **History.** While more than 200 standard notifications are current, the surplus is erased:
   read ones first, then seen, then pending, each oldest first. Persistent notifications and `high`
   ones younger than 24 hours are never trimmed. Trimming runs at every new raise and every hour.
-- **Admission.** While the instance stores 800 notifications (1,000 for a built-in producer), a
+- **Admission.** While the instance stores 800 notifications (1,020 for a built-in producer), a
   raise whose outcome would be new is refused as `full`, the replacement of an existing `id`
   included. Updates and dismissals still work.
 - The budgets are in [producers.md](producers.md); every number with its constant is in

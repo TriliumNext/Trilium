@@ -1,10 +1,12 @@
+import type { ElectronApi, SystemNotificationStatus } from "@triliumnext/commons";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     upload: vi.fn(async (_file: File) => {}),
     reset: vi.fn(async () => {}),
-    showError: vi.fn()
+    showError: vi.fn(),
+    isElectron: vi.fn(() => false)
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -17,6 +19,10 @@ vi.mock("../../../services/notification_sound", () => ({
 }));
 vi.mock("../../../services/toast", () => ({
     default: { showError: mocks.showError, showMessage: vi.fn() }
+}));
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../../services/utils")>(),
+    isElectron: () => mocks.isElectron()
 }));
 vi.mock("./components/OptionsPageHeader", () => ({
     default: () => <div className="header-stub" />
@@ -265,10 +271,136 @@ describe("the alerts card", () => {
     });
 });
 
-describe("the channels card", () => {
-    it("loads below the other cards", async () => {
+describe("the system notifications", () => {
+    let api: Record<"getStatus" | "sendTest", MockInstance>;
+
+    beforeEach(() => {
+        mocks.isElectron.mockReturnValue(true);
+        options.set("systemNotifications", "default");
+        api = {
+            getStatus: vi.fn(async (): Promise<SystemNotificationStatus> =>
+                ({ isOnByDefault: false })),
+            sendTest: vi.fn(async () => "shown")
+        };
+        window.electronApi = { notifications: api } as unknown as ElectronApi;
+    });
+
+    afterEach(() => {
+        mocks.isElectron.mockReturnValue(false);
+        delete window.electronApi;
+    });
+
+    function row(page: HTMLElement) {
+        const option = toggleOf(page, "system-notifications").closest(".tn-card-option");
+        if (!(option instanceof HTMLElement)) {
+            throw new Error("No row of the system notifications");
+        }
+        return option;
+    }
+
+    function testSend(page: HTMLElement) {
+        const send = row(page).querySelector(".tn-card-option-actions > button");
+        if (!(send instanceof HTMLButtonElement)) {
+            throw new Error("No button sends a test notification");
+        }
+        return send;
+    }
+
+    it("has no switch in a browser", async () => {
+        mocks.isElectron.mockReturnValue(false);
         const page = await open();
-        expect(page.lastElementChild?.querySelector(".channels-card-stub")).not.toBeNull();
+        expect(page.querySelector("input[id^='system-notifications-']")).toBeNull();
+        expect(api.getStatus).not.toHaveBeenCalled();
+    });
+
+    it("switches them on and off, from the value of the option and the default", async () => {
+        const page = await open();
+        const toggle = toggleOf(page, "system-notifications");
+        expect(toggle.checked).toBe(false);
+        expect(toggle.disabled).toBe(false);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_description");
+
+        await flip(toggle);
+        expect(save).toHaveBeenLastCalledWith("systemNotifications", "on");
+        await flip(toggle);
+        expect(save).toHaveBeenLastCalledWith("systemNotifications", "off");
+
+        api.getStatus.mockResolvedValue({ isOnByDefault: true });
+        expect(toggleOf(await open(), "system-notifications").checked).toBe(true);
+    });
+
+    it("reads the state again once a change is saved, as the system can lack support", async () => {
+        const page = await open();
+        let finishSave = () => {};
+        save.mockImplementationOnce(() => new Promise((resolve) => {
+            finishSave = () => resolve(undefined);
+        }));
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, unavailableReason: "unsupported" });
+        await flip(toggleOf(page, "system-notifications"));
+        expect(api.getStatus).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            finishSave();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.getStatus).toHaveBeenCalledTimes(2);
+        expect(toggleOf(page, "system-notifications").disabled).toBe(true);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_unavailable_unsupported");
+    });
+
+    it("turns the switch off and says why where the device cannot show them", async () => {
+        options.set("systemNotifications", "on");
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, unavailableReason: "portable" });
+        const page = await open();
+        const toggle = toggleOf(page, "system-notifications");
+        expect(toggle.checked).toBe(false);
+        expect(toggle.disabled).toBe(true);
+        expect(testSend(page).disabled).toBe(true);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_unavailable_portable");
+    });
+
+    it("keeps the switch off while the main process does not answer", async () => {
+        api.getStatus.mockRejectedValue(new Error("No handler registered"));
+        const page = await open();
+        expect(toggleOf(page, "system-notifications").disabled).toBe(true);
+        expect(testSend(page).disabled).toBe(true);
+    });
+
+    it("shows a test notification, then the failure that it found", async () => {
+        const page = await open();
+        expect(row(page).querySelector(".form-field-error")).toBeNull();
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, failure: "refused" });
+        let finish = () => {};
+        api.sendTest.mockImplementationOnce(() => new Promise((resolve) => {
+            finish = () => resolve("refused");
+        }));
+        await act(async () => testSend(page).click());
+        expect(testSend(page).disabled).toBe(true);
+        await act(async () => {
+            finish();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.sendTest).toHaveBeenCalledTimes(1);
+        expect(testSend(page).disabled).toBe(false);
+        expect(row(page).querySelector(".form-field-error")?.textContent)
+            .toBe("notification_settings.system_notifications_failure_refused");
+
+        api.sendTest.mockRejectedValueOnce(new Error("No handler registered"));
+        await act(async () => {
+            testSend(page).click();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.getStatus).toHaveBeenCalledTimes(3);
+        expect(testSend(page).disabled).toBe(false);
+    });
+});
+
+describe("the channels card", () => {
+    it("loads below the other cards, as a section of the page that takes their width", async () => {
+        const page = await open();
+        expect(page.lastElementChild?.classList.contains("channels-card-stub")).toBe(true);
     });
 });
 
@@ -311,11 +443,23 @@ describe("the categories card", () => {
             const toggles = page.querySelectorAll<HTMLInputElement>(
                 "input[id^='notification-category-']");
             expect([ ...toggles ].map(({ id }) => id.split("-")[2]))
-                .toEqual([ "general", "reminder", "security", "softwareUpdate" ]);
+                .toEqual([ "general", "reminder", "security" ]);
             for (const toggle of toggles) {
                 expect(toggle.checked, value).toBe(true);
             }
         }
+    });
+
+    it("switches the check for updates, last in the card", async () => {
+        options.set("checkForUpdates", "true");
+        const page = await open();
+        const updates = toggleOf(page, "check-for-updates");
+        const card = toggleOf(page, "notification-category-general").closest(".tn-card");
+        const sections = card?.querySelectorAll("input[type=checkbox]") ?? [];
+        expect(sections[sections.length - 1]).toBe(updates);
+        expect(updates.checked).toBe(true);
+        await flip(updates);
+        expect(save).toHaveBeenLastCalledWith("checkForUpdates", "false");
     });
 });
 
@@ -323,7 +467,8 @@ describe("the reminders card", () => {
     beforeEach(() => {
         options.set("reminderTimeZone", "UTC");
         options.set("reminderAllDayTime", "09:00");
-        options.set("reminderDefaultSnooze", "10m");
+        options.set("formattingLocale", "en");
+        options.set("locale", "en");
     });
 
     it("saves the time zone, and says so while none is set or the one set is unknown", async () => {
@@ -361,35 +506,24 @@ describe("the reminders card", () => {
     it("saves the time of all-day reminders when it changes, and refuses no time", async () => {
         const card = await openReminders();
         const time = controlOf<HTMLInputElement>(card, "reminder-all-day-time");
-        expect([ time.type, time.value ]).toEqual([ "time", "09:00" ]);
+        expect(time.closest(".time-input")).not.toBeNull();
+        expect(card.querySelector(`label[for="${time.id}"]`)?.textContent)
+            .toContain("notification_settings.reminder_all_day_time");
+        expect(textOf(time)).toBe("9:00 AM");
 
-        await leave(time, "09:00");
-        await leave(time, "");
-        expect(errorOf(card, "reminder-all-day-time"))
-            .toBe("notification_settings.reminder_all_day_time_invalid");
-        expect(save).not.toHaveBeenCalled();
-
-        await leave(time, "07:30");
-        expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
-        expect(errorOf(card, "reminder-all-day-time")).toBeNull();
-    });
-
-    it("saves a default snooze that the grammar reads, and keeps a refused one shown", async () => {
-        const card = await openReminders();
-        const snooze = controlOf<HTMLInputElement>(card, "reminder-default-snooze");
-        expect(snooze.value).toBe("10m");
-
-        for (const refused of [ "0m", "1.5h", "1h1h", "367d", "soon", "" ]) {
-            await leave(snooze, refused);
-            expect(errorOf(card, "reminder-default-snooze"), refused)
-                .toBe("notification_settings.reminder_default_snooze_invalid");
-            expect(snooze.value, refused).toBe(refused);
+        await leave(time, "9:00 AM");
+        for (const [ text, message ] of [
+            [ "", "time_input.time_required" ], [ "25:00", "time_input.invalid" ]
+        ]) {
+            await leave(time, text);
+            expect(messageOf(time), text).toBe(message);
         }
         expect(save).not.toHaveBeenCalled();
 
-        await leave(snooze, " 1h 30m ");
-        expect(save).toHaveBeenCalledExactlyOnceWith("reminderDefaultSnooze", "1h 30m");
-        expect(errorOf(card, "reminder-default-snooze")).toBeNull();
+        await leave(time, "7:30");
+        expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
+        expect(textOf(time)).toBe("7:30 AM");
+        expect(messageOf(time)).toBeNull();
     });
 
     async function openReminders() {
@@ -418,6 +552,17 @@ describe("the reminders card", () => {
     function errorOf(card: HTMLElement, name: string) {
         return controlOf(card, name).closest(".tn-card-option")
             ?.querySelector(".form-field-error")?.textContent ?? null;
+    }
+
+    /** The message under a time field. */
+    function messageOf(input: HTMLInputElement) {
+        return input.closest(".picker-input")
+            ?.querySelector(".picker-input-message")?.textContent ?? null;
+    }
+
+    /** The text of a time field. US English can put a narrow no-break space before AM and PM. */
+    function textOf(input: HTMLInputElement) {
+        return input.value.replace(/\s/g, " ");
     }
 
     /** Types `value` into a text box and moves the focus away. */

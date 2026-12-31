@@ -51,6 +51,8 @@ export interface TransientDependencies {
     isProtectedSessionOpen(): boolean;
     /** The name of the ETAPI token of an `etapi:<etapiTokenId>` producer, or `null`. */
     getEtapiTokenName(producer: string): string | null;
+    /** Called beside each `transient-notifications` message: a change, an end or an expiry. */
+    onBroadcast?(): void;
 }
 
 interface TransientEntry extends Omit<HeldTransientNotification, "producer"> {
@@ -259,6 +261,7 @@ export default class TransientNotifications {
         this.dependencies.transport.send({
             type: "transient-notifications", seq: this.seq, changed, removed
         });
+        this.dependencies.onBroadcast?.();
     }
 
     /** Arms the timer for the earliest end of a notification of a client. */

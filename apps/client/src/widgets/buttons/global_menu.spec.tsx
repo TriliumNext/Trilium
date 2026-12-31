@@ -6,13 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Shared, mutable control state for the mocks below. `vi.hoisted` runs before the hoisted `vi.mock`
 // factories, so they can safely reference it.
 const ctrl = vi.hoisted(() => ({
-    standalone: false, checkForUpdates: true, mobile: false, theme: "next", setTheme: vi.fn(),
-    itemsLoaded: false
+    standalone: false, mobile: false, theme: "next", setTheme: vi.fn(), itemsLoaded: false
 }));
 
 // `isStandalone` is a const in the target, read here as a live getter so each scenario can flip the
-// kind of client we are pretending to be. Partial-mock so the rest of utils stays real — in
-// particular `isUpdateAvailable`, which is the version comparison under test.
+// kind of client we are pretending to be.
 vi.mock("../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/utils")>()),
     get isStandalone() {
@@ -24,13 +22,10 @@ vi.mock("../../services/utils", async (importOriginal) => ({
 // The rows are read by their keys.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 
-// The hook reads the user's preference through `useTriliumOptionBool`; stub just that one, so the
-// other hooks the menu pulls in keep their real implementation.
 vi.mock("../react/hooks/options", async (importOriginal) => {
     const original = await importOriginal<typeof import("../react/hooks/options")>();
     return {
         ...original,
-        useTriliumOptionBool: () => [ ctrl.checkForUpdates, vi.fn() ],
         useTriliumOption: (...args: Parameters<typeof original.useTriliumOption>) => (args[0] === "theme"
             ? [ ctrl.theme, ctrl.setTheme ]
             : original.useTriliumOption(...args))
@@ -43,150 +38,28 @@ vi.mock("./GlobalMenuItems", async (importOriginal) => {
 });
 
 // Import AFTER the mocks (vi.mock is hoisted, but the import must resolve the mocked deps).
-import type { UserTheme } from "@triliumnext/commons";
+import type { ActionKeyboardShortcut, ElectronApi, UserTheme } from "@triliumnext/commons";
 
+import Component from "../../components/component";
+import keyboardActions from "../../services/keyboard_actions";
 import server from "../../services/server";
-import GlobalMenu, { parseLatestVersion, RELEASES_API_URL, UPDATE_CHECK_INTERVAL, useTriliumUpdateStatus } from "./global_menu";
+import { ParentComponent } from "../react/react_utils";
+import GlobalMenu from "./global_menu";
 
-let status: ReturnType<typeof useTriliumUpdateStatus> | undefined;
 let container: HTMLDivElement | undefined;
-let fetchMock: ReturnType<typeof vi.fn>;
 
-function Probe() {
-    status = useTriliumUpdateStatus();
-    return null;
-}
+beforeEach(() => {
+    ctrl.standalone = false;
+    ctrl.mobile = false;
+});
 
-async function mount() {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    await act(async () => {
-        if (container) {
-            render(<Probe />, container);
-        }
-    });
-    await advance(1);
-}
-
-function unmount() {
+afterEach(() => {
     if (container) {
         render(null, container);
         container.remove();
         container = undefined;
     }
-}
-
-/** Runs the fake clock forward, flushing the promise chain of any fetch it kicks off along the way. */
-async function advance(ms: number) {
-    await act(async () => {
-        await vi.advanceTimersByTimeAsync(ms);
-    });
-}
-
-beforeEach(() => {
-    vi.useFakeTimers();
-    ctrl.standalone = false;
-    ctrl.checkForUpdates = true;
-    ctrl.mobile = false;
-    status = undefined;
-    localStorage.clear();
-
-    window.glob = { ...window.glob, triliumVersion: "0.104.0" };
-    fetchMock = vi.fn().mockResolvedValue({ json: async () => ({ tag_name: "v0.104.1" }) });
-    vi.stubGlobal("fetch", fetchMock);
-});
-
-afterEach(() => {
-    unmount();
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
     vi.restoreAllMocks();
-});
-
-describe("useTriliumUpdateStatus", () => {
-    it("polls GitHub and flags the update on clients the user updates by hand", async () => {
-        await mount();
-
-        expect(fetchMock).toHaveBeenCalledWith(RELEASES_API_URL);
-        expect(status?.latestVersion).toBe("0.104.1");
-        expect(status?.isUpdateAvailable).toBe(true);
-    });
-
-    it("stays quiet in standalone, which picks up new versions on reload", async () => {
-        ctrl.standalone = true;
-
-        await mount();
-
-        expect(fetchMock).not.toHaveBeenCalled();
-        expect(status?.latestVersion).toBeUndefined();
-        expect(status?.isUpdateAvailable).toBe(false);
-    });
-
-    it("stays quiet when the user switched the check off", async () => {
-        ctrl.checkForUpdates = false;
-
-        await mount();
-
-        expect(fetchMock).not.toHaveBeenCalled();
-        expect(status?.isUpdateAvailable).toBe(false);
-    });
-
-    it("reports no update once the running version has caught up", async () => {
-        window.glob = { ...window.glob, triliumVersion: "0.104.1" };
-
-        await mount();
-
-        expect(status?.latestVersion).toBe("0.104.1");
-        expect(status?.isUpdateAvailable).toBe(false);
-    });
-
-    it("re-checks on the interval, and stops once unmounted", async () => {
-        await mount();
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-
-        await advance(UPDATE_CHECK_INTERVAL);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-
-        unmount();
-        await advance(UPDATE_CHECK_INTERVAL * 2);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it("reuses a recent check after a reload, and checks again once it is due", async () => {
-        await mount();
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        unmount();
-
-        await advance(UPDATE_CHECK_INTERVAL / 2);
-        await mount();
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(status?.latestVersion).toBe("0.104.1");
-        expect(status?.isUpdateAvailable).toBe(true);
-
-        await advance(UPDATE_CHECK_INTERVAL / 2);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it("keeps the badge hidden when GitHub cannot be reached", async () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        fetchMock.mockRejectedValue(new Error("offline"));
-
-        await mount();
-
-        expect(status?.latestVersion).toBeUndefined();
-        expect(status?.isUpdateAvailable).toBe(false);
-        expect(warn).toHaveBeenCalled();
-    });
-});
-
-describe("parseLatestVersion", () => {
-    it("strips the tag prefix, and ignores payloads without a usable tag", () => {
-        expect(parseLatestVersion({ tag_name: "v0.104.1" })).toBe("0.104.1");
-        expect(parseLatestVersion({ tag_name: "0.104.1" })).toBe("0.104.1");
-        expect(parseLatestVersion({})).toBeUndefined();
-        expect(parseLatestVersion(undefined)).toBeUndefined();
-        expect(parseLatestVersion({ tag_name: 104 })).toBeUndefined();
-    });
 });
 
 describe("GlobalMenu's rows", () => {
@@ -343,6 +216,59 @@ describe("GlobalMenu", () => {
         }
     });
 
+    it("zooms without closing on desktop, pins the window, and runs the commands of its rows",
+        async () => {
+            // The tooltips of the zoom buttons name their shortcuts.
+            vi.spyOn(keyboardActions, "getAction").mockImplementation(async (actionName) => (
+                { actionName, effectiveShortcuts: [] } as unknown as ActionKeyboardShortcut));
+            const setAlwaysOnTop = vi.fn();
+            window.electronApi = {
+                window: { isAlwaysOnTop: () => false, setAlwaysOnTop }
+            } as unknown as ElectronApi;
+            const parent = new Component();
+            const triggerCommand = vi.spyOn(parent, "triggerCommand").mockReturnValue(undefined);
+            const open = async () => {
+                await act(async () => {
+                    if (!container) return;
+                    render(
+                        <ParentComponent.Provider value={parent}>
+                            <GlobalMenu isHorizontalLayout />
+                        </ParentComponent.Provider>, container);
+                });
+                await act(async () => container
+                    ?.querySelector<HTMLButtonElement>("button.global-menu-button")?.click());
+                await vi.waitFor(() =>
+                    expect(popup()?.querySelector(".zoom-buttons")).toBeTruthy());
+            };
+            const click = (selector: string) => act(async () => {
+                const element = popup()?.querySelector<HTMLElement>(selector);
+                if (!element) throw new Error(`The menu has no ${selector}.`);
+                element.click();
+            });
+            try {
+                await open();
+                await click(".zoom-buttons .bx-plus");
+                await click(".zoom-buttons .bx-minus");
+                expect(triggerCommand.mock.calls).toEqual([ [ "zoomIn" ], [ "zoomOut" ] ]);
+                expect(popup()).toBeTruthy();
+
+                await click(".zoom-buttons .bx-expand-alt");
+                expect(triggerCommand).toHaveBeenLastCalledWith("toggleFullscreen");
+
+                await click("li:has(.bx-pin)");
+                expect(setAlwaysOnTop).toHaveBeenCalledExactlyOnceWith(true);
+                await vi.waitFor(() => expect(popup()).toBeNull());
+                await open();
+                await click("li:has(.bx-cog)");
+                expect(triggerCommand).toHaveBeenLastCalledWith("showOptions");
+                await vi.waitFor(() => expect(popup()).toBeNull());
+                await open();
+                expect(popup()?.querySelector(".bx-log-out")).toBeNull();
+            } finally {
+                Reflect.deleteProperty(window, "electronApi");
+            }
+        });
+
     it("keeps the shared notes and space usage views in Advanced", async () => {
         const { topLevel, advanced } = await openAdvanced();
 
@@ -368,6 +294,30 @@ describe("GlobalMenu", () => {
         expect(popup()?.querySelector(".bx-palette")).toBeNull();
     });
 
+    it("opens the list of reminders after Deleted notes: a row on desktop, a card on a phone",
+        async () => {
+            const desktop = await openSubmenu("global_menu.advanced");
+            const deleted = desktop.topLevel.indexOf("global_menu.show_deleted_notes");
+            expect(deleted).toBeGreaterThanOrEqual(0);
+            expect(desktop.topLevel[deleted + 1]?.split(/\s/)[0]).toBe("global_menu.reminders");
+            const row = [ ...desktop.topLevelScroll?.querySelectorAll(":scope > li") ?? [] ]
+                .find((item) => item.textContent?.trim().startsWith("global_menu.reminders"));
+            expect(row?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            render(null, container ?? document.body);
+
+            ctrl.mobile = true;
+            const phone = await openSubmenu("global_menu.advanced");
+            const cards = [ ...phone.topLevelScroll?.querySelectorAll(
+                ":scope > .tn-menu-actions > .tn-menu-action") ?? [] ];
+            expect(cards.map((card) => card.textContent?.trim())).toEqual([
+                "global_menu.search_notes", "recent_changes.title",
+                "global_menu.show_deleted_notes", "global_menu.reminders"
+            ]);
+            expect(cards[3]?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            expect(phone.topLevel.some((item) => item?.startsWith("global_menu.reminders")))
+                .toBe(false);
+        });
+
     it("opens a phone's menu on a strip of search and the history views, and pairs fullscreen with Zen mode", async () => {
         const stripOf = (scope: Element | null | undefined) => [ ...scope?.querySelectorAll(":scope > .tn-menu-actions > .tn-menu-action") ?? [] ]
             .map((tile) => tile.textContent?.trim());
@@ -388,7 +338,8 @@ describe("GlobalMenu", () => {
         const phone = await openSubmenu("global_menu.advanced");
         const strip = phone.topLevelScroll?.firstElementChild;
         expect(strip?.classList.contains("tn-menu-actions-cards")).toBe(true);
-        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes", "recent_changes.title", "global_menu.show_deleted_notes" ]);
+        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes",
+            "recent_changes.title", "global_menu.show_deleted_notes", "global_menu.reminders" ]);
         expect(pairsOf(phone.topLevelScroll)).toEqual([ [ "global_menu.fullscreen", "global_menu.toggle-zen-mode" ] ]);
         for (const key of movedKeys) {
             expect(phone.topLevel.some((row) => row?.startsWith(key))).toBe(false);

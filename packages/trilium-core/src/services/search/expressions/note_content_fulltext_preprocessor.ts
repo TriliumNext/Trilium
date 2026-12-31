@@ -1,13 +1,14 @@
 import { extractLlmChatText } from "@triliumnext/commons/src/lib/llm/extract_chat_text.js";
 import { extractSpreadsheetText } from "@triliumnext/commons/src/lib/spreadsheet/extract_text.js";
 import { normalizeSearchText } from "../utils/text_utils";
+import { decodeUtf8 } from "../../utils/binary";
 import { normalize, stripTags, unescapeHtml } from "../../utils/index";
 
 /** Resolves a note's title by its id, injected so this module stays free of a becca import. */
 export type NoteTitleResolver = (noteId: string) => string | null;
 
 export default function preprocessContent(rawContent: string | Uint8Array, type: string, mime: string, raw?: boolean, resolveNoteTitle?: NoteTitleResolver) {
-    const originalContent = rawContent.toString();
+    const originalContent = decodeUtf8(rawContent);
     let content = normalize(originalContent);
 
     if (type === "text" && mime === "text/html") {

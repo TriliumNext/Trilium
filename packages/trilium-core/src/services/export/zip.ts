@@ -25,7 +25,7 @@ import { ValidationError } from "../../errors";
 import { extname } from "../utils/path";
 import { truncateUtf8Bytes } from "../utils/binary";
 import {
-    getArchivedLinkSuffix, getLinkAttachmentId, rewriteMarkdownContentLinks
+    getArchivedLinkSuffix, getLinkAttachmentId, mapStartTags, rewriteMarkdownContentLinks
 } from "./rewrite_links.js";
 import { stripListItemIds } from "./strip_list_item_ids.js";
 import { getVirtualNoteAssets, referenceAssetsAsAttachments, type VirtualNoteAsset } from "../virtual_notes.js";
@@ -354,6 +354,10 @@ async function exportToZip(taskContext: TaskContext<"export">, branch: BBranch, 
     }
 
     function rewriteLinks(content: string, noteMeta: NoteMeta): string {
+        return mapStartTags(content, (tag) => rewriteTagLinks(tag, noteMeta));
+    }
+
+    function rewriteTagLinks(content: string, noteMeta: NoteMeta): string {
         content = content.replace(/src="[^"]*api\/images\/([a-zA-Z0-9_]+)\/[^"]*"/g, (match, targetNoteId) => {
             const url = getEmbeddedImageUrl(targetNoteId, noteMeta);
 

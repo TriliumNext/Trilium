@@ -269,6 +269,31 @@ describe("BrowserSqlProvider transactions", () => {
         expect(provider.prepare("SELECT name FROM t ORDER BY name /* names */").pluck().all()).toEqual(["inner-ok", "outer"]);
     });
 
+    it("rolls back a nested transaction whole when one in it fails in the same millisecond", () => {
+        provider.exec("DELETE FROM t");
+        const insert = (id: number) =>
+            provider.prepare("INSERT INTO t (id) VALUES (?)").run([ id ]);
+        const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+        try {
+            const inner = makeTx(() => {
+                insert(3);
+                throw new Error("inner");
+            });
+            const middle = makeTx(() => {
+                insert(2);
+                inner();
+            });
+            makeTx(() => {
+                insert(1);
+                expect(() => middle()).toThrow("inner");
+                insert(4);
+            })();
+        } finally {
+            now.mockRestore();
+        }
+        expect(provider.prepare("SELECT id FROM t ORDER BY id").pluck().all([])).toEqual([ 1, 4 ]);
+    });
+
     it("uses SAVEPOINT when a manual BEGIN is already active", () => {
         provider.exec("DELETE FROM t");
         provider.exec("BEGIN");
@@ -361,10 +386,14 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
         reserveMinimumCapacity: (n: number) => Promise<void>;
         getCapacity: () => number;
         getFileCount: () => number;
-        OpfsSAHPoolDb: new (name: string) => { exec: (sql: string) => void; close: () => void };
+        OpfsSAHPoolDb: new (name: string) => {
+            exec: (sql: string) => void;
+            selectValue?: (sql: string) => unknown;
+            close: () => void;
+        };
     }
 
-    function fakeUtil(dbThrows = false): FakeUtil {
+    function fakeUtil(dbThrows = false, statements: string[] = [], journalMode = "wal"): FakeUtil {
         return {
             reserveMinimumCapacity: vi.fn(async () => {}),
             getCapacity: () => 6,
@@ -375,7 +404,13 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
                         throw new Error("cannot open SAHPool db");
                     }
                 }
-                exec() {}
+                exec(sql: string) {
+                    statements.push(sql);
+                }
+                selectValue(sql: string) {
+                    statements.push(sql);
+                    return sql.startsWith("PRAGMA journal_mode") ? journalMode : undefined;
+                }
                 close() {}
             }
         };
@@ -409,6 +444,33 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
         expect(p.isUsingSahPool).toBe(true);
         expect(p.isUsingOpfs).toBe(true);
         expect(p.currentOpfsPath).toBe("/trilium.db");
+        vi.restoreAllMocks();
+    });
+
+    it("takes the exclusive lock before WAL, which SAHPool refuses without it", async () => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const statements: string[] = [];
+        const p = providerWith(async () => fakeUtil(false, statements));
+        await p.installSahPool();
+
+        p.loadFromSahPool("/trilium.db");
+
+        const lockAt = statements.indexOf("PRAGMA locking_mode = EXCLUSIVE");
+        const walAt = statements.indexOf("PRAGMA journal_mode = WAL");
+        expect(lockAt).toBe(0);
+        expect(walAt).toBeGreaterThan(lockAt);
+        vi.restoreAllMocks();
+    });
+
+    it("warns when the database stays out of WAL mode", async () => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const p = providerWith(async () => fakeUtil(false, [], "delete"));
+        await p.installSahPool();
+
+        p.loadFromSahPool("/trilium.db");
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("\"delete\""));
         vi.restoreAllMocks();
     });
 

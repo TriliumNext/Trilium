@@ -45,7 +45,7 @@ function Toast({
             }}
         />
     );
-    const toastIcon = <Icon icon={icon.startsWith("bx ") ? icon : `bx bx-${icon}`} />;
+    const toastIcon = <Icon icon={icon.includes(" ") ? icon : `bx bx-${icon}`} />;
 
     function runClick(e: Event) {
         if (!onClick || (e.target as Element | null)?.closest("button, a")) return;
@@ -56,7 +56,7 @@ function Toast({
         <div
             class={clsx(
                 "toast", !title && "no-title", dismissible === false && "not-dismissible",
-                wide && "wide", onClick && "clickable"
+                wide && "wide", buttons && "has-buttons", onClick && "clickable"
             )}
             role="alert" aria-live="assertive" aria-atomic="true"
             id={`toast-${id}`}

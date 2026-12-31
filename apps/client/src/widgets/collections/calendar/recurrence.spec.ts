@@ -96,9 +96,18 @@ describe("occurrencesPerWeek", () => {
         expect(occurrencesPerWeek("RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR")).toBe(3);
         expect(occurrencesPerWeek("rrule:freq=weekly")).toBe(1);
         expect(occurrencesPerWeek("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR,SA,SU")).toBe(3.5);
-        expect(occurrencesPerWeek("RRULE:FREQ=HOURLY;INTERVAL=8")).toBe(Infinity);
+        for (const frequency of [ "HOURLY", "MINUTELY", "SECONDLY" ]) {
+            expect(occurrencesPerWeek(`RRULE:FREQ=${frequency};INTERVAL=8`)).toBe(Infinity);
+        }
         expect(occurrencesPerWeek("RRULE:FREQ=MONTHLY;BYMONTHDAY=1")).toBe(0);
         expect(occurrencesPerWeek("RRULE:FREQ=YEARLY")).toBe(0);
+    });
+
+    it("reads past the parts of a rule that say nothing", () => {
+        expect(occurrencesPerWeek("RRULE:FREQ=DAILY;;=5;INTERVAL")).toBe(7);
+        // An interval of zero would divide by it.
+        expect(occurrencesPerWeek("RRULE:FREQ=DAILY;INTERVAL=0")).toBe(7);
+        expect(occurrencesPerWeek("RRULE:FREQ=DAILY;INTERVAL=-2")).toBe(7);
     });
 
     it("sums the RRULE lines of a rule set and skips the others", () => {

@@ -3,6 +3,8 @@ Whereas some applications use file names to uniquely identify notes, Trilium use
 
 Generally, the Note ID is a 12-character long alphanumeric sequence (including both lower and upper case letter) that is randomly generated for each new note.
 
+The ID of a note can be used to open it from another application, see <a class="reference-link" href="App%20links.md">App links</a>.
+
 ## How does the import/export affect the note IDs
 
 When notes are exported, their note ID is kept in the metadata of the export. However when they are imported back in, a new note ID is generated for all the notes. This also includes other entities that are part of the import/export process such as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Attachments.md">Attachments</a>.

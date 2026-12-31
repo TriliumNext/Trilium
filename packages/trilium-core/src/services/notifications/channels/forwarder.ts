@@ -396,7 +396,7 @@ export default class NotificationForwarder {
     }
 
     /**
-     * Writes the deliveries of a `high` generation that is younger than 23 hours, one for each
+     * Writes the deliveries of a forwarded generation that is younger than 23 hours, one for each
      * channel that runs here, unless the record holds it as ended. Runs inside the transaction
      * that stored the generation.
      */
@@ -406,15 +406,15 @@ export default class NotificationForwarder {
         }
 
         const notification = store.getNotification(notificationId);
-        if (notification?.attentionLevel === "high") {
+        if (notification && isForwarded(notification)) {
             this.writeDeliveries([ notification ], Date.now());
             this.armDueTimer();
         }
     }
 
     /**
-     * Writes the deliveries that are missing for the `high` generations of the last 23 hours, as at
-     * start, when a channel comes on and when a pause ends.
+     * Writes the deliveries that are missing for the forwarded generations of the last 23 hours,
+     * as at start, when a channel comes on and when a pause ends.
      */
     scan() {
         if (!this.isStarted || this.isPaused() || !this.record.getState()) {
@@ -424,7 +424,7 @@ export default class NotificationForwarder {
         const nowMs = Date.now();
         const context = store.getViewContext(nowMs);
         const notifications = store.getStoredNotifications().filter((notification) =>
-            notification.attentionLevel === "high" && isShownRow(notification, context));
+            isForwarded(notification) && isShownRow(notification, context));
         this.writeDeliveries(notifications, nowMs);
         this.armDueTimer();
     }
@@ -923,12 +923,15 @@ export default class NotificationForwarder {
         this.runTimed("notice", () => this.dismissNotice(getInstanceNoticeId("record")));
 
         const state = this.record.getState();
+        const isMissing = this.record.wasMissing();
+        const isBehind = !isMissing && !!state && getEntityChangeMark() < state.mark;
         const causes: NotificationPauseCause[] = [];
-        if (this.record.wasMissing()) {
+        if (isMissing) {
             if (this.runTimed("start", () => holdsDeliveryState())) {
                 causes.push("move");
             }
-        } else if (state && getEntityChangeMark() < state.mark) {
+        } else if (isBehind && (this.runTimed("start", () => holdsDeliveryState()) ?? true)) {
+            // Forwarding also pauses when the check fails and returns `undefined`.
             causes.push("restore");
         }
         for (const cause of causes) {
@@ -936,11 +939,13 @@ export default class NotificationForwarder {
         }
 
         const nowMs = Date.now();
-        const isMissing = this.record.wasMissing();
         await this.record.run((draft) => {
             if (causes.length > 0) {
                 const merged = new Set([ ...draft.pause?.causes ?? [], ...causes ]);
                 draft.pause = { causes: [ ...merged ], sinceMs: draft.pause?.sinceMs ?? nowMs };
+            } else if (isBehind) {
+                // Without a cause, this database is the baseline of the next restore check.
+                draft.mark = getEntityChangeMark();
             }
             if (!isMissing) {
                 cls.init(() => this.takeDatabase(draft, false));
@@ -990,7 +995,7 @@ export default class NotificationForwarder {
         const found: Parameters<typeof ledger.insertDelivery>[0][] = [];
         const channels = this.getActiveChannels(true);
         for (const notification of store.getStoredNotifications()) {
-            if (notification.attentionLevel !== "high" || !isShownRow(notification, context)
+            if (!isForwarded(notification) || !isShownRow(notification, context)
                 || !isWithinDeadline(notification.notificationId, nowMs)) {
                 continue;
             }
@@ -1007,7 +1012,7 @@ export default class NotificationForwarder {
 
     private writeDeliveries(notifications: BNotification[], nowMs: number) {
         const candidates = notifications.filter((notification) =>
-            notification.attentionLevel === "high"
+            isForwarded(notification)
             && isWithinDeadline(notification.notificationId, nowMs)
             && !isDatedAhead(getTimeOfNotificationId(notification.notificationId), nowMs));
         if (candidates.length === 0) {
@@ -1229,7 +1234,7 @@ export default class NotificationForwarder {
         if (waiting.length === 0) {
             return;
         }
-        const picked = this.pickNext(channelId, waiting, nowMs);
+        const picked = this.pickNext(waiting);
 
         if (getChannel(channelId)?.runsOn === "frontend") {
             this.announce(picked, nowMs);
@@ -1245,7 +1250,7 @@ export default class NotificationForwarder {
      * which draws nothing from the budget, then a notice of Trilium, then of the producers that
      * draw from the common share the one whose turn comes first, each with its oldest delivery.
      */
-    private pickNext(channelId: string, deliveries: Delivery[], nowMs: number) {
+    private pickNext(deliveries: Delivery[]) {
         const retry = deliveries.find(({ attempts }) => attempts > 0);
         if (retry) {
             return retry;
@@ -1256,11 +1261,22 @@ export default class NotificationForwarder {
         const turnOf = (producer: string) => this.lastShareAt.get(producer) ?? 0;
         const picked = candidates.find(({ producer }) => !drawsFromCommonShare(producer))
             ?? candidates.sort((a, b) => turnOf(a.producer) - turnOf(b.producer))[0];
-        const sends = (this.sends.get(channelId) ?? []).filter(({ atMs }) => nowMs - atMs < HOUR);
-        sends.push({ atMs: nowMs, producer: picked.producer });
-        this.sends.set(channelId, sends);
-        this.lastShareAt.set(picked.producer, nowMs);
         return picked.delivery;
+    }
+
+    /**
+     * Counts a delivery against the limits of its channel, and as the turn of its producer, once
+     * its checks passed: one that they end sends nothing. A retry counts nothing.
+     */
+    private countSend(delivery: Delivery, nowMs: number) {
+        if (delivery.attempts > 0) {
+            return;
+        }
+        const producer = getProducerOf(delivery);
+        const sends = (this.sends.get(delivery.channelId) ?? [])
+            .filter(({ atMs }) => nowMs - atMs < HOUR);
+        this.sends.set(delivery.channelId, [ ...sends, { atMs: nowMs, producer } ]);
+        this.lastShareAt.set(producer, nowMs);
     }
 
     /**
@@ -1282,6 +1298,7 @@ export default class NotificationForwarder {
             ledger.finishDelivery(delivery.deliveryKey, "skipped", "no-client", nowMs);
             return;
         }
+        this.countSend(delivery, nowMs);
         // `attempts` counts the announcements of a frontend delivery.
         const delayMs = RETRY_DELAYS_MS[Math.min(delivery.attempts, RETRY_DELAYS_MS.length - 1)];
         ledger.markAnnounced(delivery.deliveryKey, nowMs + delayMs);
@@ -1498,6 +1515,7 @@ export default class NotificationForwarder {
 
         const { payload } = buildPayload(checked.notification, delivery.deliveryKey,
             store.getViewContext(nowMs), isPublic);
+        this.countSend(delivery, nowMs);
         const reportsHandoff = !!checked.channel.type?.reportsHandoff;
         if (!reportsHandoff) {
             this.countAttempt(state);
@@ -2451,6 +2469,17 @@ function holdsDeliveryState() {
 
 function isWithinDeadline(notificationId: string, nowMs: number) {
     return nowMs - getTimeOfNotificationId(notificationId) < NOTIFICATION_DELIVERY_DEADLINE_MS;
+}
+
+/**
+ * Whether channels forward a generation: one of level `high`, or a persistent one of the category
+ * `reminder` at any level. The standard entries and notices of that category are not forwarded.
+ */
+function isForwarded(
+    notification: Pick<BNotification, "attentionLevel" | "category" | "type">
+) {
+    return notification.attentionLevel === "high"
+        || (notification.category === "reminder" && notification.type === "persistent");
 }
 
 /** The producer of a delivery's generation, `client` for one that is no longer stored. */

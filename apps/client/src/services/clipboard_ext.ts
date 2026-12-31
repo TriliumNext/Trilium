@@ -1,3 +1,6 @@
+import { APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME } from "@triliumnext/commons/src/lib/app_links.js";
+
+import froca from "./froca.js";
 import { t } from "./i18n.js";
 import toast from "./toast.js";
 import utils from "./utils.js";
@@ -114,12 +117,54 @@ export async function copyHtmlWithToast(html: string, plainText: string = html) 
  * Copies `href` as an `<a class="reference-link">`, which a text note renders as the title, icon
  * and colour of the note it points at. Reports the outcome as a toast.
  *
- * The plain-text flavour is `href` itself, for a Markdown or code note. `ReferenceLink` upcasts
- * only the `href` and resolves the rest through `link.loadReferenceLinkTitle()`, so the markup
- * written here reaches non-Trilium targets alone. The write starts before the label is loaded.
+ * The plain-text flavour is `href` itself. `ReferenceLink` upcasts only the `href` and resolves the
+ * rest through `link.loadReferenceLinkTitle()`, so the markup written here reaches non-Trilium
+ * targets alone. With `isPortable`, the link and the plain text are the address from
+ * {@link getPortableNoteHref} instead, which other applications can open. The write starts before
+ * the label is loaded.
  */
-export function copyReferenceWithToast(href: string) {
-    return copyWhenReady(loadReferenceLink(href), { isHtml: true });
+export function copyReferenceWithToast(href: string, { isPortable = false }: { isPortable?: boolean } = {}) {
+    return copyWhenReady(loadReferenceLink(href, isPortable), { isHtml: true });
+}
+
+/**
+ * Copies a link to the note at `notePath` that another application can open, and reports the
+ * outcome as a toast. The rich form is a reference link with the title of the note, which a text
+ * note takes as one, and the plain form is the address alone.
+ *
+ * The address names the note by `notePath`: an app link in the desktop app, and the address of the
+ * note in a browser.
+ */
+export function copyNoteLinkWithToast(notePath: string) {
+    const note = froca.getNoteFromCache(notePath.slice(notePath.lastIndexOf("/") + 1));
+    const address = getPortableNoteHref(`#${notePath}`);
+
+    return copyHtmlWithToast(toReferenceLinkHtml(address, note?.title ?? address), address);
+}
+
+/**
+ * The link `hash` (`#root/…`) as an address that also works when pasted into another application.
+ * The page of the desktop app has no address another application can open, so the link is an app
+ * link there. The text editor turns both forms back into `hash` on paste.
+ */
+export function getPortableNoteHref(hash: string) {
+    if (!hash.startsWith("#")) {
+        return hash;
+    }
+    if (utils.isElectron()) {
+        return buildNoteAppLink(hash.slice(1), glob.isDev ? DEV_APP_LINK_SCHEME : APP_LINK_SCHEME);
+    }
+    return new URL(hash, document.baseURI).href;
+}
+
+/**
+ * Copies a reference link to `href`, a link inside Trilium (`#root/…`), whose text is `title`, and
+ * reports the outcome as a toast. The link and the plain text are the address from
+ * {@link getPortableNoteHref}, which other applications can open.
+ */
+export function copyReferenceLinkWithToast(href: string, title: string) {
+    const address = getPortableNoteHref(href);
+    return copyHtmlWithToast(toReferenceLinkHtml(address, title), address);
 }
 
 /** The HTML of an `<a class="reference-link">` to `href` whose text is `text`. */
@@ -131,11 +176,13 @@ export function toReferenceLinkHtml(href: string, text: string) {
     return link.outerHTML;
 }
 
-async function loadReferenceLink(href: string): Promise<CopiedContent> {
+async function loadReferenceLink(href: string, isPortable: boolean): Promise<CopiedContent> {
     const { default: link } = await import("./link.js");
     const $link = $("<a>").addClass("reference-link").attr("href", href);
     await link.loadReferenceLinkTitle($link, href);
-    return { html: $link[0].outerHTML, text: href };
+    const address = isPortable ? getPortableNoteHref(href) : href;
+    $link.attr("href", address);
+    return { html: $link[0].outerHTML, text: address };
 }
 
 /**

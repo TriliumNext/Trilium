@@ -53,6 +53,10 @@
                 }
             }
 
+            .word-count {
+                font-variant-numeric: tabular-nums;
+            }
+
             .cursor-position {
                 display: flex;
                 align-items: center;

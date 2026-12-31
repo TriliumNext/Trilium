@@ -1,5 +1,6 @@
-import { REMINDER_HANDLER } from "@triliumnext/commons";
+import { DUE_REMINDER_HANDLER, REMINDER_HANDLER } from "@triliumnext/commons";
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { parseReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
 import { describe, expect, it } from "vitest";
 
 import { formatUtcDateTime } from "../notifications/model.js";
@@ -16,7 +17,6 @@ import {
     getFaultNoticeId,
     type LiveCard
 } from "./payload.js";
-import { parseReminderTag } from "./tags.js";
 
 const KEY = "k3Jd82LmQp0x";
 const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
@@ -28,31 +28,40 @@ const CARD: LiveCard = {
     raisedAtMs: DUE,
     tag: { form: "due", key: KEY, occurrence: "2026-12-16T09:00" },
     noteId: "note1",
+    reminderClass: "reminder",
+    isLonghand: true,
     note: { isProtected: false, title: "John Smith" },
     description: null,
     group: null,
     occurrence: START,
     durationMinutes: null,
-    isAllDay: false
+    isAllDay: false,
+    edge: "start",
+    hasEndNotification: false,
+    priority: "medium"
 };
 
 describe("the live card", () => {
-    it("is persistent and high, with both buttons, and no title without a group", () => {
-        const input = buildLiveCard(CARD, SETTINGS);
-        expect(input).toMatchObject({
-            id: CARD.id,
-            raisedAt: formatUtcDateTime(DUE),
-            noteId: "note1",
-            category: "reminder",
-            type: "persistent",
-            attentionLevel: "high",
-            handler: REMINDER_HANDLER
+    it("is persistent at the level of its priority, with both buttons, and no title without a group",
+        () => {
+            const input = buildLiveCard(CARD, SETTINGS);
+            expect(input).toMatchObject({
+                id: CARD.id,
+                raisedAt: formatUtcDateTime(DUE),
+                noteId: "note1",
+                category: "reminder",
+                type: "persistent",
+                attentionLevel: "medium",
+                handler: REMINDER_HANDLER
+            });
+            expect(parseReminderTag(input.tag ?? "")).toEqual(CARD.tag);
+            expect(input.actions?.map(({ id }) => id)).toEqual([ "snooze", "dismiss" ]);
+            expect(input.title).toBeUndefined();
+            expect(input.description).toBe(`Scheduled for ${format("en-GB", START, true)}.`);
+            for (const priority of [ "low", "high" ] as const) {
+                expect(buildLiveCard({ ...CARD, priority }, SETTINGS).attentionLevel).toBe(priority);
+            }
         });
-        expect(parseReminderTag(input.tag ?? "")).toEqual(CARD.tag);
-        expect(input.actions?.map(({ id }) => id)).toEqual([ "snooze", "dismiss" ]);
-        expect(input.title).toBeUndefined();
-        expect(input.description).toContain(format("en-GB", START, true));
-    });
 
     it("writes the group and the title on one line, and the description cleaned and cut", () => {
         const input = buildLiveCard({
@@ -90,18 +99,75 @@ describe("the live card", () => {
         expect(plain.title).toBeUndefined();
         expect(plain.protectedTitle).toBeUndefined();
         expect(plain.protectedDescription).toBe(plain.description);
+
+        const both = buildLiveCard({ ...protectedCard, hasEndNotification: true }, SETTINGS);
+        expect(both.description).toBe(`Starts at ${format("en-GB", START, true)}.`);
+        expect(both.protectedDescription).toBe(`${both.description}\nBring the cake`);
     });
 
-    it("says when the occurrence is, with its end, in the locale of the options", () => {
-        const withEnd = buildLiveCard({ ...CARD, durationMinutes: 90 }, SETTINGS);
-        expect(withEnd.description).toContain(format("en-GB", START + 90, true));
+    it("says what it is about, the start or the end, in the locale of the options", () => {
+        const meeting = { ...CARD, durationMinutes: 90 };
+        const text = (card: LiveCard, locale = "en-GB") =>
+            buildLiveCard(card, { ...SETTINGS, locale }).description;
+        expect(text(meeting)).toBe(`Scheduled for ${format("en-GB", START, true)}.`);
+        expect(text({ ...meeting, hasEndNotification: true }))
+            .toBe(`Starts at ${format("en-GB", START, true)}.`);
+        expect(text({ ...meeting, edge: "end", hasEndNotification: true }))
+            .toBe(`Ends at ${format("en-GB", START + 90, true)}.`);
 
-        const day = { ...CARD, occurrence: DAY, isAllDay: true, durationMinutes: 24 * 60 };
-        const oneDay = buildLiveCard(day, { ...SETTINGS, locale: "not a locale" });
-        expect(oneDay.description).toContain(format("en", DAY, false));
-        expect(oneDay.description).not.toContain(format("en", DAY + 24 * 60, false));
-        const threeDays = buildLiveCard({ ...day, durationMinutes: 3 * 24 * 60 }, SETTINGS);
-        expect(threeDays.description).toContain(format("en-GB", DAY + 2 * 24 * 60, false));
+        const day = { ...CARD, occurrence: DAY, isAllDay: true, durationMinutes: 3 * 24 * 60 };
+        expect(text(day, "not a locale")).toBe(`Scheduled for ${format("en", DAY, false)}.`);
+        expect(text({ ...day, hasEndNotification: true }))
+            .toBe(`Starts on ${format("en-GB", DAY, false)}.`);
+        expect(text({ ...day, edge: "end", hasEndNotification: true }))
+            .toBe(`Ends on ${format("en-GB", DAY + 2 * 24 * 60, false)}.`);
+    });
+
+    it("puts the text of the date above the description where the reminder notifies twice", () => {
+        const described = { ...CARD, durationMinutes: 90, description: "Stand-up" };
+        expect(buildLiveCard(described, SETTINGS).description).toBe("Stand-up");
+        expect(buildLiveCard({ ...described, hasEndNotification: true }, SETTINGS).description)
+            .toBe(`Starts at ${format("en-GB", START, true)}.\nStand-up`);
+        expect(buildLiveCard({ ...described, edge: "end", hasEndNotification: true }, SETTINGS)
+            .description).toBe(`Ends at ${format("en-GB", START + 90, true)}.\nStand-up`);
+    });
+});
+
+describe("the live card of a due date", () => {
+    const due: LiveCard = { ...CARD, reminderClass: "due", occurrence: DAY, isAllDay: true,
+        durationMinutes: 24 * 60, priority: "high" };
+
+    it("leads with the date, above the description of the reminder", () => {
+        const text = `Due on ${format("en-GB", DAY, false)}.`;
+        expect(buildLiveCard(due, SETTINGS)).toMatchObject({ description: text,
+            attentionLevel: "high", category: "reminder", type: "persistent",
+            handler: DUE_REMINDER_HANDLER });
+        expect(buildLiveCard({ ...due, description: " Second stage\n" }, SETTINGS).description)
+            .toBe(`${text}\nSecond stage`);
+        expect(buildLiveCard({ ...due, occurrence: START, isAllDay: false,
+            durationMinutes: null }, SETTINGS).description)
+            .toBe(`Due on ${format("en-GB", START, true)}.`);
+        const group = buildLiveCard({ ...due, group: "Bills" }, SETTINGS);
+        expect(group.title).toContain("Bills");
+        expect(group.description).toBe(text);
+    });
+
+    it("has a third button for the state of its task, unless it is about a date in a label", () => {
+        const { actions } = buildLiveCard(due, SETTINGS);
+        expect(actions).toEqual([
+            ...buildLiveCard(CARD, SETTINGS).actions ?? [],
+            { id: "mark", caption: "Mark as...", icon: "bx bx-checkbox-checked" }
+        ]);
+        expect(buildLiveCard({ ...due, isLonghand: false }, SETTINGS).actions)
+            .toEqual(actions?.slice(0, 2));
+    });
+
+    it("of a protected note shows the date in public, and its description in a session", () => {
+        const input = buildLiveCard({ ...due, note: { isProtected: true, title: null },
+            description: "Second stage" }, SETTINGS);
+        const text = `Due on ${format("en-GB", DAY, false)}.`;
+        expect(input.description).toBe(text);
+        expect(input.protectedDescription).toBe(`${text}\nSecond stage`);
     });
 });
 

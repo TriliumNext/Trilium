@@ -234,5 +234,18 @@ describe("options service (real DB)", () => {
             // Map and list expose the same set of option names.
             expect(Object.keys(map).length).toBe(all.length);
         });
+
+        it("reads the map from the database before Becca loads", () => {
+            const expected = optionService.getOptionMap();
+            const { options } = becca;
+            becca.options = {} as typeof options;
+            becca.loaded = false;
+            try {
+                expect(optionService.getOptionMap()).toEqual(expected);
+            } finally {
+                becca.options = options;
+                becca.loaded = true;
+            }
+        });
     });
 });

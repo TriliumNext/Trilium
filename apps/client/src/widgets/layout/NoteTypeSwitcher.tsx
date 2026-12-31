@@ -9,10 +9,9 @@ import {
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem, MenuItem } from "../../menus/context_menu";
 import type { TreeCommandNames } from "../../menus/tree_context_menu";
-import attributes from "../../services/attributes";
 import { t } from "../../services/i18n";
 import mime_types from "../../services/mime_types";
-import { applyNotePreset } from "../../services/note_presets";
+import { applyNotePreset, applyTemplate } from "../../services/note_presets";
 import note_types, {
     isCurrentNoteType, MARKDOWN_NOTE_TYPE_MIME, NOTE_TYPES, type NoteTypeData, selectableNoteTypes
 } from "../../services/note_types";
@@ -167,7 +166,7 @@ function switchTo(
     noteId: string,
     { type, mime, templateNoteId, notePreset }: MenuCommandItem<TreeCommandNames>
 ) {
-    if (templateNoteId) return attributes.setRelation(noteId, "template", templateNoteId);
+    if (templateNoteId) return applyTemplate(noteId, templateNoteId);
     if (notePreset) return applyNotePreset(noteId, notePreset);
     if (type) return switchNoteType(noteId, type, mime);
 }

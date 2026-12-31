@@ -1,9 +1,10 @@
 import "./NoteActions.css";
 
 import type {
-    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ConvertToHandwritingResponse,
+    ConvertNoteFormatResponse, ConvertToAttachmentResponse,
     ToggleInParentResponse
 } from "@triliumnext/commons";
+import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -13,7 +14,9 @@ import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
+import { isPluginNoteTypeDrawn } from "../../plugins/plugins";
 import branches from "../../services/branches";
+import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
 import server from "../../services/server";
 import toast from "../../services/toast";
@@ -88,7 +91,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const canBeConvertedToAttachment = note?.isEligibleForConversionToAttachment();
     const isSourceView = noteContext?.viewScope?.viewMode === "source";
     const isSearchable = isSourceView
-        || ["text", "code", "book", "mindMap", "doc", "spreadsheet"].includes(noteType)
+        || ["text", "code", "book", "mindMap", "doc", "spreadsheet", "canvas"].includes(noteType)
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
@@ -171,8 +174,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             >
                 {isMobile && viewStrip}
 
-                {((note.type === "code" && !note.isHandwriting()) || note.noteId === "_backendLog")
-                    && <CodeProperties note={note} />}
+                {hasCodeEditor(note) && <CodeProperties note={note} />}
 
                 {isReadOnly && !isLocked && <>
                     <CommandItem icon="bx bx-pencil" text={t("read-only-info.edit-note")}
@@ -196,6 +198,13 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
                     text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />
+                <CommandItem icon="bx bx-link" text={t("tree-context-menu.copy-link-to-note")}
+                    disabled={!noteContext?.notePath}
+                    command={() => {
+                        if (noteContext?.notePath) {
+                            void copyNoteLinkWithToast(noteContext.notePath);
+                        }
+                    }} />
 
                 <FormDropdownDivider />
 
@@ -227,6 +236,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     command={() => parentComponent?.triggerEvent("showCollectionProperties", { ntxId: noteContext?.ntxId })} />}
 
                 <FormDropdownSubmenu icon="bx bx-wrench" title={t("note_actions.advanced")}>
+                    <DesktopShortcutItem note={note} notePath={noteContext?.notePath} />
                     <CommandItem command="openNoteExternally" icon="bx bx-file-find" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_externally")} title={t("note_actions.open_note_externally_title")} />
                     <CommandItem command="openNoteCustom" icon="bx bx-customize" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_custom")} />
                     <CommandItem command="showNoteSource" icon="bx bx-code" disabled={!hasSource} text={t("note_actions.note_source")} />
@@ -247,6 +257,11 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
 
                 <FormDropdownDivider />
 
+                <CommandItem icon="bx bx-alarm" text={t("reminder_dialog.set_reminder")}
+                    disabled={isInOptionsOrHelp}
+                    command={() => parentComponent?.triggerCommand("showReminderDialog", {
+                        noteId: note.noteId
+                    })} />
                 <CommandItem icon="bx bx-trash destructive-action-icon" text={t("note_actions.delete_note")} destructive
                     disabled={isInOptionsOrHelp}
                     command={() => branches.deleteNotes([note.getParentBranches()[0].branchId])}
@@ -254,6 +269,14 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             </Dropdown>
         </>
     );
+}
+
+/** Whether the note edits its source in a code editor, which honours its `#wrapLines` label. */
+function hasCodeEditor(note: FNote) {
+    return (note.type === "code" && !note.isHandwriting())
+        || note.type === "mermaid"
+        || (note.type === "plugin" && isPluginNoteTypeDrawn(note.mime))
+        || note.noteId === "_backendLog";
 }
 
 function CodeProperties({ note }: { note: FNote }) {
@@ -281,6 +304,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     const [ isShared, switchShareState ] = useShareState(note);
     const [ isTemplate, setIsTemplate ] = useNoteLabelBoolean(note, "template");
     const [ isFullContentWidth, setIsFullContentWidth ] = useNoteLabelBoolean(note, "fullContentWidth");
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const isProtected = useNoteProperty(note, "isProtected");
 
     useEffect(() => {
@@ -307,6 +331,13 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
                 icon="bx bx-expand-horizontal"
                 title={t("full_content_width_switch.title")}
                 currentValue={isFullContentWidth} onChange={setIsFullContentWidth}
+            />
+        }
+        {isAlwaysLightNoteType(note.type, note.mime) &&
+            <FormListToggleableItem
+                icon="bx bx-sun"
+                title={t("always_light_switch.title")}
+                currentValue={isAlwaysLight} onChange={setIsAlwaysLight}
             />
         }
         {isMobile && <>
@@ -435,6 +466,24 @@ export function CommandItem({ icon, text, title, command, disabled }: { icon: st
     >{text}</FormListItem>;
 }
 
+/** A component of its own, so that `getIconSizes()` runs only once the submenu is open. */
+function DesktopShortcutItem({ note, notePath }: {
+    note: FNote;
+    notePath: string | null | undefined;
+}) {
+    if (!window.electronApi?.noteShortcuts.getIconSizes().length) {
+        return null;
+    }
+    return <CommandItem icon="bx bx-desktop" text={t("note_actions.create_desktop_shortcut")}
+        disabled={!notePath}
+        command={async () => {
+            if (notePath) {
+                const { createShortcutOnDesktop } = await import("../../services/note_shortcuts");
+                await createShortcutOnDesktop(note, notePath);
+            }
+        }} />;
+}
+
 function ConvertToAttachment({ note }: { note: FNote }) {
     return (
         <FormListItem
@@ -504,19 +553,10 @@ function ConvertToHandwriting({ note }: { note: FNote }) {
         <FormListItem
             icon="bx bx-pencil"
             onClick={async () => {
-                const { default: dialog } = await import("../../services/dialog");
-                const warning = <p className="pre-wrap-text">{t("note_actions.convert_to_handwriting_warning")}</p>;
-                if (!(await dialog.confirm(warning))) {
-                    return;
-                }
-
-                const { skippedElements } = await server.post<ConvertToHandwritingResponse>(
-                    `notes/${note.noteId}/convert-to-handwriting`);
-                await ws.waitForMaxKnownEntityChangeId();
-                toast.showMessage(t("note_actions.convert_to_handwriting_successful"));
-                if (skippedElements) {
-                    toast.showMessage(t("note_actions.convert_to_handwriting_skipped", { count: skippedElements }));
-                }
+                const { convertToHandwriting } = await import(
+                    "../type_widgets/handwriting/handwriting_files"
+                );
+                await convertToHandwriting(note.noteId);
             }}
         >{t("note_actions.convert_to_handwriting")}</FormListItem>
     );

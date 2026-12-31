@@ -5,6 +5,7 @@ import becca from "../../becca/becca.js";
 import type BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { ValidationError } from "../../errors.js";
+import { getPluginNoteTypeExtension } from "../plugins.js";
 import type TaskContext from "../task_context.js";
 import { escapeHtml, getContentDisposition, getNoteFileExtension } from "../utils/index.js";
 import { renderTextNoteToDocx } from "./docx.js";
@@ -102,7 +103,8 @@ export function mapByNoteType(note: BNote, content: string | Uint8Array, format:
         // Any other note type is its stored content as it is; a type without a format of its own
         // is a `.dat` file rather than a zero-byte `.undefined`.
         payload = content;
-        extension = getNoteFileExtension(note.type, note.mime) ?? "dat";
+        extension = getNoteFileExtension(note.type, note.mime)
+            ?? (note.type === "plugin" ? getPluginNoteTypeExtension(note.mime) : undefined) ?? "dat";
         mime = RAW_EXPORT_MIMES[note.type] ?? (note.mime || "application/octet-stream");
     }
 

@@ -37,7 +37,7 @@
         "url": "https://opencollective.com/splitjs"
     },
     "devDependencies": {
-        "@rollup/plugin-buble": "1.0.3",
+        "@rollup/plugin-buble": "1.1.0",
         "happy-dom": "21.0.4",
         "vitest": "5.1.2"
     }

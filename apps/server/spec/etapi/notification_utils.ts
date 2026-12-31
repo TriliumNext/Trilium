@@ -1,3 +1,4 @@
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     becca, cls, getLog, getSql, note_service as noteService, notifications,
     sync_update as syncUpdateService, utils
@@ -39,7 +40,10 @@ export function getById(id: string) {
     return cls.init(() => notifications.getNotificationService().getById(id));
 }
 
-/** Empties the four notification tables, their entity changes and their maps in Becca. */
+/**
+ * Empties the four notification tables, their entity changes and their maps in Becca, and drops
+ * the kept read of the view, which a deletion without an entity change leaves stale.
+ */
 export function clearNotifications() {
     cls.init(() => sql.transactional(() => {
         for (const table of NOTIFICATION_TABLES) {
@@ -51,6 +55,7 @@ export function clearNotifications() {
     becca.notificationMarks = {};
     becca.notificationPrivateTexts = {};
     becca.notificationChannelRecords = {};
+    notifications.getBackendNotificationHost().watcher.dropKeptView();
 }
 
 /**
@@ -59,9 +64,11 @@ export function clearNotifications() {
  */
 export function raiseReminderCard(
     reminder: string,
-    { writtenAtMs, nowMs, zone }: { writtenAtMs: number; nowMs: number; zone: string }
+    { writtenAtMs, nowMs, zone, reminderClass }: {
+        writtenAtMs: number; nowMs: number; zone: string; reminderClass?: ReminderClassName
+    }
 ) {
-    const note = createReminderNote(reminder, { writtenAtMs, title: "Reminder" });
+    const note = createReminderNote(reminder, { writtenAtMs, title: "Reminder", reminderClass });
     const [ card ] = raiseReminderCards(note, { zone, nowMs });
     if (!card) {
         throw new Error("The reminder raised no card.");

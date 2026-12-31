@@ -45,7 +45,7 @@ backend has no window, so `api.notifications` of a backend script takes `shared`
 `protectedDescription`, `icon`, `noteId`, `progress`, `progressLabel`, `actions`, `handler` and
 `sensitive`. There is no `id` (the handle makes one of 16 characters), no `link`, `tag`,
 `category`, `type`, `attentionLevel` or `raisedAt`; the card uses the icon and the title of the
-`general` category by default.
+note of `noteId` by default, and those of the `general` category without a note.
 
 `checkTransientInput()` checks each field as for a raise
 ([stored-notifications.md](stored-notifications.md)), in both scopes. A title is required unless
