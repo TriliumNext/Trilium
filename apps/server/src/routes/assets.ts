@@ -1,5 +1,5 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { existsSync } from "fs";
 import path from "path";
 import type serveStatic from "serve-static";
@@ -28,10 +28,14 @@ async function register(app: express.Application) {
     const srcRoot = path.join(__dirname, "..", "..");
     const resourceDir = getResourceDir();
 
-    const rootLimiter = rateLimit({
-        windowMs: 15 * 60 * 1000, // 15 minutes
-        max: 100 // limit each IP to 100 requests per windowMs
-    });
+    // `trilium-plugin dev` and `test` set `TRILIUM_NO_RATE_LIMIT`: their local instance reloads
+    // the page more often than the limit allows.
+    const rootLimiter: express.RequestHandler = process.env.TRILIUM_NO_RATE_LIMIT === "true"
+        ? (_req, _res, next) => next()
+        : rateLimit({
+            windowMs: 15 * 60 * 1000, // 15 minutes
+            max: 100 // limit each IP to 100 requests per windowMs
+        });
 
     const clientFonts = express.static(path.join(getClientDir(), "fonts"), STATIC_OPTIONS);
     app.use(`/share/assets/fonts/`, clientFonts);

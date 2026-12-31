@@ -146,6 +146,30 @@ describe("VimStatusLine", () => {
             .toEqual([ [ "vim-mode", "vim_mode.normal" ] ]);
     });
 
+    it("draws the hints of a message as keys, its text to type as code, and what is typed in bold",
+        () => {
+        act(() => render(<VimStatusLine status={{
+            ...OFF,
+            message: {
+                text: "unused", isLong: false,
+                hints: [
+                    { keys: [ "$1" ], isLiteral: true, description: "the first group" },
+                    {
+                        keys: [ "Esc" ], description: "find, replace, flags",
+                        emphasis: { start: 6, end: 13 }
+                    }
+                ]
+            }
+        }} />, container));
+        const message = container.querySelector(".vim-message.tn-shortcut-hints-kbd");
+        expect(message?.textContent).toBe("$1the first groupEscfind, replace, flags");
+        expect([ ...message?.querySelectorAll("code, kbd") ?? [] ]
+            .map((key) => [ key.tagName, key.textContent ]))
+            .toEqual([ [ "CODE", "$1" ], [ "KBD", "Esc" ] ]);
+        expect([ ...message?.querySelectorAll("strong") ?? [] ].map((part) => part.textContent))
+            .toEqual([ "replace" ]);
+    });
+
     it("tells how to stop a recording, and leaves the pending keys to the hint strip", () => {
         mocks.areHintsEnabled = true;
         const hints = { kind: "command" as const, typedKeys: [ "d" ], hints: [] };
@@ -458,8 +482,10 @@ function createVim(initial: VimStatus) {
     const vim = {
         status: initial,
         listeners,
-        on: (_event: string, callback: () => void) => listeners.add(callback),
-        off: (_event: string, callback: () => void) => listeners.delete(callback),
+        watchStatus(callback: () => void) {
+            listeners.add(callback);
+            return () => listeners.delete(callback);
+        },
         setStatus(status: VimStatus) {
             vim.status = status;
             for (const listener of listeners) {

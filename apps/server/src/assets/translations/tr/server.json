@@ -65,7 +65,22 @@
     "copy-without-formatting": "Seçili metni biçimlendirme olmadan kopyala",
     "force-save-revision": "Etkin notun yeni bir revizyonunun zorla oluşturulmasını/kaydedilmesini sağla",
     "save-named-revision": "Etkin notun adlandırılmış bir revizyonunu kaydet",
-    "toggle-zen-mode": "Zen modunu etkinleştirir/devre dışı bırakır (daha odaklı düzenleme için minimal arayüz)"
+    "toggle-zen-mode": "Zen modunu etkinleştirir/devre dışı bırakır (daha odaklı düzenleme için minimal arayüz)",
+    "move-tab-left": "Etkin sekmeyi bir konum sola taşı",
+    "move-tab-right": "Etkin sekmeyi bir konum sağa taşı",
+    "show-space-usage": "\"Alan Kullanımı\" sayfasını aç",
+    "note-panels": "Not panelleri",
+    "show-note-map": "Notun not haritasını açılır pencerede gösterir",
+    "focus-collection-properties": "Odağı koleksiyonun görünüm türü seçicisine taşır",
+    "focus-formatting-toolbar": "Odağı sabit biçimlendirme araç çubuğu ile düzenleyici arasında taşır",
+    "create-new-split": "Etkin bölmenin sağında yeni boş bir bölme aç",
+    "close-active-split": "Sekmenin diğer bölmelerini açık tutarak etkin bölmeyi kapat",
+    "focus-split-left": "Odağı etkin bölmenin solundaki bölmeye taşı",
+    "focus-split-right": "Odağı etkin bölmenin sağındaki bölmeye taşı",
+    "split-view": "Bölünmüş görünüm",
+    "move-split-left": "Etkin bölmeyi solundakiyle yer değiştir; not taşınır ve odak onu izler",
+    "move-split-right": "Etkin bölmeyi sağındakiyle yer değiştir; not taşınır ve odak onu izler",
+    "peek-left-pane": "Not ağacını içeriğin üzerinde duran geçici bir panel olarak göz at"
   },
   "keyboard_action_names": {
     "clone-notes-to": "Notları Şuraya Kopyala",
@@ -155,7 +170,30 @@
     "reset-zoom-level": "Yakınlaştırma Düzeyini Sıfırla",
     "copy-without-formatting": "Biçimlendirme Olmadan Kopyala",
     "force-save-revision": "Revizyonu Zorla Kaydet",
-    "save-named-revision": "Adlandırılmış Revizyon Kaydet"
+    "save-named-revision": "Adlandırılmış Revizyon Kaydet",
+    "duplicate-note": "Notu Alt Notları Olmadan Çoğalt",
+    "move-tab-left": "Sekmeyi Sola Taşı",
+    "move-tab-right": "Sekmeyi Sağa Taşı",
+    "show-space-usage": "Alan Kullanımını Göster",
+    "focus-formatting-toolbar": "Biçimlendirme Araç Çubuğuna Odaklan",
+    "show-basic-properties": "Temel Özellikleri Göster",
+    "focus-collection-properties": "Koleksiyon Özelliklerine Odaklan",
+    "focus-file-actions": "Dosya Eylemlerine Odaklan",
+    "focus-image-actions": "Görsel Eylemlerine Odaklan",
+    "toggle-owned-attributes": "Sahip Olunan Özellikleri Aç/Kapat",
+    "toggle-inherited-attributes": "Devralınan Özellikleri Aç/Kapat",
+    "toggle-promoted-attributes": "Öne Çıkarılmış Özellikleri Aç/Kapat",
+    "show-note-map": "Not Haritasını Göster",
+    "show-note-info": "Not Bilgilerini Göster",
+    "show-note-paths": "Not Yollarını Göster",
+    "toggle-similar-notes": "Benzer Notları Aç/Kapat",
+    "create-new-split": "Yeni Bölme Oluştur",
+    "close-active-split": "Etkin Bölmeyi Kapat",
+    "move-split-left": "Bölmeyi Sola Taşı",
+    "move-split-right": "Bölmeyi Sağa Taşı",
+    "focus-split-left": "Soldaki Bölmeye Odaklan",
+    "focus-split-right": "Sağdaki Bölmeye Odaklan",
+    "peek-left-pane": "Ağaç Panosuna Göz At"
   },
   "login": {
     "title": "Oturum Açma",
@@ -226,7 +264,7 @@
   "hidden-subtree": {
     "root-title": "Gizli Notlar",
     "search-history-title": "Arama Geçmişi",
-    "note-map-title": "Not Haritası",
+    "note-map-title": "Genel Not Haritası",
     "sql-console-history-title": "SQL Konsolu Geçmişi",
     "llm-chat-history-title": "Yapay Zeka Sohbet Geçmişi",
     "shared-notes-title": "Paylaşılan Notlar",
@@ -295,23 +333,39 @@
     "localization": "Dil ve Bölge",
     "inbox-title": "Gelen Kutusu",
     "tab-switcher-title": "Sekme Değiştirici",
-    "sidebar-chat-title": "Yapay Zeka Sohbeti"
+    "sidebar-chat-title": "Yapay Zeka Sohbeti",
+    "space-usage-title": "Alan Kullanımı",
+    "plugins-title": "Eklentiler",
+    "database-title": "Veritabanı",
+    "record-meeting-title": "Toplantıyı yazıya dök",
+    "transcription-title": "Yazıya dökme",
+    "resources-title": "İndirilen kaynaklar"
   },
   "notes": {
     "new-note": "Yeni not",
     "duplicate-note-suffix": "(çoğaltma)",
-    "duplicate-note-title": "{{- noteTitle }} {{ duplicateNoteSuffix }}"
+    "duplicate-note-title": "{{- noteTitle }} {{ duplicateNoteSuffix }}",
+    "delete-notes-failed": "Notlar silinemedi: {{- message}}"
   },
   "note_conversion": {
     "revision_before_markdown": "Markdown'a dönüştürmeden önce",
-    "revision_before_text": "Metin Notuna dönüştürmeden önce"
+    "revision_before_text": "Metin Notuna dönüştürmeden önce",
+    "revision_before_handwriting": "El Yazısı Notuna dönüştürmeden önce"
   },
   "backend_log": {
     "log-does-not-exist": "'{{ fileName }}' arka uç günlük dosyası (henüz) mevcut değil.",
-    "reading-log-failed": "'{{ fileName }}' arka uç günlük dosyası okunamadı."
+    "reading-log-failed": "'{{ fileName }}' arka uç günlük dosyası okunamadı.",
+    "earlier-entries-omitted": "Bu günlük tamamı gösterilemeyecek kadar uzun, bu yüzden ilk {{size}} MiB atlandı. Günlüğün tamamı {{fileName}} dosyasında.",
+    "log-file-unavailable": "Günlük dosyası açılamadı, bu yüzden yalnızca bellekte tutulan son kayıtlar gösteriliyor. Trilium dosyayı açmayı denemeye devam eder ve açabildiğinde bu kayıtları ona yazar."
   },
   "content_renderer": {
-    "note-cannot-be-displayed": "Bu not türü görüntülenemez."
+    "note-cannot-be-displayed": "Bu not türü görüntülenemez.",
+    "included-note-requires-credentials": "Bu dahil edilen not parola korumalı olduğu için burada görüntülenemiyor.",
+    "content-not-available": "Bu içerik kullanılamıyor.",
+    "broken-block-reference": "Bozuk başvuru",
+    "untitled-block": "Blok",
+    "play-video": "Videoyu oynat",
+    "play-audio": "Sesi oynat"
   },
   "onenote_import": {
     "root-title": "OneNote içe aktarımı",
@@ -377,7 +431,8 @@
     "unable-to-export-message": "Geçerli not PDF olarak dışa aktarılamadı.",
     "unable-to-export-title": "PDF olarak dışa aktarılamıyor",
     "unable-to-save-message": "Seçilen dosyaya yazılamadı. Tekrar deneyin veya başka bir hedef seçin.",
-    "unable-to-print": "Not yazdırılamıyor"
+    "unable-to-print": "Not yazdırılamıyor",
+    "render-timeout": "Not {{seconds}} saniye içinde işlenmeyi tamamlamadı."
   },
   "tray": {
     "tooltip": "Trilium Notes",
@@ -417,7 +472,23 @@
     "toggle-navigation": "Gezinmeyi Aç/Kapat",
     "toggle-toc": "İçindekiler'i Aç/Kapat",
     "logo-alt": "Logo",
-    "login": "Oturum Aç"
+    "login": "Oturum Aç",
+    "appearance": "Görünüm",
+    "theme-light": "Aydınlık",
+    "theme-dark": "Koyu",
+    "theme-system": "Sistem",
+    "theme-current": "Görünüm: {{- theme}}",
+    "subpages-of": "{{- title}} alt sayfaları",
+    "hidden-subpages_one": "Ağaçta gizlenen {{count}} alt sayfa",
+    "hidden-subpages_other": "Ağaçta gizlenen {{count}} alt sayfa",
+    "tab-title": "Sekme başlığı",
+    "heading-link": "Bu Bölümün Bağlantısı",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "page-navigation": "Önceki ve sonraki sayfalar",
+    "previous-tabs": "Önceki sekmelere kaydır",
+    "next-tabs": "Sonraki sekmelere kaydır",
+    "copy-code": "Kodu kopyala"
   },
   "hidden_subtree_templates": {
     "text-snippet": "Metin Parçacığı",
@@ -447,7 +518,8 @@
     "presentation_slide": "Sunum slaydı",
     "presentation_slide_first": "İlk slayt",
     "presentation_slide_second": "İkinci slayt",
-    "dashboard": "Kontrol Paneli"
+    "dashboard": "Kontrol Paneli",
+    "ai-quick-action": "Yapay Zekâ Hızlı Eylemi"
   },
   "sql_init": {
     "db_not_initialized_desktop": "Veritabanı başlatılmadı, lütfen ekrandaki talimatları izleyin.",
@@ -463,7 +535,8 @@
       "cannot-compare-with": "\"{{- token}}\" ile karşılaştırılamıyor. Değişmez bir değer aramak için tırnak kullanın: \"{{- token}}\"",
       "misplaced-expression": "Yanlış konumlandırılmış veya eksik ifade \"{{- token}}\"",
       "fulltext-after-expression": "\"{{- token}}\" geçerli bir ifade değil. Metin aramak için, özellik filtrelerinden önce yerleştirin (örn. \"#label {{- token}}\" yerine \"{{- token}} #label\").",
-      "unrecognized-expression": "Tanınmayan ifade \"{{- token}}\""
+      "unrecognized-expression": "Tanınmayan ifade \"{{- token}}\"",
+      "regex-not-allowed": "\"%=\" düzenli ifade işleci burada kullanılamaz."
     }
   },
   "backup-password-dialog": {
@@ -494,5 +567,70 @@
     "sql-console-warning": "SQL konsolu, veritabanına karşı rastgele SQL sorgularının çalıştırılmasına izin verir.",
     "lan-access": "ağ erişimi",
     "lan-access-warning": "Uygulama ve paylaşılan notlarınız ağ üzerinden sunulacak — bu bilgisayardaki bir tarayıcıdan ve yerel ağınızdaki diğer cihazlardan erişilebilir."
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}} (açıklamalar)"
+  },
+  "open_custom": {
+    "choose_application": "Dosyayı açmak için bir uygulama seçin.",
+    "applications_filter": "Uygulamalar"
+  },
+  "open-executable-dialog": {
+    "title": "Programı aç",
+    "message": "\"{{- name}}\" açılsın mı?",
+    "detail": "{{- path}}\n\nBu dosya bilgisayarınızda bir program çalıştırabilir. Yalnızca bu bağlantıyı kendiniz oluşturduysanız ve dosyaya güveniyorsanız açın.",
+    "cancel": "İptal",
+    "open": "Aç"
+  },
+  "setup-window": {
+    "getting-started": "Başlarken - Trilium Notes",
+    "start-over": "Baştan Başla - Trilium Notes"
+  },
+  "start-over-dialog": {
+    "title": "Baştan başla",
+    "message": "Trilium yeniden başlatılıp kurulum ekranına dönülsün mü?",
+    "detail": "Önce mevcut bilgi tabanınızın bir yedeği size sunulacak. Yeni bir bilgi tabanı oluşturmayı, bir yedeği geri yüklemeyi veya başka bir cihazdan eşitlemeyi seçene kadar hiçbir şey silinmez.\n\nBunu sizden bir betik veya tanımadığınız bir not istediyse devam etmeyin.",
+    "cancel": "İptal",
+    "confirm": "Yeniden başlat ve baştan başla"
+  },
+  "transcription": {
+    "already-recording": "Bir toplantı zaten yazıya dökülüyor.",
+    "note-not-found": "Toplantı notu artık yok.",
+    "start-failed": "Yazıya dökme başlatılamadı: {{- message}}",
+    "stopped-unexpectedly": "Yazıya dökme beklenmedik şekilde durdu. O ana kadar yazıya dökülenler korunur.",
+    "save-locked": "Korumalı oturum kilitliyken döküm kaydedilemez. Yazıya dökme dökümü tutar ve Trilium açık kaldığı sürece korumalı oturuma girdiğinizde kaydeder.",
+    "save-failed": "Döküm kaydedilemedi: {{- message}} Yazıya dökme dökümü tutar ve bir sonraki cümlede yeniden dener.",
+    "capture-lost": "Ses artık yakalanamadığı için yazıya dökme durdu. O ana kadar yazıya dökülenler korunur.",
+    "attachment-title": "Döküm",
+    "model-not-downloaded": "Konuşma tanıma modeli henüz indirilmedi. İndirmek için başlatıcıdan bir kayıt başlatın.",
+    "recognizer-int8-title": "Parakeet TDT 0.6B v3",
+    "recognizer-fp32-title": "Parakeet TDT 0.6B v3, yüksek doğruluk",
+    "recognizer-description": "NVIDIA'nın 25 Avrupa dilini destekleyen bir konuşma tanıma modeli. Tanıma tamamen bu cihazda çalışır, bu yüzden kayıtlarınız cihazdan hiç çıkmaz.",
+    "vad-title": "Silero VAD",
+    "vad-description": "Sesteki konuşmayı algılamak için kullanılır; böylece yalnızca konuşma içeren bölümler yazıya dökülür.",
+    "speaker-title": "TitaNet small",
+    "speaker-description": "Konuşmacıları ayırt etmek için kullanılır; böylece dökümde kimin ne söylediğini görebilirsiniz."
+  },
+  "resources": {
+    "unknown": "{{id}} adında bir kaynak yok.",
+    "http-error": "{{name}} indirmesi HTTP {{status}} durum koduyla başarısız oldu.",
+    "size-mismatch": "{{name}} beklenen boyutta değil.",
+    "hash-mismatch": "{{name}} beklenen sağlama toplamıyla eşleşmediği için atıldı.",
+    "delete-while-downloading": "{{- title}} indiriliyor. Silmeden önce indirmeyi iptal edin.",
+    "not-foreign": "{{- name}}, kaynaklar klasöründe kullanılmayan bir kayıt değil.",
+    "stalled": "{{name}} indirmesi durdu: {{seconds}} saniyedir hiçbir veri gelmedi. Bağlantınızı denetleyip yeniden deneyin."
+  },
+  "share_target": {
+    "default-title": "Paylaşılan içerik",
+    "nothing-to-share": "Paylaşılacak bir şey yok: metin, bağlantı veya dosya alınmadı.",
+    "rejected": "Paylaşım reddedildi: {{- reason}}",
+    "other-page": "Bu adrese yalnızca sistem paylaşım menüsü içerik gönderebilir."
+  },
+  "llm_providers": {
+    "flatpak_sandbox": "Trilium bir Flatpak olarak çalıştığı için {{- cli}} gibi korumalı alanının dışında kurulu programları başlatamaz. {{- cli}} kullanmak için:\n\n1. Onu bu bilgisayara kurun ve bir terminalden oturum açın.\n2. Bir terminalde şunu çalıştırarak Trilium'un korumalı alanı dışındaki programları başlatmasına izin verin:\n\n{{- grantCommand}}\n\n3. Trilium'u yeniden başlatın.\n\nBu, Trilium'a bilgisayarınızda Flatpak dışındaki bir kurulumla aynı erişimi verir. Geri almak için şunu çalıştırın:\n\n{{- revokeCommand}}"
+  },
+  "revisions": {
+    "draft_description": "Kaydedilmemiş değişiklikler",
+    "fragment_description": "Bir alıntıdaki kaydedilmemiş değişiklikler"
   }
 }

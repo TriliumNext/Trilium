@@ -12,6 +12,7 @@ export interface ToastNoteReference {
 
 export interface ToastOptions {
     id?: string;
+    /** A boxicons name, such as `trash`, or a list of classes, such as `bx bx-trash`. */
     icon: string;
     title?: string;
     message: string;
@@ -43,6 +44,13 @@ export interface ToastOptions {
      * user. Useful for resetting state that accumulated while the toast was live (see {@link notes}).
      */
     onRemove?: () => void;
+    /**
+     * Makes the toast clickable: a click on it outside its buttons and links runs this, as the
+     * default action of what it shows.
+     */
+    onClick?: (api: { dismissToast: () => void }) => void;
+    /** Invoked when the user closes the toast with its close button, before {@link onRemove}. */
+    onDismiss?: () => void;
     buttons?: {
         text: string;
         onClick: (api: { dismissToast: () => void }) => void;
@@ -151,6 +159,22 @@ export function showUnhandledError(message: string, stack?: string) {
             }
         } ] : undefined,
         timeout: 20_000
+    });
+}
+
+/**
+ * Tells the user that sync stopped because of data that it cannot reconcile. The backend broadcasts
+ * this once, and a sync that the user starts gets it as its answer, so both share one toast.
+ *
+ * @param sectors the affected data as `entityName/sector`, which an older backend does not name.
+ */
+export function showSyncStopped(sectors: string[] = []) {
+    showPersistent({
+        id: "sync-stopped",
+        title: t("ws.sync-hash-check-failed-title"),
+        icon: "bx bx-error-circle",
+        message: t("ws.sync-hash-check-failed", { sectors: sectors.join(", ") }),
+        timeout: 50 * 60000
     });
 }
 

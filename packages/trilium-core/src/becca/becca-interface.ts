@@ -12,8 +12,13 @@ import type { AttachmentRow, BlobRow, RevisionRow } from "@triliumnext/commons";
 import BBlob from "./entities/bblob.js";
 import BRecentNote from "./entities/brecent_note.js";
 import type AbstractBeccaEntity from "./entities/abstract_becca_entity.js";
+import type BNotification from "./entities/bnotification.js";
+import type BNotificationChannelRecord from "./entities/bnotification_channel_record.js";
+import type BNotificationMark from "./entities/bnotification_mark.js";
+import type BNotificationPrivateText from "./entities/bnotification_private_text.js";
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
+import { getMarkIds } from "../services/notifications/model.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -30,6 +35,19 @@ export default class Becca {
     attributeIndex!: Record<string, Set<BAttribute>>;
     options!: Record<string, BOption>;
     etapiTokens!: Record<string, BEtapiToken>;
+    notifications!: Record<string, BNotification>;
+    /**
+     * The generations of each notification ID in `notifications`, built again when `notifications`
+     * is another map than `source`. A generation's `notificationId` names its ID, so a row never
+     * moves to another ID.
+     */
+    private notificationIndex: {
+        source: Record<string, BNotification>;
+        byId: Map<string, Map<string, BNotification>>;
+    } | null = null;
+    notificationMarks!: Record<string, BNotificationMark>;
+    notificationPrivateTexts!: Record<string, BNotificationPrivateText>;
+    notificationChannelRecords!: Record<string, BNotificationChannelRecord>;
 
     allNoteSetCache: NoteSet | null;
 
@@ -59,6 +77,10 @@ export default class Becca {
         this.attributeIndex = {};
         this.options = {};
         this.etapiTokens = {};
+        this.notifications = {};
+        this.notificationMarks = {};
+        this.notificationPrivateTexts = {};
+        this.notificationChannelRecords = {};
 
         this.dirtyNoteSetCache();
 
@@ -221,6 +243,78 @@ export default class Becca {
 
     getEtapiToken(etapiTokenId: string): BEtapiToken | null {
         return Object.hasOwn(this.etapiTokens, etapiTokenId) ? this.etapiTokens[etapiTokenId] : null;
+    }
+
+    getNotification(notificationId: string): BNotification | null {
+        return Object.hasOwn(this.notifications, notificationId)
+            ? this.notifications[notificationId]
+            : null;
+    }
+
+    getNotificationMark(markId: string): BNotificationMark | null {
+        return Object.hasOwn(this.notificationMarks, markId)
+            ? this.notificationMarks[markId]
+            : null;
+    }
+
+    getNotificationPrivateText(notificationId: string): BNotificationPrivateText | null {
+        return Object.hasOwn(this.notificationPrivateTexts, notificationId)
+            ? this.notificationPrivateTexts[notificationId]
+            : null;
+    }
+
+    getNotificationChannelRecord(recordId: string): BNotificationChannelRecord | null {
+        return Object.hasOwn(this.notificationChannelRecords, recordId)
+            ? this.notificationChannelRecords[recordId]
+            : null;
+    }
+
+    /** The stored generations of a notification ID, in the order of `notifications`. */
+    getNotificationGenerations(id: string): BNotification[] {
+        const generations = this.getNotificationIndex().get(id);
+        return generations ? [ ...generations.values() ] : [];
+    }
+
+    /** Adds a notification that `notifications` holds to the index of generations. */
+    indexNotification(notification: BNotification) {
+        const index = this.notificationIndex;
+        if (index?.source !== this.notifications) {
+            return;
+        }
+        let generations = index.byId.get(notification.id);
+        if (!generations) {
+            generations = new Map();
+            index.byId.set(notification.id, generations);
+        }
+        generations.set(notification.notificationId, notification);
+    }
+
+    private getNotificationIndex() {
+        if (this.notificationIndex?.source !== this.notifications) {
+            this.notificationIndex = { source: this.notifications, byId: new Map() };
+            for (const notification of Object.values(this.notifications)) {
+                this.indexNotification(notification);
+            }
+        }
+        return this.notificationIndex.byId;
+    }
+
+    /** Drops an erased notification from the cache, with its marks and its private text. */
+    removeNotification(notificationId: string) {
+        const known = this.getNotification(notificationId);
+        const index = this.notificationIndex;
+        if (known && index?.source === this.notifications) {
+            const generations = index.byId.get(known.id);
+            generations?.delete(notificationId);
+            if (generations?.size === 0) {
+                index.byId.delete(known.id);
+            }
+        }
+        delete this.notifications[notificationId];
+        for (const markId of getMarkIds(notificationId)) {
+            delete this.notificationMarks[markId];
+        }
+        delete this.notificationPrivateTexts[notificationId];
     }
 
     getEntity<T extends AbstractBeccaEntity<T>>(entityName: string, entityId: string): AbstractBeccaEntity<T> | null {

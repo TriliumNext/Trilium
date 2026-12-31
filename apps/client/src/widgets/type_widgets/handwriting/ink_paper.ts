@@ -17,6 +17,10 @@ export interface PaperScene {
     backgroundColor: string;
     /** The theme's `--note-list-view-content-background` around the pages, if it has one. */
     deskColor: string | undefined;
+    /** The theme's `--handwriting-page-edge-color`, which draws the edges of the pages opaque. */
+    edgeColor: string | undefined;
+    /** The theme's `--handwriting-paper-color`, which draws the paper's lines and dots opaque. */
+    paperColor?: string;
 }
 
 /**
@@ -105,8 +109,8 @@ export function drawPaper(
         ctx.beginPath();
         ctx.rect(x, y, width, height);
         ctx.clip();
-        ctx.fillStyle = scene.textColor;
-        ctx.globalAlpha = PAGE_EDGE_ALPHA;
+        ctx.fillStyle = scene.edgeColor ?? scene.textColor;
+        ctx.globalAlpha = scene.edgeColor ? 1 : PAGE_EDGE_ALPHA;
         ctx.fillRect(left - edge, top - edge, right - left + 2 * edge, bottom - top + 2 * edge);
         ctx.globalAlpha = 1;
         ctx.fillStyle = scene.backgroundColor;
@@ -139,6 +143,9 @@ function drawPattern(
 ) {
     if (scene.paper === "blank") return;
     const { scale } = scene;
+    const paperColor = scene.paperColor ?? PAPER_COLOR;
+    const lineAlpha = scene.paperColor ? 1 : PAPER_LINE_ALPHA;
+    const dotAlpha = scene.paperColor ? 1 : DOT_ALPHA;
     const thickness = Math.max(1, Math.round(scene.dpr));
     // The device positions of the lines at world `start + k * step` in `from`..`from + length`,
     // and between world `min` and `max`.
@@ -185,8 +192,8 @@ function drawPattern(
     };
 
     if (scene.paper === "ruled") {
-        ctx.fillStyle = PAPER_COLOR;
-        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(PAPER_STEP);
+        ctx.fillStyle = paperColor;
+        ctx.globalAlpha = lineAlpha * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         const rules = page
             ? lines(originY, y, height, RULED_HEADER, PAPER_STEP, RULED_HEADER, page.height - RULED_FOOTER)
@@ -195,8 +202,8 @@ function drawPattern(
             ctx.fillRect(x, py, width, thickness);
         }
     } else if (scene.paper === "grid") {
-        ctx.fillStyle = PAPER_COLOR;
-        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(PAPER_STEP);
+        ctx.fillStyle = paperColor;
+        ctx.globalAlpha = lineAlpha * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         for (const py of gridLines(originY, y, height, page?.height ?? 0, PAPER_STEP)) {
             ctx.fillRect(x, py, width, thickness);
@@ -206,16 +213,16 @@ function drawPattern(
         }
     } else if (scene.paper === "isometric_grid") {
         const column = PAPER_STEP * ISOMETRIC_COLUMN;
-        ctx.fillStyle = PAPER_COLOR;
-        ctx.globalAlpha = PAPER_LINE_ALPHA * fade(column);
+        ctx.fillStyle = paperColor;
+        ctx.globalAlpha = lineAlpha * fade(column);
         if (!ctx.globalAlpha) return;
         for (const px of gridLines(originX, x, width, page?.width ?? 0, column)) {
             ctx.fillRect(px, y, thickness, height);
         }
-        drawIsometricDiagonals(ctx, x, y, width, height, originX, originY, scale, thickness);
+        drawIsometricDiagonals(ctx, x, y, width, height, originX, originY, scale, thickness, paperColor);
     } else {
-        ctx.fillStyle = PAPER_COLOR;
-        ctx.globalAlpha = DOT_ALPHA * fade(PAPER_STEP);
+        ctx.fillStyle = paperColor;
+        ctx.globalAlpha = dotAlpha * fade(PAPER_STEP);
         if (!ctx.globalAlpha) return;
         ctx.beginPath();
         if (scene.paper === "isometric_dots") {
@@ -237,7 +244,7 @@ function drawPattern(
  */
 function drawIsometricDiagonals(
     ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number,
-    originX: number, originY: number, scale: number, thickness: number
+    originX: number, originY: number, scale: number, thickness: number, color: string
 ) {
     const pad = thickness / scale;
     const left = (x - originX) / scale - pad;
@@ -251,7 +258,7 @@ function drawIsometricDiagonals(
     ctx.beginPath();
     ctx.rect(x, y, width, height);
     ctx.clip();
-    ctx.strokeStyle = PAPER_COLOR;
+    ctx.strokeStyle = color;
     ctx.lineWidth = thickness;
     ctx.beginPath();
     for (const slope of [ ISOMETRIC_SLOPE, -ISOMETRIC_SLOPE ]) {

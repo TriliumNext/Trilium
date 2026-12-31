@@ -1,6 +1,9 @@
 import becca from "../../../becca/becca.js";
+import type BNote from "../../../becca/entities/bnote.js";
 import * as cls from "../../../services/context.js";
 import noteService from "../../../services/notes.js";
+import { getStateAttributeId } from "../../../services/reminders/identity.js";
+import { parseReminderState, writeState } from "../../../services/reminders/state.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { attributeTools } from "./attribute_tools.js";
@@ -392,6 +395,49 @@ describe("attribute_tools", () => {
                 .toEqual([ "backendStartup", "hourly" ]);
         });
 
+        it("does not apply a template that would give the note an attribute that runs code", () => {
+            const note = createNote("Template host");
+            const armed = createNote("Armed template");
+            const nested = createNote("Nested template");
+            const plain = createNote("Plain template");
+            cls.init(() => {
+                armed.addLabel("run", "hourly");
+                nested.addRelation("inherit", armed.noteId);
+                plain.addLabel("disabled:run", "hourly");
+                note.addRelation("template", plain.noteId);
+            });
+
+            for (const [ name, value ] of [ [ "template", armed.noteId ], [ " Inherit ", armed.noteId ], [ "child:template", nested.noteId ] ]) {
+                const result = cls.init(() => getTool("set_attribute").execute({ noteId: note.noteId, type: "relation", name, value }));
+                expect(result, name).toEqual({ error: expect.stringContaining("run code") });
+            }
+            expect(note.getOwnedAttributes().map(({ name, value }) => [ name, value ])).toEqual([ [ "template", plain.noteId ] ]);
+            expect(cls.init(() => getTool("set_attribute").execute({ noteId: note.noteId, type: "relation", name: "inherit", value: plain.noteId })))
+                .toMatchObject({ success: true });
+        });
+
+        it("does not apply a template whose child notes have an attribute that runs code", () => {
+            const note = createNote("Template host");
+            const template = createNote("Template with children");
+            cls.init(() => {
+                const child = noteService.createNewNote({
+                    parentNoteId: template.noteId, title: "Child", content: "", type: "text"
+                }).note;
+                noteService.createNewNote({
+                    parentNoteId: child.noteId, title: "Script", content: "", type: "code", mime: "application/javascript;env=backend"
+                }).note.addLabel("run", "hourly");
+            });
+            const relate = (name: string) => cls.init(() => getTool("set_attribute").execute({
+                noteId: note.noteId, type: "relation", name, value: template.noteId
+            }));
+
+            expect(relate("template")).toEqual({ error: expect.stringContaining("run code") });
+            expect(relate("child:template")).toEqual({ error: expect.stringContaining("run code") });
+            expect(note.getChildNotes()).toEqual([]);
+            // Only a template copies its child notes.
+            expect(relate("inherit")).toMatchObject({ success: true });
+        });
+
         it("creates a relation to an existing target note", () => {
             const note = createNote("Relation ok host");
             const result = cls.init(() => getTool("set_attribute").execute({
@@ -436,6 +482,100 @@ describe("attribute_tools", () => {
                 noteId: protectedNote.noteId, attributeId: pAttr.attributeId
             })).toMatchObject({ error: expect.stringContaining("protected") });
             protectedNote.isProtected = false;
+        });
+    });
+
+    describe("the labels of reminders", () => {
+        function createReminderNote() {
+            const note = createNote("Reminder host");
+            const labels = cls.init(() => [
+                note.addLabel("reminder", "2026-12-16 09:00"),
+                note.addLabel("reminder", "2026-12-17 10:00 | Call"),
+                note.addLabel("reminder", "off")
+            ]);
+            return { note, labels };
+        }
+
+        const activeOf = (note: BNote) => note.getOwnedLabels("reminder")
+            .map((label) => [ label.attributeId, label.value ]);
+
+        it("adds a reminder disabled beside the active ones, which it leaves as they are", () => {
+            const { note, labels } = createReminderNote();
+            const before = activeOf(note);
+
+            const results = cls.init(() => [
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder", value: "2026-12-18 08:00"
+                }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder", value: "2026-12-19",
+                    attributeId: labels[0].attributeId
+                }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "child:notificationGroup",
+                    value: "Bills", isInheritable: true
+                })
+            ]);
+
+            for (const result of results) {
+                expect(result).toMatchObject({ success: true, disabled: true });
+                const { message } = result as { message: string };
+                expect(message).toContain("notifications");
+                expect(message).toContain("editing");
+                expect(message).toContain("use create_reminder or create_event_reminder");
+            }
+            expect(getTool("set_attribute").description)
+                .toContain("To give a note a reminder, use create_reminder or create_event_reminder");
+            expect(activeOf(note)).toEqual(before);
+            expect(note.getOwnedLabels("disabled:reminder").map((label) => label.value))
+                .toEqual([ "2026-12-18 08:00", "2026-12-19" ]);
+            expect(note.getOwnedLabel("disabled:child:notificationGroup")?.isInheritable)
+                .toBe(true);
+        });
+
+        it("deletes no reminder and no opt-out, and sees no label of the service", () => {
+            const { note, labels } = createReminderNote();
+            const state = parseReminderState("k3Jd82LmQp0x 2026-12-16 dismissed "
+                + "2026-12-16T07:00:00.000Z 2026-12-16T07:20:04.512Z");
+            if (!state) {
+                throw new Error("The state of the spec does not parse.");
+            }
+            cls.init(() => writeState(note.noteId, state));
+            const stateId = getStateAttributeId(note.noteId, state.key);
+            const before = activeOf(note);
+
+            const results = cls.init(() => [
+                ...[ labels[2], labels[1] ].map((label) => getTool("delete_attribute").execute({
+                    noteId: note.noteId, attributeId: label.attributeId
+                })),
+                getTool("delete_attribute").execute({ noteId: note.noteId, attributeId: stateId }),
+                getTool("get_attribute").execute({ attributeId: stateId }),
+                getTool("set_attribute").execute({
+                    noteId: note.noteId, type: "label", name: "reminder:state", value: "x"
+                })
+            ]);
+
+            const byTools = expect.stringMatching(/get_note_reminders.*delete_reminder/u);
+            expect(results.map((result) => (result as { error?: string }).error))
+                .toEqual([ byTools, byTools, "Attribute not found", "Attribute not found",
+                    expect.stringContaining("Trilium") ]);
+            expect(getTool("delete_attribute").description)
+                .toContain("delete_reminder removes a reminder");
+            expect(activeOf(note)).toEqual(before);
+            expect(becca.getAttribute(stateId)?.name).toBe("reminder:state");
+            const listed = getTool("get_attributes").execute({ noteId: note.noteId }) as
+                { name: string }[];
+            expect(listed.map((attribute) => attribute.name))
+                .toEqual([ "reminder", "reminder", "reminder" ]);
+        });
+
+        it("deletes a disabled label of a reminder as any label", () => {
+            const { note } = createReminderNote();
+            const disabled = cls.init(() => note.addLabel("disabled:reminder", "2026-12-18"));
+            expect(cls.init(() => getTool("delete_attribute").execute({
+                noteId: note.noteId, attributeId: disabled.attributeId
+            }))).toMatchObject({ success: true, name: "disabled:reminder" });
+            expect(note.getOwnedLabels("disabled:reminder")).toEqual([]);
         });
     });
 });

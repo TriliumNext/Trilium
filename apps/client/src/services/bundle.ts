@@ -1,11 +1,12 @@
 import { ScriptParams } from "@triliumnext/commons";
+import type { ScriptTranslationFiles } from "@triliumnext/commons/src/lib/script_translations.js";
 import { h, VNode } from "preact";
 
 import FNote from "../entities/fnote.js";
 import BasicWidget, { ReactWrappedWidget } from "../widgets/basic_widget.js";
 import RightPanelWidget from "../widgets/right_panel_widget.js";
 import { BackendScriptingDisabledError } from "./backend_scripting.js";
-import type { Entity } from "./frontend_script_api.js";
+import type { Entity, ScriptApiParams } from "./frontend_script_api.js";
 import { WidgetDefinitionWithType } from "./frontend_script_api_preact.js";
 import { t } from "./i18n.js";
 import ScriptContext from "./script_context.js";
@@ -19,6 +20,8 @@ export interface Bundle {
     html: string;
     noteId: string;
     allNoteIds: string[];
+    /** The translation files that the script names, by note ID and name. */
+    translations?: ScriptTranslationFiles;
 }
 
 type LegacyWidget = (BasicWidget | RightPanelWidget) & {
@@ -43,11 +46,18 @@ async function getAndExecuteBundle(noteId: string, originEntity: FNote | null = 
 
 export type ParentName = WidgetDefinitionWithType["parent"];
 
-export async function executeBundleWithoutErrorHandling(bundle: Bundle, originEntity?: Entity | null, $container?: JQuery<HTMLElement>) {
-    const apiContext = await ScriptContext(bundle.noteId, bundle.allNoteIds, originEntity, $container);
-    return await function () {
-        return eval(`const apiContext = this; (async function() { ${bundle.script}\r\n})()`);
-    }.call(apiContext);
+/**
+ * @param params what a run of a frontend notification channel adds to the API of its note.
+ */
+export async function executeBundleWithoutErrorHandling(
+    bundle: Bundle, originEntity?: Entity | null, $container?: JQuery<HTMLElement>,
+    params?: ScriptApiParams
+) {
+    const apiContext = await ScriptContext(
+        bundle.noteId, bundle.allNoteIds, originEntity, $container, params, bundle.translations);
+    return await new Function(
+        `"use strict"; const apiContext = this; return (async function() { ${bundle.script}\r\n})();`
+    ).call(apiContext);
 }
 
 export interface ExecuteBundleOpts {

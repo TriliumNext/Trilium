@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeExternalUrl, safeUrlHref } from "./url";
+import {
+    canOpenUrl, getWebPageUrl, isAppOriginUrl, normalizeExternalUrl, safeUrlHref
+} from "./url";
 
 describe("normalizeExternalUrl", () => {
     it("keeps the schemes an address may carry, and defaults the one a bare address is missing", () => {
@@ -38,5 +40,50 @@ describe("safeUrlHref", () => {
         expect(safeUrlHref(undefined)).toBe("");
         expect(safeUrlHref(null)).toBe("");
         expect(safeUrlHref("   ")).toBe("");
+    });
+});
+
+describe("canOpenUrl", () => {
+    it("accepts pages, app links, raster images and Trilium's own files", () => {
+        for (const url of [
+            "https://example.com/a", "HTTP://example.com", "mailto:a@example.com", "tel:123",
+            "file:///tmp/a", "api/attachments/a/image/b.png", "/api/images/a/b.png",
+            "data:image/png;base64,AAAA", `blob:${window.location.origin}/0-1`
+        ]) {
+            expect(canOpenUrl(url), url).toBe(true);
+        }
+    });
+
+    it("refuses what can run script, however it is spelled", () => {
+        for (const url of [
+            "javascript:alert(1)", " JavaScript:alert(1)", "java\nscript:alert(1)",
+            "\u0001javascript:alert(1)", "javascript://example.com/%0Aalert(1)",
+            "data:text/html,<script>alert(1)</script>", "data:image/svg+xml,<svg/>",
+            "vbscript:a", "https://", "", undefined, null
+        ]) {
+            expect(canOpenUrl(url), String(url)).toBe(false);
+        }
+    });
+});
+
+describe("getWebPageUrl", () => {
+    it("returns only absolute http(s) addresses", () => {
+        expect(getWebPageUrl(" https://example.com/a ")).toBe("https://example.com/a");
+        expect(getWebPageUrl("http://example.com")).toBe("http://example.com");
+        for (const url of [
+            "javascript:alert(1)", "data:text/html,a", "share/abc?raw", "/share/abc?raw",
+            "//example.com", "example.com", "file:///etc/passwd", "", null, undefined
+        ]) {
+            expect(getWebPageUrl(url), String(url)).toBeNull();
+        }
+    });
+});
+
+describe("isAppOriginUrl", () => {
+    it("recognizes an address on the origin that serves the app", () => {
+        expect(isAppOriginUrl(`${window.location.origin}/share/abc?raw`)).toBe(true);
+        expect(isAppOriginUrl("share/abc?raw")).toBe(true);
+        expect(isAppOriginUrl("https://example.com/")).toBe(false);
+        expect(isAppOriginUrl("https://")).toBe(false);
     });
 });

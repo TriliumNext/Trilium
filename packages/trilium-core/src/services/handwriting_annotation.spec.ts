@@ -1,4 +1,5 @@
 import { HANDWRITING_MIME } from "@triliumnext/commons";
+import i18next from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
 import { getContext } from "./context.js";
@@ -58,6 +59,13 @@ describe("annotatePdf (real DB)", () => {
         const annotation = owner.getChildNotes().find((child) => child.noteId === a.noteId);
         expect(annotation?.getRelationValue("annotates")).toBe(owner.noteId);
         expect(annotation?.getLabelValue("annotatedAttachment")).toBe(first.attachmentId);
+        // The label has an ID, which is the same in every language.
+        const { language } = i18next;
+        getContext().init(() => annotation?.addLabel("locale:ro:annotatedAttachment", "other"));
+        i18next.language = "ro";
+        const again = getContext().init(() => annotatePdf(first, SHEETS));
+        i18next.language = language;
+        expect(again).toEqual({ noteId: a.noteId, created: false });
         // The annotation has a PDF of its own, so the attachment of the note can go.
         const [ copy ] = annotation?.getAttachments() ?? [];
         expect(copy.attachmentId).not.toBe(first.attachmentId);

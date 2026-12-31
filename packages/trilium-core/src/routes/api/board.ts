@@ -1,5 +1,6 @@
 import {
-    type BoardColumnsKey, boardColumnsKey, promotedAttributeDefinitionParser
+    type BoardColumnsKey, boardColumnsKey, isReminderServiceLabel,
+    promotedAttributeDefinitionParser
 } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
@@ -64,7 +65,11 @@ function renameColumn(req: Request<{ noteId: string }>) {
     const type = isRelation ? "relation" : "label";
 
     let cards = 0;
-    for (const note of board.getSubtree({ includeArchived: true }).notes) {
+    // Only the reminder code writes the labels of its service.
+    const notes = isReminderServiceLabel(attribute)
+        ? []
+        : board.getSubtree({ includeArchived: true }).notes;
+    for (const note of notes) {
         for (const owned of note.getOwnedAttributes(type, attribute)) {
             if (owned.value === oldValue) {
                 owned.value = newValue;

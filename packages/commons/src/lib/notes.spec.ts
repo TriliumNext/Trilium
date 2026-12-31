@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    CALENDAR_EVENT_ICON, CANVAS_ATTACHMENT_MIME, GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE,
+    CALENDAR_EVENT_ICON, CANVAS_ATTACHMENT_MIME, CANVAS_LIBRARY_MIME,
+    GEO_LOCATION_ATTRIBUTE, GEO_SHAPE_ATTRIBUTE,
     getAttachedFileMime, getContentFormat, getContentRendererGroup, getDrawingPictureTitle,
     getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteFileExtension, getNoteIcon,
     HANDWRITING_MIME,
-    isFullWidthNoteType, isHandwritingNote,
+    isAlwaysLightNoteType, isCanvasLibrary, isFullWidthNoteType, isHandwritingNote,
     MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE, MEETING_RECORDING_ICON, MEETING_RECORDING_LABEL,
     MERMAID_ATTACHMENT_MIME, NOTE_TYPE_ICONS, NOTE_TYPE_IMAGE_ATTACHMENTS, parseMindMapNoteLink,
     readDrawingFrame
@@ -364,6 +365,7 @@ describe("getMimeIcon", () => {
         expect(getMimeIcon("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe("bx bx-spreadsheet");
         expect(getMimeIcon("text/csv")).toBe("bx bx-spreadsheet");
         expect(getMimeIcon(CANVAS_ATTACHMENT_MIME)).toBe(NOTE_TYPE_ICONS.canvas);
+        expect(getMimeIcon(CANVAS_LIBRARY_MIME)).toBe("bx bx-library");
         expect(getMimeIcon(MERMAID_ATTACHMENT_MIME)).toBe(NOTE_TYPE_ICONS.mermaid);
         expect(getMimeIcon("text/plain")).toBe("bx bx-file");
     });
@@ -396,6 +398,18 @@ describe("isFullWidthNoteType", () => {
         expect(isFullWidthNoteType("file", "application/zip")).toBe(false);
         expect(isFullWidthNoteType("file", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe(false);
         expect(isFullWidthNoteType("search", "")).toBe(false);
+    });
+});
+
+describe("isAlwaysLightNoteType", () => {
+    it("offers #alwaysLight to the types whose content adapts to a dark theme", () => {
+        expect(isAlwaysLightNoteType("canvas", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("spreadsheet", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("code", HANDWRITING_MIME)).toBe(true);
+
+        expect(isAlwaysLightNoteType("code", "text/javascript")).toBe(false);
+        expect(isAlwaysLightNoteType("text", "text/html")).toBe(false);
+        expect(isAlwaysLightNoteType("mindMap", "application/json")).toBe(false);
     });
 });
 
@@ -476,15 +490,26 @@ describe("getAttachedFileMime", () => {
             getAttachedFileMime("Drawing.excalidraw", "application/json"),
             getAttachedFileMime("data.json", "application/json"),
             getAttachedFileMime("excalidraw", "application/octet-stream"),
-            getAttachedFileMime("Drawing.excalidraw.md", "text/markdown")
+            getAttachedFileMime("Drawing.excalidraw.md", "text/markdown"),
+            getAttachedFileMime("Icons.ExcalidrawLib", "application/octet-stream")
         ]).toEqual([
             CANVAS_ATTACHMENT_MIME,
             CANVAS_ATTACHMENT_MIME,
             CANVAS_ATTACHMENT_MIME,
             "application/json",
             "application/octet-stream",
-            "text/markdown"
+            "text/markdown",
+            CANVAS_LIBRARY_MIME
         ]);
+    });
+
+    it("recognizes an Excalidraw library by its type or by any of its names", () => {
+        expect(isCanvasLibrary(CANVAS_LIBRARY_MIME, "Icons")).toBe(true);
+        const mime = "application/octet-stream";
+        expect(isCanvasLibrary(mime, "Icons", "icons.excalidrawlib")).toBe(true);
+        expect(isCanvasLibrary(mime, "Icons.EXCALIDRAWLIB", null)).toBe(true);
+        expect(isCanvasLibrary(mime, "Icons.excalidraw", undefined)).toBe(false);
+        expect(isCanvasLibrary("application/json")).toBe(false);
     });
 });
 

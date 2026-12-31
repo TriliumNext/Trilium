@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class NativeHttpProxyTest {
 
     private final List<String> warnings = Collections.synchronizedList(new ArrayList<>());
-    private final NativeHttpProxy proxy = new NativeHttpProxy(warnings::add, 5_000, 5_000);
+    private final NativeHttpProxy proxy = new NativeHttpProxy(warnings::add, 5_000, 5_000, url -> false);
     private StubServer server;
     private String baseUrl;
 
@@ -51,6 +51,25 @@ public class NativeHttpProxyTest {
         assertTrue(NativeHttpProxy.isProxyPath("/_trilium_native_http/fetch"));
         assertFalse(NativeHttpProxy.isProxyPath("/api/notes"));
         assertFalse(NativeHttpProxy.isProxyPath(null));
+    }
+
+    @Test
+    public void refusesABlockedServerWithoutConnectingToIt() throws IOException {
+        NativeHttpProxy blocked = new NativeHttpProxy(warnings::add, 5_000, 5_000, url -> true);
+        for (String action : new String[] { "fetch", "check" }) {
+            InterceptedResponse response = blocked.handle("/_trilium_native_http/" + action, "GET",
+                    baseUrl + "/ok", new HashMap<>());
+            assertEquals(502, response.status);
+            assertEquals("1", response.headers.get(NativeHttpProxy.BLOCKED_HEADER));
+            assertTrue(hasHeader(response, NativeHttpProxy.ERROR_HEADER));
+        }
+        assertNull(server.lastRequestLine);
+
+        InterceptedResponse open = proxy.handle("/_trilium_native_http/check", "GET", baseUrl + "/ok",
+                new HashMap<>());
+        assertEquals(200, open.status);
+        assertFalse(hasHeader(open, NativeHttpProxy.BLOCKED_HEADER));
+        assertNull("a check does not connect either", server.lastRequestLine);
     }
 
     @Test

@@ -85,12 +85,12 @@
             &:active {
                 font-size: var(--overlay-button-icon-size, 16px);
 
-                > .bx:not(.tn-overlay-menu-arrow) {
+                > .bx:not(.tn-dropdown-arrow) {
                     scale: .85;
                 }
             }
 
-            > .tn-overlay-menu-arrow {
+            > .tn-dropdown-arrow {
                 font-size: calc(var(--overlay-button-icon-size, 16px) * .75);
                 opacity: .7;
             }

@@ -53,9 +53,7 @@ const UNSORTED_LOCALES = [
     },
 
     /*
-     * Right to left languages
-     *
-     * Currently they are only for setting the language of text notes.
+     * Right to left languages. Those marked `contentOnly` are only for the language of text notes.
      */
     { // Arabic
         id: "ar",
@@ -172,6 +170,14 @@ export function toLanguageTag(localeId: string) {
         }
     }
     return "en";
+}
+
+/**
+ * Turns the locale id of a display language into a canonical BCP 47 tag. Trilium's `pt` is the
+ * Portuguese of Portugal, but `Intl` takes `pt` for the one of Brazil.
+ */
+export function toDisplayLanguageTag(localeId: string) {
+    return localeId === "pt" ? "pt-PT" : toLanguageTag(localeId);
 }
 
 /**

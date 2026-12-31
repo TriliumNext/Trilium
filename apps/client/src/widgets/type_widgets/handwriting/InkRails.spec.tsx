@@ -144,6 +144,30 @@ describe("InkRail", () => {
         }
     });
 
+    it("steps the thickness, puts back the default, and picks a preset or a color", () => {
+        const { onChange } = renderRail(DEFAULT_INK_SETTINGS.pen.color, undefined);
+        const press = (label: string) => {
+            onChange.mockClear();
+            const button = [ ...host.querySelectorAll("button") ].find((candidate) =>
+                [ candidate.getAttribute("aria-label"), candidate.textContent ].includes(label));
+            if (!button) throw new Error(`expected ${label}`);
+            act(() => button.click());
+            return onChange.mock.calls;
+        };
+        expect(press("handwriting.thicker")).toEqual([ [ { size: 4.5 } ] ]);
+        expect(press("handwriting.thinner")).toEqual([ [ { size: 3.5 } ] ]);
+        // The value of the thickness is the button that resets it.
+        expect(press("4"))
+            .toEqual([ [ { size: DEFAULT_INK_SETTINGS.pen.size } ] ]);
+        const presets = host.querySelectorAll<HTMLElement>("button:has(.handwriting-dot)");
+        expect([ ...presets ].map((preset) => {
+            onChange.mockClear();
+            act(() => preset.click());
+            return onChange.mock.calls[0][0].size;
+        })).toEqual([ 1.5, 3, 6 ]);
+        expect(press("handwriting.color_red")).toEqual([ [ { color: DEFAULT_COLOR_PALETTE[0] } ] ]);
+    });
+
     it("offers the colors of the palette, after the text color for the pen, named or shown by their value", () => {
         const palette = [ "#123456", DEFAULT_COLOR_PALETTE[0] ];
         const labels = (tool: InkTool, colors = palette) => {
@@ -277,6 +301,21 @@ describe("a palm on a rail", () => {
         touch("pointerup", 3);
         act(() => button.click());
         expect(onChange).toHaveBeenCalledExactlyOnceWith("partial");
+
+        // A mouse and the pen itself press the button, however near the pen is.
+        for (const pointerType of [ "mouse", "pen" ]) {
+            hoverPen();
+            for (const type of [ "pointerdown", "pointerup" ]) {
+                button.dispatchEvent(new PointerEvent(type, { pointerType, pointerId: 9, bubbles: true }));
+            }
+            act(() => button.click());
+        }
+        expect(onChange).toHaveBeenCalledTimes(3);
+        now += 1000;
+        touch("pointerdown", 4);
+        touch("pointerup", 4);
+        act(() => button.click());
+        expect(onChange).toHaveBeenCalledTimes(4);
     });
 });
 

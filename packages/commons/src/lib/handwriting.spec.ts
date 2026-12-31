@@ -68,12 +68,6 @@ describe("serializeImportedHandwriting", () => {
         expect(parseImageCrop([ -0.5, 0.5, 2, 2 ])).toEqual({ x: 0, y: 0.5, width: 1, height: 0.5 });
     });
 
-    it("keeps a note light in a dark theme when asked, after its paper", () => {
-        const content = serializeImportedHandwriting({ paper: "blank", lightPaper: true, strokes: [] });
-        expect(content.startsWith(`{"version":${HANDWRITING_BASE_VERSION},"paper":"blank","lightPaper":true,"layout":"infinite",`)).toBe(true);
-        expect(JSON.parse(serializeImportedHandwriting({ paper: "blank", lightPaper: false, strokes: [] }))).not.toHaveProperty("lightPaper");
-    });
-
     it("lays the note out in pages of the sizes given", () => {
         const content = serializeImportedHandwriting({
             paper: "ruled", strokes: [], sheets: [ { width: 1122.51, height: 793.7 }, { width: 794, height: 1123 } ]

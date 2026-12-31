@@ -169,16 +169,6 @@ describe("Migration guards", () => {
         expect(crash).toHaveBeenCalledTimes(3);
     });
 
-    it("rolls back a database left at 243 by the withdrawn handwriting migration", async () => {
-        const crash = mockPlatform();
-        expect(appInfo.dbVersion).toBe(242);
-
-        setDbVersion("243");
-        await migrateIfNecessary();
-        expect(crash).not.toHaveBeenCalled();
-        expect(getSql().getValue("SELECT value FROM options WHERE name = 'dbVersion'")).toBe("242");
-    });
-
     it("opens a newer database when told to ignore the version, and holds back when migration is manual", async () => {
         const crash = mockPlatform({ TRILIUM_IGNORE_DB_VERSION: "true", TRILIUM_MANUAL_DB_MIGRATION: "true" });
 

@@ -19,7 +19,8 @@
         "nightly_title": "나이틀리 빌드 사용해 보기",
         "nightly_subtitle": "메인 브랜치에서 매일 빌드되며, 정식 출시 전에 최신 기능과 수정 사항을 사용할 수 있습니다. 나이틀리 설치 프로그램은 기존 안정 버전 설치를 대체하며 동일한 노트를 엽니다. 나이틀리 빌드에서 데이터베이스가 변경된 경우 안정 버전으로 돌아가려면 백업을 복원해야 합니다.",
         "nightly_all_downloads": "모든 나이틀리 빌드 다운로드",
-        "nightly_learn_more": "나이틀리 빌드 알아보기"
+        "nightly_learn_more": "나이틀리 빌드 알아보기",
+        "mobile_title": "모바일 앱 설치"
     },
     "download_now": {
         "text": "지금 다운로드 ",
@@ -44,7 +45,7 @@
         "revisions_title": "노트 리비전",
         "revisions_content": "노트는 백그라운드에서 주기적으로 저장됩니다. 리비전을 검토하거나 실수로 변경한 내용을 되돌릴 수 있으며, 필요할 때 직접 만들 수도 있습니다.",
         "sync_title": "동기화",
-        "sync_content": "자체 호스팅 또는 클라우드 인스턴스로 여러 기기의 노트를 간편하게 동기화하고, PWA를 통해 모바일 기기에서도 이용하세요.",
+        "sync_content": "자체 호스팅 또는 클라우드 인스턴스를 사용하면 Android 앱을 포함한 여러 기기에서 노트를 쉽게 동기화하고, 어떤 웹 브라우저에서든 노트를 열 수 있습니다.",
         "protected_notes_title": "보호된 노트",
         "protected_notes_content": "노트를 암호화하고 비밀번호로 보호되는 세션에서만 열 수 있도록 하여 민감한 개인 정보를 보호하세요.",
         "search_title": "검색과 빠른 탐색",
@@ -138,7 +139,7 @@
         "spreadsheet_title": "스프레드시트",
         "spreadsheet_description": "수식, 조건부 서식, 데이터 유효성 검사, 정렬, 필터링을 모두 지원하는 표 데이터용 스프레드시트입니다. Excel(.xlsx) 및 CSV 파일을 가져오고 내보낼 수 있습니다.",
         "handwriting_title": "손글씨",
-        "handwriting_description": "펜이나 스타일러스를 사용하여 줄이 있는 용지, 격자 용지, 점선 용지 또는 무한 캔버스에 필압을 지원하는 잉크, 형광펜 및 자동으로 보정되는 도형으로 손글씨를 작성할 수 있습니다. PDF 페이지 위에 직접 필기하고 OneNote, RNote 및 Xournal++에서 작성한 페이지를 가져올 수 있습니다."
+        "handwriting_description": "펜이나 스타일러스로 줄이 있는 용지, 격자 용지, 점선 용지 또는 무한 캔버스에 손글씨를 쓰고, 필압이 반영되는 잉크, 형광펜 및 자동으로 보정되는 도형을 활용할 수 있습니다. PDF 페이지 위에 직접 필기하고, OneNote, 삼성 노트, RNote 및 Xournal++에서 작성한 페이지를 가져올 수 있습니다."
     },
     "collections": {
         "title": "노트를 다양한 관점에서 살펴보세요",
@@ -158,7 +159,7 @@
     },
     "faq": {
         "mobile_question": "모바일 앱이 있나요?",
-        "mobile_answer": "현재 공식 모바일 앱은 없습니다. 서버 인스턴스가 있다면 웹 브라우저로 접속하거나 PWA로 설치할 수 있습니다. Android에서는 데스크톱 클라이언트처럼 오프라인에서도 작동하는 비공식 앱 TriliumDroid를 이용할 수 있습니다.",
+        "mobile_answer": "네, Android에서는 <0>Google Play</0>에서 앱을 설치할 수 있습니다. 모든 노트의 사본을 휴대전화에 저장하므로 오프라인에서도 작동하며 서버와 동기화합니다. iOS용 앱도 출시할 계획입니다. 그전까지는 다른 기기에서 웹 브라우저로 서버에 접속한 뒤 PWA로 설치하세요.",
         "database_question": "어디에 데이터가 저장되나요?",
         "server_question": "Trilium을 사용하는 데 서버가 필요한가요?",
         "title": "자주 묻는 질문",
@@ -263,7 +264,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "삼성 노트"
     },
     "ai_integration": {
         "title": "원하는 방식으로 활용하는 AI",
@@ -299,5 +301,11 @@
         "server_title": "서버",
         "server_description": "Docker 이미지 또는 Linux 패키지로 제공되는 최신 서버 빌드입니다.",
         "server_quick_start": "Docker로 실행하려면:"
+    },
+    "download_helper_mobile_android": {
+        "title": "Android",
+        "description": "모든 노트의 사본을 휴대전화에 저장해 오프라인에서도 작동하며, 동일한 버전의 서버와 동기화합니다.",
+        "download_google_play": "Google Play에서 다운로드",
+        "download_apk": "APK(.apk) 다운로드"
     }
 }

@@ -1,4 +1,4 @@
-import { ContextualBalloon, type ObservableSetEvent, Plugin } from "ckeditor5";
+import { ContextualBalloon, Plugin } from "ckeditor5";
 
 /**
  * Keeps the editor's `ContextualBalloon` hidden while the editing root is out of sight, such as
@@ -11,7 +11,6 @@ import { ContextualBalloon, type ObservableSetEvent, Plugin } from "ckeditor5";
 export default class HiddenEditorBalloons extends Plugin {
 
     private observer: IntersectionObserver | null = null;
-    private isRootHidden = false;
 
     static get requires() {
         return [ ContextualBalloon ] as const;
@@ -22,16 +21,6 @@ export default class HiddenEditorBalloons extends Plugin {
     }
 
     init() {
-        const balloon = this.editor.plugins.get(ContextualBalloon);
-
-        // `LinkUI` and others place the balloon again on every UI update, hidden editor or not.
-        this.listenTo<ObservableSetEvent<boolean>>(balloon.view, "set:isVisible",
-            (evt, _name, isVisible) => {
-                if (isVisible && this.isRootHidden) {
-                    evt.return = false;
-                }
-            });
-
         this.listenTo(this.editor.ui, "ready", () => {
             this.observer = new IntersectionObserver((entries) => {
                 for (const entry of entries) {
@@ -51,9 +40,8 @@ export default class HiddenEditorBalloons extends Plugin {
 
     private update(isRootShown: boolean) {
         const balloon = this.editor.plugins.get(ContextualBalloon);
-        this.isRootHidden = !isRootShown;
 
-        if (this.isRootHidden) {
+        if (!isRootShown) {
             balloon.view.hide();
         } else if (balloon.visibleView && !balloon.view.isVisible) {
             balloon.updatePosition();

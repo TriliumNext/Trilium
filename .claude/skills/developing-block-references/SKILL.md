@@ -124,8 +124,7 @@ note keeps its id. Within a note, the **first** element with an id is the one ev
 | Content | Saved HTML |
 |---|---|
 | Paragraph, heading, block quote, collapsible, aside | On the element itself |
-| Code block | `<pre><code data-trilium-block-id>` |
-| Source embed (Mermaid, extended code block) | `<pre><code data-trilium-block-id>`; content saved before that has it on `<pre>`, and every reader checks `<pre>` first, then `<code>` |
+| Code block, source embed (Mermaid) | `<pre><code data-trilium-block-id>`; content saved before that has it on `<pre>`, and every reader checks `<pre>` first, then `<code>` |
 | Table | `<figure class="table" data-trilium-block-id>` |
 | List item | `<li><p data-trilium-block-id>`: any non-list attribute turns the item's bogus paragraph into a real `<p>`; unreferenced items keep `<li>text</li>` |
 | Tab | `<section class="trilium-tab" data-trilium-block-id>` |
@@ -418,3 +417,9 @@ need both the server and the standalone runner; client specs run in happy-dom.
   under `text-editor.ck`; the server's under `content_renderer.*`.
 - `/api/notes/:noteId/blocks` is documented in `apps/server/internal.openapi.yaml`, which generates
   the API Reference page of the User Guide. A change to the routes updates it, then `docs.mjs sync`.
+- Databases and exported ZIPs have the block IDs, `data-block` and the `?block=` links. A change of their
+  form updates three places in the Developer Guide in the same PR, which is a mandatory acceptance
+  criterion: _Markdown references_; the database format guide, with the version since which it applies
+  (_Anchors and block IDs_ on the page _Links and embeds_, _Block IDs_ on the page _Text notes_,
+  [index](../evolving-the-data-model/references/database-format-guide.md)); and the ZIP export format guide
+  (_Links in an archive_, [index](../managing-exporters/references/zip-export-format-guide.md)).

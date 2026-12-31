@@ -41,6 +41,7 @@ It's possible to switch between the two layouts at any time by pressing the <sp
         *   <kbd>/</kbd> to reset the zoom/position.
         *   Arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to pan. Holding <kbd>Shift</kbd> pans faster.
 *   The size of the source/preview panes can be adjusted by hovering over the border between them and dragging it with the mouse.
+*   Whether long lines of the source wrap is set by _Word wrap_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>, as for a <a class="reference-link" href="Code.md">Code</a> note.
 *   In the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20buttons.md">Note buttons</a>:
     *   The source/preview can be laid out left-right (via <span class="tn-icon bx bxs-dock-left"></span>) or bottom-top (via <span class="tn-icon bx bxs-dock-bottom"></span>).
     *   Press the <span class="tn-icon bx bx-copy"></span> (_Copy image reference to the clipboard_) to be able to insert the image representation of the diagram into a text note. See <a class="reference-link" href="Text/Images/Image%20references.md">Image references</a> for more information.

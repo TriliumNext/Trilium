@@ -2,8 +2,8 @@ import "../theme/hidden_blocks.css";
 
 import {
     type ClipboardInputEventData, type DeleteEventData, type DifferItem, type DowncastInsertEvent,
-    env, type EventInfo, type Mapper, type ModelDocumentFragment, type ModelElement,
-    type ModelNode, type ModelPosition, type ModelRange, type ModelWriter, Plugin, priorities,
+    env, type EventInfo, type ModelDocumentFragment, type ModelElement, type ModelNode,
+    type ModelPosition, type ModelRange, type ModelWriter, Plugin, priorities,
     type ViewDocumentClipboardInputEvent, type ViewDocumentDeleteEvent,
     type ViewDocumentDragStartEvent, type ViewDowncastWriter, type ViewElement, type ViewRange
 } from "ckeditor5";
@@ -348,7 +348,7 @@ export default class HiddenBlocks extends Plugin {
             let element = mapper.toViewElement(block);
             while (element) {
                 hidden.add(element);
-                element = getWrapper(element, mapper);
+                element = getWrapper(element);
             }
         }
         const revealed = new Set<ViewElement>();
@@ -862,16 +862,10 @@ function isInOrUnder(
     return false;
 }
 
-/**
- * The view element around `element` that wraps only it, which must be hidden with it: a list
- * wrapper, as `<li>` and `<ul>` around a list item, or a container of no model element, as `<pre>`
- * around the `<code>` of a code block.
- */
-function getWrapper(element: ViewElement, mapper: Mapper): ViewElement | undefined {
+/** The list wrapper around `element`, as `<li>` and `<ul>` around a list item. */
+function getWrapper(element: ViewElement): ViewElement | undefined {
     const parent = element.parent as ViewElement;
-    const isWrapper = parent.is("attributeElement") || (!parent.is("editableElement")
-        && parent.childCount === 1 && !mapper.toModelElement(parent));
-    return isWrapper ? parent : undefined;
+    return parent.is("attributeElement") ? parent : undefined;
 }
 
 function isInDocument(element: ModelElement) {

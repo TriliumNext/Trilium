@@ -7,9 +7,12 @@ import consistency_checks from "./consistency_checks.js";
 import contentHashService, { type FailedCheck } from "./content_hash.js";
 import dateUtils from "./utils/date.js";
 import entityChangesService from "./entity_changes.js";
+import eventService from "./events.js";
 import { getLog } from "./log.js";
 import optionService from "./options.js";
 import { whenDatabaseFree } from "./platform.js";
+import reminderHooks, { type ReminderHolds } from "./reminders/hooks.js";
+import { addPusher, clearPushers, readPushers } from "./reminders/local_records.js";
 import setupService from "./setup.js";
 import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
@@ -19,6 +22,7 @@ import syncUpdateService from "./sync_update.js";
 import { randomString, timeLimit } from "./utils/index.js";
 import ws from "./ws.js";
 import getInstanceId from "./instance_id.js";
+import { getNotificationForwarder } from "./notifications/index.js";
 import request, { CookieJar, ExecOpts, type RequestStatusError } from "./request.js";
 import entity_constructor from "../../src/becca/entity_constructor.js";
 import becca_loader from "../becca/becca_loader.js";
@@ -44,6 +48,13 @@ let lastSyncError: string | null = null;
  * …) — and retrying it forever is what turned this into an endlessly spinning sync.
  */
 export const MAX_SECTOR_RESYNC_ATTEMPTS = 3;
+
+/**
+ * How many times re-syncing a sector may resolve the same divergence, across sync runs, before its
+ * return is treated as a sync loop. Each repair works, so {@link MAX_SECTOR_RESYNC_ATTEMPTS} is
+ * never reached, but another device then pushes its own version back to the sync server.
+ */
+export const MAX_SECTOR_REPAIRS = 3;
 
 /**
  * Hard cap on the number of login/push/pull/check rounds a single sync run may take. Every repeated
@@ -89,6 +100,9 @@ export const DEFERRED_BLOB_RETRY_DELAY = 10 * 60 * 1000;
  */
 let notifiedDivergedSectors: string | null = null;
 
+/** How many times a re-sync resolved each divergence in this process, by {@link getDivergenceKey}. */
+const divergenceRepairs = new Map<string, number>();
+
 /**
  * The state of the last sync whose content check found no difference, in this process. A sync that
  * finds the same state pushed nothing, pulled nothing and found nothing new on the sync server, so
@@ -112,6 +126,21 @@ interface ChangesResponse {
     entityChanges: EntityChangeRecord[];
     lastEntityChangeId: number;
     outstandingPullCount: number;
+    /** The notes that the sync server holds back for its other clients (plan 3.8). */
+    reminderHolds?: ReminderHolds;
+}
+
+/** What the content checks of one sync run found so far. */
+interface ContentCheckState {
+    /** How often each `entityName:sector` was found diverged. */
+    attempts: Map<string, number>;
+    /** The divergence that each re-queued `entityName:sector` had, until a later check finds it resolved. */
+    pendingRepairs: Map<string, string>;
+}
+
+interface UnresolvableCheck extends FailedCheck {
+    /** Whether the divergence came back after {@link MAX_SECTOR_REPAIRS} repairs. */
+    isSyncLoop: boolean;
 }
 
 interface SyncContext {
@@ -136,10 +165,11 @@ async function sync() {
 
             let continueSync = false;
             let rounds = 0;
-            // Attempts per `entityName:sector`, and the sectors that exhausted them. Both are
-            // per-run: a fresh sync run gets to try the whole repair sequence again.
-            const sectorAttempts = new Map<string, number>();
-            const unresolvableChecks: FailedCheck[] = [];
+            // Both are per-run: a fresh sync run gets to try the whole repair sequence again, except
+            // for a divergence that `divergenceRepairs` shows to be a sync loop.
+            const checkState: ContentCheckState = { attempts: new Map(), pendingRepairs: new Map() };
+            const unresolvableChecks: UnresolvableCheck[] = [];
+            let syncContext: SyncContext;
 
             do {
                 if (++rounds > MAX_SYNC_ROUNDS) {
@@ -150,7 +180,7 @@ async function sync() {
                     );
                 }
 
-                const syncContext = await login();
+                syncContext = await login();
                 lastSyncContext = syncContext;
 
                 await pushChanges(syncContext);
@@ -162,11 +192,9 @@ async function sync() {
                 await syncFinished(syncContext);
 
                 if (lastVerifiedState !== null && lastVerifiedState === getSyncState(syncContext.instanceId, syncContext.serverMaxEntityChangeId)) {
-                    getLog().info("Nothing changed since the last content check, skipping it.");
-
                     continueSync = false;
                 } else {
-                    const check = await checkContentHash(syncContext, sectorAttempts);
+                    const check = await checkContentHash(syncContext, checkState);
 
                     unresolvableChecks.push(...check.unresolvable);
                     continueSync = check.continueSync;
@@ -180,6 +208,10 @@ async function sync() {
             }
 
             notifiedDivergedSectors = null;
+
+            if (!sqlInit.isDbInitialized()) {
+                await downloadStartupBlobs(syncContext);
+            }
 
             // A converged sync (everything pushed, everything pulled, content hashes verified)
             // is what makes an initial sync-from-server database usable. setup.triggerSync()
@@ -196,6 +228,10 @@ async function sync() {
 
                 getLog().info("Sync complete — consistency checks will run on next scheduled check.");
             }
+
+            // The notes that this run changed stop waiting, here and on the server for its pushes.
+            eventService.emit(eventService.SYNC_CONVERGED);
+            await sendCompletion(syncContext);
 
             return {
                 success: true
@@ -274,18 +310,28 @@ function reportSyncFailure(message: string, errorCode: string) {
 
 /**
  * Reports sectors whose content hash kept diverging after {@link MAX_SECTOR_RESYNC_ATTEMPTS}
- * re-syncs. This is a state a user has to act on (the databases hold irreconcilable data, typically
+ * re-syncs, or came back after {@link MAX_SECTOR_REPAIRS} repairs. This is a state a user has to act on (the databases hold irreconcilable data, typically
  * repaired by a consistency check or a full re-sync of the client), so on top of the recorded sync
  * error it raises a toast — once per set of sectors, see {@link notifiedDivergedSectors}.
  */
-function reportUnresolvableDivergence(failedChecks: FailedCheck[]) {
-    const sectors = failedChecks.map(({ entityName, sector }) => `${entityName}/${sector}`);
-    const result = reportSyncFailure(
-        `Content hash mismatch in ${sectors.join(", ")} could not be resolved by re-syncing the sector(s) `
-        + `${MAX_SECTOR_RESYNC_ATTEMPTS} times. The local database and the sync server hold data that sync `
-        + `cannot reconcile, so syncing stopped instead of retrying indefinitely.`,
-        "CONTENT_HASH_MISMATCH"
-    );
+function reportUnresolvableDivergence(failedChecks: UnresolvableCheck[]) {
+    const getSectors = (checks: UnresolvableCheck[]) => checks.map(({ entityName, sector }) => `${entityName}/${sector}`);
+    const sectors = getSectors(failedChecks);
+    const loopSectors = getSectors(failedChecks.filter(({ isSyncLoop }) => isSyncLoop));
+    const stuckSectors = getSectors(failedChecks.filter(({ isSyncLoop }) => !isSyncLoop));
+
+    const messages: string[] = [];
+    if (stuckSectors.length > 0) {
+        messages.push(`Content hash mismatch in ${stuckSectors.join(", ")} could not be resolved by re-syncing the sector(s) `
+            + `${MAX_SECTOR_RESYNC_ATTEMPTS} times. The local database and the sync server hold data that sync `
+            + `cannot reconcile, so syncing stopped instead of retrying indefinitely.`);
+    }
+    if (loopSectors.length > 0) {
+        messages.push(`Sync loop in ${loopSectors.join(", ")}: the same content hash mismatch came back after `
+            + `${MAX_SECTOR_REPAIRS} successful repairs. Another device probably keeps sending its own version of the `
+            + `same data to the sync server, so the sector(s) are not re-synced again.`);
+    }
+    const result = reportSyncFailure(messages.join(" "), "CONTENT_HASH_MISMATCH");
 
     const notificationKey = sectors.join(",");
 
@@ -295,7 +341,7 @@ function reportUnresolvableDivergence(failedChecks: FailedCheck[]) {
         ws.syncHashCheckFailed(sectors);
     }
 
-    return result;
+    return { ...result, sectors };
 }
 
 /**
@@ -324,10 +370,12 @@ async function doLogin(): Promise<SyncContext> {
     const hash = getCrypto().hmac(documentSecret, timestamp);
 
     const syncContext: SyncContext = { cookieJar: {} };
+    // The pull cursor lets a sync server see that its data directory was rolled back.
     const resp = await syncRequest<SyncResponse>(syncContext, "POST", "/api/login/sync", {
         timestamp,
         syncVersion: appInfo.syncVersion,
-        hash
+        hash,
+        pullCursor: getLastSyncedPull()
     });
 
     if (!resp) {
@@ -369,6 +417,7 @@ async function pullChanges(syncContext: SyncContext) {
 async function pullChangeBatches(syncContext: SyncContext) {
     const log = getLog();
     const maxBlobContentSize = getMaxBlobContentSize();
+    let pulledCount = 0;
 
     // Each response is applied in its own transaction once the request for the next one is sent, so
     // the server prepares and sends it while this side runs the synchronous SQL. The request can't
@@ -381,6 +430,11 @@ async function pullChangeBatches(syncContext: SyncContext) {
         nextChunk = null;
 
         outstandingPullCount = resp.outstandingPullCount;
+
+        // A list that drops a hold is taken before the rows of its answer, which can come later.
+        if (resp.reminderHolds && syncContext.instanceId) {
+            reminderHooks.takeHeldList(syncContext.instanceId, resp.reminderHolds);
+        }
 
         // The server can skip past changes owned by this instance and return none, so the cursor
         // is persisted even for an empty response, and the skipped range isn't requested again.
@@ -422,17 +476,21 @@ async function pullChangeBatches(syncContext: SyncContext) {
             nextChunk = ahead.response;
         }
 
+        // The delivery record of the channels takes the changes before they are applied.
         const applyStart = Date.now();
+        const nowMs = Date.now();
 
-        getSql().transactional(() => {
-            if (syncContext.instanceId) {
-                syncUpdateService.updateEntities(resp.entityChanges, syncContext.instanceId);
-            }
+        await getNotificationForwarder().takeSyncBatch(resp.entityChanges, nowMs,
+            () => getSql().transactional(() => {
+                if (syncContext.instanceId) {
+                    syncUpdateService.applyPullBatch(
+                        resp.entityChanges, syncContext.instanceId, nowMs);
+                }
 
-            if (getLastSyncedPull() !== cursor) {
-                setLastSyncedPull(cursor);
-            }
-        });
+                if (getLastSyncedPull() !== cursor) {
+                    setLastSyncedPull(cursor);
+                }
+            }));
 
         if (changeCount === 0) {
             break;
@@ -446,10 +504,13 @@ async function pullChangeBatches(syncContext: SyncContext) {
             });
         }
 
+        pulledCount += changeCount;
         log.info(`Sync: pulled ${changeCount} changes in ${applyStart - fetchStart}ms and applied them in ${Date.now() - applyStart}ms, ${outstandingPullCount} outstanding pulls`);
     }
 
-    log.info("Finished pull");
+    if (pulledCount > 0) {
+        log.info("Finished pull");
+    }
 }
 
 /** When the sync server last answered 404 for a deferred blob, by `blobId`. */
@@ -642,6 +703,52 @@ async function downloadDeferredBlobs(syncContext: SyncContext) {
 }
 
 /**
+ * Downloads the deferred blobs that the first page load reads: the manifests and fonts of the icon
+ * packs, and the `#appCss` notes. The setup page reloads as soon as the database is initialized,
+ * and the page does not read them again when their content arrives later.
+ *
+ * Runs before becca is loaded, so it finds the notes with SQL. A blob that cannot be downloaded
+ * stays a stub for {@link downloadDeferredBlobs}, and does not fail the sync.
+ */
+async function downloadStartupBlobs(syncContext: SyncContext) {
+    if (getMaxBlobContentSize() > 0) {
+        return;
+    }
+
+    const blobIds = getSql().getColumn<string>(/*sql*/`
+        WITH startupNotes AS (
+            SELECT notes.noteId, notes.blobId, attributes.name
+            FROM notes
+            JOIN attributes ON attributes.noteId = notes.noteId
+            WHERE notes.isDeleted = 0 AND attributes.isDeleted = 0
+                AND attributes.type = 'label' AND attributes.name IN ('iconPack', 'appCss')
+        )
+        SELECT blobId FROM blobs
+        WHERE LENGTH(content) = 0 AND blobId != ? AND blobId IN (
+            SELECT blobId FROM startupNotes
+            UNION
+            SELECT attachments.blobId
+            FROM attachments
+            JOIN startupNotes ON startupNotes.noteId = attachments.ownerId
+            WHERE startupNotes.name = 'iconPack' AND attachments.isDeleted = 0
+                AND attachments.role = 'file' AND attachments.mime LIKE 'font/%'
+        )`, [ EMPTY_BLOB_ID ]);
+
+    let nextIndex = 0;
+    const worker = async () => {
+        while (nextIndex < blobIds.length) {
+            const blobId = blobIds[nextIndex++];
+            try {
+                await downloadDeferredBlob(syncContext, blobId);
+            } catch (e: unknown) {
+                getLog().info(`Could not download blob ${blobId} before the first page load: ${String(e)}`);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(DEFERRED_BLOB_CONCURRENCY, blobIds.length) }, worker));
+}
+
+/**
  * Sorts `blobIds` by the sizes `POST /api/sync/blob-sizes` reports, smallest first, blobs of unknown
  * size last. Without an answer, the order stays as it is.
  */
@@ -684,9 +791,13 @@ function isFailureOfThisBlob(e: unknown): e is Error {
 
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number, onSent?: () => void): Promise<ChangesResponse> {
     const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
+    const holdsVersion = syncContext.instanceId
+        ? reminderHooks.getHeldListVersion(syncContext.instanceId)
+        : null;
     const changesUri = `/api/sync/changed?instanceId=${getInstanceId()}&lastEntityChangeId=${cursor}&logMarkerId=${logMarkerId}`
         + (maxBlobContentSize ? `&maxBlobContentSize=${maxBlobContentSize}` : `&deferBlobsOver=${DEFERRED_BLOB_THRESHOLD}`)
-        + "&contentAsText=1";
+        + "&contentAsText=1"
+        + (holdsVersion ? `&reminderHoldsVersion=${encodeURIComponent(holdsVersion)}` : "");
 
     const resp = await syncRequest<ChangesResponse>(syncContext, "GET", changesUri, undefined, onSent);
     if (!resp) {
@@ -700,11 +811,9 @@ async function pushChanges(syncContext: SyncContext) {
     let lastSyncedPush: number | null | undefined = getLastSyncedPush();
 
     while (true) {
-        const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? LIMIT 1000", [lastSyncedPush]);
+        const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
-            getLog().info("Nothing to push");
-
             break;
         }
 
@@ -739,6 +848,8 @@ async function pushChanges(syncContext: SyncContext) {
 
         const logMarkerId = randomString(10); // to easily pair sync events between client and server logs
 
+        // Written before the push, whose holds stay on the sync server if this process ends now.
+        addPusher(getInstanceId());
         await syncRequest(syncContext, "PUT", `/api/sync/update?logMarkerId=${logMarkerId}`, {
             entities: entityChangesRecords,
             instanceId: getInstanceId()
@@ -795,6 +906,28 @@ async function syncFinished(syncContext: SyncContext) {
     await syncRequest(syncContext, "POST", "/api/sync/finished");
 }
 
+/**
+ * Tells the sync server, after the content check of a converged run, that the pushes of this
+ * device are complete up to `lastSyncedPush`, which releases the notes that it held for them. The
+ * server knows a push by the instance ID of its process, so an earlier start is named too.
+ */
+async function sendCompletion(syncContext: SyncContext) {
+    const pushers = readPushers();
+    const lastSyncedPush = getLastSyncedPush();
+    try {
+        for (const instanceId of new Set([ ...pushers, getInstanceId() ])) {
+            await syncRequest(syncContext, "POST", "/api/sync/converged",
+                { instanceId, lastSyncedPush });
+        }
+        if (pushers.length > 0) {
+            clearPushers();
+        }
+    } catch (e) {
+        // An older sync server has no such route, and its holds end with their hour.
+        getLog().info(`Sync: the sync server did not take the completion of this run: ${e}`);
+    }
+}
+
 /** The blobs among `entityChanges` that are sync stubs: empty content under a `blobId` that is not `EMPTY_BLOB_ID`. */
 function getSyncStubIds(entityChanges: EntityChange[]) {
     const blobIds = entityChanges.filter((ec) => ec.entityName === "blobs" && !ec.isErased).map((ec) => ec.entityId);
@@ -811,12 +944,18 @@ function getSyncStubIds(entityChanges: EntityChange[]) {
  * Compares the local content hashes against the sync server's and re-queues the sectors that
  * differ, so the next round of the sync loop exchanges them again.
  *
- * `sectorAttempts` counts, across the rounds of one sync run, how often each sector has been found
+ * `state.attempts` counts, across the rounds of one sync run, how often each sector has been found
  * diverged; a sector that used up {@link MAX_SECTOR_RESYNC_ATTEMPTS} is not re-queued again and is
  * returned in `unresolvable` instead (exactly once — its counter keeps rising while other sectors
- * are still being repaired). `continueSync` reports whether another round can achieve anything.
+ * are still being repaired). So is a sector whose divergence is a sync loop, on its first attempt.
+ * `continueSync` reports whether another round can achieve anything.
  */
-async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<string, number>): Promise<{ continueSync: boolean; unresolvable: FailedCheck[] }> {
+async function checkContentHash(syncContext: SyncContext, state: ContentCheckState): Promise<{ continueSync: boolean; unresolvable: UnresolvableCheck[] }> {
+    // Looked up before the request too, as the sync server hashes its whole database to answer it.
+    if (hasOutstandingPushes()) {
+        return { continueSync: true, unresolvable: [] };
+    }
+
     const { response: pendingResp } = await sendAhead((onSent) =>
         syncRequest<CheckResponse>(syncContext, "GET", "/api/sync/check", undefined, onSent));
     // The local hashes are computed while the sync server computes its own, and
@@ -837,32 +976,37 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
         return { continueSync: true, unresolvable: [] };
     }
 
-    const notPushedSyncs = getSql().getValue("SELECT EXISTS(SELECT 1 FROM entity_changes WHERE isSynced = 1 AND id > ?)", [getLastSyncedPush()]);
-
-    if (notPushedSyncs) {
-        log.info(`There's ${notPushedSyncs} outstanding pushes, skipping content check.`);
-
+    if (hasOutstandingPushes()) {
         return { continueSync: true, unresolvable: [] };
     }
 
     const retryable: FailedCheck[] = [];
-    const unresolvable: FailedCheck[] = [];
+    const unresolvable: UnresolvableCheck[] = [];
     const failedChecks = contentHashService.checkContentHashes(resp.entityHashes);
+    const localHashes = contentHashService.getEntityHashes();
+
+    recordRepairs(state, failedChecks);
 
     lastVerifiedState = failedChecks.length === 0 ? getSyncState(syncContext.instanceId, resp.maxEntityChangeId) : null;
 
     for (const failedCheck of failedChecks) {
-        const key = `${failedCheck.entityName}:${failedCheck.sector}`;
-        const attempts = (sectorAttempts.get(key) ?? 0) + 1;
+        const key = getSectorKey(failedCheck);
+        const divergence = getDivergenceKey(failedCheck, localHashes, resp.entityHashes);
+        const isSyncLoop = (divergenceRepairs.get(divergence) ?? 0) >= MAX_SECTOR_REPAIRS;
+        const nextAttempt = (state.attempts.get(key) ?? 0) + 1;
+        const attempts = isSyncLoop ? Math.max(nextAttempt, MAX_SECTOR_RESYNC_ATTEMPTS) : nextAttempt;
 
-        sectorAttempts.set(key, attempts);
+        state.attempts.set(key, attempts);
 
         if (attempts < MAX_SECTOR_RESYNC_ATTEMPTS) {
             retryable.push(failedCheck);
+            state.pendingRepairs.set(key, divergence);
         } else if (attempts === MAX_SECTOR_RESYNC_ATTEMPTS) {
-            log.error(`Content hash check for ${failedCheck.entityName} sector ${failedCheck.sector} still fails after ${attempts} attempts, giving up on re-syncing it.`);
+            log.error(`Content hash check for ${failedCheck.entityName} sector ${failedCheck.sector} `
+                + (isSyncLoop ? `fails again after ${MAX_SECTOR_REPAIRS} repairs` : `still fails after ${attempts} attempts`)
+                + ", giving up on re-syncing it.");
 
-            unresolvable.push(failedCheck);
+            unresolvable.push({ ...failedCheck, isSyncLoop });
         }
     }
 
@@ -882,6 +1026,37 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
     // Sectors that are out of attempts are reported, not retried, so they must not keep the loop
     // running — only sectors that were actually re-queued can be fixed by another round.
     return { continueSync: retryable.length > 0, unresolvable };
+}
+
+/** Counts the repair of each re-queued sector that is no longer among `failedChecks`. */
+function recordRepairs({ pendingRepairs }: ContentCheckState, failedChecks: FailedCheck[]) {
+    const failedKeys = new Set(failedChecks.map(getSectorKey));
+    for (const [ key, divergence ] of pendingRepairs) {
+        if (!failedKeys.has(key)) {
+            divergenceRepairs.set(divergence, (divergenceRepairs.get(divergence) ?? 0) + 1);
+            pendingRepairs.delete(key);
+        }
+    }
+}
+
+function getSectorKey({ entityName, sector }: FailedCheck) {
+    return `${entityName}:${sector}`;
+}
+
+/** Identifies a divergence by the sector and the hashes of both sides, which any change of its content alters. */
+function getDivergenceKey({ entityName, sector }: FailedCheck, localHashes: CheckResponse["entityHashes"], remoteHashes: CheckResponse["entityHashes"]) {
+    return JSON.stringify([ entityName, sector, localHashes[entityName]?.[sector], remoteHashes[entityName]?.[sector] ]);
+}
+
+/** Whether changes came since the last push of this round, for which the content check waits. */
+function hasOutstandingPushes() {
+    const isOutstanding = !!getSql().getValue(/*sql*/`
+        SELECT EXISTS(SELECT 1 FROM entity_changes WHERE isSynced = 1 AND id > ?)`,
+    [ getLastSyncedPush() ]);
+    if (isOutstanding) {
+        getLog().info("There are outstanding pushes, skipping content check.");
+    }
+    return isOutstanding;
 }
 
 /** Identifies the sync server, how far it has come, and how far this instance has pushed and pulled. */

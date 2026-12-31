@@ -95,6 +95,12 @@ declare global {
          * embed saves a position other than centered as `data-position`.
          */
         hasPositions?: boolean;
+        /**
+         * Whether the content takes the text that the toolbar inserts, such as the date and time,
+         * while it is edited and has the caret. It handles the `insertText` and `restoreFocus`
+         * events then.
+         */
+        acceptsText?: boolean;
     }
 }
 

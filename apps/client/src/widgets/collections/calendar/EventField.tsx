@@ -42,15 +42,16 @@ export function EventField({ name, htmlFor, children }: {
  * A row of event controls led by an icon, with `title` as the icon's tooltip. Without `icon`, the
  * icon column stays empty so the controls align with the rows above.
  */
-export function EventRow({ icon, title, rowRef, children }: {
+export function EventRow({ icon, title, rowRef, className, children }: {
     /** A boxicons class such as `bx-calendar`. */
     icon?: string;
     title?: string;
     rowRef?: RefObject<HTMLDivElement | null>;
+    className?: string;
     children: ComponentChildren;
 }) {
     return (
-        <div ref={rowRef} className="calendar-event-row">
+        <div ref={rowRef} className={clsx("calendar-event-row", className)}>
             <span className={clsx("calendar-event-row-icon", icon && `bx ${icon}`)} title={title} aria-hidden="true" />
             {children}
         </div>
@@ -58,8 +59,8 @@ export function EventRow({ icon, title, rowRef, children }: {
 }
 
 /**
- * Controls standing in one line, for a field said as a sentence — "every [2] weeks", "after [10]
- * times" — rather than as a single box.
+ * Controls in one line, for a field that reads as a sentence, such as "every [2] weeks", instead
+ * of a single box.
  */
 export function EventFieldControls({ className, children }: {
     className?: string;

@@ -33,6 +33,12 @@ Collections are a unique type of note that don't have content, but instead displ
 
     <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_presentation.webp" width="1152" height="720"></figure>
 
+=== "<span class="tn-icon bx bx-task"></span> Task List"
+
+    <a class="reference-link" href="Collections/Task%20List.md">Task List</a> displays notes as tasks with a checkbox, a due date and a reminder, grouped by when they are due, with the details of the selected task in a pane beside the list. Tasks can also have a priority and repeat.
+
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_tasks.webp" width="1152" height="720"></figure>
+
 ## Classic collections
 
 Classic collections are read-only mode and compiles the contents of all child notes into one continuous view. This makes it ideal for reading extensive information broken into smaller, manageable segments.

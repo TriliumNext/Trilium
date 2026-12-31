@@ -13,6 +13,8 @@ import {
     TEXT_BOX_BLOCK_TOOLBAR, TEXT_BOX_PLUGINS, TEXT_BOX_TOOLBAR
 } from "./plugins.js";
 import ChildNotePlugin from "./plugins/child_note.js";
+import ClipboardPasteTarget from "./plugins/clipboard_paste_target.js";
+import ClipboardTrailingObject from "./plugins/clipboard_trailing_object.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
 import Uploadfileplugin from "./plugins/file_upload/uploadfileplugin.js";
 import FindInLinkWidgets from "./plugins/find_in_link_widgets.js";
@@ -81,6 +83,9 @@ describe("plugin lists", () => {
         expect(CORE_PLUGINS).toContain(MentionCustomization);
         expect(CORE_PLUGINS).toContain(ReferenceLink);
         expect(CORE_PLUGINS).toContain(InlineWidgetCaret);
+        // Every editor, the attribute editor and the text boxes of a handwriting note included,
+        // pastes clipboard content read by the client through `capturePasteTarget()`.
+        expect(CORE_PLUGINS).toContain(ClipboardPasteTarget);
     });
 
     it("COMMON_PLUGINS includes the in-tree Trilium feature plugins", () => {
@@ -92,6 +97,7 @@ describe("plugin lists", () => {
         expect(COMMON_PLUGINS).toContain(LinkEmbed);
         expect(COMMON_PLUGINS).toContain(FindInLinkWidgets);
         expect(COMMON_PLUGINS).toContain(Uploadfileplugin);
+        expect(COMMON_PLUGINS).toContain(ClipboardTrailingObject);
     });
 
     it("COMMON_PLUGINS includes the external widget plugins", () => {
@@ -207,7 +213,9 @@ describe("an editor raised on TEXT_BOX_PLUGINS", () => {
     });
 
     it("builds on the memo's plugins and carries every button of the text box's toolbars", async () => {
-        for (const plugin of [ ...MEMO_PLUGINS, BlockToolbar, TriliumSlashCommands ]) {
+        for (const plugin of [
+            ...MEMO_PLUGINS, BlockToolbar, TriliumSlashCommands, ClipboardTrailingObject
+        ]) {
             expect(TEXT_BOX_PLUGINS).toContain(plugin);
         }
         // The toolbar over a selection formats, and the block toolbar inserts.

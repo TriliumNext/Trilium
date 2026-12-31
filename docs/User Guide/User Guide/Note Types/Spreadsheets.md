@@ -6,6 +6,10 @@
 
 Spreadsheets provide a familiar experience to Microsoft Excel or LibreOffice Calc, with support for formulas, data validation and text formatting.
 
+## AI assistants
+
+The built-in AI chat and external assistants connected through <a class="reference-link" href="../AI/MCP.md">MCP</a> can create blank spreadsheets, inspect their sheets, read ranges of cells and edit selected cells or formulas while keeping their formatting. If the spreadsheet changed since the assistant last read it, Trilium refuses the write to protect newer edits. The assistant can also fill a spreadsheet created in the editor before its first save. Formula results are recalculated when the spreadsheet opens in the editor; until then the assistant might see missing results.
+
 ## Spreadsheets vs. collections
 
 There is a slight overlap between spreadsheets and the <a class="reference-link" href="../Collections/Table.md">Table</a> collection. In general the table collection is useful to track meta-information about notes (for example a collection of people and their birthdays), whereas spreadsheets are quite useful for calculations since they support formulas.
@@ -42,6 +46,10 @@ Cells pasted from Excel or another application keep their formatting except for 
 
 > [!IMPORTANT]
 > Import & export for both .xlsx and .csv files are supported on a best-effort basis. It does not support advanced features (data validation, scripting, etc.). If you notice a particular issue, it can be [reported](../Troubleshooting/Reporting%20issues.md), however all bug reports must contain a sample file in order to be taken into consideration.
+
+## Dark theme
+
+In a dark theme, the cells of a spreadsheet are shown with their colors inverted, along with the toolbars and menus around them. To keep the cells in the colors they were given, white with dark text, turn on _Always light_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>; the toolbars, headers and menus stay dark. It sets the `#alwaysLight` label, so it can also be inherited by every spreadsheet under a note.
 
 ## Supported features
 

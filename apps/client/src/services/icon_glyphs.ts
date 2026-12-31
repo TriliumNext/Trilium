@@ -1,6 +1,7 @@
 import "./icon_glyphs.css";
 
 import { whenIconPackGlyphsLoaded } from "./icon_pack_glyphs";
+import { loadNoteBootstrapItems } from "./note_bootstrap_items";
 
 /**
  * Icons, for the places they have to leave the page behind.
@@ -107,6 +108,7 @@ export async function loadIconFonts(glyphs: Iterable<IconGlyph>) {
  * fonts without knowing how any of them are named.
  */
 export async function warmIconFonts(host?: HTMLElement) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const packIcons = (glob.iconPacks ?? []).map((pack) => pack.icon);
     return loadIconFonts(resolveIconGlyphs(packIcons, host).values());
@@ -135,7 +137,20 @@ export interface IconImageOptions {
      * afterwards — a PNG rasterized from an SVG — asks for more.
      */
     scale?: number;
+    /** The color of a disc that fills the square behind the glyph. The glyph is then smaller. */
+    background?: string;
 }
+
+/** The options of a drawing: all of {@link IconImageOptions}, the disc still optional. */
+type IconDrawing = Required<Omit<IconImageOptions, "background">>
+    & Pick<IconImageOptions, "background">;
+
+/** The size of a glyph on a disc, as a fraction of the size of the disc. */
+const DISC_GLYPH_RATIO = 0.55;
+/** The same for a disc below {@link SMALL_DISC_SIZE}, whose glyph is larger to stay readable. */
+const SMALL_DISC_GLYPH_RATIO = 0.7;
+/** In CSS pixels. */
+const SMALL_DISC_SIZE = 32;
 
 /**
  * An icon drawn as a picture of its own, as a `data:` URL, or `null` where it cannot be drawn.
@@ -150,12 +165,12 @@ export interface IconImageOptions {
  * either, and asking again per frame would cost more than the answer is worth.
  */
 export function renderIconImage(iconClass: string, options: IconImageOptions): Promise<string | null> {
-    const { size, color = DEFAULT_ICON_COLOR, scale = devicePixelRatio() } = options;
-    const key = `${size}|${scale}|${color}|${iconClass}`;
+    const { size, color = DEFAULT_ICON_COLOR, scale = devicePixelRatio(), background } = options;
+    const key = `${size}|${scale}|${color}|${background ?? ""}|${iconClass}`;
 
     let image = renderedIcons.get(key);
     if (!image) {
-        image = drawIcon(iconClass, { size, color, scale });
+        image = drawIcon(iconClass, { size, color, scale, background });
         renderedIcons.set(key, image);
     }
     return image;
@@ -167,7 +182,8 @@ const DEFAULT_ICON_COLOR = "black";
 /** What has already been drawn, by the icon and the terms it was drawn on. */
 const renderedIcons = new Map<string, Promise<string | null>>();
 
-async function drawIcon(iconClass: string, options: Required<IconImageOptions>) {
+async function drawIcon(iconClass: string, options: IconDrawing) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const glyph = resolveIconGlyph(iconClass);
     if (!glyph) {
@@ -186,9 +202,12 @@ async function drawIcon(iconClass: string, options: Required<IconImageOptions>) 
  * applied: a caller that also scales the size it asks for pays for it twice over, and a drawing four
  * times the area it can show is carried in full by whatever ends up holding it.
  *
+ * With a `background`, a disc of that color fills the square, and the glyph takes
+ * {@link DISC_GLYPH_RATIO} of its size, or {@link SMALL_DISC_GLYPH_RATIO} of a small disc.
+ *
  * @returns the drawing, or `null` where the browser will not give a canvas to draw on.
  */
-export function drawIconGlyph(glyph: IconGlyph, { size, color, scale }: Required<IconImageOptions>) {
+export function drawIconGlyph(glyph: IconGlyph, { size, color, scale, background }: IconDrawing) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = Math.max(1, Math.round(size * scale));
 
@@ -198,7 +217,15 @@ export function drawIconGlyph(glyph: IconGlyph, { size, color, scale }: Required
     }
 
     context.scale(scale, scale);
-    context.font = `${size}px ${glyph.fontFamily}`;
+    let glyphSize = size;
+    if (background) {
+        context.fillStyle = background;
+        context.beginPath();
+        context.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI);
+        context.fill();
+        glyphSize = size * (size < SMALL_DISC_SIZE ? SMALL_DISC_GLYPH_RATIO : DISC_GLYPH_RATIO);
+    }
+    context.font = `${glyphSize}px ${glyph.fontFamily}`;
     context.fillStyle = color;
 
     // The glyph's own box goes in the middle, which is where the stylesheet puts it everywhere else

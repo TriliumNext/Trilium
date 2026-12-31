@@ -77,4 +77,17 @@ describe("ListExpandControls", () => {
 
         expect(writes.setLabel).toHaveBeenCalledWith(collection.noteId, "expanded", "all");
     });
+
+    it("writes nothing for the depth already in force", async () => {
+        const collection = buildNote({ title: "Collection", "#expanded": "" });
+
+        const container = renderInto(<ListExpandControls note={collection} />);
+        const expand = container.querySelector<HTMLElement>(".list-expand-split > .icon-action");
+        await click(expand);
+        expect(writes.setLabel).not.toHaveBeenCalled();
+
+        vi.spyOn(collection, "getLabelValue").mockReturnValue("3");
+        await click(expand);
+        expect(writes.setLabel).toHaveBeenCalledExactlyOnceWith(collection.noteId, "expanded", "");
+    });
 });

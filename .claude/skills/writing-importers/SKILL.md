@@ -120,8 +120,17 @@ end-to-end assertions to what survives.
   `isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()`.
 - **Dates last**: `note.setDateCreatedAndModified(created, modified)` after every content save
   (attachments re-save the content and stamp the modification date with the current time).
-- **Labels** with `note.addLabel()`: the app's note color as `#color` (Keep's palette, Samsung Notes'
-  page background), `iconClass` on an import root.
+- **Labels** with `note.addLabel()` for a name that the importer chooses: the app's note color as
+  `#color` (Keep's palette, Samsung Notes' page background), `iconClass` on an import root.
+- **A name taken from the imported data** (a property, front matter, an attribute of the source app)
+  goes through `addImportedAttribute(note, type, name, value, taskContext.data)` of
+  `import/utils.ts`, never through `addLabel()`, as the Notion, Anytype, Obsidian and ENEX
+  importers do. It drops the labels that only the reminder code writes (`reminder:state`,
+  `reminder:activated`, `reminder:mark`), which `BAttribute.save()` refuses with a throw that fails
+  the import, and with Safe import it saves a dangerous name disabled, `#reminder` among them,
+  since a reminder raises a notification on every device. A spec case whose sample names
+  `reminder` and `reminder:state` proves that the importer goes through it. Background: the
+  `developing-reminders` skill, `references/guards.md`.
 - **Several notes under one root**: create the root, then `cls.setImportOrderPreserved(true)` so the
   notes keep the export's order.
 - **Images**: `imageService.saveImageToAttachment(noteId, bytes, name, shrinkImages)` and an
@@ -205,6 +214,14 @@ finished until the website names it too:
   _Supported features_, _Limitations_, _Reporting issues_. Write the app's menu labels as the user
   confirms them, not from memory.
 - `docs.mjs sync`, `docs.mjs check`; one changelog entry for the importer, extended as it grows.
+- An importer for another application doesn't change Trilium's own ZIP format. A change of
+  `import/zip.ts`, `import/markdown.ts`, `import/utils.ts` or the sanitizer does change what becomes of
+  an archive, so it updates the ZIP export format guide in the same PR. This is a mandatory acceptance
+  criterion: see the [index of the guide](../managing-exporters/references/zip-export-format-guide.md).
+- A label that an importer writes to record where a note comes from, such as `#oneNotePageId`, is part of the
+  database format. Add it to _Origin of a note_ on the page _Attribute reference_ of the database format
+  guide, with the version since which it exists. The same criterion applies: see the
+  [index of that guide](../evolving-the-data-model/references/database-format-guide.md).
 
 ## Related
 

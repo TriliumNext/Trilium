@@ -133,7 +133,7 @@ function lex(str: string) {
             } else if (WHITESPACE.test(chr)) {
                 finishWord(i - 1);
                 continue;
-            } else if (fulltextEnded && ["(", ")", "."].includes(chr)) {
+            } else if (fulltextEnded && [ "(", ")", ".", "," ].includes(chr)) {
                 finishWord(i - 1);
                 currentWord += chr;
                 finishWord(i);

@@ -1,0 +1,3 @@
+.task-state-row .tn-icon.use-note-color {
+    color: var(--custom-color, inherit);
+}

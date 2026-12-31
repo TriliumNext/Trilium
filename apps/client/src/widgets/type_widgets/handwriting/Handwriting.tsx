@@ -17,17 +17,19 @@ import FormFileUpload from "../../react/FormFileUpload";
 import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
 import TechnicalInfo, { type TechnicalFigures, useTechnicalInfoShown } from "../../react/TechnicalInfo";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import { TypeWidgetProps } from "../type_widget";
+import { getBooxInkPlugin, useBooxInk } from "./boox_ink";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
-import { useNoteFullscreen } from "./handwriting_fullscreen";
 import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
@@ -41,6 +43,7 @@ import {
     EraserRail, InkRail, type InkSettings, MAX_SIZE, MIN_SIZE, SIZE_STEP, useInkSettings
 } from "./InkRails";
 import NoteBoxLayer, { createNoteBoxes } from "./NoteBoxLayer";
+import { getStylusButtonPlugin, useStylusButtonEraser } from "./stylus_button";
 import TextBoxLayer, {
     type BoxDrag, DEFAULT_TEXT_BOX_WIDTH, isInEditedBox, isInTextBox, showLayerView
 } from "./TextBoxLayer";
@@ -101,6 +104,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const isNewerRef = useRef(isNewer);
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
     const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
@@ -176,6 +180,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     async function saveMissingThumbnail(surface: InkSurface, shown: FNote) {
         const attachments = await shown.getAttachments();
         if (attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting)) return;
+        await saveThumbnail(surface, shown);
+    }
+
+    /** Saves the thumbnail of `shown` alone, for a change that leaves its content as it is. */
+    async function saveThumbnail(surface: InkSurface, shown: FNote) {
         if (surface.readOnly || isNewerRef.current || shownNoteIdRef.current !== shown.noteId) return;
 
         surface.invalidateThumbnail();
@@ -199,6 +208,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             },
             onGesture: () => spacedUpdate.resetUpdateTimer(),
             onStateChange: setState,
+            onModeChange: (mode) => booxInkRef.current?.setMode(mode),
+            onShape: () => booxInkRef.current?.handOverStroke(),
             loadImage: loadPicture,
             openPdf,
             measureTexts: (boxes) => textMeasurerRef.current.measure(boxes),
@@ -247,10 +258,31 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.spacePanning = spaceHeld;
     }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
 
+    useAlwaysLightPaper(shownSurface, note?.noteId, isAlwaysLight, (surface) => {
+        if (note) void saveThumbnail(surface, note);
+    });
+
+    // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
+    const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
+    const booxInkRef = useBooxInk(getBooxInkPlugin(), shownSurface, containerEl, surfaceElRef, inkActive);
+    // In a text box, the side button of a pen selects text.
+    useStylusButtonEraser(getStylusButtonPlugin(), surfaceElRef, !isReadOnly && activeTool !== "text");
+    usePageKeysFromBody((step) => {
+        const surface = surfaceRef.current;
+        if (!surface || state.layout !== "pages" || !noteContext?.isActive()) return false;
+        if (!containerEl?.getClientRects().length) return false;
+        surface.goToPage(state.page + step);
+        return true;
+    });
+
     // The selection is as tall as its text boxes, which are laid out once rendered.
     useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);
 
-    useTriliumEvent("themeChanged", () => surfaceRef.current?.refreshTheme());
+    useTriliumEvent("themeChanged", () => {
+        surfaceRef.current?.refreshTheme();
+        // The ink's color adapts to the paper, which the theme changes without a render.
+        booxInkRef.current?.schedule();
+    });
 
     /**
      * Uploads `files` as attachments of the note and adds each to the middle of the view. The
@@ -389,8 +421,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             e.stopPropagation();
             return;
         }
-        const pageStep = { PageUp: -1, PageDown: 1 }[e.key];
-        if (pageStep && state.layout === "pages" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const pageStep = getPageStep(e);
+        if (pageStep && state.layout === "pages") {
             surfaceRef.current?.goToPage(state.page + pageStep);
             e.preventDefault();
             e.stopPropagation();
@@ -685,6 +717,59 @@ const MIN_CURSOR_DIAMETER = 4;
  * draw at a pressure of one half, drawn black inside white to show on any background. Returns
  * `undefined` for the eraser, whose cursor is in the stylesheet.
  */
+/**
+ * Draws the note on light paper while its `#alwaysLight` label is set. The thumbnail shows whether
+ * the paper is light, so a change of the label on the note shown calls `onChange` to save it
+ * again, while opening a note applies its label without a save.
+ */
+export function useAlwaysLightPaper<S extends Pick<InkSurface, "setLightPaper">>(
+    surface: S | undefined,
+    noteId: string | undefined,
+    isAlwaysLight: boolean,
+    onChange: (surface: S) => void
+) {
+    const appliedNoteIdRef = useRef<string | undefined>(undefined);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    useEffect(() => {
+        if (!surface) return;
+        const isChanged = surface.setLightPaper(isAlwaysLight);
+        if (isChanged && noteId && appliedNoteIdRef.current === noteId) {
+            onChangeRef.current(surface);
+        }
+        appliedNoteIdRef.current = noteId;
+    }, [ surface, noteId, isAlwaysLight ]);
+}
+
+/**
+ * Calls `onStep` with -1 or 1 for a Page Up or Page Down that reaches the body because nothing has
+ * the focus, as after a tap outside the note; a Boox tablet's page buttons send these keys. The key
+ * is prevented when `onStep` returns `true`.
+ */
+export function usePageKeysFromBody(onStep: (step: number) => boolean) {
+    const onStepRef = useRef(onStep);
+    onStepRef.current = onStep;
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.target !== document.body || e.defaultPrevented) return;
+            const step = getPageStep(e);
+            if (step && onStepRef.current(step)) {
+                e.preventDefault();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+}
+
+/** Returns -1 for Page Up and 1 for Page Down without a modifier, otherwise `undefined`. */
+function getPageStep(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return undefined;
+    return ({ PageUp: -1, PageDown: 1 } as Record<string, number | undefined>)[e.key];
+}
+
 function getInkCursor(tool: NoteTool, size: number, zoom: number) {
     if (tool !== "pen" && tool !== "highlighter") return undefined;
     const width = tool === "highlighter" ? size * HIGHLIGHTER_WIDTH_FACTOR : size;

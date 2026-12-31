@@ -56,10 +56,15 @@ vi.mock("@triliumnext/core/src/services/llm/attachment_content.js", async (impor
     resolveAttachmentPart: resolveAttachmentPartMock
 }));
 
+// Names under `.test` resolve here instead of through DNS.
+vi.mock("dns/promises", () => ({
+    lookup: vi.fn(async (host: string) => [ { address: host === "public.test" ? "93.184.215.14" : "192.168.1.1" } ])
+}));
+
 // The Windows `.cmd` shim delegates to child_process.spawn; the provider never
 // spawns otherwise, so mocking the whole module is safe.
 const spawnMock = vi.hoisted(() => vi.fn());
-vi.mock("child_process", () => ({ spawn: spawnMock }));
+vi.mock("child_process", () => ({ spawn: spawnMock, execFile: vi.fn() }));
 
 // Records the sessions the provider keeps warm, so a test can reach one.
 vi.mock("./claude_session_pool.js", async (importOriginal) => {
@@ -373,6 +378,27 @@ describe("ClaudeAgentProvider.chatChunks", () => {
         expect(second.some(chunk => chunk.type === "status")).toBe(false);
         const pushed = pushedMessages(call.prompt).map(m => (m.message.content[0] as { text: string }).text);
         expect(pushed).toEqual(["first question", "second question"]);
+    });
+
+    it("lets Claude Code fetch a page on the public internet only", async () => {
+        scriptAgent([ successResult() ]);
+        await collect(new ClaudeAgentProvider().chatChunks([ { role: "user", content: "hi" } ], { enableWebSearch: true }));
+
+        const [ matcher ] = queryMock.mock.calls[0][0].options.hooks?.PreToolUse ?? [];
+        expect(matcher?.matcher).toBe("WebFetch");
+        const decide = async (tool_input: unknown, hook_event_name = "PreToolUse") => {
+            const answer = await matcher.hooks[0]({ hook_event_name, tool_name: "WebFetch", tool_input }, "toolu_f", { signal: new AbortController().signal });
+            return answer.hookSpecificOutput?.permissionDecision;
+        };
+        expect(await decide({ url: "https://public.test/page" })).toBeUndefined();
+        for (const url of [ "http://127.0.0.1:8080/", "http://169.254.169.254/latest/", "https://router.test/", "file:///etc/passwd", undefined ]) {
+            expect(await decide({ url }), String(url)).toBe("deny");
+        }
+        expect(await decide({ url: "https://public.test/page" }, "PostToolUse")).toBe("deny");
+
+        queryMock.mockClear();
+        await collect(new ClaudeAgentProvider().chatChunks([ { role: "user", content: "hi" } ], {}));
+        expect(queryMock.mock.calls[0][0].options.hooks).toBeUndefined();
     });
 
     it("keeps a session whose first messages carry no session id warm under the id that arrives later", async () => {

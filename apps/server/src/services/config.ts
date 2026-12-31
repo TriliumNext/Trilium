@@ -25,6 +25,7 @@ import ini from "ini";
 import path from "path";
 
 import dataDir from "./data_dir.js";
+import { type MailRelays, parseRelays } from "./notifications/email/addresses.js";
 import resourceDir from "./resource_dir.js";
 
 /**
@@ -156,6 +157,15 @@ export interface TriliumConfig {
          * log files created by Trilium older than the specified amount of time will be deleted.
          */
         retentionDays: number;
+    };
+    /** The channels that forward notifications */
+    Notifications: {
+        /** Whether no channel runs, for a copy of a database without a sync server (default: false) */
+        channelsDisabled: boolean;
+        /** Whether a webhook or an email channel can reach the local network (default: true) */
+        allowLocalNetworkWebhooks: boolean;
+        /** The mail servers that an email channel can use without a sign-in (default: none) */
+        mailRelaysWithoutSignIn: MailRelays;
     };
     /** Security and code execution configuration */
     Security: {
@@ -549,6 +559,29 @@ const configMapping = {
             transformer: (value: unknown) => utils.stringToInt(String(value)) ?? LOGGING_DEFAULT_RETENTION_DAYS
         }
     },
+    Notifications: {
+        channelsDisabled: {
+            standardEnvVar: 'TRILIUM_NOTIFICATIONS_CHANNELS_DISABLED',
+            aliasEnvVars: ['TRILIUM_NOTIFICATIONS_CHANNELSDISABLED'],
+            iniGetter: () => getIniSection("Notifications")?.channelsDisabled,
+            defaultValue: false,
+            transformer: transformBoolean
+        },
+        allowLocalNetworkWebhooks: {
+            standardEnvVar: 'TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS',
+            aliasEnvVars: ['TRILIUM_NOTIFICATIONS_ALLOWLOCALNETWORKWEBHOOKS'],
+            iniGetter: () => getIniSection("Notifications")?.allowLocalNetworkWebhooks,
+            defaultValue: true,
+            transformer: transformBoolean
+        },
+        mailRelaysWithoutSignIn: {
+            standardEnvVar: 'TRILIUM_NOTIFICATIONS_MAIL_RELAYS_WITHOUT_SIGN_IN',
+            aliasEnvVars: ['TRILIUM_NOTIFICATIONS_MAILRELAYSWITHOUTSIGNIN'],
+            iniGetter: () => getIniSection("Notifications")?.mailRelaysWithoutSignIn,
+            defaultValue: { relays: [], leftOut: 0 } as MailRelays,
+            transformer: (value: unknown) => parseRelays(String(value))
+        }
+    },
     Security: {
         backendScriptingEnabled: {
             standardEnvVar: 'TRILIUM_SECURITY_BACKEND_SCRIPTING_ENABLED',
@@ -635,6 +668,11 @@ const config: TriliumConfig = {
     },
     Logging: {
         retentionDays: getConfigValue(configMapping.Logging.retentionDays)
+    },
+    Notifications: {
+        channelsDisabled: getConfigValue(configMapping.Notifications.channelsDisabled),
+        allowLocalNetworkWebhooks: getConfigValue(configMapping.Notifications.allowLocalNetworkWebhooks),
+        mailRelaysWithoutSignIn: getConfigValue(configMapping.Notifications.mailRelaysWithoutSignIn)
     },
     Security: {
         backendScriptingEnabled: getConfigValue(configMapping.Security.backendScriptingEnabled),

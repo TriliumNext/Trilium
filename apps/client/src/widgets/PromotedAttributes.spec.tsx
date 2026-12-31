@@ -13,10 +13,15 @@ vi.mock("./react/NoteAutocomplete", () => ({
 
 // The chip fields have specs of their own; here they hand over their props, which is where the
 // grid's behaviour lives — what the field is given, and what committing through it does.
-const multiInput = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const multiInput = vi.hoisted(() => ({
+    current: null as Record<string, unknown> | null,
+    /** The latest props of each field, by its `inputId`. */
+    fields: new Map<unknown, Record<string, unknown>>()
+}));
 vi.mock("./attribute_widgets/multi_value_input", () => ({
     default: (props: Record<string, unknown>) => {
         multiInput.current = props;
+        multiInput.fields.set(props.inputId, props);
         return null;
     },
     BOOLEAN_OPTIONS: [ "true", "false" ]
@@ -49,6 +54,7 @@ import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import type LoadResults from "../services/load_results";
 import noteAttributeCache from "../services/note_attribute_cache";
+import options from "../services/options";
 import server from "../services/server";
 import { randomString } from "../services/utils";
 import ws from "../services/ws";
@@ -196,6 +202,7 @@ describe("PromotedAttributesContent", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         multiInput.current = null;
+        multiInput.fields.clear();
         relationInput.current = null;
         serverPutMock.mockResolvedValue({ attributeId: "newAttributeId" });
         // The text fields ask for the values other notes hold under the name, to suggest them.
@@ -268,6 +275,61 @@ describe("PromotedAttributesContent", () => {
         expect(multiInput.current?.options).toEqual([ "Todo", "Done", "Blocked" ]);
     });
 
+    it("creates an option of a select that holds one value, and picks it", async () => {
+        const note = buildNote({
+            title: "Task", "#label:status": "promoted,single,select,options=Todo;Done",
+            "#status": "Todo"
+        });
+        mount(note);
+        const input = container.querySelector<HTMLInputElement>(".label-select-combobox");
+        if (!input) throw new Error("The select has no field.");
+        await act(async () => {
+            input.focus();
+            input.value = "Blocked";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const entry = await vi.waitFor(() => {
+            const [ found, ...rest ] = document
+                .querySelectorAll<HTMLElement>(".form-autocomplete-item");
+            expect(found?.querySelector(".select-create-option")).toBeTruthy();
+            expect(rest).toEqual([]);
+            return found;
+        });
+        await act(async () => entry.click());
+        const written = () => serverPutMock.mock.calls
+            .map((call) => (call as unknown as [ string, { name: string, value: string } ])[1])
+            .map(({ name, value }) => [ name, value.includes("Blocked") ]);
+        await vi.waitFor(() =>
+            expect(written()).toEqual([ [ "label:status", true ], [ "status", true ] ]));
+    });
+
+    it("changes only the field that was edited, beside others of its kind", async () => {
+        const note = buildNote({
+            title: "Task",
+            "#label:tags": "promoted,multi,text", "#tags": "alpha",
+            "#label:status": "promoted,multi,select,options=Todo;Done", "#status": "Todo",
+            "#label:phase": "promoted,multi,select,options=First"
+        });
+        mount(note);
+        const fieldOf = (test: (props: Record<string, unknown>) => boolean) => {
+            const props = [ ...multiInput.fields.values() ].find(test);
+            if (!props) throw new Error("the field did not render");
+            return props;
+        };
+        const status = () => fieldOf(({ options }) => String(options).startsWith("Todo"));
+        const phase = () => fieldOf(({ options }) => String(options).startsWith("First"));
+        const tags = () => fieldOf(({ labelType }) => labelType === "text");
+
+        await act(async () => (
+            status().onCommit as (values: string[]) => Promise<void>)([ "Todo", "Done" ]));
+        await act(async () => (
+            phase().onCreateOption as (option: string) => Promise<void>)("Second"));
+        expect([ tags().values, status().values, phase().values ])
+            .toEqual([ [ "alpha" ], [ "Todo", "Done" ], [] ]);
+        expect([ tags().options, status().options, phase().options ])
+            .toEqual([ undefined, [ "Todo", "Done" ], [ "First", "Second" ] ]);
+    });
+
     it("writes a multi relation's targets by name, as it writes a label's values", async () => {
         const target = buildNote({ title: "Alpha" });
         const other = buildNote({ title: "Beta" });
@@ -284,6 +346,55 @@ describe("PromotedAttributesContent", () => {
             "cid"
         );
         expect(relationInput.current?.values).toEqual([ target.noteId, other.noteId ]);
+    });
+
+    it("saves a commit of each date and time kind, the empty string included", async () => {
+        options.set("formattingLocale", "en");
+        const note = buildNote({
+            title: "Task",
+            "#label:due": "promoted,single,date", "#due": "2026-12-17",
+            "#label:meeting": "promoted,single,datetime",
+            "#label:alarm": "promoted,single,time", "#alarm": "09:00"
+        });
+        mount(note);
+
+        await typeInto(pickerFieldOf(container, "due"), "12/20/2026");
+        expect(serverPutMock).not.toHaveBeenCalled();
+        for (const [ name, text, value ] of [
+            [ "due", "12/20/2026", "2026-12-20" ],
+            [ "meeting", "12/20/2026, 7:30 AM", "2026-12-20T07:30" ],
+            [ "alarm", "7:30", "07:30" ],
+            [ "due", "", "" ]
+        ]) {
+            await commitText(pickerFieldOf(container, name), text);
+            expect(serverPutMock, `${name} ${text}`).toHaveBeenLastCalledWith(
+                `notes/${note.noteId}/attribute`, expect.objectContaining({ name, value }), "cid");
+        }
+        expect(serverPutMock).toHaveBeenCalledTimes(4);
+    });
+
+    it("shows a committed time at once, and the stored one again when the save fails", async () => {
+        options.set("formattingLocale", "en");
+        const note = buildNote({
+            title: "Task", "#label:alarm": "promoted,single,time", "#alarm": "09:00"
+        });
+        mount(note);
+        const alarm = pickerFieldOf(container, "alarm");
+
+        let answer = () => {};
+        serverPutMock.mockImplementationOnce(() => new Promise((resolve) => {
+            answer = () => resolve({ attributeId: "newAttributeId" });
+        }));
+        await commitText(alarm, "7:30");
+        expect(textOf(alarm)).toBe("7:30 AM");
+        await act(async () => answer());
+        expect(textOf(alarm)).toBe("7:30 AM");
+
+        serverPutMock.mockRejectedValueOnce(new Error("Refused"));
+        await commitText(alarm, "8:15");
+        expect(serverPutMock).toHaveBeenLastCalledWith(
+            `notes/${note.noteId}/attribute`, expect.objectContaining({ value: "08:15" }), "cid");
+        expect(textOf(alarm)).toBe("7:30 AM");
     });
 });
 
@@ -417,9 +528,6 @@ describe("PromotedAttributesContent rendering", () => {
             [ "text", "text" ],
             [ "number", "number" ],
             [ "boolean", "checkbox" ],
-            [ "date", "date" ],
-            [ "datetime", "datetime-local" ],
-            [ "time", "time" ],
             [ "url", "url" ]
         ];
 
@@ -432,6 +540,37 @@ describe("PromotedAttributesContent rendering", () => {
             expect(container.querySelector(".promoted-attribute-cell")?.className)
                 .toContain(`promoted-attribute-label-${labelType}`);
         }
+    });
+
+    it("edits a date, a date with a time and a time in fields bound to their labels", async () => {
+        options.set("formattingLocale", "en");
+        const container = await renderCells(note, [
+            buildCell(note, {
+                name: "due", definition: { labelType: "date" }, value: "2026-12-17", uniqueId: "a"
+            }),
+            buildCell(note, {
+                name: "meeting", definition: { labelType: "datetime" }, value: "2026-12-17T14:30",
+                uniqueId: "b"
+            }),
+            buildCell(note, {
+                name: "alarm", definition: { labelType: "time" }, value: "09:00", uniqueId: "c"
+            })
+        ]);
+
+        for (const [ name, kind, text ] of [
+            [ "due", ".date-input:not(.has-time)", "12/17/2026" ],
+            [ "meeting", ".date-input.has-time", "12/17/2026, 2:30 PM" ],
+            [ "alarm", ".time-input", "9:00 AM" ]
+        ]) {
+            const input = pickerFieldOf(container, name);
+            expect(input.closest(kind), name).not.toBeNull();
+            expect(container.querySelector(`label[for="${input.id}"]`)?.textContent, name)
+                .toBe(name);
+            expect(textOf(input), name).toBe(text);
+            expect(input.getAttribute("tabindex"), name).toBe("210");
+        }
+        expect(container.querySelector("input[type=date], input[type=datetime-local], "
+            + "input[type=time]")).toBeNull();
     });
 
     it("renders a textarea instead of an input for the textarea label type", async () => {
@@ -809,6 +948,36 @@ async function renderCells(note: FNote, cells: CellLike[], setCells = vi.fn()) {
     });
     if (!container) throw new Error("render produced no container");
     return container;
+}
+
+/** The text field of the date or time field that edits the label `name`. */
+function pickerFieldOf(container: HTMLElement, name: string) {
+    const input = container.querySelector<HTMLInputElement>(
+        `.picker-input input[data-attribute-name="${name}"]`);
+    if (!input) throw new Error(`No date or time field for ${name}`);
+    return input;
+}
+
+async function typeInto(input: HTMLInputElement, text: string) {
+    await act(async () => {
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** Types `text` into a date or time field, then commits it with Enter. */
+async function commitText(input: HTMLInputElement, text: string) {
+    await typeInto(input, text);
+    await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true
+        }));
+    });
+}
+
+/** The text of a date or time field. US English can put a narrow no-break space before AM. */
+function textOf(input: HTMLInputElement) {
+    return input.value.replace(/\s/g, " ");
 }
 
 /** Lets the debounced lookup run, then returns the rows of the list portaled to the body. */

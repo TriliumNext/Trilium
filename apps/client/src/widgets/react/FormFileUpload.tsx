@@ -20,7 +20,9 @@ export interface FormFileUploadProps {
     clearAfterChange?: boolean;
 }
 
-export default function FormFileUpload({ inputRef, name, onChange, multiple, hidden, accept, clearAfterChange }: FormFileUploadProps) {
+export default function FormFileUpload({
+    inputRef, name, onChange, multiple, hidden, accept, clearAfterChange
+}: FormFileUploadProps) {
     // Prevent accidental reuse of a file selected in a previous instance of the upload form.
     useEffect(() => {
         onChange(null);
@@ -49,7 +51,8 @@ export default function FormFileUpload({ inputRef, name, onChange, multiple, hid
  *
  * @param param the change listener for the file upload and the properties for the button.
  */
-export function FormFileUploadButton({ onChange, ...buttonProps }: Omit<ButtonProps, "onClick"> & Pick<FormFileUploadProps, "onChange">) {
+export function FormFileUploadButton({ onChange, accept, ...buttonProps }:
+    Omit<ButtonProps, "onClick"> & Pick<FormFileUploadProps, "onChange" | "accept">) {
     const inputRef = useRef<HTMLInputElement>(null);
 
     return (
@@ -61,6 +64,7 @@ export function FormFileUploadButton({ onChange, ...buttonProps }: Omit<ButtonPr
             <FormFileUpload
                 inputRef={inputRef}
                 hidden
+                accept={accept}
                 onChange={onChange}
             />
         </>

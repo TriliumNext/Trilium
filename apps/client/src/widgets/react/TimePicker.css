@@ -1,0 +1,8 @@
+.calendar-dropdown-widget.time-picker {
+    padding: 8px;
+    width: fit-content;
+
+    .calendar-time {
+        justify-content: center;
+    }
+}

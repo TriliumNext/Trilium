@@ -86,10 +86,27 @@ describe("ReferenceLink", () => {
                 .toBe('<p><a class="reference-link" href="#root/p/abc">Some title</a></p>');
         });
 
+        it("turns an app link into a link to the note", () => {
+            expect(paste(`<a class="reference-link" href="trilium://notes/root/pppp/abcd">T</a>`))
+                .toBe('<p><a class="reference-link" href="#root/pppp/abcd">Some title</a></p>');
+            expect(paste(`<span><a class="reference-link" href="trilium-dev://notes/root/abcd">T</a></span>`))
+                .toBe('<p><a class="reference-link" href="#root/abcd">Some title</a></p>');
+            // A link without the root, as a person writes it, and one that lost its class on the way.
+            expect(paste(`<a href="trilium://notes/abcd">text</a>`))
+                .toBe('<p><a href="#root/abcd">text</a></p>');
+            expect(paste(`<a href="trilium://notes/pppp/abcd">text</a>`))
+                .toBe('<p><a href="#root/pppp/abcd">text</a></p>');
+            // A link to blocks keeps them.
+            expect(paste(`<a class="reference-link" href="trilium://notes/root/abcd?block=s1:e1">T</a>`))
+                .toBe('<p><a class="reference-link" href="#root/abcd?block=s1:e1">Some title</a></p>');
+        });
+
         it("keeps the links of other pages and other anchors", () => {
             for (const href of [
                 "https://example.com/#root/abc",
                 "https://example.com/docs#root",
+                "trilium://search/abcd",
+                "trilium://notes/not a note",
                 absolute("#rootcause"),
                 absolute("#heading"),
                 "#root/abc"

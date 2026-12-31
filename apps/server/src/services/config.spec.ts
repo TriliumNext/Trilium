@@ -300,6 +300,75 @@ corsAllowOrigin=https://ini-cors.com
         });
     });
 
+    describe("the local network switch of the notification channels", () => {
+        it("is on by default", async () => {
+            const { default: config } = await import("./config.js");
+            expect(config.Notifications.allowLocalNetworkWebhooks).toBe(true);
+        });
+
+        it("is turned off from the INI file", async () => {
+            vi.mocked(fs.readFileSync).mockImplementation((path) => (
+                String(path).includes("config-sample.ini")
+                    ? ""
+                    : "[Notifications]\nallowLocalNetworkWebhooks=false\n"
+            ) as any);
+
+            const { default: config } = await import("./config.js");
+            expect(config.Notifications.allowLocalNetworkWebhooks).toBe(false);
+        });
+
+        it("is turned off from the environment, under its name and its alias", async () => {
+            process.env.TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS = "false";
+            expect((await import("./config.js")).default.Notifications.allowLocalNetworkWebhooks)
+                .toBe(false);
+
+            vi.resetModules();
+            delete process.env.TRILIUM_NOTIFICATIONS_ALLOW_LOCAL_NETWORK_WEBHOOKS;
+            process.env.TRILIUM_NOTIFICATIONS_ALLOWLOCALNETWORKWEBHOOKS = "false";
+            expect((await import("./config.js")).default.Notifications.allowLocalNetworkWebhooks)
+                .toBe(false);
+        });
+    });
+
+    describe("the relays for mail without a sign-in", () => {
+        it("names none by default", async () => {
+            const { default: config } = await import("./config.js");
+            expect(config.Notifications.mailRelaysWithoutSignIn)
+                .toEqual({ relays: [], leftOut: 0 });
+        });
+
+        it("reads ten pairs from the INI file at most, each host in its one form", async () => {
+            const pairs = [ "Relay.LAN:25", "[FD00::1]:2525", "relay.lan",
+                ...Array.from({ length: 10 }, (_, index) => `relay${index}.lan:25`) ];
+            vi.mocked(fs.readFileSync).mockImplementation((path) => (
+                String(path).includes("config-sample.ini")
+                    ? ""
+                    : `[Notifications]\nmailRelaysWithoutSignIn=${pairs.join(",")}\n`
+            ) as any);
+
+            const { relays, leftOut } = (await import("./config.js")).default.Notifications
+                .mailRelaysWithoutSignIn;
+            expect(relays.slice(0, 2)).toEqual([
+                { host: "relay.lan", port: 25 }, { host: "fd00::1", port: 2525 }
+            ]);
+            expect(relays).toHaveLength(10);
+            // The pair without a port, and the two past the tenth.
+            expect(leftOut).toBe(3);
+        });
+
+        it("reads them from the environment, under its name and its alias", async () => {
+            process.env.TRILIUM_NOTIFICATIONS_MAIL_RELAYS_WITHOUT_SIGN_IN = "relay.lan:25";
+            expect((await import("./config.js")).default.Notifications.mailRelaysWithoutSignIn)
+                .toEqual({ relays: [ { host: "relay.lan", port: 25 } ], leftOut: 0 });
+
+            vi.resetModules();
+            delete process.env.TRILIUM_NOTIFICATIONS_MAIL_RELAYS_WITHOUT_SIGN_IN;
+            process.env.TRILIUM_NOTIFICATIONS_MAILRELAYSWITHOUTSIGNIN = "[::1]:2525";
+            expect((await import("./config.js")).default.Notifications.mailRelaysWithoutSignIn)
+                .toEqual({ relays: [ { host: "::1", port: 2525 } ], leftOut: 0 });
+        });
+    });
+
     describe("Type Transformations", () => {
         it("should correctly transform boolean values", async () => {
             process.env.TRILIUM_GENERAL_NOAUTHENTICATION = "true";

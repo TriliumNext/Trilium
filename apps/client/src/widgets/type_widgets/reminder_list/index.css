@@ -1,0 +1,222 @@
+:where(:root) {
+    --reminder-list-title-color: var(--main-text-color);
+    --reminder-list-off-color: var(--muted-text-color);
+    --reminder-list-now-color:
+        var(--quick-search-result-highlight-color, var(--admonition-warning-accent-color));
+    --reminder-list-now-fade-color: var(--timeline-surface-color);
+}
+
+.reminder-list-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    position: relative;
+    container: reminder-list / inline-size;
+    min-height: 0;
+
+    .reminder-list-header,
+    .reminder-list-notice,
+    .reminder-list-column {
+        padding-inline: var(--content-margin-inline);
+        width: 100%;
+        max-width: var(--max-content-width);
+    }
+
+    body.prefers-centered-content & :is(
+        .reminder-list-header, .reminder-list-notice, .reminder-list-column
+    ) {
+        margin-inline: auto;
+    }
+
+    .reminder-list-header {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding-block: 8px;
+
+        > .settings-search {
+            flex: 1 1 240px;
+        }
+
+        > .reminder-list-subtree {
+            display: flex;
+            flex-basis: 100%;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            padding-inline-start: 1em;
+
+            &::before {
+                position: static;
+            }
+
+            > .reminder-list-subtree-text {
+                flex: 1 1 200px;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            > .btn {
+                flex: none;
+                margin-inline-start: auto;
+            }
+        }
+    }
+
+    .reminder-list-notice {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        gap: 0 0.5em;
+        padding-block: 4px 8px;
+        color: var(--muted-text-color);
+    }
+
+    .reminder-list-scroller {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .reminder-list-column {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
+        position: relative;
+
+        > .no-items {
+            position: absolute;
+            inset: 0;
+        }
+    }
+
+    .reminder-list-now-row {
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+        position: sticky;
+        bottom: 0;
+        margin-top: auto;
+        padding-bottom: 20px;
+        height: 72px;
+        pointer-events: none;
+
+        .tn-overlay-control-group {
+            --overlay-button-height: 32px;
+            --overlay-button-border-radius: 50%;
+            --overlay-button-icon-size: 22px;
+            --overlay-button-background: var(--opaque-icon-button-background);
+            --overlay-button-color: var(--opaque-icon-button-color);
+            --overlay-button-backdrop-filter: var(--opaque-icon-button-backdrop-filter);
+            --overlay-button-shadow-color: transparent;
+
+            pointer-events: auto;
+        }
+    }
+
+    body.mobile & {
+        .reminder-list-now-row {
+            padding-bottom: 0;
+            height: 88px;
+        }
+
+        .reminder-list-now-fade {
+            --reminder-list-now-button-inset: 20px;
+
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            position: absolute;
+            inset-block: 0;
+            inset-inline: calc(-1 * var(--content-margin-inline, 0px));
+            padding-bottom: var(--reminder-list-now-button-inset);
+            background: linear-gradient(to top,
+                var(--reminder-list-now-fade-color) var(--reminder-list-now-button-inset),
+                transparent);
+            pointer-events: auto;
+
+            > .tn-overlay-control-group {
+                --overlay-button-height: 48px;
+                --overlay-button-icon-size: 28px;
+
+                > .tn-overlay-icon-button {
+                    width: 48px;
+                }
+            }
+        }
+    }
+
+    .timeline-item.reminder-list-now {
+        --timeline-item-hover-text-color: var(--timeline-item-text-color);
+        --timeline-item-hover-background-color: transparent;
+        --timeline-item-hover-border-color: transparent;
+    }
+
+    .timeline-item.reminder-list-entry-target {
+        outline: 1px solid var(--timeline-item-hover-border-color);
+        outline-offset: -1px;
+        background: var(--timeline-item-hover-background-color);
+        color: var(--timeline-item-hover-text-color);
+    }
+
+    .reminder-list-now-body {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--reminder-list-now-color);
+        font-weight: 500;
+    }
+
+    .reminder-list-now-line {
+        flex: 1;
+        border-top: 1px solid var(--reminder-list-now-color);
+    }
+
+    .timeline-dot {
+        &.reminder-dot-upcoming { --timeline-dot-color: var(--tree-reminder-scheduled-color); }
+        &.reminder-dot-snoozed { --timeline-dot-color: var(--tree-reminder-snoozed-color); }
+        &.reminder-dot-overdue { --timeline-dot-color: var(--tree-reminder-due-color); }
+        &.reminder-dot-dismissed { --timeline-dot-color: var(--tree-reminder-dismissed-color); }
+        &.reminder-dot-off { --timeline-dot-color: var(--reminder-list-off-color); }
+
+        &.reminder-dot-now::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: inherit;
+            animation: reminder-list-now-pulse 1.33s ease-out infinite;
+
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
+        }
+    }
+}
+
+@container reminder-list (max-width: 700px) {
+    .reminder-list-page .timeline-item:not(.reminder-list-now) {
+        flex-direction: column;
+
+        > .timeline-body {
+            margin-inline-start: 16px;
+        }
+    }
+}
+
+@keyframes reminder-list-now-pulse {
+    from {
+        opacity: 0.6;
+        transform: scale(1);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(2.6);
+    }
+}

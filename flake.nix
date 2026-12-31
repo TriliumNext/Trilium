@@ -45,12 +45,12 @@
         # Don't refresh these by hand — `pnpm chore:update-flake-electron` rewrites both
         # bindings from the release's SHASUMS256.txt, and the update-nix-flake workflow
         # opens a PR whenever apps/desktop/package.json moves ahead of the pin.
-        pinnedElectronVersion = "45.5.0";
+        pinnedElectronVersion = "45.8.2";
         pinnedElectronHashes = {
-          x86_64-linux = "36b44cd0c3d355ee74557bea2353e4539f96e1a09733a52a052bd093134a6142";
-          aarch64-linux = "f2bd21b4167dbf0d27968347127afa6703161fdb513b1f3c61da5de9289cac0a";
-          aarch64-darwin = "00d345b061064de7e6e2c02bec7ffa1adb7ef488fe4b673bd8ad3e059a182245";
-          headers = "0bqdidg02wayc9h7v34g426ba7f3h12q7dbmcavkg897yq4rdggr";
+          x86_64-linux = "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3";
+          aarch64-linux = "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc";
+          aarch64-darwin = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e";
+          headers = "1yvwnbizi1qp7chmqcy9kgbz8b31mxm64wikdq0lwjf01s2d0smq";
         };
         mkElectronBin = pkgs.callPackage (
           pkgs.path + "/pkgs/development/tools/electron/binary/generic.nix"
@@ -191,6 +191,29 @@
           if stdenv.hostPlatform.isx86_64 then "x64"
           else if stdenv.hostPlatform.isAarch64 then "arm64"
           else null;
+        # pnpm 12 skips an optional dependency through an override with the `:optional`
+        # selector and the `-` value, which pnpm 11 rejects (ERR_PNPM_INVALID_SELECTOR).
+        # The workspace file and the lockfile turn those overrides back into the
+        # `ignoredOptionalDependencies` list that pnpm 11 reads.
+        ignoredOptionalToPnpm11 = ''
+          def skipsOptional: (.key | endswith(":optional")) and .value == "-";
+          ([.overrides // {} | to_entries[] | select(skipsOptional) | .key | rtrimstr(":optional")])
+            as $ignored
+          | if ($ignored | length) == 0 then . else
+              .overrides |= with_entries(select(skipsOptional | not))
+              | .ignoredOptionalDependencies = ((.ignoredOptionalDependencies // []) + $ignored)
+            end
+        '';
+        pnpmWorkspaceYaml =
+          pkgs.runCommand "pnpm-workspace.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-workspace.yaml} workspace.json
+              jq '${ignoredOptionalToPnpm11}' workspace.json > converted.json
+              json2yaml converted.json $out
+            '';
         pnpmLockYaml =
           pkgs.runCommand "pnpm-lock.yaml"
             {
@@ -210,6 +233,7 @@
                   .snapshots |= map_values(
                     (if .dependencies then .dependencies |= prune else . end)
                     | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+                | ${ignoredOptionalToPnpm11}
               ' lock.json > $out
             '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
@@ -232,7 +256,7 @@
             inherit pnpmLockYaml;
 
             workspace = workspaceSource;
-            pnpmWorkspaceYaml = ./pnpm-workspace.yaml;
+            inherit pnpmWorkspaceYaml;
 
             inherit nodejs pnpm;
 
@@ -246,8 +270,11 @@
             # avoid ERR_PNPM_RESOLUTION_SHAPE_MISMATCH errors
             env.PNPM_CONFIG_TRUST_LOCKFILE = "true";
 
-            # remove pnpm version override
+            # pnpm2nix copies pnpmWorkspaceYaml in postUnpack, before the build enters the
+            # source root, so the source keeps its own copy unless it is replaced here.
+            # Then remove the pnpm version override.
             preConfigure = ''
+              cp -f ${pnpmWorkspaceYaml} pnpm-workspace.yaml
               node -e "const p = require('./package.json'); delete p.packageManager; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
             '';
 

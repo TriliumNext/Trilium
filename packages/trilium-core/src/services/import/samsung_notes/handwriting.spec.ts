@@ -49,12 +49,12 @@ describe("Samsung Notes handwriting import", () => {
 
         expect([ note.title, note.type, note.mime ]).toEqual([ "Handwriting test", "code", HANDWRITING_MIME ]);
         const document = JSON.parse(decodeUtf8(note.getContent())) as {
-            layout: string; paper: string; lightPaper?: boolean; objects: SavedObject[];
+            layout: string; paper: string; objects: SavedObject[];
         };
         expect(document.layout).toBe("infinite");
         // The note is written on Samsung Notes' narrow dots.
         expect(document.paper).toBe("dots");
-        expect(document.lightPaper).toBeUndefined();
+        expect(note.hasLabel("alwaysLight")).toBe(false);
 
         // Six strokes; the shape is not imported yet. The translucent marker becomes the highlighter.
         const strokes = document.objects.filter((object) => !object.o);
@@ -138,11 +138,12 @@ describe("Samsung Notes handwriting import", () => {
         // Two PDFs of two A4 pages each, stacked on one Samsung page 1968 wide: each page a sheet
         // 794 wide, A4 in world units, 24 apart.
         const document = JSON.parse(decodeUtf8(note.getContent())) as {
-            layout: string; lightPaper?: boolean; pdfs: string[]; sheets: number[][]; objects: SavedObject[];
+            layout: string; pdfs: string[]; sheets: number[][]; objects: SavedObject[];
         };
         expect(document.layout).toBe("pages");
         // Samsung Notes shows a PDF light in a dark theme too.
-        expect(document.lightPaper).toBe(true);
+        expect(note.hasLabel("alwaysLight")).toBe(true);
+        expect(document).not.toHaveProperty("lightPaper");
         expect(document.pdfs).toEqual(pdfs.map(({ attachmentId }) => `api/attachments/${attachmentId}/open`));
         expect(document.sheets).toEqual([ [ 794, 1121.6, 0, 0 ], [ 794, 1121.6, 0, 1 ], [ 794, 1121.6, 1, 0 ], [ 794, 1121.6, 1, 1 ] ]);
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import becca from "./becca.js";
 import BNote from "./entities/bnote.js";
+import BNotification from "./entities/bnotification.js";
 import { getContext } from "../services/context.js";
 import noteService from "../services/notes.js";
 
@@ -257,4 +258,47 @@ describe("Becca interface (real DB)", () => {
             }
         });
     });
+
+    describe("getNotificationGenerations", () => {
+        it("gives the generations of an ID as a filter of every notification does", () => {
+            const saved = becca.notifications;
+            const filter = (id: string) =>
+                Object.values(becca.notifications).filter((notification) => notification.id === id);
+            try {
+                becca.notifications = {};
+                const a1 = makeNotification("a", "a1");
+                makeNotification("b", "b1");
+                const a2 = makeNotification("a", "a2");
+                expect(becca.getNotificationGenerations("a")).toEqual([ a1, a2 ]);
+
+                // Once built, the index follows init() and removeNotification().
+                makeNotification("a", "a3");
+                makeNotification("c", "c1");
+                becca.removeNotification("a1");
+                becca.removeNotification("missing");
+                becca.removeNotification("b1");
+                expect(becca.getNotificationGenerations("a")).toEqual(filter("a"));
+                expect(becca.getNotificationGenerations("b")).toEqual([]);
+                expect(becca.getNotificationGenerations("c")).toEqual(filter("c"));
+
+                // Another map, as reset() and specs make, is indexed again.
+                becca.notifications = {};
+                makeNotification("a", "a4");
+                becca.removeNotification("a4");
+                const a5 = makeNotification("a", "a5");
+                expect(becca.getNotificationGenerations("a")).toEqual([ a5 ]);
+            } finally {
+                becca.notifications = saved;
+            }
+        });
+    });
 });
+
+function makeNotification(id: string, notificationId: string) {
+    const at = "2026-12-05 12:00:00.000Z";
+    return new BNotification({
+        notificationId, id, raisedAt: at, tag: null, noteId: null, category: "general",
+        type: "standard", attentionLevel: "low", isSensitive: false, producer: "client",
+        content: JSON.stringify({ v: 1, title: "Title" }), utcDateCreated: at, utcDateModified: at
+    });
+}

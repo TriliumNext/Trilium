@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../entities/fnote";
 import {
-    type PromotedAttributeSetting, resolvePromotedAttributes, storedPromotedAttributes,
-    visiblePromotedAttributeNames
+    deleteAttributeInSubtree, type PromotedAttributeSetting, renameAttributeInSubtree,
+    resolvePromotedAttributes, storedPromotedAttributes, visiblePromotedAttributeNames
 } from "./promoted_attributes";
 
 const mocks = vi.hoisted(() => ({ bulk: vi.fn(async () => {}) }));
@@ -277,5 +277,27 @@ describe("resolvePromotedAttributes", () => {
         ]), undefined);
 
         expect(resolved.map((attribute) => attribute.title)).toEqual([ "Due" ]);
+    });
+});
+
+describe("an attribute of a whole collection", () => {
+    it("is renamed or deleted on every note, by the action of its kind", async () => {
+        await renameAttributeInSubtree("board1", "label", "due", "deadline");
+        await renameAttributeInSubtree("board1", "relation", "owner", "lead");
+        await deleteAttributeInSubtree("board1", "label", "due");
+        await deleteAttributeInSubtree("board1", "relation", "owner");
+
+        const deep = { includeDescendants: true };
+        const silent = { includeDescendants: true, silent: true };
+        const target = [ "board1" ];
+        expect(mocks.bulk.mock.calls).toEqual([
+            [ target, [ { name: "renameLabel", oldLabelName: "due", newLabelName: "deadline" } ],
+                deep ],
+            [ target, [ {
+                name: "renameRelation", oldRelationName: "owner", newRelationName: "lead"
+            } ], deep ],
+            [ target, [ { name: "deleteLabel", labelName: "due" } ], silent ],
+            [ target, [ { name: "deleteRelation", relationName: "owner" } ], silent ]
+        ]);
     });
 });

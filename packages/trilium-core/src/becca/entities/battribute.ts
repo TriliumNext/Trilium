@@ -3,12 +3,23 @@
 import BNote from "./bnote.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import dateUtils from "../../services/utils/date";
-import { promotedAttributeDefinitionParser } from "@triliumnext/commons";
+import { isReminderServiceLabel, promotedAttributeDefinitionParser } from "@triliumnext/commons";
 import type { AttributeRow, AttributeType } from "@triliumnext/commons";
+import reminderHooks, { type StoredAttributeRow } from "../../services/reminders/hooks.js";
+import { getSql } from "../../services/sql/index.js";
 import { normalize, sanitizeAttributeName } from "../../services/utils/index.js";
+
+/** Passed to `save()` by the reminder code, the only writer of the labels of its service. */
+export const REMINDER_WRITE: unique symbol = Symbol("reminder write");
 
 interface SavingOpts {
     skipValidation?: boolean;
+    /** The date to save the row under, instead of now. */
+    utcDateModified?: string;
+    /** {@link REMINDER_WRITE} for a save of the reminder code. */
+    writer?: typeof REMINDER_WRITE;
+    /** The row that the database holds, which `save()` gives `beforeSaving()`. */
+    storedRow?: StoredAttributeRow | null;
 }
 
 /**
@@ -118,6 +129,10 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     isAutoLink() {
+        if (isReminderServiceLabel(this.name)) {
+            return true;
+        }
+
         if (this.type === "relation") {
             return ["internalLink", "imageLink", "relationMapLink", "includeNoteLink"].includes(this.name);
         }
@@ -183,6 +198,57 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         return !(this.attributeId in this.becca.attributes);
     }
 
+    /**
+     * Saves the row, and in the same transaction records a removal that switches reminders on, and
+     * before the row the closings of tasks that it ends. The reminder service gets the stored row
+     * and the new one.
+     *
+     * @throws for a label of the reminder service, unless `opts.writer` is {@link REMINDER_WRITE}.
+     */
+    override save(opts: SavingOpts = {}): this {
+        const before = this.attributeId ? readStoredRow(this.attributeId) : null;
+        const isServiceLabel = isReminderServiceLabel(this.name ?? "")
+            || (!!before && isReminderServiceLabel(before.name));
+        if (isServiceLabel && opts.writer !== REMINDER_WRITE) {
+            throw new Error(`Cannot save the label '${this.name}' of note '${this.noteId}': `
+                + "only the reminder code writes it.");
+        }
+
+        getSql().transactional(() => {
+            super.save({ ...opts, storedRow: before });
+            const after = this.getPojo();
+            reminderHooks.recordRemoval({
+                before, after, removedAt: this.getUtcDateChanged(), deleteId: null
+            });
+            reminderHooks.takeAttributeWrite(before, after);
+        });
+        return this;
+    }
+
+    /**
+     * Deletes the row, and in its transaction records a removal that switches reminders on, and the
+     * closings of tasks that it ends. The reminder service gets the stored row.
+     */
+    override markAsDeleted(deleteId: string | null = null) {
+        // A record on a note that is being deleted would outlive the note.
+        if (this.becca.notes[this.noteId]?.isBeingDeleted) {
+            super.markAsDeleted(deleteId);
+            return;
+        }
+
+        const before = readStoredRow(this.attributeId);
+        getSql().transactional(() => {
+            reminderHooks.recordStateChange({
+                attributes: [ { before, after: null } ], changedAt: undefined
+            });
+            super.markAsDeleted(deleteId);
+            reminderHooks.recordRemoval({
+                before, after: null, removedAt: this.getUtcDateChanged(), deleteId
+            });
+            reminderHooks.takeAttributeWrite(before, null);
+        });
+    }
+
     override beforeSaving(opts: SavingOpts = {}) {
         // Virtual notes (e.g. the in-app help) are not user-customizable, so no persisted
         // attribute may be attached to them. (Relations *pointing to* virtual notes from
@@ -214,7 +280,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
             this.isInheritable = false;
         }
 
-        this.utcDateModified = dateUtils.utcNowDateTime();
+        this.utcDateModified = opts.utcDateModified ?? dateUtils.utcNowDateTime();
 
         super.beforeSaving();
 
@@ -224,6 +290,10 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         this.normalizedValue = normalize(this.value);
 
         this.becca.attributes[this.attributeId] = this;
+        reminderHooks.recordStateChange({
+            attributes: [ { before: opts.storedRow ?? null, after: this.getPojo() } ],
+            changedAt: this.utcDateModified
+        });
     }
 
     getPojo() {
@@ -251,6 +321,11 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
             utcDateModified: this.utcDateModified
         });
     }
+}
+
+function readStoredRow(attributeId: string) {
+    return getSql().getRowOrNull<StoredAttributeRow>(
+        "SELECT * FROM attributes WHERE attributeId = ?", [ attributeId ]);
 }
 
 const DEFINITION_PREFIXES = [ "label:", "relation:" ];

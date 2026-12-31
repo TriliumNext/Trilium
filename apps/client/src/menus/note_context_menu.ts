@@ -3,6 +3,7 @@ import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import appContext, { type CommandNames } from "../components/app_context.js";
 import { buildBlockReferenceMenuItems } from "../services/block_reference.js";
 import { copyHtml, copyTextWithToast } from "../services/clipboard_ext.js";
+import { getSelectionWithCode } from "../services/clipboard_image_embed.js";
 import { t } from "../services/i18n.js";
 import { getSearchEngine } from "../services/search_engine.js";
 import server from "../services/server.js";
@@ -12,8 +13,8 @@ import contextMenu, { type MenuItem } from "./context_menu.js";
 import { splitMenuItem } from "./context_menu_utils.js";
 import { buildTableContextMenuSections, hasTableCellSelection } from "./table_context_menu.js";
 import {
-    buildAiActionsMenuItem, buildSortSelectionMenuItem, getTextEditorAtSelection,
-    getTextEditorContaining
+    buildAiActionsMenuItem, buildSortSelectionMenuItem, getAnyTextEditorContaining,
+    getTextEditorAtSelection, getTextEditorContaining
 } from "./text_editor_context_menu.js";
 
 /** What the pointer was over when the menu was summoned. */
@@ -254,12 +255,15 @@ export async function buildNoteContextMenuItems(
  * data-pipeline HTML (`getSelectedHtml()`) — clean stored markup without the editing-view
  * artifacts (`data-list-item-id`, collapsible handle/arrow spans, bogus-paragraph wrappers)
  * that cloning the live DOM range drags along. For any other selection (read-only notes,
- * dialogs, plain inputs) we fall back to cloning the DOM range.
+ * dialogs, plain inputs) we fall back to cloning the DOM range, with the code of its code blocks.
  */
 export async function getSelectedHtmlForMarkdown(): Promise<string> {
     const editor = await getTextEditorAtSelection();
     const selectedHtml = editor?.getSelectedHtml();
     if (selectedHtml) return selectedHtml;
+
+    const withCode = getSelectionWithCode();
+    if (withCode) return withCode.html;
 
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount) return "";
@@ -351,8 +355,9 @@ function browserPaste(
 }
 
 /**
- * Pastes the clipboard `read` returns at the selection of `editor`, or, without one, types its
- * text into the editable around `element`.
+ * Pastes the clipboard `read` returns at the selection of `editor`, or else of the text editor
+ * around `element`, such as the attribute editor, which holds no note. Outside a text editor,
+ * types the text into the editable around `element`.
  */
 export async function pasteFromClipboard(
     editor: CKTextEditor | null,
@@ -362,7 +367,7 @@ export async function pasteFromClipboard(
 ) {
     // Pinned before the read, which can wait on a permission prompt, so the paste lands where the
     // menu was opened.
-    const pasteTarget = editor?.capturePasteTarget();
+    const pasteTarget = (editor ?? getAnyTextEditorContaining(element))?.capturePasteTarget();
     try {
         const { html, text } = await read();
 
@@ -410,7 +415,8 @@ async function copySelection() {
     // The editor's own plain-text flavor first: over a multi-cell table selection the DOM
     // selection reads as the hidden fake-selection label, not as cell text.
     const editor = await getTextEditorAtSelection();
-    const plainText = (editor?.getSelectedPlainText() || window.getSelection()?.toString()) ?? "";
+    const plainText = editor?.getSelectedPlainText() || getSelectionWithCode()?.text
+        || window.getSelection()?.toString() || "";
     if (!html && !plainText) return;
 
     await copyHtml(html || utils.escapeHtml(plainText), plainText);

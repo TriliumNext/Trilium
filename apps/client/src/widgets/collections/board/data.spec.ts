@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
 
 import FBranch from "../../../entities/fbranch";
@@ -197,6 +198,31 @@ describe("Board data", () => {
         expect(titles("To Do")).toEqual([ "Card" ]);
         // The one with no value is collected; the template is not.
         expect(titles("")).toEqual([ "Unassigned" ]);
+    });
+
+    it("groups the cards by the default of a label, whatever the display language", async () => {
+        const board = buildNote({
+            title: "Board", "#collection": "", "#viewType": "board",
+            children: [ { title: "Card", "#stage": "Design", "#locale:ro:stage": "Proiectare" } ]
+        });
+        const language = i18next.language;
+        i18next.language = "ro";
+        const data = await Promise.all([ "stage", "#stage" ]
+            .map((groupBy) => getBoardData(board, groupBy, {}, false)));
+        i18next.language = language;
+
+        for (const { byColumn } of data) {
+            expect([ ...byColumn.keys() ]).toEqual([ "Design" ]);
+        }
+    });
+
+    it("groups the cards by the target of a relation", async () => {
+        const board = buildNote({
+            title: "Board", "#collection": "", "#viewType": "board",
+            children: [ { title: "Card", "~reviewer": "someone" } ]
+        });
+        const { byColumn } = await getBoardData(board, "~reviewer", {}, false);
+        expect([ ...byColumn.keys() ]).toEqual([ "someone" ]);
     });
 
     it("collects cards only as deep as #maxNestingDepth says", async () => {

@@ -290,3 +290,8 @@ The User Guide page is `docs/User Guide/User Guide/Installation & Setup/Web Clip
 configuration, the port, two-factor login, failures and missing images). A user-facing change to
 the extension updates it in the same commit; follow the **`writing-documentation`** skill and revert
 the pages `docs.mjs sync` reformats but you did not touch.
+
+The labels of a clipped note, such as `clipType` and `pageUrl`, are part of the database format: _Origin
+of a note_ on the page _Attribute reference_ of the Developer Guide lists them for other programs. A new
+or changed label updates it in the same PR, with the version since which it applies. This is a mandatory
+acceptance criterion: see the [index of the guide](../evolving-the-data-model/references/database-format-guide.md).
