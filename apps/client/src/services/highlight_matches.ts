@@ -1,4 +1,4 @@
-import { DIACRITICS } from "@triliumnext/commons";
+import { DIACRITICS } from "@triliumnext/commons/src/lib/utils.js";
 
 import { escapeRegExp } from "./utils.js";
 
