@@ -336,7 +336,8 @@ function ReadOnlyTextHighlightsList() {
     const contentEl = useContentElement(noteContext);
     const [ snapshot, setSnapshot ] = useState<ContentSnapshot<DomHighlight> | null>(null);
     // Highlights read from another blob are not this note's.
-    const highlights = snapshot && isPageOfNote(snapshot.source, note)
+    const highlights = snapshot && snapshot.ntxId === noteContext?.ntxId
+        && isPageOfNote(snapshot.source, note)
         ? snapshot.items
         : null;
 
