@@ -143,6 +143,7 @@ function ToolbarIcon({ wide }: { wide?: boolean }) {
 }
 
 function EditorFeatures() {
+    const [wordCountEnabled, setWordCountEnabled] = useTriliumOptionBool("textNoteWordCountEnabled");
     const [mathFieldEnabled, setMathFieldEnabled] = useTriliumOptionBool("mathFieldEnabled");
     const [emojiCompletionEnabled, setEmojiCompletionEnabled] = useTriliumOptionBool("textNoteEmojiCompletionEnabled");
     const [noteCompletionEnabled, setNoteCompletionEnabled] = useTriliumOptionBool("textNoteCompletionEnabled");
@@ -164,6 +165,14 @@ function EditorFeatures() {
     return (
         <Card heading={t("editorfeatures.title")}>
             <VimModeOption />
+
+            <OptionCardSection
+                name="word-count-enabled"
+                label={t("editorfeatures.word_count_enabled")}
+                description={t("editorfeatures.word_count_description")}
+            >
+                <FormToggle currentValue={wordCountEnabled} onChange={setWordCountEnabled} />
+            </OptionCardSection>
 
             <OptionCardSection
                 name="mathlive-enabled"

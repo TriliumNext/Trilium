@@ -22,7 +22,7 @@ An option whose name ends with `TimeScale` is only the unit in which the setting
 | --- | --- | --- | --- | --- |
 | `documentId` | 16 random bytes in Base64 | Random | device, state | The identity of the document. Devices that synchronize have the same one, because they exchange it when a device is set up. Synchronization itself never sends it. |
 | `documentSecret` | 16 random bytes in Base64 | Random | device, state, secret | The key with which a device signs in to its synchronization server. Devices exchange it together with `documentId`. |
-| `dbVersion` | Integer | `249` | device, state | The [version of the database](../Trilium%20database%20format.md?bookmark=versions) |
+| `dbVersion` | Integer | `250` | device, state | The [version of the database](../Trilium%20database%20format.md?bookmark=versions) |
 | `initialized` | Boolean | `true` | device, state | The setup of the document is finished. With any other value, Trilium starts [its setup](Database%20file.md?bookmark=recognizing-a-trilium-database) again, unless the option `zoomFactor` exists. In that case, it opens the database and writes `true`. |
 
 ## Synchronization
@@ -119,6 +119,8 @@ The other options belong to the second factor, with which a user signs in to a s
 | `textNoteSlashCommandsEnabled` | Boolean | `true` | synchronized | A typed `/` offers commands. |
 | `mathFieldEnabled` | Boolean | `true` | synchronized | The user can edit a formula visually, and not only as LaTeX. |
 | `textNoteContentHintsEnabled` | Boolean | `true` | synchronized | The editor shows hints about the element at the cursor. |
+| `textNoteWordCountEnabled` | Boolean | `false` | synchronized | The status bar shows how many words a text, Markdown or plain text note has. |
+| `textNoteWordCountUnit` | `words`, `characters` | `words` | synchronized, state | What the status bar counts while `textNoteWordCountEnabled` is on |
 | `textNoteAutoLinkPreviewsEnabled` | Boolean | `true` | synchronized | A typed or pasted URL becomes a [link preview](Note%20types/Links%20and%20embeds.md?bookmark=link-previews). |
 | `textNoteLinkTitleRetrievalEnabled` | Boolean | `true` | synchronized | The dialog for a link loads the title of the page when the user gives none. |
 | `textNoteLinkDetailsRetrievalEnabled` | Boolean | `true` | synchronized | The same for a link that is shown with an icon or as a card, which also has a description. |

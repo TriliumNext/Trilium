@@ -6,14 +6,15 @@ CodeMirror (`packages/codemirror`) highlights all the code in Trilium, in one of
 | Form | Where |
 | --- | --- |
 | A code editor | Code notes, the source of Markdown notes and the code blocks of text notes, including in read-only notes. |
-| A static preview, which is HTML without an editor | Markdown notes, AI chats, tooltips, note lists, presentations, printed notes, shared pages and the code that the interface shows, such as the input of an AI tool. |
+| A static preview, which is HTML without an editor | Markdown notes, AI chats, tooltips, note lists, presentations, printed notes, shared pages, exported Word documents and the code that the interface shows, such as the input of an AI tool. |
 
 `renderCodePreview()` in `packages/codemirror/src/code_preview.ts` renders the static preview. Only the first 500 lines or 50,000 characters are highlighted (see `getSyntaxHighlightEnd()` in `packages/commons`).
 
 *   In the application, `renderCodeNotePreview()` in `code_note_preview.ts` reads the options, renders the preview and caches it. For a code block, `showCodeBlock()` in `syntax_highlight.ts` puts the preview in the elements of the block. `formatCodeBlocks()` does this for all the code blocks of a rendered note, and the `CodeBlock` component for the code that the interface shows.
 *   On shared pages, the preview is rendered by `renderCode()` and `renderCodeBlock()` in `packages/trilium-core/src/share/content_renderer.ts`.
+*   In an exported Word document, `highlightCodeBlocks()` in `packages/trilium-core/src/services/export/highlight_code_blocks.ts` puts the output of `highlightLines()` in the code blocks. It returns HTML with a class on each token and the CSS of these classes, and the library `docx` converts both. Only code blocks in the form that the text editor saves are highlighted, because other markup can have a meaning of its own in the document. Code blocks in footnotes, those with a line of more than 2,000 characters, and those beyond the limits of one export (5,000 tokens and five seconds) are not highlighted.
 
-The color schemes are CodeMirror themes, listed in `color_themes.ts` in `packages/codemirror`. When printing, the light theme from the options is used, and shared pages use the VS Code theme.
+The color schemes are CodeMirror themes, listed in `color_themes.ts` in `packages/codemirror`. When printing, the light theme from the options is used, and shared pages use the VS Code theme. An exported Word document uses the theme that code blocks have in the light application. If this is a dark theme, which is possible with _Always use one theme_, the document uses VS Code Light instead.
 
 ## Detecting the language
 

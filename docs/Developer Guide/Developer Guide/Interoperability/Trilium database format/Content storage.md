@@ -13,7 +13,7 @@ The content of notes, attachments and revisions is in the `blobs` table. Each ro
 | `blobId` | Text | The primary key, [computed from the content](#blob-ids) |
 | `content` | Text or binary | The content. It is [encrypted](Protected%20notes.md) when it belongs to a protected row. |
 | `textRepresentation` | Text or `NULL` | [Text that was extracted](#extracted-text) from a picture or a document |
-| `dateModified`, `utcDateModified` | Text | When the row was written. For the content of an [imported note](Notes%20and%20branches.md?bookmark=adding-a-note), Trilium writes the date of the last change of the note into `utcDateModified`, even if other notes already share the blob. |
+| `dateModified`, `utcDateModified` | Text | When the row was written, or when its [extracted text](#extracted-text) was. For the content of an [imported note](Notes%20and%20branches.md?bookmark=adding-a-note), Trilium writes the date of the last change of the note into `utcDateModified`, even if other notes already share the blob. |
 
 The content of a blob never changes, except for [two cases](#extracted-text) in which its bytes are written again. When the content of a note changes, the note gets another `blobId`, and the old blob stays only as long as another row needs it. Never write new content into an existing blob: other notes can share it, and other devices assume that a blob ID always means the same content.
 
@@ -66,7 +66,7 @@ Empty content under any other `blobId` means that the content is missing on this
 
 `NULL` usually means that Trilium never looked for text, and an empty string means that it found none. In a protected blob, the empty string is encrypted as well.
 
-The text isn't part of the blob ID, so writing it doesn't create a new blob. It is part of the [hash of the blob](Entity%20changes.md?bookmark=the-hash-of-a-blob), so the entity change must be written again. Only two other changes of a blob are allowed: writing [missing content](#empty-and-missing-content), and [encrypting again](Protected%20notes.md?bookmark=blob-ids-of-protected-content) the content that was encrypted before a reset of the password.
+The text isn't part of the blob ID, so writing it doesn't create a new blob. It is part of the [hash of the blob](Entity%20changes.md?bookmark=the-hash-of-a-blob), so the entity change must be written again. Write the current time into both dates of the blob and into the entity change, because of two versions of a blob, the one with the later date wins on the other devices. Trilium before v0.110.0 kept the dates, so two devices can have the same date for a blob with its text and without it. Only two other changes of a blob are allowed: writing [missing content](#empty-and-missing-content), and [encrypting again](Protected%20notes.md?bookmark=blob-ids-of-protected-content) the content that was encrypted before a reset of the password.
 
 ### Writing content
 
@@ -113,7 +113,7 @@ A program can also leave unused blobs in the database. A desktop app and a serve
 | `mime` | Text | The MIME type of the content. It can't be empty. |
 | `title` | Text | The title, usually a file name. It can't be empty. It is [encrypted](Protected%20notes.md) when `isProtected` is `1`. |
 | `isProtected` | Integer | `1` when the attachment is protected. Trilium protects the attachments together with the note, but a reader must use the value of the attachment itself. |
-| `position` | Integer | The order among the attachments of the owner, usually in steps of 10 |
+| `position` | Integer | The order among the attachments of the owner, usually in steps of 10. It can also be 0 or negative, for example for a shape in the [library of a canvas](Note%20types/Canvas.md?bookmark=the-library). |
 | `blobId` | Text | The content |
 | `dateModified`, `utcDateModified` | Text | When the row last changed |
 | `utcDateScheduledForErasureSince` | Text or `NULL` | When Trilium noticed that [the note no longer uses the attachment](#attachments-that-are-no-longer-used) |
@@ -193,7 +193,7 @@ A revision has copies of the attachments that the note had, with IDs of their ow
 *   In an [AI chat](Note%20types/AI%20chats.md?bookmark=attached-files), only the addresses in the field `url` have the IDs of the copies.
 *   The titles of the copies stay the same. The picture of a [drawing](Note%20types/Links%20and%20embeds.md?bookmark=drawings) therefore still has the ID of the original drawing in its title.
 
-To restore a revision, first add a revision of the current version with the source `restore`, and mark the live attachments of the note as deleted, because the attachments of the revision replace them. Then give the note the title, the type, the MIME type and the content of the revision. Copy the attachments back with new IDs, and replace the IDs in the content. In a text note, also turn each download address back into the link with `attachmentId`. A download address doesn't count as a mention, so if it stayed, Trilium would erase the file later. A revision with the source `fragment` has only a part of the note and can't be restored.
+To restore a revision, first add a revision of the current version with the source `restore`, and mark the live attachments of the note as deleted, because the attachments of the revision replace them. Then give the note the title, the type, the MIME type and the content of the revision. Copy the attachments back with new IDs, in the order of their `position`, and replace the IDs in the content. In a text note, also turn each download address back into the link with `attachmentId`. A download address doesn't count as a mention, so if it stayed, Trilium would erase the file later. A revision with the source `fragment` has only a part of the note and can't be restored.
 
 In a revision that was created before v0.108.0, the content can still name the attachments of the note itself. Some of them might no longer exist.
 
@@ -223,7 +223,7 @@ The new row in `revisions` has these values:
 | `description` | Empty, unless the user gave a name |
 
 1.  Add this row.
-2.  If the note has attachments, copy each live one except those with the role `tocCache`. The copy is a [new attachment](#adding-an-attachment) with the revision as its owner, and with the `role`, `mime`, `title`, `isProtected` and `blobId` of the original. Set its `utcDateScheduledForErasureSince` to `NULL`, because Trilium would erase the copy otherwise.
+2.  If the note has attachments, copy each live one except those with the role `tocCache`. The copy is a [new attachment](#adding-an-attachment) with the revision as its owner, and with the `role`, `mime`, `title`, `isProtected`, `position` and `blobId` of the original. Set its `utcDateScheduledForErasureSince` to `NULL`, because Trilium would erase the copy otherwise.
 3.  If attachments were copied, replace their IDs in the content, in the [forms that a revision uses](#attachments-in-revisions), and store the result as the content of the revision. Without attachments, the revision uses the blob of the note.
 4.  Write the entity changes of all new rows, [in this order](Entity%20changes.md?bookmark=writing-an-entity-change): the blob, the revision, and then the attachments.
 

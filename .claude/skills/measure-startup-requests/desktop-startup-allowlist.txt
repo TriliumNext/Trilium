@@ -66,6 +66,7 @@
 /packages/commons/src/lib/i18n.ts
 /packages/commons/src/lib/keyboard_shortcut_display.ts
 /packages/commons/src/lib/link_embed.ts
+/packages/commons/src/lib/localized_labels.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
 /packages/commons/src/lib/notification_core_channels.ts
@@ -154,6 +155,7 @@
 /src/services/keyboard_shortcut_display.ts
 /src/services/link.ts
 /src/services/load_results.ts
+/src/services/local_network.ts
 /src/services/navigation_state.ts
 /src/services/note_attribute_cache.ts
 /src/services/note_autocomplete.ts

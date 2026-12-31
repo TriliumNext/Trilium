@@ -25,7 +25,7 @@ import { useNoteProperty } from "../widgets/react/hooks/note.js";
 import { useNoteContext } from "../widgets/react/hooks/note_context.js";
 import { WithLazyModule } from "../widgets/react/LazyComponent.js";
 import { ParentComponent, POPUP_EDITOR_NTX_ID } from "../widgets/react/react_utils.jsx";
-import ScrollPadding from "../widgets/scroll_padding.js";
+import ScrollPadding, { EInkPageButtons } from "../widgets/scroll_padding.js";
 import ToastContainer from "../widgets/Toast.jsx";
 
 /**
@@ -255,9 +255,10 @@ export interface NoteSplitParts {
 /**
  * One note split per note context of the active tab. Each has a title row (the note's icon, title
  * and badges) above a scroller with the note's inline title, title actions, content, list of child
- * notes, search results and scroll padding, then the bar that picks the type of an empty note and the
- * find bar, with the layout's own `parts` around them. `SplitNoteContainer` is a legacy widget, so
- * the splits are attached to a host element named by `containerId` and `containerClassName`.
+ * notes, search results, scroll padding and, in E-ink mode, page buttons, then the bar that picks the
+ * type of an empty note and the find bar, with the layout's own `parts` around them.
+ * `SplitNoteContainer` is a legacy widget, so the splits are attached to a host element named by
+ * `containerId` and `containerClassName`.
  */
 export function NoteSplits({ parts, containerId, containerClassName }: {
     parts: NoteSplitParts;
@@ -281,7 +282,8 @@ export function NoteSplits({ parts, containerId, containerClassName }: {
                 .child(<NoteDetail />)
                 .child(<NoteList media="screen" />)
                 .child(<SearchResults />)
-                .child(<ScrollPadding />),
+                .child(<ScrollPadding />)
+                .child(<EInkPageButtons hasPageKeys />),
             <NoteTypeSwitcherBar />,
             ...parts.beforeFind?.() ?? [],
             new FindWidget(),

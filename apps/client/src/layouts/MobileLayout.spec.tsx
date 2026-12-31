@@ -86,8 +86,11 @@ describe("MobileLayout", () => {
         expect(scroller?.children[2]?.classList.contains("note-detail")).toBe(true);
         expect(scroller?.children[3]?.classList.contains("note-list-widget")).toBe(true);
         expect(scroller?.children[4]?.classList.contains("search-result-host")).toBe(true);
-        // The scroll padding ends the scroller; with no note open, it is an empty element.
-        expect(scroller?.children).toHaveLength(6);
+        // The scroll padding follows; with no note open, it is an empty element. The host of the
+        // page buttons ends the scroller, empty outside E-ink mode.
+        expect(scroller?.children).toHaveLength(7);
+        expect(scroller?.lastElementChild?.classList.contains("page-buttons-host")).toBe(true);
+        expect(scroller?.lastElementChild?.childElementCount).toBe(0);
         const typeBar = scroller?.nextElementSibling;
         expect(typeBar?.classList.contains("note-type-switcher-bar")).toBe(true);
         expect(typeBar?.nextElementSibling?.classList.contains("classic-toolbar-outer-container")).toBe(true);

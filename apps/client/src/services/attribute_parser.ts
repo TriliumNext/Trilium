@@ -1,8 +1,16 @@
+import {
+    findDisplayLocaleId, getTranslationName, isLocalizableLabel
+} from "@triliumnext/commons/src/lib/localized_labels.js";
+
 import type { AttributeType, FAttributeRow } from "../entities/fattribute.js";
 import utils from "./utils.js";
 
 interface Token {
     text: string;
+    /** For the language in front of a value, such as `<ro>`, the text between its brackets. */
+    locale?: string;
+    /** Whether the token starts with a `#` or `~` that is neither quoted nor escaped. */
+    isAttributeStart?: boolean;
     startIndex: number;
     endIndex: number;
 }
@@ -25,6 +33,7 @@ function lex(str: string) {
 
     let quotes: boolean | string = false;
     let currentWord = "";
+    let isAttributeStart = false;
 
     function isOperatorSymbol(chr: string) {
         return ["=", "*", ">", "<", "!"].includes(chr);
@@ -38,6 +47,11 @@ function lex(str: string) {
         }
     }
 
+    /** Whether a value comes next, as an `=` is the last thing read. */
+    function isBeforeValue() {
+        return currentWord === "=" || (currentWord === "" && tokens.at(-1)?.text === "=");
+    }
+
     /**
      * @param endIndex - index of the last character of the token
      */
@@ -49,10 +63,12 @@ function lex(str: string) {
         tokens.push({
             text: currentWord,
             startIndex: endIndex - currentWord.length + 1,
-            endIndex: endIndex
+            endIndex: endIndex,
+            isAttributeStart
         });
 
         currentWord = "";
+        isAttributeStart = false;
     }
 
     for (let i = 0; i < str.length; i++) {
@@ -87,7 +103,22 @@ function lex(str: string) {
         } else if (!quotes) {
             if (currentWord.length === 0 && (chr === "#" || chr === "~")) {
                 currentWord = chr;
+                isAttributeStart = true;
 
+                continue;
+            } else if (chr === "<" && isBeforeValue()) {
+                const language = /^<([^<>\s"'`]*)>/.exec(str.substring(i));
+                if (!language) {
+                    currentWord += chr;
+                    continue;
+                }
+
+                finishWord(i - 1);
+
+                const [ text, locale ] = language;
+                const endIndex = i + text.length - 1;
+                tokens.push({ text, locale, startIndex: i, endIndex });
+                i = endIndex;
                 continue;
             } else if (chr === " ") {
                 finishWord(i - 1);
@@ -170,6 +201,23 @@ function parse(tokens: Token[], str: string, allowEmptyRelations = false) {
 
                 i += 2;
 
+                const { locale } = tokens[i];
+                if (locale !== undefined) {
+                    const localeId = findDisplayLocaleId(locale);
+                    if (!localeId) {
+                        throw new Error(`Unknown language "${locale}" in ${context(i)}`);
+                    }
+                    if (!isLocalizableLabel(labelName)) {
+                        throw new Error(
+                            `Label "${text}" in ${context(i)} cannot have translations.`);
+                    }
+                    if (i + 1 >= tokens.length || tokens[i + 1].isAttributeStart) {
+                        throw new Error(`Missing value for label "${text}" in ${context(i)}`);
+                    }
+                    attr.name = getTranslationName(labelName, localeId);
+                    i++;
+                }
+
                 attr.value = tokens[i].text;
                 attr.endIndex = tokens[i].endIndex;
             }
@@ -199,6 +247,10 @@ function parse(tokens: Token[], str: string, allowEmptyRelations = false) {
             }
 
             i += 2;
+
+            if (tokens[i].locale !== undefined) {
+                throw new Error(`Relation "${text}" in ${context(i)} cannot have a language.`);
+            }
 
             let notePath = tokens[i].text;
             if (notePath.startsWith("#")) {

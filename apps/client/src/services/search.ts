@@ -4,12 +4,14 @@ import server from "./server.js";
 import toast from "./toast.js";
 import { getErrorMessage } from "./utils.js";
 
-async function searchForNoteIds(searchString: string) {
-    return await server.get<string[]>(`search?searchString=${encodeURIComponent(searchString)}`);
+async function searchForNoteIds(searchString: string, includeHidden = false) {
+    const url = `search?searchString=${encodeURIComponent(searchString)}`;
+    return await server.get<string[]>(includeHidden ? `${url}&includeHiddenNotes=true` : url);
 }
 
-async function searchForNotes(searchString: string) {
-    const noteIds = await searchForNoteIds(searchString);
+/** The notes that match. Those in the hidden subtree are found only when `includeHidden` is set. */
+async function searchForNotes(searchString: string, includeHidden = false) {
+    const noteIds = await searchForNoteIds(searchString, includeHidden);
 
     return await froca.getNotes(noteIds);
 }

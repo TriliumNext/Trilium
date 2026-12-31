@@ -50,6 +50,13 @@ let lastSyncError: string | null = null;
 export const MAX_SECTOR_RESYNC_ATTEMPTS = 3;
 
 /**
+ * How many times re-syncing a sector may resolve the same divergence, across sync runs, before its
+ * return is treated as a sync loop. Each repair works, so {@link MAX_SECTOR_RESYNC_ATTEMPTS} is
+ * never reached, but another device then pushes its own version back to the sync server.
+ */
+export const MAX_SECTOR_REPAIRS = 3;
+
+/**
  * Hard cap on the number of login/push/pull/check rounds a single sync run may take. Every repeated
  * round is meant to be making progress — draining outstanding pulls or pushes, or re-queuing a
  * diverged sector — so reaching this many rounds means something is cycling without converging.
@@ -93,6 +100,9 @@ export const DEFERRED_BLOB_RETRY_DELAY = 10 * 60 * 1000;
  */
 let notifiedDivergedSectors: string | null = null;
 
+/** How many times a re-sync resolved each divergence in this process, by {@link getDivergenceKey}. */
+const divergenceRepairs = new Map<string, number>();
+
 /**
  * The state of the last sync whose content check found no difference, in this process. A sync that
  * finds the same state pushed nothing, pulled nothing and found nothing new on the sync server, so
@@ -120,6 +130,19 @@ interface ChangesResponse {
     reminderHolds?: ReminderHolds;
 }
 
+/** What the content checks of one sync run found so far. */
+interface ContentCheckState {
+    /** How often each `entityName:sector` was found diverged. */
+    attempts: Map<string, number>;
+    /** The divergence that each re-queued `entityName:sector` had, until a later check finds it resolved. */
+    pendingRepairs: Map<string, string>;
+}
+
+interface UnresolvableCheck extends FailedCheck {
+    /** Whether the divergence came back after {@link MAX_SECTOR_REPAIRS} repairs. */
+    isSyncLoop: boolean;
+}
+
 interface SyncContext {
     cookieJar: CookieJar;
     instanceId?: string;
@@ -142,10 +165,10 @@ async function sync() {
 
             let continueSync = false;
             let rounds = 0;
-            // Attempts per `entityName:sector`, and the sectors that exhausted them. Both are
-            // per-run: a fresh sync run gets to try the whole repair sequence again.
-            const sectorAttempts = new Map<string, number>();
-            const unresolvableChecks: FailedCheck[] = [];
+            // Both are per-run: a fresh sync run gets to try the whole repair sequence again, except
+            // for a divergence that `divergenceRepairs` shows to be a sync loop.
+            const checkState: ContentCheckState = { attempts: new Map(), pendingRepairs: new Map() };
+            const unresolvableChecks: UnresolvableCheck[] = [];
             let syncContext: SyncContext;
 
             do {
@@ -169,11 +192,9 @@ async function sync() {
                 await syncFinished(syncContext);
 
                 if (lastVerifiedState !== null && lastVerifiedState === getSyncState(syncContext.instanceId, syncContext.serverMaxEntityChangeId)) {
-                    getLog().info("Nothing changed since the last content check, skipping it.");
-
                     continueSync = false;
                 } else {
-                    const check = await checkContentHash(syncContext, sectorAttempts);
+                    const check = await checkContentHash(syncContext, checkState);
 
                     unresolvableChecks.push(...check.unresolvable);
                     continueSync = check.continueSync;
@@ -289,18 +310,28 @@ function reportSyncFailure(message: string, errorCode: string) {
 
 /**
  * Reports sectors whose content hash kept diverging after {@link MAX_SECTOR_RESYNC_ATTEMPTS}
- * re-syncs. This is a state a user has to act on (the databases hold irreconcilable data, typically
+ * re-syncs, or came back after {@link MAX_SECTOR_REPAIRS} repairs. This is a state a user has to act on (the databases hold irreconcilable data, typically
  * repaired by a consistency check or a full re-sync of the client), so on top of the recorded sync
  * error it raises a toast — once per set of sectors, see {@link notifiedDivergedSectors}.
  */
-function reportUnresolvableDivergence(failedChecks: FailedCheck[]) {
-    const sectors = failedChecks.map(({ entityName, sector }) => `${entityName}/${sector}`);
-    const result = reportSyncFailure(
-        `Content hash mismatch in ${sectors.join(", ")} could not be resolved by re-syncing the sector(s) `
-        + `${MAX_SECTOR_RESYNC_ATTEMPTS} times. The local database and the sync server hold data that sync `
-        + `cannot reconcile, so syncing stopped instead of retrying indefinitely.`,
-        "CONTENT_HASH_MISMATCH"
-    );
+function reportUnresolvableDivergence(failedChecks: UnresolvableCheck[]) {
+    const getSectors = (checks: UnresolvableCheck[]) => checks.map(({ entityName, sector }) => `${entityName}/${sector}`);
+    const sectors = getSectors(failedChecks);
+    const loopSectors = getSectors(failedChecks.filter(({ isSyncLoop }) => isSyncLoop));
+    const stuckSectors = getSectors(failedChecks.filter(({ isSyncLoop }) => !isSyncLoop));
+
+    const messages: string[] = [];
+    if (stuckSectors.length > 0) {
+        messages.push(`Content hash mismatch in ${stuckSectors.join(", ")} could not be resolved by re-syncing the sector(s) `
+            + `${MAX_SECTOR_RESYNC_ATTEMPTS} times. The local database and the sync server hold data that sync `
+            + `cannot reconcile, so syncing stopped instead of retrying indefinitely.`);
+    }
+    if (loopSectors.length > 0) {
+        messages.push(`Sync loop in ${loopSectors.join(", ")}: the same content hash mismatch came back after `
+            + `${MAX_SECTOR_REPAIRS} successful repairs. Another device probably keeps sending its own version of the `
+            + `same data to the sync server, so the sector(s) are not re-synced again.`);
+    }
+    const result = reportSyncFailure(messages.join(" "), "CONTENT_HASH_MISMATCH");
 
     const notificationKey = sectors.join(",");
 
@@ -310,7 +341,7 @@ function reportUnresolvableDivergence(failedChecks: FailedCheck[]) {
         ws.syncHashCheckFailed(sectors);
     }
 
-    return result;
+    return { ...result, sectors };
 }
 
 /**
@@ -386,6 +417,7 @@ async function pullChanges(syncContext: SyncContext) {
 async function pullChangeBatches(syncContext: SyncContext) {
     const log = getLog();
     const maxBlobContentSize = getMaxBlobContentSize();
+    let pulledCount = 0;
 
     // Each response is applied in its own transaction once the request for the next one is sent, so
     // the server prepares and sends it while this side runs the synchronous SQL. The request can't
@@ -472,10 +504,13 @@ async function pullChangeBatches(syncContext: SyncContext) {
             });
         }
 
+        pulledCount += changeCount;
         log.info(`Sync: pulled ${changeCount} changes in ${applyStart - fetchStart}ms and applied them in ${Date.now() - applyStart}ms, ${outstandingPullCount} outstanding pulls`);
     }
 
-    log.info("Finished pull");
+    if (pulledCount > 0) {
+        log.info("Finished pull");
+    }
 }
 
 /** When the sync server last answered 404 for a deferred blob, by `blobId`. */
@@ -779,8 +814,6 @@ async function pushChanges(syncContext: SyncContext) {
         const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? ORDER BY id LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
-            getLog().info("Nothing to push");
-
             break;
         }
 
@@ -911,12 +944,13 @@ function getSyncStubIds(entityChanges: EntityChange[]) {
  * Compares the local content hashes against the sync server's and re-queues the sectors that
  * differ, so the next round of the sync loop exchanges them again.
  *
- * `sectorAttempts` counts, across the rounds of one sync run, how often each sector has been found
+ * `state.attempts` counts, across the rounds of one sync run, how often each sector has been found
  * diverged; a sector that used up {@link MAX_SECTOR_RESYNC_ATTEMPTS} is not re-queued again and is
  * returned in `unresolvable` instead (exactly once — its counter keeps rising while other sectors
- * are still being repaired). `continueSync` reports whether another round can achieve anything.
+ * are still being repaired). So is a sector whose divergence is a sync loop, on its first attempt.
+ * `continueSync` reports whether another round can achieve anything.
  */
-async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<string, number>): Promise<{ continueSync: boolean; unresolvable: FailedCheck[] }> {
+async function checkContentHash(syncContext: SyncContext, state: ContentCheckState): Promise<{ continueSync: boolean; unresolvable: UnresolvableCheck[] }> {
     // Looked up before the request too, as the sync server hashes its whole database to answer it.
     if (hasOutstandingPushes()) {
         return { continueSync: true, unresolvable: [] };
@@ -947,23 +981,32 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
     }
 
     const retryable: FailedCheck[] = [];
-    const unresolvable: FailedCheck[] = [];
+    const unresolvable: UnresolvableCheck[] = [];
     const failedChecks = contentHashService.checkContentHashes(resp.entityHashes);
+    const localHashes = contentHashService.getEntityHashes();
+
+    recordRepairs(state, failedChecks);
 
     lastVerifiedState = failedChecks.length === 0 ? getSyncState(syncContext.instanceId, resp.maxEntityChangeId) : null;
 
     for (const failedCheck of failedChecks) {
-        const key = `${failedCheck.entityName}:${failedCheck.sector}`;
-        const attempts = (sectorAttempts.get(key) ?? 0) + 1;
+        const key = getSectorKey(failedCheck);
+        const divergence = getDivergenceKey(failedCheck, localHashes, resp.entityHashes);
+        const isSyncLoop = (divergenceRepairs.get(divergence) ?? 0) >= MAX_SECTOR_REPAIRS;
+        const nextAttempt = (state.attempts.get(key) ?? 0) + 1;
+        const attempts = isSyncLoop ? Math.max(nextAttempt, MAX_SECTOR_RESYNC_ATTEMPTS) : nextAttempt;
 
-        sectorAttempts.set(key, attempts);
+        state.attempts.set(key, attempts);
 
         if (attempts < MAX_SECTOR_RESYNC_ATTEMPTS) {
             retryable.push(failedCheck);
+            state.pendingRepairs.set(key, divergence);
         } else if (attempts === MAX_SECTOR_RESYNC_ATTEMPTS) {
-            log.error(`Content hash check for ${failedCheck.entityName} sector ${failedCheck.sector} still fails after ${attempts} attempts, giving up on re-syncing it.`);
+            log.error(`Content hash check for ${failedCheck.entityName} sector ${failedCheck.sector} `
+                + (isSyncLoop ? `fails again after ${MAX_SECTOR_REPAIRS} repairs` : `still fails after ${attempts} attempts`)
+                + ", giving up on re-syncing it.");
 
-            unresolvable.push(failedCheck);
+            unresolvable.push({ ...failedCheck, isSyncLoop });
         }
     }
 
@@ -983,6 +1026,26 @@ async function checkContentHash(syncContext: SyncContext, sectorAttempts: Map<st
     // Sectors that are out of attempts are reported, not retried, so they must not keep the loop
     // running — only sectors that were actually re-queued can be fixed by another round.
     return { continueSync: retryable.length > 0, unresolvable };
+}
+
+/** Counts the repair of each re-queued sector that is no longer among `failedChecks`. */
+function recordRepairs({ pendingRepairs }: ContentCheckState, failedChecks: FailedCheck[]) {
+    const failedKeys = new Set(failedChecks.map(getSectorKey));
+    for (const [ key, divergence ] of pendingRepairs) {
+        if (!failedKeys.has(key)) {
+            divergenceRepairs.set(divergence, (divergenceRepairs.get(divergence) ?? 0) + 1);
+            pendingRepairs.delete(key);
+        }
+    }
+}
+
+function getSectorKey({ entityName, sector }: FailedCheck) {
+    return `${entityName}:${sector}`;
+}
+
+/** Identifies a divergence by the sector and the hashes of both sides, which any change of its content alters. */
+function getDivergenceKey({ entityName, sector }: FailedCheck, localHashes: CheckResponse["entityHashes"], remoteHashes: CheckResponse["entityHashes"]) {
+    return JSON.stringify([ entityName, sector, localHashes[entityName]?.[sector], remoteHashes[entityName]?.[sector] ]);
 }
 
 /** Whether changes came since the last push of this round, for which the content check waits. */

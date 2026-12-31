@@ -2,7 +2,7 @@
 import type { CKEditorError, CKTextEditor } from "@triliumnext/ckeditor5";
 import type { ComponentProps } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
 
 import Component from "../../../components/component";
 import type NoteContext from "../../../components/note_context";
@@ -13,7 +13,8 @@ import toast from "../../../services/toast";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import type { useEditorSpacedUpdate } from "../../react/hooks/editor";
-import { getEditorNoteId } from "../../react/NoteStore";
+import { COUNT_INTERVAL, NO_TEXT, type TextCounters } from "../../../services/text_counter";
+import { getEditorNoteId, setEditorNoteId } from "../../react/NoteStore";
 import { ParentComponent } from "../../react/react_utils";
 import type CKEditor from "./CKEditor";
 import type { CKEditorApi } from "./CKEditor";
@@ -29,13 +30,19 @@ const mocks = vi.hoisted(() => ({
         updateNowIfNecessary: vi.fn(async () => {})
     },
     getLinkUnderCursor: vi.fn(),
+    getSelectionStatistics: vi.fn(),
+    getTextStatistics: vi.fn(),
     loadEmbeddedAttachment: vi.fn(),
     loadEmbeddedNote: vi.fn(),
     refreshEmbeddedNote: vi.fn(),
     openUrlExternally: vi.fn()
 }));
 
-vi.mock("@triliumnext/ckeditor5", () => ({ getLinkUnderCursor: mocks.getLinkUnderCursor }));
+vi.mock("@triliumnext/ckeditor5", () => ({
+    getLinkUnderCursor: mocks.getLinkUnderCursor,
+    getSelectionStatistics: mocks.getSelectionStatistics,
+    getTextStatistics: mocks.getTextStatistics
+}));
 vi.mock("./CKEditor", () => ({
     default: (props: ComponentProps<typeof CKEditor>) => {
         mocks.editorProps = props;
@@ -107,6 +114,82 @@ describe("EditableText content", () => {
         expect(setData).toHaveBeenLastCalledWith("<p>Loaded</p>");
         expect(getEditorNoteId(editor)).toBe(note.noteId);
         expect(onContentShown).toHaveBeenCalledOnce();
+    });
+
+    it("counts the text of the note once the editor has it, and after each change", async () => {
+        const setContextData = vi.fn();
+        const { container } = await mount({ noteContext: { setContextData }, isVisible: true });
+        const { text: counter } = getTextCounters(setContextData);
+        const listener = vi.fn();
+        const stop = counter.watch(listener);
+        const expectCount = async (words: number) => {
+            await vi.waitFor(() => expect(listener).toHaveBeenLastCalledWith({ words }));
+        };
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(mocks.getTextStatistics).not.toHaveBeenCalled();
+
+        // The editor is there before the content, which another note can still have.
+        const { editor } = initEditor();
+        setEditorNoteId(editor, "other");
+        mocks.editorProps?.onChange();
+        await new Promise((resolve) => setTimeout(resolve, COUNT_INTERVAL + 50));
+        expect(mocks.getTextStatistics).not.toHaveBeenCalled();
+
+        mocks.getTextStatistics.mockReturnValue({ words: 2 });
+        act(() => mocks.spacedUpdateOptions?.onContentChange("<p>two words</p>"));
+        await expectCount(2);
+        mocks.getTextStatistics.mockReturnValue({ words: 3 });
+        mocks.editorProps?.onChange();
+        await expectCount(3);
+        // A rebuilt editor, as after a change of the editor's options.
+        mocks.getTextStatistics.mockReturnValue({ words: 4 });
+        const { editor: rebuilt } = initEditor();
+        await expectCount(4);
+        expect(mocks.getTextStatistics)
+            .toHaveBeenLastCalledWith(rebuilt, expect.any(Function));
+
+        // A link to a block of the note has the text that the block has in the editor.
+        const content = document.createElement("div");
+        content.innerHTML = "<p data-trilium-block-id=\"b\">in the editor</p>";
+        rebuilt.editing.view.getDomRoot = () => content as never;
+        mocks.getTextStatistics.mockImplementation((_editor, getLinkText) => (
+            { words: getLinkText(`#root/${getEditorNoteId(rebuilt)}?block=b`, "Old") }
+        ));
+        mocks.editorProps?.onChange();
+        await vi.waitFor(() => (
+            expect(listener).toHaveBeenLastCalledWith({ words: "in the editor" })
+        ));
+        stop();
+        expect(container.isConnected).toBe(true);
+    });
+
+    it("counts what is selected in the editor, while the page has its selection there", async () => {
+        const setContextData = vi.fn();
+        await mount({ noteContext: { setContextData }, isVisible: true });
+        const { selection: counter } = getTextCounters(setContextData);
+        const listener = vi.fn();
+        onTestFinished(counter.watch(listener));
+        mocks.getSelectionStatistics.mockImplementation((_editor, getLinkText) => (
+            { words: getLinkText("#root/unknown", "Saved title") }
+        ));
+
+        const { editor } = initEditor();
+        const content = document.body.appendChild(document.createElement("div"));
+        onTestFinished(() => content.remove());
+        content.textContent = "text";
+        editor.editing.view.getDomRoot = () => content as never;
+        act(() => mocks.spacedUpdateOptions?.onContentChange("<p>text</p>"));
+        await vi.waitFor(() => expect(listener).toHaveBeenLastCalledWith(NO_TEXT));
+        expect(mocks.getSelectionStatistics).not.toHaveBeenCalled();
+
+        // The editor reports its selection, as the page does not while cells are selected.
+        document.getSelection()?.selectAllChildren(content);
+        const [ , report ] = vi.mocked(editor.model.document.selection.on).mock.calls
+            .find(([ name ]) => name === "change:range") ?? [];
+        (report as () => void)();
+        await vi.waitFor(() => (
+            expect(listener).toHaveBeenLastCalledWith({ words: "Saved title" })
+        ));
     });
 
     it("limits the editor to the blocks it is given, and reports them as they change", async () => {
@@ -443,11 +526,19 @@ describe("EditableText caret on mobile", () => {
     }
 });
 
+/** The counters that the widget has published in its note context. */
+function getTextCounters(setContextData: Mock) {
+    const [ , counters ] = setContextData.mock.calls
+        .find(([ key ]) => key === "textCounters") ?? [];
+    return counters as TextCounters;
+}
+
 /** Renders the widget for a new note, up to the point where CKEditor is asked for. */
 async function mount({ noteContext, ...props }: {
     noteContext?: object;
     block?: string;
     onBlockChange?: (block: string) => void;
+    isVisible?: boolean;
 } = {}) {
     const note: FNote = buildNote({ title: "Text", type: "text" });
     const component = new Component();
@@ -512,7 +603,7 @@ function initEditor({ blockRange }: { blockRange?: object } = {}) {
             change: (callback: (w: typeof writer) => void) => callback(writer),
             document: {
                 getRoot: () => root,
-                selection: { getLastPosition: () => "caret" },
+                selection: { getLastPosition: () => "caret", on: vi.fn() },
                 on() {},
                 off() {}
             }

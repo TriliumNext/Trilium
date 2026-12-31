@@ -28,7 +28,7 @@ Verified absent: `Glob apps/server/src/migrations/**` and `Glob apps/server/src/
 
 **Ground truth:**
 
-- **Migrations** — `packages/trilium-core/src/migrations/migrations.ts`. One `MIGRATIONS` array of `{ version, sql, ignoreErrors? }` (SQL) or `{ version, module }` (JS) objects, kept in **DESCENDING** version order (newest first). Top entry today is `version: 249` (`migrations.ts:16`).
+- **Migrations** — `packages/trilium-core/src/migrations/migrations.ts`. One `MIGRATIONS` array of `{ version, sql, ignoreErrors? }` (SQL) or `{ version, module }` (JS) objects, kept in **DESCENDING** version order (newest first). Top entry today is `version: 250` (`migrations.ts:16`).
 - **Schema for fresh installs** — `packages/trilium-core/src/assets/schema.sql`.
 - **`dbVersion` is auto-derived**, never hand-bumped: `getMaxMigrationVersion()` returns `MIGRATIONS[0].version` (`migrations.ts:6-8`) → `appInfo.dbVersion` (`app_info.ts:11`) → `isDbUpToDate()` compares `dbVersion >= appInfo.dbVersion` (`migration.ts:120-130`, the comparison at `:123`).
 
@@ -54,7 +54,7 @@ A new field of a note, a branch, an attribute or an attachment also needs a deci
 
 ## Recipe: add a migration (SQL)
 
-1. Append a new object at the **TOP** of `MIGRATIONS` with `version: <current MIGRATIONS[0].version + 1>` (so today, `250`).
+1. Append a new object at the **TOP** of `MIGRATIONS` with `version: <current MIGRATIONS[0].version + 1>` (so today, `251`).
 2. For `ALTER TABLE ... ADD COLUMN`, set `ignoreErrors: true` (re-running over an already-patched DB must not halt the whole transaction — see `238`/`236`, the only two entries that set it, and the `ignoreErrors` doc at `migrations.ts:370-371`).
 3. **Mirror** the column/table change into `schema.sql` so fresh installs match.
 4. No `appInfo` bump — `dbVersion` reads `MIGRATIONS[0]` automatically.
@@ -63,7 +63,7 @@ A new field of a note, a branch, an attribute or an attachment also needs a deci
 ```ts
 // migrations.ts — TOP of the MIGRATIONS array
 {
-    version: 250,
+    version: 251,
     sql: /*sql*/`
         ALTER TABLE notes ADD COLUMN color TEXT DEFAULT '' NOT NULL;
     `,

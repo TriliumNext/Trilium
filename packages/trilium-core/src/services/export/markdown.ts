@@ -149,16 +149,34 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
         instance.addRule("todoList", buildTodoListFilter());
         instance.addRule("li", buildListItemFilter());
         instance.addRule("blockMarker", buildBlockMarkerFilter());
+        instance.addRule("heading", headingFilter);
         instance.use(gfm);
         instance.keep([ "kbd", "sup", "sub" ]);
         const escapeText = instance.escape.bind(instance);
-        instance.escape = (text: string) => EXTRA_TEXT_ESCAPES.reduce(
-            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text));
+        instance.escape = (text: string) => unescapeUnderscoresInBareUrls(EXTRA_TEXT_ESCAPES.reduce(
+            (escaped, [ pattern, replacement ]) => escaped.replace(pattern, replacement), escapeText(text)));
         instances.set(headerlessTables, instance);
     }
 
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
     return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+}
+
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
+const headingFilter: Rule = {
+    filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
+    replacement (content, node) {
+        const level = Number(node.nodeName.charAt(1));
+        return `\n\n${"#".repeat(level)} ${content.replace(/(^|[ \t])(#+)[ \t]*$/, "$1\\$2")}\n\n`;
+    }
+};
+
+/** A bare URL in text, which GFM turns into a link of its own. Schemes match in any case. */
+const BARE_URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/** GFM keeps backslashes in bare URLs; an underscore between letters or digits cannot form emphasis. */
+function unescapeUnderscoresInBareUrls(markdown: string) {
+    return markdown.replace(BARE_URL_PATTERN, (url) => url.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_"));
 }
 
 /**

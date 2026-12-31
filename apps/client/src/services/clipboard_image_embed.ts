@@ -39,6 +39,11 @@ export function setCopiedCode(editor: Element, getCode: () => CopiedCode) {
     codeSources.set(editor, getCode);
 }
 
+/** The code that {@link setCopiedCode} set for `editor`, or `null` while there is none. */
+export function getCopiedCode(editor: Element) {
+    return codeSources.get(editor)?.() ?? null;
+}
+
 /**
  * Embeds internal images as self-contained `data:` URIs whenever *rendered* note content is copied
  * or dragged out, so it pastes into external applications (email clients, word processors) with the

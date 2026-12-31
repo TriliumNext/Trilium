@@ -4,6 +4,7 @@ vi.mock("../../../services/i18n.js", () => ({
     t: (key: string, options?: Record<string, unknown>) => (options ? `${key}${JSON.stringify(options)}` : key)
 }));
 
+import { renderInto } from "../../../test/render.js";
 import type { ToolCall } from "./llm_chat_types.js";
 import { getToolCallView, markdownToPlainPreview } from "./ToolCallViews.js";
 
@@ -70,6 +71,19 @@ describe("getToolCallView", () => {
         expect(getToolCallView(call("get_child_notes", "[]"))?.body).toBeUndefined();
         expect(getToolCallView(call("get_help_toc", JSON.stringify({ toc: "" }))))
             .toEqual({ summary: "llm_chat.search_help_count{\"count\":0}", body: undefined });
+    });
+});
+
+describe("the attributes of a tool call", () => {
+    it("are written as in the attributes editor, translations included", () => {
+        const written = [
+            [ "greeting", "Hello there" ], [ "archived", "" ], [ "locale:ro:greeting", "Salut" ]
+        ].map(([ name, value ]) => {
+            const view = getToolCallView(
+                call("get_attribute", JSON.stringify({ type: "label", name, value })));
+            return renderInto(view?.lead).textContent;
+        });
+        expect(written).toEqual([ '#greeting="Hello there"', "#archived", "#greeting=<ro>Salut" ]);
     });
 });
 

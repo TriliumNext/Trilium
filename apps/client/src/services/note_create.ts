@@ -17,6 +17,8 @@ import treeService from "./tree.js";
 import ws from "./ws.js";
 
 export interface CreateNoteOpts {
+    /** The ID for the new note, which no other note has. Without it, the server makes one up. */
+    noteId?: string;
     isProtected?: boolean;
     saveSelection?: boolean;
     title?: string | null;
@@ -87,6 +89,7 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
     const parentNoteId = treeService.getNoteIdFromUrl(parentNotePath);
 
     const { note, branch } = await server.post<Response>(`notes/${parentNoteId}/children?target=${options.target}&targetBranchId=${options.targetBranchId || ""}`, {
+        noteId: options.noteId,
         title: options.title,
         content: options.content || "",
         isProtected: options.isProtected,

@@ -3,6 +3,7 @@ import CodeMirror from "@triliumnext/codemirror";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeFrames } from "../../../test/dom_events";
+import { CODE_SELECTION_EVENT } from "./code_block_points";
 import { setupCodeBlockSelection } from "./code_block_selection";
 import { registerEmbedCodeEditor } from "./content_embed_tools";
 
@@ -84,6 +85,20 @@ describe("setupCodeBlockSelection", () => {
             press([ "three", 2 ]);
             moveTo([ "two", 1 ]);
             expect(getSelected()).toEqual([ "wo", "th" ]);
+        });
+
+        it("reports each part of the code that the selection takes", () => {
+            build(`<p>above</p>${codeBlock("one/two")}`, false);
+            const onChange = vi.fn();
+            document.addEventListener(CODE_SELECTION_EVENT, onChange);
+            cleanups.push(() => document.removeEventListener(CODE_SELECTION_EVENT, onChange));
+            press([ "above", 2 ]);
+            moveTo([ "two", 1 ]);
+            expect(onChange).toHaveBeenCalledOnce();
+            moveTo([ "two", 2 ]);
+            expect(onChange).toHaveBeenCalledTimes(2);
+            release([ "two", 2 ]);
+            expect(onChange).toHaveBeenCalledTimes(2);
         });
 
         it("extends from the code to the text, and back into the code", () => {

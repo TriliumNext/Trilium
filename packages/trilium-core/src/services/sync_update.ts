@@ -1,4 +1,5 @@
 import type {
+    BlobRow,
     EntityChange,
     EntityChangeRecord,
     EntityRow,
@@ -242,8 +243,15 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 return false;
             }
 
-            if (isStubOfLocalBlob(remoteEC, remoteEntityRow)) {
-                getLog().info(`Keeping the content of blob '${remoteEC.entityId}', which a synced change would have emptied.`);
+            if (localEC && losesExtractedText(localEC, remoteEC, remoteEntityRow)) {
+                if (localEC.hash !== remoteEC.hash) {
+                    entityChangesService.putEntityChangeForOtherInstances(localEC);
+                }
+                return false;
+            }
+
+            const isStub = isStubOfLocalBlob(remoteEC, remoteEntityRow);
+            if (isStub && localEC?.hash === remoteEC.hash) {
                 return false;
             }
 
@@ -256,7 +264,11 @@ function updateNormalEntity(incomingEC: EntityChange, remoteEntityRow: EntityRow
                 (remoteEntityRow as StoredAttributeRow).utcDateModified = merge.date;
             }
 
-            getSql().replace(remoteEC.entityName, remoteEntityRow);
+            if (isStub) {
+                updateBlobExceptContent(remoteEC.entityId, remoteEntityRow);
+            } else {
+                getSql().replace(remoteEC.entityName, remoteEntityRow);
+            }
             noteAppliedChange(remoteEC.entityName, localAttribute, localBranch, remoteEntityRow);
 
             updateContext.updated[remoteEC.entityName] = updateContext.updated[remoteEC.entityName] || [];
@@ -470,6 +482,31 @@ function isStubOfLocalBlob(remoteEC: EntityChange, remoteEntityRow: EntityRow) {
     }
 
     return (getSql().getValue<number>("SELECT LENGTH(content) FROM blobs WHERE blobId = ?", [ remoteEC.entityId ]) ?? 0) > 0;
+}
+
+/** Writes the columns of a sync stub, such as the extracted text, into the blob that this instance holds with content. */
+function updateBlobExceptContent(blobId: string, stub: EntityRow) {
+    const columns = Object.entries(stub).filter(([ column ]) => column !== "blobId" && column !== "content");
+    if (columns.length === 0) {
+        return;
+    }
+    getSql().execute(
+        /*sql*/`UPDATE blobs SET ${columns.map(([ column ]) => `${column} = ?`).join(", ")} WHERE blobId = ?`,
+        [ ...columns.map(([ , value ]) => value), blobId ]);
+}
+
+/**
+ * Whether a synced blob would drop the extracted text of the local one without being later. Versions
+ * before v0.110.0 store the text without a new date, so a copy with it and one without it can have
+ * the same date.
+ */
+function losesExtractedText(localEC: EntityChange, remoteEC: EntityChange, remoteEntityRow: EntityRow) {
+    if (remoteEC.entityName !== "blobs" || localEC.utcDateChanged !== remoteEC.utcDateChanged
+        || (remoteEntityRow as Partial<BlobRow>).textRepresentation) {
+        return false;
+    }
+
+    return !!getSql().getValue<string | null>("SELECT textRepresentation FROM blobs WHERE blobId = ?", [ remoteEC.entityId ]);
 }
 
 const BLOB_OWNING_ENTITIES = new Set(["notes", "attachments", "revisions"]);

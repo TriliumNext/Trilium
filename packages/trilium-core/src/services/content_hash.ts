@@ -125,10 +125,6 @@ function checkContentHashes(otherHashes: Record<string, SectorHash>) {
         }
     }
 
-    if (failedChecks.length === 0) {
-        getLog().info("Content hash checks PASSED");
-    }
-
     return failedChecks;
 }
 

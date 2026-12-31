@@ -357,6 +357,8 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },
+    { name: "textNoteWordCountEnabled", value: "false", isSynced: true },
+    { name: "textNoteWordCountUnit", value: "words", isSynced: true },
     // Off: the tags this carries are the ones the editor has no feature for, and GHS's handling of
     // them is worse than their absence. See `textNoteHtmlSupportEnabled` for what turning it off costs.
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
@@ -588,6 +590,12 @@ export function initStartupOptions() {
             ])
         );
     }
+}
+
+/** Whether the database has every option, so that {@link initStartupOptions} has none to create. */
+export function hasAllDefaultOptions() {
+    const options = optionService.getOptionMap();
+    return defaultOptions.concat(getKeyboardDefaultOptions()).every(({ name }) => name in options);
 }
 
 /** The epoch as a UTC date time, older than every value a user writes. */

@@ -105,12 +105,8 @@ export function useNoteLabelByName(note: FNote | undefined | null, labelName: st
     useEffect(() => setLabelValue(note?.getLabelValue(labelName) ?? null), [ note, labelName ]);
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
         for (const attr of loadResults.getAttributeRows()) {
-            if (attr.type === "label" && attr.name === labelName && attributes.isAffecting(attr, note)) {
-                if (!attr.isDeleted) {
-                    setLabelValue(attr.value);
-                } else {
-                    setLabelValue(null);
-                }
+            if (attributes.isAffectingLabelValue(attr, note, labelName)) {
+                setLabelValue(note?.getLabelValue(labelName) ?? null);
                 break;
             }
         }
