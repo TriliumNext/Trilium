@@ -71,6 +71,15 @@ describe("promoted_attribute_definition_parser.parse", () => {
         expect(parse("alias")).toEqual({ promotedAlias: undefined });
     });
 
+    it("parses the default value, decoding the escapes", () => {
+        expect(parse("date,default=${now.format('YYYY-MM-DD')}"))
+            .toEqual({ labelType: "date", defaultValue: "${now.format('YYYY-MM-DD')}" });
+        expect(parse("default=${now.format('D MMM%2C YYYY')} 100%25"))
+            .toEqual({ defaultValue: "${now.format('D MMM, YYYY')} 100%" });
+        expect(parse("default=")).toEqual({ defaultValue: "" });
+        expect(parse("default")).toEqual({ defaultValue: undefined });
+    });
+
     it("keeps everything after the first '=' as the value", () => {
         // Splitting on every '=' would truncate these at the second separator.
         expect(parse("alias=a=b")).toEqual({ promotedAlias: "a=b" });
@@ -134,6 +143,14 @@ describe("promoted_attribute_definition_parser.serialize", () => {
             .toBe("alias=myLabel%2C very pretty,single,text");
         // `;` separates nothing at this level, so it is written verbatim.
         expect(serialize({ promotedAlias: "50%; a" }, "relation")).toBe("alias=50%25; a,single");
+    });
+
+    it("writes the default value for labels only, escaping it, and leaves out an empty one", () => {
+        expect(serialize({ labelType: "date", defaultValue: "${now.format('YYYY-MM-DD')}" }, "label"))
+            .toBe("single,date,default=${now.format('YYYY-MM-DD')}");
+        expect(serialize({ defaultValue: "a, b 100%" }, "label")).toBe("single,text,default=a%2C b 100%25");
+        expect(serialize({ defaultValue: "" }, "label")).toBe("single,text");
+        expect(serialize({ defaultValue: "x" }, "relation")).toBe("single");
     });
 
     it("falls back to the multiplicity and label type the consumers assume", () => {
@@ -215,6 +232,17 @@ describe("promoted_attribute_definition_parser round-trip", () => {
         expect(parse(serialize({ promotedAlias: "Parent, inverse=x" }, "relation"))).toEqual({
             promotedAlias: "Parent, inverse=x", multiplicity: "single"
         });
+    });
+
+    it("round-trips a default value through the escaping, edge cases included", () => {
+        for (const defaultValue of [
+            "${now.format('YYYY-MM-DD')}", "${now.format('D MMM, YYYY')}", "a, multi, options=x",
+            "100%", "%2C", "a=b"
+        ]) {
+            expect(parse(serialize({ defaultValue, labelType: "text" }, "label"))).toEqual({
+                defaultValue, multiplicity: "single", labelType: "text"
+            });
+        }
     });
 
     it("parses a serialized definition back to the same object, for every label type", () => {

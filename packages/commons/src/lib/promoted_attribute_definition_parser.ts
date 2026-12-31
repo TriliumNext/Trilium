@@ -25,6 +25,11 @@ export interface DefinitionObject {
     selectOptions?: string[];
     promotedAlias?: string;
     inverseRelation?: string;
+    /**
+     * The value a new note is given for this label when it is created without one, evaluated as a
+     * template like `#titleTemplate`, e.g. `${now.format('YYYY-MM-DD')}`.
+     */
+    defaultValue?: string;
 }
 
 /**
@@ -36,8 +41,8 @@ export interface DefinitionObject {
  * so a definition written by a newer version degrades to its recognized parts instead of being
  * lost.
  *
- * The alias and the select options are stored escaped, see {@link encodeAlias} and
- * {@link encodeOption}, and are decoded here.
+ * The alias, the default value and the select options are stored escaped, see {@link encodeAlias}
+ * and {@link encodeOption}, and are decoded here.
  *
  * @param value the raw attribute value of a `label:`/`relation:` definition attribute.
  */
@@ -65,6 +70,9 @@ function parse(value: string): DefinitionObject {
         } else if (token.startsWith("alias")) {
             const alias = parameterValue(token);
             defObj.promotedAlias = alias === undefined ? undefined : decodeAlias(alias);
+        } else if (token.startsWith("default")) {
+            const defaultValue = parameterValue(token);
+            defObj.defaultValue = defaultValue === undefined ? undefined : decodeAlias(defaultValue);
         } else if (token.startsWith("inverse")) {
             // An inverse relation is a relation name, so the same characters are dropped as when
             // one is written by `serialize`. Definitions reaching us from an import, ETAPI or a
@@ -120,6 +128,11 @@ function serialize(definition: DefinitionObject, valueType: "label" | "relation"
         if (labelType === "select" && definition.selectOptions?.length) {
             props.push(`options=${definition.selectOptions.map(encodeOption).join(";")}`);
         }
+
+        // Free text like the alias, so it is escaped the same way; an empty default means none.
+        if (definition.defaultValue) {
+            props.push(`default=${encodeAlias(definition.defaultValue)}`);
+        }
     } else if (definition.inverseRelation?.trim()) {
         props.push(`inverse=${filterAttributeName(definition.inverseRelation)}`);
     }
@@ -174,8 +187,8 @@ function decodeOption(option: string): string {
 }
 
 /**
- * Escapes an alias for storage inside the `alias=` token, where a raw `,` would be cut by the
- * definition tokenizer. Uses the same substitution as {@link encodeOption}, which explains the
+ * Escapes an alias (or a default value) for storage inside the `alias=` (`default=`) token, where a
+ * raw `,` would be cut by the definition tokenizer. Uses the same substitution as {@link encodeOption}, which explains the
  * choice; `;` separates nothing in an alias, so it is stored verbatim.
  */
 function encodeAlias(alias: string): string {

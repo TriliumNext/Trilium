@@ -304,6 +304,25 @@ describe("Board API (core)", () => {
         });
     });
 
+    it("renames the default of the definition along with its column", async () => {
+        const board = await buildBoard([ "Alpha", "Beta" ]);
+        const define = (value: string) => api.put(`/api/notes/${board.noteId}/set-attribute`, {
+            body: { type: "label", name: "label:status", isInheritable: true, value }
+        });
+        const rename = (oldValue: string, newValue: string) =>
+            api.put(`/api/notes/${board.noteId}/board/rename-column`, {
+                body: { attribute: "status", oldValue, newValue }
+            });
+        const definition = () => becca.getNoteOrThrow(board.noteId).getOwnedLabelValue("label:status");
+
+        await define("single,select,options=Alpha;Beta,default=Alpha");
+        await rename("Alpha", "Gamma");
+        expect(definition()).toBe("single,select,options=Gamma;Beta,default=Gamma");
+
+        await rename("Beta", "Delta");
+        expect(definition()).toBe("single,select,options=Gamma;Delta,default=Gamma");
+    });
+
     /** A board with one card per value given, the second column carrying a colour of its own. */
     async function buildBoard(values: string[]) {
         const board = await createTextNote(api, { title: "Board" });

@@ -643,6 +643,8 @@
     "promoted_title": "Shown as an editable field on every note that has this attribute.",
     "promoted": "Promoted",
     "promoted_alias": "Display name",
+    "default_value": "Default value",
+    "default_value_title": "Given to a new note that has no value of its own, e.g. ${now.format('YYYY-MM-DD')} for today or ${parentNote.title}.",
     "multiplicity_title": "Lets a note carry this attribute more than once.",
     "multiplicity": "Multiple values",
     "single_value": "Single value",

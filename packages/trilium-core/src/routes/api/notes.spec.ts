@@ -100,6 +100,24 @@ describe("Notes API (core)", () => {
     });
 
     describe("creating", () => {
+        it("applies label defaults, except to the labels in unsetLabels", async () => {
+            const parent = await createTextNote(api, { title: "Defaults" });
+            for (const name of [ "status", "area" ]) {
+                await api.put(`/api/notes/${parent.noteId}/set-attribute`, {
+                    body: { type: "label", name: `label:${name}`, value: "single,text,default=x", isInheritable: true }
+                });
+            }
+
+            const res = await api.post<{ note: { noteId: string } }>(
+                `/api/notes/${parent.noteId}/children?target=into`,
+                { body: { title: "Child", type: "text", content: "", unsetLabels: [ "area" ] } }
+            );
+
+            const child = becca.getNoteOrThrow(res.body.note.noteId);
+            expect(child.getOwnedLabelValue("status")).toBe("x");
+            expect(child.hasLabel("area")).toBe(false);
+        });
+
         it("creates a child note under root", async () => {
             interface CreateResponse {
                 note: { noteId: string; title: string };

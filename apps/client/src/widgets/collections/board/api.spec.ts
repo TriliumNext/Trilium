@@ -832,6 +832,27 @@ describe("BoardApi card operations", () => {
         expect(kept).toEqual([ "made" ]);
     });
 
+    it("keeps the grouping label of an inbox card unset, whatever its default", async () => {
+        const { api } = createApi({}, [ INBOX_COLUMN, "Done" ]);
+        vi.mocked(note_create.createNote).mockResolvedValue(
+            { note: { noteId: "made" }, branch: { branchId: "madeBranch" } } as never);
+        const lastOptions = () => vi.mocked(note_create.createNote).mock.calls.at(-1)?.[1];
+
+        await api.createNewItem(INBOX_COLUMN, "Unsorted", "bottom", "bx bx-star");
+        expect(lastOptions()).toEqual(expect.objectContaining({
+            title: "Unsorted", unsetLabels: [ "status" ]
+        }));
+
+        await api.insertRowAtPosition(INBOX_COLUMN, "branchId", "after", "Beside");
+        expect(lastOptions()).toEqual(expect.objectContaining({
+            title: "Beside", unsetLabels: [ "status" ]
+        }));
+
+        await api.createNewItem("Done", "Sorted");
+        expect(lastOptions()).toEqual(expect.objectContaining({ title: "Sorted" }));
+        expect(lastOptions()?.unsetLabels).toBeUndefined();
+    });
+
     it("makes a card at the head of a column above the first one drawn", async () => {
         const { api, done } = createBoardWithSpareCard((all) => [ all[1] ]);
 
@@ -1492,6 +1513,36 @@ describe("BoardApi.syncColumnsToDefinition", () => {
         await api.syncColumnsToDefinition([ "To Do", "Done" ], api.groupBy);
 
         expect(definitionWritten().value).toBe("single,select,options=To Do;Done");
+    });
+
+    it("keeps the default in step with the columns", async () => {
+        const boardWithDefault = (value: string) => createApi({}, [], buildBoard({
+            "#label:status": `single,select,options=To Do;Done,default=${value}`
+        })).api;
+
+        const deleted = boardWithDefault("To Do");
+        await deleted.syncColumnsToDefinition([ "Done" ], deleted.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done");
+
+        const kept = boardWithDefault("Done");
+        await kept.syncColumnsToDefinition([ "Done" ], kept.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done,default=Done");
+
+        // A default that never named a column, such as a template, is not the board's to drop.
+        const template = boardWithDefault("${parentNote.type}");
+        await template.syncColumnsToDefinition([ "Done" ], template.groupBy);
+        expect(definitionWritten().value).toBe("single,select,options=Done,default=${parentNote.type}");
+    });
+
+    it("renames the default of a definition that still has the old column", async () => {
+        const { api, pendingRenames } = createApi({}, [], buildBoard({
+            "#label:status": "single,select,options=To Do;Done,default=To Do"
+        }));
+        pendingRenames.set("To Do", "Backlog");
+
+        await api.syncColumnsToDefinition([ "Backlog", "Done" ], api.groupBy);
+
+        expect(definitionWritten().value).toBe("single,select,options=Backlog;Done,default=Backlog");
     });
 
     /**

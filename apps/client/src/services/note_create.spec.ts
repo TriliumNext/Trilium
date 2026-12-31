@@ -98,13 +98,16 @@ describe("createNote", () => {
     it("posts with merged defaults, activates and focuses the title, returns froca entities", async () => {
         const setNote = setActiveContext(true);
 
-        const result = await noteCreateService.createNote("root", { title: "Hello" }, "comp-1");
+        const result = await noteCreateService.createNote(
+            "root", { title: "Hello", unsetLabels: [ "status" ] }, "comp-1");
 
         // URL reflects default target=into and empty targetBranchId; parentNoteId from tree mock
         // parentNoteId comes from the last path segment via the tree mock
         expect(server.post).toHaveBeenCalledWith(
             `notes/root/children?target=into&targetBranchId=`,
-            expect.objectContaining({ title: "Hello", content: "", isProtected: false }),
+            expect.objectContaining({
+                title: "Hello", content: "", isProtected: false, unsetLabels: [ "status" ]
+            }),
             "comp-1"
         );
         expect(setNote).toHaveBeenCalledWith(`root/${NOTE_ID}`, { keepActiveDialog: false });
