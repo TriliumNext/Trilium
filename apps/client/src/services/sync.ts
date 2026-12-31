@@ -3,13 +3,15 @@ import {
     isLocalNetworkBlocked, openLocalNetworkSettings, withLocalNetworkAccess
 } from "./local_network.js";
 import server from "./server.js";
-import toastService from "./toast.js";
+import toastService, { showSyncStopped } from "./toast.js";
 
 // TODO: De-duplicate with server once we have a commons.
 interface SyncResult {
     success: boolean;
     message: string;
     errorCode?: string;
+    /** With `CONTENT_HASH_MISMATCH`, the data that sync cannot reconcile, as `entityName/sector`. */
+    sectors?: string[];
 }
 
 /**
@@ -28,6 +30,8 @@ async function syncNow(ignoreNotConfigured = false) {
         toastService.showMessage(t("sync.finished-successfully"));
     } else if (isLocalNetworkBlocked(result.message)) {
         showLocalNetworkBlocked();
+    } else if (result.errorCode === "CONTENT_HASH_MISMATCH") {
+        showSyncStopped(result.sectors);
     } else {
         if (result.message.length > 200) {
             result.message = `${result.message.substr(0, 200)}...`;

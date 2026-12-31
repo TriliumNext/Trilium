@@ -1,7 +1,10 @@
 import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const showSyncStopped = vi.hoisted(() => vi.fn());
+
 vi.mock("./toast.js", () => ({
+    showSyncStopped,
     default: {
         showMessage: vi.fn(),
         showError: vi.fn(),
@@ -33,6 +36,7 @@ interface SyncResult {
     success: boolean;
     message: string;
     errorCode?: string;
+    sectors?: string[];
 }
 
 function stubPost(result: SyncResult) {
@@ -66,6 +70,17 @@ describe("syncNow", () => {
         expect(showError).toHaveBeenCalledTimes(1);
         // The failure message is interpolated into the i18n key; assert it carried the original text.
         expect(translate).toHaveBeenCalledWith("sync.failed", { message: "boom" });
+    });
+
+    it("shows a divergence in the toast that the backend's own message uses", async () => {
+        stubPost({
+            success: false, message: "Sync loop", errorCode: "CONTENT_HASH_MISMATCH", sectors: [ "blobs/o" ]
+        });
+
+        await syncService.syncNow();
+
+        expect(showSyncStopped).toHaveBeenCalledExactlyOnceWith([ "blobs/o" ]);
+        expect(showError).not.toHaveBeenCalled();
     });
 
     it("truncates failure messages longer than 200 characters", async () => {

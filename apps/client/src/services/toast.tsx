@@ -162,6 +162,22 @@ export function showUnhandledError(message: string, stack?: string) {
     });
 }
 
+/**
+ * Tells the user that sync stopped because of data that it cannot reconcile. The backend broadcasts
+ * this once, and a sync that the user starts gets it as its answer, so both share one toast.
+ *
+ * @param sectors the affected data as `entityName/sector`, which an older backend does not name.
+ */
+export function showSyncStopped(sectors: string[] = []) {
+    showPersistent({
+        id: "sync-stopped",
+        title: t("ws.sync-hash-check-failed-title"),
+        icon: "bx bx-error-circle",
+        message: t("ws.sync-hash-check-failed", { sectors: sectors.join(", ") }),
+        timeout: 50 * 60000
+    });
+}
+
 //#region Toast store
 export const toasts = signal<ToastOptionsWithRequiredId[]>([]);
 
