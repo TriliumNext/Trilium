@@ -88,19 +88,16 @@ describe("PasswordLogin", () => {
             window.history.replaceState(null, "", "/?print#root/abc");
             const first = setup();
             first.password.value = "secret";
-            first.submit();
-            await flush();
+            await first.submit();
             expect(reload).toHaveBeenCalledOnce();
             expect(assign).not.toHaveBeenCalled();
-            render(null, container);
-            container.remove();
+            unmount();
 
             // GET /login lands on `?login`, which the address after login drops.
             window.history.replaceState(null, "", "/?login&print#root/abc");
             const second = setup();
             second.password.value = "secret";
-            second.submit();
-            await flush();
+            await second.submit();
             expect(assign).toHaveBeenCalledWith(".?print#root/abc");
         } finally {
             window.history.replaceState(null, "", startUrl);
