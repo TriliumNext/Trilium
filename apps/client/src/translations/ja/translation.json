@@ -2132,7 +2132,9 @@
     "note_completion_link_targets_enabled": "リンク先の見出しとアンカーの候補",
     "note_completion_link_targets_description": "ノートを選択した後、対象ノート内のリンク先として見出しやアンカーの候補を表示します。",
     "scroll_rail_highlights_enabled": "スクロールバーにハイライト箇所を表示",
-    "scroll_rail_highlights_description": "ノート内のどこがハイライトされているかを確認できるよう、スクロールバーに色付きのマークを表示します。"
+    "scroll_rail_highlights_description": "ノート内のどこがハイライトされているかを確認できるよう、スクロールバーに色付きのマークを表示します。",
+    "word_count_enabled": "文字数カウント",
+    "word_count_description": "テキスト、マークダウン、プレーンテキストノートの単語数をステータスバーに表示します。クリックすると単語数と文字数を切り替えられます。"
   },
   "table_context_menu": {
     "delete_row": "行を削除...",
@@ -4827,7 +4829,8 @@
     "view_mode": "表示:",
     "view_by_category": "カテゴリ別",
     "view_by_location": "場所別",
-    "category_notification_channels": "通知チャネル"
+    "category_notification_channels": "通知チャネル",
+    "category_canvas_libraries": "Excalidraw ライブラリ"
   },
   "show-help": "ヘルプを表示",
   "attribute_list_panel": {
@@ -5492,7 +5495,8 @@
       "downloads_one": "{{formatted}} download",
       "downloads_other": "{{formatted}} ダウンロード",
       "created": "作成日: {{date}}",
-      "updated": "更新日: {{date}}"
+      "updated": "更新日: {{date}}",
+      "manage": "コンテンツマネージャーでライブラリを管理"
     },
     "background_transparent": "透明",
     "hints": {
@@ -6598,5 +6602,17 @@
     "create": "ショートカットを作成",
     "created": "デスクトップにショートカットを作成しました。",
     "failed": "ショートカットを作成できませんでした。Trilium にデスクトップへの書き込み権限があるか確認してください。"
+  },
+  "word_count": {
+    "words_one": "{{number}} word",
+    "words_other": "{{number}} 単語",
+    "characters_one": "{{number}} character",
+    "characters_other": "{{number}} 文字",
+    "selected_words_one": "Selected: {{number}} word",
+    "selected_words_other": "選択範囲: {{number}} 単語",
+    "selected_characters_one": "Selected: {{number}} character",
+    "selected_characters_other": "選択範囲: {{number}} 文字",
+    "show_words": "単語数を表示",
+    "show_characters": "文字数を表示"
   }
 }
