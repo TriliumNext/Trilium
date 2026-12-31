@@ -524,19 +524,29 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         const viewScope = this.viewScope!;
 
         if (viewScope.isReadOnly === undefined) {
-            const blob = await this.note.getBlob();
+            const note = this.note;
+            const blob = await note.getBlob();
+            // The context may show another note by now, in a view scope of its own. This
+            // note's size must not be remembered as that note's decision.
+            const isCurrent = this.note === note && this.viewScope === viewScope;
             if (!blob) {
-                viewScope.isReadOnly = false;
+                if (isCurrent) {
+                    viewScope.isReadOnly = false;
+                }
                 return false;
             }
 
-            const sizeLimit = this.note.type === "text"
+            const sizeLimit = note.type === "text"
                 ? options.getInt("autoReadonlySizeText")
                 : options.getInt("autoReadonlySizeCode");
 
-            viewScope.isReadOnly = Boolean(sizeLimit &&
+            const isReadOnly = Boolean(sizeLimit &&
                 blob.contentLength > sizeLimit &&
-                !this.note.isLabelTruthy("autoReadOnlyDisabled"));
+                !note.isLabelTruthy("autoReadOnlyDisabled"));
+            if (isCurrent) {
+                viewScope.isReadOnly = isReadOnly;
+            }
+            return isReadOnly;
         }
 
         // Return the cached decision, which won't change until viewScope is reset
