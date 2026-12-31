@@ -76,6 +76,13 @@ export interface DropdownProps extends Pick<HTMLAttributes<HTMLDivElement>, "id"
     ready?: boolean;
     /** The side of the toggle the popup prefers; it flips to the other near the viewport's edge. */
     placement?: Placement;
+    /** Draws an arrow from the popup to the toggle, or to `anchorRef`. Not on a bottom sheet. */
+    hasArrow?: boolean;
+    /**
+     * The gap, in pixels, between the toggle or `anchorRef` and the popup, or the tip of its arrow.
+     * 2 by default.
+     */
+    offset?: number;
     /**
      * What closes the popup besides Escape and the toggle: `true` a click inside and a press
      * outside, `"inside"` or `"outside"` that one alone, `false` neither. A row that stops its click
@@ -122,6 +129,11 @@ export interface DropdownPanelProps extends DropdownProps {
      * default.
      */
     hasPopup?: "true" | "dialog";
+    /**
+     * Whether an Escape closes the panel, asked for each key, as for one that the field beside the
+     * panel handles itself. Every Escape does by default.
+     */
+    escapeDismisses?(e: KeyboardEvent): boolean;
     /** Called once the popup is placed and shown, when its content can first take the focus. */
     onPlaced?(): void;
 }
@@ -189,11 +201,12 @@ export default function Dropdown(props: DropdownProps) {
 
 /**
  * A popup under a toggle for content other than a menu's rows, such as a picker, a form or a
- * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s,
- * except from an element that lists them in `data-menu-keys`, as a date grid does.
+ * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s
+ * and its elements with `data-list-item`, except from an element that lists the keys in
+ * `data-menu-keys`, as a date grid does.
  */
 export function DropdownPanel({
-    scrollable, keepOpenSelector, hasPopup = "true", onPlaced, ...props
+    scrollable, keepOpenSelector, hasPopup = "true", escapeDismisses, onPlaced, ...props
 }: DropdownPanelProps) {
     return (
         <DropdownToggle
@@ -210,6 +223,7 @@ export function DropdownPanel({
                     className={clsx("dropdown-menu show", className, bottomSheet && "mobile-bottom-menu")}
                     startAt={startAt}
                     keepOpenSelector={keepOpenSelector}
+                    escapeDismisses={escapeDismisses}
                     onDismiss={dismiss}
                     onPlaced={onPlaced}
                 >
@@ -226,7 +240,8 @@ export function DropdownPanel({
 interface PopupSlot {
     /** Placement, portal, backdrop and click handling, for the `Popup` or `Menu`. */
     popupProps: Pick<PopupProps, "anchor" | "placement" | "offset" | "portalClassName" | "backdropClassName"
-        | "elementRef" | "style" | "aria-labelledby" | "onClick" | "placedByStylesheet">;
+        | "elementRef" | "style" | "aria-labelledby" | "onClick" | "placedByStylesheet"
+        | "hasArrow">;
     className: string;
     bottomSheet: boolean;
     /** The item to start at, for a popup a key on the toggle opened. */
@@ -247,8 +262,8 @@ function DropdownToggle({
     dropdownContainerClassName, dropdownContainerRef: externalContainerRef, hideToggleArrow,
     iconAction, disabled, noSelectButtonStyle, bareButton, onShown, onHidden, ready = true,
     placement, autoClose = true, buttonProps, dropdownRef, titlePosition, titleOptions,
-    mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, anchorRef, hasPopup,
-    onToggleArrow, popup
+    mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, anchorRef, hasArrow, hasPopup,
+    offset = TOGGLE_GAP, onToggleArrow, popup
 }: Omit<DropdownProps, "children"> & {
     hasPopup: "menu" | "true" | "dialog";
     /** Called for Up or Down on the toggle while the popup is up. */
@@ -445,7 +460,12 @@ function DropdownToggle({
                     }
                 }}
             >
-                {icon && <span className={clsx("bx", icon)} aria-hidden="true" />}
+                {icon && (
+                    <span
+                        className={clsx("bx", icon, !!text && "tn-dropdown-leading-icon")}
+                        aria-hidden="true"
+                    />
+                )}
                 {text}
                 {menuArrow && <span className="bx bx-chevron-down tn-dropdown-arrow" aria-hidden="true" />}
                 <span className="caret" />
@@ -455,7 +475,8 @@ function DropdownToggle({
                 popupProps: {
                     anchor,
                     placement,
-                    offset: TOGGLE_GAP,
+                    offset,
+                    hasArrow,
                     // In a wrapper with the dropdown's classes, so CSS scoped under them still
                     // applies to the popup in the page's body. style.css stacks a portaled popup by
                     // `tn-dropdown-portal`, and its backdrop just under it.

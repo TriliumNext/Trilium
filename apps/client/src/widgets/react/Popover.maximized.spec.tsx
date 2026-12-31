@@ -27,13 +27,13 @@ describe("Popover, maximized", () => {
     const anchorRect = () => new DOMRect(100, 100, 50, 20);
 
     /** Renders the popover and runs its effects. `placeFloating()` resolves later. */
-    async function mount(maximized: boolean) {
+    async function mount(maximized: boolean, host = container) {
         await act(async () => {
             render(
                 <Popover getAnchorRect={anchorRect} maximized={maximized}>
                     <div className="held-content" />
                 </Popover>,
-                container);
+                host);
             await Promise.resolve();
         });
     }
@@ -88,5 +88,18 @@ describe("Popover, maximized", () => {
 
         await mount(false);
         expect(backdrop()).toBeNull();
+    });
+
+    it("dims a dialog it was opened over too", async () => {
+        const modal = document.createElement("div");
+        modal.className = "modal show";
+        container.append(modal);
+        await mount(true, modal);
+        expect(backdrop()?.classList.contains("over-modal")).toBe(true);
+        await act(async () => render(null, modal));
+        modal.remove();
+
+        await mount(true);
+        expect(backdrop()?.classList.contains("over-modal")).toBe(false);
     });
 });

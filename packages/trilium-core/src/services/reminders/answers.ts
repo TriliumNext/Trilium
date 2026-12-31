@@ -2,27 +2,40 @@
  * @module
  *
  * The answers to a card (design 6.4): Snooze and Dismiss, which write the state and demote the card
- * in one transaction, a new start of the reminder with a Dismiss or after it, and the view of a
- * card for an answer. The internal routes, ETAPI and the AI tools call these functions with
- * values, and every check comes before the first write. An answer needs no definition: the tag of
- * the card names the key and the occurrence.
+ * in one transaction, a new start of the reminder with a Dismiss, the state of a task with a
+ * Dismiss of its cards and the way back, and the view of a card for an answer. The internal routes,
+ * ETAPI and the AI tools call these functions with values, and every check comes before the first
+ * write. Snooze and Dismiss need no definition: the tag of the card names the key and the
+ * occurrence.
  */
 
 import {
     compareText,
+    describeTaskState,
+    isClosingState,
     isReminderGrantLabel,
     isReminderServiceLabel,
     NOTIFICATION_LIVE_LIMIT,
-    REMINDER_PRODUCER_NAME
+    type TaskStateMeaning
 } from "@triliumnext/commons";
-import type {
-    ReminderAnswerResult,
-    ReminderCardInfo,
-    ReminderDismissResponse,
-    ReminderErrorCode,
-    ReminderNoteAnswer,
-    ReminderStatus
+import {
+    isCoveredByAnswer,
+    type ReminderAnswerResult,
+    type ReminderCardInfo,
+    type ReminderErrorCode,
+    type ReminderMarkInfo,
+    type ReminderMarkRequest,
+    type ReminderMarkResponse,
+    type ReminderNoteAnswer,
+    type ReminderPromptInfo,
+    type ReminderStatus,
+    type TaskStateLabelName
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    getReminderClass,
+    type ReminderClass,
+    type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import {
     formatReminderDuration,
     parseReminderDuration,
@@ -38,45 +51,45 @@ import {
     planEventDateWrites,
     readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
-    byPositionAndId,
-    createLabelReader
-} from "@triliumnext/commons/src/lib/reminders/label_order.js";
-import {
+    formatLocalDate,
     formatLocalDateTime,
     MINUTES_PER_DAY,
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
+    formatReminderEnd,
+    parseReminderDates,
     parseReminderShorthand,
     parseReminderStart,
     replaceShorthandDates
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import type { ReminderTag } from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone, ReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 
 import becca from "../../becca/becca.js";
-import type BNotification from "../../becca/entities/bnotification.js";
 import type {
     BackendActionHandler, BackendActionRequest
 } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
-import {
-    formatUtcDateTime,
-    getTimeOfNotificationId,
-    isShownRow,
-    parseUtcDateTime
-} from "../notifications/model.js";
+import { formatUtcDateTime, parseUtcDateTime } from "../notifications/model.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import { getSql } from "../sql/index.js";
+import { getTaskStates } from "../task_states.js";
+import { REMINDER_CLASS_BEHAVIOR } from "./class_behavior.js";
 import {
     getAnswer,
+    isCardRetired,
     readCardNote,
     readScheduleFacts,
-    type ScheduleFacts,
     toDemotedTag,
+    toScheduleAnswer,
     writeEntry
 } from "./commit.js";
 import {
+    isSameSource,
     isTakenAsTemplate,
     type NoteReminders,
     readAllDayTime,
@@ -86,26 +99,44 @@ import {
     readStoredOption,
     type ReminderDefinition,
     type ReminderRow,
+    type ReminderSource,
     walkReminderNote
 } from "./definitions.js";
 import { isCardHeld, isReminderCategoryOff } from "./index.js";
 import { createLabelWalkPass } from "./label_walk.js";
+import {
+    isStoredOnNote, restoreTaskLabels, writeLabels, writeWhole
+} from "./label_writes.js";
 import { AnswerBudget } from "./limits.js";
+import {
+    isSamePlanLabels, isStateLabelName, readMarkRequest, readMarkUndoRequest, toPlanLabels
+} from "./mark_request.js";
 import { removeStateAndMarks } from "./marks.js";
 import { buildLiveCard, describeAnswer, REMINDER_PRODUCER, toLiveCard } from "./payload.js";
-import { getDueTime, getReminderSchedule } from "./schedule.js";
 import {
+    findNextOccurrence, getAnchorOffset, getDueTime, getReminderSchedule, isSuppressed,
+    withoutLastingPause, withPauseEndedAt
+} from "./schedule.js";
+import {
+    compareStates,
     formatReminderState,
     isCardCovered,
     parseReminderState,
     readState,
     type ReminderAnswer,
     type ReminderState,
-    STATE_LABEL,
     writeState
 } from "./state.js";
-import { parseReminderTag, type ReminderTag } from "./tags.js";
-import { getReminderZone, ReminderZone } from "./zone.js";
+import {
+    findShownCard,
+    type NoteReminderStatus,
+    readSnoozedReminders,
+    readStatus,
+    type ShownCard,
+    toTarget
+} from "./status.js";
+
+export { isReminderCardId } from "./status.js";
 
 /** A refusal of an answer that the caller can correct, which an adapter maps by its `code`. */
 export class ReminderAnswerError extends Error {
@@ -135,15 +166,8 @@ export interface AnswerContext {
 export type AnswerOutcome =
     | { outcome: "answered"; result: ReminderAnswerResult }
     | { outcome: "not-found" }
-    | { outcome: "not-waiting" };
-
-/** What a Dismiss did, with the new date that it offers the prompt of the client. */
-export type DismissOutcome = AnswerOutcome & {
-    reschedule?: ReminderDismissResponse["reschedule"];
-};
-
-/** What a reschedule continues: a dismissed generation, the note of its reminder, its revision. */
-export type RescheduleReference = CardRef & { noteId: string; revision: string };
+    /** `isRetired` for a card whose occurrence counts no more (`isRetired()`). */
+    | { outcome: "not-waiting"; isRetired?: true };
 
 /** The label writes of a new start: the dates of a calendar entry, or a shorthand's own label. */
 export interface StartWrites {
@@ -154,39 +178,24 @@ export interface StartWrites {
 /**
  * Whether the service shows a reminder: it raises it now or later (`scheduled`), its card waits
  * already (`waiting`), only the user's answer stops it (`dismissed`), no occurrence of it applies
- * now or ahead (`past`), the category Reminders is off (`reminders-off`), or no reminder zone is
- * set (`no-time-zone`).
+ * now or ahead (`past`), its task is done or cancelled and has no occurrence left that notifies
+ * until it is reopened (`suppressed`), the category Reminders is off (`reminders-off`), or no
+ * reminder zone is set (`no-time-zone`).
  */
-export type RaiseOutlook =
-    "scheduled" | "waiting" | "dismissed" | "past" | "reminders-off" | "no-time-zone";
+export type RaiseOutlook = "scheduled" | "waiting" | "dismissed" | "past" | "suppressed"
+    | "reminders-off" | "no-time-zone";
 
 /** A snooze that has not ended: the card of its occurrence comes back at `untilMs`. */
 export interface PendingSnooze {
     /** The notification ID of the reminder. */
     id: string;
     noteId: string;
+    reminderClass: ReminderClassName;
     /** The snoozed occurrence, `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
     occurrence: string;
     untilMs: number;
     /** The public description of the card that comes back. */
     description: string;
-}
-
-/** The status of a note's reminders that the reminder icon of the tree shows. */
-export interface NoteReminderStatus {
-    status: ReminderStatus;
-    /** When the notification of the status is due: the next one, or the one that came. */
-    timeMs: number;
-    /** When its snooze ends; `null` for every status but `snoozed`. */
-    untilMs: number | null;
-}
-
-/** A generation of a reminder's notification: the one that the view shows for its ID. */
-interface ShownCard {
-    row: BNotification;
-    noteId: string;
-    tag: ReminderTag;
-    raisedAtMs: number;
 }
 
 /** The reminder of a card on this instance, with every reminder of its note. */
@@ -197,11 +206,19 @@ interface FoundReminder {
     list: ReminderRow[];
 }
 
-/** A new start in the form of the start of a shorthand, with its local time in minutes. */
+/** The task of a card of its own due date that takes a state. */
+interface MarkedTask extends FoundReminder {
+    card: ShownCard;
+    /** The other cards of the task's own due date that take one. */
+    otherCards: ShownCard[];
+}
+
+/** A new start in the form of the start of a shorthand. */
 interface NewStart {
     startDate: string;
     startTime: string | null;
-    localMinutes: number;
+    /** The new end that the request names; without one, the end moves as far as the start. */
+    end?: Pick<EventDates, "endDate" | "endTime">;
 }
 
 /** A new start that passed every check, ready to be written. */
@@ -215,7 +232,6 @@ interface PlannedStart extends StartWrites {
 
 type NoAnswer = Exclude<AnswerOutcome, { outcome: "answered" }>;
 
-const ID = new RegExp(`^${REMINDER_PRODUCER_NAME}:[A-Za-z0-9]{20}$`, "u");
 const LIVE_FORMS = new Set<ReminderTag["form"]>([ "due", "return", "back" ]);
 const TEN_MINUTES: ReminderDuration = { days: 0, minutes: 10 };
 /** The statuses of a note's reminders, from the one that the icon shows first. */
@@ -225,11 +241,6 @@ const MS_PER_MINUTE = 60_000;
 
 /** The answers that the programs of this instance gave in the last minute. */
 const programAnswers = new AnswerBudget();
-
-/** Whether an ID has the form of the ID of a reminder's card. */
-export function isReminderCardId(id: string) {
-    return ID.test(id);
-}
 
 /** The generation of `raisedAt`; `invalid-input` for a value that is no UTC time. */
 export function toCardRef(id: string, raisedAt: string): CardRef {
@@ -252,19 +263,21 @@ export function readCard(
         return null;
     }
     const state = readState(card.noteId, card.tag.key);
-    const isWaiting = LIVE_FORMS.has(card.tag.form) && !(state && isCardCovered(state, card));
     const found = findReminder(card.noteId, id);
+    const isLive = LIVE_FORMS.has(card.tag.form);
+    // A snooze of a card that counts no more is no answer: its card will not return.
+    const isGone = isLive && isCardGone(found, card)
+        && !(state?.kind === "dismissed" && isCardCovered(state, card));
+    const isWaiting = isLive && !isGone && !(state && isCardCovered(state, card));
     return {
         id,
         raisedAt: formatUtcDateTime(card.raisedAtMs),
         noteId: card.noteId,
         occurrence: card.tag.occurrence,
         isWaiting,
-        ...(isWaiting ? {} : describeAnswerOf(state, card)),
+        ...(isWaiting || isGone ? {} : describeAnswerOf(state, card)),
         isHeld: isCardHeld(card.row),
-        snooze: formatReminderDuration(readSnooze(found)),
-        asksForReschedule: !!found && asksForReschedule(found),
-        isEntryDate: found?.definition.shorthandAttributeId === null,
+        ...describePrompts(found),
         ...(found ? {
             start: toAnswerStart(found.definition.start), notifyBefore: found.definition.edge
         } : {}),
@@ -272,14 +285,36 @@ export function readCard(
     };
 }
 
-/** The duration of a Snooze without one where this instance lacks the reminder. */
-export function getDefaultSnooze() {
-    return formatReminderDuration(readSnooze(null));
+/**
+ * What the prompts of the buttons need for the generation of an ID that the view shows at `nowMs`:
+ * the delay of a Snooze, whether a Dismiss takes new dates, and the dates of the reminder. The
+ * defaults where the view shows no card of a reminder.
+ *
+ * @param raisedAtMs the pressed generation, which adds what the choice of a state needs while the
+ *   view shows it and it takes one.
+ */
+export function readCardPrompt(
+    id: string, { nowMs = Date.now(), raisedAtMs }: { nowMs?: number; raisedAtMs?: number } = {}
+): ReminderPromptInfo {
+    const card = findShownCard(id, nowMs);
+    const found = card ? findReminder(card.noteId, id) : null;
+    const end = found ? formatReminderEnd(found.definition.dates) : null;
+    const prompts = describePrompts(found);
+    const task = raisedAtMs === undefined ? null : findMarkedTask({ id, raisedAtMs }, nowMs);
+    return {
+        ...prompts,
+        // A card that counts no more is dismissed without a new date.
+        asksForReschedule: prompts.asksForReschedule && !(card && isCardGone(found, card)),
+        ...(found ? { start: toAnswerStart(found.definition.start) } : {}),
+        ...(end ? { end } : {}),
+        ...(task ? { mark: describeMark(task, nowMs) } : {})
+    };
 }
 
 /**
  * Snoozes a card: the state `snoozed`, until now plus the duration or, without one, plus the
- * reminder's own snooze, and the entry in the card's place.
+ * reminder's own snooze, and the entry in the card's place. A card that counts no more takes no
+ * snooze, which would not return.
  */
 export function snoozeCard(
     ref: CardRef, { duration }: { duration?: string }, context: AnswerContext
@@ -293,7 +328,11 @@ export function snoozeCard(
     if ("outcome" in card) {
         return card;
     }
-    const length = given ?? readSnooze(findReminder(card.noteId, ref.id));
+    const found = findReminder(card.noteId, ref.id);
+    if (isCardGone(found, card)) {
+        return { outcome: "not-waiting", isRetired: true };
+    }
+    const length = given ?? readSnooze(found);
     checkProgram(context, nowMs);
 
     const untilMs = getSnoozeEnd(length, card.raisedAtMs, nowMs, readZone());
@@ -323,33 +362,36 @@ export function snoozeCard(
 
 /**
  * Dismisses a card: the state `dismissed` and the entry in the card's place. With `start`, also
- * moves the reminder to that start in the same transaction. Without it, the outcome offers a new
- * date for a reminder that takes one, which `rescheduleReminder()` continues.
+ * moves the reminder to that start in the same transaction, and to `end` where it is given;
+ * without `end`, the end moves as far as the start. A card that counts no more takes a plain
+ * Dismiss of a user alone, which puts the entry in its place.
  */
 export function dismissCard(
-    ref: CardRef, { start }: { start?: string }, context: AnswerContext
-): DismissOutcome {
+    ref: CardRef, { start, end }: { start?: string; end?: string }, context: AnswerContext
+): AnswerOutcome {
     const nowMs = context.nowMs ?? Date.now();
-    const newStart = start === undefined ? null : readNewStart(start);
+    if (start === undefined && end !== undefined) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const newStart = start === undefined ? null : readNewStart(start, end);
     const card = findCard(ref, context.source, nowMs);
     if ("outcome" in card) {
         return card;
     }
     const found = findReminder(card.noteId, ref.id);
+    if ((newStart || context.source === "program") && isCardGone(found, card)) {
+        return { outcome: "not-waiting", isRetired: true };
+    }
     if (newStart && (!found || !asksForReschedule(found))) {
         throw new ReminderAnswerError("no-reschedule");
+    }
+    if (newStart?.end && found && getClassOf(found.definition).dates.endDate === null) {
+        throw new ReminderAnswerError("invalid-input");
     }
     const planned = found && newStart ? planStart(found, newStart, nowMs) : null;
     checkProgram(context, nowMs);
 
-    const state: ReminderState = {
-        key: card.tag.key,
-        occurrence: card.tag.occurrence,
-        kind: "dismissed",
-        answeredMs: card.raisedAtMs,
-        untilMs: null,
-        atMs: nowMs
-    };
+    const state = toDismissal(card, nowMs);
     if (!writeAnswer(card, state, planned, { ...context, nowMs })) {
         return { outcome: "not-waiting" };
     }
@@ -359,32 +401,95 @@ export function dismissCard(
     if (planned) {
         result.start = planned.start;
     }
-    if (newStart || !found || !asksForReschedule(found)) {
-        return { outcome: "answered", result };
-    }
-    const { definition } = found;
-    return {
-        outcome: "answered",
-        result,
-        reschedule: {
-            reference: {
-                id: ref.id,
-                raisedAt: formatUtcDateTime(card.raisedAtMs),
-                noteId: card.noteId,
-                revision: definition.revision
-            },
-            start: toAnswerStart(definition.start),
-            isEntryDate: definition.shorthandAttributeId === null
-        }
-    };
+    return { outcome: "answered", result };
 }
 
 /**
- * The backend handler of `trilium:reminders`: answers a card for a press of its button through a
- * backend port, `snooze` with `input.duration` and `dismiss` with `input.start`, as the actor of
- * the press. A press and the routes share this command path, so they never disagree on a card.
+ * Sets the state of a task from the card of its own due date: a Dismiss of the card and of the
+ * other cards that the state covers, and the label changes that the window planned, in one
+ * transaction. Everything that the plan was made from is compared before, so a request that
+ * another change overtook writes nothing.
  *
- * @throws ReminderAnswerError `invalid-input` for another action, or an input that is no text.
+ * @throws ReminderAnswerError `invalid-input` for a body of another form, and `stale` for a card
+ *   that takes no state now and for a plan made from something that has changed.
+ */
+export function markCard(
+    body: unknown, { nowMs = Date.now(), notifications }: Omit<AnswerContext, "source"> = {}
+): ReminderMarkResponse {
+    const request = readMarkRequest(body);
+    if (!request) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const task = findMarkedTask(toCardRef(request.id, request.raisedAt), nowMs);
+    if (!task || !isUpToDate(request, task, nowMs)) {
+        throw new ReminderAnswerError("stale");
+    }
+    const { from, to, labels, changes } = request;
+    const reminderIds = labels.filter(({ name, isOwned }) => isOwned && name === "reminder")
+        .map(({ attributeId }) => attributeId);
+    if (changes.some(({ attributeId }) =>
+        attributeId !== undefined && !reminderIds.includes(attributeId))) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+
+    const { card, otherCards } = task;
+    const { noteId } = card;
+    const valueOf = (label: TaskStateLabelName) =>
+        changes.find(({ name }) => name === label)?.value;
+    // A move leaves the task open. A state that closes it can put it on the last date of its rule.
+    const state = valueOf("taskState");
+    const isClosed = state === undefined ? isClosingState(from) : state === to.name;
+    const answered = {
+        occurrence: card.tag.occurrence,
+        isClosing: isClosingState(to),
+        nextDate: isClosed ? null : valueOf("dueDate")
+    };
+    const covered = otherCards.filter(({ tag }) => isCoveredByAnswer(tag.occurrence, answered));
+    const written = writeWhole(() => {
+        for (const answeredCard of [ card, ...covered ]) {
+            writeAnswer(answeredCard, toDismissal(answeredCard, nowMs), null,
+                { nowMs, notifications });
+        }
+        return writeLabels(noteId, changes);
+    });
+    // A script that the writes ran can have deleted the task, and then nothing takes them back.
+    return { undo: { noteId, labels: readPlanLabels(noteId) ?? [], ...written } };
+}
+
+/**
+ * Takes back the label changes of `markCard()` in one transaction, while the task has the labels
+ * that it left. The answers of the cards stay.
+ *
+ * @throws ReminderAnswerError `invalid-input` for a body of another form or with a label that is
+ *   not the note's, and `stale` once a label of the task has changed.
+ */
+export function undoMark(body: unknown) {
+    const request = readMarkUndoRequest(body);
+    if (!request) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const { noteId, labels, restore, added } = request;
+    const current = readPlanLabels(noteId);
+    if (!current || !isSamePlanLabels(labels, current)) {
+        throw new ReminderAnswerError("stale");
+    }
+    const ownIds = current.filter(({ name, isOwned }) => isOwned && isStateLabelName(name))
+        .map(({ attributeId }) => attributeId);
+    if (!added.every((attributeId) => ownIds.includes(attributeId))
+        || !restore.every((label) => isStoredOnNote(noteId, label))) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    writeWhole(() => restoreTaskLabels(noteId, { restore, added }));
+}
+
+/**
+ * The backend handler of the cards of every class (`REMINDER_HANDLERS`): answers a card for a press
+ * of its button through a backend port, `snooze` with `input.duration` and `dismiss` with
+ * `input.start`, as the actor of the press. A press and the routes share this command path, so they
+ * never disagree on a card.
+ *
+ * @throws ReminderAnswerError `invalid-input` for another action, such as `mark`, whose changes a
+ *   window plans, or for an input that is no text.
  */
 export function answerPress(request: BackendActionRequest): ReturnType<BackendActionHandler> {
     const { notification, action, input, actor, nowMs } = request;
@@ -403,30 +508,6 @@ export function answerPress(request: BackendActionRequest): ReturnType<BackendAc
         return { outcome: "handled", result: outcome.result };
     }
     return outcome.outcome === "not-waiting" ? { outcome: "stale" } : { outcome: "not-found" };
-}
-
-/**
- * Moves the reminder that a Dismiss offered to move (design 6.4), as `dismissCard()` with `start`
- * does. Refused as `stale` once the stored state is no longer that dismissal, or the reminder
- * changed or no longer takes a new date. The reminder's own start leaves it dismissed and writes
- * nothing.
- */
-export function rescheduleReminder(
-    reference: RescheduleReference, start: string, context: AnswerContext
-) {
-    const nowMs = context.nowMs ?? Date.now();
-    const newStart = readNewStart(start);
-    const found = findReminder(reference.noteId, reference.id);
-    const state = found ? readState(reference.noteId, found.definition.key) : null;
-    if (!found || found.definition.revision !== reference.revision || !asksForReschedule(found)
-        || state?.kind !== "dismissed" || state.answeredMs !== reference.raisedAtMs) {
-        throw new ReminderAnswerError("stale");
-    }
-
-    const planned = planStart(found, newStart, nowMs);
-    if (planned) {
-        getSql().transactional(() => writeNewStart(planned));
-    }
 }
 
 /**
@@ -506,7 +587,8 @@ export function readRaiseOutlook(
 
     const card = newest?.card;
     const isCardWaiting = !!card && LIVE_FORMS.has(card.tag.form)
-        && !(answer && isCardCovered(answer, card));
+        && !(answer && isCardCovered(answer, card))
+        && !isCardRetired(definition, card, { zone, allDayTime });
     const current = schedule.current
         ? formatLocalDateTime(schedule.current.occurrence, !definition.schedule.isAllDay)
         : null;
@@ -516,16 +598,19 @@ export function readRaiseOutlook(
     if (!schedule.isFinished) {
         return isReminderCategoryOff() ? "reminders-off" : "scheduled";
     }
-    const unanswered = getReminderSchedule(definition.schedule, {
+    // Read as if nobody had answered and the task were open, what is left was passed by itself.
+    const unanswered = getReminderSchedule(withoutLastingPause(definition.schedule), {
         zone, allDayTime, answer: null, effectiveSinceMs: definition.effectiveSinceMs, nowMs
     });
-    return unanswered.isFinished ? "past" : "dismissed";
+    if (unanswered.isFinished) {
+        return "past";
+    }
+    return isSuppressed(definition.schedule, { zone, allDayTime }) ? "suppressed" : "dismissed";
 }
 
 /**
- * The snoozes that the service counts as pending at `nowMs`: the answer that counts is a snooze
- * that has not ended, and no later date of its reminder has come. Read from the state labels and
- * the stored entries, since an answer can leave no entry. Empty without a reminder zone.
+ * The snoozes that have not ended at `nowMs`, of the reminders of `readSnoozedReminders()`. Empty
+ * without a reminder zone.
  */
 export function listPendingSnoozes(
     { nowMs = Date.now() }: { nowMs?: number } = {}
@@ -535,31 +620,17 @@ export function listPendingSnoozes(
         return [];
     }
     const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
-    const snoozes: PendingSnooze[] = [];
-    for (const noteId of findSnoozedNotes(nowMs)) {
-        const list = walkReminderNote(noteId);
-        if (typeof list === "string") {
-            continue;
-        }
-        const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
-        for (const definition of reminders) {
-            const { answer, schedule } = readScheduleFacts(toTarget(definition),
-                { zone, allDayTime, nowMs });
-            const untilMs = answer?.untilMs ?? null;
-            // A snooze that has ended is current, as is a later date that has come.
-            if (!answer || untilMs === null || schedule?.current) {
-                continue;
-            }
-            snoozes.push({
-                id: definition.notificationId,
-                noteId,
-                occurrence: answer.occurrence,
-                untilMs,
-                description: describeReturn(definition, { ...answer, untilMs })
-            });
-        }
-    }
-    return snoozes.sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
+    return readSnoozedReminders({ zone, allDayTime, nowMs })
+        .filter(({ isEnded }) => !isEnded)
+        .map(({ definition, answer }) => ({
+            id: definition.notificationId,
+            noteId: definition.noteId,
+            reminderClass: definition.reminderClass,
+            occurrence: answer.occurrence,
+            untilMs: answer.untilMs,
+            description: describeReturn(definition, answer)
+        }))
+        .sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
 }
 
 /**
@@ -595,7 +666,8 @@ export function readReminderStatuses(
 
 /**
  * The answers that count at `nowMs` for the notifications of a note's reminders: a dismissal until
- * a later occurrence comes, and a snooze until it ends. Empty without a reminder zone.
+ * a later occurrence comes, and a snooze until it ends. A reminder that its closed task keeps back
+ * has `suppressed` in their place. Empty without a reminder zone.
  */
 export function readNoteAnswers(
     noteId: string, { nowMs = Date.now() }: { nowMs?: number } = {}
@@ -607,45 +679,31 @@ export function readNoteAnswers(
     const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
     const answers: ReminderNoteAnswer[] = [];
     for (const definition of readNoteReminders(noteId, readDefinitionSettings()).reminders) {
-        const { answer, schedule } = readScheduleFacts(toTarget(definition),
+        const { reminderClass } = definition;
+        const base = {
+            ...(getReminderClass(reminderClass).isDefault ? {} : { class: reminderClass }),
+            attributeId: definition.shorthandAttributeId,
+            notifyBefore: definition.edge
+        };
+        if (isSuppressed(definition.schedule, { zone, allDayTime })) {
+            answers.push({ ...base, answer: "suppressed" });
+            continue;
+        }
+        const { answer, countedAnswer, schedule } = readScheduleFacts(toTarget(definition),
             { zone, allDayTime, nowMs });
-        // A later occurrence, or the card back from an ended snooze, replaces the answer.
-        if (!answer || schedule?.current) {
+        // A later occurrence, or the card back from an ended snooze, replaces the answer. A snooze
+        // that will not return is none.
+        if (!answer || schedule?.current || answer.kind !== countedAnswer?.kind) {
             continue;
         }
         answers.push({
-            attributeId: definition.shorthandAttributeId,
-            notifyBefore: definition.edge,
+            ...base,
             answer: answer.kind,
             occurrence: answer.occurrence,
             ...(answer.untilMs === null ? {} : { until: formatUtcDateTime(answer.untilMs) })
         });
     }
     return answers;
-}
-
-/** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */
-function findShownCard(id: string, nowMs: number): ShownCard | null {
-    if (!ID.test(id)) {
-        return null;
-    }
-    const context = store.getViewContext(nowMs);
-    let shown: BNotification | null = null;
-    for (const row of store.getGenerations(id)) {
-        if (isShownRow(row, context) && (!shown || row.notificationId > shown.notificationId)) {
-            shown = row;
-        }
-    }
-    const tag = parseReminderTag(shown?.tag ?? "");
-    if (!shown?.noteId || !tag || shown.producer !== REMINDER_PRODUCER_NAME) {
-        return null;
-    }
-    return {
-        row: shown,
-        noteId: shown.noteId,
-        tag,
-        raisedAtMs: getTimeOfNotificationId(shown.notificationId)
-    };
 }
 
 /**
@@ -664,6 +722,140 @@ function findCard(
     }
     const state = source === "program" ? readState(card.noteId, card.tag.key) : null;
     return state && isCardCovered(state, card) ? { outcome: "not-waiting" } : card;
+}
+
+/** The Dismiss of a card at `nowMs`. */
+function toDismissal({ tag, raisedAtMs }: ShownCard, nowMs: number): ReminderState {
+    return {
+        key: tag.key, occurrence: tag.occurrence, kind: "dismissed", answeredMs: raisedAtMs,
+        untilMs: null, atMs: nowMs
+    };
+}
+
+/**
+ * The task of the card that a request names, when it is the generation that the view shows and it
+ * takes a state at `nowMs`; `null` for any other one.
+ */
+function findMarkedTask(ref: CardRef, nowMs: number): MarkedTask | null {
+    const card = findShownCard(ref.id, nowMs);
+    const found = card?.raisedAtMs === ref.raisedAtMs ? findReminder(card.noteId, ref.id) : null;
+    if (!card || !found || !takesState(found.definition, card, nowMs)) {
+        return null;
+    }
+    const otherCards = found.note.reminders
+        .filter(({ notificationId }) => notificationId !== ref.id)
+        .flatMap((definition) => {
+            const other = findShownCard(definition.notificationId, nowMs);
+            return other && takesState(definition, other, nowMs) ? [ other ] : [];
+        });
+    return { ...found, card, otherCards };
+}
+
+/**
+ * Whether a card waits for a state of its task: it is about the task's own due date, its
+ * occurrence counts, no stored answer covers it, and a Dismiss now would replace the stored one,
+ * which a device whose clock is ahead can have dated later.
+ */
+function takesState(definition: ReminderDefinition, card: ShownCard, nowMs: number) {
+    const stored = readState(card.noteId, card.tag.key);
+    return definition.shorthandAttributeId === null
+        && REMINDER_CLASS_BEHAVIOR[definition.reminderClass].hasMarkAction
+        && LIVE_FORMS.has(card.tag.form) && !isCardGone({ definition }, card)
+        && !(stored && (isCardCovered(stored, card)
+            || compareStates(toDismissal(card, nowMs), stored) <= 0));
+}
+
+/** What the choice of a state for a task needs at `nowMs`. */
+function describeMark(task: MarkedTask, nowMs: number): ReminderMarkInfo {
+    const nextMs = readNextNotice(task, nowMs);
+    return {
+        day: formatLocalDate(Math.floor(readZone().toLocalMinutes(nowMs) / MINUTES_PER_DAY)),
+        otherCards: task.otherCards.map(({ row, raisedAtMs, tag }) => ({
+            id: row.id, raisedAt: formatUtcDateTime(raisedAtMs), occurrence: tag.occurrence
+        })),
+        ...(nextMs === null ? {} : { nextAt: formatUtcDateTime(nextMs) })
+    };
+}
+
+/**
+ * When the date of a card notifies again while its task is open: at a notification time that has
+ * not come, or at the end of a snooze. The cards about the date that wait are answered with it,
+ * also those that a clock ahead raised before their time. `null` for never, as with the category
+ * off, while the service raises nothing.
+ */
+function readNextNotice({ card, otherCards, definition, note }: MarkedTask, nowMs: number) {
+    const occurrence = parseLocalDateTime(card.tag.occurrence);
+    if (occurrence === null || isReminderCategoryOff()) {
+        return null;
+    }
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const context = { zone: readZone(), allDayTime, nowMs };
+    const answeredIds = [ card, ...otherCards ]
+        .filter(({ tag }) => tag.occurrence === card.tag.occurrence).map(({ row }) => row.id);
+    const times = note.reminders
+        .filter((reminder) => isSameSource(reminder, definition)
+            && !answeredIds.includes(reminder.notificationId))
+        .flatMap((reminder) => {
+            const schedule = withPauseEndedAt(reminder.schedule, nowMs);
+            const facts = readScheduleFacts(toTarget({ ...reminder, schedule }), context);
+            const answer = toScheduleAnswer(facts.countedAnswer);
+            // The dates before this one give way to it, whether they are answered or not.
+            const answered = Math.max(answer?.occurrence ?? -Infinity, occurrence - 1);
+            const next = findNextOccurrence(schedule, {
+                ...context, effectiveSinceMs: reminder.effectiveSinceMs,
+                answer: { kind: "dismissed", occurrence: answered }
+            });
+            if (next?.occurrence === occurrence) {
+                return [ next.dueMs ];
+            }
+            // A snooze gives way to a later date that is due by its end.
+            return answer?.kind === "snoozed" && answer.occurrence === occurrence
+                && answer.untilMs > nowMs && !facts.schedule?.current
+                && (!next || answer.untilMs < next.dueMs)
+                ? [ answer.untilMs ]
+                : [];
+        });
+    return times.length > 0 ? Math.min(...times) : null;
+}
+
+/**
+ * Whether what a request was made from still holds: what its two states mean, the other cards that
+ * wait, the labels of the task, and the day and the next notification that it relies on.
+ */
+function isUpToDate(
+    { from, to, otherCards, labels, day, nextAt }: ReminderMarkRequest, task: MarkedTask,
+    nowMs: number
+) {
+    const states = getTaskStates();
+    const hasSameMeaning = ({ id, name, isCompleted }: TaskStateMeaning) => {
+        const state = describeTaskState(states, name);
+        return state.id === id && state.isCompleted === isCompleted;
+    };
+    const current = describeMark(task, nowMs);
+    return hasSameMeaning(from) && hasSameMeaning(to)
+        && current.otherCards.length === otherCards.length
+        && current.otherCards.every(({ id, raisedAt }) =>
+            otherCards.some((card) => card.id === id && card.raisedAt === raisedAt))
+        && isSamePlanLabels(labels, toPlanLabels(task.card.noteId, task.list))
+        && (day === undefined || day === current.day)
+        && (nextAt === undefined || nextAt === (current.nextAt ?? null));
+}
+
+/** The labels that a state of a task is planned from, or `null` for a note that is not read. */
+function readPlanLabels(noteId: string) {
+    const list = walkReminderNote(noteId);
+    return typeof list === "string" ? null : toPlanLabels(noteId, list);
+}
+
+/** Whether a card is about an occurrence that counts no more, by the reminder of its ID. */
+function isCardGone(found: Pick<FoundReminder, "definition"> | null, card: ShownCard) {
+    return !!found && LIVE_FORMS.has(card.tag.form) && isCardRetired(found.definition, card, {
+        zone: readZone(), allDayTime: readAllDayTime(readStoredOption("reminderAllDayTime"))
+    });
+}
+
+function getClassOf({ reminderClass }: Pick<ReminderDefinition, "reminderClass">): ReminderClass {
+    return getReminderClass(reminderClass);
 }
 
 /** How a card's occurrence was answered, as the commit counts it (`getAnswer()`). */
@@ -700,7 +892,8 @@ function countProgram({ source }: AnswerContext, nowMs: number) {
  */
 function writeAnswer(
     card: ShownCard, state: ReminderState, planned: PlannedStart | null,
-    { nowMs, notifications = getNotificationService() }: AnswerContext & { nowMs: number }
+    { nowMs, notifications = getNotificationService() }:
+        Pick<AnswerContext, "notifications"> & { nowMs: number }
 ) {
     return getSql().transactional(() => {
         if (!writeState(card.noteId, state)) {
@@ -722,17 +915,27 @@ function writeAnswer(
 }
 
 /**
- * The checks of a new start before anything is written. `null` for the reminder's own start, which
- * moves nothing; `date-passed` for a start that is not after now.
+ * The checks of a new start before anything is written. `null` for the reminder's own dates, which
+ * move nothing; `date-passed` when the anchor of the edge that moves, the start or else the end,
+ * is not after now.
  */
 function planStart(found: FoundReminder, newStart: NewStart, nowMs: number) {
-    if (toDefinitionStart(newStart) === found.definition.start) {
+    const { definition } = found;
+    const dates = toNewDates(newStart);
+    const isStartMoved = toDefinitionStart(newStart) !== definition.start;
+    if (!isStartMoved && (!newStart.end || isSameTimes(dates, definition.dates))) {
         return null;
     }
-    const allDayTime = newStart.startTime
-        ? 0
-        : readAllDayTime(readStoredOption("reminderAllDayTime"));
-    if (readZone().toInstant(newStart.localMinutes + allDayTime) <= nowMs) {
+    const checked = checkEventDates(dates);
+    /* v8 ignore next 3 -- `readNewStart()` read the dates */
+    if ("fault" in checked) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const { times } = checked;
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const edge = isStartMoved ? "start" : "end";
+    const anchor = times.start + getAnchorOffset({ ...times, edge }, allDayTime);
+    if (readZone().toInstant(anchor) <= nowMs) {
         throw new ReminderAnswerError("date-passed");
     }
     return planNewStart(found, newStart);
@@ -746,10 +949,9 @@ function planStart(found: FoundReminder, newStart: NewStart, nowMs: number) {
  */
 function planNewStart(found: FoundReminder, newStart: NewStart): PlannedStart {
     const { definition, note, list } = found;
-    const start = { startDate: newStart.startDate, startTime: newStart.startTime };
     const writes = definition.shorthandAttributeId === null
-        ? planEntryWrites(found, start)
-        : planShorthandWrite(definition.shorthandAttributeId, start);
+        ? planEntryWrites(found, newStart)
+        : planShorthandWrite(definition.shorthandAttributeId, getClassOf(definition), newStart);
     const after = writes
         ? readRemindersFrom(definition.noteId, applyPlannedWrites(definition.noteId, list, writes),
             readDefinitionSettings())
@@ -768,35 +970,37 @@ function planNewStart(found: FoundReminder, newStart: NewStart): PlannedStart {
 }
 
 /**
- * The writes of a calendar entry's dates under the names that `#calendar:` gives them, the end
- * moved with the start. `null` for a write into a label of reminders, or for labels that do not
- * give back the moved dates.
+ * The writes of the dates of the reminder's class, those of a calendar entry under the names that
+ * `#calendar:` gives them, at the new start and end. `null` for a write into a label of reminders,
+ * or for labels that do not give back the moved dates.
  */
 function planEntryWrites(
-    { definition, list }: FoundReminder, start: Pick<EventDates, "startDate" | "startTime">
+    { definition, list }: FoundReminder, newStart: NewStart
 ): StartWrites | null {
     const attributes = list.map(({ attribute }) => attribute);
     const read = createLabelReader(attributes);
-    const { startDate, startTime, endDate, endTime } = readEventLabels(read);
+    const reminderClass = getClassOf(definition);
+    const { startDate, startTime, endDate, endTime } = readEventLabels(read, reminderClass);
     /* v8 ignore next 3 -- a longhand definition has a start date */
     if (startDate === null) {
         return null;
     }
-    const moved = moveEventDates({ startDate, startTime, endDate, endTime }, start);
+    const moved = moveDates({ startDate, startTime, endDate, endTime }, newStart);
     /* v8 ignore next 3 -- the dates of a definition read, and so does a checked start */
     if (!moved) {
         return null;
     }
     const readInherited = createLabelReader(attributes.filter(({ noteId }) =>
         noteId !== definition.noteId));
-    const writes = planEventDateWrites({ read, readInherited }, moved, { skipsUnchanged: true });
+    const writes = planEventDateWrites({ read, readInherited }, moved,
+        { skipsUnchanged: true, reminderClass });
     if (writes.some(({ name }) => isReminderGrantLabel(name) || isReminderServiceLabel(name))) {
         return null;
     }
 
     const planned = { writes, shorthand: null };
-    const after = readEventLabels(createLabelReader(
-        applyPlannedWrites(definition.noteId, list, planned).map(({ attribute }) => attribute)));
+    const after = readEventLabels(createLabelReader(applyPlannedWrites(
+        definition.noteId, list, planned).map(({ attribute }) => attribute)), reminderClass);
     const isMoved = after.startDate !== null && isSameTimes({
         startDate: after.startDate, startTime: after.startTime, endDate: after.endDate,
         endTime: after.endTime
@@ -806,21 +1010,21 @@ function planEntryWrites(
 
 /** The new value of a shorthand's own label; `null` for one that does not give the moved dates. */
 function planShorthandWrite(
-    attributeId: string, start: Pick<EventDates, "startDate" | "startTime">
+    attributeId: string, reminderClass: ReminderClass, newStart: NewStart
 ): StartWrites | null {
     const label = becca.getAttributeOrThrow(attributeId);
-    const parsed = parseReminderShorthand(label.value);
+    const parsed = parseReminderShorthand(label.value, reminderClass);
     /* v8 ignore next 3 -- the definition was read from this label just now */
     if ("fault" in parsed) {
         return null;
     }
-    const moved = moveEventDates(parsed.reminder.dates, start);
+    const moved = moveDates(parsed.reminder.dates, newStart);
     /* v8 ignore next 3 -- the dates of a shorthand read, and so does a checked start */
     if (!moved) {
         return null;
     }
     const value = replaceShorthandDates(label.value, parsed.reminder, moved);
-    const reread = parseReminderShorthand(value);
+    const reread = parseReminderShorthand(value, reminderClass);
     if ("fault" in reread || !isSameTimes(reread.reminder.dates, moved)) {
         return null;
     }
@@ -844,7 +1048,7 @@ function isSameTimes(actual: EventDates, expected: EventDates) {
  * its edge and its lead time at the new start, and each key of another source with its owner.
  */
 function keepsReminders({ definition, note }: FoundReminder, after: NoteReminders, start: string) {
-    const source = definition.shorthandAttributeId;
+    const isMoved = (reminder: ReminderDefinition) => isSameSource(reminder, definition);
     const isLonghand = ({ shorthandAttributeId }: ReminderDefinition) =>
         shorthandAttributeId === null;
     const countLonghand = (reminders: ReminderDefinition[]) => reminders.filter(isLonghand).length;
@@ -853,16 +1057,16 @@ function keepsReminders({ definition, note }: FoundReminder, after: NoteReminder
     const describe = ({ edge, schedule }: ReminderDefinition) =>
         `${edge} ${formatReminderDuration(schedule.leadTime)}`;
 
-    const isMovedWhole = note.reminders
-        .filter(({ shorthandAttributeId }) => shorthandAttributeId === source)
-        .every((reminder) => after.reminders.some((moved) =>
-            moved.shorthandAttributeId === source && describe(moved) === describe(reminder)
-            && moved.start === start));
-    const owners = new Map(after.reminders.map(({ key, shorthandAttributeId }) =>
-        [ key, shorthandAttributeId ]));
-    const keepsOwners = note.reminders
-        .filter(({ shorthandAttributeId }) => shorthandAttributeId !== source)
-        .every(({ key, shorthandAttributeId }) => owners.get(key) === shorthandAttributeId);
+    const isMovedWhole = note.reminders.filter(isMoved)
+        .every((reminder) => after.reminders.some((moved) => isMoved(moved)
+            && describe(moved) === describe(reminder) && moved.start === start));
+    const owners = new Map<string, ReminderSource>(after.reminders.map((reminder) =>
+        [ reminder.key, reminder ]));
+    const keepsOwners = note.reminders.filter((reminder) => !isMoved(reminder))
+        .every((reminder) => {
+            const owner = owners.get(reminder.key);
+            return !!owner && isSameSource(owner, reminder);
+        });
     return [ "unreadable", "unsupported" ].every((code) =>
         countFaults(after, code) <= countFaults(note, code))
         && after.reminders.length === note.reminders.length
@@ -880,20 +1084,7 @@ function writeNewStart(planned: PlannedStart) {
         label.value = planned.shorthand.value;
         label.save();
     }
-    const note = becca.getNoteOrThrow(planned.noteId);
-    for (const { name, value } of planned.writes) {
-        const owned = note.getOwnedLabels(name).sort(byPositionAndId);
-        if (value === null) {
-            for (const label of owned) {
-                label.markAsDeleted();
-            }
-        } else if (owned.length > 0) {
-            owned[0].value = value;
-            owned[0].save();
-        } else {
-            note.addLabel(name, value);
-        }
-    }
+    writeLabels(planned.noteId, planned.writes);
     for (const key of planned.replacedKeys) {
         removeStateAndMarks(planned.noteId, key);
     }
@@ -910,41 +1101,6 @@ function findReminder(noteId: string, id: string): FoundReminder | null {
     return definition ? { definition, note, list } : null;
 }
 
-/** The notification ID of a reminder, as `readScheduleFacts()` takes it. */
-function toTarget(definition: ReminderDefinition) {
-    return {
-        noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition
-    };
-}
-
-/** The status of a reminder from the facts of its schedule; `null` when it has none. */
-function readStatus(
-    definition: ReminderDefinition,
-    { answer, schedule }: ScheduleFacts,
-    context: { zone: ReminderZone; allDayTime: number }
-): NoteReminderStatus | null {
-    /* v8 ignore next 3 -- the schedule is null only without a zone, which the caller checks */
-    if (!schedule) {
-        return null;
-    }
-    const dueOf = (occurrence: number) => getDueTime(definition.schedule, occurrence, context);
-    if (schedule.current) {
-        return { status: "due", timeMs: dueOf(schedule.current.occurrence), untilMs: null };
-    }
-    // Without a current occurrence, the snooze of the answer has not ended.
-    const answered = answer ? parseLocalDateTime(answer.occurrence) : null;
-    if (answer && answered !== null && answer.untilMs !== null) {
-        return { status: "snoozed", timeMs: dueOf(answered), untilMs: answer.untilMs };
-    }
-    if (schedule.nextWakeMs !== null) {
-        return { status: "scheduled", timeMs: schedule.nextWakeMs, untilMs: null };
-    }
-    if (answer && answered !== null) {
-        return { status: "dismissed", timeMs: dueOf(answered), untilMs: null };
-    }
-    return null;
-}
-
 /**
  * Whether the icon shows reminder `a` before `b`: by `STATUS_ORDER`, then the one nearest to now.
  * Of one status, that is the latest one that came, the earliest one ahead, or the snooze that
@@ -957,23 +1113,6 @@ function isShownBefore(a: NoteReminderStatus, b: NoteReminderStatus, nowMs: numb
     const distance = ({ timeMs, untilMs }: NoteReminderStatus) =>
         Math.abs((untilMs ?? timeMs) - nowMs);
     return distance(a) < distance(b);
-}
-
-/** The notes with a state, or a stored entry, of a snooze that has not ended at `nowMs`. */
-function findSnoozedNotes(nowMs: number) {
-    const noteIds = new Set<string>();
-    for (const label of becca.findAttributes("label", STATE_LABEL)) {
-        if ((parseReminderState(label.value)?.untilMs ?? 0) > nowMs) {
-            noteIds.add(label.noteId);
-        }
-    }
-    for (const row of store.getStoredNotifications()) {
-        const tag = row.producer === REMINDER_PRODUCER_NAME ? parseReminderTag(row.tag ?? "") : null;
-        if (row.noteId && tag?.form === "snoozed" && tag.untilMs > nowMs) {
-            noteIds.add(row.noteId);
-        }
-    }
-    return noteIds;
 }
 
 /** The public description of the card that a snooze brings back, as a waiting card shows it. */
@@ -1001,7 +1140,8 @@ function describeReturn(
 function asksForReschedule(found: FoundReminder) {
     const { definition, list } = found;
     return definition.asksForReschedule && definition.recurrence === null
-        && (definition.shorthandAttributeId !== null || !hasSharedDates(definition.noteId, list))
+        && (definition.shorthandAttributeId !== null
+            || !hasSharedDates(definition.noteId, list, getClassOf(definition)))
         && isScheduledLast(found);
 }
 
@@ -1011,8 +1151,7 @@ function asksForReschedule(found: FoundReminder) {
  * source of one edge, every reminder is.
  */
 function isScheduledLast({ definition, note }: FoundReminder) {
-    const source = note.reminders.filter(({ shorthandAttributeId }) =>
-        shorthandAttributeId === definition.shorthandAttributeId);
+    const source = note.reminders.filter((reminder) => isSameSource(reminder, definition));
     if (source.every(({ edge }) => edge === definition.edge)) {
         return true;
     }
@@ -1028,11 +1167,11 @@ function isScheduledLast({ definition, note }: FoundReminder) {
 }
 
 /**
- * Whether another note can read the dates of a calendar entry: a `template` or `inherit` relation
- * names its note, or the note has a child and owns, as inheritable, a label under a name that a new
- * date can write. Reads no note but this one and the relations that name it.
+ * Whether another note can read the dates that a class reads of a note: a `template` or `inherit`
+ * relation names the note, or the note has a child and owns, as inheritable, a label under a name
+ * that a new date can write. Reads no note but this one and the relations that name it.
  */
-function hasSharedDates(noteId: string, list: ReminderRow[]) {
+function hasSharedDates(noteId: string, list: ReminderRow[], reminderClass: ReminderClass) {
     if (isTakenAsTemplate(noteId)) {
         return true;
     }
@@ -1041,19 +1180,39 @@ function hasSharedDates(noteId: string, list: ReminderRow[]) {
         return false;
     }
     const read = createLabelReader(list.map(({ attribute }) => attribute));
-    const names = listEventDateWriteNames(read);
+    const names = listEventDateWriteNames(read, reminderClass);
     return names.some((name) =>
         note.getOwnedLabels(name).some(({ isInheritable }) => isInheritable));
 }
 
-/** A new start in the form of the start of a shorthand; `invalid-input` for other text. */
-function readNewStart(text: string): NewStart {
+/**
+ * A new start in the form of the start of a shorthand, with a new end as a shorthand writes it;
+ * `invalid-input` for other text, and for an end before the start.
+ */
+function readNewStart(text: string, endText?: string): NewStart {
     const start = parseReminderStart(text);
-    const localMinutes = start ? parseLocalDateTime(toDefinitionStart(start)) : null;
-    if (!start || localMinutes === null) {
+    if (!start) {
         throw new ReminderAnswerError("invalid-input");
     }
-    return { ...start, localMinutes };
+    if (endText === undefined) {
+        return start;
+    }
+    const dates = parseReminderDates(text, endText);
+    if (!dates) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    return { ...start, end: { endDate: dates.endDate, endTime: dates.endTime } };
+}
+
+/** The dates of a new start, with the end that it names, else none. */
+function toNewDates({ startDate, startTime, end }: NewStart): EventDates {
+    return { startDate, startTime, endDate: end?.endDate ?? null, endTime: end?.endTime ?? null };
+}
+
+/** `dates` at a new start, with the end that it names, else with the end moved as far. */
+function moveDates(dates: EventDates, newStart: NewStart) {
+    const { startDate, startTime } = newStart;
+    return newStart.end ? toNewDates(newStart) : moveEventDates(dates, { startDate, startTime });
 }
 
 /** A start in the form of a definition: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
@@ -1061,16 +1220,24 @@ function toDefinitionStart({ startDate, startTime }: Pick<EventDates, "startDate
     return startTime ? `${startDate}T${startTime}` : startDate;
 }
 
-/** A start of a definition in the form of an answer and a prompt: `YYYY-MM-DD [HH:mm]`. */
+/** A start of a definition in the form of an answer and an offer: `YYYY-MM-DD [HH:mm]`. */
 function toAnswerStart(start: string) {
     return start.replace("T", " ");
 }
 
-/** The duration of a Snooze without one: the reminder's own, else the option's, else 10 minutes. */
+/** The fields of the prompts that come from a card's reminder, or their defaults without one. */
+function describePrompts(found: FoundReminder | null) {
+    return {
+        class: found?.definition.reminderClass ?? null,
+        snooze: formatReminderDuration(readSnooze(found)),
+        asksForReschedule: !!found && asksForReschedule(found),
+        isEntryDate: found?.definition.shorthandAttributeId === null
+    };
+}
+
+/** The duration of a Snooze without one: the reminder's own, else 10 minutes. */
 function readSnooze(found: FoundReminder | null): ReminderDuration {
-    return found?.definition.snooze
-        ?? parseReminderDuration(readStoredOption("reminderDefaultSnooze"), "snooze")
-        ?? TEN_MINUTES;
+    return found?.definition.snooze ?? TEN_MINUTES;
 }
 
 /** The reminder zone; UTC while it is empty or not known, in which nothing is raised. */

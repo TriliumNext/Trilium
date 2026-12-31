@@ -156,6 +156,16 @@
     }
 }
 
+.canvas-drawing-editor .excalidraw .library-menu-items-container__header--excal {
+    order: -1;
+    margin-top: 0;
+
+    & + div {
+        order: -1;
+        margin-bottom: 2rem;
+    }
+}
+
 /* Excalidraw's context menu in the top layer, placed by `useTopLayerContextMenu()`. */
 .canvas-drawing-editor .excalidraw .popover[popover] {
     position: fixed;

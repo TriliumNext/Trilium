@@ -5,14 +5,15 @@ export const MIME_TYPE_AUTO = "text-x-trilium-auto";
 
 /**
  * The MIME type of the Trilium backend log (and code notes that want the same log highlighting).
- * Highlighted only in CodeMirror via the {@link https://github.com/TriliumNext/Notes Trilium Log Highlighter}
- * extension; it has no highlight.js equivalent, so shared/read-only Markdown rendering shows it plain.
+ * Highlighted only in an editor, by the
+ * {@link https://github.com/TriliumNext/Notes Trilium Log Highlighter} extension; a static code
+ * preview shows it plain.
  */
 export const MIME_TYPE_TRILIUM_LOG = "text/x-trilium-log";
 
 /**
- * The MIME type of a Trilium search query, as entered in a saved search. Highlighted only in
- * CodeMirror, by the same highlighter as the search field.
+ * The MIME type of a Trilium search query, as entered in a saved search. Highlighted only in an
+ * editor, by the same highlighter as the search field; a static code preview shows it plain.
  */
 export const MIME_TYPE_TRILIUM_SEARCH = "text/x-trilium-search";
 
@@ -20,7 +21,7 @@ export interface MimeTypeDefinition {
     default?: boolean;
     title: string;
     mime: string;
-    /** The name of the language/mime type as defined by highlight.js (or one of the aliases), in order to be used for syntax highlighting such as inside code blocks. */
+    /** The name of the language in the fence of a Markdown code block, such as `python`. */
     mdLanguageCode?: string;
     /**
      * Other language names that resolve to this entry in `getMimeTypeFromMarkdownName()`: Markdown
@@ -51,9 +52,19 @@ export function normalizeMimeTypeForCKEditor(mimeType: string) {
     return mimeType.toLowerCase().replace(/[\W_]+/g, "-");
 }
 
+/** A code block language as Trilium saves it: what {@link normalizeMimeTypeForCKEditor} returns. */
+const CODE_BLOCK_LANGUAGE = /^(?:application|message|text)-/;
+
 /**
- * For highlight.js-supported languages, see https://github.com/highlightjs/highlight.js/blob/main/SUPPORTED_LANGUAGES.md.
+ * The language of a code block that is saved with `savedLanguage`. A language that this version
+ * does not know stays, as a later version can have set it. A block without a language, or with a
+ * name from elsewhere, such as the `js` of a web page, is {@link MIME_TYPE_AUTO}.
  */
+export function getCodeBlockLanguage(savedLanguage: string | null | undefined) {
+    return savedLanguage && CODE_BLOCK_LANGUAGE.test(savedLanguage)
+        ? savedLanguage
+        : MIME_TYPE_AUTO;
+}
 
 const MIME_TYPES_DICT_RAW = [
     { title: "Plain text", mime: "text/plain", extension: "txt", mdLanguageCode: "plaintext", default: true, icon: "bx bx-file" },
@@ -117,6 +128,7 @@ const MIME_TYPES_DICT_RAW = [
     { title: "HTTP", mime: "message/http", extension: "http", mdLanguageCode: "http" },
     { title: "HXML", mime: "text/x-hxml", extension: "hxml", aliases: ["hxml"] },
     { title: "IDL", mime: "text/x-idl", extension: "idl", aliases: ["idl"] },
+    { title: "INI", mime: "text/x-ini", extension: "ini", mdLanguageCode: "ini", default: true, icon: "bx bx-bracket" },
     { title: "Java Server Pages", mime: "application/x-jsp", extension: "jsp", mdLanguageCode: "java", aliases: ["jsp", "java-server-pages"], icon: "bx bxl-java" },
     { title: "Java", mime: "text/x-java", extension: "java", mdLanguageCode: "java", aliases: ["java"], default: true, icon: "bx bxl-java" },
     { title: "JavaScript", mime: "text/javascript", extension: "js", mdLanguageCode: "javascript", aliases: ["js"], default: true, icon: "bx bxl-javascript" },
@@ -170,6 +182,7 @@ const MIME_TYPES_DICT_RAW = [
     { title: "Python", mime: "text/x-python", extension: "py", mdLanguageCode: "python", aliases: ["py"], default: true, icon: "bx bxl-python" },
     { title: "Q", mime: "text/x-q", extension: "q", mdLanguageCode: "q" },
     { title: "R", mime: "text/x-rsrc", extension: "r", mdLanguageCode: "r" },
+    { title: "RegEx", mime: "text/x-regex", extension: "txt", mdLanguageCode: "regex", aliases: ["regexp"], default: true },
     { title: "reStructuredText", mime: "text/x-rst", extension: "rst", aliases: ["restructuredtext", "rst"] },
     { title: "RPM Changes", mime: "text/x-rpm-changes", extension: "changes" },
     { title: "RPM Spec", mime: "text/x-rpm-spec", extension: "spec", aliases: ["rpm-spec", "specfile"] },
@@ -203,7 +216,7 @@ const MIME_TYPES_DICT_RAW = [
     { title: "Textile", mime: "text/x-textile", extension: "textile", aliases: ["textile"] },
     { title: "TiddlyWiki ", mime: "text/x-tiddlywiki", extension: "tid" },
     { title: "Tiki wiki", mime: "text/tiki" },
-    { title: "TOML", mime: "text/x-toml", extension: "toml", mdLanguageCode: "ini", aliases: ["toml"], icon: "bx bx-bracket" },
+    { title: "TOML", mime: "text/x-toml", extension: "toml", mdLanguageCode: "toml", icon: "bx bx-bracket" },
     { title: "Tornado", mime: "text/x-tornado" },
     { title: "Trilium Log", mime: "text/x-trilium-log", extension: "log", icon: "bx bx-list-ul" },
     { title: "Trilium Search Query", mime: "text/x-trilium-search", icon: "bx bx-search" },
@@ -245,29 +258,20 @@ export function resolveEnabledMimeTypes(
     }));
 }
 
-/** Code longer than this many lines is not syntax-highlighted, or only up to this line. */
+/** Code longer than this many lines is syntax-highlighted only up to this line. */
 const HIGHLIGHT_MAX_LINE_COUNT = 500;
 
 /**
- * Code longer than this many characters, such as one minified line, is not syntax-highlighted, or
- * only up to this character.
+ * Code longer than this many characters, such as one minified line, is syntax-highlighted only up
+ * to this character.
  */
 const HIGHLIGHT_MAX_CHAR_COUNT = 50_000;
 
 /**
- * Whether code is small enough to syntax-highlight when it is rendered. Highlighting, and
- * `highlightAuto()` most of all, grows with the size of the code and blocks the thread it runs
- * on, so code beyond {@link HIGHLIGHT_MAX_LINE_COUNT} lines or {@link HIGHLIGHT_MAX_CHAR_COUNT}
- * characters stays plain.
- */
-export function shouldSyntaxHighlight(code: string) {
-    return getSyntaxHighlightEnd(code) === code.length;
-}
-
-/**
  * The index where the head of `code` that is small enough to syntax-highlight ends: at the end of
  * line {@link HIGHLIGHT_MAX_LINE_COUNT} or at {@link HIGHLIGHT_MAX_CHAR_COUNT} characters,
- * whichever comes first, and at the end of `code` when it is shorter than both.
+ * whichever comes first, and at the end of `code` when it is shorter than both. Highlighting takes
+ * longer with the size of the code and blocks the thread it runs on.
  */
 export function getSyntaxHighlightEnd(code: string) {
     const maxEnd = Math.min(code.length, HIGHLIGHT_MAX_CHAR_COUNT);

@@ -1,6 +1,9 @@
 # Task Manager
 Task Manager is a [promoted attributes](../Attributes/Promoted%20Attributes.md) and [scripts](../../Scripting.md)showcase present in the [demo notes](../Database.md).
 
+> [!TIP]
+> To manage tasks without scripts, use a <a class="reference-link" href="../../Collections/Task%20List.md">Task List</a>, a collection with due dates, reminders and repeating tasks.
+
 ## Demo
 
 ![](Task%20Manager_task-manager.png)

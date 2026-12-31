@@ -14,7 +14,9 @@ import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
+import { isPluginNoteTypeDrawn } from "../../plugins/plugins";
 import branches from "../../services/branches";
+import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
 import server from "../../services/server";
 import toast from "../../services/toast";
@@ -172,8 +174,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             >
                 {isMobile && viewStrip}
 
-                {((note.type === "code" && !note.isHandwriting()) || note.noteId === "_backendLog")
-                    && <CodeProperties note={note} />}
+                {hasCodeEditor(note) && <CodeProperties note={note} />}
 
                 {isReadOnly && !isLocked && <>
                     <CommandItem icon="bx bx-pencil" text={t("read-only-info.edit-note")}
@@ -197,6 +198,13 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
                     text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />
+                <CommandItem icon="bx bx-link" text={t("tree-context-menu.copy-link-to-note")}
+                    disabled={!noteContext?.notePath}
+                    command={() => {
+                        if (noteContext?.notePath) {
+                            void copyNoteLinkWithToast(noteContext.notePath);
+                        }
+                    }} />
 
                 <FormDropdownDivider />
 
@@ -228,6 +236,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                     command={() => parentComponent?.triggerEvent("showCollectionProperties", { ntxId: noteContext?.ntxId })} />}
 
                 <FormDropdownSubmenu icon="bx bx-wrench" title={t("note_actions.advanced")}>
+                    <DesktopShortcutItem note={note} notePath={noteContext?.notePath} />
                     <CommandItem command="openNoteExternally" icon="bx bx-file-find" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_externally")} title={t("note_actions.open_note_externally_title")} />
                     <CommandItem command="openNoteCustom" icon="bx bx-customize" disabled={isSearchOrBook || !isElectron} text={t("note_actions.open_note_custom")} />
                     <CommandItem command="showNoteSource" icon="bx bx-code" disabled={!hasSource} text={t("note_actions.note_source")} />
@@ -260,6 +269,14 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             </Dropdown>
         </>
     );
+}
+
+/** Whether the note edits its source in a code editor, which honours its `#wrapLines` label. */
+function hasCodeEditor(note: FNote) {
+    return (note.type === "code" && !note.isHandwriting())
+        || note.type === "mermaid"
+        || (note.type === "plugin" && isPluginNoteTypeDrawn(note.mime))
+        || note.noteId === "_backendLog";
 }
 
 function CodeProperties({ note }: { note: FNote }) {
@@ -447,6 +464,24 @@ export function CommandItem({ icon, text, title, command, disabled }: { icon: st
         onClick={typeof command === "function" ? command : triggerOwnCommand}
         disabled={disabled}
     >{text}</FormListItem>;
+}
+
+/** A component of its own, so that `getIconSizes()` runs only once the submenu is open. */
+function DesktopShortcutItem({ note, notePath }: {
+    note: FNote;
+    notePath: string | null | undefined;
+}) {
+    if (!window.electronApi?.noteShortcuts.getIconSizes().length) {
+        return null;
+    }
+    return <CommandItem icon="bx bx-desktop" text={t("note_actions.create_desktop_shortcut")}
+        disabled={!notePath}
+        command={async () => {
+            if (notePath) {
+                const { createShortcutOnDesktop } = await import("../../services/note_shortcuts");
+                await createShortcutOnDesktop(note, notePath);
+            }
+        }} />;
 }
 
 function ConvertToAttachment({ note }: { note: FNote }) {

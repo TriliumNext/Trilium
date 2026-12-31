@@ -371,8 +371,6 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * خەلقئارالاشتۇرۇش خىزمىتىگە تۆھپە قوشقان [nriver](https://github.com/nriver).
 * Canvas جەھەتتىكى ئەسلى ئىجادىي خىزمەتلىرى ئۈچۈن [Thomas
   Frei](https://github.com/thfrei).
-* ئەسلى گرامماتىكا گەۋدىلەندۈرۈش كىچىك زاپچاسلارنى ئاپتورى
-  [antoniotejada](https://github.com/nriver).
 * سىستېما تەخسىسى سىنبەلگىسى ئۈچۈن [Tabler Icons](https://tabler.io/icons)
   ئىشلىتىلدى.
 *   The application icons in the import dialog are from:

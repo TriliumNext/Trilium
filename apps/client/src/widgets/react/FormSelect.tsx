@@ -30,18 +30,21 @@ interface FormSelectProps<T, Q> extends ValueConfig<T, Q> {
     required?: boolean;
     /** The accessible name of a combobox that has no `<label>`. */
     "aria-label"?: string;
+    /** Takes the combobox out of the focus order, the pointer and assistive technology. */
+    inert?: boolean;
 }
 
 /**
  * Combobox component that takes in any object array as data. Each item of the array is rendered as an item, and the key and values are obtained by looking into the object by a specified key.
  */
 export default function FormSelect<T>({
-    name, id, onChange, style, className, disabled, required, "aria-label": ariaLabel, ...restProps
+    name, id, onChange, style, className, disabled, required, "aria-label": ariaLabel, inert,
+    ...restProps
 }: FormSelectProps<T, T>) {
     return (
         <FormSelectBody
             name={name} id={id} onChange={onChange} style={style} className={className}
-            disabled={disabled} required={required} ariaLabel={ariaLabel}
+            disabled={disabled} required={required} ariaLabel={ariaLabel} inert={inert}
         >
             <FormSelectGroup {...restProps} />
         </FormSelectBody>
@@ -89,10 +92,11 @@ interface FormSelectBodyProps {
     disabled?: boolean;
     required?: boolean;
     ariaLabel?: string;
+    inert?: boolean;
 }
 
 function FormSelectBody({
-    id, name, children, onChange, style, className, disabled, required, ariaLabel
+    id, name, children, onChange, style, className, disabled, required, ariaLabel, inert
 }: FormSelectBodyProps) {
     return (
         <select
@@ -104,6 +108,7 @@ function FormSelectBody({
             disabled={disabled}
             required={required}
             aria-label={ariaLabel}
+            inert={inert}
         >
             {children}
         </select>

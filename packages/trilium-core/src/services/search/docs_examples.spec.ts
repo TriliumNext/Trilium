@@ -628,7 +628,221 @@ describe("Search documentation examples", () => {
         });
     });
 
-    describe("Search by reminder date", () => {
+    describe("Search functions and the search by edit date", () => {
+        beforeEach(() => {
+            // A Tuesday in the middle of a month, so that the last seven days stay in it.
+            vi.useFakeTimers({ now: new Date(2027, 2, 16, 10, 0), toFake: [ "Date" ] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        /** A note with the local times of its creation and of its last change. */
+        function editedNote(title: string, created: string, modified = created, parent = rootNote) {
+            const builder = note(title);
+            builder.note.dateCreated = `${created}:00.000+0000`;
+            builder.note.dateModified = `${modified}:00.000+0000`;
+            parent.child(builder);
+            return builder;
+        }
+
+        /** Saves new content for the notes on a day of March 2027, as the editor does. */
+        function editOn(day: number, ...notes: BNote[]) {
+            vi.setSystemTime(new Date(2027, 2, day, 9, 0));
+            getContext().init(() => {
+                for (const edited of notes) {
+                    noteService.updateNoteData(edited.noteId, `text of day ${day}`);
+                }
+            });
+        }
+
+        function titlesFound(query: string) {
+            return search(query).map(({ noteId }) => becca.notes[noteId]?.title).sort();
+        }
+
+        // Docs: Search.md § "Search functions", `note.isEditedOn(TODAY)`
+        it("`note.isEditedOn(TODAY)` finds the notes that were edited today", () => {
+            editedNote("Today", "2027-03-16 08:00");
+            editedNote("Yesterday", "2027-03-15 23:59");
+
+            expect(titlesFound("note.isEditedOn(TODAY)")).toEqual([ "Today" ]);
+        });
+
+        // Docs: Search.md § "Search functions", `note.parents.isEditedOn(TODAY)`
+        it("`note.parents.isEditedOn(TODAY)` finds the notes with a parent edited today", () => {
+            const parent = editedNote("Parent", "2027-03-16 08:00");
+            editedNote("Child", "2027-03-01 08:00", "2027-03-01 08:00", parent);
+            editedNote("Other", "2027-03-01 08:00");
+
+            expect(titlesFound("note.parents.isEditedOn(TODAY)")).toEqual([ "Child" ]);
+        });
+
+        // Docs: Search.md § "Search functions", `~author.isEditedOn(TODAY)`
+        it("`~author.isEditedOn(TODAY)` finds the notes whose author was edited today", () => {
+            const author = editedNote("Author", "2027-03-01 08:00", "2027-03-16 09:00");
+            editedNote("Book", "2027-02-01 08:00").relation("author", author.note);
+            const idle = editedNote("Idle author", "2027-03-01 08:00");
+            editedNote("Old book", "2027-02-01 08:00").relation("author", idle.note);
+
+            expect(titlesFound("~author.isEditedOn(TODAY)")).toEqual([ "Book" ]);
+        });
+
+        // Docs: Search.md § "Search functions", `#book and not(note.isEditedOn(YEAR))`
+        it("`#book and not(note.isEditedOn(YEAR))` finds the books not edited this year", () => {
+            editedNote("Last year", "2026-05-01 08:00").label("book");
+            editedNote("This year", "2026-05-01 08:00", "2027-01-02 08:00").label("book");
+            editedNote("No book", "2026-05-01 08:00");
+
+            expect(titlesFound("#book and not(note.isEditedOn(YEAR))")).toEqual([ "Last year" ]);
+        });
+
+        // Docs: Search.md § "Search functions", `note.isEditedOn(TODAY) = true`, a comma between
+        // two dates, and an error in a search that uses a function
+        it("finds no notes for a function compared with a value or given two dates with a comma",
+            () => {
+                editedNote("Today", "2027-03-16 08:00").label("book");
+                const rows: [ string, string ][] = [
+                    [ "note.isEditedOn(TODAY) = true",
+                        "A search function is not compared with a value" ],
+                    [ "note.isEditedOn(2027-03-16, 2027-03-22)",
+                        "Example: note.isEditedOn(2027-03-16 -> 2027-03-22)" ],
+                    [ "#book or note.isEditedOn(yesterday)", "is not a date or a range of dates" ]
+                ];
+                for (const [ query, error ] of rows) {
+                    const context = new SearchContext();
+                    expect(searchService.findResultsWithQuery(query, context), query).toEqual([]);
+                    expect(context.getError(), query).toContain(error);
+                }
+            });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(2027-03-16)`
+        it("`note.isEditedOn(2027-03-16)` finds the notes edited on that day", () => {
+            editedNote("That day", "2027-03-16 23:59");
+            editedNote("Day before", "2027-03-15 23:59");
+            editedNote("Day after", "2027-03-17 00:00");
+
+            expect(titlesFound("note.isEditedOn(2027-03-16)")).toEqual([ "That day" ]);
+        });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(TODAY-1)`
+        it("`note.isEditedOn(TODAY-1)` finds the notes edited yesterday", () => {
+            editedNote("Yesterday", "2027-03-15 12:00");
+            editedNote("Today", "2027-03-16 08:00");
+
+            expect(titlesFound("note.isEditedOn(TODAY-1)")).toEqual([ "Yesterday" ]);
+        });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(TODAY-6 -> TODAY)`
+        it("`note.isEditedOn(TODAY-6 -> TODAY)` finds the notes edited in the last seven days",
+            () => {
+                editedNote("Six days ago", "2027-03-10 00:00");
+                editedNote("Today", "2027-03-16 08:00");
+                editedNote("Seven days ago", "2027-03-09 23:59");
+
+                expect(titlesFound("note.isEditedOn(TODAY-6 -> TODAY)"))
+                    .toEqual([ "Six days ago", "Today" ]);
+            });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(2027-03-16 -> 2027-03-22)`
+        it("`note.isEditedOn(2027-03-16 -> 2027-03-22)` finds both dates and the days between them",
+            () => {
+                editedNote("First day", "2027-03-16 00:00");
+                editedNote("Last day", "2027-03-22 23:59");
+                editedNote("Day after", "2027-03-23 00:00");
+
+                const expected = [ "First day", "Last day" ];
+                expect(titlesFound("note.isEditedOn(2027-03-16 -> 2027-03-22)")).toEqual(expected);
+                expect(titlesFound("note.isEditedOn(2027-03-16 → 2027-03-22)")).toEqual(expected);
+            });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(2027-03-16 09:00 -> 12:00)`
+        it("`note.isEditedOn(2027-03-16 09:00 -> 12:00)` finds the hours of one day", () => {
+            editedNote("Morning", "2027-03-16 09:00");
+            editedNote("Noon", "2027-03-16 12:00");
+            editedNote("Early", "2027-03-16 08:59");
+            editedNote("Afternoon", "2027-03-16 12:01");
+
+            expect(titlesFound("note.isEditedOn(2027-03-16 09:00 -> 12:00)"))
+                .toEqual([ "Morning", "Noon" ]);
+        });
+
+        // Docs: Search.md § "Search by edit date", `note.isEditedOn(MONTH-1)`
+        it("`note.isEditedOn(MONTH-1)` finds the notes edited last month", () => {
+            editedNote("February", "2027-02-28 23:59");
+            editedNote("March", "2027-03-01 00:00");
+            editedNote("January", "2027-01-31 23:59");
+
+            expect(titlesFound("note.isEditedOn(MONTH-1)")).toEqual([ "February" ]);
+        });
+
+        // Docs: Search.md § "Search by edit date", when a note was edited on a date, and
+        // `note.dateModified`
+        it("finds a note on the dates of its creation, of its last change and of its revisions",
+            () => {
+                vi.setSystemTime(new Date(2027, 2, 1, 9, 0));
+                const report = contentNote("Report", "text");
+                editOn(5, report);
+                editOn(8, report);
+                editOn(12, report);
+
+                for (const day of [ "2027-03-01", "2027-03-05", "2027-03-08", "2027-03-12" ]) {
+                    expect(titlesFound(`note.isEditedOn(${day})`), day).toEqual([ "Report" ]);
+                }
+                for (const day of [ "2027-03-02", "2027-03-06", "2027-03-13" ]) {
+                    expect(titlesFound(`note.isEditedOn(${day})`), day).toEqual([]);
+                }
+                expect(titlesFound("note.dateModified =* '2027-03-12'")).toEqual([ "Report" ]);
+                expect(titlesFound("note.dateModified =* '2027-03-05'")).toEqual([]);
+
+                // Docs: Search.md § "Search by edit date", after the revisions are erased
+                getContext().init(() => {
+                    for (const revision of report.getRevisions()) {
+                        revision.eraseRevision();
+                    }
+                });
+                expect(titlesFound("note.isEditedOn(2027-03-01)")).toEqual([ "Report" ]);
+                expect(titlesFound("note.isEditedOn(2027-03-12)")).toEqual([ "Report" ]);
+                expect(titlesFound("note.isEditedOn(2027-03-02 -> 2027-03-11)")).toEqual([]);
+            });
+
+        // Docs: Search.md § "Search by edit date", a note that keeps no revisions
+        it("finds a note with `#disableVersioning` only on its creation and last change dates",
+            () => {
+                vi.setSystemTime(new Date(2027, 2, 1, 9, 0));
+                const plain = contentNote("Plain", "text");
+                const unversioned = contentNote("Unversioned", "text");
+                getContext().init(() => unversioned.setLabel("disableVersioning"));
+                editOn(8, plain, unversioned);
+                editOn(12, plain, unversioned);
+
+                const both = [ "Plain", "Unversioned" ];
+                expect(titlesFound("note.isEditedOn(2027-03-01)")).toEqual(both);
+                expect(titlesFound("note.isEditedOn(2027-03-08)")).toEqual([ "Plain" ]);
+                expect(titlesFound("note.isEditedOn(2027-03-12)")).toEqual(both);
+            });
+
+        // Docs: Search.md § "Search by edit date", how the search differs from the list of a day
+        // note
+        it("finds more than 50 notes, the day note itself, and archived notes only on request",
+            () => {
+                for (let index = 0; index < 51; index++) {
+                    editedNote(`Note ${index}`, "2027-03-15 08:00");
+                }
+                expect(search("note.isEditedOn(2027-03-15)")).toHaveLength(51);
+
+                editedNote("16 March", "2027-03-16 07:00").label("dateNote", "2027-03-16");
+                editedNote("Archived", "2027-03-16 08:00").label("archived");
+                expect(titlesFound("note.isEditedOn(2027-03-16)")).toEqual([ "16 March" ]);
+                const withArchived = new SearchContext({ includeArchivedNotes: true });
+                const found = searchService.findResultsWithQuery(
+                    "note.isEditedOn(2027-03-16)", withArchived);
+                expect(found.map(({ noteId }) => becca.notes[noteId]?.title).sort())
+                    .toEqual([ "16 March", "Archived" ]);
+            });
+    });
+
+    describe("Search by reminder date and by due date", () => {
         beforeEach(() => {
             // A Tuesday in the middle of a month, so that the next seven days stay in it.
             vi.useFakeTimers({ now: new Date(2027, 2, 16, 10, 0), toFake: [ "Date" ] });
@@ -648,6 +862,15 @@ describe("Search documentation examples", () => {
             return builder.note;
         }
 
+        /** A task of a task list, under the root, with a due date and other labels. */
+        function taskNote(title: string, dueDate: string, labels: Record<string, string> = {}) {
+            const builder = note(title).label("dueDate", dueDate);
+            for (const [ name, value ] of Object.entries(labels)) {
+                builder.label(name, value);
+            }
+            rootNote.child(builder);
+        }
+
         function titlesFound(query: string) {
             return search(query).map(({ noteId }) => becca.notes[noteId]?.title).sort();
         }
@@ -661,102 +884,110 @@ describe("Search documentation examples", () => {
             return formatLocalDate(day + days);
         }
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16`
-        it("`note.reminder = 2027-03-16` finds the reminders on that day", () => {
+        // Docs: Search.md § "Search by reminder date", `note.hasReminderFor(2027-03-16)`
+        it("`note.hasReminderFor(2027-03-16)` finds the reminders on that day", () => {
             reminderNote("Dentist", "2027-03-16 09:30");
             reminderNote("Day before", "2027-03-15 23:59");
 
-            expect(titlesFound("note.reminder = 2027-03-16")).toEqual([ "Dentist" ]);
+            expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([ "Dentist" ]);
         });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 14:30`
-        it("`note.reminder = 2027-03-16 14:30` finds the reminders at that time", () => {
+        // Docs: Search.md § "Search by reminder date", `note.hasReminderFor(2027-03-16 14:30)`
+        it("`note.hasReminderFor(2027-03-16 14:30)` finds the reminders at that time", () => {
             reminderNote("Call", "2027-03-16 14:30");
             reminderNote("Later call", "2027-03-16 15:00");
 
-            expect(titlesFound("note.reminder = 2027-03-16 14:30")).toEqual([ "Call" ]);
+            expect(titlesFound("note.hasReminderFor(2027-03-16 14:30)")).toEqual([ "Call" ]);
         });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 -> 2027-03-22`
-        it("`note.reminder = 2027-03-16 -> 2027-03-22` finds a range of days, also written with →",
+        // Docs: Search.md § "Search by reminder date",
+        // `note.hasReminderFor(2027-03-16 -> 2027-03-22)`
+        it("`note.hasReminderFor(2027-03-16 -> 2027-03-22)` finds a range of days, also with →",
             () => {
                 reminderNote("Thursday", "2027-03-18");
                 reminderNote("Last day", "2027-03-22 23:30");
                 reminderNote("Day after", "2027-03-23");
 
                 const expected = [ "Last day", "Thursday" ];
-                expect(titlesFound("note.reminder = 2027-03-16 -> 2027-03-22")).toEqual(expected);
-                expect(titlesFound("note.reminder = 2027-03-16 → 2027-03-22")).toEqual(expected);
+                expect(titlesFound("note.hasReminderFor(2027-03-16 -> 2027-03-22)"))
+                    .toEqual(expected);
+                expect(titlesFound("note.hasReminderFor(2027-03-16 → 2027-03-22)"))
+                    .toEqual(expected);
             });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 12:00 -> 18:00`
-        it("`note.reminder = 2027-03-16 12:00 -> 18:00` finds the hours of one day", () => {
+        // Docs: Search.md § "Search by reminder date",
+        // `note.hasReminderFor(2027-03-16 12:00 -> 18:00)`
+        it("`note.hasReminderFor(2027-03-16 12:00 -> 18:00)` finds the hours of one day", () => {
             reminderNote("Lunch", "2027-03-16 13:00");
             reminderNote("Morning", "2027-03-16 11:59");
             reminderNote("Evening", "2027-03-16 18:30");
 
-            expect(titlesFound("note.reminder = 2027-03-16 12:00 -> 18:00")).toEqual([ "Lunch" ]);
+            expect(titlesFound("note.hasReminderFor(2027-03-16 12:00 -> 18:00)"))
+                .toEqual([ "Lunch" ]);
         });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = TODAY`
-        it("`note.reminder = TODAY` finds the reminders of today", () => {
+        // Docs: Search.md § "Search by reminder date", `note.hasReminderFor(TODAY)`
+        it("`note.hasReminderFor(TODAY)` finds the reminders of today", () => {
             reminderNote("Today", `${today()} 18:00`);
             reminderNote("Tomorrow", today(1));
 
-            expect(titlesFound("note.reminder = TODAY")).toEqual([ "Today" ]);
+            expect(titlesFound("note.hasReminderFor(TODAY)")).toEqual([ "Today" ]);
         });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = TODAY -> TODAY+6`
-        it("`note.reminder = TODAY -> TODAY+6` finds the reminders of the next seven days", () => {
-            reminderNote("Today", today());
-            reminderNote("Sixth day", today(6));
-            reminderNote("Seventh day", today(7));
+        // Docs: Search.md § "Search by reminder date", `note.hasReminderFor(TODAY -> TODAY+6)`
+        it("`note.hasReminderFor(TODAY -> TODAY+6)` finds the reminders of the next seven days",
+            () => {
+                reminderNote("Today", today());
+                reminderNote("Sixth day", today(6));
+                reminderNote("Seventh day", today(7));
 
-            expect(titlesFound("note.reminder = TODAY -> TODAY+6"))
-                .toEqual([ "Sixth day", "Today" ]);
-        });
+                expect(titlesFound("note.hasReminderFor(TODAY -> TODAY+6)"))
+                    .toEqual([ "Sixth day", "Today" ]);
+            });
 
-        // Docs: Search.md § "Search by reminder date", `note.reminder = MONTH`
-        it("`note.reminder = MONTH` finds the reminders of this month", () => {
+        // Docs: Search.md § "Search by reminder date", `note.hasReminderFor(MONTH)`
+        it("`note.hasReminderFor(MONTH)` finds the reminders of this month", () => {
             reminderNote("This month", `${today().slice(0, 7)}-01`);
             reminderNote("Next month", "2027-04-01");
 
-            expect(titlesFound("note.reminder = MONTH")).toEqual([ "This month" ]);
+            expect(titlesFound("note.hasReminderFor(MONTH)")).toEqual([ "This month" ]);
         });
 
         // Docs: Search.md § "Search by reminder date",
-        // `note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)`
-        it("`note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)` leaves out today",
-            () => {
-                reminderNote("Tomorrow", today(1));
-                reminderNote("Today", today());
-                reminderNote("Today and later", today(), today(3));
-                rootNote.child(note("No reminder"));
+        // `note.hasReminderFor(TODAY -> TODAY+6) and not(note.hasReminderFor(TODAY))`
+        it("leaves out the reminders of today with `and not(note.hasReminderFor(TODAY))`", () => {
+            reminderNote("Tomorrow", today(1));
+            reminderNote("Today", today());
+            reminderNote("Today and later", today(), today(3));
+            rootNote.child(note("No reminder"));
 
-                const query = "note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)";
-                expect(titlesFound(query)).toEqual([ "Tomorrow" ]);
-            });
+            const query =
+                "note.hasReminderFor(TODAY -> TODAY+6) and not(note.hasReminderFor(TODAY))";
+            expect(titlesFound(query)).toEqual([ "Tomorrow" ]);
+        });
 
-        // Docs: Search.md § "Search by reminder date", the forms of a date
+        // Docs: Search.md § "Search functions", the forms of a date
         it("reads a time, a month, a year and the date values as the table of forms says", () => {
             reminderNote("Afternoon", `${today()} 14:30`);
             reminderNote("Next week", today(7));
             reminderNote("Last month", "2027-02-10");
 
-            expect(titlesFound("note.reminder = 14:30")).toEqual([ "Afternoon" ]);
-            expect(titlesFound("note.reminder = 2027-03")).toEqual([ "Afternoon", "Next week" ]);
-            expect(titlesFound("note.reminder = 2027"))
+            expect(titlesFound("note.hasReminderFor(14:30)")).toEqual([ "Afternoon" ]);
+            expect(titlesFound("note.hasReminderFor(2027-03)"))
+                .toEqual([ "Afternoon", "Next week" ]);
+            expect(titlesFound("note.hasReminderFor(2027)"))
                 .toEqual([ "Afternoon", "Last month", "Next week" ]);
-            expect(titlesFound("note.reminder = TODAY+7")).toEqual([ "Next week" ]);
-            expect(titlesFound("note.reminder = MONTH-1")).toEqual([ "Last month" ]);
+            expect(titlesFound("note.hasReminderFor(TODAY+7)")).toEqual([ "Next week" ]);
+            expect(titlesFound("note.hasReminderFor(MONTH-1)")).toEqual([ "Last month" ]);
         });
 
-        // Docs: Search.md § "Search by reminder date", a time after an arrow
+        // Docs: Search.md § "Search functions", a time after an arrow
         it("reads an end time that comes before the start time on the next day", () => {
             reminderNote("Night", "2027-03-17 01:00");
             reminderNote("Morning", "2027-03-17 03:00");
 
-            expect(titlesFound("note.reminder = 2027-03-16 22:00 -> 02:00")).toEqual([ "Night" ]);
+            expect(titlesFound("note.hasReminderFor(2027-03-16 22:00 -> 02:00)"))
+                .toEqual([ "Night" ]);
         });
 
         // Docs: Search.md § "Search by reminder date", what the search also finds
@@ -767,23 +998,24 @@ describe("Search documentation examples", () => {
                 rootNote.child(note("Trip").label("reminder").label("startDate", "2027-03-24")
                     .label("endDate", "2027-03-26"));
 
-                expect(titlesFound("note.reminder = 2027-03-15")).toEqual([ "Weekly" ]);
-                expect(titlesFound("note.reminder = 2027-03-22")).toEqual([ "Weekly" ]);
-                expect(titlesFound("note.reminder = 2027-03-16")).toEqual([]);
-                expect(titlesFound("note.reminder = 2027-03-19 14:30")).toEqual([ "Early" ]);
-                expect(titlesFound("note.reminder = 2027-03-19 14:29")).toEqual([]);
-                expect(titlesFound("note.reminder = 2027-03-20")).toEqual([ "Early" ]);
+                expect(titlesFound("note.hasReminderFor(2027-03-15)")).toEqual([ "Weekly" ]);
+                expect(titlesFound("note.hasReminderFor(2027-03-22)")).toEqual([ "Weekly" ]);
+                expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([]);
+                expect(titlesFound("note.hasReminderFor(2027-03-19 14:30)")).toEqual([ "Early" ]);
+                expect(titlesFound("note.hasReminderFor(2027-03-19 14:29)")).toEqual([]);
+                expect(titlesFound("note.hasReminderFor(2027-03-20)")).toEqual([ "Early" ]);
                 for (const day of [ "2027-03-24", "2027-03-25", "2027-03-26" ]) {
-                    expect(titlesFound(`note.reminder = ${day}`), day).toEqual([ "Trip" ]);
+                    expect(titlesFound(`note.hasReminderFor(${day})`), day).toEqual([ "Trip" ]);
                 }
-                expect(titlesFound("note.reminder = 2027-03-27")).toEqual([]);
+                expect(titlesFound("note.hasReminderFor(2027-03-27)")).toEqual([]);
             });
 
-        // Docs: Search.md § "Search by reminder date", `=` alone, and an answered reminder
-        it("compares only with `=`, and still finds a reminder that was dismissed", () => {
+        // Docs: Search.md § "Search by reminder date", an answered reminder
+        it("still finds a reminder that was dismissed", () => {
             const dismissed = reminderNote("Dismissed", "2027-03-16 09:00");
             const key = getReminderKey({
-                anchorId: null, start: "2027-03-16T09:00", recurrence: null,
+                reminderClass: "reminder", anchorId: null, start: "2027-03-16T09:00",
+                recurrence: null,
                 leadTime: { days: 0, minutes: 0 }, end: null
             });
             const atMs = Date.UTC(2027, 2, 16, 7, 1);
@@ -795,11 +1027,67 @@ describe("Search documentation examples", () => {
                 })
             });
 
-            expect(titlesFound("note.reminder = 2027-03-16")).toEqual([ "Dismissed" ]);
-            const context = new SearchContext();
-            expect(searchService.findResultsWithQuery("note.reminder != 2027-03-16", context))
-                .toEqual([]);
-            expect(context.getError()).toContain("can only be compared with \"=\"");
+            expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([ "Dismissed" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", a reminder of a task that is done
+        it("still finds the reminder of a task that is done, and no due date", () => {
+            const done = reminderNote("Done", "2027-03-16 09:00");
+            new BAttribute({ attributeId: "doneState", noteId: done.noteId, type: "label",
+                name: "taskState", value: "done" });
+            taskNote("Due", "2027-03-16", { due: "" });
+
+            expect(titlesFound("note.hasReminderFor(2027-03-16)")).toEqual([ "Done" ]);
+        });
+
+        // Docs: Search.md § "Search by due date", `note.isDueOn(TODAY)`, `note.isDueOn(2027-03-16)`
+        it("`note.isDueOn(TODAY)` and `note.isDueOn(2027-03-16)` find the notes due then", () => {
+            taskNote("Task", today());
+            taskNote("Task with a time", today(), { dueTime: "17:00" });
+            taskNote("Tomorrow", today(1), { "due:notifyBeforeStart": "1d", due: "" });
+            rootNote.child(note("Invoice").label("due", `${today()} | Pay the invoice`));
+            reminderNote("Reminder", today());
+
+            const expected = [ "Invoice", "Task", "Task with a time" ];
+            expect(titlesFound("note.isDueOn(TODAY)")).toEqual(expected);
+            expect(titlesFound("note.isDueOn(2027-03-16)")).toEqual(expected);
+        });
+
+        // Docs: Search.md § "Search by due date", `note.isDueOn(TODAY -> TODAY+6)`,
+        // `note.isDueOn(MONTH)`
+        it("`note.isDueOn(TODAY -> TODAY+6)` and `note.isDueOn(MONTH)` find the notes due then",
+            () => {
+                taskNote("Today", today());
+                taskNote("Sixth day", today(6));
+                taskNote("Seventh day", today(7));
+                taskNote("Next month", "2027-04-01");
+
+                expect(titlesFound("note.isDueOn(TODAY -> TODAY+6)"))
+                    .toEqual([ "Sixth day", "Today" ]);
+                expect(titlesFound("note.isDueOn(MONTH)"))
+                    .toEqual([ "Seventh day", "Sixth day", "Today" ]);
+            });
+
+        // Docs: Search.md § "Search by due date",
+        // `note.isDueOn(TODAY -> TODAY+6) and not(#taskState=done)`
+        it("leaves out the tasks that are done with `and not(#taskState=done)`", () => {
+            taskNote("Open", today(1));
+            taskNote("Doing", today(1), { taskState: "doing" });
+            taskNote("Done", today(1), { taskState: "done" });
+
+            expect(titlesFound("note.isDueOn(TODAY -> TODAY+6)"))
+                .toEqual([ "Doing", "Done", "Open" ]);
+            expect(titlesFound("note.isDueOn(TODAY -> TODAY+6) and not(#taskState=done)"))
+                .toEqual([ "Doing", "Open" ]);
+        });
+
+        // Docs: Search.md § "Search by due date", what the search finds
+        it("finds a repeating due date on each date, and one that shows no notification", () => {
+            taskNote("Weekly", "2027-03-01", { taskRecurrence: "RRULE:FREQ=WEEKLY" });
+            taskNote("Off", "2027-03-15", { due: "off" });
+
+            expect(titlesFound("note.isDueOn(2027-03-15)")).toEqual([ "Off", "Weekly" ]);
+            expect(titlesFound("note.isDueOn(2027-03-22)")).toEqual([ "Weekly" ]);
         });
     });
 });

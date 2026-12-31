@@ -1,4 +1,5 @@
 import { type ScriptFailure, ScriptParams } from "@triliumnext/commons";
+import type { ScriptTranslationFiles } from "@triliumnext/commons/src/lib/script_translations.js";
 import { t } from "i18next";
 import { transform } from "sucrase";
 
@@ -10,6 +11,7 @@ import { getKeyring } from "./keyring/keyring.js";
 import type { ScriptSecretRun } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import ScriptContext from "./script_context.js";
+import { collectTranslationFiles } from "./script_translations.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { getContext } from "./context.js";
 import { encodeBase64, unwrapStringOrBuffer } from "./utils/binary.js";
@@ -22,6 +24,8 @@ export interface Bundle {
     html: string;
     allNotes?: BNote[];
     allNoteIds?: string[];
+    /** The translation files that a frontend script names, by note ID and name. */
+    translations?: ScriptTranslationFiles;
     /**
      * The digest of the record of a backend bundle loaded from the database, which an approval
      * of its secrets names.
@@ -160,9 +164,7 @@ function executeScript(script: string, params: ScriptParams, startNoteId: string
 }
 
 function execute(ctx: ScriptContext, script: string) {
-    return function () {
-        return eval(`const apiContext = this;\r\n(${script}\r\n)()`);
-    }.call(ctx);
+    return new Function(`"use strict";\r\nconst apiContext = this;\r\nreturn (${script}\r\n)();`).call(ctx);
 }
 
 function getParams(params?: ScriptParams) {
@@ -180,7 +182,12 @@ function getParams(params?: ScriptParams) {
         .join(",");
 }
 
-function getScriptBundleForFrontend(note: BNote, script?: string, params?: ScriptParams) {
+/**
+ * @param isReadable whether the reader of the bundle can see a note with translations.
+ */
+function getScriptBundleForFrontend(
+    note: BNote, script?: string, params?: ScriptParams, isReadable?: (noteId: string) => boolean
+) {
     // Warn the user if they're trying to run a backend script in the frontend.
     // Skip this check when an override script is provided (e.g. from runOnFrontend),
     // since the override is already meant for the frontend.
@@ -203,11 +210,15 @@ function getScriptBundleForFrontend(note: BNote, script?: string, params?: Scrip
         overrideContent = `return (${script}\r\n)(${getParams(params)})`;
     }
 
-    const bundle = getScriptBundle(note, true, "frontend", [], overrideContent);
-
-    if (!bundle) {
+    const notes = new Map<string, BNote | null>();
+    const record = collectScriptRecord(note, "frontend", true, notes);
+    if (!record) {
         return;
     }
+
+    const bundle = toBundle(record, notes, "frontend", true, overrideContent);
+    bundle.translations =
+        collectTranslationFiles(record, notes, { override: overrideContent, isReadable });
 
     // for frontend, we return just noteIds because frontend needs to use its own entity instances
     bundle.noteId = bundle.note?.noteId;

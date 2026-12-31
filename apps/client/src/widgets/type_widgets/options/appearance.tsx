@@ -137,7 +137,9 @@ function UserInterface() {
                             icon={family.icon}
                             selected={resolved.family?.key === family.key}
                             onClick={() => setFamily(family)}
-                            badges={family.key === "modern" ? [{ text: t("theme.recommended") }] : undefined}
+                            badges={family.key === "legacy"
+                                ? [{ text: t("theme.deprecated") }]
+                                : undefined}
                         >
                             {family.title}
                         </FormListItem>

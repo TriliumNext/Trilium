@@ -48,6 +48,22 @@ export function isInsideOrOwned(root: Element, target: EventTarget | null) {
     return node instanceof Node && isOwnedBy(root, node, [ ...openPopups ]);
 }
 
+/** The elements that act when they are clicked, enabled or not. */
+export const ACTING_ELEMENTS = "button, a[href], input, select, textarea, [tabindex], "
+    + "[role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], "
+    + "[role='switch']";
+
+/**
+ * The elements of `root` that Tab stops on, in order, for a popup that moves the focus inside
+ * itself with Tab.
+ */
+export function getTabStops(root: HTMLElement) {
+    const candidates = root.querySelectorAll<HTMLElement>(
+        "a[href], button, input, select, textarea, [tabindex]");
+    return [ ...candidates ].filter((element) => element.tabIndex >= 0
+        && !element.matches(":disabled") && !element.closest("[inert]"));
+}
+
 /**
  * Calls `listener` for a pointer press outside the element of `ref` and the popups it owns, and
  * for a press in a frame outside them, for a host whose own `focusout` can come too early or not

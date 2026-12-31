@@ -28,7 +28,7 @@ export function enableMouseEventProperties() {
 export function swipeOver(target: Element | null, fromX: number, toX: number) {
     if (!target) throw new Error("Nothing to swipe over.");
     const track = target.closest(".swipe-pages-track");
-    if (track) Object.defineProperty(track, "clientWidth", { configurable: true, value: 400 });
+    if (track) track.getBoundingClientRect = () => DOMRect.fromRect({ width: 400 });
 
     const moves = [
         [ "pointerdown", fromX ],

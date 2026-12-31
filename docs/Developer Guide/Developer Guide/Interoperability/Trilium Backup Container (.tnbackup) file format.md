@@ -1,5 +1,5 @@
 # Trilium Backup Container (.tnbackup) file format
-A container wraps exactly one SQLite database file, with optional gzip compression and optional AES-256-GCM authenticated encryption. Containers are named `.tnbackup`.
+A container wraps exactly one SQLite database file, in the [Trilium database format](Trilium%20database%20format.md), with optional gzip compression and optional AES-256-GCM authenticated encryption. Containers are named `.tnbackup`.
 
 **Every container is written in a single forward pass.** Nothing in one is patched in afterwards, so a destination that cannot be written back to, a download already on its way to the user, holds the format as readily as a file does. That is what puts the payload digest at the end rather than in the header, and it is why even the plainest container, neither compressed nor encrypted, has a hash standing behind its contents.
 

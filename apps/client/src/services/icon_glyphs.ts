@@ -1,6 +1,7 @@
 import "./icon_glyphs.css";
 
 import { whenIconPackGlyphsLoaded } from "./icon_pack_glyphs";
+import { loadNoteBootstrapItems } from "./note_bootstrap_items";
 
 /**
  * Icons, for the places they have to leave the page behind.
@@ -107,6 +108,7 @@ export async function loadIconFonts(glyphs: Iterable<IconGlyph>) {
  * fonts without knowing how any of them are named.
  */
 export async function warmIconFonts(host?: HTMLElement) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const packIcons = (glob.iconPacks ?? []).map((pack) => pack.icon);
     return loadIconFonts(resolveIconGlyphs(packIcons, host).values());
@@ -145,6 +147,10 @@ type IconDrawing = Required<Omit<IconImageOptions, "background">>
 
 /** The size of a glyph on a disc, as a fraction of the size of the disc. */
 const DISC_GLYPH_RATIO = 0.55;
+/** The same for a disc below {@link SMALL_DISC_SIZE}, whose glyph is larger to stay readable. */
+const SMALL_DISC_GLYPH_RATIO = 0.7;
+/** In CSS pixels. */
+const SMALL_DISC_SIZE = 32;
 
 /**
  * An icon drawn as a picture of its own, as a `data:` URL, or `null` where it cannot be drawn.
@@ -177,6 +183,7 @@ const DEFAULT_ICON_COLOR = "black";
 const renderedIcons = new Map<string, Promise<string | null>>();
 
 async function drawIcon(iconClass: string, options: IconDrawing) {
+    await loadNoteBootstrapItems();
     await whenIconPackGlyphsLoaded();
     const glyph = resolveIconGlyph(iconClass);
     if (!glyph) {
@@ -196,7 +203,7 @@ async function drawIcon(iconClass: string, options: IconDrawing) {
  * times the area it can show is carried in full by whatever ends up holding it.
  *
  * With a `background`, a disc of that color fills the square, and the glyph takes
- * {@link DISC_GLYPH_RATIO} of its size.
+ * {@link DISC_GLYPH_RATIO} of its size, or {@link SMALL_DISC_GLYPH_RATIO} of a small disc.
  *
  * @returns the drawing, or `null` where the browser will not give a canvas to draw on.
  */
@@ -216,7 +223,7 @@ export function drawIconGlyph(glyph: IconGlyph, { size, color, scale, background
         context.beginPath();
         context.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI);
         context.fill();
-        glyphSize = size * DISC_GLYPH_RATIO;
+        glyphSize = size * (size < SMALL_DISC_SIZE ? SMALL_DISC_GLYPH_RATIO : DISC_GLYPH_RATIO);
     }
     context.font = `${glyphSize}px ${glyph.fontFamily}`;
     context.fillStyle = color;

@@ -487,7 +487,8 @@ export interface NavigationTreeOptions {
  * the active one; their order and whether they include `siteRoot` do not matter.
  *
  * A note whose subtree is hidden lists none of its children, except the one leading to
- * `activeNote`, so the page being shown keeps its place in the tree.
+ * `activeNote`, so the page being shown keeps its place in the tree. The same goes for a note
+ * that is in more than {@link LISTED_PLACES_LIMIT} places, from there on.
  */
 export function getNavigationTree(
     siteRoot: ShareNote, activeNote: ShareNote, ancestorIds: string[], options: NavigationTreeOptions
@@ -497,9 +498,16 @@ export function getNavigationTree(
     const isActive = (note: ShareNote, path: string[]) => note.noteId === activeNote.noteId
         && path.length === activeAncestorIds.size
         && path.every((noteId) => activeAncestorIds.has(noteId));
+    const placeCounts = new Map<string, number>();
     const toItem = (note: ShareNote, path: string[]): NavigationItem => {
-        const children = note.getVisibleChildNotes();
-        const isHidden = children.length > 0 && !!options.isSubtreeHidden?.(note);
+        const placeCount = (placeCounts.get(note.noteId) ?? 0) + 1;
+        placeCounts.set(note.noteId, placeCount);
+        const children = path.includes(note.noteId) ? [] : note.getVisibleChildNotes();
+        const isOverLimit = placeCount > LISTED_PLACES_LIMIT;
+        const isHidden = children.length > 0 && (isOverLimit || !!options.isSubtreeHidden?.(note));
+        // Past the limit, only the place that leads to `activeNote` lists the next note on the way.
+        const isListed = (child: ShareNote) => expandedIds.has(child.noteId)
+            && (!isOverLimit || [ ...path, note.noteId ].every((noteId) => expandedIds.has(noteId)));
         return {
             ...getShareLink(note, options.sanitizeUrl),
             noteId: note.noteId,
@@ -509,12 +517,18 @@ export function getNavigationTree(
             isActive: isActive(note, path),
             isExpanded: expandedIds.has(note.noteId),
             hiddenChildCount: isHidden ? children.length : 0,
-            children: (isHidden ? children.filter((child) => expandedIds.has(child.noteId)) : children)
+            children: (isHidden ? children.filter(isListed) : children)
                 .map((child) => toItem(child, [ ...path, note.noteId ]))
         };
     };
     return siteRoot.getVisibleChildNotes().map((note) => toItem(note, []));
 }
+
+/**
+ * The most places of one note whose children the navigation tree lists. Notes cloned below one
+ * another at several levels have exponentially many places.
+ */
+const LISTED_PLACES_LIMIT = 20;
 
 /**
  * Returns whether a navigation tree has an entry for the page being shown, which the site root
@@ -530,10 +544,10 @@ export function hasActiveItem(items: NavigationItem[]): boolean {
  */
 export function getSiteAncestorIds(note: ShareNote, siteRoot: ShareNote) {
     const ancestorIds: string[] = [];
-    for (let position = getSitePosition(note, siteRoot);
-        position && position.parent.noteId !== siteRoot.noteId;
-        position = getSitePosition(position.parent, siteRoot)) {
-        ancestorIds.push(position.parent.noteId);
+    for (const { parent } of walkToSiteRoot(note, siteRoot)) {
+        if (parent.noteId !== siteRoot.noteId) {
+            ancestorIds.push(parent.noteId);
+        }
     }
     return ancestorIds;
 }
@@ -561,9 +575,8 @@ export function getPrevNextLinks(
 
 /** Whether a note between `note` and `siteRoot` keeps its children out of the tree. */
 function isInHiddenSubtree(note: ShareNote, siteRoot: ShareNote, isSubtreeHidden: (note: ShareNote) => boolean) {
-    for (let position = getSitePosition(note, siteRoot); position;
-        position = getSitePosition(position.parent, siteRoot)) {
-        if (isSubtreeHidden(position.parent)) {
+    for (const { parent } of walkToSiteRoot(note, siteRoot)) {
+        if (isSubtreeHidden(parent)) {
             return true;
         }
     }
@@ -580,16 +593,18 @@ function getPreviousPage(note: ShareNote, siteRoot: ShareNote, getTreeChildren: 
     }
 
     let previous = position.siblings[position.index - 1];
-    for (let children = getTreeChildren(previous); children.length;
+    const seenIds = new Set<string>();
+    for (let children = getTreeChildren(previous); children.length && !seenIds.has(previous.noteId);
         children = getTreeChildren(previous)) {
+        seenIds.add(previous.noteId);
         previous = children[children.length - 1];
     }
     return previous;
 }
 
 function getNextPage(note: ShareNote, siteRoot: ShareNote, getTreeChildren: (note: ShareNote) => ShareNote[]) {
-    const notePosition = getSitePosition(note, siteRoot);
-    if (!notePosition && note.noteId !== siteRoot.noteId) {
+    const positions = [ ...walkToSiteRoot(note, siteRoot) ];
+    if (!positions.length && note.noteId !== siteRoot.noteId) {
         return null;
     }
     const firstChild = getTreeChildren(note)[0];
@@ -597,14 +612,24 @@ function getNextPage(note: ShareNote, siteRoot: ShareNote, getTreeChildren: (not
         return firstChild;
     }
 
-    for (let position = notePosition; position;
-        position = getSitePosition(position.parent, siteRoot)) {
-        const nextSibling = position.siblings[position.index + 1];
+    for (const { siblings, index } of positions) {
+        const nextSibling = siblings[index + 1];
         if (nextSibling) {
             return nextSibling;
         }
     }
     return null;
+}
+
+/** The positions of the note and of each note above it inside the site, each note at most once. */
+function* walkToSiteRoot(note: ShareNote, siteRoot: ShareNote) {
+    const seenIds = new Set([ note.noteId ]);
+    for (let position = getSitePosition(note, siteRoot);
+        position && !seenIds.has(position.parent.noteId);
+        position = getSitePosition(position.parent, siteRoot)) {
+        seenIds.add(position.parent.noteId);
+        yield position;
+    }
 }
 
 /**
@@ -630,6 +655,8 @@ function getSitePosition(note: ShareNote, siteRoot: ShareNote) {
 function isInSite(note: ShareNote, siteRoot: ShareNote, answers: Map<string, boolean>): boolean {
     let answer = answers.get(note.noteId);
     if (answer === undefined) {
+        // The answer for a note that is reached again above itself.
+        answers.set(note.noteId, false);
         answer = note.noteId === siteRoot.noteId
             || note.getParentNotes().some((parent) => isInSite(parent, siteRoot, answers));
         answers.set(note.noteId, answer);

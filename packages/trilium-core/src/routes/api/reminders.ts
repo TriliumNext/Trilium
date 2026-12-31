@@ -10,15 +10,17 @@
 import type {
     ReminderApiErrorBody,
     ReminderApiErrorCode,
-    ReminderDismissResponse,
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
+    ReminderListPage,
+    ReminderMarkResponse,
     ReminderNoteAnswer,
     ReminderPromptInfo,
     ReminderRemoveResponse,
     ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getReminderClass } from "@triliumnext/commons/src/lib/reminders/classes.js";
 
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
@@ -33,17 +35,18 @@ import {
 import {
     type CardRef,
     dismissCard,
-    getDefaultSnooze,
     isReminderCardId,
-    readCard,
+    markCard,
+    readCardPrompt,
     readNoteAnswers,
     readReminderStatuses,
     ReminderAnswerError,
-    rescheduleReminder,
     snoozeCard,
-    toCardRef
+    toCardRef,
+    undoMark
 } from "../../services/reminders/answers.js";
 import { getReminderService } from "../../services/reminders/index.js";
+import { queryReminderList } from "../../services/reminders/list.js";
 import sqlInit from "../../services/sql_init.js";
 import { logRouteFailure } from "./notifications.js";
 
@@ -65,22 +68,26 @@ const STATUS_OF_API_CODE: Partial<Record<ReminderApiErrorCode, number>> = {
     "calendar-labels": 409
 };
 
-/** What the prompts of a card need, from the view of the card that the bell shows. */
-function getPrompt(req: Request<{ id: string }>) {
+/**
+ * What the prompts of a card need, from the view of the card that the bell shows. `mark` only
+ * with the `raisedAt` of the pressed generation in the query.
+ */
+function getPrompt(req: Request<{ id: string }, { raisedAt?: string }>) {
     return answer((): ReminderPromptInfo => {
-        if (!isReminderCardId(req.params.id)) {
+        const { id } = req.params;
+        if (!isReminderCardId(id)) {
             throw new ReminderAnswerError("invalid-input");
         }
-        const card = readCard(req.params.id);
-        return {
-            snooze: card?.snooze ?? getDefaultSnooze(),
-            asksForReschedule: card?.asksForReschedule ?? false,
-            isEntryDate: card?.isEntryDate ?? false
-        };
+        const { raisedAt } = req.query;
+        const raisedAtMs = raisedAt === undefined ? undefined : toCardRef(id, raisedAt).raisedAtMs;
+        return readCardPrompt(id, { raisedAtMs });
     });
 }
 
-/** `{ id, raisedAt, duration }`. */
+/**
+ * `{ id, raisedAt, duration }`. A card whose occurrence counts no more takes no snooze, since it
+ * would not return, and is `stale`.
+ */
 function snooze(req: Request) {
     return answer(() => {
         const ref = readCardRef(req.body);
@@ -88,32 +95,42 @@ function snooze(req: Request) {
         if (typeof duration !== "string") {
             throw new ReminderAnswerError("invalid-input");
         }
-        snoozeCard(ref, { duration }, { source: "user" });
+        const outcome = snoozeCard(ref, { duration }, { source: "user" });
+        if (outcome.outcome === "not-waiting" && outcome.isRetired) {
+            throw new ReminderAnswerError("stale");
+        }
         return undefined;
     });
 }
 
-/** `{ id, raisedAt }`. */
+/**
+ * `{ id, raisedAt, start?, end? }`. With `start`, a card that no longer waits is `stale`: its
+ * reminder keeps its dates.
+ */
 function dismiss(req: Request) {
-    return answer((): ReminderDismissResponse => {
-        const { reschedule } = dismissCard(readCardRef(req.body), {}, { source: "user" });
-        return reschedule ? { reschedule } : {};
-    });
-}
-
-/** `{ reference, start }`, the reference as the Dismiss offered it. */
-function reschedule(req: Request) {
     return answer(() => {
-        const { reference, start } = (req.body ?? {}) as { reference?: unknown; start?: unknown };
-        const ref = readCardRef(reference);
-        const { noteId, revision } = reference as { noteId?: unknown; revision?: unknown };
-        if (typeof noteId !== "string" || typeof revision !== "string"
-            || typeof start !== "string") {
+        const ref = readCardRef(req.body);
+        const { start, end } = req.body as { start?: unknown; end?: unknown };
+        if (!(start === undefined || typeof start === "string")
+            || !(end === undefined || typeof end === "string")) {
             throw new ReminderAnswerError("invalid-input");
         }
-        rescheduleReminder({ ...ref, noteId, revision }, start, { source: "user" });
+        const { outcome } = dismissCard(ref, { start, end }, { source: "user" });
+        if (start !== undefined && outcome !== "answered") {
+            throw new ReminderAnswerError("stale");
+        }
         return undefined;
     });
+}
+
+/** `ReminderMarkRequest`: a state of the task from the card of its own due date. */
+function mark(req: Request) {
+    return answer((): ReminderMarkResponse => markCard(req.body));
+}
+
+/** `ReminderMarkUndoRequest`: the `undo` of the answer of `mark()`. */
+function undo(req: Request) {
+    return answer(() => undoMark(req.body));
 }
 
 /**
@@ -151,12 +168,23 @@ function getNoteAnswers(req: Request<{ noteId: string }>) {
     return runMethod((): ReminderNoteAnswer[] => readNoteAnswers(req.params.noteId));
 }
 
-/** `{ definition }`: `removeReminder()` of a frontend script. */
+/**
+ * `ReminderRemoveRequest`: `removeReminder()` of a frontend script, and the deletion of a reminder
+ * in the reminders dialog and the list, which pass `isUnscheduledIncluded`, and the list its
+ * `expectedLabels`.
+ */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
-        const { definition } = (req.body ?? {}) as { definition?: unknown };
-        return { isRemoved: removeReminder(definition) };
+        const { definition, isUnscheduledIncluded, expectedLabels } = (req.body ?? {}) as {
+            definition?: unknown; isUnscheduledIncluded?: unknown; expectedLabels?: unknown;
+        };
+        return { isRemoved: removeReminder(definition, isUnscheduledIncluded, expectedLabels) };
     });
+}
+
+/** `ReminderListRequest`: a page of the list of reminders. It only reads. */
+function list(req: Request) {
+    return runAsyncMethod((): Promise<ReminderListPage> => queryReminderList(req.body));
 }
 
 /** `{ noteIds }`: the status of each note's reminders, for the reminder icon of the tree. */
@@ -167,8 +195,10 @@ function getStatuses(req: Request) {
             throw new ReminderApiError("invalid-input");
         }
         const statuses: ReminderStatuses = {};
-        for (const [ noteId, { status, timeMs, untilMs } ] of readReminderStatuses(noteIds)) {
+        for (const [ noteId, reminder ] of readReminderStatuses(noteIds)) {
+            const { reminderClass, status, timeMs, untilMs } = reminder;
             statuses[noteId] = {
+                ...(getReminderClass(reminderClass).isDefault ? {} : { class: reminderClass }),
                 status,
                 time: formatUtcDateTime(timeMs),
                 ...(untilMs === null ? {} : { until: formatUtcDateTime(untilMs) })
@@ -190,6 +220,28 @@ function runMethod<T>(run: () => T): T | [ number, ReminderApiErrorBody ] {
 
     try {
         return run();
+    } catch (e) {
+        if (e instanceof ReminderApiError && e.code !== "internal") {
+            return [ STATUS_OF_API_CODE[e.code] ?? 400, { code: e.code } ];
+        }
+        logRouteFailure(e);
+        throw new Error("internal");
+    }
+}
+
+/**
+ * `runMethod()` for a method that waits: the refusal of its promise maps to its code, and another
+ * error is logged by its stack frames and thrown again without its message.
+ */
+async function runAsyncMethod<T>(
+    run: () => Promise<T>
+): Promise<T | [ number, ReminderApiErrorBody ]> {
+    if (!sqlInit.isDbInitialized()) {
+        return [ 409, { code: "not-initialized" } ];
+    }
+
+    try {
+        return await run();
     } catch (e) {
         if (e instanceof ReminderApiError && e.code !== "internal") {
             return [ STATUS_OF_API_CODE[e.code] ?? 400, { code: e.code } ];
@@ -240,12 +292,14 @@ export default {
     getPrompt,
     snooze,
     dismiss,
-    reschedule,
+    mark,
+    undoMark: undo,
     summary,
     create,
     search,
     getNoteReminders,
     getNoteAnswers,
     remove,
+    list,
     getStatuses
 };

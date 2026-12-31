@@ -53,14 +53,15 @@ describe("BooxInkBridge", () => {
         document.body.append(container);
         let shown = true;
         paper.getBoundingClientRect = () => (shown ? new DOMRect(x, 0, 500, 700) : new DOMRect(0, 0, 0, 0));
+        const boxHost = document.createElement("div");
         const surface = {
-            boxHost: document.createElement("div"),
+            boxHost,
             getPenStyle: () => ({ color: "#000000", width: 3, highlighter: false, pressure: true })
         } as unknown as InkSurface;
         const bridge = new BooxInkBridge(plugin, container, paper, surface);
         cleanups.push(() => bridge.destroy());
         return {
-            bridge,
+            bridge, container, boxHost,
             setShown(value: boolean) {
                 shown = value;
             }
@@ -138,6 +139,88 @@ describe("BooxInkBridge", () => {
         expect(plugin.stop).toHaveBeenCalledOnce();
     });
 
+    it("leaves the paper to the pen, but not the controls and the boxes over it", () => {
+        const plugin = createPlugin();
+        const { bridge, container, boxHost } = createBridge(plugin, 0);
+        const place = (parent: HTMLElement, className: string, rect: DOMRect) => {
+            const element = document.createElement("div");
+            element.className = className;
+            element.getBoundingClientRect = () => rect;
+            parent.append(element);
+        };
+        place(container, "handwriting-toolbar", new DOMRect(100, 0, 200, 40));
+        place(container, "handwriting-rail", new DOMRect(0, 0, 0, 0));
+        place(container, "handwriting-text-layer", new DOMRect(0, 0, 500, 700));
+        place(boxHost, "handwriting-note-box", new DOMRect(50, 300, 100, 100));
+        bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.exclude).toEqual([
+            { x: 92, y: -8, width: 216, height: 56 }, { x: 42, y: 292, width: 116, height: 116 }
+        ]);
+    });
+
+    it("turns the firmware off under a menu and during a pan, and sends only what changed", () => {
+        const plugin = createPlugin();
+        const { bridge } = createBridge(plugin, 0);
+        const isEnabled = () => {
+            bridge.schedule();
+            runFrames();
+            return plugin.configured.at(-1)?.enabled;
+        };
+        bridge.update(true);
+        expect(isEnabled()).toBe(true);
+        expect(isEnabled()).toBe(true);
+        expect(plugin.configure).toHaveBeenCalledOnce();
+
+        bridge.setMode("pan");
+        expect(isEnabled()).toBe(false);
+        bridge.setMode("idle");
+        expect(isEnabled()).toBe(true);
+        const menu = document.createElement("div");
+        menu.className = "dropdown-menu show";
+        document.body.append(menu);
+        expect(isEnabled()).toBe(false);
+        menu.remove();
+        expect(isEnabled()).toBe(true);
+    });
+
+    it("configures the firmware again for a note that comes back unchanged", () => {
+        const plugin = createPlugin();
+        const first = createBridge(plugin, 10);
+        const second = createBridge(plugin, 20);
+        second.setShown(false);
+        first.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.limit.x).toBe(10);
+        // Only the note that comes on screen sees each switch.
+        first.setShown(false);
+        second.setShown(true);
+        second.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.limit.x).toBe(20);
+        second.setShown(false);
+        first.setShown(true);
+        first.bridge.schedule();
+        runFrames();
+        expect(plugin.configured.at(-1)?.limit.x).toBe(10);
+    });
+
+    it("turns the firmware off while the app is in the background", () => {
+        const plugin = createPlugin();
+        createBridge(plugin, 0).bridge.update(true);
+        const visibility = vi.spyOn(document, "visibilityState", "get");
+        cleanups.push(() => visibility.mockRestore());
+        const isEnabledOnceIt = (state: DocumentVisibilityState) => {
+            visibility.mockReturnValue(state);
+            document.dispatchEvent(new Event("visibilitychange"));
+            runFrames();
+            return plugin.configured.at(-1)?.enabled;
+        };
+        expect(isEnabledOnceIt("visible")).toBe(true);
+        expect(isEnabledOnceIt("hidden")).toBe(false);
+        expect(isEnabledOnceIt("visible")).toBe(true);
+    });
+
     it("turns the firmware off when its note hides and no other note takes it", () => {
         const plugin = createPlugin();
         const only = createBridge(plugin, 10);
@@ -149,6 +232,38 @@ describe("BooxInkBridge", () => {
         only.bridge.update(true);
         runFrames();
         expect(plugin.configured.at(-1)?.enabled).toBe(false);
+    });
+});
+
+describe("getBooxInkPlugin", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** What a fresh start of the app finds, with `capacitor` as its shell. */
+    async function find(capacitor: object | undefined) {
+        vi.resetModules();
+        vi.stubGlobal("Capacitor", capacitor);
+        return (await import("./boox_ink")).getBooxInkPlugin();
+    }
+
+    it("finds the plugin in the mobile app of a Boox tablet only, and looks once", async () => {
+        const isPluginAvailable = vi.fn(() => true);
+        const isNativePlatform = () => true;
+        const [ listed, registered ] = [ {}, {} ];
+        const registerPlugin = vi.fn(() => registered);
+        const shell = { isNativePlatform, isPluginAvailable, registerPlugin };
+
+        expect(await find({ ...shell, Plugins: { BooxInk: listed } })).toBe(listed);
+        expect(registerPlugin).not.toHaveBeenCalled();
+        expect(await find(shell)).toBe(registered);
+        expect(registerPlugin).toHaveBeenCalledExactlyOnceWith("BooxInk");
+
+        expect(await find(undefined)).toBeUndefined();
+        expect(await find({ ...shell, isNativePlatform: () => false })).toBeUndefined();
+        isPluginAvailable.mockClear().mockReturnValue(false);
+        expect(await find(shell)).toBeUndefined();
+        const { getBooxInkPlugin } = await import("./boox_ink");
+        expect(getBooxInkPlugin()).toBeUndefined();
+        expect(isPluginAvailable).toHaveBeenCalledExactlyOnceWith("BooxInk");
     });
 });
 

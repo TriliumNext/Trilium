@@ -1,7 +1,6 @@
 import type { MimeType } from "@triliumnext/commons";
 import {
-    MIME_TYPE_AUTO, MIME_TYPE_TRILIUM_LOG, MIME_TYPE_TRILIUM_SEARCH, normalizeMimeTypeForCKEditor,
-    resolveEnabledMimeTypes
+    MIME_TYPE_TRILIUM_LOG, MIME_TYPE_TRILIUM_SEARCH, resolveEnabledMimeTypes
 } from "@triliumnext/commons/src/lib/mime_type.js";
 
 import { t } from "./i18n.js";
@@ -88,37 +87,9 @@ export function orderEnabledMimeTypes(
     return ordered;
 }
 
-let mimeToHighlightJsMapping: Record<string, string> | null = null;
-
-/**
- * Obtains the corresponding language tag for highlight.js for a given MIME type.
- *
- * The mapping is built the first time this method is built and then the results are cached for better performance.
- *
- * @param mimeType The MIME type of the code block, in the CKEditor-normalized format (e.g. `text-c-src` instead of `text/c-src`).
- * @returns the corresponding highlight.js tag, for example `c` for `text-c-src`.
- */
-export function getHighlightJsNameForMime(mimeType: string) {
-    if (!mimeToHighlightJsMapping) {
-        const mimeTypes = getMimeTypes();
-        mimeToHighlightJsMapping = {};
-        for (const mimeType of mimeTypes) {
-            // The mime stored by CKEditor is text-x-csrc instead of text/x-csrc so we keep this format for faster lookup.
-            const normalizedMime = normalizeMimeTypeForCKEditor(mimeType.mime);
-            if (mimeType.mdLanguageCode) {
-                mimeToHighlightJsMapping[normalizedMime] = mimeType.mdLanguageCode;
-            }
-        }
-    }
-
-    return mimeToHighlightJsMapping[mimeType];
-}
-
 export default {
-    MIME_TYPE_AUTO,
     getMimeTypes,
     getEnabledMimeTypes,
     getCodeBlockMimeTypes,
-    loadMimeTypes,
-    getHighlightJsNameForMime
+    loadMimeTypes
 };

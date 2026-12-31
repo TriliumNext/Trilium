@@ -5,9 +5,11 @@ import "jquery.fancytree/dist/modules/jquery.fancytree.filter.js";
 import "../stylesheets/tree.css";
 import "./note_tree.css";
 
+import { isReminderGrantLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import {
     GEO_LOCATION_ATTRIBUTE, MAP_POSITION_ATTRIBUTE
 } from "@triliumnext/commons/src/lib/notes.js";
+import { hasReminderFlag } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { h } from "preact";
 
 import appContext, { type CommandListenerData, type EventData } from "../components/app_context.js";
@@ -34,7 +36,6 @@ import toastService from "../services/toast.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import ws from "../services/ws.js";
-import { formatDateTime } from "../utils/formatters.js";
 import NoteContextAwareWidget from "./note_context_aware_widget.js";
 import { disposeReactWidget, renderReactWidgetAtElement } from "./react/react_utils.jsx";
 
@@ -1346,13 +1347,13 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
         }
     }
 
-    /** Reads again the reminder status of the notes that a `#reminder` label reaches. */
+    /** Reads again the reminder status of the notes that a `#reminder` or a `#due` reaches. */
     private refreshReminderIcons() {
         if (!this.tree) {
             return;
         }
         this.tree.visit((node) => {
-            if (froca.getNoteFromCache(node.data.noteId)?.hasLabel("reminder")) {
+            if (hasReminder(froca.getNoteFromCache(node.data.noteId))) {
                 this.refreshReminderIcon(node);
             }
         });
@@ -2011,25 +2012,29 @@ function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
             $span.append($badge);
         }
 
-        if (note.hasLabel("reminder")) {
+        if (hasReminder(note)) {
             await addReminderIndicator(node, reminderStatuses);
         }
     };
 }
 
+/** Whether a label that defines a reminder of any class reaches the note. */
+function hasReminder(note: FNote | null | undefined) {
+    return !!note && hasReminderFlag((name) => note.hasLabel(name));
+}
+
 /**
  * Adds the notes whose reminder icon a changed label of `noteId` can change: the note and the notes
  * that take its labels through a `template` or `inherit` relation. That is the case for
- * `#reminder`, a `#reminder:` parameter, or any label while one of these notes has a `#reminder`.
+ * `#reminder`, `#due` and their parameters, or any label while one of these notes has a reminder.
  * A note whose children take the label is reloaded, the others are updated.
  */
 function addReminderRefreshes(
     noteId: string, { name, isInheritable }: AttributeRow, refreshCtx: RefreshContext
 ) {
     const reach = getLabelReach(noteId, !!isInheritable);
-    const isReminderLabel = name === "reminder" || !!name?.startsWith("reminder:");
-    if (!isReminderLabel
-        && ![ ...reach.keys() ].some((id) => froca.getNoteFromCache(id)?.hasLabel("reminder"))) {
+    if (!(name && isReminderGrantLabel(name))
+        && ![ ...reach.keys() ].some((id) => hasReminder(froca.getNoteFromCache(id)))) {
         return;
     }
     for (const [ id, reachesChildren ] of reach) {
@@ -2081,7 +2086,7 @@ async function addReminderIndicator(
 async function readReminderStatus(
     noteId: string, indicator: HTMLElement, statuses: Map<string, NoteReminderStatus>
 ) {
-    const { getReminderStatus } = await import("../services/reminders.js");
+    const { getReminderStatus } = await loadReminders();
     let status: NoteReminderStatus | null;
     try {
         status = await getReminderStatus(noteId);
@@ -2097,26 +2102,27 @@ async function readReminderStatus(
     showReminderStatus(indicator, status);
 }
 
+let remindersLoad: Promise<typeof import("../services/reminders.js")> | undefined;
+
+/**
+ * Loads the reminder service once for all rows, as each `import()` of a built app searches the
+ * document for its preloads. A failed load is tried again on the next call.
+ */
+function loadReminders() {
+    remindersLoad ??= import("../services/reminders.js").catch((err: unknown) => {
+        remindersLoad = undefined;
+        throw err;
+    });
+    return remindersLoad;
+}
+
 /** Gives the icon the class and the tooltip of `status`; without a status, the icon is hidden. */
 function showReminderStatus(indicator: HTMLElement, status: NoteReminderStatus | undefined) {
     const state = status?.status ?? "pending";
     indicator.className = `note-indicator-icon reminder-indicator reminder-${state}`;
     if (status) {
-        indicator.title = describeReminderStatus(status);
+        indicator.title = status.tooltip;
     }
-}
-
-/** The tooltip of the reminder icon: the time of the notification, with the snooze or Dismiss. */
-function describeReminderStatus({ status, timeMs, untilMs }: NoteReminderStatus) {
-    const time = formatDateTime(timeMs, "medium", "short");
-    if (status === "snoozed" && untilMs !== null) {
-        const until = formatDateTime(untilMs, "medium", "short");
-        return t("note_tree.reminder-indicator-tooltip-snoozed", { time, until });
-    }
-    if (status === "dismissed") {
-        return t("note_tree.reminder-indicator-tooltip-dismissed", { time });
-    }
-    return t("note_tree.reminder-indicator-tooltip", { time });
 }
 
 /**

@@ -24,7 +24,7 @@ import SearchResult, { precomputeScoringTerms } from "../search_result.js";
 import handleParens from "./handle_parens.js";
 import lex from "./lex.js";
 import parse from "./parse.js";
-import { usesReminderProperty } from "./reminder_range.js";
+import { usesSearchFunction } from "./search_functions.js";
 import type { SearchParams, TokenStructure } from "./types.js";
 import { getSql } from "../../sql/index.js";
 
@@ -336,7 +336,7 @@ function findResultsWithExpression(expression: Expression, searchContext: Search
 const RANK_SHORTLIST = 200;
 
 function performSearch(expression: Expression, searchContext: SearchContext, enableFuzzyMatching: boolean): SearchResult[] {
-    const allNoteSet = searchContext.noteFilter
+    const allNoteSet = searchContext.limitsReads
         ? new NoteSet(searchContext.readable(becca.getAllNoteSet().notes))
         : becca.getAllNoteSet();
 
@@ -497,10 +497,11 @@ function findResultsWithQuery(query: string, searchContext: SearchContext): Sear
     searchContext.originalQuery = query;
 
     const { errorCount, strictClauseCount } = searchContext;
-    // A query with `note.reminder` finds no note once it reports an error, before or while it runs.
+    // A query that calls a search function finds no note once it reports an error, before or
+    // while it runs.
     const isRefused = () => searchContext.errorCount > errorCount
         && (searchContext.strictClauseCount > strictClauseCount
-            || usesReminderProperty(lex(query).expressionTokens));
+            || usesSearchFunction(lex(query).expressionTokens));
 
     const expression = parseQueryToExpression(query, searchContext);
 

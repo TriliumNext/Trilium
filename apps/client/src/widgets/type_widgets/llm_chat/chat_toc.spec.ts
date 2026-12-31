@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { extractChatHeadings, pickActiveHeadingId, truncateForToc } from "./chat_toc.js";
-import type { ContentBlock, StoredMessage } from "./llm_chat_types.js";
+import type { ContentBlock, ImageBlock, StoredMessage } from "./llm_chat_types.js";
 
 // i18next isn't initialized in unit tests, so stub `t` with a minimal interpolating
 // implementation to make the localized "File: " prefix deterministic.
@@ -187,6 +187,18 @@ describe("extractChatHeadings", () => {
         ];
         const [heading] = extractChatHeadings([userMessage("u1", content)], null);
         expect(heading.text).toBe("File: diagram.png, report.pdf, notes.md");
+    });
+
+    it("names only the files that have a title, and leaves the entry empty without one", () => {
+        const untitled: ImageBlock =
+            { type: "image", attachmentId: "att1", mime: "image/png", title: "", url: "/x" };
+        const headings = extractChatHeadings([
+            userMessage("u1", [ untitled, { ...untitled, title: "diagram.png" } ]),
+            userMessage("u2", [ untitled ]),
+            userMessage("u3", " ")
+        ], null);
+        expect(headings.map(({ id, text }) => [ id, text ]))
+            .toEqual([ [ "u1", "File: diagram.png" ], [ "u2", "" ], [ "u3", "" ] ]);
     });
 
     describe("assistant reply headings", () => {

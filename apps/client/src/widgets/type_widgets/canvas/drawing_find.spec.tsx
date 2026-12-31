@@ -49,19 +49,20 @@ describe("DrawingFindTarget", () => {
         const surface = createSurface([
             createText("lower", 50, 120, "beta alpha"),
             createText("upper", 50, 40, "Alpha and alpha"),
+            createText("left", 10, 40, "alphabet"),
             createText("deleted", 50, 0, "alpha", { isDeleted: true }),
             { id: "shape", type: "rectangle", version: 1 } as unknown as ExcalidrawElement
         ]);
         const target = createTarget(surface);
 
-        expect(await target.find("alpha", ANY_CASE)).toBe(3);
+        expect(await target.find("alpha", ANY_CASE)).toBe(4);
         expect(surface.matches.map(({ element, lines }) => [ element.id, lines[0]?.offsetX ]))
-            .toEqual([ [ "upper", 0 ], [ "upper", 100 ], [ "lower", 50 ] ]);
+            .toEqual([ [ "left", 0 ], [ "upper", 0 ], [ "upper", 100 ], [ "lower", 50 ] ]);
         expect(surface.current).toBeNull();
         expect(target.canReplace()).toBe(false);
-        expect(await target.replaceAll()).toBe(3);
+        expect(await target.replaceAll()).toBe(4);
 
-        expect(await target.find("alpha", { matchCase: true, wholeWord: false })).toBe(2);
+        expect(await target.find("alpha", { matchCase: true, wholeWord: false })).toBe(3);
         expect(await target.find("alph", { matchCase: false, wholeWord: true })).toBe(0);
         // The term matches as text, not as an expression, which would match "and".
         expect(await target.find("a.d", ANY_CASE)).toBe(0);
@@ -110,6 +111,17 @@ describe("DrawingFindTarget", () => {
         target.highlight(null);
         expect(surface.view).toEqual(ZOOMED_VIEW);
         expect(surface.current).toBeNull();
+    });
+
+    it("moves a match wider than the drawing to its start", async () => {
+        const term = "a".repeat(50);
+        const surface = createSurface([ createText("long", 50, 40, term) ]);
+        const target = createTarget(surface);
+        await target.find(term, ANY_CASE);
+        target.highlight(0);
+        // 500 pixels wide in a drawing of 400, starting 8 pixels from its left edge.
+        expect(vi.mocked(scrollRectIntoView).mock.lastCall?.[1]().left).toBe(108);
+        expect(surface.view.scrollY).toBe(0);
     });
 
     it("returns to the view that the user moved the drawing to during the search", async () => {
@@ -201,6 +213,13 @@ describe("DrawingFindTarget", () => {
         detach();
         expect(onChange).toHaveBeenCalledTimes(3);
         expect(await target.find("alpha", ANY_CASE)).toBe(0);
+
+        // Excalidraw can detach only after the picture attached again.
+        const detachOther = target.attach(other);
+        target.attach(surface);
+        detachOther();
+        expect(await target.find("alpha", ANY_CASE)).toBe(2);
+        expect(surface.matches).toHaveLength(2);
     });
 });
 
@@ -264,6 +283,13 @@ describe("attachExcalidraw", () => {
         });
         expect(document.activeElement).toBe(container);
         expect(root.hasAttribute("data-find-matches")).toBe(false);
+
+        // A text of its own is selected itself.
+        await target.find("alpha", ANY_CASE);
+        target.close(1)?.();
+        expect(api.updateScene).toHaveBeenLastCalledWith(expect.objectContaining({
+            appState: { selectedElementIds: { added: true } }
+        }));
 
         await target.find("alpha", ANY_CASE);
         detach();

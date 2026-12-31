@@ -204,12 +204,25 @@ describe("OneNotePanel", () => {
 
     it("clears the account, notebooks and selection on disconnect", async () => {
         await mount();
+        await click(container.querySelector(".checkbox-tree input[type=checkbox]"));
+        expect(importButton()?.disabled).toBe(false);
         await click(accountButtons()[1]);
 
         expect(api.disconnect).toHaveBeenCalled();
         expect(container.querySelector(".onenote-account")).toBeNull();
         expect(container.querySelector(".bxl-microsoft")).not.toBeNull();
         expect(footer).toBeNull();
+
+        // Signing in again starts with nothing picked.
+        const login = vi.fn(async () => ({ connected: true, account: { name: "Ada" } }));
+        vi.stubGlobal("electronApi", { onenote: { login } });
+        try {
+            await click(connectButton());
+            expect(container.querySelector(".checkbox-tree")).not.toBeNull();
+            expect(importButton()?.disabled).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("surfaces a failed sign-in start with the server's reason and stays disconnected", async () => {
@@ -246,4 +259,182 @@ describe("OneNotePanel", () => {
             tSpy.mockRestore();
         }
     });
+
+    it("counts the picked sections, and imports them with the options that are set", async () => {
+        const tSpy = vi.spyOn(i18n, "t").mockImplementation(((key: string, values?: object) =>
+            [ key, ...Object.values(values ?? {}) ].join(" ")) as unknown as typeof i18n.t);
+        try {
+            const group = {
+                id: "g1", title: "Group", createdDateTime: "2020-03-01T00:00:00Z",
+                sections: [ { id: "s3", title: "Deep", createdDateTime: "2020-03-01T00:00:00Z" } ],
+                sectionGroups: []
+            };
+            const notebooks = [ { ...NOTEBOOKS[0], sectionGroups: [ group ] } ];
+            api.getNotebooks.mockResolvedValue({ notebooks });
+            await mount();
+            expect(importButton()?.textContent).toContain("onenote_import.import");
+            expect(importButton()?.textContent).not.toContain("import_count");
+
+            await click(container.querySelector(".checkbox-tree input[type=checkbox]"));
+            expect(importButton()?.textContent).toContain("onenote_import.import_count 3");
+            const shrink = container.querySelector("input.switch-toggle");
+            const [ , debug ] = container.querySelectorAll("input.switch-toggle");
+            for (const toggle of [ shrink, debug ]) {
+                expect(toggle).toBeTruthy();
+                await act(async () => {
+                    toggle?.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+            }
+            await click(importButton());
+            expect(api.runImport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+                sections: [ "s1", "s2", "s3" ].map((id) => expect.objectContaining({ id })),
+                debug: true,
+                shrinkImages: false
+            }));
+        } finally {
+            tSpy.mockRestore();
+        }
+    });
 });
+
+describe("signing in with a code", () => {
+    beforeEach(() => {
+        api.getStatus.mockResolvedValue({ connected: false, account: null });
+        api.deviceLogin.mockResolvedValue({
+            userCode: "ABC-123", verificationUri: "https://example.com/device", intervalSeconds: 2
+        });
+        api.devicePoll.mockResolvedValue({ status: "pending" });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it("shows the code and asks until the sign-in is complete", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        await signIn();
+        expect(container.querySelector(".onenote-device-code")?.textContent).toBe("ABC-123");
+        await click(container.querySelector(".onenote-device-actions button"));
+        expect(open).toHaveBeenCalledExactlyOnceWith(
+            "https://example.com/device", "_blank", "noopener,noreferrer");
+
+        await wait(1999);
+        expect(api.devicePoll).not.toHaveBeenCalled();
+        await wait(1);
+        expect(api.devicePoll).toHaveBeenCalledTimes(1);
+
+        // A failed request does not end the sign-in.
+        api.devicePoll.mockRejectedValueOnce(new Error("offline"));
+        await wait(2000);
+        expect(logged).toHaveBeenCalledOnce();
+        // From here on, the answer asks for five seconds more between two requests.
+        api.devicePoll.mockResolvedValueOnce({ status: "pending", slowDown: true });
+        await wait(2000);
+        expect(api.devicePoll).toHaveBeenCalledTimes(3);
+        await wait(6999);
+        expect(api.devicePoll).toHaveBeenCalledTimes(3);
+        expect(container.querySelector(".onenote-device-code")).not.toBeNull();
+
+        api.devicePoll.mockResolvedValue({ status: "connected", account: { name: "Ada" } });
+        await wait(1);
+        expect(container.querySelector(".onenote-device-code")).toBeNull();
+        expect(container.querySelector(".checkbox-tree")).not.toBeNull();
+        expect(showError).not.toHaveBeenCalled();
+        await wait(60000);
+        expect(api.devicePoll).toHaveBeenCalledTimes(4);
+    });
+
+    it("goes back to the connect button when the sign-in fails", async () => {
+        await signIn();
+        api.devicePoll.mockResolvedValue({ status: "failed", error: "The code has expired." });
+        await wait(2000);
+
+        expect(showError).toHaveBeenCalledExactlyOnceWith("The code has expired.");
+        expect(container.querySelector(".onenote-device-code")).toBeNull();
+        expect(connectButton()).toBeTruthy();
+        await wait(60000);
+        expect(api.devicePoll).toHaveBeenCalledOnce();
+    });
+
+    it("ignores the answer to a sign-in that was canceled", async () => {
+        await signIn();
+        let answer = (_result: object) => {};
+        api.devicePoll.mockReturnValue(new Promise((resolve) => {
+            answer = resolve;
+        }));
+        await wait(2000);
+        expect(api.devicePoll).toHaveBeenCalledOnce();
+
+        const [ , cancel ] = container.querySelectorAll(".onenote-device-actions button");
+        await click(cancel);
+        expect(connectButton()).toBeTruthy();
+        await act(async () => answer({ status: "connected", account: { name: "Ada" } }));
+        await wait(60000);
+        expect(connectButton()).toBeTruthy();
+        expect(container.querySelector(".onenote-account")).toBeNull();
+        expect(api.devicePoll).toHaveBeenCalledOnce();
+    });
+
+    async function signIn() {
+        vi.useFakeTimers();
+        await mount();
+        await click(connectButton());
+    }
+
+    function wait(ms: number) {
+        return act(async () => {
+            await vi.advanceTimersByTimeAsync(ms);
+        });
+    }
+});
+
+describe("signing in on the desktop", () => {
+    const login = vi.fn();
+
+    beforeEach(() => {
+        api.getStatus.mockResolvedValue({ connected: false, account: null });
+        vi.stubGlobal("electronApi", { onenote: { login } });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it("lists the notebooks once the browser has signed in", async () => {
+        let finish = (_result: object) => {};
+        login.mockReturnValue(new Promise((resolve) => {
+            finish = resolve;
+        }));
+        await mount();
+        await click(connectButton());
+        expect(container.querySelector(".onenote-status")).not.toBeNull();
+        // The desktop needs no code.
+        expect(container.querySelector(".onenote-device-code")).toBeNull();
+        expect(api.deviceLogin).not.toHaveBeenCalled();
+
+        await act(async () => finish({ connected: true, account: { name: "Ada" } }));
+        await act(async () => {});
+        expect(container.querySelector(".checkbox-tree")).not.toBeNull();
+    });
+
+    it("returns to the connect button, with the reason when there is one", async () => {
+        login.mockResolvedValue({ connected: false });
+        await mount();
+        await click(connectButton());
+        expect(login).toHaveBeenCalledOnce();
+        expect(connectButton()).toBeTruthy();
+        expect(showError).not.toHaveBeenCalled();
+
+        login.mockResolvedValue({ connected: false, error: "Access was denied." });
+        await click(connectButton());
+        expect(showError).toHaveBeenCalledExactlyOnceWith("Access was denied.");
+        expect(connectButton()).toBeTruthy();
+    });
+});
+
+function connectButton() {
+    return container.querySelector(".bxl-microsoft")?.closest("button");
+}

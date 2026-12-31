@@ -105,12 +105,8 @@ export function useNoteLabelByName(note: FNote | undefined | null, labelName: st
     useEffect(() => setLabelValue(note?.getLabelValue(labelName) ?? null), [ note, labelName ]);
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
         for (const attr of loadResults.getAttributeRows()) {
-            if (attr.type === "label" && attr.name === labelName && attributes.isAffecting(attr, note)) {
-                if (!attr.isDeleted) {
-                    setLabelValue(attr.value);
-                } else {
-                    setLabelValue(null);
-                }
+            if (attributes.isAffectingLabelValue(attr, note, labelName)) {
+                setLabelValue(note?.getLabelValue(labelName) ?? null);
                 break;
             }
         }
@@ -197,6 +193,20 @@ export function useNoteLabelInt(note: FNote | undefined | null, labelName: Filte
         (Number.isFinite(parsed) ? parsed : undefined),
         (newValue) => setValue(newValue === null ? null : String(newValue))
     ];
+}
+
+/**
+ * Renders the component again when an attribute that reaches `note` changes, for a component that
+ * reads the attributes itself. Returns the number of these changes, as a dependency of an effect.
+ */
+export function useAttributeRevision(note: FNote | null | undefined) {
+    const [ revision, setRevision ] = useState(0);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
+            setRevision((current) => current + 1);
+        }
+    });
+    return revision;
 }
 
 export function useNoteBlob<T extends { content: string } = FBlob>(note: FNote | null | undefined, componentId?: string, opts?: {

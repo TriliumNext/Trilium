@@ -18,6 +18,8 @@ interface SavingOpts {
     utcDateModified?: string;
     /** {@link REMINDER_WRITE} for a save of the reminder code. */
     writer?: typeof REMINDER_WRITE;
+    /** The row that the database holds, which `save()` gives `beforeSaving()`. */
+    storedRow?: StoredAttributeRow | null;
 }
 
 /**
@@ -197,8 +199,9 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     /**
-     * Saves the row, and in the same transaction records a removal that switches reminders on.
-     * The reminder service gets the stored row and the new one.
+     * Saves the row, and in the same transaction records a removal that switches reminders on, and
+     * before the row the closings of tasks that it ends. The reminder service gets the stored row
+     * and the new one.
      *
      * @throws for a label of the reminder service, unless `opts.writer` is {@link REMINDER_WRITE}.
      */
@@ -212,7 +215,7 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         }
 
         getSql().transactional(() => {
-            super.save(opts);
+            super.save({ ...opts, storedRow: before });
             const after = this.getPojo();
             reminderHooks.recordRemoval({
                 before, after, removedAt: this.getUtcDateChanged(), deleteId: null
@@ -223,8 +226,8 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
     }
 
     /**
-     * Deletes the row, and in its transaction records a removal that switches reminders on. The
-     * reminder service gets the stored row.
+     * Deletes the row, and in its transaction records a removal that switches reminders on, and the
+     * closings of tasks that it ends. The reminder service gets the stored row.
      */
     override markAsDeleted(deleteId: string | null = null) {
         // A record on a note that is being deleted would outlive the note.
@@ -235,6 +238,9 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
 
         const before = readStoredRow(this.attributeId);
         getSql().transactional(() => {
+            reminderHooks.recordStateChange({
+                attributes: [ { before, after: null } ], changedAt: undefined
+            });
             super.markAsDeleted(deleteId);
             reminderHooks.recordRemoval({
                 before, after: null, removedAt: this.getUtcDateChanged(), deleteId
@@ -284,6 +290,10 @@ class BAttribute extends AbstractBeccaEntity<BAttribute> {
         this.normalizedValue = normalize(this.value);
 
         this.becca.attributes[this.attributeId] = this;
+        reminderHooks.recordStateChange({
+            attributes: [ { before: opts.storedRow ?? null, after: this.getPojo() } ],
+            changedAt: this.utcDateModified
+        });
     }
 
     getPojo() {

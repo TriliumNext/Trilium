@@ -1983,7 +1983,6 @@
     "close": "Tutup"
   },
   "attachment_detail_2": {
-    "link_copied": "Referensi lampiran disalin ke clipboard.",
     "unrecognized_role": "Peran lampiran '{{role}}' tidak dikenali.",
     "deletion_badge": "Dihapus dalam {{time}}",
     "deletion_badge_soon": "Segera dihapus",

@@ -268,6 +268,40 @@ describe("renderHandwritingPrint", () => {
         expect(grid(pages[1])).toMatch(/^M0 356H794M0 388H794/);
     });
 
+    it("prints no page for ink above the first one, and a sheet whose PDF page cannot be encoded without it", async () => {
+        expect(await render(serializeInkDocument({
+            paper: "blank", layout: "pages", strokes: [ stroke("above", [ 100, -80, 200, -40 ], 4) ]
+        }))).toEqual({ pageSizes: [ { width: 792, height: 1120 } ] });
+        expect(container.querySelectorAll("path")).toHaveLength(0);
+
+        const picture = document.createElement("canvas");
+        const pdf = { pageCount: 1, sizes: [], render: async () => ({ picture, width: 400, height: 300 }), destroy: vi.fn() };
+        h.openPdf.mockResolvedValue(pdf);
+        const withPdf = serializeInkDocument({
+            paper: "blank", layout: "pages", strokes: [ stroke("ink", [ 250, 50, 300, 100 ], 4) ],
+            sheets: [ { width: 400, height: 300, source: { url: "api/attachments/abc/open", page: 0 } } ]
+        });
+        for (const [ blob, pictures ] of [ [ null, 0 ], [ new Blob([ "png" ]), 1 ] ] as const) {
+            picture.toBlob = (callback) => callback(blob);
+            expect(await render(withPdf)).toEqual({ pageSizes: [ { width: 400, height: 300 } ] });
+            expect(container.querySelectorAll("image")).toHaveLength(pictures);
+            expect(container.querySelectorAll("path")).toHaveLength(1);
+        }
+    });
+
+    it("prints the formulas of a text box as KaTeX shows them", async () => {
+        const print = await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [],
+            texts: [ {
+                id: "a", order: 1, x: 0, y: 0, width: 100,
+                html: "<p>Area: <span class=\"math-tex\">\\(\\pi r^2\\)</span></p>"
+            } ]
+        }));
+        expect(print.pageSizes).toHaveLength(1);
+        expect(container.querySelector("foreignObject .katex")).not.toBeNull();
+        expect(container.querySelector("foreignObject")?.textContent).not.toContain("\\(");
+    });
+
     it("prints one page of a note laid out in pages without content, and skips a PDF it cannot read", async () => {
         h.openPdf.mockResolvedValue(undefined);
         expect(await render(serializeInkDocument({ paper: "ruled", layout: "pages", strokes: [] })))

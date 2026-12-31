@@ -38,10 +38,6 @@ vi.mock("./text_editor_context_menu", async (importOriginal) => ({
     ...await importOriginal<typeof import("./text_editor_context_menu")>(),
     getTextEditorContaining: mocks.getTextEditorContaining
 }));
-// `text_editor_context_menu` imports `options`, which fails against the partial `utils` mock.
-vi.mock("../services/experimental_features", () => ({
-    isExperimentalFeatureEnabled: () => false
-}));
 
 vi.mock("../services/content_renderer", () => ({
     getEmbedBoxDefaults: mocks.getEmbedBoxDefaults,
@@ -98,6 +94,7 @@ vi.mock("../components/app_context", () => ({
     }
 }));
 
+import * as clipboard from "../services/clipboard_ext";
 import { registerContentEmbedTools } from "../widgets/type_widgets/text/content_embed_tools";
 import linkContextMenu from "./link_context_menu";
 
@@ -337,6 +334,19 @@ describe("getLinkToolbarEntries", () => {
         });
     });
 
+    it("copies a link to the place the link points to, first among the actions", async () => {
+        const copy = vi.spyOn(clipboard, "copyReferenceWithToast").mockResolvedValue();
+        const editable = editableWith("<p><a href=\"#root/p1/n1?block=s1\">Note</a></p>");
+        const { actions } = await linkContextMenu.getLinkToolbarEntries(
+            "root/p1/n1", { block: "s1" }, editable, run);
+
+        const [ [ copyEntry ] ] = actions;
+        expect(copyEntry).toMatchObject({ label: "link_context_menu.copy_link", iconClass: "bx bx-link" });
+        if (copyEntry.kind === "entry") copyEntry.run?.();
+        expect(copy).toHaveBeenCalledExactlyOnceWith("#root/p1/n1?block=s1", { isPortable: true });
+        copy.mockRestore();
+    });
+
     it("lists the actions on an attachment, deleting and converting it after Unlink", async () => {
         const execute = vi.fn();
         mocks.getEmbedBoxDefaults.mockReturnValue({ boxSize: "compact", isTitleHidden: true });
@@ -368,7 +378,9 @@ describe("getLinkToolbarEntries", () => {
             .toHaveBeenCalledWith(attachment, { isReadOnly: false });
         expect(target).toHaveLength(4);
         expect(actions.map(labels))
-            .toStrictEqual([ [ "Download" ], [ "Rename (off)" ], [ "Compress" ] ]);
+            .toStrictEqual([
+                [ "link_context_menu.copy_link" ], [ "Download" ], [ "Rename (off)" ], [ "Compress" ]
+            ]);
         expect(labels(afterUnlink))
             .toStrictEqual([ "Delete", "link_context_menu.convert_link_to_embed", "Convert" ]);
         const [ remove, convertLink, convert ] = afterUnlink;
@@ -385,11 +397,11 @@ describe("getLinkToolbarEntries", () => {
         mocks.getAttachmentOfNote.mockResolvedValue(null);
         const deleted = await linkContextMenu.getLinkToolbarEntries(
             "root/n1", VIEW_SCOPE, link, run);
-        expect([ deleted.target.length, deleted.actions, deleted.afterUnlink ])
-            .toStrictEqual([ 4, [], [] ]);
+        expect([ deleted.target.length, deleted.actions.map(labels), deleted.afterUnlink ])
+            .toStrictEqual([ 4, [ [ "link_context_menu.copy_link" ] ], [] ]);
         mocks.getNote.mockResolvedValue({ noteId: "n1" });
         const note = await linkContextMenu.getLinkToolbarEntries("root/n1", {}, link, run);
-        expect(note.actions).toStrictEqual([]);
+        expect(note.actions.map(labels)).toStrictEqual([ [ "link_context_menu.copy_link" ] ]);
         expect(labels(note.afterUnlink))
             .toStrictEqual([ "link_context_menu.convert_link_to_included_note" ]);
     });
@@ -471,7 +483,7 @@ describe("openContextMenu", () => {
 
         const shown = mocks.show.mock.calls[0][0];
         expect(shown).toMatchObject({ x: 12, y: 34 });
-        expect(shown.items).toHaveLength(4);
+        expect(shown.items).toHaveLength(6);
 
         shown.selectMenuItemHandler({ command: "openNoteInPopup" });
         expect(mocks.triggerCommand).toHaveBeenCalledWith("openInPopup", {
@@ -501,15 +513,34 @@ describe("openContextMenu", () => {
             isReadOnly: false
         });
         const { items } = mocks.show.mock.calls[0][0];
-        expect(items.slice(4)).toMatchObject([
+        expect(items.slice(6)).toMatchObject([
             { kind: "separator" },
             { title: "Download", uiIcon: "bx bx-download", enabled: true },
             { kind: "separator" },
             { title: "Open custom", uiIcon: "bx bx-customize", enabled: false }
         ]);
 
-        items[5].handler();
+        items[7].handler();
         expect(download).toHaveBeenCalledOnce();
+    });
+
+    it("appends the items a view adds after the note's own", async () => {
+        const extra = { title: "Due date", uiIcon: "bx bx-calendar" };
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [ { kind: "separator" }, extra ]);
+
+        const { items } = mocks.show.mock.calls[0][0];
+        expect(items.slice(-2)).toEqual([ { kind: "separator" }, extra ]);
+    });
+
+    it("tells its host of an item picked, before the choice runs", async () => {
+        const order: string[] = [];
+        mocks.triggerCommand.mockImplementationOnce((name: string) => void order.push(name));
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [],
+            () => order.push("selected"));
+        const { selectMenuItemHandler } = mocks.show.mock.calls[0][0];
+        expect(order).toEqual([]);
+        selectMenuItemHandler({ command: "openNoteInPopup" });
+        expect(order).toEqual([ "selected", "openInPopup" ]);
     });
 
     it("asks for the actions of a read-only note in a pane showing one", async () => {
@@ -644,7 +675,7 @@ describe("openContextMenu", () => {
             for (const target of [ "a", "button.include-note-menu", "figure" ]) {
                 const items = await openOn(editable.querySelector(target));
 
-                expect(items.slice(4), target).toMatchObject([
+                expect(items.slice(6), target).toMatchObject([
                     { kind: "separator" },
                     { title: "Download" },
                     { kind: "separator" },
@@ -731,7 +762,7 @@ describe("openContextMenu", () => {
             state = { ...state, isEditable: true, isEditableToggleable: true };
             const items = await openOn(editable.querySelector("a"));
 
-            expect(items.slice(6, 9)).toMatchObject([
+            expect(items.slice(8, 11)).toMatchObject([
                 { kind: "separator" },
                 {
                     title: "link_context_menu.editable",
@@ -753,7 +784,7 @@ describe("openContextMenu", () => {
             state = { ...state, displayMode: "source" };
             const items = await openOn(editable.querySelector("a"));
 
-            expect(items.slice(6, 12)).toMatchObject([
+            expect(items.slice(8, 14)).toMatchObject([
                 { kind: "separator" },
                 { title: "display_mode.source", uiIcon: "bx bx-code", checked: true },
                 { title: "display_mode.split", uiIcon: "bx bxs-dock-left", checked: false },
@@ -766,7 +797,7 @@ describe("openContextMenu", () => {
 
             // After Editable, which comes first.
             state = { ...state, isEditableToggleable: true };
-            expect((await openOn(editable.querySelector("a"))).slice(7, 12)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"))).slice(9, 14)).toMatchObject([
                 { title: "link_context_menu.editable" },
                 { title: "display_mode.source" },
                 { title: "display_mode.split" },
@@ -788,7 +819,7 @@ describe("openContextMenu", () => {
                 items: options
             });
 
-            expect(items.slice(7, 9)).toMatchObject([
+            expect(items.slice(9, 11)).toMatchObject([
                 { title: "link_context_menu.include_size" },
                 {
                     title: "link_context_menu.include_position",
@@ -847,7 +878,7 @@ describe("openContextMenu", () => {
             });
 
             try {
-                expect((await openOn(editable.querySelector("a"))).slice(6, 12)).toMatchObject([
+                expect((await openOn(editable.querySelector("a"))).slice(8, 14)).toMatchObject([
                     { kind: "separator" },
                     { title: "link_context_menu.editable" },
                     wrap,
@@ -858,7 +889,7 @@ describe("openContextMenu", () => {
 
                 // Before the display modes, which follow in a group of their own.
                 state = { ...state, displayMode: "split" };
-                expect((await openOn(editable.querySelector("a"))).slice(9, 16)).toMatchObject([
+                expect((await openOn(editable.querySelector("a"))).slice(11, 18)).toMatchObject([
                     lineNumbers,
                     { kind: "separator" },
                     { title: "display_mode.source" },
@@ -879,7 +910,7 @@ describe("openContextMenu", () => {
             const items = await openOn(editable.querySelector("a"), {});
 
             // After the four places to open the note in, a separator and Set reminder.
-            expect(items.slice(6)).toMatchObject([
+            expect(items.slice(8)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.show_title" },
@@ -901,7 +932,7 @@ describe("openContextMenu", () => {
                 ...state, isTitleSupported: true, isCaptionSupported: false,
                 position: "center", isConvertibleToLink: false
             };
-            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(8)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.include_position" },
@@ -911,7 +942,7 @@ describe("openContextMenu", () => {
             ]);
 
             state = { ...state, isTitleSupported: false };
-            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(8)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.include_position" },
@@ -1030,7 +1061,7 @@ describe("openContextMenu", () => {
                 isTitleToggleable: false, isCaptionSupported: true, hasCaption: false,
                 isCaptionToggleable: false, isConvertibleToLink: false
             };
-            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(8)).toMatchObject([
                 { kind: "separator" },
                 {
                     title: "link_context_menu.include_size",
@@ -1050,16 +1081,16 @@ describe("openContextMenu", () => {
             // A link in the embedded content, an embed the editor does not know, and an editor
             // without embeds: the places to open the note in, a separator and Set reminder.
             expect(await openOn(editable.querySelector(".include-note-content a"), {}))
-                .toHaveLength(6);
+                .toHaveLength(8);
             state = null;
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(8);
             hasPlugin = false;
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(8);
             expect(mocks.getTextEditorContaining).toHaveBeenCalledTimes(4);
 
             // A read-only note is not looked up in the editor at all.
             editable.removeAttribute("contenteditable");
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(8);
             expect(mocks.getTextEditorContaining).toHaveBeenCalledTimes(4);
             expect(selectEmbedAt).not.toHaveBeenCalled();
         });
@@ -1098,8 +1129,8 @@ describe("openContextMenu", () => {
         await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), VIEW_SCOPE);
         expect(mocks.getAttachmentOfNote).toHaveBeenCalledWith("n1", "att-1");
 
-        // The note's menu has a separator and Set reminder after Quick edit.
-        expect(mocks.show.mock.calls.map(([ shown ]) => shown.items.length)).toEqual([ 6, 4 ]);
+        // The note's menu has Set reminder after Quick edit, and both menus end with Copy link.
+        expect(mocks.show.mock.calls.map(([ shown ]) => shown.items.length)).toEqual([ 8, 6 ]);
         expect(mocks.getAttachmentActionGroups).not.toHaveBeenCalled();
     });
 
@@ -1109,7 +1140,9 @@ describe("openContextMenu", () => {
         expect(items.slice(3)).toMatchObject([
             { command: "openNoteInPopup" },
             { kind: "separator" },
-            { title: "reminder_dialog.set_reminder", uiIcon: "bx bx-alarm" }
+            { title: "reminder_dialog.set_reminder", uiIcon: "bx bx-alarm" },
+            { kind: "separator" },
+            { title: "link_context_menu.copy_link", uiIcon: "bx bx-link" }
         ]);
         items[5].handler();
         expect(mocks.triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: "n1" });
@@ -1122,7 +1155,30 @@ describe("openContextMenu", () => {
             mocks.isShare = false;
         }
         expect(mocks.show.mock.calls.slice(1).map(([ shown ]) => shown.items.length))
-            .toEqual([ 4, 2 ]);
+            .toEqual([ 6, 2 ]);
+    });
+
+    it("copies a link to the place the link points to, which other applications can open", async () => {
+        const copy = vi.spyOn(clipboard, "copyReferenceWithToast").mockResolvedValue();
+        await linkContextMenu.openContextMenu("root/p1/n1", contextMenuEvent(), { block: "s1:e1" });
+        const { items } = mocks.show.mock.calls[0][0];
+        const copyItem = items.at(-1);
+        expect(items.at(-2)).toEqual({ kind: "separator" });
+        expect(copyItem).toMatchObject({ title: "link_context_menu.copy_link", uiIcon: "bx bx-link" });
+
+        copyItem.handler();
+        expect(copy).toHaveBeenCalledExactlyOnceWith("#root/p1/n1?block=s1:e1", { isPortable: true });
+
+        await linkContextMenu.openContextMenu("root/p1/n1", contextMenuEvent(), { bookmark: "setup" });
+        mocks.show.mock.calls[1][0].items.at(-1).handler();
+        expect(copy).toHaveBeenLastCalledWith("#root/p1/n1?bookmark=setup", { isPortable: true });
+
+        await linkContextMenu.openContextMenu(
+            "root/p1/n1", contextMenuEvent(), { viewMode: "source", bookmark: "a&b" });
+        mocks.show.mock.calls[2][0].items.at(-1).handler();
+        expect(copy).toHaveBeenLastCalledWith(
+            "#root/p1/n1?viewMode=source&bookmark=a%26b", { isPortable: true });
+        copy.mockRestore();
     });
 
     it("drops a menu whose attachment loads after a later menu opened", async () => {

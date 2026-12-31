@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -308,6 +311,22 @@ describe("bootstrap", () => {
         await vi.waitFor(() => expect(sw.register).toHaveBeenCalledWith("./sw.js", { scope: "/" }));
         expect(reloadSpy).not.toHaveBeenCalled();
         expect(document.body.innerHTML).toBe("");
+    });
+
+    it("shows the splash of the page in a browser, but not in the mobile app", () => {
+        const html = readFileSync(join(__dirname, "index.html"), "utf8");
+        const page = new DOMParser().parseFromString(html, "text/html");
+        const splash = page.getElementById("splash");
+        const gate = page.getElementById("splash-gate")?.textContent;
+        if (!splash || !gate) throw new Error("The page has no splash");
+
+        document.body.replaceChildren(document.importNode(splash, true));
+        new Function(gate)();
+        expect(document.getElementById("splash")).not.toBeNull();
+
+        (window as unknown as WindowWithCapacitor).Capacitor = {};
+        new Function(gate)();
+        expect(document.getElementById("splash")).toBeNull();
     });
 
     it("reports progress on the splash while the SW installs", async () => {

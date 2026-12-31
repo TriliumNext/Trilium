@@ -63,7 +63,7 @@ The same principle applies to all three list types (bullet, numbered and to-do).
 
 ## Sorting
 
-The items of a list can be sorted, nested items moving with the item they belong to. This is experimental, see <a class="reference-link" href="Sorting.md">Sorting</a>.
+The items of a list can be sorted, nested items moving with the item they belong to. For more information, see <a class="reference-link" href="Sorting.md">Sorting</a>.
 
 ## Alignment
 

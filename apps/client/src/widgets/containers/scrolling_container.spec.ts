@@ -133,6 +133,11 @@ describe("ScrollingContainer", () => {
         hold.resize(500, 3000);
         expect(scrollTo).toHaveBeenCalledOnce();
         expect(hold.disconnected).toBe(true);
+
+        // At the top there is no position to keep.
+        container.scrollTop = 0;
+        await scrollingContainer.handleEventInChildren("readOnlyTemporarilyDisabled", { noteContext });
+        expect(FakeResizeObserver.instances).toHaveLength(2);
     });
 
     /** Renders a container scrolled so that a paragraph sits right at its top edge. */

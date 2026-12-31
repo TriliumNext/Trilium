@@ -42,6 +42,16 @@ describe("date_notes", () => {
         expect(server.get).toHaveBeenCalledWith("special-notes/inbox-target");
     });
 
+    it("getLinkSearchNote sets the one search note of links and waits for its changes", async () => {
+        const note = buildNote({ title: "Search: q", type: "search" });
+        server.post = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.post;
+
+        expect(await dateNotes.getLinkSearchNote("#q")).toBe(note);
+        expect(server.post)
+            .toHaveBeenCalledExactlyOnceWith("special-notes/link-search-note", { searchString: "#q" });
+        expect(ws.waitForMaxKnownEntityChangeId).toHaveBeenCalledOnce();
+    });
+
     it("getTodayNote resolves today's day note", async () => {
         const note = buildNote({ title: "Today" });
         server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;

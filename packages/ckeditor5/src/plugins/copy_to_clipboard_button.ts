@@ -56,16 +56,6 @@ export class CopyToClipboardCommand extends Command {
             return;
         }
 
-        // Try code block first
-        const codeBlockEl = selection.getFirstPosition()?.findAncestor("codeBlock");
-        if (codeBlockEl) {
-            const codeText = Array.from(codeBlockEl.getChildren())
-                .map(child => "data" in child ? child.data : "\n")
-                .join("");
-            this.copyText(codeText, "code block");
-            return;
-        }
-
         // Try inline code (text with 'code' attribute)
         const position = selection.getFirstPosition();
         /* v8 ignore else -- getFirstPosition() never returns null in a live editor selection */

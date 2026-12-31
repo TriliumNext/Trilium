@@ -58,15 +58,21 @@ export default class ReminderInstances extends SyncInstances {
 
     /**
      * Runs `fn` on the instance, with the wait, the reminder service and the timers of the
-     * instance as those of the process, so that the listeners and the services reach them.
+     * instance as those of the process, so that the listeners and the services reach them. Each
+     * commit tells the notification service at once, as the hook of a host does.
      */
     override run<T>(instance: SyncInstance, fn: () => T): T {
         setSyncWait(this.getWait(instance));
         setReminderService(this.services.get(instance)?.reminders ?? null);
         const restoreTimers = this.getTimers(instance).install();
+        const { params } = getSql() as unknown as { params: { onTransactionCommit(): void } };
+        const { onTransactionCommit } = params;
+        params.onTransactionCommit = () =>
+            this.services.get(instance)?.notifications.notifyChanged();
         try {
             return super.run(instance, fn);
         } finally {
+            params.onTransactionCommit = onTransactionCommit;
             restoreTimers();
         }
     }
@@ -118,15 +124,13 @@ export default class ReminderInstances extends SyncInstances {
     }
 
     /**
-     * A tick of an instance a second later: the changes that its database committed are
-     * reported, as the commit hook of a host does, the reminder service runs what is due, and so
-     * do the timers of the instance.
+     * A tick of an instance a second later: the reminder service runs what is due, and so do the
+     * timers of the instance.
      */
     tick(instance: SyncInstance) {
         this.advance(MARK_QUIET_MS);
-        const { notifications, reminders } = this.getServices(instance);
+        const { reminders } = this.getServices(instance);
         this.run(instance, () => {
-            notifications.notifyChanged();
             reminders.runDue();
             this.getTimers(instance).runDue();
         });
@@ -137,10 +141,9 @@ export default class ReminderInstances extends SyncInstances {
      * clock moved on, as after a suspend, and then the reminder service runs what is due.
      */
     wakeUp(instance: SyncInstance) {
-        const { notifications, reminders } = this.getServices(instance);
+        const { reminders } = this.getServices(instance);
         this.run(instance, () => {
             this.getTimers(instance).runDue();
-            notifications.notifyChanged();
             reminders.runDue();
         });
     }

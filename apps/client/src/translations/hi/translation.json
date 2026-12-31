@@ -1447,7 +1447,6 @@
     "close": "बंद करें"
   },
   "attachment_detail_2": {
-    "link_copied": "अटैचमेंट लिंक कॉपी कर लिया गया है।",
     "unrecognized_role": "अटैचमेंट रोल '{{role}}' की पहचान नहीं हुई।"
   },
   "bookmark_switch": {

@@ -12,7 +12,7 @@ import { removeIndividualBinding } from "../../../services/shortcuts";
 import ActionButton from "../../react/ActionButton";
 import { Badge } from "../../react/Badge";
 import { ButtonGroup } from "../../react/Button";
-import { useFocusWithin } from "../../react/hooks/dom";
+import { useFocusWithin, useKeyboardFocus } from "../../react/hooks/dom";
 import Icon from "../../react/Icon";
 import NoItems from "../../react/NoItems";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
@@ -81,6 +81,7 @@ export default function ContentEmbed({
     const contentRef = useRef<HTMLDivElement>(null);
     const bodyRef = useRef<HTMLDivElement>(null);
     const isContentActive = useFocusWithin(contentRef);
+    const hasKeyboardFocus = useKeyboardFocus(contentRef, ".cm-content");
     const isDraggedOver = useIsDraggedOver(bodyRef);
     useFullscreenEvents(contentRef);
     useWindowShortcuts(contentRef);
@@ -197,7 +198,8 @@ export default function ContentEmbed({
                 className={clsx(
                     "include-note-body",
                     boxSize === "compact" && "compact-content",
-                    isContentActive && "active"
+                    isContentActive && "active",
+                    hasKeyboardFocus && "keyboard-focus"
                 )}
             >
                 <div

@@ -318,6 +318,27 @@ describe("the context menu of a thumbnail", () => {
         expect(getItem(sidebar, "web").classList.contains("menu-target")).toBe(false);
     });
 
+    it("gives the focus back to the slide it moved, if its thumbnail had it", () => {
+        const container = document.createElement("div");
+        const show = (model: PresentationModel) => renderSidebar({
+            presentation: model, container,
+            planSlideMove: () => undefined, onMoveSlide: (move) => show(applySlideMove(model, move))
+        });
+        const move: SlideMove = { noteId: "web", targetNoteId: "second", position: "after" };
+
+        let sidebar = show(presentation);
+        openMenu(sidebar, "web").onMove(move);
+        expect(document.activeElement).toBe(document.body);
+
+        sidebar = show(presentation);
+        getButton(sidebar, "web").focus();
+        const { onMove } = openMenu(sidebar, "web");
+        // The menu took the focus.
+        getButton(sidebar, "web").blur();
+        act(() => onMove(move));
+        expect(document.activeElement).toBe(getButton(sidebar, "web"));
+    });
+
     it("leaves out the moves where the slides cannot be moved", () => {
         const menu = openMenu(renderSidebar(), "web");
         expect(menu.target.moves).toBeUndefined();
@@ -350,11 +371,26 @@ describe("dragging slides", () => {
         expect(onMoveSlide).toHaveBeenCalledExactlyOnceWith({ noteId: "board", targetNoteId: "web", position: "before" });
         expect(getDropMarks(sidebar)).toEqual([]);
         expect(getItem(sidebar, "board").classList.contains("dragging")).toBe(false);
+        // The board can redraw the thumbnail before its drag ends, so the drop alone is the end.
+        drag.end();
+        expect(onMoveSlide).toHaveBeenCalledOnce();
 
         // A vertical slide dragged below a slide without vertical slides becomes its first.
         const vertical = startDrag(sidebar, "first");
         expect(vertical.over("web", 90)).toBe(true);
         expect(getDropMarks(sidebar)).toEqual([ "web drop-into" ]);
+    });
+
+    it("puts the thumbnail back once a drag ends without a drop", () => {
+        const onMoveSlide = vi.fn();
+        const sidebar = renderDraggableSidebar(onMoveSlide);
+        const drag = startDrag(sidebar, "board");
+        drag.over("web", 10);
+        expect(getItem(sidebar, "board").classList.contains("dragging")).toBe(true);
+        drag.end();
+        expect(getItem(sidebar, "board").classList.contains("dragging")).toBe(false);
+        expect(getDropMarks(sidebar)).toEqual([]);
+        expect(onMoveSlide).not.toHaveBeenCalled();
     });
 
     it("changes the level of a slide dragged sideways", () => {
@@ -390,6 +426,44 @@ describe("dragging slides", () => {
         expect(getDropMarks(sidebar)).toEqual([ "intro drop-before" ]);
         expect(topLevel.over("board", 90, 30)).toBe(false);
         expect(getDropMarks(sidebar)).toEqual([]);
+    });
+
+    it("forgets where the slide goes once the drag leaves the list, not between thumbnails", () => {
+        const onMoveSlide = vi.fn();
+        const sidebar = renderDraggableSidebar(onMoveSlide);
+        const drag = startDrag(sidebar, "board");
+        const leaveTo = (relatedTarget: Element) => act(() => {
+            getButton(sidebar, "web").dispatchEvent(
+                Object.assign(new Event("dragleave", { bubbles: true }), { relatedTarget }));
+        });
+
+        drag.over("web", 10);
+        leaveTo(getButton(sidebar, "intro"));
+        expect(getDropMarks(sidebar)).toEqual([ "web drop-before" ]);
+
+        leaveTo(document.body);
+        expect(getDropMarks(sidebar)).toEqual([]);
+        drag.drop("web");
+        expect(onMoveSlide).not.toHaveBeenCalled();
+    });
+
+    it("leaves a drag that started elsewhere alone", () => {
+        const onMoveSlide = vi.fn();
+        const sidebar = renderDraggableSidebar(onMoveSlide);
+        const over = (type: string) => dispatchDrag(getButton(sidebar, "web"), type, 0, 10);
+
+        expect(over("dragover").defaultPrevented).toBe(false);
+        expect(over("drop").defaultPrevented).toBe(false);
+        expect(getDropMarks(sidebar)).toEqual([]);
+        expect(onMoveSlide).not.toHaveBeenCalled();
+    });
+
+    it("changes the level the other way in right-to-left text", () => {
+        const sidebar = renderDraggableSidebar(vi.fn());
+        sidebar.style.direction = "rtl";
+
+        expect(startDrag(sidebar, "board").over("web", 10, -30)).toBe(true);
+        expect(getDropMarks(sidebar)).toEqual([ "second drop-after" ]);
     });
 
     it("lets no thumbnail be dragged when the slides cannot be moved", () => {
@@ -432,10 +506,10 @@ function startDrag(sidebar: HTMLElement, noteId: string) {
             const clientY = getThumbnailIndex(button) * THUMBNAIL_PITCH + y;
             return dispatchDrag(button, "dragover", DRAG_START_X + dx, clientY).defaultPrevented;
         },
-        drop: (targetNoteId: string) => {
-            dispatchDrag(getButton(sidebar, targetNoteId), "drop", 0, 0);
-            dispatchDrag(getButton(sidebar, noteId), "dragend", 0, 0);
-        }
+        drop: (targetNoteId: string) =>
+            void dispatchDrag(getButton(sidebar, targetNoteId), "drop", 0, 0),
+        /** The end of the drag, which the dragged thumbnail hears of after a drop as well. */
+        end: () => void dispatchDrag(getButton(sidebar, noteId), "dragend", 0, 0)
     };
 }
 

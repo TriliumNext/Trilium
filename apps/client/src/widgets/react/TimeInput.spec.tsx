@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../services/i18n", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../services/i18n")>(),
@@ -12,6 +12,9 @@ import options from "../../services/options";
 import { renderInto } from "../../test/render";
 import type { FieldCommit } from "./PickerInput";
 import TimeInput, { type TimeInputHandle, type TimeInputProps } from "./TimeInput";
+
+/** What a time column of an optional field reads out without a value. */
+const NOT_SET = "calendar.time_picker.not_set";
 
 beforeEach(() => {
     options.set("formattingLocale", "en");
@@ -117,7 +120,7 @@ describe("TimeInput, text", () => {
 });
 
 describe("TimeInput, dropdown", () => {
-    it("opens with F4 on the time columns alone, from a clock button", async () => {
+    it("opens on focus with the time columns alone, and has a clock button", async () => {
         const field = renderField({ value: "14:30" });
         const button = field.root().querySelector<HTMLElement>(".picker-input-button");
         expect(button?.querySelector(".bx-time")).not.toBeNull();
@@ -131,7 +134,7 @@ describe("TimeInput, dropdown", () => {
         expect(dialog()).toBeNull();
     });
 
-    it("opens with Down on the hours, which Up from a button focuses again", async () => {
+    it("moves with Down to the hours, which Up from a button focuses again", async () => {
         const field = renderField({ value: "14:30" });
         act(() => field.input.focus());
         field.press("ArrowDown");
@@ -143,6 +146,13 @@ describe("TimeInput, dropdown", () => {
                 key: "ArrowUp", bubbles: true, cancelable: true
             }));
         });
+        expect(focusedColumn()).toBe("hours");
+        // Only Tab leads out of the popup.
+        const digit = new KeyboardEvent("keydown", {
+            key: "X", shiftKey: true, bubbles: true, cancelable: true
+        });
+        act(() => { document.activeElement?.dispatchEvent(digit); });
+        expect(digit.defaultPrevented).toBe(false);
         expect(focusedColumn()).toBe("hours");
         act(() => field.input.focus());
         field.press("ArrowUp", { altKey: true });
@@ -201,31 +211,83 @@ describe("TimeInput, dropdown", () => {
         expect(field.onChange).not.toHaveBeenCalled();
     });
 
-    it("confirms the time that the columns show for an empty field at Done", async () => {
-        const field = renderField({ value: null, minTime: "09:30" });
+    it("confirms the time that the columns show for an empty required field at Done", async () => {
+        const field = renderField({ value: null, minTime: "09:30", isRequired: true });
         await field.open();
         expect(shownTime()).toBe("9:30 AM");
+        expect(clearButton()).toBeNull();
+        expect(dialog()?.querySelectorAll("[data-picker-empty]")).toHaveLength(0);
         field.clickButton("done");
         expect(field.onChange.mock.calls).toEqual([ [ "09:30" ] ]);
 
-        const midnight = renderField({ value: null });
+        const midnight = renderField({ value: null, isRequired: true });
         await midnight.open();
         midnight.clickButton("done");
         expect(midnight.onChange.mock.calls).toEqual([ [ "00:00" ] ]);
     });
 
-    it("clears and commits at Clear, which a required field has not", async () => {
+    it("fills an optional field once the hour and the minute have a value", async () => {
+        const field = renderField({ value: null });
+        await field.open();
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        field.clickTime("minutes", 5);
+        expect(field.text()).toBe("");
+        field.clickTime("hours", 9);
+        expect(field.text()).toBe("9:05 AM");
+
+        // Either column back on "--" empties the field, and Done then confirms no time.
+        field.clickEmpty("minutes");
+        expect(field.text()).toBe("");
+        field.clickButton("done");
+        expect(field.onChange).not.toHaveBeenCalled();
+        expect(dialog()).toBeNull();
+    });
+
+    it("empties an optional field with the button after the columns, until Done", async () => {
         const field = renderField({ value: "14:30" });
         await field.open();
-        field.clickButton("clear");
-        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
+        act(() => clearButton()?.click());
         expect(field.text()).toBe("");
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        expect(field.onChange).not.toHaveBeenCalled();
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
+    });
+
+    it("empties the field at No time and Done, which a required field does not offer", async () => {
+        const field = renderField({ value: "14:30" });
+        await field.open();
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("false");
+        field.clickButton("clear");
+        expect(button("clear")?.getAttribute("aria-pressed")).toBe("true");
+        expect([ field.text(), shownTime() ]).toEqual([ "", `${NOT_SET}:${NOT_SET} AM` ]);
+        field.clickButton("cancel");
+        expect(field.text()).toBe("2:30 PM");
+        expect(field.onChange).not.toHaveBeenCalled();
+
+        await field.open();
+        field.clickButton("clear");
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
         expect(dialog()).toBeNull();
 
         const required = renderField({ value: "14:30", isRequired: true });
         await required.open();
         expect(button("clear")).toBeNull();
         expect(button("done")).not.toBeNull();
+    });
+
+    it("drops a minute picked without an hour at No time", async () => {
+        document.body.classList.add("motion-disabled");
+        onTestFinished(() => document.body.classList.remove("motion-disabled"));
+        const field = renderField({ value: null });
+        await field.open();
+        field.clickTime("minutes", 5);
+        expect(shownTime()).toBe(`${NOT_SET}:05 AM`);
+        field.clickButton("clear");
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        field.clickTime("hours", 9);
+        expect(field.text()).toBe("9:00 AM");
     });
 
     it("disables the times outside the limits, and stays open when Done fails", async () => {
@@ -259,6 +321,7 @@ describe("TimeInput, dropdown", () => {
             expect(field.root().querySelector<HTMLButtonElement>(".picker-input-button")
                 ?.disabled).toBe(true);
             expect(field.input.disabled || field.input.readOnly).toBe(true);
+            act(() => field.input.focus());
             field.press("F4");
             expect(field.input.getAttribute("aria-expanded")).toBe("false");
         }
@@ -274,12 +337,10 @@ describe("TimeInput, mobile", () => {
         window.glob.device = "desktop";
     });
 
-    it("shows a button with the name and the text of the field", () => {
-        const field = renderField({ value: "14:30", id: "start" });
-        expect(field.root().querySelector("input")).toBeNull();
-        expect(field.root().querySelector("button")?.id).toBe("start");
-        expect(field.buttonText()).toBe("2:30 PM");
-        expect(renderField({ value: null }).buttonText()).toBe("time_input.choose_time");
+    it("shows the field of the desktop layout, which takes no typing", () => {
+        const { input, root, text } = renderField({ value: "14:30", id: "start" });
+        expect([ input.readOnly, input.id, text() ]).toEqual([ true, "start", "2:30 PM" ]);
+        expect(root().querySelector(".picker-input-button .bx-time")).not.toBeNull();
     });
 
     it("reports once at Done, and nothing at Cancel or a tap on the dimmed page", async () => {
@@ -291,7 +352,7 @@ describe("TimeInput, mobile", () => {
         field.clickTime("hours", 10);
         pressOn(document.body);
         expect(field.onChange).not.toHaveBeenCalled();
-        expect(field.buttonText()).toBe("2:30 PM");
+        expect(field.text()).toBe("2:30 PM");
         await field.open();
         field.clickTime("hours", 11);
         field.clickButton("done");
@@ -310,6 +371,11 @@ function column(name: "hours" | "minutes" | "period") {
 
 function button(key: string) {
     return dialog()?.querySelector<HTMLElement>(`[data-picker-button="${key}"]`) ?? null;
+}
+
+/** The button after the time columns of the dialog that clears an optional time. */
+function clearButton() {
+    return dialog()?.querySelector<HTMLButtonElement>(".calendar-time-clear") ?? null;
 }
 
 /** The time that the columns of the dialog show, as `2:30 PM`. */
@@ -373,8 +439,6 @@ function renderField(props: Partial<TimeInputProps>) {
         root,
         // US English can put a narrow no-break space before AM and PM.
         text: () => input.value.replace(/\s/g, " "),
-        /** The text of the button of the mobile form. */
-        buttonText: () => root().querySelector("button")?.textContent?.replace(/\s/g, " "),
         message: () => root().querySelector(".picker-input-message")?.textContent
             ?.replace(/\s/g, " "),
         type(text: string) {
@@ -398,20 +462,22 @@ function renderField(props: Partial<TimeInputProps>) {
             act(() => { input.dispatchEvent(event); });
             return event;
         },
-        /** Opens the dropdown with F4, or on mobile with the button, once the picker has loaded. */
+        /** Opens the dropdown with a click on the field, once the picker has loaded. */
         async open() {
-            if (input) {
-                act(() => input.focus());
-                this.press("F4");
-            } else {
-                act(() => root().querySelector("button")?.click());
-            }
+            act(() => {
+                input.focus();
+                input.click();
+            });
             await vi.waitFor(() => expect(dialog()).not.toBeNull());
         },
         clickButton: (key: string) => act(() => button(key)?.click()),
         /** Clicks the value at `index` of a time column of the dialog. */
         clickTime: (name: "hours" | "minutes" | "period", index: number) => act(() => {
             column(name)?.querySelector<HTMLElement>(`[data-picker-offset="${index}"]`)?.click();
+        }),
+        /** Clicks the "--" of the hours or the minutes of the dialog. */
+        clickEmpty: (name: "hours" | "minutes") => act(() => {
+            column(name)?.querySelector<HTMLElement>("[data-picker-empty='0']")?.click();
         }),
         setProps(next: Partial<TimeInputProps>) {
             act(() => setHostProps(next));

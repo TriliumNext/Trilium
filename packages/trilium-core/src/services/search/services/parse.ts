@@ -24,9 +24,9 @@ import IsHiddenExp from "../expressions/is_hidden.js";
 import NotExp from "../expressions/not.js";
 import OCRContentExpression from "../expressions/ocr_content.js";
 import OrExp from "../expressions/or.js";
-import ReminderComparisonExp, { ReminderQueryState } from "../expressions/reminder_comparison.js";
+import { ReminderQueryState } from "../expressions/reminder_comparison.js";
 import { removeDiacritic } from "../../utils/index.js";
-import { joinOperandTokens, parseReminderRange } from "./reminder_range.js";
+import { readFunctionArguments, SEARCH_FUNCTIONS } from "./search_functions.js";
 
 function getFulltext(_tokens: TokenData[], searchContext: SearchContext, leadingOperator?: string) {
     // An empty quoted token (`""`) asks for nothing, and the content expressions refuse one.
@@ -162,6 +162,10 @@ function getExpression(
 
         i++;
 
+        if (SEARCH_FUNCTIONS.has(tokens[i].token) || Array.isArray(tokens[i + 1])) {
+            return parseFunction();
+        }
+
         if (["content", "rawcontent"].includes(tokens[i].token)) {
             const raw = tokens[i].token === "rawcontent";
 
@@ -253,10 +257,6 @@ function getExpression(
             return new OrExp([new PropertyComparisonExp(searchContext, "title", "*=*", tokens[i].token), new NoteContentFulltextExp("*=*", { tokens: [tokens[i].token] })]);
         }
 
-        if (tokens[i].token === "reminder") {
-            return parseReminder();
-        }
-
         if (PropertyComparisonExp.isProperty(tokens[i].token)) {
             const propertyName = tokens[i].token;
             const operator = tokens[i + 1].token;
@@ -275,36 +275,35 @@ function getExpression(
         searchContext.addError(`Unrecognized note property "${tokens[i].token}" in ${context(i)}`);
     };
 
-    /** `note.reminder = <range>`, which takes `=` alone and its operand up to the next clause. */
-    function parseReminder(): Expression | null {
+    /** A call of a search function, `note.isEditedOn(TODAY)`, which is compared with nothing. */
+    function parseFunction(): Expression | null {
         // Counted first, so that its own refusals and any error after it refuse the query.
         searchContext.strictClauseCount++;
-        const operator = tokens[i + 1];
-        const hasOperator = operator !== undefined && isOperator(operator);
-        const operand = joinOperandTokens(tokens, i + (hasOperator ? 2 : 1));
-        i = operand.last;
-
-        if (searchContext.noteFilter) {
-            return refuse(t("search.error.reminder-not-available"));
-        }
-        if (!hasOperator || operator.token !== "=") {
-            return refuse(t("search.error.reminder-operator"));
-        }
-        if (operand.text === "") {
-            return refuse(t("search.error.reminder-date-missing"));
+        const searchFunction = SEARCH_FUNCTIONS.get(tokens[i].token);
+        if (!searchFunction) {
+            const functions = [ ...SEARCH_FUNCTIONS.values() ].map(({ name }) => `note.${name}()`);
+            return refuse(t("search.error.function-unknown",
+                { name: tokens[i].token, functions: functions.join(", ") }));
         }
 
-        const parsed = parseReminderRange(operand.text, reminders.getClock());
-        if ("fault" in parsed) {
-            const key = parsed.fault === "end-before-start"
-                ? "search.error.reminder-end-before-start"
-                : "search.error.reminder-range";
-            return refuse(t(key, { value: operand.text }));
+        const { name, example } = searchFunction;
+        const group = tokens[i + 1];
+        if (!Array.isArray(group)) {
+            return refuse(t("search.error.function-not-called", { name, example }));
         }
-        return new ReminderComparisonExp(parsed.range, reminders);
+        i++;
+        const next = tokens[i + 1];
+        if (next !== undefined && isOperator(next)) {
+            return refuse(t("search.error.function-compared", { name, token: next.token }));
+        }
+        const args = readFunctionArguments(group as unknown as TokenStructure);
+        if (!args) {
+            return refuse(t("search.error.function-parentheses", { name }));
+        }
+        return searchFunction.build({ searchFunction, args, searchContext, reminders });
     }
 
-    /** Reports an error, which makes a query with `note.reminder` find no note. */
+    /** Reports what is wrong with a call, which makes its query find no note. */
     function refuse(message: string) {
         searchContext.addError(message);
         return null;
@@ -531,7 +530,7 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
     let expression: Expression | undefined | null;
 
     try {
-        // One state for the whole query, so its comparisons share the clock and the reminders.
+        // One state for the whole query, so its functions share the clock and the reminders.
         const reminders = new ReminderQueryState();
         expression = getExpression(expressionTokens as TokenData[], searchContext, reminders);
     } catch (e: any) {
@@ -553,11 +552,17 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
 export function applySearchContext(
     searchContext: SearchContext, expressions: (Expression | null | undefined)[]
 ) {
-    let exp = AndExp.of([
-        searchContext.includeArchivedNotes ? null : new PropertyComparisonExp(searchContext, "isarchived", "=", "false"),
-        getAncestorExp(searchContext),
-        ...expressions
-    ]);
+    const archivedExp = searchContext.includeArchivedNotes
+        ? null
+        : new PropertyComparisonExp(searchContext, "isarchived", "=", "false");
+    const ancestorExp = getAncestorExp(searchContext);
+    const { lookups, rest } = splitLeadingLookups(expressions);
+
+    // The archived and hidden filters check every note they get, so the lookups run before them.
+    // `AncestorExp` reorders its input, so it stays ahead of the lookups, whose order a limit cuts.
+    let exp = AndExp.of(lookups.length > 0 && ancestorExp instanceof AncestorExp
+        ? [ ancestorExp, ...lookups, archivedExp, ...rest ]
+        : [ ...lookups, archivedExp, ancestorExp, ...rest ]);
 
     if (searchContext.limit && !searchContext.orderBy) {
         const filterExp = exp;
@@ -582,6 +587,29 @@ export function applySearchContext(
     }
 
     return exp;
+}
+
+/**
+ * Splits off the label and relation lookups that `expressions` starts with. They read an index and
+ * only narrow their input, so they can run before other filters. Other expressions cannot: the
+ * result of `RelationWhereExp`, for example, depends on the notes already filtered out.
+ */
+function splitLeadingLookups(expressions: (Expression | null | undefined)[]) {
+    const [ first, ...others ] = expressions.filter((exp) => !!exp);
+    const conditions = first instanceof AndExp ? first.subExpressions : first ? [ first ] : [];
+    const firstOther = conditions.findIndex((exp) =>
+        !(exp instanceof AttributeExistsExp || exp instanceof LabelComparisonExp));
+    const count = firstOther === -1 ? conditions.length : firstOther;
+
+    if (count === 0) {
+        return { lookups: [], rest: expressions };
+    }
+
+    const remaining = conditions.slice(count);
+    return {
+        lookups: conditions.slice(0, count),
+        rest: [ remaining.length > 0 ? AndExp.of(remaining) : null, ...others ]
+    };
 }
 
 function getAncestorExp({ ancestorNoteId, ancestorDepth, includeHiddenNotes }: SearchContext) {

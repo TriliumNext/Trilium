@@ -20,6 +20,11 @@
 
     .calendar-event-reminder,
     .calendar-event-reminder-custom {
+        display: grid;
+        grid-template-columns: subgrid;
+        align-items: center;
+        min-height: var(--calendar-event-control-height);
+
         > label {
             margin: 0;
         }
@@ -30,11 +35,7 @@
     }
 
     .calendar-event-reminder {
-        display: grid;
         grid-column: 1 / 4;
-        grid-template-columns: subgrid;
-        align-items: center;
-        min-height: var(--calendar-event-control-height);
 
         > .form-select {
             min-width: 0;
@@ -51,19 +52,41 @@
     }
 
     .calendar-event-reminder-custom {
-        display: flex;
         grid-column: 2 / 4;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
 
-        > label {
-            flex: 1;
-            min-width: 0;
+        @container calendar-event-row (max-width: 25em) {
+            grid-column: 1 / 4;
+            grid-template-columns: 1fr max-content;
         }
 
-        > .form-select {
-            width: auto;
+        > .duration-input {
+            min-width: 0;
+
+            > .form-control.duration-input-amount {
+                width: 3em;
+            }
+
+            > .form-select.duration-input-unit {
+                padding-inline-start: 0.25rem;
+            }
+        }
+    }
+
+    &.has-one-switch {
+        grid-template-columns: auto minmax(0, max-content) 0 1fr;
+
+        .calendar-event-reminder > .form-select {
+            grid-column: 2 / -1;
+        }
+
+        .calendar-event-reminder-menu {
+            justify-self: start;
+        }
+
+        .calendar-event-reminder-custom {
+            grid-column-end: -1;
+            grid-template-columns: max-content minmax(0, max-content);
+            column-gap: 6px;
         }
     }
 
@@ -72,9 +95,8 @@
         height: var(--calendar-event-control-height);
     }
 
-    .reminder-duration-amount {
+    .duration-input-amount {
         padding: 0.25rem 0.5rem;
-        width: 5em;
         height: var(--calendar-event-control-height);
     }
 }

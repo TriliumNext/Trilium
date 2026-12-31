@@ -114,7 +114,7 @@
         "presentation_description": "将信息整理成幻灯片，并以全屏模式展示，配合流畅的过渡效果。幻灯片还可导出为 PDF 格式，方便分享。",
         "subtitle": "合集为一组笔记提供专属视图。你可以把同一批笔记分别显示为日历、表格、看板、交互式地图等，并根据需要随时切换布局。",
         "dashboard_title": "仪表板",
-        "dashboard_description": "将笔记排列为可拖拽、可调整大小的网格磁贴。笔记变成实时小部件，让你一眼就能看到内容，非常适合打造个人主页或项目总览，把所有信息集中在一个地方。"
+        "dashboard_description": "将笔记排列为可拖拽、可调整大小的网格磁贴。笔记变成实时小组件，让你一眼就能看到内容，非常适合打造个人主页或项目总览，把所有信息集中在一个地方。"
     },
     "faq": {
         "title": "常见问题解答",
@@ -283,8 +283,8 @@
         "title": "凡是你能想到的，都能用脚本实现",
         "subtitle": "Trilium 不仅仅是存放笔记的地方，它还是可编程的。你可以编写在应用内或服务器上运行的 JavaScript，构建自己的界面，并自动化你的工作流程 —— 从一行代码的微调，到完整的自定义应用。",
         "screenshot_alt": "一个使用脚本构建的交互式模拟时钟的 Trilium 渲染笔记",
-        "widgets_title": "自定义小部件",
-        "widgets_description": "使用前端 JavaScript 为 Trilium 界面添加自定义按钮、面板和启动栏小部件。",
+        "widgets_title": "自定义小组件",
+        "widgets_description": "使用前端 JavaScript 为 Trilium 界面添加自定义按钮、面板和启动栏小组件。",
         "backend_title": "后端脚本与事件",
         "backend_description": "按计划自动执行服务端脚本，或者在创建、修改笔记等响应事件发生时触发运行。",
         "render_title": "渲染笔记",

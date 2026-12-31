@@ -93,6 +93,20 @@ describe("useFlip", () => {
      * different number for the very same place: a column's cards read one way against the column
      * and another against the box holding them, and the difference is a header's height.
      */
+    it("moves and opens children at once for a reader who asks for less motion", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => (
+            { matches: query === "(prefers-reduced-motion: reduce)" }));
+        const items = await draw([ "a", "b" ], { grow: true });
+        place(items(), [ 0, 50 ]);
+        keys.push("c");
+        await settle();
+        expect(items()).toHaveLength(3);
+        for (const item of items()) {
+            expect([ item.style.transform, item.style.transition, item.style.height ])
+                .toEqual([ "", "", "" ]);
+        }
+    });
+
     it("leaves alone a child whose offsets are measured from somewhere else", async () => {
         const items = await draw([ "a", "b" ]);
         const second = items()[1];
@@ -210,6 +224,32 @@ describe("useFlip", () => {
             expect(arrived.style.height).toBe("34px");
             expect(arrived.style.marginBlock).toBe("");
             expect(arrived.style.transition).toContain("height");
+        });
+
+        it("hands a child it opened back to the stylesheet once it has its size", async () => {
+            // Only the timer: the stub of `requestAnimationFrame` collects the frames.
+            vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+            const items = await draw([ "a" ], { grow: true });
+            keys.push("b");
+            await settle();
+            run();
+            const { style } = items()[1];
+            expect([ style.height, style.overflow ]).toEqual([ "34px", "hidden" ]);
+            vi.advanceTimersByTime(SETTLE_AFTER_MS);
+            expect([ style.height, style.overflow, style.transition ]).toEqual([ "", "", "" ]);
+        });
+
+        it("lets go of a new child that is removed before it opens", async () => {
+            const items = await draw([ "a" ], { grow: true });
+            keys.push("b");
+            await settle();
+            const removed = items()[1];
+            keys.pop();
+            await settle();
+            run();
+            expect(removed.isConnected).toBe(false);
+            expect(removed.style.transition).toBe("none");
+            expect(items()[0].style.transform).toBe("");
         });
 
         it("opens a new child out sideways where that is the way they move", async () => {

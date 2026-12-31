@@ -61,6 +61,10 @@ When a `.gpx` note is dropped in a <a class="reference-link" href="../Collectio
 
 <figure class="image"><img style="aspect-ratio:1500/807;" src="4_File_image.png" width="1500" height="807"></figure>
 
+### Excalidraw libraries
+
+The items of an Excalidraw library file (`.excalidrawlib`) are available in the library of every <a class="reference-link" href="Canvas.md">Canvas</a>.
+
 ### Fonts
 
 Supported font formats will show an interactive preview of the font:

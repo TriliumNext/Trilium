@@ -29,6 +29,23 @@ curl -X POST "http://localhost:8080/etapi/plugins" \
 
 Installing a package with the same ID replaces the one installed.
 
+## Moving from the trilium-drawio widget
+
+The [trilium-drawio](https://github.com/SiriusXT/trilium-drawio) widget keeps each diagram as an SVG image note, with the diagram inside the SVG. [migration/convert-trilium-drawio.js](migration/convert-trilium-drawio.js) turns those notes into Draw.io notes:
+
+- The note stays where it is, with its links, clones and attributes. Only its type changes, and the `.drawio.svg` that the widget adds to titles is dropped.
+- The SVG becomes the preview of the note, so images of the diagram in text notes and on shared pages show the same picture as before.
+- A revision of each note holds it as it was. Restoring that revision turns it back into an SVG image.
+
+To run it:
+
+1. Install the plugin. The widget can stay until the end: it only acts on SVG images, so it leaves the converted notes alone.
+2. Allow backend scripts: set `backendScriptingEnabled=true` in the `[Security]` section of `config.ini` and restart Trilium. The desktop app has this in *Options > Security* instead. Turn it off again once the diagrams are converted.
+3. Create a note of type *JS backend*, paste the script into it and run it. It lists the notes it would convert, without changing them.
+4. Change `const DRY_RUN = true;` to `false` and run it again.
+
+A protected note is converted only while the protected session is open, and the script lists those it skipped. A diagram that draw.io saved compressed stays compressed until it is next edited in the plugin, so search cannot read it until then.
+
 ## Development
 
 The plugin is built with `@triliumnext/plugin-sdk`, which `package.json` links from a checkout of the [Trilium repository](https://github.com/TriliumNext/Trilium) at `../../Notes`. Install the dependencies from the root of this repository with `pnpm install`.

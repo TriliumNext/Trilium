@@ -31,6 +31,8 @@ class SearchContext {
     allowRegex: boolean;
     /** See {@link SearchParams.noteFilter}. */
     noteFilter?: (note: BNote) => boolean;
+    /** See {@link SearchParams.excludeProtected}. */
+    excludeProtected: boolean;
     highlightedTokens: string[];
     /**
      * Subset of {@link highlightedTokens} that came from the `%=` (regex) operator
@@ -43,7 +45,7 @@ class SearchContext {
     error: string | null;
     /** The errors reported so far; `error` keeps the first of them. */
     errorCount: number;
-    /** The clauses read so far after which any error refuses their query, as `note.reminder`. */
+    /** The search function calls read so far. After one, an error makes the query find nothing. */
     strictClauseCount: number;
     /**
      * Per-note content match quality recorded during expression evaluation and
@@ -75,6 +77,7 @@ class SearchContext {
         this.rankInTwoPasses = !!params.rankInTwoPasses;
         this.allowRegex = params.allowRegex ?? true;
         this.noteFilter = params.noteFilter;
+        this.excludeProtected = !!params.excludeProtected;
         let fuzzyMatchingEnabled: boolean;
         try {
             fuzzyMatchingEnabled = optionService.getOptionBool("searchEnableFuzzyMatching");
@@ -117,14 +120,22 @@ class SearchContext {
         }));
     }
 
-    /** Whether the query can read `note`, as {@link noteFilter} decides. */
+    /** Whether {@link noteFilter} or {@link excludeProtected} limits the notes the query reads. */
+    get limitsReads() {
+        return !!this.noteFilter || this.excludeProtected;
+    }
+
+    /** Whether the query can read `note`, as {@link limitsReads} describes. */
     canRead(note: BNote) {
+        if (this.excludeProtected && note.isProtected) {
+            return false;
+        }
         return !this.noteFilter || this.noteFilter(note);
     }
 
     /** The notes of `notes` the query can read. */
     readable(notes: BNote[]) {
-        return this.noteFilter ? notes.filter(this.noteFilter) : notes;
+        return this.limitsReads ? notes.filter((note) => this.canRead(note)) : notes;
     }
 
     addError(error: string) {

@@ -8,23 +8,26 @@
  */
 
 import {
-    type NotificationInput,
-    REMINDER_HANDLER,
-    REMINDER_PRODUCER_NAME
+    type NotificationInput, REMINDER_PRODUCER_NAME, type ReminderActionId
 } from "@triliumnext/commons";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderClassName } from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { MINUTES_PER_DAY } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import type { ReminderPriority } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import {
+    formatReminderTag,
+    type ReminderTag
+} from "@triliumnext/commons/src/lib/reminders/tags.js";
+import { getReminderZone } from "@triliumnext/commons/src/lib/reminders/zone.js";
 import { t } from "i18next";
 
 import type BNotification from "../../becca/entities/bnotification.js";
 import { formatUtcDateTime, parseContent } from "../notifications/model.js";
 import type { NotificationProducer } from "../notifications/service.js";
 import { hashedBlobId } from "../utils/index.js";
+import { type ClassTexts, REMINDER_CLASS_BEHAVIOR } from "./class_behavior.js";
 import type { DefinitionFaultCode, ReminderDefinition } from "./definitions.js";
 import type { ReminderAnswer } from "./state.js";
-import { formatReminderTag, type ReminderTag } from "./tags.js";
-import { getReminderZone } from "./zone.js";
 
 export const REMINDER_PRODUCER: NotificationProducer = {
     kind: "built-in", name: REMINDER_PRODUCER_NAME
@@ -32,6 +35,12 @@ export const REMINDER_PRODUCER: NotificationProducer = {
 /** The notice that more reminders are due than the cap admits (design 7.6). */
 export const CAP_NOTICE_ID = `${REMINDER_PRODUCER_NAME}:more`;
 
+/** The captions of the buttons of a card, as keys of `server.json`, and their icons. */
+const ACTIONS: Record<ReminderActionId, { caption: string; icon: string }> = {
+    snooze: { caption: "reminders.snooze", icon: "bx bx-alarm-snooze" },
+    dismiss: { caption: "reminders.dismiss", icon: "bx bx-check" },
+    mark: { caption: "reminders.mark-as", icon: "bx bx-checkbox-checked" }
+};
 const DESCRIPTION_MAX_LENGTH = 500;
 const GROUP_MAX_LENGTH = 100;
 const TITLE_MAX_LENGTH = 200;
@@ -61,6 +70,9 @@ export interface CardNote {
 
 /** What the live card of an occurrence shows. */
 export interface LiveCard {
+    reminderClass: ReminderClassName;
+    /** Whether the reminder is the longhand of its class, and not one that a label defines. */
+    isLonghand: boolean;
     id: string;
     raisedAtMs: number;
     tag: ReminderTag;
@@ -94,6 +106,8 @@ export function toLiveCard(
     const { start, end, isAllDay } = definition.schedule;
     return {
         ...occurrence,
+        reminderClass: definition.reminderClass,
+        isLonghand: definition.shorthandAttributeId === null,
         noteId: definition.noteId,
         description: definition.description,
         group: definition.group,
@@ -106,9 +120,10 @@ export function toLiveCard(
 }
 
 /**
- * The input of a live card: persistent, at the level of the reminder's priority, with Snooze and
- * Dismiss. Its text is the description, with the default text above it for a reminder that also
- * notifies about the end. For a protected note the public title is the group alone and the public
+ * The input of a live card: persistent, at the level of the reminder's priority, with Snooze,
+ * Dismiss and, for a task's own due date, _Mark as..._. Its text is the description, with the
+ * default text above it for a reminder that also notifies about the end and for a class whose card
+ * leads with the date. For a protected note the public title is the group alone and the public
  * description the default text, which holds the date and nothing else; the description and the
  * title with the group are private (design 6.7).
  */
@@ -119,9 +134,14 @@ export function buildLiveCard(
     const description = card.description === null
         ? ""
         : cleanText(card.description.trim(), DESCRIPTION_MAX_LENGTH);
-    const defaultText = getDefaultText(card, settings.locale);
+    const { handler, hasMarkAction, texts } = REMINDER_CLASS_BEHAVIOR[card.reminderClass];
+    const actionIds: ReminderActionId[] = [ "snooze", "dismiss" ];
+    if (hasMarkAction && card.isLonghand) {
+        actionIds.push("mark");
+    }
+    const defaultText = getDefaultText(card, texts, settings.locale);
     let text = description || defaultText;
-    if (description && card.hasEndNotification) {
+    if (description && (card.hasEndNotification || texts.leadsWithDate)) {
         text = `${defaultText}\n${description}`;
     }
     const groupTitle = group ? getGroupTitle(group, card.note.title) : null;
@@ -140,11 +160,11 @@ export function buildLiveCard(
         category: "reminder",
         type: "persistent",
         attentionLevel: card.priority,
-        handler: REMINDER_HANDLER,
-        actions: [
-            { id: "snooze", caption: t("reminders.snooze"), icon: "bx bx-alarm-snooze" },
-            { id: "dismiss", caption: t("reminders.dismiss"), icon: "bx bx-check" }
-        ]
+        handler,
+        actions: actionIds.map((id) => {
+            const { caption, icon } = ACTIONS[id];
+            return { id, caption: t(caption), icon };
+        })
     };
 }
 
@@ -256,24 +276,25 @@ function withText(
 }
 
 /**
- * "Scheduled for" the start of the occurrence. For a reminder that also notifies about the end,
- * "Starts at" the start or "Ends at" the end, and "Starts on" or "Ends on" without a time. A whole
- * day ends at the next midnight, so its end shows as its last day.
+ * The text of the class with the start of the occurrence, such as "Scheduled for" it. For a
+ * reminder that also notifies about the end, "Starts at" the start or "Ends at" the end, and
+ * "Starts on" or "Ends on" without a time. A whole day ends at the next midnight, so its end shows
+ * as its last day.
  */
-function getDefaultText(card: LiveCard, locale: string) {
+function getDefaultText(card: LiveCard, { atStart, withEnd }: ClassTexts, locale: string) {
     const hasTime = !card.isAllDay;
     const endMinutes = card.durationMinutes === null
         ? card.occurrence
         : card.occurrence + card.durationMinutes - (hasTime ? 0 : MINUTES_PER_DAY);
-    if (card.edge === "end") {
+    if (withEnd && card.edge === "end") {
         const end = formatLocal(endMinutes, hasTime, locale);
-        return t(hasTime ? "reminders.ends-at" : "reminders.ends-on", { end });
+        return t(hasTime ? withEnd.endsAt : withEnd.endsOn, { end });
     }
     const start = formatLocal(card.occurrence, hasTime, locale);
-    if (!card.hasEndNotification) {
-        return t("reminders.default-text", { start });
+    if (!withEnd || !card.hasEndNotification) {
+        return t(atStart, { start });
     }
-    return t(hasTime ? "reminders.starts-at" : "reminders.starts-on", { start });
+    return t(hasTime ? withEnd.startsAt : withEnd.startsOn, { start });
 }
 
 /** A local time as written on the wall clock, which is its time in UTC. */

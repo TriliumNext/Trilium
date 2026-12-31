@@ -15,6 +15,29 @@ body.prefers-centered-content .note-detail {
     contain: none;
 }
 
+.scrolling-container.detail-fills-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.note-detail.fills-pane,
+.note-detail.fills-pane .note-detail-content-widget,
+.note-detail.fills-pane .note-detail-content-widget-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.note-split:not(.full-content-width) .note-detail.fills-pane {
+    max-width: none;
+
+    .note-detail-content-widget-content {
+        padding: 0;
+    }
+}
+
 .note-detail:has(> .note-detail-loading-overlay) {
     min-height: 100%;
 }

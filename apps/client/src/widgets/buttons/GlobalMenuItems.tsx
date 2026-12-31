@@ -39,7 +39,8 @@ export default function GlobalMenuItems() {
     const mobileActions = [
         commandAction("searchNotes", "bx bx-search", t("global_menu.search_notes")),
         commandAction("showRecentChanges", "bx bx-history", t("recent_changes.title")),
-        commandAction("showDeletedNotes", "bx bx-trash-alt", t("global_menu.show_deleted_notes"))
+        commandAction("showDeletedNotes", "bx bx-trash-alt", t("global_menu.show_deleted_notes")),
+        commandAction("showReminderList", "bx bx-alarm-exclamation", t("global_menu.reminders"))
     ];
 
     return <>
@@ -48,6 +49,9 @@ export default function GlobalMenuItems() {
         ) : <>
             <MenuItem command="openNewWindow" icon="bx bx-window-open" text={t("global_menu.open_new_window")} />
             <MenuItem command="showDeletedNotes" icon="bx bx-trash-alt" text={t("global_menu.show_deleted_notes")} />
+            <KeyboardActionMenuItem
+                command="showReminderList" icon="bx bx-alarm-exclamation" text={t("global_menu.reminders")}
+            />
             <FormDropdownDivider />
         </>}
 

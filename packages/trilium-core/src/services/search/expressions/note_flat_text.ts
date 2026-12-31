@@ -68,6 +68,15 @@ class NoteFlatTextExp extends Expression {
                 return;
             }
 
+            // An ancestor the query cannot read stays on the path, but nothing of it matches.
+            if (!searchContext.canRead(note)) {
+                const path = [ note.noteId, ...takenPath ];
+                for (const parentNote of note.parents) {
+                    searchPathTowardsRoot(parentNote, remainingTokens, path);
+                }
+                return;
+            }
+
             const foundAttrTokens: string[] = [];
 
             for (const token of remainingTokens) {

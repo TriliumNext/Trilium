@@ -40,7 +40,6 @@ import LinkEmbed from "./plugins/link_embed/link_embed.js";
 import InsertMediaPlugin from "./plugins/insert_media.js";
 import Uploadfileplugin from "./plugins/file_upload/uploadfileplugin.js";
 import FindInLinkWidgets from "./plugins/find_in_link_widgets.js";
-import SyntaxHighlighting from "./plugins/syntax_highlighting/index.js";
 import Kbd from "./plugins/keyboard_marker/keyboard_marker.js";
 import Mermaid from "./plugins/mermaid/mermaid.js";
 import Admonition from "./plugins/admonition/admonition.js";
@@ -65,10 +64,6 @@ import PasteFromWps from "./plugins/paste_from_wps.js";
 import TriliumSnippets from "./plugins/snippets/snippets.js";
 import TriliumAiAssistant from "./plugins/ai_assistant/ai_assistant.js";
 
-import CodeBlockToolbar from "./plugins/code_block_toolbar.js";
-import CodeBlockLanguageDropdown from "./plugins/code_block_language_dropdown.js";
-import CodeBlockInsertParagraph from "./plugins/code_block_insert_paragraph.js";
-import CodeBlockHljsClass from "./plugins/code_block_hljs_class.js";
 import MoveBlockUpDownPlugin from "./plugins/move_block_updown.js";
 import DeleteBlocks from "./plugins/delete_blocks.js";
 import ScrollOnUndoRedoPlugin from "./plugins/scroll_on_undo_redo.js"
@@ -82,6 +77,8 @@ import ContentEmbedPositionDropdown
     from "./plugins/content_embed/content_embed_position_dropdown.js";
 import ContentEmbedToolbar from "./plugins/content_embed/content_embed_toolbar.js";
 import ContentEmbedCaret from "./plugins/content_embed/content_embed_caret.js";
+import CodeBlockSelection from "./plugins/content_embed/code_block_selection.js";
+import ContentEmbedInsert from "./plugins/content_embed/content_embed_insert.js";
 import ExtendedCodeBlock from "./plugins/content_embed/extended_code_block.js";
 import LinkEmbedToolbar from "./plugins/link_embed/link_embed_toolbar.js";
 import LinkMenu from "./plugins/link_menu.js";
@@ -136,11 +133,6 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     LinkEmbed,
     InsertMediaPlugin,
     Uploadfileplugin,
-    SyntaxHighlighting,
-    CodeBlockLanguageDropdown,
-    CodeBlockToolbar,
-    CodeBlockInsertParagraph,
-    CodeBlockHljsClass,
     MoveBlockUpDownPlugin,
     DeleteBlocks,
     ScrollOnUndoRedoPlugin,
@@ -152,6 +144,8 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     ContentEmbedPositionDropdown,
     ContentEmbedToolbar,
     ContentEmbedCaret,
+    ContentEmbedInsert,
+    CodeBlockSelection,
     ExtendedCodeBlock,
     LinkEmbedToolbar,
     NoteLinkToolbar,
@@ -388,7 +382,6 @@ export const COMMON_PLUGINS: typeof Plugin[] = [
 	Font,
 	FontColor,
 	FontBackgroundColor,
-	CodeBlock,
 	SelectAll,
 	HorizontalLine,
 	RemoveFormat,

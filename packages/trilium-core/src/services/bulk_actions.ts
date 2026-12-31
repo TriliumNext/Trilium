@@ -1,17 +1,20 @@
 import {
-    ActionHandlers, BulkAction, BulkActionData, evaluateTemplate, isReminderServiceLabel
+    ActionHandlers, BulkAction, BulkActionData, evaluateTemplate, getTranslationName,
+    isLocalizableLabel, isReminderServiceLabel, parseTranslationName
 } from "@triliumnext/commons";
 import branchService from "./branches";
 import eraseService from "./erase.js";
 
 import becca from "../becca/becca.js";
+import type BAttribute from "../becca/entities/battribute.js";
 import type BNote from "../becca/entities/bnote.js";
 import cloningService from "./cloning.js";
 import { getLog } from "./log";
 import noteFormatConversionService from "./note_format_conversion.js";
+import { writeWhole } from "./reminders/label_writes.js";
 import { executeBundle } from "./script.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
-import { randomString } from "./utils/index.js";
+import { randomString, sanitizeAttributeName } from "./utils/index.js";
 
 type ActionHandler<T> = (action: T, note: BNote) => void;
 
@@ -50,9 +53,15 @@ const ACTION_HANDLERS: ActionHandlerMap = {
         eraseService.eraseRevisions(revisionIds);
     },
     deleteLabel: (action, note) => {
-        for (const label of getChangeableLabels(note, action.labelName)) {
-            label.markAsDeleted();
-        }
+        const labels = getChangeableLabels(note, action.labelName);
+        const translations = action.keepTranslations
+            ? []
+            : getOwnedTranslations(note, action.labelName);
+        writeWithTranslations(translations, () => {
+            for (const label of [ ...labels, ...translations.map(({ label }) => label) ]) {
+                label.markAsDeleted();
+            }
+        });
     },
     deleteRelation: (action, note) => {
         for (const relation of note.getOwnedRelations(action.relationName)) {
@@ -73,13 +82,35 @@ const ACTION_HANDLERS: ActionHandlerMap = {
         if (isReminderServiceLabel(action.newLabelName)) {
             return;
         }
-        for (const label of getChangeableLabels(note, action.oldLabelName)) {
-            // attribute name is immutable, renaming means delete old + create new
-            const newLabel = label.createClone("label", action.newLabelName, label.value);
-
-            newLabel.save();
-            label.markAsDeleted();
+        const labels = getChangeableLabels(note, action.oldLabelName);
+        if (labels.length === 0) {
+            return;
         }
+        // `createClone()` adds the label to Becca before `save()` checks its name.
+        if (!action.newLabelName?.trim()) {
+            throw new Error(`Cannot rename a label of note '${note.noteId}' to an empty name.`);
+        }
+
+        const newName = sanitizeAttributeName(action.newLabelName);
+        // Under the name of another label, the translations would translate that one.
+        const canMoveTranslations = isLocalizableLabel(newName) && !note.hasOwnedLabel(newName);
+        const translations = canMoveTranslations
+            ? getOwnedTranslations(note, action.oldLabelName)
+            : [];
+        // Left by an earlier label of the new name.
+        const outdated = canMoveTranslations ? getOwnedTranslations(note, newName) : [];
+
+        writeWithTranslations([ ...translations, ...outdated ], () => {
+            for (const label of labels) {
+                renameOwnedLabel(label, newName);
+            }
+            for (const { label } of outdated) {
+                label.markAsDeleted();
+            }
+            for (const { label, localeId } of translations) {
+                renameOwnedLabel(label, getTranslationName(newName, localeId));
+            }
+        });
     },
     renameRelation: (action, note) => {
         for (const relation of note.getOwnedRelations(action.oldRelationName)) {
@@ -190,7 +221,7 @@ function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
 
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
     for (const resultNoteId of noteIds) {
-        const resultNote = becca.getNote(resultNoteId);
+        let resultNote = becca.getNote(resultNoteId);
 
         if (!resultNote) {
             continue;
@@ -204,6 +235,8 @@ function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) 
                 handler(action, resultNote);
             } catch (e: any) {
                 getLog().error(`ExecuteScript search action failed with ${e.message}`);
+                // Becca can have loaded its notes again after a failed write.
+                resultNote = becca.getNote(resultNoteId) ?? resultNote;
             }
         }
     }
@@ -217,4 +250,32 @@ export default {
 /** The labels of a name that a bulk action changes, which no label of the reminder service is. */
 function getChangeableLabels(note: BNote, name: string) {
     return isReminderServiceLabel(name) ? [] : note.getOwnedLabels(name);
+}
+
+function renameOwnedLabel(label: BAttribute, newName: string) {
+    // attribute name is immutable, renaming means delete old + create new
+    const newLabel = label.createClone("label", newName, label.value);
+
+    newLabel.save();
+    label.markAsDeleted();
+}
+
+/**
+ * Writes a label together with its translations: when a write fails, none of them stays, neither in
+ * the database nor in Becca. A label without translations needs no transaction of its own.
+ */
+function writeWithTranslations(translations: unknown[], write: () => void) {
+    if (translations.length > 0) {
+        writeWhole(write);
+    } else {
+        write();
+    }
+}
+
+/** The translations of the label `name` that the note owns, even without the label itself. */
+function getOwnedTranslations(note: BNote, name: string) {
+    return note.getOwnedAttributes("label").flatMap((label) => {
+        const translation = parseTranslationName(label.name);
+        return translation?.name === name ? [ { label, localeId: translation.localeId } ] : [];
+    });
 }

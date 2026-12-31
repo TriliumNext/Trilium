@@ -1,8 +1,13 @@
 import "./ReminderToolViews.css";
 
+import {
+    DEFAULT_REMINDER_CLASS, findReminderClass, type ReminderClassName
+} from "@triliumnext/commons/src/lib/reminders/classes.js";
 import { isPlainObject } from "@triliumnext/commons/src/lib/utils.js";
 
 import { t } from "../../../services/i18n.js";
+import { REMINDER_CLASS_CAPTIONS } from "../../../services/reminder_classes.js";
+import { ReminderClassBadge } from "../../dialogs/reminders/reminder_badges.js";
 import Icon, { TooltipIcon } from "../../react/Icon.js";
 import { NewNoteLink } from "../../react/NoteLink.js";
 import type { ToolCall } from "./llm_chat_types.js";
@@ -17,6 +22,7 @@ interface LeadTime {
 /** A notification: what it is about, and its lead time before the start or the end. */
 interface Notice extends LeadTime {
     notifyBefore: "start" | "end";
+    reminderClass: ReminderClassName;
 }
 
 /** One reminder of a list that a reading tool returned. */
@@ -28,6 +34,8 @@ interface ListedReminder {
     notice: Notice;
     priority?: string;
     followsEvent?: boolean;
+    /** Whether the closed task of the reminder keeps it back. */
+    isSuppressed?: boolean;
     /** The calculated time of the notification of an occurrence that a search found. */
     notifies?: string;
     /** When the snooze of a pending reminder ends. */
@@ -41,6 +49,7 @@ const OUTLOOK_REASONS: Record<string, string> = {
     waiting: "llm_chat.reminder_outlook_waiting",
     dismissed: "llm_chat.reminder_outlook_dismissed",
     past: "llm_chat.reminder_outlook_past",
+    suppressed: "llm_chat.reminder_outlook_suppressed",
     "reminders-off": "llm_chat.reminder_outlook_reminders_off",
     "no-time-zone": "llm_chat.reminder_outlook_no_time_zone"
 };
@@ -79,6 +88,7 @@ function viewWrittenReminder({ toolName, input, result }: ToolCall): ToolCallVie
     const written = result ? parseRecord(result) : input;
     if (!written) return null;
     const facts: string[] = [];
+    const reminderClass = readClass(written.class);
     let notices: Notice[];
     if (toolName === "create_reminder") {
         if (typeof written.startDate !== "string") return null;
@@ -94,7 +104,7 @@ function viewWrittenReminder({ toolName, input, result }: ToolCall): ToolCallVie
     const priority = typeof written.priority === "string" ? PRIORITIES[written.priority] : undefined;
     if (priority) facts.push(t(priority));
     const turnedOn = Array.isArray(input.alsoTurnOn)
-        ? input.alsoTurnOn.flatMap((value) => readNotice(value) ?? [])
+        ? input.alsoTurnOn.flatMap((value) => readNotice(value, reminderClass) ?? [])
         : [];
     // `outlook` is about the notification that the result describes, `endOutlook` about the end.
     const reasonOf = (notice: Notice) => {
@@ -106,7 +116,10 @@ function viewWrittenReminder({ toolName, input, result }: ToolCall): ToolCallVie
 
     return { body: (
         <div className="llm-chat-note-card llm-chat-reminder-card">
-            <div className="llm-chat-note-card-facts">{facts.join(" · ")}</div>
+            <div className="llm-chat-note-card-facts">
+                {facts.join(" · ")}
+                <ReminderClassBadge reminderClass={reminderClass} />
+            </div>
             {notices.length === 2 && notices.map((notice) => (
                 <NoticeLine key={notice.notifyBefore} notice={notice} reason={reasonOf(notice)} />
             ))}
@@ -183,12 +196,15 @@ function ReminderList({ reminders }: { reminders: ListedReminder[] }) {
 
 /** One reminder: its note, when it comes, and its text below. */
 function ReminderRow({
-    noteId, date, time, description, notice, priority, followsEvent, notifies, snoozedUntil
+    noteId, date, time, description, notice, priority, followsEvent, isSuppressed, notifies,
+    snoozedUntil
 }: ListedReminder) {
+    const { reminderClass } = notice;
     const facts = [
         joinDateTime(date, time),
         !isAtStart(notice) && describeNotice(notice),
-        followsEvent && t("llm_chat.reminder_follows_event"),
+        followsEvent && REMINDER_CLASS_CAPTIONS[reminderClass].chatFollows(),
+        isSuppressed && t("reminder_classes.task_closed"),
         priority && PRIORITIES[priority] && t(PRIORITIES[priority]),
         snoozedUntil && t("llm_chat.reminder_snoozed_until", { time: snoozedUntil })
     ].filter(Boolean).join(" · ");
@@ -196,6 +212,7 @@ function ReminderRow({
         <li className="llm-chat-note-result">
             <div className="llm-chat-note-result-header">
                 <NewNoteLink notePath={noteId} showNoteIcon />
+                <ReminderClassBadge reminderClass={reminderClass} />
                 <span className="llm-chat-note-result-detail">{facts}</span>
             </div>
             {notifies && (
@@ -260,11 +277,19 @@ function readListed(value: unknown, date: unknown, time: unknown): ListedReminde
         description: typeof value.description === "string" ? value.description : undefined,
         notice: {
             notifyBefore: value.notifyBefore === "end" ? "end" : "start",
+            reminderClass: readClass(value.class),
             ...readPair(value.leadTime) ?? { days: 0, minutes: 0 }
         },
         priority: typeof value.priority === "string" ? value.priority : undefined,
-        followsEvent: value.followsEvent === true
+        followsEvent: value.followsEvent === true,
+        isSuppressed: value.isSuppressed === true
     };
+}
+
+/** The class that a call or a result names: the default one when it names none that is known. */
+function readClass(value: unknown): ReminderClassName {
+    return (typeof value === "string" && findReminderClass(value)?.name)
+        || DEFAULT_REMINDER_CLASS.name;
 }
 
 /**
@@ -275,9 +300,10 @@ function readListed(value: unknown, date: unknown, time: unknown): ListedReminde
 function readFieldNotices(written: Record<string, unknown>): Notice[] {
     const start = readMinutes(written.notifyBeforeStartMinutes, 0);
     const end = readMinutes(written.notifyBeforeEndMinutes, null);
+    const reminderClass = readClass(written.class);
     const notices: Notice[] = [
-        ...start ? [ { notifyBefore: "start" as const, ...start } ] : [],
-        ...end ? [ { notifyBefore: "end" as const, ...end } ] : []
+        ...start ? [ { notifyBefore: "start" as const, reminderClass, ...start } ] : [],
+        ...end ? [ { notifyBefore: "end" as const, reminderClass, ...end } ] : []
     ];
     const lead = readPair(written.leadTime);
     return notices.map((notice) =>
@@ -288,7 +314,10 @@ function readFieldNotices(written: Record<string, unknown>): Notice[] {
 function readEventNotice(written: Record<string, unknown>): Notice {
     const notifyBefore = written.notifyBefore === "end" ? "end" : "start";
     const lead = readPair(written.leadTime) ?? readMinutes(written.minutes, 0);
-    return { notifyBefore, ...lead ?? { days: 0, minutes: 0 } };
+    return {
+        notifyBefore, reminderClass: readClass(written.class),
+        ...lead ?? { days: 0, minutes: 0 }
+    };
 }
 
 /**
@@ -303,11 +332,13 @@ function readMinutes(value: unknown, fallback: number | null): LeadTime | null {
 }
 
 /** An item of `alsoTurnOn`: its edge and its lead time, `null` for an item of another shape. */
-function readNotice(value: unknown): Notice | null {
+function readNotice(value: unknown, reminderClass: ReminderClassName): Notice | null {
     const pair = readPair(value);
     if (!pair || !isPlainObject(value)) return null;
     const { notifyBefore } = value;
-    return notifyBefore === "start" || notifyBefore === "end" ? { notifyBefore, ...pair } : null;
+    return notifyBefore === "start" || notifyBefore === "end"
+        ? { notifyBefore, reminderClass, ...pair }
+        : null;
 }
 
 function readPair(value: unknown): LeadTime | null {
@@ -319,12 +350,13 @@ function readPair(value: unknown): LeadTime | null {
 
 /**
  * A notification in words: "At the start", "At the end", "1 day before the start", "24 hours
- * before the end".
+ * before the end", and for a due date "When due" or "1 day before the due date".
  */
 function describeNotice(notice: Notice) {
     const isEnd = notice.notifyBefore === "end";
+    const { chatAtStart, chatBefore } = REMINDER_CLASS_CAPTIONS[notice.reminderClass];
     if (notice.days === 0 && notice.minutes === 0) {
-        return t(isEnd ? "llm_chat.reminder_at_end" : "llm_chat.reminder_at_start");
+        return isEnd ? t("llm_chat.reminder_at_end") : chatAtStart();
     }
     const parts: string[] = [];
     if (notice.days > 0) parts.push(t("llm_chat.reminder_days", { count: notice.days }));
@@ -336,7 +368,7 @@ function describeNotice(notice: Notice) {
     const duration = parts.length === 2
         ? t("llm_chat.reminder_two_parts", { first: parts[0], second: parts[1] })
         : parts[0];
-    return t(isEnd ? "llm_chat.reminder_before_end" : "llm_chat.reminder_before", { duration });
+    return isEnd ? t("llm_chat.reminder_before_end", { duration }) : chatBefore({ duration });
 }
 
 /** Whether a notification is about the start and comes at the start itself. */

@@ -1,4 +1,5 @@
 import type { NoteType } from "@triliumnext/commons";
+import i18next from "i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import froca from "../services/froca.js";
@@ -218,6 +219,27 @@ describe("FNote branches & children", () => {
         }
 
         expect(cloned.getRealParentNotes().map((n) => n.noteId)).toEqual([ first.noteId, second.noteId ]);
+    });
+
+    it("lists a limited number of paths for a note below many clones", () => {
+        let level = [ buildNote({ id: "latticeTop", title: "Top" }) ];
+        buildNote({ id: "root", title: "root" }).addChild("latticeTop", "root_latticeTop", false);
+        level[0].addParent("root", "root_latticeTop", false);
+        for (let depth = 0; depth < 22; depth++) {
+            const next = [ 0, 1 ].map((index) => buildNote({ id: `lattice${depth}_${index}`, title: "x" }));
+            for (const parent of level) {
+                for (const child of next) {
+                    const branchId = `${parent.noteId}_${child.noteId}`;
+                    parent.addChild(child.noteId, branchId, false);
+                    child.addParent(parent.noteId, branchId, false);
+                }
+            }
+            level = next;
+        }
+        const start = Date.now();
+        const paths = level[0].getAllNotePaths();
+        expect(Date.now() - start).toBeLessThan(500);
+        expect([ paths[0][0], paths[0].at(-1) ]).toEqual([ "root", level[0].noteId ]);
     });
 
     it("getChildNotes / getSubtreeNoteIds / getSubtreeNotes traverse the tree and skip archived", async () => {
@@ -725,6 +747,68 @@ describe("FNote attributes & inheritance", () => {
     });
 });
 
+describe("FNote translations of labels", () => {
+    const language = i18next.language;
+
+    afterEach(() => {
+        i18next.language = language;
+    });
+
+    it("gives the translation through the value getters, else the default", () => {
+        const note = buildNote({
+            title: "Note", "#greeting": "Hello", "#locale:ro:greeting": "Salut"
+        });
+        const readValues = () => [
+            note.getLabelValue("greeting"), note.getOwnedLabelValue("greeting"),
+            note.getAttributeValue("label", "greeting"),
+            note.getOwnedAttributeValue("label", "greeting")
+        ];
+        expect(readValues()).toEqual([ "Hello", "Hello", "Hello", "Hello" ]);
+
+        i18next.language = "ro";
+        expect(readValues()).toEqual([ "Salut", "Salut", "Salut", "Salut" ]);
+        expect(note.getLabel("greeting")?.value).toBe("Hello");
+        expect(note.getLabels("greeting").map(({ value }) => value)).toEqual([ "Hello" ]);
+    });
+
+    it("takes the translation from the note that owns the label", () => {
+        const [ child, childWithOwn ] = buildNote({
+            title: "Parent", "#greeting(inheritable)": "Hello",
+            "#locale:ro:greeting(inheritable)": "Salut",
+            children: [ { title: "Child" }, { title: "Child", "#greeting": "Hey" } ]
+        }).children.map((noteId) => froca.notes[noteId]);
+        const template = buildNote({
+            title: "Template", "#greeting": "Welcome", "#locale:ro:greeting": "Bun venit"
+        });
+        const instance = buildNote({ title: "Instance", "~template": template.noteId });
+        // The cache that `buildNote()` seeds lacks templates, so Froca computes the lists again.
+        noteAttributeCache.invalidate();
+
+        i18next.language = "ro";
+        expect([ child, childWithOwn, instance ].map((note) => note.getLabelValue("greeting")))
+            .toEqual([ "Salut", "Hey", "Bun venit" ]);
+    });
+
+    it("gives the default of a label whose note is not in Froca", () => {
+        const parent = buildNote({
+            title: "Parent", "#greeting(inheritable)": "Hello", children: [ { title: "Child" } ]
+        });
+        const child = froca.notes[parent.children[0]];
+        delete froca.notes[parent.noteId];
+        expect(child.getLabelValue("greeting")).toBe("Hello");
+    });
+
+    it("gives a new child the default of a label of its template", () => {
+        const template = buildNote({
+            title: "Template", "#greeting": "Hello", "#locale:ro:greeting": "Salut"
+        });
+        const parent = buildNote({ title: "Parent", "~child:template": template.noteId });
+        i18next.language = "ro";
+        expect(parent.getLabelValueForNewChild("greeting")).toBe("Hello");
+        expect(parent.getLabelValueForNewChild("farewell")).toBeNull();
+    });
+});
+
 describe("FNote paths & hierarchy", () => {
     it("isRoot and getAllNotePaths handle root, single and multi-parent", () => {
         const rootNote = buildNote({ id: "root", title: "root" });
@@ -908,6 +992,23 @@ describe("FNote paths & hierarchy", () => {
         // active path equal to one of the candidate paths -> equal-overlap branch exercised
         const withActive = leaf.getSortedNotePathRecords("root", "root/plainP/hoistLeaf");
         expect(withActive[0].notePath).toEqual(["root", "plainP", "hoistLeaf"]);
+
+        // An active path that no candidate shares more than the root of leaves the shorter first.
+        const deepBranch = "br-hoistP-deepP";
+        const deepP = buildNote({ id: "deepP", title: "deep" });
+        registerBranch(deepBranch, "deepP", "hoistP", 0);
+        hoistP.addChild("deepP", deepBranch, false);
+        deepP.addParent("hoistP", deepBranch, false);
+        const deepLeaf = buildNote({ id: "deepLeaf", title: "leaf" });
+        for (const p of [ deepP, plainP ]) {
+            const br = `br-${p.noteId}-deepLeaf`;
+            registerBranch(br, "deepLeaf", p.noteId, 0);
+            p.addChild("deepLeaf", br, false);
+            deepLeaf.addParent(p.noteId, br, false);
+        }
+        expect(deepLeaf.getSortedNotePathRecords("root", "root/elsewhere/other")
+            .map((record) => record.notePath.join("/")))
+            .toEqual([ "root/plainP/deepLeaf", "root/hoistP/deepP/deepLeaf" ]);
     });
 
     it("getBestNotePathString still resolves a note that froca has dropped", () => {
