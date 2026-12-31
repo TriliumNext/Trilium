@@ -167,6 +167,8 @@ const ADMONITIONS = new Set<Section>([ "Note", "Tip", "Important", "Warning" ]);
 const COLLAPSIBLE_SECTIONS = new Set<Section>(Object.values(ENTRY_TYPES)
     .filter((section) => ![ "Overview", "Key highlights" ].includes(section)
         && !ADMONITIONS.has(section)));
+/** A section with more items than this folds its areas; a shorter one is quicker to read as a list. */
+const MAX_UNFOLDED_ITEMS = 15;
 /** Sections listed with bullets; the others are numbered. Key highlights are headings instead. */
 const BULLETED_SECTIONS =
     new Set<Section>([ "Compatibility", "Breaking changes", "Documentation" ]);
@@ -790,6 +792,7 @@ export function renderReleaseNote(template: string, version: string, items: Note
             : renderSection(sectionItems, {
                 bulleted: BULLETED_SECTIONS.has(section),
                 collapsible: COLLAPSIBLE_SECTIONS.has(section)
+                    && sectionItems.length > MAX_UNFOLDED_ITEMS
             }), "");
     }
 
