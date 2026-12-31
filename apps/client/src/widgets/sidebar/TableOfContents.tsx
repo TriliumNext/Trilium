@@ -621,6 +621,9 @@ function ReadOnlyTextTableOfContents() {
         ? snapshot.items
         : null;
 
+    // The note as well as the element: the page is written into the same element when the
+    // note changes, so coming back to a note must read it again even if no mutation is
+    // left to observe by then.
     useEffect(() => {
         if (!contentEl) return;
         const read = () => setSnapshot({
@@ -634,9 +637,6 @@ function ReadOnlyTextTableOfContents() {
         observer.observe(contentEl, { childList: true });
 
         return () => observer.disconnect();
-        // The note as well as the element: the page is written into the same element when the
-        // note changes, so coming back to a note must read it again even if no mutation is
-        // left to observe by then.
     }, [ contentEl, ntxId, note?.noteId, note?.blobId ]);
 
     const scrollToHeading = useCallback((heading: DomHeading) => {
