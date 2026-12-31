@@ -1,5 +1,7 @@
 ---
 type: mobile
+closes: [13374]
+credits: [mizuikki]
 ---
 
-Syncing with self-hosted LAN servers timed out on Android 17.
+On Android 17, syncing with a server on the local network failed with a timeout. The app now asks for the permission that Android requires, and says so when it is missing.
