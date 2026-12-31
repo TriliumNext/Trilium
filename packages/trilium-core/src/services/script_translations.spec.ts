@@ -330,6 +330,44 @@ describe("translations of scripts", () => {
             }
         }));
 
+        it("follows another name of Trilium's function", () => inContext(() => {
+            const call = `translate({ en: "a.json" });`;
+            const find = (code: string, mime: string) =>
+                Object.keys(getFiles(createNote("Script", code, mime)));
+            for (const [ mime, code ] of [
+                [ "text/jsx", `import { useCustomTranslations as translate } from "trilium:api";` ],
+                [ "text/jsx", `import api, { log, useCustomTranslations as translate, showError }
+                    from "trilium:api";` ],
+                [ FRONTEND, `const { useCustomTranslations: translate } = api;` ],
+                [ FRONTEND, `const { log, useCustomTranslations: translate = 1, a: { b } } = api;` ],
+                [ FRONTEND, `const translate = api.useCustomTranslations;` ],
+                [ FRONTEND, `const log = api.log, translate = (api.useCustomTranslations);` ]
+            ]) {
+                expect([ code, find(`${code} ${call}`, mime) ]).toEqual([ code, [ "a.json" ] ]);
+                // An inner variable hides the name, and a member with this name is another function.
+                for (const other of [ `{ const translate = other; ${call} }`,
+                    `function f(translate) { ${call} }`, `other.${call}`, `api.${call}` ]) {
+                    expect([ code, other, find(`${code} ${other}`, mime) ])
+                        .toEqual([ code, other, [] ]);
+                }
+            }
+            for (const [ mime, code ] of [
+                [ "text/jsx", `import { useCustomTranslations as translate } from "other";` ],
+                [ "text/jsx", `import { useCustomTranslations, translate } from "trilium:api";` ],
+                [ "text/jsx", `import { useCustomTranslations, log as translate }
+                    from "trilium:api";` ],
+                [ "text/jsx", `import translate, { useCustomTranslations } from "trilium:api";` ],
+                [ FRONTEND, `const { useCustomTranslations, translate } = api;` ],
+                [ FRONTEND, `const { useCustomTranslations, log: translate } = api;` ],
+                [ FRONTEND, `const { useCustomTranslations: translate } = other;` ],
+                [ FRONTEND, `const { a: { useCustomTranslations: translate } } = api;` ],
+                [ FRONTEND, `const translate = other.useCustomTranslations;` ],
+                [ FRONTEND, `const api = other, translate = api.useCustomTranslations;` ]
+            ]) {
+                expect([ code, find(`${code} ${call}`, mime) ]).toEqual([ code, [] ]);
+            }
+        }));
+
         it("takes the last value of a language, as JavaScript does", () => inContext(() => {
             expect(findNames(`api.useCustomTranslations({
                 en: "no.json", de: "no.json", "en": "a.json", de: get(), fr: "b.json", fr: "b.json"

@@ -19,14 +19,15 @@ type Code = ReturnType<typeof parse> & { words: string[] };
  */
 export function findTranslationFileNames(script: string, isJsx: boolean) {
     const names = new Map<string, boolean>();
-    if (!script.includes("useCustomTranslations")) {
+    if (!script.includes(FUNCTION_NAME)) {
         return names;
     }
 
     try {
         const code = readCode(script, isJsx);
+        const functions = findFunctions(code);
         for (const index of code.words.keys()) {
-            if (!isCall(code, index)) {
+            if (!isCall(code, functions, index)) {
                 continue;
             }
 
@@ -57,19 +58,30 @@ function readCode(script: string, isJsx: boolean): Code {
     return { tokens, scopes, words };
 }
 
-/** Whether a call of Trilium's function starts at `index`: as a member of `api`, or by its name. */
-function isCall(code: Code, index: number) {
+/** Finds the words that declare a variable with Trilium's function, under any name. */
+function findFunctions(code: Code) {
+    return [ ...code.words.keys() ]
+        .filter((index) => isVariable(code, index) && isFromScriptApi(code, index));
+}
+
+/**
+ * Whether a call of Trilium's function starts at `index`: as a member of `api`, or by the name of
+ * one of the variables in `functions`.
+ */
+function isCall(code: Code, functions: number[], index: number) {
     const { words } = code;
-    if (words[index] !== "useCustomTranslations" || words[index + 1] !== "(") {
+    if (words[index + 1] !== "(") {
         return false;
     }
 
     const isMember = (at: number) => [ ".", "?." ].includes(words[at - 1]);
     if (isMember(index)) {
-        return words[index - 2] === "api" && !isMember(index - 2) && isScriptApi(code, index);
+        return words[index] === FUNCTION_NAME && words[index - 2] === "api"
+            && !isMember(index - 2) && isScriptApi(code, index);
     }
-    return findDeclarations(code, words[index], index)
-        .some((declaration) => isFromScriptApi(code, declaration));
+    return functions.some((declaration) => words[declaration] === words[index])
+        && findDeclarations(code, words[index], index)
+            .some((declaration) => functions.includes(declaration));
 }
 
 /** Whether `api` at `index` is the one that Trilium gives to scripts, and not another variable. */
@@ -80,19 +92,32 @@ function isScriptApi(code: Code, index: number) {
 /** Whether a variable is `api.useCustomTranslations`: imported, unpacked from `api` or assigned. */
 function isFromScriptApi(code: Code, declaration: number) {
     const { tokens, words } = code;
+    // The member comes first in `useCustomTranslations as t` and `useCustomTranslations: t`.
+    const isRenamed = [ "as", ":" ].includes(words[declaration - 1]);
+    const isFunction = words[isRenamed ? declaration - 2 : declaration] === FUNCTION_NAME;
     if (isImport(code, declaration)) {
-        // After any other word, it is another member under this name, or the whole `api`.
-        return [ "{", "," ].includes(words[declaration - 1]);
+        // A name outside the brackets is the whole `api`.
+        return isFunction && (isRenamed || [ "{", "," ].includes(words[declaration - 1]));
+    }
+
+    const isUnpacked = isRenamed || isObjectShorthandDeclaration(tokens[declaration]);
+    if (isUnpacked && !isFunction) {
+        return false;
     }
 
     // The value of `const { log, useCustomTranslations } = api` follows the closing bracket.
-    const isUnpacked = isObjectShorthandDeclaration(tokens[declaration]);
     let end = declaration;
     while (isUnpacked && end < words.length && words[end] !== "}") {
         end = findEnd(words, end) + 1;
     }
     const source = isUnpacked ? "api" : "api.useCustomTranslations";
     return readValue(code, end).join("") === source && isScriptApi(code, declaration);
+}
+
+/** Whether the word at `index` declares a variable. */
+function isVariable({ tokens }: Code, index: number) {
+    return isDeclaration(tokens[index])
+        || tokens[index].identifierRole === IdentifierRole.ImportDeclaration;
 }
 
 /** Whether a variable is an import from `trilium:api`. */
@@ -105,13 +130,12 @@ function isImport({ tokens, words }: Code, declaration: number) {
  * Finds the words that declare the variable `name` at `index`: those in the innermost scope that
  * has the name. A `var` can be declared there twice.
  */
-function findDeclarations({ tokens, scopes, words }: Code, name: string, index: number) {
+function findDeclarations(code: Code, name: string, index: number) {
+    const { tokens, scopes, words } = code;
     let declarations: number[] = [];
     let innermost = Infinity;
     for (const [ declaration, token ] of tokens.entries()) {
-        const isDeclared = words[declaration] === name
-            && (isDeclaration(token) || token.identifierRole === IdentifierRole.ImportDeclaration);
-        if (!isDeclared) {
+        if (words[declaration] !== name || !isVariable(code, declaration)) {
             continue;
         }
 
@@ -232,6 +256,7 @@ function readString(words: string[]) {
     });
 }
 
+const FUNCTION_NAME = "useCustomTranslations";
 const OPENING = [ "{", "[", "(", "${" ];
 const CLOSING = [ "}", "]", ")" ];
 const ESCAPE = /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[^]))/g;
