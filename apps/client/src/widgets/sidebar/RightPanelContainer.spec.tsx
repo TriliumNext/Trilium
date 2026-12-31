@@ -184,24 +184,23 @@ describe("RightPanelContainer", () => {
     });
 
     it("applies the saved width again when the window resizes (#12920)", () => {
-        // Peeking, the pane is sized against the spacer inside its own host, so no layout around it is needed.
-        options.set("rightPaneVisible", "false");
+        const center = document.createElement("div");
+        center.id = "center-pane";
+        document.body.appendChild(center);
         renderContainer();
-        act(() => {
-            for (const handler of eventHandlers.get("peekRightPane") ?? []) {
-                handler({});
-            }
-        });
-        const pane = container.querySelector<HTMLElement>("#right-pane");
-        expect(pane?.style.width).toBe("calc(25% - 2.5px)");
+        expect(mocks.split.mock.lastCall?.[1].sizes).toEqual([ 75, 25 ]);
 
-        // Split works the pane's minimum width out as a percentage of the width at hand, so the
-        // width the pane is created with can differ from the saved one, as it does when the desktop
-        // app maximizes a window laid out hidden at a smaller size. A resize puts the saved width
-        // back, worked out for the new size.
+        // Split works the pane's minimum width out as a percentage of the width at creation, so the
+        // width it settles on can differ from the saved one, as it does when the desktop app
+        // maximizes a window laid out hidden at a smaller size. A resize applies the saved width
+        // again.
         options.set("rightPaneWidth", "15");
         window.dispatchEvent(new Event("resize"));
-        expect(pane?.style.width).toBe("calc(15% - 2.5px)");
+        expect(mocks.setSizes).toHaveBeenCalledExactlyOnceWith([ 85, 15 ]);
+
+        act(() => render(null, container));
+        window.dispatchEvent(new Event("resize"));
+        expect(mocks.setSizes).toHaveBeenCalledOnce();
     });
 
     it("offers the outline of a Word document, and none of a presentation", async () => {
@@ -440,9 +439,7 @@ describe("RightPanelContainer", () => {
             },
             removeHandler: (name: string, callback: (data: unknown) => void) => {
                 eventHandlers.get(name)?.delete(callback);
-            },
-            // Announces the pane's mode to the rest of the layout, which is not part of this test.
-            triggerEvent: vi.fn()
+            }
         } as unknown as Component;
         const widgetsByParent = widgets as unknown as
             Parameters<typeof RightPanelContainer>[0]["widgetsByParent"];
