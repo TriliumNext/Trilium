@@ -4,7 +4,7 @@ import { buildNote } from "../test/easy-froca";
 import froca from "./froca";
 import options from "./options";
 import {
-    buildShareLink, getNoteShareLink, getSharedPageLink, getShareScope
+    buildShareLink, getNoteShareLink, getSharedPageLink, getShareId, getShareScope
 } from "./share_link";
 
 describe("buildShareLink", () => {
@@ -163,5 +163,13 @@ describe("getSharedPageLink", () => {
     it("adds the block parameter, encoded as a link to blocks is", () => {
         expect(getSharedPageLink("https://notes.example.com/share/abc", "a b:c/d"))
             .toBe("https://notes.example.com/share/abc?block=a%20b:c%2Fd");
+    });
+});
+
+describe("getShareId", () => {
+    it("is empty for the share root, else the alias of the note or its id", () => {
+        expect(getShareId(buildNote({ title: "Root", "#shareRoot": "" }))).toBe("");
+        expect(getShareId(buildNote({ title: "Aliased", "#shareAlias": "alias" }))).toBe("alias");
+        expect(getShareId(buildNote({ id: "plainShareId", title: "Plain" }))).toBe("plainShareId");
     });
 });

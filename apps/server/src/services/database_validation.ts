@@ -7,6 +7,8 @@ import {
 import Database from "better-sqlite3";
 import fs from "fs";
 
+import { getNativeBinding } from "./sqlite_binding.js";
+
 /**
  * Opens a candidate database on this platform and puts it through the shared checks.
  *
@@ -33,7 +35,7 @@ export function validateDatabaseFile(filePath: string): DatabaseValidation {
         db = new Database(filePath, {
             readonly: true,
             fileMustExist: true,
-            nativeBinding: process.env.BETTERSQLITE3_NATIVE_PATH || undefined
+            nativeBinding: getNativeBinding()
         });
     } catch (e) {
         return {

@@ -519,6 +519,29 @@ describe("Revisions API (core)", () => {
             expect(blob.body.content).toContain("attachments/");
         });
 
+        it("gives a restored note back its links to its own attachments", async () => {
+            const { noteId } = await createTextNote(api, { title: "Links its attachment" });
+            await api.post(`/api/notes/${noteId}/attachments`, {
+                body: { role: "file", mime: "text/plain", title: "notes.txt", content: "hello" }
+            });
+            const getAttachmentId = () => getSql().getValue<string>(
+                "SELECT attachmentId FROM attachments WHERE ownerId = ? AND isDeleted = 0", [ noteId ]);
+            const link = (attachmentId: string) => `<p><a class="reference-link" href="#root/`
+                + `${noteId}?viewMode=attachments&amp;attachmentId=${attachmentId}">notes.txt</a></p>`;
+            const attachmentId = getAttachmentId();
+            await api.put(`/api/notes/${noteId}/data`, { body: { content: link(attachmentId) } });
+            const snapshot = await api.post<{ revisionId: string }>(
+                `/api/notes/${noteId}/revision`, { body: {} });
+            await api.put(`/api/notes/${noteId}/data`, { body: { content: "<p>changed</p>" } });
+
+            const restore = await api.post(`/api/revisions/${snapshot.body.revisionId}/restore`);
+            expect(restore.status).toBe(204);
+            const restoredId = getAttachmentId();
+            expect(restoredId).not.toBe(attachmentId);
+            const blob = await api.get<{ content: string }>(`/api/notes/${noteId}/blob`);
+            expect(blob.body.content).toBe(link(restoredId));
+        });
+
         it("restores a binary revision together with its attachments", async () => {
             const { noteId } = await createTextNote(api, { title: "Binary with attachment" });
             await api.put(`/api/notes/${noteId}/type`, { body: { type: "file", mime: "application/octet-stream" } });
@@ -814,6 +837,67 @@ describe("Revisions API (core)", () => {
                 + `${link("elsewhere1")}</p>`);
             expect(note.getAttachments().map((attachment) => attachment.getContent()))
                 .toStrictEqual([ "saved" ]);
+        });
+
+        it("leaves out the attachments that a draft deletes", async () => {
+            const { noteId } = await createTextNote(api, { content: "<p>Host</p>" });
+            const row = { role: "file", mime: "text/plain", content: "saved" };
+            for (const title of [ "kept.txt", "deleted.txt" ]) {
+                await api.post(`/api/notes/${noteId}/attachments`, { body: { ...row, title } });
+            }
+
+            const deletion = { ...row, content: "", isDeleted: true };
+            await saveDraft(noteId, {
+                revisionId: "draftDeletes1", content: "<p>Draft</p>",
+                attachments: [
+                    { ...deletion, title: "deleted.txt" }, { ...deletion, title: "gone.txt" }
+                ]
+            });
+            const copies = becca.getRevisionOrThrow("draftDeletes1").getAttachments();
+            expect(copies.map(({ title }) => title)).toStrictEqual([ "kept.txt" ]);
+            expect(becca.getNoteOrThrow(noteId).getAttachments()).toHaveLength(2);
+        });
+
+        it("gives a draft the attachments that a save of its rows would leave", async () => {
+            const { noteId } = await createTextNote(api, { content: "<p>Host</p>" });
+            const note = becca.getNoteOrThrow(noteId);
+            const row = { role: "file", mime: "text/plain", title: "item" };
+            for (const content of [ "120", "removed", "230", "300" ]) {
+                const title = content === "300" ? "other" : row.title;
+                await api.post(`/api/notes/${noteId}/attachments`, {
+                    body: { ...row, title, content }
+                });
+            }
+            const [ , removed, second ] = note.getAttachments();
+            await api.put(`/api/notes/${noteId}/data`, { body: {
+                content: "<p>Host</p>",
+                attachments: [
+                    { ...row, content: "", attachmentId: removed.attachmentId, isDeleted: true }
+                ]
+            } });
+
+            // The first of two attachments with one title changes, and the second one gets a title
+            // of its own. Another attachment is new.
+            await saveDraft(noteId, {
+                revisionId: "draftTwins1", content: "<p>Draft</p>",
+                attachments: [
+                    { ...row, title: "new", content: "90", position: 0 },
+                    { ...row, content: "180", position: 5 },
+                    { ...row, title: "second", content: "230", position: 30 },
+                    { ...row, content: "", attachmentId: second.attachmentId, isDeleted: true }
+                ]
+            });
+            const listAttachments = (owner: Pick<BNote, "getAttachments">) =>
+                owner.getAttachments().map((attachment) =>
+                    `${attachment.position} ${attachment.title} ${attachment.getContent()}`);
+            expect(listAttachments(note)).toStrictEqual(
+                [ "10 item 120", "30 item 230", "40 other 300" ]);
+            expect(listAttachments(becca.getRevisionOrThrow("draftTwins1"))).toStrictEqual(
+                [ "0 new 90", "5 item 180", "30 second 230", "40 other 300" ]);
+
+            expect((await api.post("/api/revisions/draftTwins1/restore")).status).toBe(204);
+            expect(listAttachments(note).map((entry) => entry.split(" ").at(-1)))
+                .toStrictEqual([ "90", "180", "230", "300" ]);
         });
 
         it("keeps the drawing of a draft that another writer deleted meanwhile", async () => {

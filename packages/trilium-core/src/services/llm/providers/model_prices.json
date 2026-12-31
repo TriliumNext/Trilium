@@ -95,6 +95,11 @@
       "output": 20,
       "ctx": 1000000
     },
+    "claude-opus-5-6": {
+      "input": 4,
+      "output": 20,
+      "ctx": 1000000
+    },
     "claude-sonnet-4-5": {
       "input": 3,
       "output": 15,
@@ -116,6 +121,11 @@
       "ctx": 1000000
     },
     "claude-sonnet-5-5": {
+      "input": 2,
+      "output": 10,
+      "ctx": 1000000
+    },
+    "claude-sonnet-5-6": {
       "input": 2,
       "output": 10,
       "ctx": 1000000
@@ -555,8 +565,8 @@
       "output": 75
     },
     "gpt-5.6": {
-      "input": 4,
-      "output": 20,
+      "input": 5,
+      "output": 30,
       "ctx": 922000
     },
     "gpt-5.6-cyber": {
@@ -570,8 +580,8 @@
       "ctx": 922000
     },
     "gpt-5.6-sol": {
-      "input": 4,
-      "output": 20,
+      "input": 5,
+      "output": 30,
       "ctx": 922000
     },
     "gpt-5.6-terra": {
@@ -600,8 +610,8 @@
       "ctx": 922000
     },
     "gpt-6-rosalind": {
-      "input": 15,
-      "output": 75,
+      "input": 10,
+      "output": 50,
       "ctx": 922000
     },
     "gpt-6-sol": {
@@ -617,6 +627,31 @@
     "gpt-6.1-terra": {
       "input": 1,
       "output": 5,
+      "ctx": 922000
+    },
+    "gpt-6.2-astra": {
+      "input": 8,
+      "output": 40,
+      "ctx": 922000
+    },
+    "gpt-6.2-astra-law": {
+      "input": 8,
+      "output": 40,
+      "ctx": 922000
+    },
+    "gpt-6.2-sol": {
+      "input": 2,
+      "output": 10,
+      "ctx": 922000
+    },
+    "gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "ctx": 922000
+    },
+    "gpt-6.3-astra-law": {
+      "input": 8,
+      "output": 40,
       "ctx": 922000
     },
     "gpt-audio": {

@@ -1,8 +1,9 @@
 import type { EmbedEdge } from "@triliumnext/ckeditor5";
+import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { EMBED_HEIGHT_PROPERTY } from "@triliumnext/commons/src/lib/content_embeds.js";
-import type { RefObject } from "preact";
+import { createContext, type RefObject } from "preact";
 import { flushSync } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
 import type { MenuItem } from "../../../menus/context_menu";
@@ -86,14 +87,32 @@ export interface ContentEmbedToolProvider {
      * a position other than centered as `data-position`.
      */
     hasPositions?: boolean;
+    /**
+     * Whether the content takes the text that the toolbar inserts, such as the date and time,
+     * while it is edited and has the caret. It handles the `insertText` and `restoreFocus` events
+     * then.
+     */
+    acceptsText?: boolean;
 }
 
 /**
- * What an embed tells its content, with an event that bubbles from its content box:
- * `fullscreenChangeStart` as it enters or leaves fullscreen, then `enterFullscreen` or
- * `leaveFullscreen` once it has the new size.
+ * What an embed tells its content, with an event that bubbles from its content box, and the
+ * `detail` of each event.
  */
-export type ContentEmbedEvent = "fullscreenChangeStart" | "enterFullscreen" | "leaveFullscreen";
+export interface ContentEmbedEvents {
+    /** The embed enters or leaves fullscreen. */
+    fullscreenChangeStart: undefined;
+    /** The embed has the size of fullscreen. */
+    enterFullscreen: undefined;
+    /** The embed has the size that it had before fullscreen. */
+    leaveFullscreen: undefined;
+    /** The toolbar inserts this text, which goes to the caret of the content. */
+    insertText: string;
+    /** The toolbar or a dialog gives back the focus, which goes to the caret of the content. */
+    restoreFocus: undefined;
+}
+
+export type ContentEmbedEvent = keyof ContentEmbedEvents;
 
 /** Whether `element` is in a content box that is shown fullscreen. */
 export function isInFullscreen(element: Element | null) {
@@ -109,8 +128,12 @@ export interface EmbedCaretTarget {
 const providers = new Map<HTMLElement, ContentEmbedToolProvider>();
 const watchers = new Set<{ container: HTMLElement; callback: () => void }>();
 const caretTargets = new Map<HTMLElement, EmbedCaretTarget>();
+const codeEditors = new Map<HTMLElement, VanillaCodeMirror>();
 const findTargets = new Map<HTMLElement, FindTarget>();
-const findWatchers = new Set<{ container: HTMLElement; callback: () => void }>();
+const findWatchers = new Set<{
+    container: HTMLElement;
+    callback: (reason: FindChangeReason) => void;
+}>();
 
 /** The event that `revealContentEmbed()` dispatches on the content box of an embed. */
 const FIND_REVEAL_EVENT = "contentEmbedFindReveal";
@@ -181,18 +204,39 @@ export function enterContentEmbed(embed: HTMLElement, edge: EmbedEdge) {
 }
 
 /**
+ * Lets the selection of the text around the embed that contains `editor` extend into its code,
+ * until the returned function is called.
+ */
+export function registerEmbedCodeEditor(editor: VanillaCodeMirror) {
+    codeEditors.set(editor.dom, editor);
+    return () => {
+        codeEditors.delete(editor.dom);
+    };
+}
+
+/** The code editor that `embed` shows, or `null`. */
+export function getEmbedCodeEditor(embed: Element) {
+    for (const [ element, editor ] of codeEditors) {
+        if (embed.contains(element)) {
+            return editor;
+        }
+    }
+    return null;
+}
+
+/**
  * Lets "Search in note" search the content of the embed that contains `element` with `target`,
  * until the returned function is called. Of the targets in one embed, the innermost one searches
  * it, as the editor of an included note does rather than the preview around it.
  */
 export function registerEmbedFindTarget(element: HTMLElement, target: FindTarget) {
     findTargets.set(element, target);
-    notifyFindWatchers(element);
-    const stopWatching = target.watchContent?.(() => notifyFindWatchers(element));
+    notifyFindWatchers(element, "targets");
+    const stopWatching = target.watchContent?.(() => notifyFindWatchers(element, "content"));
     return () => {
         stopWatching?.();
         findTargets.delete(element);
-        notifyFindWatchers(element);
+        notifyFindWatchers(element, "targets");
     };
 }
 
@@ -209,11 +253,18 @@ export function getEmbedFindTarget(embed: HTMLElement) {
 }
 
 /**
- * Calls `callback` when the targets that search the embeds inside `container` change, as when the
- * editor of an included note replaces its preview, or when the content they search changes.
- * Stops when the returned function is called.
+ * Why the matches in the embeds changed: a target was added, removed or swapped, as when the
+ * editor of an included note replaces its preview, or the content that a target searches changed.
  */
-export function watchEmbedFindTargets(container: HTMLElement, callback: () => void) {
+export type FindChangeReason = "targets" | "content";
+
+/**
+ * Calls `callback` with the reason when the targets that search the embeds inside `container`
+ * change, or the content they search. Stops when the returned function is called.
+ */
+export function watchEmbedFindTargets(
+    container: HTMLElement, callback: (reason: FindChangeReason) => void
+) {
     const watcher = { container, callback };
     findWatchers.add(watcher);
     return () => {
@@ -253,11 +304,11 @@ export function useContentEmbedFindReveal(contentRef: RefObject<HTMLElement | nu
     return [ isRevealed, setIsRevealed ] as const;
 }
 
-function notifyFindWatchers(element: HTMLElement) {
+function notifyFindWatchers(element: HTMLElement, reason: FindChangeReason) {
     for (const { container, callback } of findWatchers) {
         // An element that left the page can have been in any container.
         if (!element.isConnected || container.contains(element)) {
-            callback();
+            callback(reason);
         }
     }
 }
@@ -313,6 +364,12 @@ export function useIsContentEmbedEditable(ref: RefObject<HTMLElement | null>) {
     });
 }
 
+/**
+ * The embed that content mounts in, while its box is in the page already. The content then has the
+ * state of the embed in its first render. `null` for content that mounts apart from its box.
+ */
+export const MountedEmbedContext = createContext<HTMLElement | null>(null);
+
 interface EmbedStateOptions<T> {
     /** The value until the content is in the page. */
     initial: T;
@@ -325,13 +382,15 @@ interface EmbedStateOptions<T> {
 
 /**
  * What `read` tells of the embed that contains `ref`, again whenever one of `attributes` changes.
- * Content rendered apart, such as inline source, finds its embed once it joins the page.
+ * Content rendered apart, such as inline source, finds its embed once it joins the page. The text
+ * editor puts the content of an embed that it moves into a new embed element, which is read next.
  */
 function useEmbedState<T>(
     ref: RefObject<HTMLElement | null>,
     { initial, outsideEmbed, attributes, read }: EmbedStateOptions<T>
 ) {
-    const [ value, setValue ] = useState(initial);
+    const mountedEmbed = useContext(MountedEmbedContext);
+    const [ value, setValue ] = useState(() => mountedEmbed ? read(mountedEmbed) : initial);
 
     useEffect(() => {
         const element = ref.current;
@@ -340,7 +399,8 @@ function useEmbedState<T>(
             return;
         }
 
-        let attributeObserver: MutationObserver | undefined;
+        let stopWaiting = () => {};
+        let observer: MutationObserver | undefined;
         const watch = () => {
             const embed = element.closest<HTMLElement>(".include-note");
             if (!embed) {
@@ -348,16 +408,25 @@ function useEmbedState<T>(
                 return;
             }
 
-            const update = () => setValue(read(embed));
-            attributeObserver = new MutationObserver(update);
-            attributeObserver.observe(embed, { attributes: true, attributeFilter: attributes });
+            const update = () => {
+                if (embed.contains(element)) {
+                    setValue(read(embed));
+                    return;
+                }
+                observer?.disconnect();
+                stopWaiting = whenInPage(element, watch);
+            };
+            observer = new MutationObserver(update);
+            observer.observe(embed, {
+                attributes: true, attributeFilter: attributes, childList: true
+            });
             update();
         };
 
-        const stopWaiting = whenInPage(element, watch);
+        stopWaiting = whenInPage(element, watch);
         return () => {
             stopWaiting();
-            attributeObserver?.disconnect();
+            observer?.disconnect();
         };
     }, [ ref ]);
 
@@ -441,13 +510,13 @@ export function useContentEmbedDisplayMode(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Calls `callback` when the embed that contains `ref` dispatches `name`. Listens on the document,
- * as content can mount before its embed box takes it in.
+ * Calls `callback` with the `detail` of the event when the embed that contains `ref` dispatches
+ * `name`. Listens on the document, as content can mount before its embed box takes it in.
  */
-export function useContentEmbedEvent(
+export function useContentEmbedEvent<K extends ContentEmbedEvent>(
     ref: RefObject<HTMLElement | null>,
-    name: ContentEmbedEvent,
-    callback: () => void
+    name: K,
+    callback: (detail: ContentEmbedEvents[K]) => void
 ) {
     const callbackRef = useRef(callback);
     callbackRef.current = callback;
@@ -456,7 +525,7 @@ export function useContentEmbedEvent(
         const listener = (event: Event) => {
             const element = ref.current;
             if (element && event.target instanceof Node && event.target.contains(element)) {
-                callbackRef.current();
+                callbackRef.current((event as CustomEvent<ContentEmbedEvents[K]>).detail);
             }
         };
         document.addEventListener(name, listener);

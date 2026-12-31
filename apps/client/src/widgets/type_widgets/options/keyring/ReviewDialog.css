@@ -1,0 +1,6 @@
+.modal.keyring-review-dialog {
+    .keyring-review-digest {
+        font-family: var(--monospace-font-family);
+        overflow-wrap: anywhere;
+    }
+}

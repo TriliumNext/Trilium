@@ -3,10 +3,6 @@
 
 Inline code formats text using a monospace font to indicate technical content in a sentence such as code, paths, etc.
 
-![](Developer-specific%20formatting_image.png)
-
-Example of inline code being used to illustrate file system paths as well as shell commands (`git` in this case).
-
 To insert an inline code:
 
 *   Via the [Formatting toolbar](Formatting%20toolbar.md), look for the <span class="tn-icon cke cke-code"></span> button.
@@ -17,9 +13,7 @@ To insert an inline code:
 
 Code blocks display a snippet of code as a dedicated block:
 
-![](1_Developer-specific%20formatting_image.jpg)
-
-A code block with JavaScript syntax highlight enabled.
+<figure class="image image-style-align-center"><img style="aspect-ratio:873/261;" src="Developer-specific formatting_image.png" width="873" height="261"><figcaption>A code block in JavaScript.</figcaption></figure>
 
 Note that these are not meant for very large portions of code. Use the dedicated [Code](../Code.md) note type instead.
 

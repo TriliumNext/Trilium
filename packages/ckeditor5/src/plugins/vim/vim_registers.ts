@@ -100,15 +100,10 @@ export function readBlocks(editor: Editor, index: LineIndex, spans: LineSpan[]):
     });
 }
 
-/**
- * A block with the content of `line`, a part of a block between soft breaks. A code line becomes
- * a paragraph.
- */
+/** A block with the content of `line`, a part of a block between soft breaks. */
 function cloneSegment(writer: ModelWriter, line: TextLine): ModelElement {
     const source = line.block;
-    const block = source.is("element", "codeBlock")
-        ? writer.createElement("paragraph")
-        : writer.createElement(source.name, source.getAttributes());
+    const block = writer.createElement(source.name, source.getAttributes());
     for (const child of source.getChildren()) {
         const start = child.startOffset as number;
         if (start >= line.start && start < line.end) {
@@ -138,11 +133,10 @@ function cloneNode(writer: ModelWriter, node: ModelNode): ModelNode {
 /**
  * Puts the blocks of `content`, or a paragraph for each line of `text`, `count` times after line
  * `line` of `index`, or before it. A block takes the kind that its place gives it: an item of a
- * list, a code line in a code block, a paragraph inside a quote, an admonition or a cell. A code
- * line outside a code block and a title, such as that of a tab, become paragraphs, and lines put
- * on a title go to the start of the content under it. A widget put into a list joins the item,
- * and one put into a code block is left out. Returns the position at the start of the first block
- * put, or `null` when nothing was put.
+ * list, a paragraph inside a quote, an admonition or a cell. A title, such as that of a tab,
+ * becomes a paragraph, and lines put on a title go to the start of the content under it. A widget
+ * put into a list joins the item. Returns the position at the start of the first block put, or
+ * `null` when nothing was put.
  */
 export function putLines(
     editor: Editor, index: LineIndex, line: number, isAfter: boolean,
@@ -152,22 +146,12 @@ export function putLines(
     const lines = text.replace(/\n$/, "").split("\n");
 
     return editor.model.change((writer) => {
-        if (entry.kind === "text" && entry.block.is("element", "codeBlock")) {
-            const codeLines = repeat(lines, count).filter((each) => each !== OBJECT_CHARACTER)
-                .map((each) => each.replaceAll(OBJECT_CHARACTER, ""));
-            return codeLines.length ? putCodeLines(writer, entry, isAfter, codeLines) : null;
-        }
-
         const copies: ModelElement[][] = [];
         for (let time = 0; time < count; time++) {
             const blocks: ModelElement[] = [];
             if (content?.isBlocks) {
                 const copy = cloneFragment(writer, content.fragment);
-                for (const block of [ ...copy.getChildren() ] as ModelElement[]) {
-                    blocks.push(...(block.is("element", "codeBlock")
-                        ? splitCodeBlock(writer, block)
-                        : [ block ]));
-                }
+                blocks.push(...copy.getChildren() as Iterable<ModelElement>);
             } else {
                 for (const lineText of lines) {
                     const paragraph = writer.createElement("paragraph");
@@ -198,45 +182,6 @@ export function putLines(
         writer.insert(fragment, position);
         return getStartOf(writer, fitting[0]);
     });
-}
-
-/** The lines of `codeBlock` as paragraphs. */
-function splitCodeBlock(writer: ModelWriter, codeBlock: ModelElement): ModelElement[] {
-    const paragraphs = [ writer.createElement("paragraph") ];
-    for (const child of [ ...codeBlock.getChildren() ]) {
-        if (child.is("element", "softBreak")) {
-            paragraphs.push(writer.createElement("paragraph"));
-        } else {
-            writer.append(cloneNode(writer, child), paragraphs[paragraphs.length - 1]);
-        }
-    }
-    return paragraphs;
-}
-
-/** Adds `lines` as code lines after the code line `entry`, or before it. */
-function putCodeLines(
-    writer: ModelWriter, entry: TextLine, isAfter: boolean, lines: string[]
-): ModelPosition {
-    let current = writer.createPositionAt(entry.block, isAfter ? entry.end : entry.start);
-    if (isAfter) {
-        writer.insertElement("softBreak", current);
-        current = current.getShiftedBy(1);
-    }
-    const start = current;
-    for (const [ lineIndex, lineText ] of lines.entries()) {
-        if (lineIndex > 0) {
-            writer.insertElement("softBreak", current);
-            current = current.getShiftedBy(1);
-        }
-        if (lineText) {
-            writer.insertText(lineText, current);
-            current = current.getShiftedBy(lineText.length);
-        }
-    }
-    if (!isAfter) {
-        writer.insertElement("softBreak", current);
-    }
-    return start;
 }
 
 /**
@@ -332,12 +277,4 @@ function getStartOf(writer: ModelWriter, block: ModelElement): ModelPosition {
     return writer.model.schema.checkChild(block, "$text")
         ? writer.createPositionAt(block, 0)
         : writer.createPositionBefore(block);
-}
-
-function repeat<T>(items: T[], count: number): T[] {
-    const repeated: T[] = [];
-    for (let time = 0; time < count; time++) {
-        repeated.push(...items);
-    }
-    return repeated;
 }

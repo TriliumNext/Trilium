@@ -1,12 +1,14 @@
 import "./NoteActionsCustom.css";
 
 import { NoteType, SaveSqlConsoleResponse } from "@triliumnext/commons";
+import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
+import { isPictureNote } from "../../menus/export_menu_items";
 import { t } from "../../services/i18n";
 import { getHelpUrlForNote } from "../../services/in_app_help";
 import server from "../../services/server";
@@ -15,7 +17,6 @@ import tree from "../../services/tree";
 import { clearBrowserCache, createImageSrcUrl, isMobile } from "../../services/utils";
 import { ViewTypeOptions } from "../collections/interface";
 import ActionButton, { ActionButtonProps } from "../react/ActionButton";
-import { ButtonGroup } from "../react/Button";
 import {
     FormFileUploadActionButton, FormFileUploadFormListItem, FormFileUploadProps
 } from "../react/FormFileUpload";
@@ -23,11 +24,7 @@ import { FormListItem } from "../react/FormList";
 import { openHelpPageFor } from "../react/HelpButton";
 import { useTriliumEvent, useTriliumEvents } from "../react/hooks/events";
 import { useNoteLabel, useNoteLabelBoolean, useNoteProperty } from "../react/hooks/note";
-import { useTriliumOption } from "../react/hooks/options";
-import { useEffectiveReadOnly } from "../react/hooks/note_context";
-import {
-    DISPLAY_MODE_OPTIONS, isSplitEditorForcedReadOnly, resolveDisplayMode
-} from "../type_widgets/helpers/split_editor_mode";
+import { useGetContextDataFrom } from "../react/hooks/note_context";
 import { WithLazyModule } from "../react/LazyComponent";
 import { ParentComponent } from "../react/react_utils";
 
@@ -81,8 +78,7 @@ export default function NoteActionsCustom(props: NoteActionsCustomProps) {
             className="note-actions-custom"
         >
             <RunActiveNoteButton {...innerProps } />
-            <SwitchSplitOrientationButton {...innerProps} />
-            <DisplayModeSwitcher {...innerProps} />
+            <PublishedNoteActions noteContext={props.noteContext} />
             <SaveToNoteButton {...innerProps} />
             <RefreshButton {...innerProps} />
             {innerProps.note.noteId === "_backendLog" && <DownloadFileButton {...innerProps} />}
@@ -91,6 +87,12 @@ export default function NoteActionsCustom(props: NoteActionsCustomProps) {
             <NoteActionsCustomInner {...innerProps} />
         </div>
     );
+}
+
+/** The actions that the widgets showing the note publish through `usePublishedNoteActions()`. */
+function PublishedNoteActions({ noteContext }: { noteContext: NoteContext }) {
+    const published = useGetContextDataFrom(noteContext, "noteActions");
+    return <>{Object.entries(published ?? {}).map(([ id, actions ]) => <Fragment key={id}>{actions}</Fragment>)}</>;
 }
 
 //#region Note type mappings
@@ -110,7 +112,7 @@ function FileActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewFileRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
         </>
     );
 }
@@ -120,7 +122,7 @@ function ImageActions(props: NoteActionsCustomInnerProps) {
         <>
             <UploadNewRevisionButton {...props} onChange={buildUploadNewImageRevisionListener(props.note)} />
             <OpenExternallyButton {...props} />
-            <DownloadFileButton {...props} />
+            {!cachedIsMobile && <DownloadFileButton {...props} />}
             <CompressImageButton {...props} />
         </>
     );
@@ -218,7 +220,7 @@ const loadImageService = () => import("../../services/image");
  * copy runs within the click, which the clipboard requires.
  */
 function CopyReferenceToClipboardButton({ note, noteType, isDefaultViewMode }: NoteActionsCustomInnerProps) {
-    const isEnabled = ["mermaid", "canvas", "mindMap", "image"].includes(noteType)
+    const isEnabled = (noteType === "image" || (isPictureNote(note) && !note.isHandwriting()))
         && note.isContentAvailable() && isDefaultViewMode;
 
     return isEnabled && (
@@ -264,70 +266,6 @@ function RefreshButton({ note, noteType, isDefaultViewMode, parentComponent, not
             icon="bx bx-refresh"
             onClick={() => parentComponent.triggerEvent("refreshData", { ntxId: noteContext.ntxId })}
         />
-    );
-}
-
-function SwitchSplitOrientationButton({ note, isReadOnly, isDefaultViewMode }: NoteActionsCustomInnerProps) {
-    const isShown = note.type === "mermaid" && !cachedIsMobile && note.isContentAvailable() && isDefaultViewMode;
-    const [ displayMode ] = useNoteLabel(note, "displayMode");
-    const [ splitEditorOrientation, setSplitEditorOrientation ] = useTriliumOption("splitEditorOrientation");
-    const upcomingOrientation = splitEditorOrientation === "horizontal" ? "vertical" : "horizontal";
-    const effectiveMode = displayMode === "source" || displayMode === "split" || displayMode === "preview"
-        ? displayMode
-        : isReadOnly ? "preview" : "split";
-
-    return isShown && <NoteAction
-        text={upcomingOrientation === "vertical" ? t("switch_layout_button.title_vertical") : t("switch_layout_button.title_horizontal")}
-        icon={upcomingOrientation === "vertical" ? "bx bxs-dock-bottom" : "bx bxs-dock-left"}
-        onClick={() => setSplitEditorOrientation(upcomingOrientation)}
-        disabled={effectiveMode !== "split"}
-    />;
-}
-
-function DisplayModeSwitcher({ note, noteContext, isDefaultViewMode }: NoteActionsCustomInnerProps) {
-    const [ displayMode, setDisplayMode ] = useNoteLabel(note, "displayMode");
-    const readOnly = useEffectiveReadOnly(note, noteContext);
-    const isEnabled = (note.isMarkdown() || note.type === "mermaid" || note.isIconPack()) && note.isContentAvailable() && isDefaultViewMode;
-    if (!isEnabled) return null;
-
-    // Mirror SplitEditor's mode resolution so the active button matches the actual pane.
-    const mode = resolveDisplayMode(displayMode, readOnly || isSplitEditorForcedReadOnly(note));
-    const buttons = DISPLAY_MODE_OPTIONS.map(({ value, icon, titleKey }) => ({
-        value, icon, text: t(titleKey)
-    }));
-
-    if (cachedIsMobile) {
-        return (
-            <div className="note-actions-custom-display-mode">
-                {buttons.map(({ value, icon, text }) => (
-                    <NoteAction
-                        key={value}
-                        icon={icon}
-                        text={text}
-                        active={mode === value}
-                        onClick={() => setDisplayMode(value)}
-                    />
-                ))}
-            </div>
-        );
-    }
-
-    return (
-        <>
-            <div className="note-actions-custom-spacer" />
-            <ButtonGroup size="sm">
-                {buttons.map(({ value, icon, text }) => (
-                    <NoteAction
-                        key={value}
-                        icon={icon}
-                        text={text}
-                        active={mode === value}
-                        onClick={() => setDisplayMode(value)}
-                    />
-                ))}
-            </ButtonGroup>
-            <div className="note-actions-custom-spacer" />
-        </>
     );
 }
 
@@ -389,7 +327,11 @@ function InAppHelpButton({ note, ntxId }: NoteActionsCustomInnerProps) {
 
 //#endregion
 
-function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand" | "active"> & {
+/** A toolbar action: a button on desktop and a menu row on mobile, where the toolbar is a menu. */
+export function NoteAction({ text, active, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand" | "active"
+> & {
+    icon: string;
     onClick?: ((e: MouseEvent) => void) | undefined;
 }) {
     return (cachedIsMobile
@@ -398,7 +340,9 @@ function NoteAction({ text, active, ...props }: Pick<ActionButtonProps, "text" |
     );
 }
 
-function NoteActionWithFileUpload({ text, ...props }: Pick<ActionButtonProps, "text" | "icon" | "disabled" | "triggerCommand"> & Pick<FormFileUploadProps, "onChange">) {
+function NoteActionWithFileUpload({ text, ...props }: Pick<
+    ActionButtonProps, "text" | "disabled" | "triggerCommand"
+> & Pick<FormFileUploadProps, "onChange"> & { icon: string }) {
     return (cachedIsMobile
         ? <FormFileUploadFormListItem {...props}>{text}</FormFileUploadFormListItem>
         : <FormFileUploadActionButton text={text} {...props} />

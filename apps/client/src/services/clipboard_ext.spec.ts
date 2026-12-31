@@ -6,12 +6,17 @@ vi.mock("./i18n.js", async (importOriginal) => ({
     t: (key: string) => key
 }));
 
+import type FNote from "../entities/fnote.js";
+import froca from "./froca.js";
 import toast, { type ToastOptions } from "./toast.js";
 import utils from "./utils.js";
 import { buildNote } from "../test/easy-froca";
 import {
     canReadClipboardText, type CopiedContent, copyHtml, copyHtmlWithToast,
-    copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText
+    copyNoteLinkWithToast,
+    copyReferenceLinkWithToast,
+    copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText,
+    toReferenceLinkHtml
 } from "./clipboard_ext.js";
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -175,6 +180,40 @@ describe("copyTextWithToast", () => {
         await copyTextWithToast("refused");
         expect(showMessage).toHaveBeenCalledExactlyOnceWith("clipboard.copy_success");
     });
+
+    it("reports a failure for empty text, and for a text area that throws", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        const execCommand = vi.fn(() => true);
+        (document as unknown as { execCommand: typeof execCommand }).execCommand = execCommand;
+        setClipboard(undefined);
+
+        await copyTextWithToast("");
+        expect(execCommand).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledTimes(1);
+
+        const error = new Error("execCommand failed");
+        execCommand.mockImplementation(() => {
+            throw error;
+        });
+        await copyTextWithToast("boom");
+        expect(warn).toHaveBeenCalledWith(error);
+        expect(showError).toHaveBeenCalledTimes(2);
+    });
+
+    it("restores no focus when nothing had it", async () => {
+        setClipboard(undefined);
+        (document as unknown as { execCommand: () => boolean }).execCommand = () => true;
+        Object.defineProperty(document, "activeElement", { configurable: true, get: () => null });
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        try {
+            await copyTextWithToast("unfocused");
+        } finally {
+            delete (document as unknown as { activeElement?: unknown }).activeElement;
+        }
+        expect(showMessage).toHaveBeenCalledTimes(1);
+        expect(document.querySelector("textarea")).toBeNull();
+    });
 });
 
 describe("copyWhenReady", () => {
@@ -296,6 +335,28 @@ describe("copyWhenReady", () => {
         expect(toasts.showError).toHaveBeenCalledExactlyOnceWith("lookup failed");
         expect(toasts.showPersistent).not.toHaveBeenCalled();
         expect(toasts.showMessage).not.toHaveBeenCalled();
+    });
+
+    it("writes the text as the HTML flavour of content that has no HTML", async () => {
+        const write = stubReadingClipboard();
+        spyOnToasts();
+
+        await copyWhenReady(Promise.resolve({ text: "#root/a" }), { isHtml: true });
+        expect(await (await write.mock.calls[0][0][0].data["text/html"]).text()).toBe("#root/a");
+    });
+
+    it("offers the toast when the copy command throws", async () => {
+        setClipboard(undefined);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const toasts = spyOnToasts();
+        const error = new Error("execCommand failed");
+        vi.spyOn(utils, "copyHtmlToClipboard").mockImplementation(() => {
+            throw error;
+        });
+
+        await copyWhenReady(Promise.resolve({ html: "<a>Link</a>", text: "#a" }), { isHtml: true });
+        expect(warn).toHaveBeenCalledWith(error);
+        expect(toasts.showPersistent).toHaveBeenCalledTimes(1);
     });
 
     it("reports an exception in the content as a failed reference", async () => {
@@ -433,6 +494,67 @@ describe("copyHtmlWithToast", () => {
     });
 });
 
+describe("copyNoteLinkWithToast", () => {
+    it("copies the address of the note in a browser and an app link in the desktop app, by the whole path", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockImplementation((noteId) => (noteId === "noteId1"
+            ? { title: "My <note>" } as unknown as FNote
+            : undefined));
+        const copied = () => copyHtmlToClipboard.mock.lastCall;
+
+        // In a browser, the address of the page with the whole note path.
+        isElectron.mockReturnValue(false);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        const pageAddress = new URL("#root/parent/noteId1", document.baseURI).href;
+        expect(copied()).toEqual([ toReferenceLinkHtml(pageAddress, "My <note>"), pageAddress ]);
+        expect(copied()?.[0]).toContain("My &lt;note&gt;");
+
+        // In the desktop app, an app link with the whole note path.
+        isElectron.mockReturnValue(true);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/root/parent/noteId1">My &lt;note&gt;</a>`,
+            "trilium://notes/root/parent/noteId1"
+        ]);
+
+        // A note that is not loaded keeps its path, and the address stands in for the title.
+        await copyNoteLinkWithToast("root/unknownId");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/root/unknownId">trilium://notes/root/unknownId</a>`,
+            "trilium://notes/root/unknownId"
+        ]);
+
+        expect(getNoteFromCache).toHaveBeenLastCalledWith("unknownId");
+        expect(showMessage).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("copyReferenceLinkWithToast", () => {
+    it("copies a reference link whose address other applications can open", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const href = "#root/noteAbc?bookmark=my%20anchor";
+
+        isElectron.mockReturnValue(false);
+        await copyReferenceLinkWithToast(href, "a<b>");
+        const pageAddress = new URL(href, document.baseURI).href;
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(toReferenceLinkHtml(pageAddress, "a<b>"), pageAddress);
+        expect(copyHtmlToClipboard.mock.lastCall?.[0]).toContain("a&lt;b&gt;");
+
+        isElectron.mockReturnValue(true);
+        await copyReferenceLinkWithToast(href, "Note");
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(
+            `<a class="reference-link" href="trilium://notes/root/noteAbc?bookmark=my%20anchor">Note</a>`,
+            "trilium://notes/root/noteAbc?bookmark=my%20anchor"
+        );
+    });
+});
+
 describe("copyReferenceWithToast", () => {
     it("copies a reference link drawn from what the href points at", async () => {
         setClipboard(undefined);
@@ -456,6 +578,25 @@ describe("copyReferenceWithToast", () => {
         expect(showMessage).toHaveBeenCalledTimes(1);
     });
 
+    it("copies the address other applications can open when portable", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        vi.spyOn(utils, "isElectron").mockReturnValue(true);
+        const pdf = buildNote({ title: "Paper" });
+        const href = `#root/${pdf.noteId}?page=5&annotation=12R`;
+
+        await copyReferenceWithToast(href, { isPortable: true });
+
+        const address = `trilium://notes/root/${pdf.noteId}?page=5&annotation=12R`;
+        const [ html, plainText ] = copyHtmlToClipboard.mock.calls[0];
+        const parsed = document.createElement("div");
+        parsed.innerHTML = html;
+        expect(parsed.querySelector("a.reference-link")?.getAttribute("href")).toBe(address);
+        expect(parsed.querySelector("a.reference-link")?.textContent).toContain("Paper");
+        expect(plainText).toBe(address);
+    });
+
     it("starts the write before the label of the link is loaded", async () => {
         const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
             await Promise.all(Object.values(items[0].data));
@@ -472,6 +613,13 @@ describe("copyReferenceWithToast", () => {
         const html = await (await write.mock.calls[0][0][0].data["text/html"]).text();
         expect(html).toContain("Board");
         expect(html).toContain(`href="${href}"`);
+    });
+});
+
+describe("toReferenceLinkHtml", () => {
+    it("writes a reference link with the text escaped", () => {
+        expect(toReferenceLinkHtml("#root/a?x=1&y=2", "<Title>"))
+            .toBe(`<a class="reference-link" href="#root/a?x=1&amp;y=2">&lt;Title&gt;</a>`);
     });
 });
 

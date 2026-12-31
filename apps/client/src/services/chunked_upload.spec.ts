@@ -176,6 +176,18 @@ describe("chunked upload", () => {
         expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ sentBytes: 8, totalBytes: 8 }));
     });
 
+    it("works out the rate and the time left from the time spent transferring", async () => {
+        const onProgress = vi.fn();
+        let now = 0;
+        vi.spyOn(Date, "now").mockImplementation(() => (now += 100));
+
+        await upload(endpoint, "12345678", { onProgress });
+
+        const halfway = onProgress.mock.calls.map(([ progress ]) => progress).find((progress) => progress.sentBytes === 4);
+        expect(halfway?.bytesPerSecond).toBeGreaterThan(0);
+        expect(halfway?.etaMs).toBeGreaterThan(0);
+    });
+
     it("asks the endpoint where the file got to before retrying, so nothing is sent twice", async () => {
         // The first chunk lands but its response is lost, and the second connection simply fails.
         endpoint.failNextChunks({ status: 409, message: "offset moved" }, {});
@@ -220,6 +232,87 @@ describe("chunked upload", () => {
         await expect(upload(endpoint, "abcdefgh", { signal: controller.signal })).rejects.toThrow();
         expect(endpoint.aborted).toBe(true);
         expect(endpoint.finished).toBe(0);
+    });
+
+    it("uploads an empty file with the default retry delay, reporting no fraction of it", async () => {
+        const onProgress = vi.fn();
+
+        await expect(upload(endpoint, "", { retryDelayMs: undefined, onProgress })).resolves.toEqual({ restored: "" });
+        expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ fraction: 0, totalBytes: 0 }));
+        expect(endpoint.calls.some((call) => call.url.includes("/chunk?"))).toBe(false);
+    });
+
+    it("raises what the endpoint said, or its status text where it said nothing readable", async () => {
+        const refuse = (response: Response) => {
+            vi.stubGlobal("fetch", async () => response);
+            return upload(endpoint, "abcd").catch((e) => e.message);
+        };
+        const used = new Response("unread", { status: 400, statusText: "Used" });
+        await used.text();
+
+        expect(await refuse(new Response("plain words", { status: 400 }))).toBe("plain words");
+        expect(await refuse(new Response("{\"code\":1}", { status: 400 }))).toBe("{\"code\":1}");
+        expect(await refuse(new Response("", { status: 400, statusText: "Bad Request" }))).toBe("Bad Request");
+        expect(await refuse(used)).toBe("Used");
+    });
+
+    it("does not wait out the caller's own cancellation before the upload has started", async () => {
+        vi.stubGlobal("fetch", async () => {
+            throw new DOMException("aborted", "AbortError");
+        });
+
+        await expect(upload(endpoint, "abcd")).rejects.toMatchObject({ name: "AbortError" });
+    });
+
+    it("stops a request under way when the caller cancels, and leaves nothing behind", async () => {
+        const controller = new AbortController();
+        endpoint.failNextChunks({ hang: true });
+
+        const uploaded = upload(endpoint, "abcd", { signal: controller.signal });
+        await vi.waitFor(() => expect(endpoint.calls.some((call) => call.url.includes("/chunk?"))).toBe(true));
+        controller.abort();
+
+        await expect(uploaded).rejects.toMatchObject({ name: "AbortError" });
+        expect(endpoint.aborted).toBe(true);
+    });
+
+    it("stops waiting for a retry when the caller cancels", async () => {
+        const controller = new AbortController();
+        recordWaits({ fire: false, onWait: () => queueMicrotask(() => controller.abort()) });
+        endpoint.failNextChunks({});
+
+        await expect(upload(endpoint, "abcd", { signal: controller.signal, retryDelayMs: 60_000 }))
+            .rejects.toMatchObject({ name: "AbortError" });
+        expect(endpoint.aborted).toBe(true);
+    });
+
+    it("gives up when asking where the file got to is refused", async () => {
+        vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) =>
+            init.method === "GET" ? Promise.resolve(error(410, "gone")) : endpoint.fetch(url, init));
+        endpoint.failNextChunks({});
+
+        await expect(upload(endpoint, "abcd")).rejects.toMatchObject({ status: 410 });
+        expect(endpoint.calls.filter((call) => call.url.includes("/chunk?"))).toHaveLength(1);
+        expect(endpoint.aborted).toBe(true);
+    });
+
+    it("keeps retrying when asking where the file got to fails on the connection too", async () => {
+        let statusFailures = 1;
+        vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+            if (init.method === "GET" && statusFailures-- > 0) return Promise.reject(new TypeError("Failed to fetch"));
+            return endpoint.fetch(url, init);
+        });
+        endpoint.failNextChunks({});
+
+        await expect(upload(endpoint, "abcd")).resolves.toEqual({ restored: "abcd" });
+    });
+
+    it("raises the upload's own failure when telling the endpoint to forget it fails as well", async () => {
+        vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) =>
+            init.method === "DELETE" ? Promise.reject(new TypeError("Failed to fetch")) : endpoint.fetch(url, init));
+        endpoint.failNextChunks({ status: 400, message: "bad chunk" });
+
+        await expect(upload(endpoint, "abcd")).rejects.toThrow("bad chunk");
     });
 
     it("does not try to abort a session that was never started", async () => {
@@ -293,6 +386,11 @@ describe("chunked upload: waiting out a connection", () => {
 
         const uploaded = upload(endpoint, "abcd");
         await vi.waitFor(() => expect(endpoint.calls.some((call) => call.url.includes("/chunk?"))).toBe(true));
+        // Going into the background leaves the request alone; coming back gives up on it.
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+        Reflect.deleteProperty(document, "visibilityState");
+        expect(endpoint.calls.filter((call) => call.url.includes("/chunk?"))).toHaveLength(1);
         document.dispatchEvent(new Event("visibilitychange"));
 
         await expect(uploaded).resolves.toEqual({ restored: "abcd" });

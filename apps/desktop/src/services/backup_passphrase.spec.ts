@@ -82,6 +82,7 @@ vi.mock("@triliumnext/core", () => ({
 type ConfirmCase = [string, [string, ...unknown[]]];
 
 const passphrase = await import("./backup_passphrase.js");
+const osKeyring = await import("./os_keyring.js");
 
 describe("backup passphrase storage", () => {
     beforeEach(() => {
@@ -151,17 +152,13 @@ describe("backup passphrase storage", () => {
         expect(h.errors.join()).toContain("keyring daemon gone");
     });
 
-    it("takes on a restored backup's password, and drops the old one when it brings none", async () => {
-        // The passphrase is not in the database, so a restore replaces every option saying how this
-        // instance backs up and leaves the password those options are carried out with. Kept, the
-        // instance encrypts with a password belonging to a database that is no longer here.
+    it("takes on a restored backup's password without asking", async () => {
         await passphrase.storeBackupPassphrase("the previous database's");
 
         await passphrase.adoptBackupPassphrase("the restored database's");
-        expect(await passphrase.getBackupPassphrase()).toBe("the restored database's");
 
-        await passphrase.adoptBackupPassphrase(null);
-        expect(await passphrase.getBackupPassphrase()).toBeNull();
+        expect(await passphrase.getBackupPassphrase()).toBe("the restored database's");
+        expect(h.showMessageBox).not.toHaveBeenCalled();
     });
 });
 
@@ -184,7 +181,7 @@ describe("keyring availability", () => {
     ])("treats the keyring as unavailable when %s", async (_label, arrange) => {
         arrange();
 
-        expect(await passphrase.isKeyringAvailable()).toBe(false);
+        expect(await osKeyring.isKeyringAvailable()).toBe(false);
         expect(await passphrase.storeBackupPassphrase("hunter2")).toBe(false);
         expect(h.fileStore.size).toBe(0);
     });
@@ -192,7 +189,7 @@ describe("keyring availability", () => {
     it("accepts the Secret portal's key, which the Flatpak uses", async () => {
         h.keyTag = "v12";
 
-        expect(await passphrase.isKeyringAvailable()).toBe(true);
+        expect(await osKeyring.isKeyringAvailable()).toBe(true);
         expect(await passphrase.storeBackupPassphrase("hunter2")).toBe(true);
     });
 
@@ -200,7 +197,7 @@ describe("keyring availability", () => {
         Object.defineProperty(process, "platform", { value: "win32", configurable: true });
         h.keyTag = "v10";
 
-        expect(await passphrase.isKeyringAvailable()).toBe(true);
+        expect(await osKeyring.isKeyringAvailable()).toBe(true);
     });
 
     it("refuses an empty passphrase", async () => {

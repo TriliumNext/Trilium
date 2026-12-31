@@ -1,8 +1,12 @@
-import type { EntityChange } from "@triliumnext/commons";
+import type { BlobRow, EntityChange } from "@triliumnext/commons";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
+import BNotification from "../becca/entities/bnotification.js";
+import BNotificationChannelRecord from "../becca/entities/bnotification_channel_record.js";
+import BNotificationMark from "../becca/entities/bnotification_mark.js";
+import BNotificationPrivateText from "../becca/entities/bnotification_private_text.js";
 import dateUtils from "./utils/date.js";
 import entityChangesService from "./entity_changes.js";
 import events from "./events.js";
@@ -184,6 +188,21 @@ describe("entity_changes service (real DB)", () => {
                 getSql().getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes")
             );
         });
+
+        it("counts 0 in a database without the table, as on the setup screen", () => {
+            const sql = getSql();
+            sql.execute("ALTER TABLE entity_changes RENAME TO entity_changes_aside");
+            try {
+                entityChangesService.recalculateMaxEntityChangeId();
+                expect(entityChangesService.getMaxEntityChangeId()).toBe(0);
+            } finally {
+                sql.execute("ALTER TABLE entity_changes_aside RENAME TO entity_changes");
+            }
+
+            entityChangesService.recalculateMaxEntityChangeId();
+            expect(entityChangesService.getMaxEntityChangeId())
+                .toBe(sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes"));
+        });
     });
 
     describe("addEntityChangesForSector", () => {
@@ -263,6 +282,44 @@ describe("entity_changes service (real DB)", () => {
             );
             expect(unsyncedBlobs).toBe(0);
         });
+
+        it("rebuilds the entity changes of the four tables of notifications from becca", () => {
+            const at = "2026-11-27 12:00:00.000Z";
+            const later = "2026-11-27 13:00:00.000Z";
+            const entities = getContext().init(() => [
+                new BNotification({
+                    notificationId: "fillSpec0000000000001", id: "spec:fill", raisedAt: at,
+                    tag: null, noteId: null, category: "general", type: "standard",
+                    attentionLevel: "low", isSensitive: false, producer: "client",
+                    content: JSON.stringify({ v: 1 }), utcDateCreated: at, utcDateModified: later
+                }).save(),
+                new BNotificationMark({
+                    markId: "fillSpec0000000000001s", notificationId: "fillSpec0000000000001",
+                    kind: "seen", utcDateCreated: at
+                }).save(),
+                new BNotificationPrivateText({
+                    notificationId: "fillSpec0000000000001", content: JSON.stringify({ v: 1 }),
+                    utcDateCreated: at, utcDateModified: later
+                }).save(),
+                new BNotificationChannelRecord({
+                    recordId: "fillSpecRecord1", channelId: "fillSpecChannel1", kind: "status",
+                    content: "{}", utcDateCreated: at, utcDateModified: later
+                }).save()
+            ]);
+
+            getContext().init(() => entityChangesService.fillAllEntityChanges());
+
+            for (const [ entityName, entityId, entity, date ] of [
+                [ "notifications", "fillSpec0000000000001", entities[0], later ],
+                [ "notification_marks", "fillSpec0000000000001s", entities[1], at ],
+                [ "notification_private_texts", "fillSpec0000000000001", entities[2], later ],
+                [ "notification_channel_records", "fillSpecRecord1", entities[3], later ]
+            ] as const) {
+                expect(readRow(entityName, entityId), entityName).toMatchObject({
+                    hash: entity.generateHash(), isErased: 0, isSynced: 1, utcDateChanged: date
+                });
+            }
+        });
     });
 
     describe("edge cases", () => {
@@ -290,6 +347,27 @@ describe("entity_changes service (real DB)", () => {
             expect(after?.changeId).not.toBe(before?.changeId);
             expect(readRow("blobs", "noSuchBlob")).toBeNull();
             expect(entityChangesService.getMaxEntityChangeId()).toBe(max + 1);
+        });
+
+        it("dates the extracted text of a blob, so that it wins over the copies without it", () => {
+            const blobId = createNote().blobId ?? "";
+            const past = "2020-01-01 00:00:00.000Z";
+            getContext().init(() => {
+                getSql().execute("UPDATE blobs SET utcDateModified = ? WHERE blobId = ?", [ past, blobId ]);
+                entityChangesService.putBlobEntityChange(blobId);
+            });
+            const before = readRow("blobs", blobId);
+            expect(before?.utcDateChanged).toBe(past);
+
+            getContext().init(() => entityChangesService.putBlobTextRepresentation(blobId, "text of the picture"));
+
+            const after = readRow("blobs", blobId);
+            const blob = getSql().getRow<BlobRow>("SELECT * FROM blobs WHERE blobId = ?", [ blobId ]);
+            expect(blob.textRepresentation).toBe("text of the picture");
+            expect(after?.hash).not.toBe(before?.hash);
+            expect((after?.utcDateChanged ?? "") > past).toBe(true);
+            // Recording the blob again later keeps the date.
+            expect(blob.utcDateModified).toBe(after?.utcDateChanged);
         });
 
         it("re-queues the notes using the blobs of a re-queued blob sector", () => {

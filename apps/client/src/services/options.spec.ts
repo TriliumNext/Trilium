@@ -86,6 +86,15 @@ describe("Options service", () => {
         expect(put).not.toHaveBeenCalled();
     });
 
+    it("tells each listener of the option that set() writes, until it unsubscribes", () => {
+        const listener = vi.fn();
+        const unsubscribe = options.subscribe(listener);
+        options.set(k("str"), "told");
+        unsubscribe();
+        options.set(k("str"), "untold");
+        expect(listener).toHaveBeenCalledExactlyOnceWith("str");
+    });
+
     it("save() updates locally and PUTs only the changed key", async () => {
         const put = (server.put = vi.fn(async () => ({})) as typeof server.put);
         await options.save(k("str"), "saved");
@@ -190,6 +199,25 @@ describe("Options service", () => {
 
             expect(fresh.get(k("theme"))).toBe("next-dark");
             expect(get).not.toHaveBeenCalled();
+        } finally {
+            window.glob = previousGlob;
+            vi.doUnmock("./server.js");
+            vi.resetModules();
+        }
+    });
+
+    it("asks for no options on the setup screen, which has no database to read them from", async () => {
+        vi.resetModules();
+        const get = vi.fn(async () => ({}));
+        vi.doMock("./server.js", () => ({ default: { get } }));
+        const previousGlob = window.glob;
+        window.glob = { ...window.glob, dbInitialized: false };
+        try {
+            const fresh = (await import("./options.js")).default;
+            await fresh.initializedPromise;
+
+            expect(get).not.toHaveBeenCalled();
+            expect(fresh.getNames()).toEqual([]);
         } finally {
             window.glob = previousGlob;
             vi.doUnmock("./server.js");

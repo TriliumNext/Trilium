@@ -1,6 +1,6 @@
 import type { NoteType, NoteTypeId, TemplatesResponse } from "@triliumnext/commons";
 import { buildNoteTypeId, buildTemplateId } from "@triliumnext/commons/src/lib/note_type_ids.js";
-import { getCodeLanguageIcon } from "@triliumnext/commons/src/lib/notes.js";
+import { getCodeLanguageIcon, HANDWRITING_MIME, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
 
 import appContext from "../components/app_context.js";
 import type FNote from "../entities/fnote.js";
@@ -8,6 +8,7 @@ import type { MenuCommandItem, MenuItem, MenuItemBadge, MenuSeparatorItem } from
 import type { TreeCommandNames } from "../menus/tree_context_menu.js";
 import { isExperimentalFeatureEnabled } from "./experimental_features.js";
 import { getNotePresetItems } from "./note_presets.js";
+import { pluginNoteTypeMappings } from "../plugins/plugins.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import mimeTypes from "./mime_types.js";
@@ -44,7 +45,8 @@ export const NOTE_TYPES: NoteTypeMapping[] = [
     { type: "book", mime: "", title: t("note_types.book"), icon: "bx-book" },
 
     // Graphic notes
-    { type: "canvas", mime: "application/json", title: t("note_types.canvas"), icon: "bx-pen" },
+    { type: "canvas", mime: "application/json", title: t("note_types.canvas"), icon: "bx-chalkboard" },
+    { type: "code", mime: HANDWRITING_MIME, title: t("note_types.handwriting"), icon: "bx-pencil", isBeta: true, isNew: true },
     { type: "mermaid", mime: "text/mermaid", title: t("note_types.mermaid-diagram"), icon: "bx-selection" },
 
     // Map notes
@@ -54,7 +56,7 @@ export const NOTE_TYPES: NoteTypeMapping[] = [
 
     // Misc note types
     { type: "llmChat", mime: "application/json", title: t("note_types.llm-chat"), icon: "bx-message-square-dots" },
-    { type: "render", mime: "", title: t("note_types.render-note"), icon: "bx-extension" },
+    { type: "render", mime: "", title: t("note_types.render-note"), icon: "bx-detail" },
     { type: "search", title: t("note_types.saved-search"), icon: "bx-file-find", static: true },
     { type: "webView", mime: "", title: t("note_types.web-view"), icon: "bx-globe-alt" },
 
@@ -68,18 +70,37 @@ export const NOTE_TYPES: NoteTypeMapping[] = [
     { type: "file", title: t("note_types.file"), reserved: true },
     { type: "image", title: t("note_types.image"), reserved: true },
     { type: "launcher", mime: "", title: t("note_types.launcher"), reserved: true },
+    // Stands for the note types of plugins that are not installed; `pluginNoteTypeMappings` holds the installed ones.
+    { type: "plugin", title: t("note_types.plugin"), icon: "bx-extension", reserved: true }
 ];
+
+/**
+ * The {@link NOTE_TYPES} entry of a note of `type` and `mime`. Code, Markdown and Handwriting are all
+ * `type: "code"`, so the mime picks among them.
+ */
+export function findNoteTypeMapping(type: string, mime?: string | null) {
+    if (type === "plugin") {
+        return pluginNoteTypeMappings.find((nt) => nt.mime === mime) ?? NOTE_TYPES.find((nt) => nt.type === "plugin");
+    }
+    if (type !== "code") return NOTE_TYPES.find((nt) => nt.type === type);
+    const entryMime = mime === HANDWRITING_MIME ? HANDWRITING_MIME
+        : mime && isMarkdownMime(mime) ? MARKDOWN_NOTE_TYPE_MIME
+            : "text/plain";
+    return NOTE_TYPES.find((nt) => nt.type === "code" && nt.mime === entryMime);
+}
 
 /**
  * Whether a {@link NOTE_TYPES} entry names the type `note` already has, so a menu can tick it.
  *
- * Code and Markdown are both `type: "code"`, so comparing types alone marks both of them for any
- * code note; the note's mime is what tells the two entries apart.
+ * Code, Markdown and Handwriting are all `type: "code"`, so comparing types alone marks all of
+ * them for any code note; the note's mime is what tells the entries apart.
  */
 export function isCurrentNoteType(entry: Pick<NoteTypeMapping, "type" | "mime">, note: FNote | null | undefined) {
     if (!note || entry.type !== note.type) return false;
+    if (entry.type === "plugin") return entry.mime === note.mime;
     if (entry.type !== "code") return true;
-    return note.isMarkdown() === (entry.mime === MARKDOWN_NOTE_TYPE_MIME);
+    return note.isMarkdown() === (entry.mime === MARKDOWN_NOTE_TYPE_MIME)
+        && note.isHandwriting() === (entry.mime === HANDWRITING_MIME);
 }
 
 /**
@@ -124,7 +145,7 @@ export type NoteTypeOptionGroup = "type" | "builtin" | "user";
 export async function getNoteTypeOptions(): Promise<NoteTypeOption[]> {
     const { builtInTemplateNotes, userTemplateNotes } = await loadNoteTypeData();
 
-    const types = NOTE_TYPES
+    const types = [ ...NOTE_TYPES, ...pluginNoteTypeMappings ]
         .filter((mapping) => !mapping.reserved && mapping.type !== "book")
         .filter((mapping) => mapping.type !== "llmChat" || isExperimentalFeatureEnabled("llm"))
         .map<NoteTypeOption>((mapping) => ({
@@ -263,6 +284,7 @@ function buildNoteTypeItems(data: NoteTypeData, command?: TreeCommandNames) {
         if (items.length > 0) items.push(SEPARATOR);
         items.push(...groupItems);
     }
+    items.push(...withLeading(SEPARATOR, blankTypes.filter((blankType) => blankType.type === "plugin")));
 
     const collections = builtIn("collection");
     items.push(...withLeading(SEPARATOR, builtIn("other")), SEPARATOR);
@@ -290,7 +312,7 @@ function buildNoteTypeItems(data: NoteTypeData, command?: TreeCommandNames) {
  */
 const MENU_GROUPS: Pick<NoteTypeMapping, "type" | "mime">[][] = [
     [ { type: "text" }, { type: "code", mime: MARKDOWN_NOTE_TYPE_MIME }, { type: "code", mime: "text/plain" }, { type: "spreadsheet" }, { type: "llmChat" } ],
-    [ { type: "canvas" }, { type: "mermaid" }, { type: "mindMap" }, { type: "relationMap" } ]
+    [ { type: "canvas" }, { type: "code", mime: HANDWRITING_MIME }, { type: "mermaid" }, { type: "mindMap" }, { type: "relationMap" } ]
 ];
 const MORE_GROUP: Pick<NoteTypeMapping, "type" | "mime">[] = [
     { type: "noteMap" }, { type: "render" }, { type: "search" }, { type: "webView" }
@@ -302,12 +324,13 @@ async function getNoteTypeItems(command?: TreeCommandNames) {
 }
 
 function getBlankNoteTypes(command?: TreeCommandNames): MenuCommandItem<TreeCommandNames>[] {
-    return NOTE_TYPES
+    return [ ...NOTE_TYPES, ...pluginNoteTypeMappings ]
         .filter((nt) => !nt.reserved && nt.type !== "book")
         .filter((nt) => nt.type !== "llmChat" || isExperimentalFeatureEnabled("llm"))
         .map((nt) => {
             const menuItem: MenuCommandItem<TreeCommandNames> = {
-                title: nt.title,
+                // A menu renders titles as HTML, and a plugin's title comes from its manifest.
+                title: nt.type === "plugin" ? escapeHtml(nt.title) : nt.title,
                 command,
                 type: nt.type,
                 mime: nt.mime,

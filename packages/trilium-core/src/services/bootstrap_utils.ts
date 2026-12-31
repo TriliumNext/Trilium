@@ -1,12 +1,16 @@
-import { BootstrapDefinition, buildFontCss, type OptionMap } from "@triliumnext/commons";
+import {
+    BootstrapDefinition, buildFontCss, type NoteBootstrapItems, type OptionMap
+} from "@triliumnext/commons";
 import { getSql } from "./sql";
 import protected_session from "./protected_session";
 import {
-    generateIconPackFontCss, generateIconPackGlyphCss, generateIconRegistry, getIconPacks, MIME_TO_EXTENSION_MAPPINGS,
+    BOXICONS_ICON_PACK, generateIconPackFontCss, generateIconPackGlyphCss, generateIconRegistry, getIconPacks,
+    MIME_TO_EXTENSION_MAPPINGS,
     type ProcessedIconPack
 } from "./icon_packs";
 import { generateTaskStateCss } from "./task_states";
 import optionService from "./options";
+import { hasAllDefaultOptions } from "./options_init";
 import { getCurrentLocale } from "./i18n";
 import attributes from "./attributes";
 import BNote from "../becca/entities/bnote";
@@ -14,7 +18,7 @@ import { getPlatform } from "./platform";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
 import { getSetupTargetScreen, hasExistingData, isSetupRequested } from "./setup_mode";
 import sqlInit from "./sql_init";
-import { md5 } from "./utils/index";
+import { hashedBlobId, isEInkDevice, md5 } from "./utils/index";
 
 export default function getSharedBootstrapItems(assetPath: string, dbInitialized: boolean) {
     const sql = getSql();
@@ -46,19 +50,22 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
 
     // Setup not yet finished.
     if (!dbInitialized) {
+        // No option exists yet, so an e-ink device shows the theme the E-ink mode will default to.
+        const theme = isEInkDevice() ? "eink" : "next";
         return {
             ...commonItems,
-            theme: "next",
+            theme,
             themeCssUrl: false as const,
             themeUseNextAsBase: "next" as const,
             appCssNoteIds: [],
-            preloadFonts: getPreloadFonts(assetPath, "next", undefined, null),
+            preloadFonts: getPreloadFonts(assetPath, theme, undefined, null),
         };
     }
 
     // Database initialized.
     const options = optionService.getOptionMap();
-    const theme = options.theme;
+    // The E-ink mode shows its own theme over the chosen one.
+    const theme = options.eInkMode === "true" ? "eink" : options.theme;
     const themeNote = attributes.getNoteWithLabel("appTheme", theme);
     const themeUseNextAsBase = themeNote?.getAttributeValue("label", "appThemeBase") ?? undefined;
 
@@ -68,6 +75,7 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
         layoutOrientation: options.layoutOrientation as "vertical" | "horizontal",
         maxEntityChangeIdAtLoad: sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes"),
         maxEntityChangeSyncIdAtLoad: sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1"),
+        documentIdHash: hashedBlobId(`trilium:notification-tabs:${options.documentId}`),
         isProtectedSessionAvailable: protected_session.isProtectedSessionAvailable(),
         theme,
         themeBase: themeUseNextAsBase as "next" | "next-light" | "next-dark" | undefined,
@@ -78,6 +86,26 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
         preloadFonts: getPreloadFonts(assetPath, theme, themeUseNextAsBase, options),
         fontCss: buildFontCss(options),
     }
+}
+
+/**
+ * Whether `/bootstrap` can be answered from the database alone, before Becca loads the notes. The
+ * stylesheet of a custom theme is a note, and showing the app without it would change its look.
+ */
+export function canBootstrapWithoutNotes() {
+    const platform = getPlatform();
+    if (!sqlInit.isDbInitialized() || platform.getEnv("TRILIUM_SAFE_MODE")
+        || platform.getEnv("TRILIUM_START_NOTE_ID") || !hasAllDefaultOptions()) {
+        return false;
+    }
+
+    const options = optionService.getOptionMap();
+    return options.eInkMode === "true" || BUILT_IN_THEMES.includes(options.theme);
+}
+
+/** The bootstrap items that come from notes, for a client that started before Becca loaded them. */
+export function getNoteBootstrapItems(assetPath: string): NoteBootstrapItems {
+    return { ...getIconConfig(assetPath), appCssNoteIds: getAppCssNoteIds() };
 }
 
 export function getIconConfig(assetPath: string): Pick<BootstrapDefinition, "iconPacks" | "iconPackCss" | "iconPackGlyphCssUrl"> {
@@ -114,13 +142,7 @@ function getIconPackFontUrl(iconPack: ProcessedIconPack, assetPath: string) {
  * `--tree-font-family` and `--detail-font-family` follow that variable.
  */
 function getPreloadFonts(assetPath: string, theme: string, themeBase: string | undefined, options: OptionMap | null) {
-    const fonts: string[] = [];
-
-    const boxicons = getIconPacks().find((iconPack) => iconPack.builtin && iconPack.fontAttachmentId === "boxicons");
-    /* v8 ignore else -- `getIconPacks()` always lists the built-in Boxicons pack */
-    if (boxicons) {
-        fonts.push(getIconPackFontUrl(boxicons, assetPath));
-    }
+    const fonts = [ getIconPackFontUrl(BOXICONS_ICON_PACK, assetPath) ];
 
     const isNextBased = isNextTheme(theme) || isNextTheme(themeBase);
     const mainFontOverridden = options?.overrideThemeFonts === "true" && options.mainFontFamily !== "theme";
@@ -131,7 +153,10 @@ function getPreloadFonts(assetPath: string, theme: string, themeBase: string | u
     return fonts;
 }
 
-const NEXT_THEMES = [ "next", "next-light", "next-dark" ];
+/** The themes that {@link getThemeCssUrl} resolves without a note. */
+const BUILT_IN_THEMES = [ "auto", "light", "dark", "next", "next-light", "next-dark", "eink" ];
+
+const NEXT_THEMES = [ "next", "next-light", "next-dark", "eink" ];
 
 function isNextTheme(theme: string | undefined) {
     return !!theme && NEXT_THEMES.includes(theme);
@@ -164,6 +189,8 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
         return `${assetPath}/stylesheets/theme-next-light.css`;
     } else if (theme === "next-dark") {
         return `${assetPath}/stylesheets/theme-next-dark.css`;
+    } else if (theme === "eink") {
+        return `${assetPath}/stylesheets/theme-eink.css`;
     } else if (!getPlatform().getEnv("TRILIUM_SAFE_MODE") && themeNote) {
         return `api/notes/download/${themeNote.noteId}`;
     }
@@ -172,7 +199,7 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
 }
 
 function getCustomThemeCssUrl(theme: string, themeNote: BNote | null) {
-    if (["auto", "light", "dark", "next", "next-light", "next-dark"].includes(theme)) {
+    if (["auto", "light", "dark", "next", "next-light", "next-dark", "eink"].includes(theme)) {
         return undefined;
     }
 

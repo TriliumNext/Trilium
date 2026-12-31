@@ -57,6 +57,11 @@ body.mobile .hide-keyboard-button {
     }
 }
 
+/* Wins over the inline `bottom` of `usePositioningOniOS()`. */
+body.mobile .hide-keyboard-button.above-bar {
+    bottom: var(--keyboard-bar-lift, 0) !important;
+}
+
 body.mobile[dir="rtl"] .hide-keyboard-button {
     right: auto;
     left: var(--safe-area-inset-left, env(safe-area-inset-left));

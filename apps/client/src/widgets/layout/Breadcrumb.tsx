@@ -243,7 +243,10 @@ export function buildChildNoteItems(childNotes: FNote[], props: BreadcrumbSepara
     items.push({
         title: t("breadcrumb.create_new_note"),
         uiIcon: "bx bx-plus",
-        handler: () => note_create.createNote(notePath, { activate: true })
+        handler: () => note_create.createNote(notePath, {
+            activate: true,
+            isProtected: froca.getNoteFromCache(tree.getNoteIdFromUrl(notePath) ?? "")?.isProtected
+        })
     });
     return items;
 }

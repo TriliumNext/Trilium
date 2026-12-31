@@ -1,4 +1,6 @@
 import "./ReadOnlyText.css";
+// Code blocks take the size of their previews before the module of the previews loads.
+import "@triliumnext/codemirror/src/code_preview.css";
 // The editor's own stylesheets rather than the separately built ckeditor-content.css, which
 // conflicts with them when both load (https://github.com/zadam/trilium/issues/1590).
 import "@triliumnext/ckeditor5/src/styles.js";
@@ -27,19 +29,24 @@ import { t } from "../../../services/i18n";
 import { applyNoteImageVersions } from "../../../services/image_urls";
 import { applyLinkEmbeds } from "../../../services/link_embed";
 import { trackPendingRender } from "../../../services/pending_renders";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import { formatCodeBlocks } from "../../../services/syntax_highlight";
+import { countHtml } from "../../../services/text_counter";
 import { isContentRightToLeft } from "../../../utils/formatters";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useSyncedRef } from "../../react/hooks/dom";
 import { useNoteBlob, useNoteLabel } from "../../react/hooks/note";
-import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useTriliumOption } from "../../react/hooks/options";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
 import { RawHtmlBlock } from "../../react/RawHtml";
 import { mountScrollableLabel } from "../../react/ScrollableLabel";
+import { useScrollRailHighlights } from "../../scroll_rail_markers";
 import { TypeWidgetProps } from "../type_widget";
 import { hasSourceEmbedBoxes, prepareEmbedBoxes } from "./embed_boxes";
 import { applyReferenceLinks } from "./read_only_helper";
+import { countRenderedSelection } from "./text_selection";
 import { refreshEmbeddedNote, setupImageOpening, watchContentEmbeds } from "./utils";
 
 export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent, isVisible }: TypeWidgetProps) {
@@ -74,11 +81,22 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
         if (blob) consumeSearchTerms(noteContext, ntxId);
     }, [blob]);
     useSearchTermsConsumer(note, noteContext, ntxId);
+    useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
+        () => readOnlyContentRef.current);
+    const html = useMemo(() => sanitizeNoteContentHtml(blob?.content ?? ""), [ blob?.content ]);
+    const isRendered = () => renderedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters({ note, noteContext, isVisible }, {
+        countText: (getLinkText) => (isRendered() ? countHtml(html, getLinkText) : null),
+        countSelection: () => (
+            isRendered() ? countRenderedSelection(readOnlyContentRef.current) : null
+        )
+    }, note.noteId);
+    useEffect(refreshCounts, [ blob ]);
 
     return (
         <>
             <ReadOnlyTextContent
-                html={blob?.content ?? ""}
+                html={html}
                 blobId={blob?.blobId}
                 noteId={note.noteId}
                 ntxId={ntxId}
@@ -109,6 +127,8 @@ interface ReadOnlyTextContentProps {
      * keeping the last drawing while the next renders, instead of in an embed box each.
      */
     isChanging?: boolean;
+    /** Whether the code blocks show as static HTML instead of in a code editor each. */
+    hasStaticCode?: boolean;
     /**
      * Whether the headings can be collapsed, starting from their saved state. A toggle is not
      * saved and lasts until `html` renders again.
@@ -119,21 +139,14 @@ interface ReadOnlyTextContentProps {
 /**
  * Renders arbitrary CKEditor-style HTML with the same pipeline as {@link ReadOnlyText}:
  * mermaid rewriting, inline mermaid, embed expansion, KaTeX math, reference-link
- * titles, tabs, code-block syntax highlighting, and image click handling. Transforms re-run
- * whenever `html` changes.
+ * titles, tabs, code blocks, and image click handling. Transforms re-run whenever `html` changes.
  */
 export function ReadOnlyTextContent({
     html, blobId, noteId, ntxId, dir, className, contentRef: externalContentRef,
-    isChanging = false, canCollapseHeadings = false
+    isChanging = false, hasStaticCode = false, canCollapseHeadings = false
 }: ReadOnlyTextContentProps) {
     const hasEmbedBoxes = hasSourceEmbedBoxes(isChanging);
     const contentRef = useSyncedRef(externalContentRef);
-    const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
-
-    useEffect(() => {
-        document.body.style.setProperty("--code-block-tab-width", codeBlockTabWidth || "4");
-    }, [codeBlockTabWidth]);
 
     // Apply necessary transforms. Runs in a layout effect so the synchronous
     // DOM mutations (mermaid rewrite + cached-SVG repaint, math, etc.) happen
@@ -147,17 +160,17 @@ export function ReadOnlyTextContent({
             appContext.triggerEvent("contentElRefreshed", { ntxId, contentEl: container });
         }
 
-        // The passes that lazily load their library (mermaid, highlight.js) — plus embedded notes,
+        // The passes that lazily load their library (mermaid, CodeMirror) — plus embedded notes,
         // which render a whole note of their own — finish after this effect returns. On screen they
         // simply paint when ready; a caller that snapshots the DOM instead (printing) has to wait for
         // them, so the work is registered rather than dropped on the floor.
         const loadEmbedBoxes = prepareEmbedBoxes(container, {
-            seenNoteIds: new Set(), hostNoteId: noteId, isChanging
+            seenNoteIds: new Set(), hostNoteId: noteId, isChanging, hasStaticCode
         });
         trackPendingRender(container, Promise.all([
             applyLinkEmbeds(container),
             applyReferenceLinks(container, noteId),
-            formatCodeBlocks($(container)),
+            formatCodeBlocks(container, isChanging),
             applyMath(container),
             // Last, so that no pass above reaches into the content of the boxes.
             loadEmbedBoxes()
@@ -220,7 +233,10 @@ export function ReadOnlyTextContent({
             // The drawings in place replace the code blocks, which the embed boxes need again.
             key={hasEmbedBoxes ? "embeds" : "drawings"}
             containerRef={contentRef}
-            className={clsx("note-detail-readonly-text-content ck-content use-tn-links selectable-text", codeBlockWordWrap && "word-wrap", className)}
+            className={clsx(
+                "note-detail-readonly-text-content ck-content use-tn-links selectable-text",
+                className
+            )}
             tabindex={100}
             dir={dir}
             html={html}
@@ -247,10 +263,10 @@ async function applyMath(container: HTMLDivElement) {
     }
 
     // KaTeX is heavy, so the math service only loads for content with formulas.
-    const { renderMathInElement } = await import("../../../services/math");
+    const { isTrustedCommand, renderMathInElement } = await import("../../../services/math");
     for (const equation of equations) {
         // throwOnError: false renders invalid formulas as an inline red error (with the
         // parse message as a tooltip) instead of throwing and logging to the console.
-        renderMathInElement(equation, { trust: true, throwOnError: false });
+        renderMathInElement(equation, { trust: isTrustedCommand, throwOnError: false });
     }
 }

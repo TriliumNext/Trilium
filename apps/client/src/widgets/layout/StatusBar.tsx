@@ -3,9 +3,10 @@ import "./StatusBar.css";
 import type { Tooltip } from "bootstrap";
 import clsx from "clsx";
 import { createPortal } from "preact";
-import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../components/app_context";
+import Component from "../../components/component";
 import type NoteContext from "../../components/note_context";
 import type FNote from "../../entities/fnote";
 import { partitionAttachmentsByGroup } from "../../services/attachment_groups";
@@ -43,6 +44,7 @@ export interface StatusBarContext {
 const loadPanels = () => import("./StatusBarPanels");
 const loadAttributesPane = () => import("./StatusBarAttributes");
 const loadCodeItems = () => import("./StatusBarCode");
+const loadWordCount = () => import("./WordCount");
 const loadContentLanguages = () => import("../dialogs/content_languages");
 const loadBacklinks = () => import("../sidebar/Backlinks");
 const loadNotePaths = () => import("../sidebar/NotePaths");
@@ -72,6 +74,7 @@ export default function StatusBar() {
     const shownVim = useGetContextDataFrom(noteContext, "vimMode");
     const [ isVimModeOptionOn ] = useTriliumOptionBool("textNoteVimModeEnabled");
     const isVimBadgeShown = !!shownVim && isVimModeOptionOn;
+    const [ isWordCountOn ] = useTriliumOptionBool("textNoteWordCountEnabled");
     const vimMessage = vimStatus?.message;
     const vimHints = vimStatus?.hints;
 
@@ -102,12 +105,17 @@ export default function StatusBar() {
                             <VimModeBadge note={context.note} ntxId={context.noteContext.ntxId} />
                         )}
                         {vimStatus && <VimStatusLine status={vimStatus} vim={shownVim} />}
-                        {noteType === "code" && (
+                        {noteType === "code" && !context.note.isHandwriting() && (
                             <WithLazyModule load={loadCodeItems}>
                                 {({ default: CodeItems }) => <CodeItems {...context} />}
                             </WithLazyModule>
                         )}
                         <LanguageSwitcher {...context} />
+                        {isWordCountOn && (
+                            <WithLazyModule load={loadWordCount}>
+                                {({ default: WordCount }) => <WordCount {...context} />}
+                            </WithLazyModule>
+                        )}
                         {!isHiddenNote && <NotePaths {...context} />}
                         {canEditAttributes && <AttributesButton {...attributesContext} />}
                         <AttachmentCount {...context} />
@@ -157,13 +165,15 @@ export function StatusBarDropdown({ children, icon, text, buttonClassName, dropd
 
 interface StatusBarButtonBaseProps {
     className?: string;
-    icon: string;
+    icon?: string;
     title: string;
     text: string | number;
     disabled?: boolean;
     active?: boolean;
     /** Starts loading what the button opens, as the pointer or the focus reaches it. */
     preload?: () => void;
+    /** Whether a press leaves the focus and the selection where they are, as in the editor. */
+    keepsFocus?: boolean;
 }
 
 type StatusBarButtonWithCommand = StatusBarButtonBaseProps & { triggerCommand: CommandNames; };
@@ -177,10 +187,14 @@ export const TOOLTIP_OPTIONS: Partial<Tooltip.Options> = {
     animation: false
 };
 
-function StatusBarButton({ className, icon, text, title, active, preload, ...restProps }: StatusBarButtonWithCommand | StatusBarButtonWithClick) {
+export function StatusBarButton({
+    className, icon, text, title, active, preload, keepsFocus, ...restProps
+}: StatusBarButtonWithCommand | StatusBarButtonWithClick) {
     const parentComponent = useContext(ParentComponent);
     const buttonRef = useRef<HTMLButtonElement>(null);
-    useStaticTooltip(buttonRef, { ...TOOLTIP_OPTIONS, title });
+    // `useStaticTooltip()` rebuilds the tooltip when its config changes.
+    const tooltipOptions = useMemo(() => ({ ...TOOLTIP_OPTIONS, title }), [ title ]);
+    useStaticTooltip(buttonRef, tooltipOptions);
 
     return (
         <button
@@ -189,6 +203,7 @@ function StatusBarButton({ className, icon, text, title, active, preload, ...res
             type="button"
             onPointerEnter={preload}
             onFocus={preload}
+            onMouseDown={keepsFocus ? (event) => event.preventDefault() : undefined}
             onClick={() => {
                 if ("triggerCommand" in restProps) {
                     parentComponent?.triggerCommand(restProps.triggerCommand);
@@ -197,7 +212,8 @@ function StatusBarButton({ className, icon, text, title, active, preload, ...res
                 }
             }}
         >
-            <Icon icon={icon} />&nbsp;<span className="text">{text}</span>
+            {icon && <><Icon icon={icon} />&nbsp;</>}
+            <span className="text">{text}</span>
         </button>
     );
 }
@@ -397,8 +413,19 @@ function getAttributeCount(note: FNote) {
 /**
  * Loads the attributes panel the first time it opens, and keeps it mounted afterwards so that the
  * imperative handlers of its editor keep working.
+ *
+ * The panel's own `Component` holds the editor's command handlers, since the bar's parent can be
+ * `appContext`, whose `triggerCommand()` does not look at its own methods.
  */
 function AttributesPane({ note, noteContext, attributesShown, setAttributesShown }: AttributesProps) {
+    const parentComponent = useContext(ParentComponent);
+    const [ host ] = useState(() => new Component());
+    useLayoutEffect(() => {
+        if (!parentComponent) return;
+        parentComponent.child(host);
+        return () => parentComponent.removeChild(host);
+    }, [ parentComponent, host ]);
+
     const [ isMounted, setMounted ] = useState(false);
     useEffect(() => {
         if (attributesShown) {
@@ -419,13 +446,15 @@ function AttributesPane({ note, noteContext, attributesShown, setAttributesShown
     return (isMounted &&
         <WithLazyModule load={loadAttributesPane}>
             {({ default: Pane }) => (
-                <Pane
-                    note={note}
-                    noteContext={noteContext}
-                    attributesShown={attributesShown}
-                    setAttributesShown={setAttributesShown}
-                    initialCommand={initialCommand}
-                />
+                <ParentComponent.Provider value={host}>
+                    <Pane
+                        note={note}
+                        noteContext={noteContext}
+                        attributesShown={attributesShown}
+                        setAttributesShown={setAttributesShown}
+                        initialCommand={initialCommand}
+                    />
+                </ParentComponent.Provider>
             )}
         </WithLazyModule>
     );

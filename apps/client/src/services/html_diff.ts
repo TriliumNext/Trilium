@@ -122,7 +122,7 @@ function toKey(token: string) {
     if (!isTag(token)) {
         return token;
     }
-    const name = /^<\/?[^\s>/]*/.exec(token)?.[0] ?? token;
+    const name = token.replace(/^(<\/?[^\s>/]*)[\s\S]*$/, "$1");
     return name + (token.endsWith("/>") ? "/>" : ">");
 }
 

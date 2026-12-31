@@ -164,6 +164,19 @@ describe("importNotes ws handler", () => {
         expect(toastService.showError).toHaveBeenCalledWith("boom");
     });
 
+    it("reports the same task again once its guard is released", async () => {
+        vi.useFakeTimers();
+        try {
+            await handler()({ type: "taskError", taskType: "importNotes", taskId: "releasedT", message: "first" } as any);
+            vi.advanceTimersByTime(60_000);
+            await handler()({ type: "taskError", taskType: "importNotes", taskId: "releasedT", message: "second" } as any);
+            expect((toastService.showError as any).mock.calls).toEqual([ [ "first" ], [ "second" ] ]);
+        } finally {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        }
+    });
+
     it("shows a persistent count-only progress toast when no total is reported", async () => {
         await handler()({ type: "taskProgressCount", taskType: "importNotes", taskId: "t2", progressCount: 3 } as any);
         expect(toastService.showPersistent).toHaveBeenCalledTimes(1);
@@ -384,6 +397,13 @@ describe("export ws handler", () => {
         expect(toast.progress).toBeUndefined();
         // The terminal toast re-enables dismissal, overriding the progress toast's value via the merge.
         expect(toast.dismissible).toBe(true);
+    });
+
+    it("ignores an export message of another type", async () => {
+        await handler()({ type: "taskStarted", taskType: "export", taskId: "e4" } as any);
+        expect(toastService.showPersistent).not.toHaveBeenCalled();
+        expect(toastService.showError).not.toHaveBeenCalled();
+        expect(toastService.closePersistent).not.toHaveBeenCalled();
     });
 });
 

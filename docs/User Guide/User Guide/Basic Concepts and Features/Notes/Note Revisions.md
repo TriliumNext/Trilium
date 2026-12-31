@@ -18,8 +18,10 @@ To display the revisions, press the <a class="reference-link" href="../UI%20Ele
     *   <span class="tn-icon bx bx-save"></span> Saving a new revision now.
     *   Checking the interval and limit for this note (see below).
     *   <span class="tn-icon bx bx-trash"></span> Deleting all the revisions of this note.
-*   For supported notes (text, code), changes are highlighted. This behavior can be toggled via the _Highlight changes_ at the top of the dialog.
+*   For supported notes (text, code, Mermaid diagrams), changes are highlighted. This behavior can be toggled via the _Highlight changes_ at the top of the dialog.
     *   The highlighted changes are relative to the **current state of the note**, not to the revision prior to this one.
+    *   A revision that differs too much from the current note is shown without highlighting, under a notice.
+*   Drawn notes (handwriting, canvas, mind maps and spreadsheets) show a picture of the revision instead.
 *   For any given revision, the buttons on the top-right allow operating on it:
     *   <span class="tn-icon bx bx-trash"></span> Deleting the revision.
     *   <span class="tn-icon bx bx-download"></span> Downloading the revision locally.

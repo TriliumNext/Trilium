@@ -1,0 +1,97 @@
+:where(:root) {
+    --picker-buttons-border-color: var(--main-border-color);
+    --picker-buttons-color: var(--muted-text-color);
+    --picker-buttons-hover-color: var(--calendar-color, var(--main-text-color));
+    --picker-buttons-pressed-background:
+        var(--calendar-day-highlight-background, var(--more-accented-background-color));
+
+    --picker-round-button-color: var(--opaque-icon-button-color, var(--main-text-color));
+    --picker-round-button-background:
+        var(--opaque-icon-button-background, var(--accented-background-color));
+    --picker-round-button-backdrop-filter: var(--opaque-icon-button-backdrop-filter, none);
+    --picker-round-button-hover-color:
+        var(--opaque-icon-button-hover-color, var(--main-text-color));
+    --picker-round-button-hover-background:
+        var(--opaque-icon-button-hover-background-color, var(--more-accented-background-color));
+}
+
+.calendar-dropdown-widget .picker-buttons {
+    --picker-buttons-gap: 10px;
+    --picker-round-button-size: 32px;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--picker-buttons-gap);
+    margin-top: 6px;
+    border-top: 1px solid var(--picker-buttons-border-color);
+    padding-top: 6px;
+
+    .picker-presets {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        scroll-padding-inline: var(--scroll-fade-size, 20px);
+
+        &:not(:last-child) {
+            margin-inline-end: auto;
+        }
+
+        > * {
+            flex-shrink: 0;
+        }
+    }
+
+    .btn {
+        padding: 2px 8px;
+        min-width: unset;
+        color: var(--picker-buttons-color);
+        font-size: 0.85em;
+
+        &:hover,
+        &.active {
+            color: var(--picker-buttons-hover-color);
+        }
+
+        &.active {
+            background: var(--picker-buttons-pressed-background);
+        }
+    }
+
+    .icon-action.picker-round-button {
+        --icon-button-size: var(--picker-round-button-size);
+        --icon-button-icon-ratio: 0.65;
+
+        display: flex;
+        flex-shrink: 0;
+        justify-content: center;
+        align-items: center;
+        border: 0;
+        border-radius: 50%;
+        padding: 0;
+        width: var(--icon-button-size);
+        height: var(--icon-button-size);
+        color: var(--picker-round-button-color);
+        background: var(--picker-round-button-background);
+        backdrop-filter: var(--picker-round-button-backdrop-filter);
+        font-size: calc(var(--icon-button-size) * var(--icon-button-icon-ratio));
+
+        &:hover {
+            color: var(--picker-round-button-hover-color);
+            background: var(--picker-round-button-hover-background);
+        }
+    }
+
+    body.mobile & {
+        --picker-buttons-gap: 20px;
+        --picker-round-button-size: 48px;
+    }
+}
+
+/* The 8px is the padding of `.date-picker` (DatePicker.css) and `.time-picker` (TimePicker.css). */
+.tn-picker-submenu .calendar-dropdown-widget .picker-buttons {
+    --picker-buttons-border-color: var(--menu-item-delimiter-color, var(--main-border-color));
+    --picker-buttons-bleed: calc(var(--tn-popup-padding, 0px) + 8px);
+    margin-inline: calc(0px - var(--picker-buttons-bleed));
+    padding-inline: var(--picker-buttons-bleed);
+}

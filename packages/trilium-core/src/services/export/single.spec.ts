@@ -1,4 +1,6 @@
+import { DOCX_MIME } from "@triliumnext/commons";
 import type { Response } from "../../http_interface";
+import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -9,7 +11,7 @@ import type { ExportFormat } from "../../meta.js";
 import TaskContext from "../task_context.js";
 import { buildNote } from "../../test/becca_easy_mocking.js";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../virtual_notes.js";
-import singleExportService, { mapByNoteType } from "./single.js";
+import singleExportService, { mapByNoteType, type SingleExportFormat } from "./single.js";
 
 describe("Note type mappings", () => {
     it("supports mermaid note", () => {
@@ -82,13 +84,13 @@ describe("Note type mappings", () => {
         expect(result.payload).toBe(content);
     });
 
-    it("exports mind map notes as their JSON content with a .json extension", () => {
+    it("exports mind map notes as their JSON content with a .triliummind extension", () => {
         const content = JSON.stringify({ nodeData: { id: "root", topic: "Root", children: [] } });
         const note = buildNote({ type: "mindMap", mime: "application/json", title: "Mind map" });
         for (const format of [ "html", "markdown" ] as ExportFormat[]) {
             expect(mapByNoteType(note, content, format)).toMatchObject({
                 payload: content,
-                extension: "json",
+                extension: "triliummind",
                 mime: "application/json"
             });
         }
@@ -109,32 +111,17 @@ describe("Note type mappings", () => {
         expect(mapByNoteType(webView, "x", "html")).toMatchObject({ extension: "dat", mime: "text/html" });
     });
 
-    it("exports markdown code notes with a .md extension", () => {
-        // `mime-types` doesn't recognize Trilium's custom `text/x-markdown`;
-        // without the explicit fallback this was exporting as `.code`.
-        for (const mime of [ "text/x-markdown", "text/markdown", "text/x-gfm" ]) {
-            const note = buildNote({ type: "code", mime, title: "Doc" });
-            expect(mapByNoteType(note, "# hi", "markdown")).toMatchObject({
-                extension: "md",
-                mime
-            });
-        }
-    });
-
-    it("keeps the document of a text note that already has one, and names an unknown code mime .code", () => {
+    it("keeps the document of a text note that already has one", () => {
         const text = buildNote({ type: "text", title: "Page" });
         const { payload } = mapByNoteType(text, "<HTML><body><p>Hi</p></body></HTML>", "html");
         expect(payload).not.toContain("<meta");
         expect(payload).toContain("<p>Hi</p>");
-
-        const code = buildNote({ type: "code", mime: "text/x-unknown-language", title: "Snippet" });
-        expect(mapByNoteType(code, "x", "html")).toMatchObject({ extension: "code", mime: "text/x-unknown-language" });
     });
 
     it("dumps canvas, relation map and search notes verbatim as JSON", () => {
         const cases = [
             { type: "canvas" as const, extension: "excalidraw" },
-            { type: "relationMap" as const, extension: "json" },
+            { type: "relationMap" as const, extension: "triliumrelmap" },
             { type: "search" as const, extension: "json" }
         ];
 
@@ -151,7 +138,7 @@ describe("Note type mappings", () => {
     });
 });
 
-describe("inlineAttachments", () => {
+describe("single-note HTML inlining", () => {
     /** Runs a text note's HTML through the export, which is what applies the inlining. */
     function exportHtml(content: string) {
         return String(mapByNoteType(buildNote({ type: "text", title: "Inliner" }), content, "html").payload);
@@ -264,29 +251,77 @@ describe("inlineAttachments", () => {
     });
 });
 
+describe("single-note Markdown images", () => {
+    function exportMarkdown(content: string) {
+        const note = buildNote({ type: "text", title: "Pictures" });
+        return String(mapByNoteType(note, content, "markdown").payload);
+    }
+
+    it("embeds an image note as a base64 data URI, sized or not", () => {
+        const imageNote = buildNote({ type: "image", mime: "image/png", title: "pic.png" });
+        vi.spyOn(imageNote, "getContent").mockReturnValue(new Uint8Array([1, 2, 3]));
+        const getNote = vi.spyOn(becca, "getNote").mockReturnValue(imageNote);
+
+        try {
+            expect(exportMarkdown(`<p><img src="api/images/img1/pic.png" alt="Pic"></p>`))
+                .toBe("![Pic](data:image/png;base64,AQID)");
+
+            // A sized image stays an <img> tag, which keeps its size.
+            const sized = exportMarkdown(`<p><img src="api/images/img1/pic.png" width="40"></p>`);
+            expect(sized).toContain(`src="data:image/png;base64,AQID"`);
+            expect(sized).toContain(`width="40"`);
+            expect(getNote).toHaveBeenCalledWith("img1");
+        } finally {
+            getNote.mockRestore();
+        }
+    });
+
+    it("embeds an image attachment and the pictures of a link preview", () => {
+        const picture = {
+            mime: "image/jpeg",
+            getContent: () => new Uint8Array([1, 2, 3])
+        } as unknown as BAttachment;
+        const getAttachment = vi.spyOn(becca, "getAttachment").mockReturnValue(picture);
+
+        try {
+            const payload = exportMarkdown(`<p><img src="api/attachments/att1/image/photo.jpg"></p>`
+                + `<section class="link-embed" data-url="https://example.com"`
+                + ` data-image="api/attachments/att2/image/preview.jpg"`
+                + ` data-favicon="api/attachments/att3/image/favicon.ico"></section>`);
+
+            expect(payload).toContain("![](data:image/jpeg;base64,AQID)");
+            expect(payload).toContain(`data-image="data:image/jpeg;base64,AQID"`);
+            expect(payload).toContain(`data-favicon="data:image/jpeg;base64,AQID"`);
+            expect(payload).not.toContain("api/attachments");
+        } finally {
+            getAttachment.mockRestore();
+        }
+    });
+});
+
 describe("exportSingleNote", () => {
     /**
-     * `format` is deliberately widened past {@link ExportFormat} so the "unrecognized format" guard —
-     * which only a caller bypassing the route's own validation can reach — stays testable.
+     * `format` is deliberately widened past {@link SingleExportFormat} so the "unrecognized format"
+     * guard — which only a caller bypassing the route's own validation can reach — stays testable.
      */
-    function exportNote(note: BNote, format: ExportFormat | "pdf") {
+    function exportNote(note: BNote, format: SingleExportFormat | "pdf") {
         const branch = { getNote: () => note } as unknown as BBranch;
         const res = { setHeader: vi.fn(), send: vi.fn() } as unknown as Response;
         const taskContext = TaskContext.getInstance(`export-single-${note.type}-${format}`, "export", null);
 
-        return { result: singleExportService.exportSingleNote(taskContext, branch, format as ExportFormat, res), res };
+        return { result: singleExportService.exportSingleNote(taskContext, branch, format as SingleExportFormat, res), res };
     }
 
     it("writes the mapped payload and download headers for a supported note", async () => {
-        const note = buildNote({ type: "code", mime: "text/x-markdown", title: "script" });
-        vi.spyOn(note, "getContent").mockReturnValue("# hi");
+        const note = buildNote({ type: "doc", mime: "text/html", title: "page" });
+        vi.spyOn(note, "getContent").mockReturnValue("<p>Hi</p>");
 
         const { result, res } = exportNote(note, "html");
         await result;
 
-        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("script.md"));
-        expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "text/x-markdown; charset=UTF-8");
-        expect(res.send).toHaveBeenCalledWith("# hi");
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("page.dat"));
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "text/html; charset=UTF-8");
+        expect(res.send).toHaveBeenCalledWith("<p>Hi</p>");
     });
 
     it("inlines the pictures and files of a virtual note, which exist only behind its provider", async () => {
@@ -323,8 +358,8 @@ describe("exportSingleNote", () => {
     it("throws a ValidationError for note types and formats it cannot export", async () => {
         // A returned [status, body] tuple used to be dropped on the floor by the route, leaving the
         // request unanswered; throwing an HttpError is what actually reaches the client.
-        for (const type of ["image", "file"] as const) {
-            const note = buildNote({ type, title: "Binary" });
+        for (const type of REFUSED_SINGLE_EXPORT_TYPES) {
+            const note = buildNote({ type, title: "Raw" });
 
             await expect(exportNote(note, "html").result).rejects.toThrow(
                 expect.objectContaining({
@@ -338,5 +373,35 @@ describe("exportSingleNote", () => {
         await expect(exportNote(buildNote({ type: "text", title: "Texty" }), "pdf").result).rejects.toThrow(
             expect.objectContaining({ name: "ValidationError", statusCode: 400, message: "Unrecognized format 'pdf'" })
         );
+        await expect(exportNote(buildNote({ type: "doc", title: "Doc" }), "docx").result).rejects.toThrow(
+            expect.objectContaining({
+                name: "ValidationError",
+                statusCode: 400,
+                message: "Note type 'doc' cannot be exported as a Word document."
+            })
+        );
+
+        const binaryText = buildNote({ type: "text", title: "Bytes" });
+        vi.spyOn(binaryText, "getContent").mockReturnValue(new Uint8Array([ 1 ]));
+        await expect(exportNote(binaryText, "docx").result).rejects.toThrow("Unsupported content type for export.");
+    });
+
+    it("sends a text note as a Word document", async () => {
+        const note = buildNote({ type: "text", title: "Review", content: "<p>Hello</p>" });
+
+        const { result, res } = exportNote(note, "docx");
+        await result;
+
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", expect.stringContaining("Review.docx"));
+        expect(res.setHeader).toHaveBeenCalledWith("Content-Type", DOCX_MIME);
+        const payload = vi.mocked(res.send).mock.calls[0][0];
+        expect(payload).toBeInstanceOf(Uint8Array);
+        expect(strFromU8(unzipSync(payload as Uint8Array)["word/document.xml"])).toContain("Hello");
     });
 });
+
+/** The note types the single-note export refuses, as the export menu downloads or draws them instead. */
+const REFUSED_SINGLE_EXPORT_TYPES = [
+    "image", "file", "code", "mindMap", "mermaid", "canvas", "spreadsheet", "relationMap", "noteMap",
+    "render", "book", "webView", "llmChat", "search"
+] as const;

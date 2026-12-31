@@ -1,4 +1,5 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
+import type { ComponentChildren } from "preact";
 import {
     useCallback, useContext, useDebugValue, useEffect, useLayoutEffect, useRef, useState
 } from "preact/hooks";
@@ -9,12 +10,14 @@ import type { NoteContextDataMap } from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import type { ViewScope } from "../../../services/link";
 import options from "../../../services/options";
+import { isPluginNoteTypeReadOnlyCapable } from "../../../plugins/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";
+import type { TypeWidgetProps } from "../../type_widgets/type_widget";
 import { findClosestNoteContext, NoteContextContext, ParentComponent } from "../react_utils";
 import { useTriliumEvent, useTriliumEvents } from "./events";
-import { useNoteLabelBoolean } from "./note";
+import { useNoteLabelBoolean, useNoteProperty } from "./note";
 
 export function useNoteContext() {
     const parentComponent = useContext(ParentComponent) as ReactWrappedWidget;
@@ -170,6 +173,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
     const [ isReadOnly, setIsReadOnly ] = useState<boolean | undefined>(undefined);
     const [ readOnlyAttr ] = useNoteLabelBoolean(note, "readOnly");
     const [ autoReadOnlyDisabledAttr ] = useNoteLabelBoolean(note, "autoReadOnlyDisabled");
+    // Converting a note changes its type, and with it whether it can be read-only.
+    const noteType = useNoteProperty(note, "type");
     const [ temporarilyEditable, setTemporarilyEditable ] = useState(false);
     const isLocked = note?.isContentWritable === false;
 
@@ -188,7 +193,7 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
                 setTemporarilyEditable(false);
             });
         }
-    }, [ note, noteContext, noteContext?.viewScope, readOnlyAttr, autoReadOnlyDisabledAttr ]);
+    }, [ note, noteContext, noteContext?.viewScope, noteType, readOnlyAttr, autoReadOnlyDisabledAttr ]);
 
     useTriliumEvent("readOnlyTemporarilyDisabled", ({noteContext: eventNoteContext}) => {
         if (noteContext?.ntxId === eventNoteContext.ntxId && !isLocked) {
@@ -204,7 +209,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
  * Synchronous effective read-only state for widgets that honor the `#readOnly` label
  * (mermaid, canvas, mind map, spreadsheet). Combines the label with the temporary
  * "enable editing" toggle (driven by `readOnlyTemporarilyDisabled`) so clicking the
- * read-only badge unlocks the widget.
+ * read-only badge unlocks the widget. A plugin note honours the label only where its manifest
+ * marks the note type `readOnly`, as it shows no badge otherwise.
  */
 export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext: NoteContext | undefined) {
     const [ readOnlyLabel ] = useNoteLabelBoolean(note, "readOnly");
@@ -220,6 +226,7 @@ export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext
         }
     });
 
+    if (note?.type === "plugin" && !isPluginNoteTypeReadOnlyCapable(note.mime)) return false;
     return readOnlyLabel && !tempDisabled;
 }
 
@@ -371,6 +378,56 @@ export function useSetContextData<K extends keyof NoteContextDataMap>(
             noteContext.clearContextData(key);
         };
     }, [noteContext, key, value]);
+}
+
+/** A type widget, and whether it is displayed. */
+export type ShownWidget = Pick<TypeWidgetProps, "note" | "noteContext" | "isVisible">;
+
+/**
+ * Publishes `value` as the context data `key` while the type widget is displayed for the note of
+ * `noteContext`. A note switch clears the context data, and a displayed widget publishes it again.
+ * A hidden widget clears it, unless another widget has published its own value since.
+ */
+export function usePublishedContextData<K extends keyof NoteContextDataMap>(
+    { note, noteContext, isVisible }: ShownWidget,
+    key: K,
+    value: NoteContextDataMap[K] | null | undefined
+) {
+    useEffect(() => {
+        if (!noteContext || !value || !isVisible || noteContext.noteId !== note.noteId) return;
+        noteContext.setContextData(key, value);
+        return () => {
+            if (noteContext.getContextData(key) === value) {
+                noteContext.clearContextData(key);
+            }
+        };
+    }, [ noteContext, note.noteId, isVisible, key, value ]);
+}
+
+/**
+ * Publishes toolbar actions for the note shown in `noteContext`, which `NoteActionsCustom` renders
+ * with its own. Several publishers can coexist, each under its own `id`.
+ *
+ * @param actions what to render, or a falsy value to publish nothing. Memoize it: a new value is published again.
+ */
+export function usePublishedNoteActions(
+    noteContext: NoteContext | null | undefined,
+    id: string,
+    actions: ComponentChildren
+) {
+    useEffect(() => {
+        if (!noteContext || !actions) return;
+
+        noteContext.setContextData("noteActions", { ...noteContext.getContextData("noteActions"), [id]: actions });
+        return () => {
+            const others = Object.entries(noteContext.getContextData("noteActions") ?? {}).filter(([ key ]) => key !== id);
+            if (others.length > 0) {
+                noteContext.setContextData("noteActions", Object.fromEntries(others));
+            } else {
+                noteContext.clearContextData("noteActions");
+            }
+        };
+    }, [ noteContext, id, actions ]);
 }
 
 /**

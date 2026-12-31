@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n.js";
+import type { DeviceRecordEntry } from "./options_interface.js";
 import { AttachmentRow, AttributeRow, BranchRow, NoteRow, NoteType, OptionRow, RevisionSource } from "./rows.js";
 import type { SetupTargetScreen } from "./setup_marker.js";
 import type { TocHeading } from "./toc.js";
@@ -233,10 +234,35 @@ export interface ExistingBackupsResponse {
     backups: DatabaseBackup[];
 }
 
-export type ChangePasswordResponse = Response;
+/**
+ * Why a right password was refused: `data-key-unreadable` when the data key of protected notes does
+ * not open with it, `password-not-restored` when the password row was emptied and a different
+ * password was sent.
+ */
+export type PasswordFailureCode = "data-key-unreadable" | "password-not-restored";
+
+export type ChangePasswordResponse = Response & { code?: PasswordFailureCode };
 
 export interface TOTPStatus {
     set: boolean;
+    /** Whether `checkCredentials()` asks for a code besides the password. */
+    isCodeAsked: boolean;
+}
+
+/** The sign-in records of this device, from `GET /api/sign-in/records`. */
+export interface SignInRecords {
+    /** `legacy`, `blocked`, `removed` or empty, as in the `secondFactorState` option. */
+    secondFactorState: string;
+    /** Device options that a start repaired after a sync peer wrote them. */
+    repairs: DeviceRecordEntry[];
+    /** Right passwords sent without a right code. */
+    attempts: DeviceRecordEntry[];
+    wrongCodeCount: number;
+    /**
+     * When TOTP codes are accepted again after wrong ones, in milliseconds since the epoch,
+     * or `null`.
+     */
+    waitUntil: number | null;
 }
 
 export interface TOTPGenerate {
@@ -476,13 +502,17 @@ export interface NoteSaveBase {
 }
 
 /**
- * An attachment that a save writes. With `attachmentId` it replaces that attachment, in a save with
- * a base only while the attachment is at `blobId`. Without it, a save with a base creates an
- * attachment of its `title`, and is refused when one exists; a save without a base replaces it.
+ * An attachment that a save writes or deletes. With `attachmentId` it replaces that attachment,
+ * in a save with a base only while the attachment is at `blobId`. Without it, a save with a base
+ * creates an attachment of its `title`, and is refused when one exists at another blob than
+ * `blobId`; a save without a base replaces it.
  */
 export interface SavedAttachmentRow {
     attachmentId?: string;
-    /** The blob that the attachment was read at. */
+    /**
+     * The blob that the attachment was read at. An empty text in a row without `attachmentId`
+     * says that the editor knows of no attachment of this title.
+     */
     blobId?: string;
     role: string;
     title: string;
@@ -491,6 +521,8 @@ export interface SavedAttachmentRow {
     position?: number;
     /** `"base64"` when `content` is binary data in base64, which is decoded before it is stored. */
     encoding?: "base64";
+    /** Deletes the attachment instead, if the note has it. */
+    isDeleted?: boolean;
 }
 
 /** An attachment as a save left it. */
@@ -543,6 +575,12 @@ export interface SaveConflictResponse {
      * A save that keeps its own version replaces them at these blobs.
      */
     attachments?: SavedAttachmentBase[];
+    /**
+     * The content of the note now, for a version conflict of a note whose content is text. The
+     * client saves over it without asking when it holds the content that the save was based on,
+     * as after the note is protected, or the content that the save sends.
+     */
+    content?: string;
 }
 
 /** The answer of `GET /api/notes/:noteId/blocks`. */
@@ -1170,6 +1208,15 @@ export interface UserFont {
     blobId: string;
 }
 
+/** An Excalidraw library in the database, as `/api/canvas-libraries` lists it. */
+export interface CanvasLibraryFile {
+    entityName: "notes" | "attachments";
+    entityId: string;
+    title: string;
+    /** Changes with the content of the file. */
+    blobId: string;
+}
+
 /** A CSS note carrying `#appTheme`, as `/api/options/user-themes` lists it. */
 export interface UserTheme {
     /** The value of the `theme` option that selects this theme. */
@@ -1223,6 +1270,20 @@ export interface ConvertNoteFormatResponse {
     /** The block ids that the conversion lost, and those it put on another block. */
     lostBlockIds: string[];
     movedBlockIds: string[];
+}
+
+/** The answer to annotating a PDF note or a PDF attachment. */
+export interface AnnotatePdfResponse {
+    /** The handwriting note that annotates the PDF. */
+    noteId: string;
+    /** Whether the call made the note, which otherwise was there already. */
+    created: boolean;
+}
+
+/** The answer to converting a canvas note to a handwriting note. */
+export interface ConvertToHandwritingResponse {
+    /** How many elements of the canvas the handwriting note does not hold. */
+    skippedElements: number;
 }
 
 export type SaveSqlConsoleResponse = CloneResponse;
@@ -1290,6 +1351,33 @@ export interface NoteMapPostResponse {
     notes: NoteMapNote[];
     links: NoteMapLink[];
     noteIdToDescendantCountMap: Record<string, number>;
+}
+
+/** The numbers of relations a link map can follow away from its root, from fewest to most. */
+export const LINK_MAP_DEPTHS = [ 1, 2, 3, 4, 5 ] as const;
+
+export type LinkMapDepth = (typeof LINK_MAP_DEPTHS)[number];
+
+/** The number of relations a link map follows when its note has no valid `mapDepth` label. */
+export const DEFAULT_LINK_MAP_DEPTH: LinkMapDepth = 2;
+
+/** Reads a link map depth from a label value or a request, falling back to `fallback`. */
+export function toLinkMapDepth(value: unknown, fallback: LinkMapDepth = DEFAULT_LINK_MAP_DEPTH): LinkMapDepth {
+    const depth = Number(value);
+    return LINK_MAP_DEPTHS.find((candidate) => candidate === depth) ?? fallback;
+}
+
+/** One entry of `PATCH /api/notes/:noteId/attributes`. */
+export interface AttributeChange {
+    type: "label" | "relation";
+    name: string;
+    /**
+     * The one of the note's own attributes of this name to change, where it has several. Without
+     * it, a value goes to the first one, and `null` removes them all.
+     */
+    attributeId?: string;
+    /** The value to set on the note's own attribute, or `null` to remove the note's own ones of this name. */
+    value: string | null;
 }
 
 export interface UpdateAttributeResponse {
@@ -1383,6 +1471,11 @@ export type BootstrapDefinition = {
      */
     setupSecondFactorRequired?: boolean;
     /**
+     * Whether the wizard is locked while no password is set, so that nothing unlocks it. Only
+     * `true` together with `setupAuthRequired`.
+     */
+    setupLockedWithoutPassword?: boolean;
+    /**
      * The screen the wizard should open on, from the marker that asked for setup. Only meaningful
      * while `dbInitialized` is `false`, and absent for a first run, which starts at the language step.
      */
@@ -1400,6 +1493,11 @@ export type BootstrapDefinition = {
      * `POST /set-password` from the network.
      */
     setPasswordInDesktopApp?: boolean;
+    /**
+     * Whether the password row was emptied while the data key of protected notes was kept,
+     * together with `passwordSet: false`: only the previous password can be set again.
+     */
+    passwordRemoved?: boolean;
     /**
      * Whether the current session is authenticated. `false` only in the pre-auth
      * window when a password is set but the user hasn't logged in (web/server only),
@@ -1475,6 +1573,11 @@ export type BootstrapDefinition = {
     hasBackgroundEffects: boolean;
     maxEntityChangeIdAtLoad?: number;
     maxEntityChangeSyncIdAtLoad?: number;
+    /**
+     * A hash of the document ID, which names the channel that the tabs of one database use to
+     * share out the alerts of notifications. Absent before the database is initialized.
+     */
+    documentIdHash?: string;
     instanceName: string | null;
     appCssNoteIds: string[];
     isDev: boolean;
@@ -1504,11 +1607,21 @@ export type BootstrapDefinition = {
      */
     options?: Record<string, string>;
     /**
+     * Whether the notes are still loading, which standalone does not wait for. The
+     * {@link NoteBootstrapItems} then cover the built-in icon packs only, and the client asks
+     * `/api/bootstrap/notes` for the complete ones.
+     */
+    areNotesLoading?: boolean;
+    /**
      * Whether the app runs under x64 emulation on an ARM CPU, once the server has found out; absent
      * until then, and the client asks `/api/system-checks` instead.
      */
     isCpuArchMismatch?: boolean;
 };
+
+/** The items of {@link BootstrapDefinition} that are read from notes. */
+export type NoteBootstrapItems = Pick<BootstrapDefinition,
+    "iconPacks" | "iconPackCss" | "iconPackGlyphCssUrl" | "appCssNoteIds">;
 
 /**
  * What the setup screen may be busy with. Each of these builds the database from nothing, so only

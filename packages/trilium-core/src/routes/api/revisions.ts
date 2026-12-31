@@ -16,13 +16,16 @@ import type { Request, Response } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
 import type BNote from "../../becca/entities/bnote.js";
-import { remapAttachmentReferences } from "../../becca/entities/bnote.js";
+import {
+    remapAttachmentReferences, toAttachmentReferenceLinks
+} from "../../becca/entities/bnote.js";
 import type BRevision from "../../becca/entities/brevision.js";
 import { ValidationError } from "../../errors.js";
 import blobService from "../../services/blob.js";
 import { replaceBlockRangeOnBase } from "../../services/block_ranges.js";
 import eraseService from "../../services/erase.js";
 import { saveLinks } from "../../services/notes.js";
+import { getPluginNoteTypeExtension } from "../../services/plugins.js";
 import { NotePojo } from "../../becca/becca-interface.js";
 import becca_service from "../../becca/becca_service.js";
 import * as cls from "../../services/context.js";
@@ -83,7 +86,8 @@ function getRevision(req: Request<{ revisionId: string }>) {
 }
 
 function getRevisionFilename(revision: BRevision) {
-    let filename = formatDownloadTitle(revision.title, revision.type, revision.mime);
+    const pluginExtension = revision.type === "plugin" ? getPluginNoteTypeExtension(revision.mime) : undefined;
+    let filename = formatDownloadTitle(revision.title, revision.type, revision.mime, pluginExtension);
 
     if (!revision.dateCreated) {
         throw new Error("Missing creation date for revision.");
@@ -220,6 +224,9 @@ function restoreRevision(req: Request<{ revisionId: string }>) {
 
         let content = revision.getContent();
         if (typeof content === "string") {
+            if (revision.type === "text") {
+                content = toAttachmentReferenceLinks(content, note.noteId, attachmentIds);
+            }
             content = remapAttachmentReferences(content, attachmentIds);
         }
         // The links and relations follow the restored content, as after a save.

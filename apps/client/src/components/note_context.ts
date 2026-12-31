@@ -1,17 +1,23 @@
 import type { CKTextEditor, TriliumVim } from "@triliumnext/ckeditor5";
 import type CodeMirror from "@triliumnext/codemirror";
+import type { ComponentChildren } from "preact";
 
 import type FNote from "../entities/fnote.js";
 import froca from "../services/froca.js";
 import hoistedNoteService from "../services/hoisted_note.js";
-import { getNoteIdAndParentIdFromUrl, type ViewScope } from "../services/navigation_state.js";
+import {
+    getNavigationTarget, getNoteIdAndParentIdFromUrl, isSameViewScope, type ViewScope
+} from "../services/navigation_state.js";
 import options from "../services/options.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
+import { isPluginNoteTypeReadOnlyCapable } from "../plugins/plugins.js";
 import { shouldRedirectPinnedNavigation } from "../services/tab_pinning.js";
+import type { TextCounters } from "../services/text_counter.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import type { ReactWrappedWidget } from "../widgets/basic_widget.js";
+import type { ScrollRailLayer } from "../widgets/scroll_rail_markers.js";
 import type { TocDocumentState } from "../widgets/sidebar/CachedToCProvider.js";
 import type { HighlightContext } from "../widgets/sidebar/HighlightsList.js";
 import type { HeadingContext } from "../widgets/sidebar/TableOfContents.js";
@@ -64,9 +70,6 @@ const READ_ONLY_CAPABLE_VIEW_TYPES: string[] = [
     "table"
 ];
 
-/** View scope keys that hold the context's own state rather than what a navigation asks for. */
-const VIEW_STATE_KEYS: string[] = [ "isReadOnly", "readOnlyTemporarilyDisabled" ];
-
 /**
  * A section of the PDF sidebar for the viewer load `loadToken`: `loading` until the viewer of that
  * load sends it, then `ready` with its data.
@@ -76,6 +79,11 @@ export type PdfSectionData<T> =
     | ({ status: "ready"; loadToken: string } & T);
 
 export interface NoteContextDataMap {
+    /**
+     * The toolbar actions of the widgets that show the note, by publisher. `NoteActionsCustom`
+     * renders them; `usePublishedNoteActions()` publishes them.
+     */
+    noteActions: Record<string, ComponentChildren>;
     toc: HeadingContext;
     /** Published by the type widget of a document whose outline comes from its ToC cache. */
     tocDocument: TocDocumentState;
@@ -119,8 +127,17 @@ export interface NoteContextDataMap {
     saveState: {
         state: SaveState;
     };
+    /** Published by the shown text view of the note, for the highlight lines of the scroll rail. */
+    scrollRailHighlights: ScrollRailLayer;
+    /** Published by the find bar while a search has matches, for the scroll rail of the split. */
+    scrollRailFind: ScrollRailLayer;
     /** Published by the code editor of the note, so the status bar can show the cursor position. */
     codeEditor: CodeMirror;
+    /**
+     * Published by the type widget of a text, plain text or Markdown note. Read it with
+     * `useTextStatistics()`.
+     */
+    textCounters: TextCounters;
     /**
      * Published by the text editor of the note, so the status bar can show the mode and the
      * command line of its Vim mode, or of the one in the focused embed.
@@ -138,6 +155,14 @@ export interface NoteContextDataMap {
      * list waits for that content. */
     typeWidgetNote: {
         noteId: string;
+    };
+    /** Published by a type widget whose view is not ready after its content has loaded, such as
+     * an editor in a frame that still starts, so the note detail shows its loading overlay. */
+    typeWidgetLoading: {
+        noteId: string;
+        isLoading: boolean;
+        /** Starts the view again, called by the overlay's Retry button once the loading stalls. */
+        retry?: () => void;
     };
 }
 
@@ -218,6 +243,9 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         }
 
         if (this.notePath === resolvedNotePath && isSameViewScope(this.viewScope, viewScope)) {
+            // A phone keeps the note open in its tab while it shows the tree, so opening that note
+            // again (the daily note launcher, a bookmark) has to bring it back into view.
+            this.showOnMobile(opts);
             return this;
         }
 
@@ -276,11 +304,15 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
 
         await this.setHoistedNoteIfNeeded();
 
+        this.showOnMobile(opts);
+
+        return this;
+    }
+
+    private showOnMobile(opts: SetNoteOpts) {
         if (utils.isMobile() && !opts.keepScreen) {
             this.triggerCommand("setActiveScreen", { screen: "detail" });
         }
-
-        return this;
     }
 
     async setHoistedNoteIfNeeded() {
@@ -449,7 +481,8 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
         const isPdf = this.note.type === "file" && this.note.mime === "application/pdf";
         const isReadOnlyCapableCollection = this.note.type === "book"
             && READ_ONLY_CAPABLE_VIEW_TYPES.includes(this.note.getLabelValue("viewType") ?? "");
-        if (!isPdf && !isReadOnlyCapableCollection
+        const isReadOnlyCapablePlugin = this.note.type === "plugin" && isPluginNoteTypeReadOnlyCapable(this.note.mime);
+        if (!isPdf && !isReadOnlyCapableCollection && !isReadOnlyCapablePlugin
                 && !READ_ONLY_CAPABLE_TYPES.includes(this.note.type)) {
             return false;
         }
@@ -466,8 +499,9 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
             return true;
         }
 
-        // Auto read-only based on content size is only configurable for text/code.
-        if (this.note.type !== "text" && this.note.type !== "code") {
+        // Auto read-only based on content size is only configurable for text/code. A handwriting
+        // note grows with every stroke, and its widget honours only `#readOnly`.
+        if ((this.note.type !== "text" && this.note.type !== "code") || this.note.isHandwriting()) {
             return false;
         }
 
@@ -566,7 +600,7 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
             return false;
         }
 
-        if (!["book", "text", "code"].includes(note.type)) {
+        if (!["book", "text", "code"].includes(note.type) || note.isHandwriting()) {
             return false;
         }
 
@@ -746,20 +780,6 @@ export function openInCurrentNoteContext(
     } else {
         appContext.tabManager.openContextWithNote(notePath, { viewScope, activate: true });
     }
-}
-
-/**
- * Whether navigating with `requested` shows what `current` already shows. Ignores the
- * `VIEW_STATE_KEYS` and the keys a reader such as `consumeBookmark()` set to `undefined`.
- */
-function isSameViewScope(current: ViewScope | undefined, requested: ViewScope) {
-    return utils.areObjectsEqual(
-        getNavigationTarget(current ?? {}), getNavigationTarget(requested));
-}
-
-function getNavigationTarget(viewScope: ViewScope) {
-    return Object.fromEntries(Object.entries(viewScope).filter(([ key, value ]) =>
-        value !== undefined && !VIEW_STATE_KEYS.includes(key)));
 }
 
 export default NoteContext;

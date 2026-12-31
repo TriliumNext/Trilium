@@ -1,9 +1,12 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
-import { getNoteIcon, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
+import { findTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
+import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
+import i18next from "i18next";
 
 import cssClassManager from "../services/css_class_manager.js";
 import type { Froca } from "../services/froca-interface.js";
 import noteAttributeCache from "../services/note_attribute_cache.js";
+import { getPluginNoteTypeIcon } from "../plugins/plugins.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
 import utils from "../services/utils.js";
@@ -12,6 +15,9 @@ import type { AttributeType, default as FAttribute } from "./fattribute.js";
 
 const LABEL = "label";
 const RELATION = "relation";
+
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
 
 export interface NotePathRecord {
     isArchived: boolean;
@@ -269,17 +275,25 @@ export default class FNote {
         return this.children;
     }
 
+    /**
+     * Lists the descendants depth-first, each once. A saved search is listed without its results,
+     * as in `BNote.getSubtree()`: the results lie outside the subtree and can contain this note.
+     */
     async getSubtreeNoteIds(includeArchived = false, maxDepth = -1) {
-        const noteIds: (string | string[])[] = [];
-        for (const child of await this.getChildNotes()) {
-            if (child.isArchived && !includeArchived) continue;
+        const noteIds = new Set<string>();
+        await this.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth);
+        return [ ...noteIds ];
+    }
 
-            noteIds.push(child.noteId);
-            if (maxDepth !== 0) {
-                noteIds.push(await child.getSubtreeNoteIds(includeArchived, maxDepth - 1));
+    async #collectSubtreeNoteIds(noteIds: Set<string>, includeArchived: boolean, maxDepth: number) {
+        for (const child of await this.getChildNotes()) {
+            if ((child.isArchived && !includeArchived) || noteIds.has(child.noteId)) continue;
+
+            noteIds.add(child.noteId);
+            if (maxDepth !== 0 && child.type !== "search") {
+                await child.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth - 1);
             }
         }
-        return noteIds.flat();
     }
 
     async getSubtreeNotes() {
@@ -402,21 +416,32 @@ export default class FNote {
         return this.noteId === "root";
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes().filter((note) => note.type !== "search");
+        const walk = (note: FNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    if (parentNote.type !== "search") {
+                        walk(parentNote);
+                    }
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -561,7 +586,8 @@ export default class FNote {
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
             workspaceIconClass,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
         return `tn-icon ${icon}`;
     }
@@ -624,15 +650,11 @@ export default class FNote {
     }
 
     getOwnedAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getOwnedAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getOwnedAttribute(type, name));
     }
 
     getAttributeValue(type: AttributeType, name: string) {
-        const attr = this.getAttribute(type, name);
-
-        return attr ? attr.value : null;
+        return getDisplayValue(this.getAttribute(type, name));
     }
 
     hasOwnedLabel(name: string) {
@@ -685,6 +707,10 @@ export default class FNote {
         return this.getOwnedAttributeValue(LABEL, name);
     }
 
+    /**
+     * The value of a label, or its translation for the display language. A value that is compared,
+     * sorted or saved must not depend on the language: use `getLabel(name)?.value` for it.
+     */
     getLabelValue(name: string) {
         return this.getAttributeValue(LABEL, name);
     }
@@ -759,9 +785,9 @@ export default class FNote {
         }
 
         for (const template of this.__getTemplatesForNewChild(childType)) {
-            const value = template.getAttributeValue(type, name);
-            if (value !== null) {
-                return value;
+            const attribute = template.getAttribute(type, name);
+            if (attribute) {
+                return attribute.value;
             }
         }
 
@@ -1014,6 +1040,11 @@ export default class FNote {
         return this.type === "code" && isMarkdownMime(this.mime);
     }
 
+    /** Whether the note is a handwriting note, which is a `code` note of a media type of its own. */
+    isHandwriting() {
+        return isHandwritingNote(this.type, this.mime);
+    }
+
     isIconPack() {
         // Icon-pack manifests exist both as JSON `code` notes (created manually per the docs) and as
         // `file` notes (produced by the icon-pack builder and shipped in distributable zips). Disabled
@@ -1032,4 +1063,17 @@ export default class FNote {
     async getMetadata() {
         return await server.get<NoteMetaData>(`notes/${this.noteId}/metadata`);
     }
+}
+
+/**
+ * The value of an attribute in the display language. The translation comes from the note that owns
+ * the attribute, so that a value of a note is not replaced by a translation it inherits.
+ */
+function getDisplayValue(attribute: FAttribute | undefined) {
+    if (!attribute) {
+        return null;
+    }
+    // `getAttributes()` is cached, and `getOwnedAttributes()` collects the attributes on each call.
+    const ownerAttributes = attribute.getNote()?.getAttributes() ?? [];
+    return (findTranslation(attribute, ownerAttributes, i18next.language) ?? attribute).value;
 }

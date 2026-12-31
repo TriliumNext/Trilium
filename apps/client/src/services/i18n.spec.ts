@@ -15,13 +15,14 @@ vi.mock("./catalogue_requests", async (importOriginal) => ({
     ...await importOriginal<typeof import("./catalogue_requests")>(),
     takeCatalogue: async (lng: string, ns: string) => {
         backendReads.push(`${lng}/${ns}`);
+        if (lng === "xx") throw new Error("No catalogue");
         return {};
     }
 }));
 
 const {
-    getAvailableLocales, getCurrentLanguage, getEnglishAnnotation, getLocaleById, initLocale,
-    translationsInitializedPromise
+    getAvailableLocales, getCurrentLanguage, getDisplayLocales, getEnglishAnnotation, getLocaleById,
+    initLocale, translationsInitializedPromise
 } = await import("./i18n");
 
 /** Resolve a dotted i18next key against a parsed catalog. */
@@ -299,6 +300,15 @@ describe("i18n", () => {
             expect(getAvailableLocales()).toBe(LOCALES);
         });
 
+        it("tells the languages of the app from those of the content only", () => {
+            const ids = () => getDisplayLocales().map(({ id }) => id);
+            expect(ids()).toContain("ro");
+            expect(ids()).not.toContain("he");
+            expect(ids()).not.toContain("en_rtl");
+            setDevBuild(true);
+            expect(ids()).toContain("en_rtl");
+        });
+
         it("annotates the names with their English equivalent in a development build", () => {
             setDevBuild(true);
             const names = Object.fromEntries(getAvailableLocales().map((l) => [ l.id, l.name ]));
@@ -409,6 +419,12 @@ describe("i18n", () => {
             await i18next.changeLanguage("de");
 
             expect(backendReads).toEqual([ "de/entry" ]);
+        });
+
+        it("still initializes when a catalogue cannot be read", async () => {
+            await initLocale("xx" as never);
+            expect(getCurrentLanguage()).toBe("xx");
+            expect(i18next.hasResourceBundle("xx", "translation")).toBe(false);
         });
 
         it("uses the default 'en' locale when called without arguments", async () => {

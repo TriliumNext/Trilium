@@ -159,6 +159,34 @@ describe("content read from the database", () => {
         expect([ ...readNoteIds ]).toEqual([ inSet.noteId ]);
         expect(readNoteIds.has(outOfSet.noteId)).toBe(false);
     });
+
+    it("matches content that arrived by sync as bytes", () => {
+        const [ textNote, codeNote ] = [
+            { type: "text" as const, mime: "text/html", content: "<p>an artist under constant critique</p>" },
+            { type: "code" as const, mime: "text/plain", content: "an artist under constant critique" }
+        ].map(({ type, mime, content }) => getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root",
+            title: "Synced",
+            content,
+            type,
+            mime
+        }).note));
+
+        // `sync_update` stores every synced blob as bytes, which sqlite-wasm reads back as a plain
+        // `Uint8Array` rather than a Node `Buffer`.
+        for (const note of [ textNote, codeNote ]) {
+            const { blobId } = note;
+            const content = getSql().getValue<string>("SELECT content FROM blobs WHERE blobId = ?", [ blobId ]);
+            getSql().execute("UPDATE blobs SET content = ? WHERE blobId = ?", [ encodeUtf8(content), blobId ]);
+            expect(getSql().getValue("SELECT typeof(content) FROM blobs WHERE blobId = ?", [ blobId ])).toBe("blob");
+        }
+
+        const exp = new NoteContentFulltextExp("*=*", { tokens: [ "critique" ] });
+        const result = exp.execute(new NoteSet([ textNote, codeNote ]), {}, new SearchContext());
+
+        expect({ text: result.hasNote(textNote), code: result.hasNote(codeNote) })
+            .toEqual({ text: true, code: true });
+    });
 });
 
 describe("protected note content", () => {

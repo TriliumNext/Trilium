@@ -9,6 +9,7 @@ import noteService from "./notes.js";
 import optionService from "./options.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
+import { getSql } from "./sql/index.js";
 
 /**
  * Runs against the real in-memory fixture DB booted by the server suite setup, through which
@@ -31,6 +32,20 @@ function createNote(content: string): BNote {
     ).note;
 }
 
+/** Runs `work` as a request of the client component `componentId` runs. */
+function inRequestOf<T>(componentId: string, work: () => T): T {
+    return getContext().init(() => {
+        getContext().set("componentId", componentId);
+        return work();
+    });
+}
+
+/** The client component that the last change of the note `noteId` names. */
+function getLastChangeComponent(noteId: string) {
+    return getSql().getValue<string>(/*sql*/`SELECT componentId FROM entity_changes
+        WHERE entityName = 'notes' AND entityId = ? ORDER BY id DESC LIMIT 1`, [ noteId ]);
+}
+
 /** A 1x1 PNG. The bytes are asked what they are, so a placeholder buffer would rightly be refused. */
 const PIXEL_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
@@ -50,11 +65,16 @@ const card = (url: string, favicon: string, image?: string) =>
  */
 let asked: string[] = [];
 let answerWith: (url: string) => Buffer | undefined = () => PIXEL_PNG;
+/** Whether the address is left without an answer. */
+let holdBack: (url: string) => boolean = () => false;
 
 beforeAll(() => {
     initRequest(fakeRequestProvider({
         getImage: async (url: string) => {
             asked.push(url);
+            if (holdBack(url)) {
+                return new Promise<ArrayBuffer>(() => undefined);
+            }
             const bytes = answerWith(url);
 
             if (!bytes) {
@@ -244,16 +264,19 @@ describe("downloadImages (real DB)", () => {
             const content = `<p><img src="${url}"></p>`;
             const note = createNote(content);
 
-            withDownloads(true, () => downloadImages(note.noteId, content));
+            // Started by the save of an editor, and run later in the context of that request.
+            withDownloads(true, () => inRequestOf("editor", () => downloadImages(note.noteId, content)));
 
             // Long enough for the fetch to have answered and the pass over the note to have run.
-            await vi.advanceTimersByTimeAsync(10_000);
+            await inRequestOf("editor", () => vi.advanceTimersByTimeAsync(10_000));
 
             const [ attachment ] = note.getAttachments();
             // The reader is left with a note that names what this instance holds rather than what
             // someone else's server does — without their having saved again to get it.
             expect(String(note.getContent()))
                 .toBe(`<p><img src="api/attachments/${attachment.attachmentId}/image/${encodeURIComponent(attachment.title)}"></p>`);
+            // The editor reloads a change that names no component, and takes its own for saved.
+            expect(getLastChangeComponent(note.noteId)).toBe("NA");
         } finally {
             vi.useRealTimers();
         }
@@ -307,15 +330,51 @@ describe("downloadImages (real DB)", () => {
             withDownloads(true, () => downloadImages("missingNoteOfTheSpec", `<p><img src="${gone}"></p>`));
             await vi.advanceTimersByTimeAsync(10_000);
 
+            // The note becomes a file while its picture is on the way.
+            const binary = createNote("<p>x</p>");
+            withDownloads(true, () => downloadImages(binary.noteId, `<p><img src="${freshUrl()}"></p>`));
+            getContext().init(() => {
+                binary.type = "file";
+                binary.mime = "application/octet-stream";
+                binary.save();
+                binary.setContent(new Uint8Array([ 1, 2, 3 ]));
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
             const lines = error.mock.calls.map(([ line ]) => String(line));
             expect(lines).toEqual(expect.arrayContaining([
                 `Download of '${unsaved}' for note '${note.noteId}' failed due to no attachment ID.`,
                 expect.stringMatching(new RegExp(`^Download of '${gone}' for note 'missingNoteOfTheSpec' failed with error`)),
-                "Cannot find note 'missingNoteOfTheSpec' to replace image link."
+                "Cannot find note 'missingNoteOfTheSpec' to replace image link.",
+                `Note '${binary.noteId}' has a non-string content, cannot replace image link.`
             ]));
         } finally {
             vi.useRealTimers();
             vi.restoreAllMocks();
+        }
+    });
+
+    it("updates a note that shares a picture while another download gets no answer", async () => {
+        const [ stuck, owner, note ] = [ createNote("<p>x</p>"), createNote("<p>x</p>"), createNote("<p>x</p>") ];
+        const [ stuckUrl, url ] = [ freshUrl(), freshUrl() ];
+        const content = `<p><img src="${url}"></p>`;
+        vi.useFakeTimers();
+
+        try {
+            holdBack = (asking) => asking === stuckUrl;
+            getContext().init(() => note.setContent(content));
+            withDownloads(true, () => {
+                downloadImages(stuck.noteId, `<p><img src="${stuckUrl}"></p>`);
+                downloadImages(owner.noteId, content);
+                downloadImages(note.noteId, content);
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(asked).toEqual([ stuckUrl, url ]);
+            expect(String(note.getContent())).toContain('src="api/attachments/');
+        } finally {
+            vi.useRealTimers();
+            holdBack = () => false;
         }
     });
 
@@ -341,9 +400,11 @@ describe("storeLinkPreviewPictures (real DB)", () => {
         // sinks refuse outright — so until they are fetched the card shows placeholders.
         const note = createNote(card("https://example.com/page", "https://example.com/favicon.png", "https://cdn.example.com/cover.png"));
 
-        await getContext().init(() => storeLinkPreviewPictures(note));
+        await inRequestOf("editor", () => storeLinkPreviewPictures(note));
 
         expect(asked).toEqual([ "https://example.com/favicon.png", "https://cdn.example.com/cover.png" ]);
+        // Written after the downloads, so as a change of no component that the editor reloads.
+        expect(getLastChangeComponent(note.noteId)).toBe("NA");
 
         // Roled and named exactly as a preview fetched here would be.
         const attachments = note.getAttachments();

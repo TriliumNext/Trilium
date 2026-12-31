@@ -311,6 +311,23 @@ describe("TextEmbed", () => {
             .toBe("<div><p>Newer</p></div>");
     });
 
+    it("reads its note again for a save of that note alone", async () => {
+        const note = buildTextNote("own");
+        const { figure } = await mount(note, buildEditor());
+        await settle();
+        const getBlob = vi.fn(async () => buildBlob("<p>Changed</p>"));
+        note.getBlob = getBlob;
+
+        await act(async () => reloadNoteContent(buildTextNote("another")));
+        await settle();
+        expect(getBlob).not.toHaveBeenCalled();
+        await act(async () => reloadNoteContent(note));
+        await vi.waitFor(() => {
+            expect(figure.querySelector(".editable-embed-preview")?.innerHTML)
+                .toBe("<div><p>Changed</p></div>");
+        });
+    });
+
     it("shows the newest content once shown, when hidden reads land out of order", async () => {
         const note = buildTextNote("hidden");
         const { figure } = await mount(note, buildEditor());

@@ -10,6 +10,11 @@
     border-radius: var(--button-border-radius);
 }
 
+.icon-action > svg.tn-icon {
+    display: block;
+    margin-inline: auto;
+}
+
 .icon-action-split {
     display: inline-flex;
     align-items: center;
@@ -22,6 +27,39 @@
     > .dropdown .icon-action {
         border-start-start-radius: 0;
         border-end-start-radius: 0;
+    }
+}
+
+/* The arrow of a dropdown toggle with `menuArrow` (see `Dropdown.tsx`). */
+.tn-dropdown-arrow {
+    font-size: .75em;
+    opacity: .7;
+}
+
+.tn-dropdown-leading-icon {
+    margin-inline-end: 0.35em;
+}
+
+/* The mark is a child span rather than the button's `::before`, so the button grows to hold the
+   arrow beside it. The `:not()` outranks the size of `.icon-action` in theme-next/buttons.css. */
+:root .icon-action.tn-dropdown-with-arrow:not(.global-menu-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    padding-inline: 4px 2px;
+
+    > .bx {
+        line-height: 1;
+        font-size: calc(var(--icon-button-size) * var(--icon-button-icon-ratio, 0.65));
+    }
+
+    > .tn-dropdown-arrow {
+        font-size: calc(var(--icon-button-size) * var(--icon-button-icon-ratio, 0.65) * .75);
+    }
+
+    &:active > .bx:not(.tn-dropdown-arrow) {
+        scale: .85;
     }
 }
 

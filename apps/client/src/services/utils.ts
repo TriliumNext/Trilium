@@ -333,6 +333,13 @@ export function randomString(len: number = 16) {
     return text;
 }
 
+/** A random string of letters and digits for a secret, from `crypto.getRandomValues()`. */
+export function randomSecret(length: number) {
+    const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(length));
+    return Array.from(bytes, (byte) => possible[byte % possible.length]).join("");
+}
+
 export function isMobile() {
     return (
         window.glob?.device === "mobile" ||
@@ -342,9 +349,35 @@ export function isMobile() {
 }
 
 /**
- * Whether the viewport is as narrow as a phone's. In the mobile layout, a menu is a bottom sheet
- * only then; a tablet's wider layout places it beside what opened it. Must match the media query
- * around the `.mobile-bottom-menu` rules in style.css.
+ * Whether the mobile layout runs as a tablet's: on a viewport that docks the note tree beside the
+ * note (see {@link isTreeStacked}). A tablet keeps it either way up, a phone never has it, and a
+ * foldable changes as it folds, so it follows the viewport; {@link onTabletChange} reports the
+ * change.
+ */
+export function isTablet() {
+    return isMobile() && !isTreeStacked();
+}
+
+/** Calls `onChange` whenever {@link isTablet} changes, until the returned function runs. */
+export function onTabletChange(onChange: () => void) {
+    return onTreeStackedChange(onChange);
+}
+
+/** Whether the launch bar shows the desktop's launchers: on a desktop, and on a tablet. */
+export function hasDesktopLaunchBar() {
+    return !isMobile() || isTablet();
+}
+
+/** The note that holds the launchers of this device's launch bar, visible and available. */
+export function getLaunchBarRootId() {
+    return hasDesktopLaunchBar() ? "_lbRoot" : "_lbMobileRoot";
+}
+
+/**
+ * Whether the viewport is as narrow as a phone's. In the mobile layout, the launch bar sits at the
+ * bottom and a menu is a bottom sheet only then; a tablet in landscape places the launch bar on
+ * the side and a menu beside what opened it. Must match the media queries of
+ * `layouts/MobileLayout.phone.css` and `MobileLayout.tablet.css`.
  */
 export function isNarrowLayout() {
     return window.matchMedia(NARROW_LAYOUT).matches;
@@ -352,12 +385,36 @@ export function isNarrowLayout() {
 
 /** Calls `onChange` whenever {@link isNarrowLayout} changes, until the returned function runs. */
 export function onNarrowLayoutChange(onChange: () => void) {
-    const query = window.matchMedia(NARROW_LAYOUT);
+    return onMediaQueryChange(NARROW_LAYOUT, onChange);
+}
+
+export const NARROW_LAYOUT = "(max-width: 991px)";
+
+/**
+ * Whether the mobile layout stacks the note tree under the note, which slides away to reveal it,
+ * rather than docking it beside the note: on a viewport narrower than an iPad mini in portrait, or
+ * on a phone, whose screen is under 600px on its shorter side either way up. It reads the screen
+ * rather than the viewport's height, which an open keyboard shrinks on Android and in the iOS app.
+ * A tablet in portrait docks the tree while keeping the launch bar at the bottom. Must match the
+ * media queries of `MobileSidebar.css`.
+ */
+export function isTreeStacked() {
+    return window.matchMedia(STACKED_TREE_LAYOUT).matches;
+}
+
+/** Calls `onChange` whenever {@link isTreeStacked} changes, until the returned function runs. */
+export function onTreeStackedChange(onChange: () => void) {
+    return onMediaQueryChange(STACKED_TREE_LAYOUT, onChange);
+}
+
+export const STACKED_TREE_LAYOUT =
+    "(max-width: 743px), (max-device-width: 599px), (max-device-height: 599px)";
+
+function onMediaQueryChange(mediaQuery: string, onChange: () => void) {
+    const query = window.matchMedia(mediaQuery);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
 }
-
-const NARROW_LAYOUT = "(max-width: 991px)";
 
 /**
  * Returns true if the client device is an Apple iOS one (iPad, iPhone, iPod).
@@ -365,8 +422,10 @@ const NARROW_LAYOUT = "(max-width: 991px)";
  *
  * @returns `true` if running under iOS.
  */
+/** Whether the device runs iOS or iPadOS, whose Safari reports a Mac user agent on an iPad. */
 export function isIOS() {
-    return /iPad|iPhone|iPod/.test(navigator.userAgent);
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 }
 
 /**
@@ -434,8 +493,8 @@ export function isHtmlEmpty(html: string) {
         !html.includes("link-mention") &&
         // A block with an id is content: references point at it.
         !html.includes(BLOCK_ID_ATTRIBUTE) &&
-        // the line below will actually attempt to load images so better to check for images first
-        $("<div>").html(html).text().trim().length === 0
+        // An inert document loads no media and runs no handlers of the unsanitized markup.
+        !new DOMParser().parseFromString(html, "text/html").documentElement.textContent?.trim()
     );
 }
 
@@ -496,6 +555,19 @@ function copySelectionToClipboard() {
     }
 }
 
+/** The position in the page of the caret nearest to `x` and `y` in the window, or `null`. */
+export function caretFromPoint(x: number, y: number): { node: Node; offset: number } | null {
+    if (typeof document.caretPositionFromPoint === "function") {
+        const caret = document.caretPositionFromPoint(x, y);
+        return caret?.offsetNode ? { node: caret.offsetNode, offset: caret.offset } : null;
+    }
+    // Older versions of Safari only have the WebKit variant.
+    const { caretRangeFromPoint } = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    const range = caretRangeFromPoint?.call(document, x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+}
 
 function timeLimit<T>(promise: Promise<T>, limitMs: number, errorMessage?: string) {
     if (!promise || !promise.then) {
@@ -827,57 +899,6 @@ export function getSizeFromSvg(svgContent: string) {
 
 }
 
-/**
- * Compares two semantic version strings.
- * Returns:
- *   1  if v1 is greater than v2
- *   0  if v1 is equal to v2
- *   -1 if v1 is less than v2
- *
- * @param v1 First version string
- * @param v2 Second version string
- * @returns
- */
-function compareVersions(v1: string, v2: string): number {
-    // Remove 'v' prefix and everything after dash if present
-    v1 = v1.replace(/^v/, "").split("-")[0];
-    v2 = v2.replace(/^v/, "").split("-")[0];
-
-    const v1parts = v1.split(".").map(Number);
-    const v2parts = v2.split(".").map(Number);
-
-    // Pad shorter version with zeros
-    while (v1parts.length < 3) v1parts.push(0);
-    while (v2parts.length < 3) v2parts.push(0);
-
-    // Compare major version
-    if (v1parts[0] !== v2parts[0]) {
-        return v1parts[0] > v2parts[0] ? 1 : -1;
-    }
-
-    // Compare minor version
-    if (v1parts[1] !== v2parts[1]) {
-        return v1parts[1] > v2parts[1] ? 1 : -1;
-    }
-
-    // Compare patch version
-    if (v1parts[2] !== v2parts[2]) {
-        return v1parts[2] > v2parts[2] ? 1 : -1;
-    }
-
-    return 0;
-}
-
-/**
- * Compares two semantic version strings and returns `true` if the latest version is greater than the current version.
- */
-export function isUpdateAvailable(latestVersion: string | null | undefined, currentVersion: string): boolean {
-    if (!latestVersion) {
-        return false;
-    }
-    return compareVersions(latestVersion, currentVersion) > 0;
-}
-
 export function isLaunchBarConfig(noteId: string) {
     return ["_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers", "_lbMobileRoot", "_lbMobileAvailableLaunchers", "_lbMobileVisibleLaunchers"].includes(noteId);
 }
@@ -1009,6 +1030,22 @@ export function reuseAcrossHotReloads<T>(hot: ViteHotContext | undefined, create
     return data.instance;
 }
 
+/**
+ * Returns a function that calls `load` once and keeps the promise, unless the load fails. Use it
+ * for an `import()` that repeats: even one of a loaded module takes a task in Chromium, so the
+ * page can paint before it resolves, while the kept promise resolves in a microtask.
+ */
+export function loadOnce<T>(load: () => Promise<T>) {
+    let loading: Promise<T> | undefined;
+    return () => {
+        loading ??= load().catch((error: unknown) => {
+            loading = undefined;
+            throw error;
+        });
+        return loading;
+    };
+}
+
 export function replaceHtmlEscapedSlashes(str: string) {
     return str.replace(/&#x2F;/g, "/");
 }
@@ -1050,8 +1087,13 @@ export default {
     toObject,
     randomString,
     isMobile,
+    isTablet,
+    hasDesktopLaunchBar,
+    getLaunchBarRootId,
     isNarrowLayout,
     onNarrowLayoutChange,
+    isTreeStacked,
+    onTreeStackedChange,
     isDesktop,
     setCookie,
     getNoteTypeClass,
@@ -1072,7 +1114,5 @@ export default {
     downloadSvg,
     downloadSvgAsPng,
     triggerDownload,
-    compareVersions,
-    isUpdateAvailable,
     isLaunchBarConfig
 };

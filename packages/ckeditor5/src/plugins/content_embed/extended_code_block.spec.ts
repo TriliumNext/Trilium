@@ -1,11 +1,13 @@
 import { MIME_TYPE_AUTO } from "@triliumnext/commons/src/lib/mime_type.js";
 import {
-    _getModelData as getModelData, _setModelData as setModelData, Alignment, ButtonView,
-    ClassicEditor, CodeBlock, Essentials, List, type ModelElement, Paragraph, Widget
+    _getModelData as getModelData, _setModelData as setModelData, Alignment, Autoformat, ButtonView,
+    ClassicEditor, DropdownView, Essentials, List, ListItemView, type ModelElement, Paragraph,
+    Widget
 } from "ckeditor5";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestEditor } from "../../../test/editor-kit.js";
+import ReferenceLink from "../referencelink.js";
 import { CODE_VIEW_COMMAND_NAME } from "./content_embed.js";
 import ExtendedCodeBlock, { EXTENDED_CODE_BLOCK_COPY_BUTTON } from "./extended_code_block.js";
 
@@ -28,8 +30,7 @@ describe("ExtendedCodeBlock", () => {
                 flushInline: () => flushInline()
             }
         });
-        editor.setData(`<pre class="extended-code-block">`
-            + `<code class="language-text-x-python">print(1)</code></pre>`
+        editor.setData(`<pre><code class="language-text-x-python">print(1)</code></pre>`
             + `<pre><code class="language-mermaid">graph LR;</code></pre>`);
         const root = editor.model.document.getRoot();
         const [ codeBlock, diagram ] = Array.from(root?.getChildren() ?? []);
@@ -58,43 +59,28 @@ describe("ExtendedCodeBlock", () => {
 
         // An empty block copies nothing, as an empty code block does.
         flushInline = () => {};
-        setModelData(editor.model, `[<contentEmbed language="text-x-python"></contentEmbed>]`);
+        setModelData(
+            editor.model, `[<contentEmbed sourceLanguage="text-x-python"></contentEmbed>]`);
         button.fire("execute");
         expect(copy).toHaveBeenCalledOnce();
     });
 
-    it("leaves the code blocks of CKEditor alone unless it replaces them", async () => {
-        const detectLanguage = vi.fn(async () => "text-x-python");
-        const editor = await createTestEditor([
-            Essentials, Paragraph, Widget, CodeBlock, ExtendedCodeBlock
-        ], {
-            contentEmbed: { inlineLanguages: [ "mermaid" ], loadInline: vi.fn(), detectLanguage }
-        });
-        setModelData(editor.model, "<paragraph>a[]</paragraph>");
+    describe("in the text", () => {
+        type Config = NonNullable<Parameters<typeof createTestEditor>[1]>;
 
-        editor.execute("codeBlock");
-        expect(getModelData(editor.model))
-            .toBe(`<codeBlock language="plaintext">a[]</codeBlock>`);
-
-        editor.setData(`<pre class="extended-code-block">`
-            + `<code class="language-${MIME_TYPE_AUTO}">print(1)</code></pre>`);
-        expect(detectLanguage).not.toHaveBeenCalled();
-    });
-
-    describe("in place of the code blocks of CKEditor", () => {
-        function createEditor(contentEmbed: Record<string, unknown> = {}, plugins = [ CodeBlock ]) {
+        async function createEditor(
+            contentEmbed: Config["contentEmbed"] = {},
+            plugins: Parameters<typeof createTestEditor>[0] = [],
+            config: Config = {}
+        ) {
             const loadInline = vi.fn();
-            const editor = createTestEditor([
-                Essentials, Paragraph, Widget, Alignment, List, ExtendedCodeBlock, ...plugins
+            const editor = await createTestEditor([
+                Essentials, Paragraph, Widget, Alignment, List, ExtendedCodeBlock, ...plugins ?? []
             ], {
-                contentEmbed: {
-                    inlineLanguages: [ "mermaid" ],
-                    isCodeBlockExtended: true,
-                    loadInline,
-                    ...contentEmbed
-                }
+                contentEmbed: { inlineLanguages: [ "mermaid" ], loadInline, ...contentEmbed },
+                ...config
             });
-            return editor.then((created) => ({ editor: created, loadInline }));
+            return { editor, loadInline };
         }
 
         function getEmbeds(editor: ClassicEditor) {
@@ -103,7 +89,7 @@ describe("ExtendedCodeBlock", () => {
         }
 
         function getLanguages(editor: ClassicEditor) {
-            return getEmbeds(editor).map((embed) => embed.getAttribute("language"));
+            return getEmbeds(editor).map((embed) => embed.getAttribute("sourceLanguage"));
         }
 
         it("turns each run of selected text blocks into a block", async () => {
@@ -116,21 +102,22 @@ describe("ExtendedCodeBlock", () => {
                 + `[a<softBreak></softBreak>b<placeholder></placeholder></paragraph>`
                 + `<paragraph ${item("a")}>c</paragraph><paragraph ${item("b")}>d</paragraph>`
                 + `<paragraph>e</paragraph>`
-                + `<contentEmbed language="mermaid" source="graph"></contentEmbed>`
+                + `<contentEmbed source="graph" sourceLanguage="mermaid"></contentEmbed>`
                 + `<paragraph>f]</paragraph>`);
             const before = getModelData(editor.model, { withoutSelection: true });
             loadInline.mockClear();
 
             editor.execute("codeBlock");
 
-            const box = `boxSize="full" editable="true" hideTitle="true" language="text-plain"`;
+            const box = `boxSize="full" editable="true" hideTitle="true"`;
+            const plain = `sourceLanguage="text-plain"`;
             // Each list item gets one block, which takes no attribute that an embed cannot have.
             expect(getModelData(editor.model)).toBe(
-                `[<contentEmbed ${box} ${item("a")} source="a\nb\nc"></contentEmbed>]`
-                + `<contentEmbed ${box} ${item("b")} source="d"></contentEmbed>`
-                + `<contentEmbed ${box} source="e"></contentEmbed>`
-                + `<contentEmbed language="mermaid" source="graph"></contentEmbed>`
-                + `<contentEmbed ${box} source="f"></contentEmbed>`);
+                `[<contentEmbed ${box} ${item("a")} source="a\nb\nc" ${plain}></contentEmbed>]`
+                + `<contentEmbed ${box} ${item("b")} source="d" ${plain}></contentEmbed>`
+                + `<contentEmbed ${box} source="e" ${plain}></contentEmbed>`
+                + `<contentEmbed source="graph" sourceLanguage="mermaid"></contentEmbed>`
+                + `<contentEmbed ${box} source="f" ${plain}></contentEmbed>`);
             const loads = loadInline.mock.calls.map((call) => [ call[0].getSource(), call[3] ]);
             expect(loads).toHaveLength(4);
             expect(loads).toContainEqual([ "a\nb\nc", { isFocused: true } ]);
@@ -151,46 +138,96 @@ describe("ExtendedCodeBlock", () => {
                 return getEmbeds(editor)[0];
             };
 
-            expect(makeBlock().getAttribute("language")).toBe("text-plain");
+            expect(makeBlock().getAttribute("sourceLanguage")).toBe("text-plain");
             const block = makeBlock({ language: "text-x-python", forceValue: true });
-            expect(block.getAttribute("language")).toBe("text-x-python");
+            expect(block.getAttribute("sourceLanguage")).toBe("text-x-python");
 
             editor.execute(CODE_VIEW_COMMAND_NAME, { language: "text/css" });
             // The language of a diagram, one removed, and one of a loaded block leave the last one.
-            editor.model.change((writer) => writer.setAttribute("language", "mermaid", block));
-            editor.model.change((writer) => writer.removeAttribute("language", block));
+            editor.model.change((writer) => {
+                writer.setAttribute("sourceLanguage", "mermaid", block);
+            });
+            editor.model.change((writer) => writer.removeAttribute("sourceLanguage", block));
             editor.setData(`<pre><code class="language-text-x-python">x</code></pre>`);
-            expect(makeBlock({ usePreviousLanguageChoice: true }).getAttribute("language"))
+            expect(makeBlock({ usePreviousLanguageChoice: true }).getAttribute("sourceLanguage"))
                 .toBe("text-css");
         });
 
-        it("leaves to CKEditor its own code block, and a place that takes no embed", async () => {
+        it("is enabled where an embed can replace a selected block", async () => {
             const { editor } = await createEditor();
+            const command = editor.commands.get("codeBlock");
 
-            setModelData(editor.model, `<codeBlock language="plaintext">x[]</codeBlock>`);
-            editor.execute("codeBlock");
-            expect(getModelData(editor.model)).toBe("<paragraph>x[]</paragraph>");
-
-            editor.execute("codeBlock", { forceValue: false });
-            expect(getModelData(editor.model)).toBe("<paragraph>x[]</paragraph>");
+            setModelData(editor.model, "<paragraph>x[]</paragraph>");
+            expect([ command?.isEnabled, command?.value ]).toEqual([ true, false ]);
+            setModelData(editor.model, `[<contentEmbed sourceLanguage="mermaid"></contentEmbed>]`);
+            expect(command?.isEnabled).toBe(false);
 
             editor.model.schema.addChildCheck((_context, definition) =>
                 definition.name === "contentEmbed" ? false : undefined);
+            setModelData(editor.model, "<paragraph>x[]</paragraph>");
+            expect(command?.isEnabled).toBe(false);
+        });
+
+        it("offers the languages of the configuration in the toolbar button", async () => {
+            const { editor } = await createEditor({}, [], {
+                codeBlock: { languages: [ { language: "text-x-python", label: "Python" } ] }
+            });
+            setModelData(editor.model, "<paragraph>x[]</paragraph>");
+            const dropdown = editor.ui.componentFactory.create("codeBlock");
+            if (!(dropdown instanceof DropdownView)) throw new Error("Expected a dropdown.");
+
+            dropdown.render();
+            dropdown.isOpen = true;
+            const item = dropdown.listView?.items.first;
+            const button = item instanceof ListItemView ? item.children.first : undefined;
+            if (!(button instanceof ButtonView)) throw new Error("Expected a button.");
+            expect(button.label).toBe("Python");
+
+            button.fire("execute");
+            expect(getLanguages(editor)).toEqual([ "text-x-python" ]);
+            dropdown.destroy();
+        });
+
+        it("keeps the title of a link to a note in the text it turns into code", async () => {
+            const { editor } = await createEditor({}, [ ReferenceLink ], {
+                referenceLink: {
+                    getTitle: async () => "My note",
+                    getTitleSync: () => "My note"
+                }
+            });
+
+            editor.setData(`<p>see <a class="reference-link" href="#root/abc">Old</a>:<br>x</p>`);
             editor.execute("codeBlock");
+
+            expect(getEmbeds(editor)[0].getAttribute("source")).toBe("see My note:\nx");
+        });
+
+        it("starts a block without the fence that the autoformat typed", async () => {
+            const { editor } = await createEditor({}, [ Autoformat ]);
+
+            setModelData(editor.model, "<paragraph>[]</paragraph>");
+            for (const character of "```") {
+                editor.execute("insertText", { text: character });
+            }
+
             expect(getModelData(editor.model))
-                .toBe(`<codeBlock language="plaintext">x[]</codeBlock>`);
+                .toBe(`[<contentEmbed boxSize="full" editable="true" hideTitle="true"`
+                    + ` source="" sourceLanguage="text-plain"></contentEmbed>]`);
         });
 
-        it("loads the code blocks without the code block command of CKEditor", async () => {
-            const { editor } = await createEditor({}, []);
+        it("keeps a fence that the user selected instead", async () => {
+            const { editor } = await createEditor({}, [ Autoformat ]);
+            const fence = "```";
 
-            editor.setData(`<pre><code class="language-text-css">a {}</code></pre>`);
+            setModelData(editor.model, "<paragraph>[```]</paragraph>");
+            editor.execute("codeBlock");
 
-            expect(editor.commands.get("codeBlock")).toBeUndefined();
-            expect(getLanguages(editor)).toEqual([ "text-css" ]);
+            expect(getModelData(editor.model))
+                .toBe(`[<contentEmbed boxSize="full" editable="true" hideTitle="true"`
+                    + ` source="${fence}" sourceLanguage="text-plain"></contentEmbed>]`);
         });
 
-        it("sets the language that the host detects on a block saved without one", async () => {
+        it("sets the language that the host detects, once, on a block without one", async () => {
             const detectLanguage = vi.fn(async (code: string) =>
                 (code.includes("print") ? "text-x-python" : null));
             const { editor } = await createEditor({ detectLanguage });
@@ -208,6 +245,15 @@ describe("ExtendedCodeBlock", () => {
                 + `<pre><code class="language-text-css">a {}</code></pre>`);
             expect(editor.commands.get("undo")?.isEnabled).toBe(false);
 
+            // The saved note is not detected again, nor is a language of a later version.
+            detectLanguage.mockClear();
+            editor.setData(editor.getData()
+                + `<pre><code class="language-text-x-later">y</code></pre>`);
+            await new Promise((resolve) => setTimeout(resolve));
+            expect(detectLanguage).not.toHaveBeenCalled();
+            expect(getLanguages(editor))
+                .toEqual([ "text-x-python", "text-plain", "text-css", "text-x-later" ]);
+
             // A detected language is not one that the user set, so a new block does not take it.
             setModelData(editor.model, "<paragraph>[]</paragraph>");
             editor.execute("codeBlock");
@@ -215,7 +261,7 @@ describe("ExtendedCodeBlock", () => {
 
             // A block that turns to the detected language later, and one without a source.
             editor.model.change((writer) => {
-                writer.setAttribute("language", MIME_TYPE_AUTO, getEmbeds(editor)[0]);
+                writer.setAttribute("sourceLanguage", MIME_TYPE_AUTO, getEmbeds(editor)[0]);
                 writer.removeAttribute("source", getEmbeds(editor)[0]);
             });
             await vi.waitFor(() => expect(getLanguages(editor)).toEqual([ "text-plain" ]));
@@ -239,18 +285,18 @@ describe("ExtendedCodeBlock", () => {
             editor.setData(auto + auto);
             const [ changed, removed ] = getEmbeds(editor);
             editor.model.change((writer) => {
-                writer.setAttribute("language", "text-css", changed);
+                writer.setAttribute("sourceLanguage", "text-css", changed);
                 writer.remove(removed);
             });
             await settle();
             expect(getLanguages(editor)).toEqual([ "text-css" ]);
-            expect(removed.getAttribute("language")).toBe(MIME_TYPE_AUTO);
+            expect(removed.getAttribute("sourceLanguage")).toBe(MIME_TYPE_AUTO);
 
             editor.setData(auto);
             const [ last ] = getEmbeds(editor);
             await editor.destroy();
             await settle();
-            expect(last.getAttribute("language")).toBe(MIME_TYPE_AUTO);
+            expect(last.getAttribute("sourceLanguage")).toBe(MIME_TYPE_AUTO);
         });
 
         it("detects no language in a read-only editor, or without a host for it", async () => {

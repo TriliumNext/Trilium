@@ -86,8 +86,8 @@ function pickBusiestRenderer(events, { threadNames }) {
 
 function summary() {
     const tasks = runTasks(events);
-    const start = Math.min(...tasks.map((t) => t.ts));
-    const end = Math.max(...tasks.map((t) => t.ts + t.dur));
+    const start = tasks.reduce((min, t) => Math.min(min, t.ts), Infinity);
+    const end = tasks.reduce((max, t) => Math.max(max, t.ts + t.dur), -Infinity);
 
     console.log(`trace span: ${((end - start) / 1e6).toFixed(1)}s over ${events.length} events\n`);
 
@@ -255,7 +255,7 @@ function spikes(thresholdMs) {
 
 function timeline(bucketMs) {
     const tasks = runTasks(events).filter((t) => t.pid === renderer.pid && t.tid === renderer.tid);
-    const start = Math.min(...tasks.map((t) => t.ts));
+    const start = tasks.reduce((min, t) => Math.min(min, t.ts), Infinity);
     const bucketUs = bucketMs * 1000;
     const buckets = new Map();
 
@@ -265,7 +265,7 @@ function timeline(bucketMs) {
     }
 
     console.log(`=== renderer main thread, ${bucketMs}ms buckets (one # = ${(bucketMs / 30).toFixed(1)}ms busy) ===`);
-    for (let i = 0; i <= Math.max(...buckets.keys()); i++) {
+    for (let i = 0; i <= [ ...buckets.keys() ].reduce((max, key) => Math.max(max, key), -Infinity); i++) {
         const ms = (buckets.get(i) ?? 0) / 1000;
         const bar = "#".repeat(Math.min(60, Math.round(ms / (bucketMs / 30))));
         console.log(`${((i * bucketMs) / 1000).toFixed(1).padStart(7)}s ${String(Math.round(ms)).padStart(4)}ms ${bar}`);

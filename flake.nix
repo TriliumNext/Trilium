@@ -45,12 +45,12 @@
         # Don't refresh these by hand — `pnpm chore:update-flake-electron` rewrites both
         # bindings from the release's SHASUMS256.txt, and the update-nix-flake workflow
         # opens a PR whenever apps/desktop/package.json moves ahead of the pin.
-        pinnedElectronVersion = "45.3.1";
+        pinnedElectronVersion = "45.8.2";
         pinnedElectronHashes = {
-          x86_64-linux = "c61d44206f8bd533d30310840b5baaa7fd0e8421cd711b8d1f719a7a336cbce7";
-          aarch64-linux = "98bb5dbdcd5c6daaba6d2de293fe84bfae0ba61eb4288042a13723cf865b060a";
-          aarch64-darwin = "ed40f8473a3c62a7c0463bd42f6724ccb8d5919cfdc64e0d9f65f61bdb3fe4d2";
-          headers = "0lz8y3qf9yc7b0wrx2lg3mvldm7a0nsmra2x2qwk3qp1453wn37g";
+          x86_64-linux = "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3";
+          aarch64-linux = "95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc";
+          aarch64-darwin = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e";
+          headers = "1yvwnbizi1qp7chmqcy9kgbz8b31mxm64wikdq0lwjf01s2d0smq";
         };
         mkElectronBin = pkgs.callPackage (
           pkgs.path + "/pkgs/development/tools/electron/binary/generic.nix"
@@ -176,6 +176,66 @@
           filter = workspaceSourceFilter;
           src = ./.;
         };
+        # pnpm2nix drops the packages whose `os`/`cpu` exclude the build platform, but
+        # removes a snapshot's reference to one only when it reads `name@version`. A
+        # reference with a suffix, such as electron-installer-dmg's optional
+        # `appdmg: 0.6.6(patch_hash=…)`, survives and points at a package without a
+        # `resolution`, which crashes pnpm's hoisted install ("Cannot use 'in' operator
+        # to search for 'directory' in undefined"). Remove those references first,
+        # using the platform names pnpm2nix derives from `stdenv.hostPlatform`.
+        targetOs =
+          if stdenv.hostPlatform.isLinux then "linux"
+          else if stdenv.hostPlatform.isDarwin then "darwin"
+          else null;
+        targetCpu =
+          if stdenv.hostPlatform.isx86_64 then "x64"
+          else if stdenv.hostPlatform.isAarch64 then "arm64"
+          else null;
+        # pnpm 12 skips an optional dependency through an override with the `:optional`
+        # selector and the `-` value, which pnpm 11 rejects (ERR_PNPM_INVALID_SELECTOR).
+        # The workspace file and the lockfile turn those overrides back into the
+        # `ignoredOptionalDependencies` list that pnpm 11 reads.
+        ignoredOptionalToPnpm11 = ''
+          def skipsOptional: (.key | endswith(":optional")) and .value == "-";
+          ([.overrides // {} | to_entries[] | select(skipsOptional) | .key | rtrimstr(":optional")])
+            as $ignored
+          | if ($ignored | length) == 0 then . else
+              .overrides |= with_entries(select(skipsOptional | not))
+              | .ignoredOptionalDependencies = ((.ignoredOptionalDependencies // []) + $ignored)
+            end
+        '';
+        pnpmWorkspaceYaml =
+          pkgs.runCommand "pnpm-workspace.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-workspace.yaml} workspace.json
+              jq '${ignoredOptionalToPnpm11}' workspace.json > converted.json
+              json2yaml converted.json $out
+            '';
+        pnpmLockYaml =
+          pkgs.runCommand "pnpm-lock.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-lock.yaml} lock.json
+              jq --argjson os '${builtins.toJSON targetOs}' --argjson cpu '${builtins.toJSON targetCpu}' '
+                def compatible:
+                  ($os == null or .os == null or (.os | index($os)) != null)
+                  and ($cpu == null or .cpu == null or (.cpu | index($cpu)) != null);
+                ([.packages | to_entries[] | select(.value | compatible | not) | {(.key): true}]
+                  | add // {}) as $incompatible
+                | def prune:
+                    with_entries(select(
+                      $incompatible[.key + "@" + (.value | sub("\\(.*$"; ""))] | not));
+                  .snapshots |= map_values(
+                    (if .dependencies then .dependencies |= prune else . end)
+                    | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+                | ${ignoredOptionalToPnpm11}
+              ' lock.json > $out
+            '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
         packageJsonDesktop = builtins.fromJSON (builtins.readFile ./apps/desktop/package.json);
 
@@ -193,10 +253,10 @@
 
             src = fullCleanSource ./.;
             packageJSON = ./package.json;
-            pnpmLockYaml = ./pnpm-lock.yaml;
+            inherit pnpmLockYaml;
 
             workspace = workspaceSource;
-            pnpmWorkspaceYaml = ./pnpm-workspace.yaml;
+            inherit pnpmWorkspaceYaml;
 
             inherit nodejs pnpm;
 
@@ -210,8 +270,11 @@
             # avoid ERR_PNPM_RESOLUTION_SHAPE_MISMATCH errors
             env.PNPM_CONFIG_TRUST_LOCKFILE = "true";
 
-            # remove pnpm version override
+            # pnpm2nix copies pnpmWorkspaceYaml in postUnpack, before the build enters the
+            # source root, so the source keeps its own copy unless it is replaced here.
+            # Then remove the pnpm version override.
             preConfigure = ''
+              cp -f ${pnpmWorkspaceYaml} pnpm-workspace.yaml
               node -e "const p = require('./package.json'); delete p.packageManager; require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
             '';
 

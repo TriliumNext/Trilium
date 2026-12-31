@@ -21,6 +21,11 @@ function lastPosted(): PostedMessage {
     return postSpy.mock.calls.at(-1)?.[0] as PostedMessage;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 /** Deliver a worker HTTP_RESPONSE for the most recently posted request id. */
 function respond(fields: Record<string, unknown>) {
     const id = lastPosted().id;
@@ -48,6 +53,55 @@ describe("BridgedRequestProvider.exec", () => {
 
         respond({ status: 200, body: JSON.stringify({ ok: true }), headers: {} });
         await expect(promise).resolves.toEqual({ ok: true });
+    });
+
+    it("reports the request as sent once it is posted, before the response arrives", async () => {
+        const provider = new BridgedRequestProvider();
+        const onSent = vi.fn<() => void>();
+        const promise = provider.exec<{ ok: boolean }>({ method: "GET", url: "http://x/api", proxy: null, timeout: 0, onSent });
+
+        expect(onSent).toHaveBeenCalledTimes(1);
+        expect(onSent.mock.invocationCallOrder[0]).toBeGreaterThan(postSpy.mock.invocationCallOrder[0]);
+        respond({ status: 200, body: JSON.stringify({ ok: true }), headers: {} });
+        await expect(promise).resolves.toEqual({ ok: true });
+    });
+
+    it("refuses a byte body without posting a request", async () => {
+        const provider = new BridgedRequestProvider();
+        await expect(provider.exec({ method: "PUT", url: "http://x/api", proxy: null, timeout: 0, body: new Uint8Array([ 1 ]) }))
+            .rejects.toThrow(/Binary request bodies are not supported/);
+        expect(postSpy).not.toHaveBeenCalled();
+    });
+
+    it("asks for a bytes response as binary and decodes it, with null for a 404 and the status of any other error", async () => {
+        const provider = new BridgedRequestProvider();
+        const opts = { method: "GET", url: "http://x/api/sync/blobs/b1", responseType: "bytes", proxy: null, timeout: 0 } as ExecOpts;
+
+        const bytes = provider.exec<Uint8Array>(opts);
+        expect(lastPosted().request.responseType).toBe("arraybuffer");
+        respond({ status: 200, body: btoa(String.fromCharCode(0, 255, 7)) });
+        expect([ ...await bytes ]).toEqual([ 0, 255, 7 ]);
+
+        const missing = provider.exec(opts);
+        respond({ status: 404, body: "" });
+        await expect(missing).resolves.toBeNull();
+
+        const failing = provider.exec(opts);
+        respond({ status: 502 });
+        await expect(failing).rejects.toMatchObject({ name: "RequestStatusError", status: 502 });
+
+        const empty = provider.exec<Uint8Array>(opts);
+        respond({ status: 200 });
+        expect([ ...await empty ]).toEqual([]);
+    });
+
+    it("bounds a request with only an idle timeout by that timeout, as it reports no progress", async () => {
+        vi.useFakeTimers();
+        const provider = new BridgedRequestProvider();
+        const promise = provider.exec({ method: "GET", url: "http://x", timeout: 0, idleTimeout: 100 } as ExecOpts);
+        const rejection = expect(promise).rejects.toThrow("timeout after 100ms");
+        vi.advanceTimersByTime(100);
+        await rejection;
     });
 
     it("returns null for an empty 204 body", async () => {
@@ -89,6 +143,18 @@ describe("BridgedRequestProvider.exec", () => {
 
         respond({ status: 200, body: "{}" });
         await promise;
+    });
+
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        const provider = new BridgedRequestProvider();
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const promise = provider.exec({
+                proxy: null, timeout: 0, method: "POST", url: "http://x", auth: { password }
+            });
+            expect(decodeCredHeader(lastPosted().request.headers["trilium-cred"])).toBe(`dummy:${password}`);
+            respond({ status: 200, body: "{}" });
+            await promise;
+        }
     });
 
     it("throws with the error message from a non-2xx JSON body", async () => {

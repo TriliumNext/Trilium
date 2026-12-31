@@ -1,4 +1,5 @@
 import type { NoteType } from "@triliumnext/commons";
+import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import { getCodeLanguageIcon, NOTE_TYPE_ICONS } from "@triliumnext/commons/src/lib/notes.js";
 
 import FNote from "../../../entities/fnote";
@@ -12,6 +13,7 @@ import note_create from "../../../services/note_create";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
+import { getWebPageUrl, isAppOriginUrl } from "../../../utils/url";
 import { ProgressChangedFn } from "../interface";
 
 type DangerouslySetInnerHTML = { __html: string; };
@@ -46,16 +48,21 @@ export interface PresentationModel {
     slides: PresentationSlideModel[];
 }
 
-export async function buildPresentationModel(note: FNote, onProgressChanged?: ProgressChangedFn): Promise<PresentationModel> {
+/** Builds the slides of the presentation `note`, with their Mermaid diagrams in `mermaidTheme`. */
+export async function buildPresentationModel(
+    note: FNote, onProgressChanged?: ProgressChangedFn, mermaidTheme?: MermaidTheme
+): Promise<PresentationModel> {
     const slideNotes = await note.getChildNotes();
     onProgressChanged?.(0.3);
     const total = slideNotes.length;
     let completed = 0;
 
     const slidePromises = slideNotes.map(slideNote => (async () => {
-        const base = await buildSlideModel(slideNote);
+        const base = await buildSlideModel(slideNote, mermaidTheme);
         // The child notes of a collection slide are what its collection shows.
-        const verticalSlides = note.type !== "search" && !base.isCollection ? await buildVerticalSlides(slideNote) : undefined;
+        const verticalSlides = note.type !== "search" && !base.isCollection
+            ? await buildVerticalSlides(slideNote, mermaidTheme)
+            : undefined;
         const slide: PresentationSlideModel = { ...base, verticalSlides };
         completed++;
         onProgressChanged?.(Math.min(0.3 + (completed / total) * 0.4, 0.7));
@@ -70,16 +77,21 @@ export async function buildPresentationModel(note: FNote, onProgressChanged?: Pr
     return { slides };
 }
 
-async function buildVerticalSlides(parentSlideNote: FNote): Promise<undefined | PresentationSlideBaseModel[]> {
+async function buildVerticalSlides(
+    parentSlideNote: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<undefined | PresentationSlideBaseModel[]> {
     const children = await parentSlideNote.getChildNotes();
     if (!children.length) return;
 
-    const slides: PresentationSlideBaseModel[] = await Promise.all(children.map(buildSlideModel));
+    const slides: PresentationSlideBaseModel[] = await Promise.all(
+        children.map((child) => buildSlideModel(child, mermaidTheme)));
 
     return slides;
 }
 
-async function buildSlideModel(note: FNote): Promise<PresentationSlideBaseModel> {
+async function buildSlideModel(
+    note: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<PresentationSlideBaseModel> {
     if (note.type === "webView") {
         return {
             noteId: note.noteId,
@@ -96,7 +108,7 @@ async function buildSlideModel(note: FNote): Promise<PresentationSlideBaseModel>
     return {
         noteId: note.noteId,
         type: note.type,
-        content: isCollection ? { __html: "" } : await processContent(note),
+        content: isCollection ? { __html: "" } : await processContent(note, mermaidTheme),
         isCollection: isCollection || undefined,
         isReadOnly: note.isLabelTruthy("readOnly") || undefined,
         backgroundColor: !isGradient ? slideBackground : undefined,
@@ -443,25 +455,42 @@ export function isCollectionSlide(note: FNote) {
 }
 
 /**
- * Returns the `#webViewSrc` of a web view note if it is an `http:` or `https:` URL. Reveal.js frames the page
- * without a `sandbox`, so another protocol such as `javascript:` would run in the app's origin.
+ * Returns the `#webViewSrc` of a web view note if it is a web page of another site. Reveal.js frames
+ * the page without a `sandbox`, so one of the app's own origin could act as the user.
  */
 function getWebViewSrc(note: FNote) {
-    const src = note.getLabelValue("webViewSrc")?.trim();
-    if (!src) return;
-
-    try {
-        const { protocol } = new URL(src);
-        return protocol === "http:" || protocol === "https:" ? src : undefined;
-    } catch {
-        return undefined;
-    }
+    const src = getWebPageUrl(note.getLabelValue("webViewSrc"));
+    return src && !isAppOriginUrl(src) ? src : undefined;
 }
 
-async function processContent(note: FNote): Promise<DangerouslySetInnerHTML> {
+async function processContent(
+    note: FNote, mermaidTheme: MermaidTheme | undefined
+): Promise<DangerouslySetInnerHTML> {
     const { $renderedContent } =
-        await contentRenderer.getRenderedContent(note, SLIDE_RENDER_OPTIONS);
-    return { __html: sanitizeNoteContentHtml(snapshotAndDispose($renderedContent)) };
+        await contentRenderer.getRenderedContent(note, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
+    const html = snapshotSlide($renderedContent);
+    return { __html: note.type === "text" ? html : sanitizeNoteContentHtml(html) };
+}
+
+/**
+ * The class that replaces `ck-content` in the HTML of a slide. The print page has no shadow root,
+ * and a production build loads the app's `.ck-content` rules there, which restyle the text, tables
+ * and images of the slide.
+ */
+const SLIDE_TEXT_CLASS = "slide-text";
+
+/** Makes the `.ck-content` selectors of `css` match the content of a slide too. */
+export function withSlideTextClass(css: string) {
+    return css.replace(/\.ck-content(?![\w-])/g, `:is(.ck-content, .${SLIDE_TEXT_CLASS})`);
+}
+
+function snapshotSlide($renderedContent: JQuery<HTMLElement>) {
+    for (const element of $renderedContent.find(".ck-content").addBack(".ck-content")) {
+        element.classList.replace("ck-content", SLIDE_TEXT_CLASS);
+    }
+    // The HTML of a slide keeps no listeners, so the buttons would copy nothing.
+    $renderedContent.find("pre > button.copy-button").remove();
+    return snapshotAndDispose($renderedContent);
 }
 
 const SLIDE_RENDER_OPTIONS = {
@@ -472,15 +501,21 @@ const SLIDE_RENDER_OPTIONS = {
 /**
  * Renders `content`, the HTML of the text slide `note`, which can differ from the saved content,
  * as the editor of the slide holds it when it closes.
+ *
+ * Unlike the other slide types, a text slide is not sanitized after rendering:
+ * `renderTextContent()` sanitizes the note's HTML before rendering it, and a second pass over the
+ * output removes what the renderer adds, such as the `<foreignObject>` labels and the `<style>` of
+ * Mermaid diagrams.
  */
 export async function renderSlideContent(
     note: FNote,
-    content: string
+    content: string,
+    mermaidTheme?: MermaidTheme
 ): Promise<DangerouslySetInnerHTML> {
     const $renderedContent = $("<div>");
-    await renderTextContent(note, content, $renderedContent, SLIDE_RENDER_OPTIONS);
-    const html = sanitizeNoteContentHtml(snapshotAndDispose($renderedContent));
-    return { __html: rewriteSlideLinks(html) };
+    await renderTextContent(
+        note, content, $renderedContent, { ...SLIDE_RENDER_OPTIONS, mermaidTheme });
+    return { __html: rewriteSlideLinks(snapshotSlide($renderedContent)) };
 }
 
 async function postProcessSlides(slides: (PresentationSlideModel | PresentationSlideBaseModel)[]) {

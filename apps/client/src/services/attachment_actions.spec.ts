@@ -12,10 +12,12 @@ const mocks = vi.hoisted(() => ({
     server: { upload: vi.fn(), put: vi.fn(), remove: vi.fn(), post: vi.fn() },
     toast: { showMessage: vi.fn(), showError: vi.fn() },
     utils: { isElectron: vi.fn(() => true), copyHtmlToClipboard: vi.fn() },
-    createLink: vi.fn(),
+    copyReferenceWithToast: vi.fn(),
+    getNoteFromCache: vi.fn(),
     triggerCommand: vi.fn(),
     setNote: vi.fn(),
-    showImageCompressionDialog: vi.fn()
+    showImageCompressionDialog: vi.fn(),
+    annotatePdf: vi.fn()
 }));
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
@@ -25,13 +27,15 @@ vi.mock("./server", () => ({ default: mocks.server }));
 vi.mock("./toast", () => ({ default: mocks.toast }));
 vi.mock("./utils", () => ({ default: mocks.utils }));
 vi.mock("./ws", () => ({ default: { waitForMaxKnownEntityChangeId: vi.fn() } }));
-vi.mock("./link", () => ({ default: { createLink: mocks.createLink } }));
+vi.mock("./clipboard_ext", () => ({ copyReferenceWithToast: mocks.copyReferenceWithToast }));
+vi.mock("./froca", () => ({ default: { getNoteFromCache: mocks.getNoteFromCache } }));
 vi.mock("../components/app_context", () => ({
     default: {
         triggerCommand: mocks.triggerCommand,
         tabManager: { getActiveContext: () => ({ setNote: mocks.setNote }) }
     }
 }));
+vi.mock("../widgets/type_widgets/handwriting/handwriting_files", () => ({ annotatePdf: mocks.annotatePdf }));
 vi.mock("../widgets/dialogs/image_compression/image_compression_dialog", () => ({
     showImageCompressionDialog: mocks.showImageCompressionDialog
 }));
@@ -75,7 +79,7 @@ describe("getAttachmentActionGroups", () => {
                 "attachments_actions.rename_attachment",
                 "attachments_actions.delete_attachment"
             ],
-            [ "attachments_actions.convert_attachment_into_note" ]
+            [ "attachments_actions.annotate_pdf", "attachments_actions.convert_attachment_into_note" ]
         ]);
 
         const image = titles(attachmentOf("image", "image/png"));
@@ -89,6 +93,13 @@ describe("getAttachmentActionGroups", () => {
         const favicon = titles(attachmentOf("favicon", "image/png"));
         expect(favicon[0]).not.toContain("ocr.view_extracted_text");
         expect(favicon[2]).toEqual([ "attachments_actions.convert_attachment_into_note" ]);
+    });
+
+    it("annotates a PDF attachment in a handwriting note, and offers it for a PDF only", async () => {
+        const pdf = attachmentOf("file");
+        await actionsOf(pdf)["attachments_actions.annotate_pdf"].run();
+        expect(mocks.annotatePdf).toHaveBeenCalledExactlyOnceWith(pdf);
+        expect(actionsOf(attachmentOf("file", "text/plain"))["attachments_actions.annotate_pdf"]).toBeUndefined();
     });
 
     it("disables custom opening outside the desktop app, saying why", () => {
@@ -167,7 +178,7 @@ describe("getAttachmentActionGroups", () => {
             ],
             image: [],
             deletion: [ "attachments_actions.delete_attachment" ],
-            conversion: [ "attachments_actions.convert_attachment_into_note" ]
+            conversion: [ "attachments_actions.annotate_pdf", "attachments_actions.convert_attachment_into_note" ]
         });
         expect(byKind(attachmentOf("image", "image/png")).image)
             .toStrictEqual([ "compress-image-menu" ]);
@@ -223,21 +234,33 @@ describe("getAttachmentActionGroups", () => {
             await vi.waitFor(() => expect(report).toHaveBeenCalled());
             expect(mocks.server.upload).toHaveBeenLastCalledWith("attachments/att1/file", file);
         }
+
+        // A picker closed without a file uploads nothing.
+        click.mockClear();
+        mocks.server.upload.mockClear();
+        await actionsOf(attachmentOf("file"))["attachments_actions.upload_new_revision"].run();
+        const input = click.mock.instances[0] as unknown as HTMLInputElement;
+        Object.defineProperty(input, "files", { value: { item: () => null } });
+        input.dispatchEvent(new Event("change"));
+        await Promise.resolve();
+        expect(mocks.server.upload).not.toHaveBeenCalled();
     });
 });
 
 describe("copyAttachmentReference", () => {
-    it("puts a reference link to the attachment on the clipboard", async () => {
-        const html = "<a class=\"reference-link\">x</a>";
-        mocks.createLink.mockResolvedValue([ { outerHTML: html } ]);
+    it("copies a portable reference link under the best path of the owner", async () => {
+        mocks.getNoteFromCache.mockReturnValue({ getBestNotePathString: () => "root/parent1/owner1" });
 
         await copyAttachmentReference(attachmentOf("file"));
 
-        expect(mocks.createLink).toHaveBeenCalledWith("owner1", {
-            referenceLink: true,
-            viewScope: { viewMode: "attachments", attachmentId: "att1" }
-        });
-        expect(mocks.utils.copyHtmlToClipboard).toHaveBeenCalledWith(html);
-        expect(mocks.toast.showMessage).toHaveBeenCalledWith("attachment_detail_2.link_copied");
+        expect(mocks.getNoteFromCache).toHaveBeenCalledWith("owner1");
+        expect(mocks.copyReferenceWithToast).toHaveBeenCalledWith(
+            "#root/parent1/owner1?viewMode=attachments&attachmentId=att1", { isPortable: true });
+
+        // An owner that is not loaded is named by its ID.
+        mocks.getNoteFromCache.mockReturnValue(undefined);
+        await copyAttachmentReference(attachmentOf("file"));
+        expect(mocks.copyReferenceWithToast).toHaveBeenLastCalledWith(
+            "#owner1?viewMode=attachments&attachmentId=att1", { isPortable: true });
     });
 });

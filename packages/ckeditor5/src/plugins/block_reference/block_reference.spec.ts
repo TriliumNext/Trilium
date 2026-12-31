@@ -1,18 +1,18 @@
 import {
     _getModelData as getModelData, _setModelData as setModelData, BalloonEditor, BlockQuote,
-    BlockToolbar, type ClassicEditor, CodeBlock, Essentials, Heading, List, type ModelNode,
-    Paragraph, Table
+    BlockToolbar, type ClassicEditor, Essentials, Heading, List, type ModelNode, Paragraph, Table
 } from "ckeditor5";
 import { describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
 
 import { createTestEditor, createTestEditorOf } from "../../../test/editor-kit.js";
 import BlockDragHandle from "../block_drag_handle.js";
+import ExtendedCodeBlock from "../content_embed/extended_code_block.js";
 import Multicolumn from "../multicolumn/multicolumn.js";
 import BlockReference, { type BlockReferenceHost } from "./block_reference.js";
 import { assignBlockId, type LinkedBlockChangedEvent } from "./block_reference_editing.js";
 
 const PLUGINS = [
-    Essentials, Paragraph, Heading, BlockQuote, CodeBlock, List, Table, BlockReference
+    Essentials, Paragraph, Heading, BlockQuote, ExtendedCodeBlock, List, Table, BlockReference
 ];
 
 describe("BlockReference", () => {
@@ -24,7 +24,7 @@ describe("BlockReference", () => {
                 "<h2 data-trilium-block-id=\"h1\">Heading</h2>",
                 "<blockquote data-trilium-block-id=\"q1\">"
                     + "<p data-trilium-block-id=\"q2\">Quote</p></blockquote>",
-                "<pre><code class=\"language-plaintext\" data-trilium-block-id=\"c1\">"
+                "<pre><code class=\"language-text-plain\" data-trilium-block-id=\"c1\">"
                     + "code</code></pre>",
                 "<ul><li data-list-item-id=\"e1\"><p data-trilium-block-id=\"l1\">Item</p></li>"
                     + "<li data-list-item-id=\"e2\">Plain item</li></ul>",

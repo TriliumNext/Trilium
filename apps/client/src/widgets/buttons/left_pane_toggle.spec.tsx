@@ -21,9 +21,12 @@ describe("LeftPaneToggle", () => {
         expect(button?.classList.contains("action-collapse")).toBe(true);
         expect(button?.classList.contains("animated")).toBe(false);
 
-        await act(async () => {
-            await parent.handleEvent("paneModeChanged", { pane: "left", mode: "closed" });
+        const tell = (pane: "left" | "right") => act(async () => {
+            await parent.handleEvent("paneModeChanged", { pane, mode: "closed" });
         });
+        await tell("right");
+        expect(button?.classList.contains("action-collapse")).toBe(true);
+        await tell("left");
         expect(button?.classList.contains("action-expand")).toBe(true);
         expect(button?.classList.contains("animated")).toBe(true);
     });

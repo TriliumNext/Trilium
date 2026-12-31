@@ -2,7 +2,7 @@
 
 Every place a kind of change has to reach. The lists are where most of the time goes: adding a
 content type touches about twenty-five places in four packages, and a missed one fails silently
-(a Tiny box, a binary blob, a download link on share pages). No line numbers here, as these files
+(a Compact box, a binary blob, a download link on share pages). No line numbers here, as these files
 move fast: jump with `grep -n "<identifier>" <file>`.
 
 Before calling any of it done, check the four surfaces of the main skill: editable text, read-only
@@ -27,9 +27,11 @@ box writes on its content as `type-<contentType>`. Every list below keys on it.
   in `content_renderer.spec.ts`, which mocks every lazy component.
 - A branch in `getRenderedContent()`, before the generic image and file branches, which would take
   the content first.
-- `PREVIEWED_TYPES`: without it, `getEmbedBoxSize()` and `getUploadBoxSize()` fall back to Tiny, and
-  the attachment detail shows a text preview.
-- `getBoxSize()`: the default box size.
+- `PREVIEWED_TYPES`: without it, `getEmbedBoxSize()`, `getEmbedBoxDefaults()` and
+  `getUploadBoxDefaults()` fall back to Compact, and the attachment detail shows a text preview.
+- `getBoxSize()`: the default box size (Compact without a preview, Full for code, else
+  Resizable). Content with a compact form of its own goes in `hasCompactContent()` (commons
+  `content_embeds.ts`), which keeps it rendered at Compact and starts it untitled.
 - `SELF_UPDATING_TYPES`: the content follows its own saves, so the host skips its redraw.
 - `EDITABLE_NOTE_TYPES`: the note types that get a `NoteEditor`.
 - `getContentType()` (the attachment role), and `ATTACHED_CODE_MIME_TYPES` /
@@ -83,8 +85,9 @@ height of its own (`type-pdf`, `type-webView`).
   - Markdown import: `markdown_renderer.ts` keeps only `mermaid` as a fence language and turns
     another unknown one into auto-detect. Export maps languages through `rewriteLanguageTag()`
     (`services/export/markdown.ts`).
-- `prepareSourceEmbeds()` sets the default size (code Full, else Medium), allows only Small, Medium
-  and Full, forces `hideTitle`, and copies only the `data-*` attributes it lists. A new attribute
+- `prepareSourceEmbeds()` reads older sizes through `normalizeEmbedBox()`, sets the default size
+  (code Full, else Resizable), allows only Resizable and Full (`INLINE_BOX_SIZES`), forces
+  `hideTitle`, and copies only the `data-*` attributes it lists. A new attribute
   goes there, in `getEmbedCodeView()` (`content_renderer_text.ts`) and in `CODE_VIEW_ATTRIBUTES`
   (`apps/client/src/test/content_embed.ts`).
 
@@ -97,7 +100,8 @@ figure in `content_embed.ts`, plus the converters of the kinds that convert them
 (`inline_source.ts`, `media_embed.ts`). An attribute in `markedAttributes` updates its `data-*`
 value on the figure; any other redraws the content. `FLAG_ATTRIBUTES` exists twice, in
 `content_embed.ts` and `inline_source.ts`. A media embed writes `hideTitle` itself and never saves
-`editable`.
+`editable`. The name must not be that of a text attribute: the command and the upcast of `language`,
+for example, set it on every item whose schema allows it. An inline source has `sourceLanguage`.
 
 **A command:** the name constant at the top of `content_embed.ts`, `editor.commands.add()` in the
 editing plugin, and the `CommandsMap` augmentation (which types only some of the commands). Every
@@ -105,6 +109,9 @@ command acts on `getSelectedContentEmbed()`. The ⋮ menu runs commands through 
 (`apps/client/src/menus/link_context_menu.ts`), which selects the embed with `selectEmbedAt()`, a
 change outside the undo stack, then executes. A command whose state depends on the content's tools
 refreshes on `editor.ui#update` at `high` priority.
+
+**A command that inserts in the text**, of any plugin, must not replace a selected embed: see
+_Inserting on an embed_ in the main skill.
 
 **A ⋮ menu item:** a field of `ContentEmbedState`, filled in `getEmbedStateAt()`, rendered in
 `getEmbedItems()` (`link_context_menu.ts`). Media and source embeds have their own lists,
@@ -129,7 +136,7 @@ plugin calls every member with `?.`. Then either:
 Export any new type from `packages/ckeditor5/src/index.ts`.
 
 **An embed kind.** Every kind is the one `contentEmbed` element, told apart by an attribute:
-`language` for inline source, `url` for media. Copy `media_embed.ts`:
+`sourceLanguage` for inline source, `url` for media. Copy `media_embed.ts`:
 - an upcast at `high` that consumes the element, `safeInsert()`s the embed and calls
   `updateConversionResult()`;
 - a data downcast of `insert:contentEmbed` at `high` that consumes `insert` and calls

@@ -13,9 +13,6 @@ import {
     resolveShareThemeGroups, SHARE_CODE_PREVIEW_THEMES, SHARE_HOSTED_NOTE_TYPES,
     SHARE_HOSTED_VIEW_TYPES
 } from "@triliumnext/commons/src/lib/share_hosting.js";
-import {
-    buildVsCodeThemeCss, VS_CODE_DARK, VS_CODE_LIGHT
-} from "@triliumnext/highlightjs/src/vs_code_theme.js";
 import { bundleAsync, Features, transform } from "lightningcss";
 import {
     build, type Connect, type InlineConfig, normalizePath, parse, type Plugin,
@@ -28,7 +25,7 @@ import {
  * the spreadsheet note type never turns on, so none of it can run:
  *
  * - The 77 TeX pattern tables, 4.4 MB of lazy chunks (Hungarian alone 747 kB). They
- *   are loaded by `worker-<hash>.js`, the chunk both the package's entry and its
+ *   are loaded by `doc-skeleton-<hash>.js`, the chunk both the package's entry and its
  *   `./worker` export import. That chunk makes exactly 77 relative imports and every
  *   one is a table, so resolving them all to one empty module collapses them into a
  *   single stub chunk.
@@ -50,7 +47,7 @@ export function stripUniverHyphenation(): Plugin {
 
 /**
  * Returns the stub for a hyphenation import made by `@univerjs/engine-render`'s shared
- * worker chunk, and `null` for everything else so other resolvers keep their turn.
+ * `doc-skeleton` chunk, and `null` for everything else so other resolvers keep their turn.
  */
 export function resolveUniverHyphenationStub(source: string, importer: string | undefined): string | null {
     if (!importer || !ENGINE_RENDER_CHUNK.test(importer.replace(/\\/g, "/"))) {
@@ -65,7 +62,7 @@ export function resolveUniverHyphenationStub(source: string, importer: string | 
 }
 
 export const ENGINE_RENDER_ENTRY = "@univerjs/engine-render/lib/es/index.js";
-export const ENGINE_RENDER_CHUNK = /@univerjs\/engine-render\/lib\/es\/worker-[^/]+\.js$/;
+export const ENGINE_RENDER_CHUNK = /@univerjs\/engine-render\/lib\/es\/doc-skeleton-[^/]+\.js$/;
 export const LANGUAGE_DETECTOR_PACKAGE = "franc-min";
 
 function stubPath(name: string): string {
@@ -376,6 +373,9 @@ const LAZY_IMPORTERS: Record<string, string[]> = {
     app: [ join(SHARE_THEME_SRC, "content/app_view.ts"), join(SHARE_THEME_SRC, "index.ts") ]
 };
 
+/** The modules of the share theme whose `import()` expressions load the app's views. */
+export const SHARE_THEME_APP_LOADERS = LAZY_IMPORTERS.app;
+
 /**
  * The tables of loaders by which the app picks the view of a collection or the widget of a note
  * type, each giving its keys a group of the manifest, `<prefix><key>`, of the modules the
@@ -429,6 +429,60 @@ interface ShareThemeOptions {
      * static host serves `/share/assets/` from there, as it cannot map that path to `src/`.
      */
     stubDir?: string;
+}
+
+/** The source of the script of each kind of plugin frame, by the module that provides it as text. */
+const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
+    "virtual:plugin-frame": join(import.meta.dirname, "src/plugins/frame/plugin_frame.tsx"),
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugins/frame/plugin_highlight_frame.ts"),
+    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugins/frame/plugin_print_frame.ts")
+};
+
+/**
+ * Provides the script that runs in each kind of sandboxed frame of a plugin, as text:
+ * `virtual:plugin-frame` for the frame that displays a note, `virtual:plugin-highlight-frame`
+ * for the one that runs a `highlight` script and `virtual:plugin-print-frame` for a `print` script. A frame has no origin to load modules from, so each
+ * script is built into one file with all that it imports, and the app writes it into the document
+ * of the frame. They are built apart, so a frame holds only what its kind uses.
+ */
+export function pluginFrame(): Plugin {
+    let config: ResolvedConfig | undefined;
+
+    return {
+        name: "plugin-frame",
+        configResolved(resolvedConfig) {
+            config = resolvedConfig;
+        },
+        resolveId(id) {
+            return Object.hasOwn(PLUGIN_FRAME_ENTRIES, id) ? `\0${id}` : undefined;
+        },
+        async load(id) {
+            const module = id.startsWith("\0") ? id.slice(1) : "";
+            const entry = Object.hasOwn(PLUGIN_FRAME_ENTRIES, module) ? PLUGIN_FRAME_ENTRIES[module] : undefined;
+            if (!entry) return undefined;
+
+            this.addWatchFile(entry);
+            const result = await build({
+                configFile: false,
+                root: import.meta.dirname,
+                logLevel: "warn",
+                oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+                build: {
+                    write: false,
+                    copyPublicDir: false,
+                    minify: config?.command === "build" ? config.build.minify : false,
+                    rollupOptions: { input: entry, output: { format: "iife" } }
+                }
+            });
+            const chunks = (Array.isArray(result) ? result : [ result ])
+                .flatMap((output) => ("output" in output ? output.output : []))
+                .filter((output) => output.type === "chunk");
+            if (chunks.length !== 1) {
+                throw new Error(`'${entry}' built to ${chunks.length} scripts instead of one.`);
+            }
+            return `export default ${JSON.stringify(chunks[0].code)};`;
+        }
+    };
 }
 
 /**
@@ -634,10 +688,8 @@ async function emitShareTheme(
 }
 
 /**
- * Serves `virtual:code-themes.css`: the VS Code highlighting themes code notes also use, one per
- * share theme mode, for the highlight.js code blocks of text notes and for the code notes that
- * `renderCodePreview()` renders. `:where()` keeps the block rules as weak as a stock highlight.js
- * theme's, so the share theme's own `.ck-content code` colors still win inside text notes.
+ * Serves `virtual:code-themes.css`: the colors of the code notes and the code blocks that
+ * `renderCodePreview()` renders, in a CodeMirror theme per share theme mode.
  */
 function codeThemesPlugin(): Plugin {
     return {
@@ -655,11 +707,7 @@ function codeThemesPlugin(): Plugin {
                     return buildCodePreviewCss({ theme, key }, scope);
                 }
             ));
-            return [
-                buildVsCodeThemeCss(VS_CODE_LIGHT, ":where(html.theme-light)"),
-                buildVsCodeThemeCss(VS_CODE_DARK, ":where(html.theme-dark)"),
-                ...codePreviewCss
-            ].join("\n");
+            return codePreviewCss.join("\n");
         }
     };
 }

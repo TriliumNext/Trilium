@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import attributes from "./attributes.js";
-import getSharedBootstrapItems, { getIconConfig, isNextBasedTheme } from "./bootstrap_utils.js";
+import becca from "../becca/becca.js";
+import getSharedBootstrapItems, {
+    canBootstrapWithoutNotes, getIconConfig, getNoteBootstrapItems, isNextBasedTheme
+} from "./bootstrap_utils.js";
 import * as cls from "./context.js";
 import * as iconPacks from "./icon_packs.js";
 import notes from "./notes.js";
 import options from "./options.js";
 import { getPlatform } from "./platform.js";
 import { enterSetupMode, leaveSetupMode } from "./setup_mode.js";
+import { getSql } from "./sql/index.js";
 import sqlInit from "./sql_init.js";
 
 const ASSET_PATH = "assets-x";
@@ -22,6 +26,15 @@ function withTheme<T>(theme: string, fn: () => T): T {
     }
 }
 
+function withEInkMode<T>(fn: () => T): T {
+    try {
+        cls.init(() => options.setOption("eInkMode", "true"));
+        return fn();
+    } finally {
+        cls.init(() => options.setOption("eInkMode", "false"));
+    }
+}
+
 /** Returns the bootstrap payload for an initialized DB, narrowed to the full shape. */
 function fullPayload(theme: string) {
     const items = withTheme(theme, () => getSharedBootstrapItems(ASSET_PATH, true));
@@ -31,10 +44,37 @@ function fullPayload(theme: string) {
     return items;
 }
 
+function optionsOf(items: ReturnType<typeof getSharedBootstrapItems>) {
+    if (!("fontCss" in items)) {
+        throw new Error("Expected the initialized bootstrap payload");
+    }
+    return items;
+}
+
+/** Sets the theme in the database only, as Becca writes nothing before it loads. */
+function withThemeRow<T>(theme: string, fn: () => T): T {
+    const sql = getSql();
+    const previous = sql.getValue<string>("SELECT value FROM options WHERE name = 'theme'");
+    try {
+        sql.execute("UPDATE options SET value = ? WHERE name = 'theme'", [ theme ]);
+        return fn();
+    } finally {
+        sql.execute("UPDATE options SET value = ? WHERE name = 'theme'", [ previous ]);
+    }
+}
+
 describe("bootstrap_utils (real DB)", () => {
     afterEach(() => {
         cls.reset();
         vi.restoreAllMocks();
+    });
+
+    it("shows the e-ink theme in place of the chosen one while the E-ink mode is on", () => {
+        const items = withEInkMode(() => fullPayload("next-dark"));
+        expect(items.theme).toBe("eink");
+        expect(items.themeCssUrl).toBe(`${ASSET_PATH}/stylesheets/theme-eink.css`);
+        expect(items.customThemeCssUrl).toBeUndefined();
+        expect(isNextBasedTheme("eink")).toBe(true);
     });
 
     it("returns the minimal setup payload before the DB is initialized", () => {
@@ -48,6 +88,12 @@ describe("bootstrap_utils (real DB)", () => {
         expect(items.assetPath).toBe(ASSET_PATH);
         expect(items.iconPacks.length).toBeGreaterThan(0);
         expect(typeof items.iconPackCss).toBe("string");
+    });
+
+    it("shows the e-ink theme before the DB is initialized on an e-ink device", () => {
+        vi.spyOn(getPlatform(), "getEnv")
+            .mockImplementation((key) => (key === "TRILIUM_EINK_DEVICE" ? "true" : undefined));
+        expect(getSharedBootstrapItems(ASSET_PATH, false).theme).toBe("eink");
     });
 
     it("flags syncInProgress for a not-yet-initialized DB only when the schema already exists", () => {
@@ -107,6 +153,12 @@ describe("bootstrap_utils (real DB)", () => {
         expect(items.isProtectedSessionAvailable).toBe(false);
         expect(items.theme).toBe("next");
         expect(items.appCssNoteIds).toContain(appCssNoteId);
+
+        // The tabs of one database name their channel by it, and the page never learns the ID.
+        const documentId = options.getOption("documentId");
+        expect(items.documentIdHash).toMatch(/^[A-Za-z0-9]{20}$/);
+        expect(items.documentIdHash).not.toContain(documentId);
+        expect(fullPayload("next").documentIdHash).toBe(items.documentIdHash);
     });
 
     it("maps each built-in theme to its stylesheet URL", () => {
@@ -166,6 +218,50 @@ describe("bootstrap_utils (real DB)", () => {
         }
         for (const theme of [ "auto", "light", "dark", "customStandalone", "missing" ]) {
             expect(isNextBasedTheme(theme), `theme=${theme}`).toBe(false);
+        }
+    });
+
+    it("answers without the notes unless the theme, the environment or an option needs them", () => {
+        const canStart = (theme: string) => withTheme(theme, canBootstrapWithoutNotes);
+        for (const theme of [ "auto", "light", "dark", "next", "next-light", "next-dark" ]) {
+            expect(canStart(theme), theme).toBe(true);
+        }
+        expect(canStart("customTheme")).toBe(false);
+        // The E-ink mode shows its own theme over the custom one.
+        expect(withEInkMode(() => canStart("customTheme"))).toBe(true);
+
+        for (const variable of [ "TRILIUM_SAFE_MODE", "TRILIUM_START_NOTE_ID" ]) {
+            const getEnv = vi.spyOn(getPlatform(), "getEnv")
+                .mockImplementation((key) => (key === variable ? "1" : undefined));
+            expect(canStart("next"), variable).toBe(false);
+            getEnv.mockRestore();
+        }
+
+        // An update adds options, which are created only after the notes load.
+        const option = becca.options.zoomFactor;
+        delete becca.options.zoomFactor;
+        try {
+            expect(canStart("next")).toBe(false);
+        } finally {
+            becca.options.zoomFactor = option;
+        }
+
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        expect(canBootstrapWithoutNotes()).toBe(false);
+    });
+
+    it("reads the same options and theme from the database as from Becca", () => {
+        const options = optionsOf(fullPayload("next-dark"));
+        becca.loaded = false;
+        try {
+            const { theme, themeCssUrl, fontCss, preloadFonts } = withThemeRow("next-dark", () =>
+                optionsOf(getSharedBootstrapItems(ASSET_PATH, true)));
+            expect({ theme, themeCssUrl, fontCss, preloadFonts }).toEqual({
+                theme: options.theme, themeCssUrl: options.themeCssUrl,
+                fontCss: options.fontCss, preloadFonts: options.preloadFonts
+            });
+        } finally {
+            becca.loaded = true;
         }
     });
 
@@ -239,6 +335,19 @@ describe("bootstrap_utils (real DB)", () => {
                 }
             });
         }
+    });
+
+    it("loads the icon packs once per payload", () => {
+        const getIconPacks = vi.spyOn(iconPacks, "getIconPacks");
+
+        expect(fullPayload("next").preloadFonts).toContain(`${ASSET_PATH}/fonts/boxicons.woff2`);
+        expect(getIconPacks).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns the items that come from notes as the full payload does", () => {
+        const { iconPacks: packs, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds } = fullPayload("next");
+        expect(getNoteBootstrapItems(ASSET_PATH))
+            .toEqual({ iconPacks: packs, iconPackCss, iconPackGlyphCssUrl, appCssNoteIds });
     });
 
     it("falls back to the baseline light theme for an unknown theme with no matching note", () => {

@@ -20,6 +20,10 @@ fi
 # Debug output
 echo "Selected Arch: $ARCH"
 
+# Every platform but Linux is packaged without a Node.js runtime.
+PLATFORM=${TARGET_PLATFORM:-linux}
+echo "Selected platform: $PLATFORM"
+
 script_dir=$(realpath $(dirname $0))
 
 # Set Node.js version and architecture-specific filename
@@ -29,11 +33,13 @@ DIST_DIR="$script_dir/../out"
 
 NODE_FILENAME=node-v${NODE_VERSION}-linux-${ARCH}
 
-echo "Downloading Node.js runtime $NODE_FILENAME..."
-cd $BUILD_DIR
-wget -qO- https://nodejs.org/dist/v${NODE_VERSION}/${NODE_FILENAME}.tar.xz | tar xfJ -
-mv $NODE_FILENAME node
-cd ..
+if [ "$PLATFORM" = "linux" ]; then
+    echo "Downloading Node.js runtime $NODE_FILENAME..."
+    cd $BUILD_DIR
+    wget -qO- https://nodejs.org/dist/v${NODE_VERSION}/${NODE_FILENAME}.tar.xz | tar xfJ -
+    mv $NODE_FILENAME node
+    cd ..
+fi
 
 
 rm -rf $BUILD_DIR/node/lib/node_modules/{npm,corepack} \
@@ -43,12 +49,25 @@ rm -rf $BUILD_DIR/node/lib/node_modules/{npm,corepack} \
     $BUILD_DIR/node_modules/electron* \
     $BUILD_DIR/electron*.{js,map}
 
-printf "#!/bin/sh\nexec ./node/bin/node main.mjs\n" > $BUILD_DIR/trilium.sh
+if [ "$PLATFORM" = "linux" ]; then
+    printf "#!/bin/sh\nexec ./node/bin/node main.mjs\n" > $BUILD_DIR/trilium.sh
+else
+    # nodejs.org has no FreeBSD builds, so the server runs on the node24 package.
+    cat > $BUILD_DIR/trilium.sh << 'EOF'
+#!/bin/sh
+if ! command -v node > /dev/null 2>&1; then
+    echo "Trilium needs Node.js, which is not installed or not in the PATH." >&2
+    echo "To install it, run as root: pkg install node24" >&2
+    exit 1
+fi
+exec node main.mjs
+EOF
+fi
 chmod 755 $BUILD_DIR/trilium.sh
 
 VERSION=`jq -r ".version" package.json`
 
-ARCHIVE_NAME="TriliumNotes-Server-${VERSION}-linux-${ARCH}"
+ARCHIVE_NAME="TriliumNotes-Server-${VERSION}-${PLATFORM}-${ARCH}"
 echo "Creating Archive $ARCHIVE_NAME..."
 
 rm -rf $DIST_DIR

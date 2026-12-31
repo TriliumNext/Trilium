@@ -90,6 +90,40 @@ describe("TabRowWidget tab activation", () => {
         expect(tap("touch-tab", "touch", 2)).toEqual([]);
         expect(activateTabContext.mock.calls).toEqual([ [ "touch-tab" ] ]);
     });
+
+    // Draggabilly listens to touch events alone where the window has `ontouchstart`, as on an iPad, whose
+    // touchpad sends pointer and mouse events only. The stub hears none of them.
+    it("switches on a touchpad press of an iPad", async () => {
+        vi.resetModules();
+        vi.doMock("draggabilly", () => ({
+            default: class { on() {} destroy() {} }
+        }));
+        try {
+            const copyNoteLinkWithToast = vi.fn();
+        vi.doMock("../services/clipboard_ext", async (importOriginal) => ({
+            ...await importOriginal<typeof import("../services/clipboard_ext")>(),
+            copyNoteLinkWithToast
+        }));
+        const { default: freshAppContext } = await import("../components/app_context");
+            const { default: FreshTabRowWidget } = await import("./tab_row");
+            const activateTabContext = vi.fn();
+            freshAppContext.tabManager = {
+                activateTabContext,
+                getMainNoteContexts: () => [ { ntxId: "pad-tab" } ]
+            } as unknown as TabManager;
+            const widget = new FreshTabRowWidget();
+            document.body.append(widget.render()[0]);
+            widget.addTab("pad-tab");
+
+            const handle = widget.$widget.find('.note-tab[data-ntx-id="pad-tab"] .note-tab-drag-handle')[0];
+            expect(handle).toBeInstanceOf(HTMLElement);
+            handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", pointerId: 3 }));
+            expect(activateTabContext.mock.calls).toEqual([ [ "pad-tab" ] ]);
+        } finally {
+            vi.doUnmock("draggabilly");
+            document.body.replaceChildren();
+        }
+    });
 });
 
 describe("TabRowWidget context menus", () => {
@@ -98,6 +132,7 @@ describe("TabRowWidget context menus", () => {
         vi.doUnmock("../menus/context_menu");
         vi.doUnmock("../menus/recent_changes_menu_items");
         vi.doUnmock("../services/search");
+        vi.doUnmock("../services/clipboard_ext");
     });
 
     it("loads the menu modules only once a tab is right-clicked", async () => {
@@ -117,10 +152,15 @@ describe("TabRowWidget context menus", () => {
             loaded.add("search");
             return { default: { searchForNotes: async () => [] } };
         });
+        const copyNoteLinkWithToast = vi.fn();
+        vi.doMock("../services/clipboard_ext", async (importOriginal) => ({
+            ...await importOriginal<typeof import("../services/clipboard_ext")>(),
+            copyNoteLinkWithToast
+        }));
         const { default: freshAppContext } = await import("../components/app_context");
         const { default: FreshTabRowWidget } = await import("./tab_row");
 
-        const mainContexts = [ { ntxId: "tab", pinned: false, isEmpty: () => false } ];
+        const mainContexts = [ { ntxId: "tab", notePath: "root/n1", pinned: false, isEmpty: () => false } ];
         freshAppContext.tabManager = {
             getMainNoteContexts: () => mainContexts,
             noteContexts: mainContexts,
@@ -138,6 +178,10 @@ describe("TabRowWidget context menus", () => {
         expect([ ...loaded ]).toEqual([ "context_menu" ]);
         const titles = show.mock.calls[0][0].items.map((item: { title?: string }) => item.title);
         expect(titles).toContain("tab_row.close");
+        expect(titles.at(-1)).toBe("tree-context-menu.copy-link-to-note");
+        // Copying the link of the note in the tab runs in the pick itself.
+        show.mock.calls[0][0].items.at(-1).handler();
+        expect(copyNoteLinkWithToast).toHaveBeenCalledExactlyOnceWith("root/n1");
 
         await widget.showNewTabContextMenu(0, 0);
         expect(show).toHaveBeenCalledTimes(2);

@@ -893,6 +893,30 @@ describe("ContentEmbed", () => {
         }
     });
 
+    it("marks the focus of the code that the keyboard gives, not a press", () => {
+        const content = element(`<div class="rendered-content">`
+            + `<div class="cm-content" tabindex="0"></div><button>Copy</button></div>`);
+        renderBox({
+            title: undefined, notePath: undefined, contentType: "extendedCodeBlock", content
+        });
+        const code = content.querySelector<HTMLElement>(".cm-content");
+        const button = content.querySelector("button");
+        const body = contentBox().parentElement;
+        if (!code || !button || !body) throw new Error("Expected the code and its button.");
+        const states = () => [ "active", "keyboard-focus" ]
+            .map((name) => body.classList.contains(name));
+
+        act(() => code.focus());
+        expect(states()).toEqual([ true, true ]);
+        act(() => button.focus());
+        expect(states()).toEqual([ true, false ]);
+        act(() => {
+            code.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+            code.focus();
+        });
+        expect(states()).toEqual([ true, false ]);
+    });
+
     it("runs the window shortcuts from its content, whose keys the editor keeps to itself", async () => {
         renderBox();
         const box = contentBox();
@@ -949,6 +973,21 @@ describe("ContentEmbed focused on mount", () => {
 
         act(() => render(null, container));
         renderBox({ isFocusedOnMount: true });
+        expect(document.activeElement).toBe(contentBox());
+    });
+
+    it("gives the focus to the target that its content names, or to the box until it renders", () => {
+        const content = element(`<div class="rendered-content">`
+            + `<div data-embed-focus-target=".target">`
+            + `<div class="cm-scroller" tabindex="-1"><div class="target" tabindex="-1"></div></div>`
+            + `<button>Copy</button></div></div>`);
+        renderBox({ content, isFocusedOnMount: true });
+        expect(document.activeElement).toBe(content.querySelector(".target"));
+
+        act(() => render(null, container));
+        const loading = element(`<div class="rendered-content">`
+            + `<div data-embed-focus-target=".target"><button>Copy</button></div></div>`);
+        renderBox({ content: loading, isFocusedOnMount: true });
         expect(document.activeElement).toBe(contentBox());
     });
 

@@ -13,7 +13,11 @@
         "sign_in_with_sso": "使用 {{ssoIssuerName}} 登入",
         "sso-wrong-account": "該帳號並非與此 Trilium 實例綁定的帳號。請使用已綁定的帳號登入。",
         "sso-not-enrolled": "單一登入功能尚未設定完成。請先使用密碼登入，然後在設定中將您的帳戶進行綁定。",
-        "sso-connection-failed": "無法連線至驗證提供者。請重新嘗試，或查看伺服器日誌以取得詳細資訊。"
+        "sso-connection-failed": "無法連線至驗證提供者。請重新嘗試，或查看伺服器日誌以取得詳細資訊。",
+        "totp-wait": "錯誤的驗證碼次數過多。請在 {{time}} 後再試一次。",
+        "totp-step-ahead": "在伺服器時鐘快進時使用了代碼。{{time}}後，代碼又可再次使用。",
+        "factor-unreadable": "無法在此伺服器上檢查第二因素。若要移除此因素，請使用 TRILIUM_RESET_SECOND_FACTOR 變數重新啟動伺服器。",
+        "factor-removed": "第二重驗證因素已移除。使用 TRILIUM_RESET_SECOND_FACTOR 變數重新啟動伺服器，並將其字詞輸入為代碼，直到設定新的第二因素為止。"
     },
     "set_password": {
         "heading": "設定密碼",
@@ -22,7 +26,11 @@
         "password-confirmation": "確認密碼",
         "button": "設定密碼",
         "password-too-short": "密碼必須至少有 {{length}} 個字元。",
-        "passwords-dont-match": "輸入的密碼不一致。"
+        "passwords-dont-match": "輸入的密碼不一致。",
+        "restore-description": "此知識庫的密碼已移除，但其受保護的記事仍受密碼鎖定。請輸入其原先的密碼，該密碼接著會再次成為密碼。",
+        "restore-refused": "這不是此知識庫的密碼。",
+        "refused": "密碼未獲接受。",
+        "desktop-description": "此 Trilium 桌面應用程式尚未設定密碼，因此無法從瀏覽器開啟。在桌面應用程式中，前往「選項」→「密碼與驗證」，設定密碼，然後重新載入此頁面以登入。"
     },
     "setup": {
         "heading": "開始使用 Trilium",
@@ -163,6 +171,7 @@
         "restore-stage-swapping": "正在替換數據",
         "restore-stage-migrating": "正在開啟資料庫",
         "restore-do-not-close": "請勿關閉此視窗。",
-        "backup-saved-to": "備份已儲存至 {{- location}}。按下「完成」以返回應用程式。"
+        "backup-saved-to": "備份已儲存至 {{- location}}。按下「完成」以返回應用程式。",
+        "unlock-no-password": "此知識庫沒有密碼，因此沒有任何東西可以透過網路解鎖設定。重新啟動 Trilium 以返回應用程式。"
     }
 }

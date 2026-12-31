@@ -79,7 +79,7 @@ describe("ReasoningEffortDropdown", () => {
 
     it("reads like the model picker: a combobox naming the level in effect", () => {
         const button = renderDropdown(FLASH, "low").host.querySelector("button");
-        expect(button?.classList.contains("llm-chat-model-select")).toBe(true);
+        expect(button?.classList.contains("composer-toggle")).toBe(true);
         expect(button?.textContent).toBe("llm_chat.reasoning_effort_levels.low");
         expect(button?.querySelector(".bx-brain")).not.toBeNull();
     });

@@ -6,6 +6,8 @@ import fs from "fs";
 import { t } from "i18next";
 import path from "path";
 
+import { isKeyringAvailable } from "./os_keyring";
+
 /**
  * The passphrase lives outside the database on purpose: the database is what a backup wraps, so a
  * passphrase kept there would travel inside the very container it protects, and would sync to every
@@ -13,27 +15,6 @@ import path from "path";
  */
 const PASSPHRASE_PATH = path.join(dataDirs.TRILIUM_DATA_DIR, "backup-passphrase.bin");
 const TEMP_PATH = `${PASSPHRASE_PATH}.tmp`;
-
-/**
- * Whether the OS has somewhere safe to keep the passphrase.
- *
- * `isAsyncEncryptionAvailable()` alone is not enough. On Linux without a keyring or the Secret
- * portal, Chromium encrypts with a hardcoded key and tags the ciphertext `v10`, so the file would
- * be plaintext in all but name. The tag is the only place `safeStorage` reveals which key it used.
- */
-export async function isKeyringAvailable(): Promise<boolean> {
-    if (!electron.app.isReady() || !await electron.safeStorage.isAsyncEncryptionAvailable()) {
-        return false;
-    }
-    if (process.platform !== "linux") {
-        return true;
-    }
-
-    const probe = await electron.safeStorage.encryptStringAsync("probe");
-    return probe.subarray(0, LINUX_HARDCODED_KEY_TAG.length).toString() !== LINUX_HARDCODED_KEY_TAG;
-}
-
-const LINUX_HARDCODED_KEY_TAG = "v10";
 
 export function isPassphraseSet(): boolean {
     return fs.existsSync(PASSPHRASE_PATH);
@@ -66,24 +47,15 @@ export function clearBackupPassphrase(): void {
 }
 
 /**
- * Takes on the passphrase a restored backup was locked with, or lets the stored one go when the
- * backup brought none.
+ * Takes on the passphrase a restored backup was locked with.
  *
  * Unlike the renderer's way in, this asks nothing first. What the user typed to open the backup is
  * a password for this database, given moments ago and for this purpose; the confirmation on the
  * options screen guards against a password being changed behind someone's back, and here there is
- * nobody's back to go behind.
- *
- * Clearing is the honest answer to a backup with no passphrase to take: the stored one belongs to a
- * database that is no longer here, and going on encrypting with it produces backups the user cannot
- * open. Encrypted backups then fall back to unencrypted and local, which says so out loud.
+ * nobody's back to go behind. Only `handleClear()` clears the passphrase, after the OS dialog.
  */
-export async function adoptBackupPassphrase(passphrase: string | null): Promise<void> {
-    if (passphrase) {
-        await storeBackupPassphrase(passphrase);
-    } else {
-        clearBackupPassphrase();
-    }
+export async function adoptBackupPassphrase(passphrase: string): Promise<void> {
+    await storeBackupPassphrase(passphrase);
 }
 
 /**

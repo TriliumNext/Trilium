@@ -138,15 +138,12 @@ function textResponse(text: string, status = 200, extraHeaders: Record<string, s
 
 /**
  * Builds the response for a handler's return value, mirroring the server's `send`: a string
- * body goes out as-is (the office preview answers with an HTML fragment, which an envelope
- * would escape), anything else is JSON. An error keeps text/plain so the client reads the
- * message rather than a JSON-quoted copy of it.
+ * body goes out as plain text (the office preview answers with an HTML fragment, which JSON would
+ * escape, and which must not render as a page), and anything else is JSON.
  */
 function sendResult(response: unknown, status: number): BrowserResponse {
     if (typeof response === "string") {
-        return status >= 400
-            ? textResponse(response, status)
-            : textResponse(response, status, { "content-type": "text/html; charset=utf-8" });
+        return textResponse(response, status);
     }
     return jsonResponse(response, status);
 }

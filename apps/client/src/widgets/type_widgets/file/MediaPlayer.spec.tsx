@@ -27,10 +27,12 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 import type NoteContext from "../../../components/note_context";
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
+import LoadResults from "../../../services/load_results";
 import { collectShortcutHints } from "../../../services/shortcut_hints";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
-import { claimsKeystroke, formatTime, getHttpStatusName, PlaybackSpeed, PlayModeButton, PlayPauseButton, SeekBar, SkipButton, useMediaPlayerShortcutHints, useMediaPlayMode, useMediaSessionController, VolumeControl } from "./MediaPlayer";
+import type { SiblingNavigationState } from "../../react/SiblingNavigator";
+import { claimsKeystroke, formatTime, getHttpStatusName, MediaSiblingButton, PlaybackSpeed, PlayModeButton, PlayPauseButton, SeekBar, SkipButton, useMediaPlayerShortcutHints, useMediaPlayMode, useMediaSessionController, VolumeControl } from "./MediaPlayer";
 import type { MediaPlayMode } from "./media_play_mode";
 import type { MediaSource } from "./media_source";
 
@@ -256,6 +258,25 @@ describe("VolumeControl", () => {
         expect(media.volume).toBeCloseTo(0.4);
         expect(media.muted).toBe(false);
         expect(slider().value).toBe("0.4");
+
+        // Dragged down to silence, a muted player stays muted.
+        media.muted = true;
+        input(slider(), "0");
+        expect(media.volume).toBe(0);
+        expect(media.muted).toBe(true);
+    });
+
+    it("leaves the volume to the device on mobile", () => {
+        const { device } = window.glob;
+        window.glob.device = "mobile";
+        try {
+            act(() => render(<VolumeControl mediaRef={fakeMedia()} />, container));
+            expect(container.childElementCount).toBe(0);
+        } finally {
+            window.glob.device = device;
+        }
+        act(() => render(<VolumeControl mediaRef={fakeMedia()} />, container));
+        expect(slider()).not.toBeNull();
     });
 
     it("toggles mute from the icon button", () => {
@@ -347,6 +368,31 @@ describe("PlayPauseButton", () => {
     });
 });
 
+describe("MediaSiblingButton", () => {
+    it("moves to the sibling of its side, and is left out without siblings", () => {
+        const navigation = {
+            previousTitle: "Intro", nextTitle: "Outro",
+            navigatePrevious: vi.fn(async () => {}), navigateNext: vi.fn(async () => {})
+        } as unknown as SiblingNavigationState;
+        const show = (direction: "previous" | "next", shown: SiblingNavigationState | null) => act(
+            () => render(<MediaSiblingButton
+                navigation={shown} direction={direction} tooltipI18nKey="go"
+            />, container));
+
+        show("previous", navigation);
+        click(container.querySelector("button.bx-skip-previous"));
+        expect(navigation.navigatePrevious).toHaveBeenCalledOnce();
+        expect(navigation.navigateNext).not.toHaveBeenCalled();
+        show("next", navigation);
+        click(container.querySelector("button.bx-skip-next"));
+        expect(navigation.navigateNext).toHaveBeenCalledOnce();
+        expect(navigation.navigatePrevious).toHaveBeenCalledOnce();
+
+        show("next", null);
+        expect(container.querySelector("button")).toBeNull();
+    });
+});
+
 describe("PlayModeButton", () => {
     it("shows the current mode, ticks it in the menu, and reports a new choice", () => {
         const onSelectMode = vi.fn();
@@ -376,8 +422,9 @@ describe("useMediaPlayMode", () => {
         getOwnedLabel: () => (owned && labelValue ? { attributeId: "attr1" } : null)
     });
 
-    async function renderHook({ notePath, playlistNoteId, mediaRef = fakeMedia() }: {
+    async function renderHook({ notePath, playlistNoteId, mediaRef = fakeMedia(), host = null }: {
         notePath?: string;
+        host?: Component | null;
         playlistNoteId?: string;
         mediaRef?: RefObject<HTMLAudioElement | null>;
     }) {
@@ -387,7 +434,12 @@ describe("useMediaPlayMode", () => {
             latest = useMediaPlayMode(noteContext, mediaRef, playlistNoteId);
             return null;
         }
-        await act(async () => { render(<Probe />, container); });
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={host}><Probe /></ParentComponent.Provider>,
+                container
+            );
+        });
         // The mode arrives from the note lookup a microtask later, and the element's `loop` an effect after that.
         await settle();
         return mediaRef;
@@ -456,6 +508,38 @@ describe("useMediaPlayMode", () => {
         await act(async () => { latest?.setMode("once"); });
         await settle();
         expect(removeAttributeById).not.toHaveBeenCalled();
+    });
+
+    it("follows a change of the label on its own playlist", async () => {
+        const host = new Component();
+        getNote.mockResolvedValue(noteWithMode("loop"));
+        await renderHook({ notePath: "root/folder1/snd1", host });
+        getNote.mockResolvedValue(noteWithMode("next"));
+        const reload = async (noteId: string, name: string) => {
+            const loadResults = new LoadResults([]);
+            loadResults.getAttributeRows = () => [
+                { noteId, name, attributeId: name, componentId: "other" }
+            ];
+            await act(async () => { void host.handleEvent("entitiesReloaded", { loadResults }); });
+            await settle();
+        };
+
+        await reload("folder2", "mediaNotesPlayMode");
+        await reload("folder1", "color");
+        expect(latest?.mode).toBe("loop");
+        await reload("folder1", "mediaNotesPlayMode");
+        expect(latest?.mode).toBe("next");
+    });
+
+    it("ignores the mode of a playlist that is no longer shown", async () => {
+        const answers: ((note: unknown) => void)[] = [];
+        getNote.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+        await renderHook({ notePath: "root/folder1/snd1" });
+        await renderHook({ notePath: "root/folder2/snd2" });
+        expect(answers).toHaveLength(2);
+        await act(async () => answers[1](noteWithMode("next")));
+        await act(async () => answers[0](noteWithMode("loop")));
+        expect(latest?.mode).toBe("next");
     });
 
     it("reports a failed write instead of silently keeping the optimistic mode", async () => {
@@ -528,8 +612,9 @@ describe("useMediaSessionController", () => {
         isVisible?: boolean;
         playMode?: MediaPlayMode;
         autoPlay?: boolean;
+        mediaRef?: RefObject<HTMLAudioElement | null>;
     }[]) {
-        const refs = players.map(() => fakeMedia());
+        const refs = players.map(({ mediaRef }) => mediaRef ?? fakeMedia());
 
         function Probe({ index, player }: { index: number; player: (typeof players)[number] }) {
             useMediaSessionController({
@@ -552,6 +637,54 @@ describe("useMediaSessionController", () => {
         await settle();
         return { refs };
     }
+
+    it("goes back a track from the OS, but not once its context shows another note", async () => {
+        withSiblings("a", "b");
+        const noteContext = makeContext("b");
+        const { refs } = await renderPlayers([ { id: "b", noteContext } ]);
+        await act(async () => { refs[0].current?.dispatchEvent(new Event("play")); });
+        await settle();
+        const previous = () => actionHandlers.get("previoustrack")?.({ action: "previoustrack" });
+
+        noteContext.noteId = "elsewhere";
+        previous();
+        expect(noteContext.setNote).not.toHaveBeenCalled();
+        noteContext.noteId = "b";
+        previous();
+        expect(noteContext.setNote).toHaveBeenCalledExactlyOnceWith("root/folder1/a");
+    });
+
+    it("plays the track it jumps to, at once when it is already loaded", async () => {
+        withSiblings("c", "d");
+        const noteContext = makeContext("c");
+        const media = fakeMedia();
+        const element = media.current;
+        if (!element) throw new Error("no media");
+        // happy-dom has no `HAVE_*` constants.
+        Object.defineProperties(element, {
+            HAVE_FUTURE_DATA: { value: 3 }, readyState: { value: 4 }
+        });
+        const play = vi.spyOn(element, "play").mockResolvedValue(undefined);
+        await renderPlayers([ { id: "c", noteContext, playMode: "next", mediaRef: media } ]);
+        expect(play).not.toHaveBeenCalled();
+
+        await act(async () => { element.dispatchEvent(new Event("ended")); });
+        await renderPlayers([ { id: "d", noteContext: makeContext("d"), mediaRef: media } ]);
+        expect(play).toHaveBeenCalledOnce();
+        // Only the jump asks for playback: a later visit waits for the user.
+        await renderPlayers([ { id: "c", noteContext: makeContext("c"), mediaRef: media } ]);
+        await renderPlayers([ { id: "d", noteContext: makeContext("d"), mediaRef: media } ]);
+        expect(play).toHaveBeenCalledOnce();
+    });
+
+    it("tells the OS no position for a stream without a length", async () => {
+        const live = fakeMedia({ duration: Infinity });
+        await renderPlayers([ { id: "a", noteContext: makeContext("a"), mediaRef: live } ]);
+        await act(async () => { live.current?.dispatchEvent(new Event("play")); });
+        await settle();
+        expect((mediaSession.metadata as { title: string } | null)?.title).toBe("Track");
+        expect(mediaSession.setPositionState).not.toHaveBeenCalled();
+    });
 
     it("lets only one player play at a time, pausing whoever held the slot", async () => {
         const { refs } = await renderPlayers([ { id: "a" }, { id: "b" } ]);
@@ -603,6 +736,16 @@ describe("useMediaSessionController", () => {
 
         actionHandlers.get("nexttrack")?.({ action: "nexttrack" });
         expect(noteContext.setNote).toHaveBeenCalledWith("root/folder1/b");
+
+        // A context that shows an attachment is told apart by the attachment, not by its note.
+        vi.mocked(noteContext.setNote).mockClear();
+        noteContext.viewScope = { attachmentId: "other" };
+        actionHandlers.get("nexttrack")?.({ action: "nexttrack" });
+        expect(noteContext.setNote).not.toHaveBeenCalled();
+        noteContext.noteId = "owner";
+        noteContext.viewScope = { attachmentId: "a" };
+        actionHandlers.get("nexttrack")?.({ action: "nexttrack" });
+        expect(noteContext.setNote).toHaveBeenCalledOnce();
     });
 
     it("offers no sibling actions to the OS when the media has none", async () => {
@@ -633,6 +776,8 @@ describe("useMediaSessionController", () => {
         actionHandlers.get("seekbackward")?.({ action: "seekbackward", seekOffset: 5 });
         expect(media.currentTime).toBe(55);
         actionHandlers.get("seekto")?.({ action: "seekto", seekTime: 12 });
+        expect(media.currentTime).toBe(12);
+        actionHandlers.get("seekto")?.({ action: "seekto" });
         expect(media.currentTime).toBe(12);
 
         actionHandlers.get("stop")?.({ action: "stop" });
@@ -670,6 +815,41 @@ describe("useMediaSessionController", () => {
 
         await renderPlayers([ { id: "a", isVisible: false } ]);
         expect(pause).toHaveBeenCalled();
+    });
+
+    it("gives up the OS session while hidden, but not that of another player", async () => {
+        const refs = [ fakeMedia(), fakeMedia() ];
+        function Player({ index, isVisible }: { index: number; isVisible: boolean }) {
+            const id = `p${index}`;
+            useMediaSessionController({
+                source: source(id, `Track ${index}`), entity: noteOf(id),
+                environment: "standalone", isVisible, mimePrefix: "audio/",
+                mediaRef: refs[index], playMode: "once"
+            });
+            return null;
+        }
+        const show = async (...visible: boolean[]) => {
+            await act(async () => render(
+                <>{visible.map((isVisible, index) =>
+                    <Player key={index} index={index} isVisible={isVisible} />)}</>, container));
+            await settle();
+        };
+        const title = () => (mediaSession.metadata as { title: string } | null)?.title;
+
+        await show(true, true);
+        await act(async () => { refs[0].current?.dispatchEvent(new Event("play")); });
+        expect(title()).toBe("Track 0");
+        const pause = vi.spyOn(refs[0].current as HTMLAudioElement, "pause");
+        await show(true, false);
+        expect(title()).toBe("Track 0");
+        expect(pause).not.toHaveBeenCalled();
+
+        await show(false, true);
+        expect(title()).toBeUndefined();
+        expect(pause).toHaveBeenCalled();
+        // Shown again, it stays without the session until it plays.
+        await show(true, true);
+        expect(title()).toBeUndefined();
     });
 
     it("starts playing a player mounted for a just-activated preview", async () => {

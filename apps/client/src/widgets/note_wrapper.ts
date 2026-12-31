@@ -5,6 +5,7 @@ import type NoteContext from "../components/note_context.js";
 import type FNote from "../entities/fnote.js";
 import attributeService from "../services/attributes.js";
 import froca from "../services/froca.js";
+import { isPluginNoteTypeFullWidth } from "../plugins/plugins.js";
 import utils from "../services/utils.js";
 import { isContentRightToLeft } from "../utils/formatters.js";
 import type BasicWidget from "./basic_widget.js";
@@ -96,7 +97,8 @@ export default class NoteWrapperWidget extends FlexContainer<BasicWidget> {
             `view-mode-${this.noteContext?.viewScope?.viewMode ?? "default"}`,
             note.getColorClass()
         );
-        if (isFullWidthNote(note) || this.isOpenedAttachmentFullWidth()) {
+        if (isFullWidthNote(note) || this.noteContext?.viewScope?.viewMode === "note-map"
+            || this.isOpenedAttachmentFullWidth()) {
             classes.push("full-content-width");
         }
         if (note.isOptions()) classes.push("options");
@@ -219,7 +221,7 @@ export function createCaretStop() {
     const stop = document.createElement("div");
     stop.className = "caret-stop";
     stop.setAttribute("aria-hidden", "true");
-    stop.textContent = "​";
+    stop.textContent = "\u200B";
     return stop;
 }
 
@@ -289,6 +291,10 @@ export function isAlwaysFullWidthByType(note: FNote) {
     }
 
     if (isFullWidthNoteType(note.type, note.mime)) {
+        return true;
+    }
+
+    if (note.type === "plugin" && isPluginNoteTypeFullWidth(note.mime)) {
         return true;
     }
 

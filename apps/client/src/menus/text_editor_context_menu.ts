@@ -4,7 +4,6 @@ import type {
 } from "@triliumnext/ckeditor5";
 
 import type { CommandNames } from "../components/app_context.js";
-import { isExperimentalFeatureEnabled } from "../services/experimental_features.js";
 import { t } from "../services/i18n.js";
 import { escapeHtml } from "../services/utils.js";
 import { getEditorNoteId } from "../widgets/react/NoteStore.js";
@@ -195,9 +194,8 @@ function buildQuickActionItems(
 
 /**
  * The _Sort_ submenu for a selection over several blocks of `editor`, named by what it sorts. It
- * is `null` while the experimental feature is off, for a selection inside one block, and when
- * nothing at the selection can be sorted. `isRowsExcluded` leaves out a sort of table rows, for a
- * menu that has its own.
+ * is `null` for a selection inside one block, and when nothing at the selection can be sorted.
+ * `isRowsExcluded` leaves out a sort of table rows, for a menu that has its own.
  */
 export function buildSortSelectionMenuItem(
     editor: CKTextEditor | null | undefined,
@@ -206,7 +204,6 @@ export function buildSortSelectionMenuItem(
     const command = editor?.commands.get("triliumSortSelectionAscending");
     if (!editor || !command?.isEnabled || !command.value
             || (isRowsExcluded && command.value === "rows")
-            || !isExperimentalFeatureEnabled("sortSelection")
             || Array.from(editor.model.document.selection.getSelectedBlocks()).length < 2) {
         return null;
     }
@@ -273,9 +270,18 @@ export async function getTextEditorAtSelection(): Promise<CKTextEditor | null> {
 export async function getTextEditorContaining(
     node: Node | null | undefined
 ): Promise<CKTextEditor | null> {
-    const element = node instanceof Element ? node : node?.parentElement;
-    const editor = element?.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance;
+    const editor = getEditorOfRootAround(node);
     return editor && getEditorNoteId(editor) ? editor : null;
+}
+
+/**
+ * Returns the text editor whose editable root contains `node`, including an editor that holds no
+ * note, such as the attribute editor or the editor of a handwriting text box. Every editor has
+ * `capturePasteTarget()`, so a paste needs no note. Returns `null` in the content of an embed, as
+ * `getTextEditorAtSelection()` does.
+ */
+export function getAnyTextEditorContaining(node: Node | null | undefined): CKTextEditor | null {
+    return isInEmbedContent(node) ? null : getEditorOfRootAround(node);
 }
 
 /**
@@ -321,6 +327,12 @@ function isInEmbedContent(node: Node | null | undefined) {
     const element = node instanceof Element ? node : node?.parentElement;
     const wrapper = element?.closest("[data-cke-ignore-events]");
     return !!wrapper && !!element?.closest(EDITOR_ROOT_SELECTOR)?.contains(wrapper);
+}
+
+/** The editor of the innermost editable root around `node`, or `null` outside one. */
+function getEditorOfRootAround(node: Node | null | undefined) {
+    const element = node instanceof Element ? node : node?.parentElement;
+    return element?.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance ?? null;
 }
 
 /** The editable root of a text editor, which CKEditor gives a reference to the editor. */

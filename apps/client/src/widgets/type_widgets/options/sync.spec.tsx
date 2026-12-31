@@ -1,3 +1,4 @@
+import { LOCAL_NETWORK_BLOCKED_ERROR } from "@triliumnext/commons/src/lib/shared_constants.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,8 @@ const mocks = vi.hoisted(() => ({
     saved: [] as [ string, string ][],
     post: vi.fn(async () => ({ success: true, message: "ok" })),
     showMessage: vi.fn(),
-    showError: vi.fn()
+    showError: vi.fn(),
+    showPersistent: vi.fn()
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -23,7 +25,7 @@ vi.mock("../../../services/server", () => ({
 }));
 
 vi.mock("../../../services/toast", () => ({
-    default: { showMessage: mocks.showMessage, showError: mocks.showError }
+    default: { showMessage: mocks.showMessage, showError: mocks.showError, showPersistent: mocks.showPersistent }
 }));
 
 vi.mock("../../react/hooks/options", async (importOriginal) => ({
@@ -126,6 +128,16 @@ describe("the sync settings", () => {
         expect(mocks.showMessage).not.toHaveBeenCalled();
     });
 
+    it("names the missing permission when Android blocks the local network", async () => {
+        mocks.post.mockResolvedValueOnce({ success: false, message: LOCAL_NETWORK_BLOCKED_ERROR });
+        open();
+
+        await pressTest();
+        await vi.waitFor(() => expect(mocks.showPersistent).toHaveBeenCalledWith(
+            expect.objectContaining({ message: "setup.local-network-blocked" })));
+        expect(mocks.showError).not.toHaveBeenCalled();
+    });
+
     it("says nothing about the server in use while the stored address is the one in force", () => {
         open();
 
@@ -156,5 +168,35 @@ describe("the sync settings", () => {
 
         expect(effectiveServerRow()?.querySelector(".tn-card-option-value")?.textContent)
             .toBe("sync_2.effective_server_disabled");
+    });
+});
+
+describe("an unfinished sync", () => {
+    const confirmButton = () =>
+        host.querySelector<HTMLButtonElement>("button[name='confirm-alone-button']");
+
+    it("says the last sync did not finish, and marks the device as not syncing", async () => {
+        mocks.stored.isLastSyncUnfinished = "true";
+        open();
+        expect(host.textContent).toContain("sync_2.unfinished_description");
+
+        const button = confirmButton();
+        expect(button).not.toBeNull();
+        await act(async () => button?.click());
+
+        expect(mocks.post).toHaveBeenCalledWith("sync/confirm-alone");
+        expect(confirmButton()).toBeNull();
+    });
+
+    it("says nothing once a sync server is entered, or while the last sync finished", () => {
+        mocks.stored.isLastSyncUnfinished = "true";
+        mocks.stored.syncServerHost = "https://sync.example";
+        open();
+        expect(confirmButton()).toBeNull();
+
+        render(null, host);
+        mocks.stored = { isLastSyncUnfinished: "false" };
+        open();
+        expect(confirmButton()).toBeNull();
     });
 });

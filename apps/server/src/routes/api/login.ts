@@ -4,11 +4,14 @@
  * Protected session routes (loginToProtectedSession, logoutFromProtectedSession,
  * touchProtectedSession) are now in core and registered via buildSharedApiRoutes.
  */
-import { app_info as appInfo, date_utils as dateUtils, getInstanceId, options } from "@triliumnext/core";
+import {
+    app_info as appInfo, date_utils as dateUtils, getInstanceId, notifications, options
+} from "@triliumnext/core";
 import type { Request } from "express";
 
 import { verifyLoginCredentials } from "../../services/auth.js";
 import etapiTokenService from "../../services/etapi_tokens.js";
+import { markLoggedIn } from "../../services/login_session.js";
 import sql from "../../services/sql.js";
 import sqlInit from "../../services/sql_init.js";
 import utils from "../../services/utils.js";
@@ -58,11 +61,15 @@ async function loginSync(req: Request) {
         });
     });
 
-    req.session.loggedIn = true;
+    // Only the sync routes, since every copy of the database holds the document secret.
+    markLoggedIn(req.session, "sync");
+    notifications.getNotificationForwarder().onSyncLogin(req.body.pullCursor);
 
     return {
         instanceId: getInstanceId(),
-        maxEntityChangeId: sql.getValue("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1")
+        maxEntityChangeId: sql.getValue("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1"),
+        // A client pushes the content of a large blob ahead through `PUT /api/sync/blobs/:blobId`.
+        blobUploads: true
     };
 }
 
@@ -70,9 +77,9 @@ async function token(req: Request) {
     const password = req.body.password;
     const submittedTotpToken = req.body.totpToken;
 
-    const failedFactor = await verifyLoginCredentials(password, submittedTotpToken);
-    if (failedFactor) {
-        return [401, { message: "Incorrect credential", factor: failedFactor }];
+    const refusal = await verifyLoginCredentials(password, submittedTotpToken);
+    if (refusal) {
+        return [401, { message: "Incorrect credential", ...refusal }];
     }
 
     // for backwards compatibility with Sender which does not send the name

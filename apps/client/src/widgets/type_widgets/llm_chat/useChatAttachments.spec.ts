@@ -1,7 +1,7 @@
 import type { LlmModelInfo } from "@triliumnext/commons";
-import { h } from "preact";
+import { h, render } from "preact";
 import { act } from "preact/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ showError: vi.fn() }));
 vi.mock("../../../services/i18n.js", () => ({
@@ -9,6 +9,7 @@ vi.mock("../../../services/i18n.js", () => ({
 }));
 vi.mock("../../../services/toast.js", () => ({ default: { showError: mocks.showError } }));
 
+import server from "../../../services/server";
 import { renderInto } from "../../../test/render";
 import {
     acceptAttrFor, getAttachmentLightbox, getUnreadableReasons, uploadRefusal,
@@ -99,5 +100,169 @@ describe("attachments a model cannot read", () => {
         expect(mocks.showError)
             .toHaveBeenCalledExactlyOnceWith(expect.stringContaining("attachment_refused"));
         expect(chat.addPendingAttachment).not.toHaveBeenCalled();
+    });
+});
+
+describe("uploading attachments", () => {
+    const image = new File([ "x" ], "cat.png", { type: "image/png" });
+    const pdf = new File([ "x" ], "report.pdf", { type: "application/pdf" });
+    // The browser often reports no type for source code, which leaves the name to go by.
+    const source = new File([ "x" ], "Main.PY", { type: "" });
+    const log = new File([ "x" ], "server.out", { type: "text/x-log" });
+    const archive = new File([ "x" ], "all.zip", { type: "application/zip" });
+    const addPendingAttachment = vi.fn();
+    const upload = vi.fn();
+    const originalUpload = server.upload;
+
+    beforeEach(() => {
+        mocks.showError.mockReset();
+        addPendingAttachment.mockReset();
+        upload.mockReset().mockImplementation(async (_url: string, file: File) => ({
+            uploaded: true,
+            url: file.type.startsWith("image/")
+                ? `api/attachments/id-${file.name}/image/${file.name}`
+                : `#root/chat1?viewMode=attachments&attachmentId=id-${file.name}`
+        }));
+        server.upload = upload;
+    });
+
+    afterEach(() => {
+        server.upload = originalUpload;
+    });
+
+    function renderHook(chatNoteId: string | undefined = "chat1") {
+        let result: UseChatAttachmentsReturn | undefined;
+        function Harness({ noteId }: { noteId: string }) {
+            const chat = {
+                chatNoteId: noteId, availableModels: [], selectedModel: "", addPendingAttachment
+            };
+            result = useChatAttachments(chat as unknown as UseLlmChatReturn);
+            return null;
+        }
+        const container = renderInto(h(Harness, { noteId: chatNoteId }));
+        if (!result) throw new Error("The harness has not rendered");
+        const setChatNoteId = (noteId: string) =>
+            act(() => render(h(Harness, { noteId }), container));
+        return { ...result, setChatNoteId };
+    }
+
+    const event = (fields: object) => ({
+        preventDefault: vi.fn(), stopPropagation: vi.fn(), ...fields
+    });
+    const pasteItem = (file: File) => ({ kind: "file", getAsFile: () => file });
+
+    it("attaches each picked file by its kind, and lets it be picked again", async () => {
+        const input = { files: [ image, pdf, source, log ], value: "C:\\fakepath\\cat.png" };
+        await renderHook().handleFilePickerChange({ target: input } as unknown as Event);
+
+        const url = "notes/chat1/attachments/upload";
+        expect(upload.mock.calls.map(([ to, file, , method ]) => [ to, file, method ]))
+            .toEqual([ image, pdf, source, log ].map((file) => [ url, file, "POST" ]));
+        expect(addPendingAttachment.mock.calls.map(([ block ]) => block)).toEqual([
+            {
+                type: "image", attachmentId: "id-cat.png", mime: "image/png", title: "cat.png",
+                url: "api/attachments/id-cat.png/image/cat.png"
+            },
+            {
+                type: "file", attachmentId: "id-report.pdf", mime: "application/pdf",
+                title: "report.pdf",
+                url: "#root/chat1?viewMode=attachments&attachmentId=id-report.pdf"
+            },
+            {
+                type: "text_file", attachmentId: "id-Main.PY", mime: "text/plain", title: "Main.PY",
+                url: "#root/chat1?viewMode=attachments&attachmentId=id-Main.PY"
+            },
+            {
+                type: "text_file", attachmentId: "id-server.out", mime: "text/x-log",
+                title: "server.out",
+                url: "#root/chat1?viewMode=attachments&attachmentId=id-server.out"
+            }
+        ]);
+        expect(input.value).toBe("");
+        expect(mocks.showError).not.toHaveBeenCalled();
+    });
+
+    it("attaches dropped files, and says which of them it does not support", async () => {
+        const hook = renderHook();
+        const drop = event({ dataTransfer: { files: [ archive, image ] } });
+        await hook.handleDrop(drop as unknown as DragEvent);
+        expect(drop.preventDefault).toHaveBeenCalledOnce();
+        expect(drop.stopPropagation).toHaveBeenCalledOnce();
+        expect(upload.mock.calls.map(([ , file ]) => file)).toEqual([ image ]);
+        expect(addPendingAttachment).toHaveBeenCalledOnce();
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith(
+            "llm_chat.attachment_unsupported_type {\"name\":\"all.zip\"}");
+
+        // Dropped text is the editor's own, and only files make the form a drop target.
+        const text = event({ dataTransfer: { files: [] } });
+        await hook.handleDrop(text as unknown as DragEvent);
+        expect(text.preventDefault).not.toHaveBeenCalled();
+        const over = (types: string[]) => {
+            const drag = event({ dataTransfer: { types } });
+            hook.handleDragOver(drag as unknown as DragEvent);
+            return drag.preventDefault.mock.calls.length;
+        };
+        expect(over([ "Files" ])).toBe(1);
+        expect(over([ "text/plain" ])).toBe(0);
+    });
+
+    it("takes a pasted file from the editor, and leaves it any other paste", async () => {
+        const hook = renderHook();
+        const text = event({ clipboardData: { items: [
+            { kind: "string", getAsFile: () => null }, pasteItem(archive)
+        ] } });
+        await hook.pasteHandlerRef.current(text as unknown as ClipboardEvent);
+        expect(text.preventDefault).not.toHaveBeenCalled();
+        expect(upload).not.toHaveBeenCalled();
+
+        const mixed = event({ clipboardData: { items: [
+            { kind: "string", getAsFile: () => null }, pasteItem(image)
+        ] } });
+        await hook.pasteHandlerRef.current(mixed as unknown as ClipboardEvent);
+        expect(mixed.preventDefault).toHaveBeenCalledOnce();
+        expect(mixed.stopPropagation).toHaveBeenCalledOnce();
+        expect(addPendingAttachment).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ type: "image", title: "cat.png" }));
+    });
+
+    it("reports a failed upload with the reason it was given, and attaches nothing", async () => {
+        const hook = renderHook();
+        const pick = async () => {
+            mocks.showError.mockReset();
+            await hook.handleFilePickerChange(
+                { target: { files: [ image ], value: "" } } as unknown as Event);
+            return mocks.showError.mock.calls;
+        };
+        const failed = "llm_chat.attachment_upload_failed {\"name\":\"cat.png\"}";
+
+        upload.mockResolvedValueOnce({ uploaded: false, message: "Too large" });
+        expect(await pick()).toEqual([ [ `${failed} Too large` ] ]);
+        upload.mockRejectedValueOnce(new Error("offline"));
+        expect(await pick()).toEqual([ [ `${failed} offline` ] ]);
+        upload.mockRejectedValueOnce("odd");
+        expect(await pick()).toEqual([ [ failed ] ]);
+        // An address without the attachment's id names nothing to send.
+        upload.mockResolvedValueOnce({ uploaded: true, url: "#root/chat1" });
+        expect(await pick()).toEqual([ [ failed ] ]);
+        expect(addPendingAttachment).not.toHaveBeenCalled();
+    });
+
+    it("opens the file input, and uploads nothing before the chat has a note", async () => {
+        const hook = renderHook("");
+        const input = document.createElement("input");
+        const click = vi.spyOn(input, "click").mockImplementation(() => {});
+        hook.fileInputRef.current = input;
+        hook.openFilePicker();
+        expect(click).toHaveBeenCalledOnce();
+        const drop = event({ dataTransfer: { files: [ image ] } });
+        await hook.handleDrop(drop as unknown as DragEvent);
+        expect(upload).not.toHaveBeenCalled();
+
+        // The editor keeps the ref it got before the chat had a note.
+        const { pasteHandlerRef } = hook;
+        hook.setChatNoteId("chat2");
+        const paste = event({ clipboardData: { items: [ pasteItem(image) ] } });
+        await pasteHandlerRef.current(paste as unknown as ClipboardEvent);
+        expect(upload.mock.calls.map(([ to ]) => to)).toEqual([ "notes/chat2/attachments/upload" ]);
     });
 });

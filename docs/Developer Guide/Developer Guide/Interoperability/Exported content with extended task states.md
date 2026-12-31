@@ -1,5 +1,5 @@
 # Exported content with extended task states
-If you're a developer working with HTML or Markdown content exported from Trilium, here are the details on how task states are stored.
+If you're a developer working with HTML or Markdown content [exported from Trilium](Trilium%20ZIP%20export%20format.md), here are the details on how task states are stored.
 
 ## HTML notes
 

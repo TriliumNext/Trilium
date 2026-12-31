@@ -712,14 +712,14 @@ describe("goToLinkExt", () => {
     it("opens http(s) external links in a new browser window when clicked outside CKEditor", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "https://example.com");
-        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
     it("opens api/ links in a new browser window", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "api/something");
-        expect(openSpy).toHaveBeenCalledWith("api/something", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("api/something", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
@@ -760,7 +760,7 @@ describe("goToLinkExt", () => {
     it("falls back to window.open for custom protocols when not running under electron", () => {
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
         goToLinkExt(leftClick(), "mailto:x@example.com");
-        expect(openSpy).toHaveBeenCalledWith("mailto:x@example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledWith("mailto:x@example.com", "_blank", "noopener,noreferrer");
         openSpy.mockRestore();
     });
 
@@ -950,7 +950,8 @@ describe("goToLinkExt", () => {
         }
         expect(openInCurrentNoteContext.mock.calls.map(([ , notePath ]) => notePath))
             .toStrictEqual([ "root/aaaaaaaaaaaa", "root/bbbbbbbbbbbb" ]);
-        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith(
+            "https://example.com", "_blank", "noopener,noreferrer");
 
         // The text of an included note being edited is edited too.
         click("a.edited");
@@ -1491,6 +1492,19 @@ describe("loadReferenceLinkTitle", () => {
 describe("setupLinkHandlers", () => {
     beforeAll(() => setupLinkHandlers());
 
+    it("leaves the links of a printed note as they are", () => {
+        const device = glob.device;
+        const on = vi.spyOn($.fn, "on");
+        glob.device = "print";
+        try {
+            setupLinkHandlers();
+            expect(on).not.toHaveBeenCalled();
+        } finally {
+            glob.device = device;
+            on.mockRestore();
+        }
+    });
+
     it("prevents default paste on middle mouse button down on an anchor", () => {
         const $a = $("<a href='#root/aaaaaaaaaaaa'>link</a>");
         $("body").append($a);
@@ -1735,5 +1749,18 @@ describe("block references", () => {
         await linkService.loadReferenceLinkTitle($el, `#root/${note.noteId}?block=b1`);
 
         expect($el.find("small")).toHaveLength(0);
+
+        // In the note itself, the unreadable content leaves the plain title.
+        const $own = $("<span>");
+        await linkService.loadReferenceLinkTitle($own, `#root/${note.noteId}?block=b1`, note.noteId);
+        expect($own.text()).toBe("Code");
+        expect($own.hasClass("block-reference-broken")).toBe(false);
+
+        // An excerpt missing the block cannot read it from the note, so it stays broken.
+        const $excerpt = $("<span>");
+        await linkService.loadReferenceLinkTitle(
+            $excerpt, `#root/${note.noteId}?block=gone`, undefined, undefined,
+            document.createElement("div"), true);
+        expect($excerpt.hasClass("block-reference-broken")).toBe(true);
     });
 });

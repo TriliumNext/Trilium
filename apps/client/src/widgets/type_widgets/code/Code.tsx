@@ -2,15 +2,17 @@ import "./code.css";
 
 import { default as VanillaCodeMirror, getThemeById } from "@triliumnext/codemirror";
 import { NoteType } from "@triliumnext/commons";
+import { countText } from "@triliumnext/commons/src/lib/text_statistics.js";
 import { Ref } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { CommandListenerData } from "../../../components/app_context";
-import type NoteContext from "../../../components/note_context";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { PLAIN_TEXT_MIME } from "../../../services/mime_types";
 import type { CurrentVersion } from "../../../services/note_save";
 import { consumeSearchTerms } from "../../../services/search_jump";
+import { hasSelection, NO_TEXT } from "../../../services/text_counter";
 import utils from "../../../services/utils";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useSyncedRef } from "../../react/hooks/dom";
@@ -21,9 +23,12 @@ import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../re
 import { useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useKeyboardShortcuts } from "../../react/hooks/shortcuts";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
-import { useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedContextData, useSearchTermsConsumer } from "../../react/hooks/note_context";
+import { usePublishedTextCounters } from "../../react/hooks/text_statistics";
 import { refToJQuerySelector } from "../../react/react_utils";
-import { CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX } from "../constants";
+import {
+    CODE_NOTE_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions
+} from "../constants";
 import { TypeWidgetProps } from "../type_widget";
 import ApiLog from "./ApiLog";
 import CodeMirror, { CodeMirrorProps } from "./CodeMirror";
@@ -67,7 +72,7 @@ export function ReadOnlyCode({
         if (typeof editorRef === "function") editorRef(view);
         else if (editorRef) editorRef.current = view;
     }, [ editorRef ]);
-    usePublishedEditor(noteContext, note, isVisible, editor);
+    usePublishedContextData({ note, noteContext, isVisible }, "codeEditor", editor);
     const blob = useNoteBlob(note);
     // Read reactively so switching the language from the dropdown re-highlights live, rather than
     // only after the note is reloaded (unlike the editable view, read-only has no edits to trigger it).
@@ -75,9 +80,20 @@ export function ReadOnlyCode({
     const [ noteTabWidth ] = useNoteLabelInt(note, "tabWidth");
     const [ noteUseTabs ] = useNoteLabelOptionalBool(note, "indentWithTabs");
     const [ noteWrapLines ] = useNoteLabelOptionalBool(note, "wrapLines");
+    const loadedNoteIdRef = useRef<string | undefined>(undefined);
+    const isLoaded = () => loadedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters(
+        { note, noteContext, isVisible: isVisible && mime === PLAIN_TEXT_MIME },
+        {
+            countText: () => (blob && isLoaded() ? countText(blob.content) : null),
+            countSelection: () => (editor && isLoaded() ? countSelection(editor) : null)
+        }
+    );
 
     useEffect(() => {
         if (!blob) return;
+        loadedNoteIdRef.current = note.noteId;
+        refreshCounts();
 
         let newContent = blob.content;
         if (viewScope?.viewMode === "source") {
@@ -98,7 +114,7 @@ export function ReadOnlyCode({
                 editorRef={combinedEditorRef}
                 className="note-detail-readonly-code-content"
                 content={content}
-                mime={mime ?? "text/plain"}
+                mime={getReadOnlyMime(note, mime)}
                 readOnly
                 {...(noteTabWidth != null && { indentSize: noteTabWidth })}
                 {...(noteUseTabs != null && { useTabs: noteUseTabs })}
@@ -109,9 +125,22 @@ export function ReadOnlyCode({
     );
 }
 
-function formatViewSource(note: FNote, content: string) {
+/**
+ * The media type that highlights the content of `note` in the read-only view, given its `mime`.
+ * The source of a handwriting note is JSON, which its own media type names to no highlighter.
+ */
+export function getReadOnlyMime(note: FNote, mime: string | null | undefined) {
+    if (note.isHandwriting()) return "application/json";
+    return mime ?? "text/plain";
+}
+
+export function formatViewSource(note: FNote, content: string) {
     if (note.type === "text") {
         return utils.formatHtml(content);
+    }
+
+    if (note.isHandwriting()) {
+        return formatHandwritingSource(content);
     }
 
     if (note.type !== "code" && note.mime === "application/json" && content.length < 512_000) {
@@ -123,6 +152,33 @@ function formatViewSource(note: FNote, content: string) {
     }
 
     return content;
+}
+
+/**
+ * Formats the JSON of a handwriting note with one object per line, as the general indentation
+ * gives each coordinate of a stroke a line of its own. Content that is not such a document stays
+ * as it is.
+ */
+function formatHandwritingSource(content: string) {
+    let doc: unknown;
+    try {
+        doc = JSON.parse(content);
+    } catch {
+        return content;
+    }
+    const saved = (doc ?? {}) as Record<string, unknown>;
+    const { objects } = saved;
+    if (!doc || typeof doc !== "object" || !Array.isArray(objects)) {
+        return content;
+    }
+
+    const lines = Object.entries(saved)
+        .filter(([ key ]) => key !== "objects")
+        .map(([ key, value ]) => `    ${JSON.stringify(key)}: ${JSON.stringify(value)},`);
+    const objectLines = objects.map((object) => `        ${JSON.stringify(object)}`);
+    return [ "{", ...lines, `    "objects": [`, objectLines.join(",\n"), "    ]", "}" ]
+        .filter((line) => line !== "")
+        .join("\n");
 }
 
 export function EditableCode({
@@ -139,13 +195,22 @@ export function EditableCode({
         if (typeof externalEditorRef === "function") externalEditorRef(view);
         else if (externalEditorRef) externalEditorRef.current = view;
     }, [externalEditorRef]);
-    usePublishedEditor(noteContext, note, isVisible, editor);
+    usePublishedContextData({ note, noteContext, isVisible }, "codeEditor", editor);
     const [ vimKeymapEnabled ] = useTriliumOptionBool("vimKeymapEnabled");
     const [ noteTabWidth ] = useNoteLabelInt(note, "tabWidth");
     const [ noteUseTabs ] = useNoteLabelOptionalBool(note, "indentWithTabs");
     const [ noteWrapLines ] = useNoteLabelOptionalBool(note, "wrapLines");
     const [ customRequestHandler ] = useNoteLabel(note, "customRequestHandler");
     const mime = useNoteProperty(note, "mime");
+    const loadedNoteIdRef = useRef<string | undefined>(undefined);
+    const isLoaded = () => loadedNoteIdRef.current === note.noteId;
+    const { refreshCounts } = usePublishedTextCounters(
+        { note, noteContext, isVisible: isVisible && mime === PLAIN_TEXT_MIME },
+        {
+            countText: () => (editor && isLoaded() ? editor.getTextStatistics() : null),
+            countSelection: () => (editor && isLoaded() ? countSelection(editor) : null)
+        }
+    );
     const spacedUpdate = useEditorSpacedUpdate({
         note,
         noteType,
@@ -158,6 +223,7 @@ export function EditableCode({
         onContentChange: (content) => {
             const codeEditor = editorRef.current;
             if (!codeEditor) return;
+            loadedNoteIdRef.current = note.noteId;
             codeEditor.setText(content ?? "");
             // `setText()` loads a hidden editor without an update, so its listener reports nothing.
             if (!codeEditor.dom.checkVisibility()) {
@@ -165,6 +231,7 @@ export function EditableCode({
             }
             codeEditor.setMimeType(note.mime);
             codeEditor.clearHistory();
+            refreshCounts();
 
             // Jump to the first search match when navigated from search results.
             consumeSearchTerms(noteContext, ntxId);
@@ -202,12 +269,14 @@ export function EditableCode({
                 vimKeybindings={vimKeymapEnabled}
                 tabIndex={300}
                 onContentChanged={() => {
+                    refreshCounts();
                     if (debounceUpdate) {
                         spacedUpdate.resetUpdateTimer();
                     }
                     spacedUpdate.scheduleUpdate();
-                    if (editorRef.current && onContentChanged) {
-                        onContentChanged(editorRef.current.getText());
+                    // Until the text of this note loads, the editor has that of the last one.
+                    if (editorRef.current && isLoaded()) {
+                        onContentChanged?.(editorRef.current.getText());
                     }
                 }}
                 {...editorProps}
@@ -224,30 +293,33 @@ export interface CodeEditorProps
     extends Omit<CodeMirrorProps, "getSnippets">, Pick<TypeWidgetProps, "ntxId"> {
     /** The content that the `/` list completes, or `undefined` for no list. */
     completions?: CompletionTarget;
+    /** The options that set what the other props leave out. Defaults to those of code notes. */
+    codeOptions?: CodeOptions;
 }
 
 export function CodeEditor({
     ntxId, containerRef: externalContainerRef, editorRef: externalEditorRef, mime, onInitialized,
-    lineWrapping, lineNumbers, allowKeyboardSuggestions, completions, ...editorProps
+    lineWrapping, lineNumbers, allowKeyboardSuggestions, completions,
+    codeOptions = CODE_NOTE_OPTIONS, ...editorProps
 }: CodeEditorProps) {
     const codeEditorRef = useRef<VanillaCodeMirror>(null);
     const [ view, setView ] = useState<VanillaCodeMirror | null>(null);
     const containerRef = useSyncedRef(externalContainerRef);
     const initialized = useRef($.Deferred());
     const getSnippets = useEditorCompletions(view, mime, completions);
-    const [ codeLineWrapEnabled ] = useTriliumOptionBool("codeLineWrapEnabled");
-    const [ codeLineNumbersEnabled ] = useTriliumOptionBool("codeLineNumbersEnabled");
-    const [ codeNoteTheme ] = useTriliumOption("codeNoteTheme");
-    const [ codeNoteTabWidth ] = useTriliumOption("codeNoteTabWidth");
+    const [ defaultLineWrapping ] = useTriliumOptionBool(codeOptions.wrapLines);
+    const [ defaultLineNumbers ] = useTriliumOptionBool(codeOptions.lineNumbers);
+    const [ defaultTabWidth ] = useTriliumOption(codeOptions.tabWidth);
     const [ codeNoteIndentWithTabs ] = useTriliumOptionBool("codeNoteIndentWithTabs");
-    const [ matchesApp ] = useTriliumOptionBool("codeNoteThemeMatchesApp");
-    const [ lightTheme ] = useTriliumOption("codeNoteThemeLight");
-    const [ darkTheme ] = useTriliumOption("codeNoteThemeDark");
+    const [ matchesApp ] = useTriliumOptionBool(codeOptions.themeMatchesApp);
+    const [ singleTheme ] = useTriliumOption(codeOptions.theme);
+    const [ lightTheme ] = useTriliumOption(codeOptions.lightTheme);
+    const [ darkTheme ] = useTriliumOption(codeOptions.darkTheme);
     const colorScheme = useColorScheme();
 
     const effectiveTheme = matchesApp
         ? (colorScheme === "dark" ? darkTheme : lightTheme)
-        : codeNoteTheme;
+        : singleTheme;
 
     // React to theme changes. `onInitialized` applies it too, for an editor `CodeMirror` creates
     // after this effect has run.
@@ -295,10 +367,10 @@ export function CodeEditor({
         getSnippets={getSnippets}
         editorRef={codeEditorRef}
         containerRef={containerRef}
-        lineWrapping={lineWrapping ?? codeLineWrapEnabled}
-        lineNumbers={lineNumbers ?? codeLineNumbersEnabled}
+        lineWrapping={lineWrapping ?? defaultLineWrapping}
+        lineNumbers={lineNumbers ?? defaultLineNumbers}
         allowKeyboardSuggestions={allowKeyboardSuggestions ?? mime === "text/plain"}
-        indentSize={editorProps.indentSize ?? (parseInt(codeNoteTabWidth) || 4)}
+        indentSize={editorProps.indentSize ?? (parseInt(defaultTabWidth) || 4)}
         useTabs={editorProps.useTabs ?? codeNoteIndentWithTabs}
         onInitialized={() => {
             if (containerRef.current) {
@@ -317,33 +389,23 @@ export function CodeEditor({
     />;
 }
 
-/**
- * Publishes `editor` as the `codeEditor` context data while the type widget is displayed for the
- * note of `noteContext`. A note switch clears the context data, and a displayed widget publishes
- * it again. A hidden widget clears it, unless another widget has published its editor since.
- */
-function usePublishedEditor(
-    noteContext: NoteContext | undefined,
-    note: FNote,
-    isVisible: boolean | undefined,
-    editor: VanillaCodeMirror | null
-) {
-    useEffect(() => {
-        if (!noteContext || !editor || !isVisible || noteContext.noteId !== note.noteId) return;
-        noteContext.setContextData("codeEditor", editor);
-        return () => {
-            if (noteContext.getContextData("codeEditor") === editor) {
-                noteContext.clearContextData("codeEditor");
-            }
-        };
-    }, [ noteContext, note.noteId, isVisible, editor ]);
+/** Counts the text that is selected in `editor`. */
+function countSelection(editor: VanillaCodeMirror) {
+    return hasSelection(editor.dom) ? editor.getSelectionStatistics() : NO_TEXT;
 }
 
-/** Applies a `default:`-prefixed code note theme, the only kind the editor knows how to load. */
 function applyTheme(editor: VanillaCodeMirror, effectiveTheme: string | undefined) {
-    if (!effectiveTheme?.startsWith(DEFAULT_PREFIX)) return;
-    const theme = getThemeById(effectiveTheme.substring(DEFAULT_PREFIX.length));
+    const theme = getCodeTheme(effectiveTheme);
     if (theme) {
         void editor.setTheme(theme);
     }
+}
+
+/**
+ * The code theme that the `default:`-prefixed `optionValue` names, the only kind the editor knows
+ * how to load, or `null`.
+ */
+export function getCodeTheme(optionValue: string | null | undefined) {
+    if (!optionValue?.startsWith(DEFAULT_PREFIX)) return null;
+    return getThemeById(optionValue.substring(DEFAULT_PREFIX.length));
 }

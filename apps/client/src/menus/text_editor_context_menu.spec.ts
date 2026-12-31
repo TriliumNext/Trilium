@@ -1,20 +1,16 @@
 import type {
     AiQuickAction, AiQuickActionFooter, AiQuickActionGroup, CKTextEditor, ModelElement,
-    SortTargetKind
+    SlashCommandDefinition, SortTargetKind
 } from "@triliumnext/ckeditor5";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/i18n.js", () => ({ t: (key: string) => key }));
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
-vi.mock("../services/experimental_features.js", () => ({
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
-}));
 
 import { setEditorNoteId } from "../widgets/react/NoteStore.js";
 import type { MenuCommandItem, MenuItem } from "./context_menu.js";
 import {
-    buildAiActionsMenuItem, buildAiAssistantMenuItem, buildSortSelectionMenuItem,
-    getTextEditorAtSelection
+    buildAiActionsMenuItem, buildAiAssistantMenuItem, buildInsertMenuItems,
+    buildSortSelectionMenuItem, getTextEditorAtSelection, keepEditorFocused
 } from "./text_editor_context_menu.js";
 
 const GROUPS: AiQuickActionGroup[] = [
@@ -411,9 +407,6 @@ describe("buildAiAssistantMenuItem", () => {
 });
 
 describe("buildSortSelectionMenuItem", () => {
-    beforeEach(() => experimentalState.enabled.add("sortSelection"));
-    afterEach(() => experimentalState.enabled.clear());
-
     /** An editor whose sort commands are enabled for `kind`, over `blockCount` selected blocks. */
     function sortEditor(kind: SortTargetKind | null = "blocks", blockCount = 2, isEnabled = true) {
         const editor = {
@@ -454,14 +447,60 @@ describe("buildSortSelectionMenuItem", () => {
             .toMatchObject({ title: "sort_selection.sort_list_items" });
     });
 
-    it("is absent for one block, nothing to sort, excluded rows, no editor or feature", () => {
+    it("is absent for one block, nothing to sort, excluded rows and no editor", () => {
         expect(buildSortSelectionMenuItem(sortEditor("blocks", 1))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor(null))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor("rows", 2, false))).toBeNull();
         expect(buildSortSelectionMenuItem(sortEditor("rows"), { isRowsExcluded: true })).toBeNull();
         expect(buildSortSelectionMenuItem(null)).toBeNull();
+    });
+});
 
-        experimentalState.enabled.clear();
-        expect(buildSortSelectionMenuItem(sortEditor())).toBeNull();
+describe("buildInsertMenuItems", () => {
+    it("lists the entries that insert or wrap, with their icon class or SVG, and runs the pick", () => {
+        const definitions: SlashCommandDefinition[] = [
+            {
+                id: "table", title: "<Table>", description: "Grid", aliases: [ "grid" ],
+                iconClass: "bx bx-table", iconColorClass: "color-red", willInsert: true
+            },
+            { id: "quote", title: "Quote", icon: "<svg/>", willWrap: true },
+            { id: "indent", title: "Indent", willTransform: true }
+        ];
+        const run = vi.fn();
+
+        const items = buildInsertMenuItems<string>(definitions, run);
+
+        expect(items.map(({ title, description, keywords, uiIcon, uiIconSvg, iconColorClass }) =>
+            ({ title, description, keywords, uiIcon, uiIconSvg, iconColorClass }))).toEqual([
+            {
+                title: "&lt;Table&gt;", description: "Grid", keywords: [ "grid" ],
+                uiIcon: "bx bx-table", uiIconSvg: undefined, iconColorClass: "color-red"
+            },
+            {
+                title: "Quote", description: undefined, keywords: undefined,
+                uiIcon: "bx bx-empty", uiIconSvg: "<svg/>", iconColorClass: undefined
+            }
+        ]);
+
+        items[1].handler?.(items[1], null as never);
+        expect(run).toHaveBeenCalledExactlyOnceWith(definitions[1]);
+    });
+});
+
+describe("keepEditorFocused", () => {
+    it("tracks the menu while it is up, and untracks nothing when it never showed", () => {
+        const focusTracker = { add: vi.fn(), remove: vi.fn() };
+        const editor = { ui: { focusTracker } } as unknown as
+            Parameters<typeof keepEditorFocused>[0];
+
+        keepEditorFocused(editor).onHide?.();
+        expect(focusTracker.remove).not.toHaveBeenCalled();
+
+        const { onShow, onHide } = keepEditorFocused(editor);
+        const container = document.createElement("div");
+        onShow?.(container);
+        expect(focusTracker.add).toHaveBeenCalledExactlyOnceWith(container);
+        onHide?.();
+        expect(focusTracker.remove).toHaveBeenCalledExactlyOnceWith(container);
     });
 });

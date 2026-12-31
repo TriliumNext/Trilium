@@ -1,6 +1,7 @@
 import type {
     HostedCompletionApply
 } from "@triliumnext/codemirror/src/extensions/hosted_completion";
+import { isLabelOrTranslation } from "@triliumnext/commons/src/lib/localized_labels.js";
 import { isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
 import { useCallback, useEffect, useRef } from "preact/hooks";
 
@@ -75,7 +76,8 @@ let pendingSearch: { notes: Promise<FNote[]>; changes?: LoadResults } | null = n
 export function isCodeSnippetChange(loadResults: LoadResults, knownNoteIds: Set<string>): boolean {
     const attributeChanged = loadResults.getAttributeRows().some((attr) => {
         if (attr.type === "label") {
-            return attr.name === "snippet" || attr.name === "snippetDescription";
+            return attr.name === "snippet"
+                || isLabelOrTranslation(attr.name ?? "", "snippetDescription");
         }
         if (attr.type === "relation") {
             return attr.value === "_template_markdown_snippet" || attr.value === "_template_code_snippet";

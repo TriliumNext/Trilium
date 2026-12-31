@@ -16,7 +16,7 @@ Here's an example child hierarchy using <a class="reference-link" href="../../.
         ```jsx
         export default function() {
             return (
-                <MyComponent />        
+                <MyComponent name="Trilium" count={3} />
             );
         }
         ```
@@ -25,10 +25,17 @@ Here's an example child hierarchy using <a class="reference-link" href="../../.
             Type: Code / JSX
             
             ```jsx
-            export default function MyComponent() {
-                return <p>Hi</p>;
+            export default function MyComponent({ name, count }) {
+                return <p>Hi {name}, you have {count} new notes.</p>;
             }
             ```
+
+## Passing arguments
+
+Arguments are passed to a component as attributes (props), not as function arguments. The component receives a single object with one property per attribute, which is why the example above destructures it with `{ name, count }`. Strings can be passed in quotes; any other value (numbers, objects, functions) goes in braces.
+
+> [!NOTE]
+> A component is called by Preact during rendering. Calling it as a regular function, such as `MyComponent("Trilium", 3)`, passes `"Trilium"` as the props object and does not render anything. Likewise, a component must return JSX directly, not a `Promise` or an HTML string. To display data that loads asynchronously, store it with `useState` and load it in `useEffect` (see <a class="reference-link" href="Hooks.md">Hooks</a>).
 
 ## Multiple components per note
 
@@ -67,3 +74,5 @@ Alternatively, it's also possible to use the components directly without assigni
 <MyComponents.MyFirstComponent />
 <MyComponents.MySecondComponent />
 ```
+
+Props are passed the same way in both forms, for example `<MyComponents.MyFirstComponent title="Hello" />`.

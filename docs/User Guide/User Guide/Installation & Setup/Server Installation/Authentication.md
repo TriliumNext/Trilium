@@ -14,14 +14,17 @@ Disabling authentication will bypass even the <a class="reference-link" href="M
 
 Trilium limits each IP address to 10 failed sign-in attempts in 15 minutes. Once an address reaches the limit, Trilium rejects every further attempt from it, including correct ones, until the 15 minutes have passed. The sign-in page then shows _Too many login attempts_; other clients receive HTTP status 429.
 
-The limit applies to every way of signing in with the password:
+The limit applies wherever Trilium checks the password:
 
 *   The sign-in page.
 *   Setting up <a class="reference-link" href="../Synchronization.md">Synchronization</a> from a desktop or mobile app.
 *   Connecting the <a class="reference-link" href="../Web%20Clipper.md">Web Clipper</a> or the Android sender app.
 *   Requesting a token through <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API).md">ETAPI (REST API)</a>.
+*   Entering a protected session, or changing the password, while signed in.
 
 All of these count toward the same limit, and a wrong password, a wrong one-time password and a wrong recovery code each count as one failed attempt. Successful sign-ins are not counted.
+
+When <a class="reference-link" href="Multi-factor%20authentication%20with%20TOTP.md">Multi-Factor Authentication</a> is enabled, the server also counts wrong one-time passwords across all addresses, and after five in a row it refuses codes for a while. See _Waiting after wrong codes_ on that page.
 
 The limit is per IP address, not per account, so an attacker cannot lock you out by failing to sign in from their own address. The count is kept in memory: restarting the server clears it.
 

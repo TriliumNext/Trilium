@@ -31,7 +31,26 @@ export function applyFontCss(css: string) {
     } else {
         document.head.appendChild(createFontStylesheet(css));
     }
+    notifyFontChange();
 }
+
+/**
+ * Calls `listener` each time the fonts of the interface change: the stylesheet of the font options,
+ * or the files of the user's own fonts that it names.
+ *
+ * @returns a function that removes the listener.
+ */
+export function onFontChange(listener: () => void) {
+    fontChangeListeners.add(listener);
+    return () => void fontChangeListeners.delete(listener);
+}
+
+/** Tells the listeners of {@link onFontChange} that the fonts of the interface changed. */
+export function notifyFontChange() {
+    for (const listener of fontChangeListeners) listener();
+}
+
+const fontChangeListeners = new Set<() => void>();
 
 /**
  * The font families installed on this device, sorted, for the font picker to offer. Deduplicated

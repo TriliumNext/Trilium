@@ -5,8 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
 import { buildNote } from "../../../test/easy-froca";
-import type { CalendarViewData } from "./api";
+import { type CalendarViewData } from "./api";
 import CalendarProperties from "./CalendarProperties";
+
+// ReminderDefaultOptions is tested in its own spec. What this dialog decides is where the card
+// goes and which note it is given.
+vi.mock("../../react/ReminderDefaultOptions", () => ({
+    default: ({ note }: { note: FNote }) => (
+        <div className="reminder-defaults-stub" data-note={note.noteId} />
+    )
+}));
 
 // i18next is never initialised under test, so every label would read as undefined.
 vi.mock("../../../services/i18n", () => ({
@@ -144,6 +152,20 @@ describe("CalendarProperties", () => {
         ]);
         expect(general?.compareDocumentPosition(document.querySelector(".templates-stub") as Node))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("holds the reminder defaults of the events on a card of their own, after General", () => {
+        draw(undefined);
+        const dialog = document.querySelector(".calendar-properties-dialog");
+        const general = dialog?.querySelector(".calendar-properties-general");
+        const reminders = dialog?.querySelector<HTMLElement>(".reminder-defaults-stub");
+
+        expect(reminders?.dataset.note).toBe("calendar1");
+        expect(general?.nextElementSibling).toBe(reminders);
+        // The reminder switches of the settings dropdown are on that card alone.
+        expect([ ...dialog?.querySelectorAll(".tn-card-heading") ?? [] ]
+            .map((heading) => heading.textContent))
+            .not.toContain("book_properties_config.remind-for");
     });
 
     it("holds which notes the calendar gathers in a card of their own, after General", () => {

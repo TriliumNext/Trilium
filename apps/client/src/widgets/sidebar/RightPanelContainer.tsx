@@ -2,7 +2,7 @@ import "./RightPanelContainer.css";
 
 import Split from "@triliumnext/split.js";
 import clsx from "clsx";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { WidgetsByParent } from "../../services/bundle";
 import { t } from "../../services/i18n";
@@ -12,7 +12,6 @@ import { useTriliumEvent } from "../react/hooks/events";
 import { WithLazyModule } from "../react/LazyComponent";
 import { PaneMode, usePaneMode, usePeekDismiss } from "../react/peek_pane";
 import PeekPaneButton from "../react/PeekPaneButton";
-import type { ExpandWidgetRequest } from "./RightPanelWidget";
 import type { RightPaneTabId } from "./RightPaneTabs";
 
 const MIN_WIDTH_PERCENT = 5;
@@ -30,7 +29,6 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
         setSelectedTabIdState(tabId);
         void options.save("rightPaneSelectedTab", tabId);
     }, []);
-    const [ expandRequest, setExpandRequest ] = useState<ExpandWidgetRequest | null>(null);
     // The tab on show, which `RightPaneContent` writes once it has the tabs of the note.
     const activeTabIdRef = useRef<RightPaneTabId | undefined>(undefined);
     useSplit(mode);
@@ -40,12 +38,11 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
     useTriliumEvent("toggleRightPane", toggleDocked);
     useTriliumEvent("peekRightPane", togglePeek);
 
-    // An entry point aimed at one tab (the chat launcher, the note map's keyboard action): it opens
-    // the pane on that tab, brings it to the front if the pane is already open on another one, and puts
-    // it away again when it is the tab on show — see reduceTabSelection for what that amounts to.
-    // `peek` opens it as a glance instead of a dock; `expandWidgetId` opens the one widget the entry
-    // point is really about, in case the user has it collapsed.
-    useTriliumEvent("selectRightPaneTab", ({ tabId, peek, expandWidgetId }) => {
+    // An entry point aimed at one tab (the chat launcher, the status bar badges): it opens the pane
+    // on that tab, brings it to the front if the pane is already open on another one, and puts it
+    // away again when it is the tab on show — see reduceTabSelection for what that amounts to.
+    // `peek` opens it as a glance instead of a dock.
+    useTriliumEvent("selectRightPaneTab", ({ tabId, peek }) => {
         const action = reduceTabSelection(mode, activeTabIdRef.current, { tabId, peek });
         if (action === "dismiss") {
             dismiss();
@@ -57,10 +54,6 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
         }
 
         setSelectedTabId(tabId);
-        // Raised before the pane opens, so a widget mounted for the first time already reads it.
-        if (expandWidgetId) {
-            setExpandRequest((prev) => ({ id: expandWidgetId, counter: (prev?.counter ?? 0) + 1 }));
-        }
         if (action === "open") {
             if (peek) {
                 togglePeek();
@@ -70,16 +63,11 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
         }
     });
 
-    // A request doesn't outlive the pane's content: it would otherwise be honoured all over again by
-    // the widget that remounts on the next opening, long after the press that asked for it.
-    useEffect(() => {
-        if (!mounted) setExpandRequest(null);
-    }, [ mounted ]);
 
     // Outside-press / Esc *soft*-dismisses the peek: it hides but stays mounted, so re-peeking is
     // instant and preserves widget state. The × button and the docked toggle hard-close (unmount).
     usePeekDismiss(mode === "peek", dismiss, {
-        keepOpenSelector: "#right-pane, .right-pane-peek-button",
+        keepOpenSelector: "#right-pane, .right-pane-peek-button, .mobile-note-panel-button",
         focusSelector: ".right-pane-peek-button"
     });
 
@@ -118,7 +106,6 @@ export default function RightPanelContainer({ widgetsByParent }: { widgetsByPare
                                     mode={mode}
                                     selectedTabId={selectedTabId}
                                     setSelectedTabId={setSelectedTabId}
-                                    expandRequest={expandRequest}
                                     activeTabIdRef={activeTabIdRef}
                                     dock={dock}
                                     close={close}

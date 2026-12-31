@@ -1,6 +1,7 @@
 import { encodeBlockParameter } from "@triliumnext/commons/src/lib/block_reference.js";
 
 import type { NoteCommandData } from "../components/app_context.js";
+import utils from "./utils.js";
 
 export type ViewMode = "default" | "source" | "attachments" | "contextual-help" | "note-map";
 
@@ -76,6 +77,13 @@ export interface ViewScope {
      * viewer opens when it cannot find the heading.
      */
     heading?: string;
+    /** The note whose subtree the list of reminders shows, from _Reminders in subtree_. */
+    ancestorNoteId?: string;
+    /**
+     * The day (`YYYY-MM-DD`), month (`YYYY-MM`) or year (`YYYY`) that the list of reminders opens
+     * at, from the menu of the launch bar's calendar.
+     */
+    period?: string;
 }
 
 /**
@@ -98,12 +106,20 @@ const NOTE_PATH_PATTERN = /^[_a-z0-9]{4,}(\/[_a-z0-9]{4,})*$/i;
 const MAX_SPLIT_PANES_IN_HASH = 8;
 
 /** Hash parameters that belong to a pane's view scope rather than to the window as a whole. */
-const VIEW_SCOPE_PARAMS = ["viewMode", "attachmentId", "bookmark", "block", "column",
-    "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation", "heading"];
+const VIEW_SCOPE_PARAMS = [ "viewMode", "attachmentId", "bookmark", "block", "column",
+    "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation", "heading",
+    "ancestorNoteId", "period" ];
 
-export function calculateHash(
-    { notePath, ntxId, hoistedNoteId, viewScope = {}, splits, activeSplit }: NoteCommandData
-) {
+/** View scope keys that hold the context's own state rather than what a navigation asks for. */
+const VIEW_STATE_KEYS: string[] = [ "isReadOnly", "readOnlyTemporarilyDisabled" ];
+
+/**
+ * The hash of a navigation. `openInPopup` writes `popup`, which opens the note in quick edit on a
+ * left click and in a new tab on a middle click (`goToLinkExt()`).
+ */
+export function calculateHash({
+    notePath, ntxId, hoistedNoteId, viewScope = {}, splits, activeSplit, openInPopup
+}: NoteCommandData & { openInPopup?: boolean }) {
     notePath = notePath || "";
     const params = [
         ntxId ? { ntxId } : null,
@@ -119,6 +135,8 @@ export function calculateHash(
         viewScope.page ? { page: viewScope.page } : null,
         viewScope.annotation ? { annotation: viewScope.annotation } : null,
         viewScope.heading ? { heading: viewScope.heading } : null,
+        viewScope.ancestorNoteId ? { ancestorNoteId: viewScope.ancestorNoteId } : null,
+        viewScope.period ? { period: viewScope.period } : null,
         viewScope.searchTerms?.length
             ? { searchTerms: viewScope.searchTerms.map(encodeURIComponent).join(",") }
             : null,
@@ -138,6 +156,7 @@ export function calculateHash(
                 : encodeURIComponent(value || "");
             return `${encodeURIComponent(name)}=${encodedValue}`;
         })
+        .concat(openInPopup ? [ "popup" ] : [])
         .join("&");
 
     if (!notePath && !paramStr) {
@@ -307,16 +326,23 @@ function isSameDocumentUrl(url: string, hashIdx: number, location: UrlParts) {
     return documentUrl === `${protocol}//${host}${pathname}${search}`;
 }
 
-/** Iterates the `name=value` pairs of a hash's parameter string, decoding both sides. */
+/**
+ * Iterates the `name=value` pairs of a hash's parameter string, decoding both sides. Drops a pair
+ * with a malformed escape, so that a mangled address still opens what it can.
+ */
 function parseHashParams(paramString: string | undefined) {
     if (!paramString) {
         return [];
     }
 
-    return paramString.split("&").map((pair) => {
+    return paramString.split("&").flatMap((pair) => {
         const [name, value] = pair.split("=");
 
-        return [decodeURIComponent(name), decodeURIComponent(value ?? "")] as const;
+        try {
+            return [[decodeURIComponent(name), decodeURIComponent(value ?? "")] as const];
+        } catch {
+            return [];
+        }
     });
 }
 
@@ -404,4 +430,19 @@ export function getNoteIdAndParentIdFromUrl(urlOrNotePath: string) {
         parentNoteId,
         noteId
     };
+}
+
+/**
+ * Whether navigating with `requested` shows what `current` already shows. Ignores the
+ * `VIEW_STATE_KEYS` and the keys a reader such as `consumeBookmark()` set to `undefined`.
+ */
+export function isSameViewScope(current: ViewScope | undefined, requested: ViewScope) {
+    return utils.areObjectsEqual(
+        getNavigationTarget(current ?? {}), getNavigationTarget(requested));
+}
+
+/** `viewScope` without the `VIEW_STATE_KEYS` and the keys set to `undefined`. */
+export function getNavigationTarget(viewScope: ViewScope) {
+    return Object.fromEntries(Object.entries(viewScope).filter(([ key, value ]) =>
+        value !== undefined && !VIEW_STATE_KEYS.includes(key)));
 }

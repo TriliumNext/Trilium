@@ -13,9 +13,11 @@ import { t } from "../../../services/i18n.js";
 import link from "../../../services/link.js";
 import options from "../../../services/options.js";
 import { isMobile } from "../../../services/utils.js";
+import { keyboardBarRef } from "../../mobile_widgets/virtual_keyboard.js";
 import ActionButton from "../../react/ActionButton.js";
 import Button from "../../react/Button.js";
 import CKEditor, { type CKEditorApi } from "../../react/CKEditor.js";
+import { ComposerSubmitButton, getComposerToggleProps } from "../../react/Composer.js";
 import Dropdown from "../../react/Dropdown.js";
 import { FormListHeader, FormListItem } from "../../react/FormList.js";
 import { useTriliumOption } from "../../react/hooks/options.js";
@@ -139,7 +141,13 @@ export default function ChatInputBar({
         baseSubmit(e);
         if (willSubmit) {
             editorApiRef.current?.setText("");
-            editorApiRef.current?.focus();
+            if (isMobile()) {
+                // An editor that keeps the focus reopens the virtual keyboard once the reply ends
+                // and `disableReadOnlyMode()` makes it editable again.
+                editorInstanceRef.current?.editing.view.getDomRoot()?.blur();
+            } else {
+                editorApiRef.current?.focus();
+            }
         }
     }, [baseSubmit, chat.hasInputText, chat.isStreaming, chat.pendingAttachments, chat.availableModels, chat.selectedModel, chat.selectedProvider, chat.selectedProviderId]);
     submitRef.current = handleSubmit;
@@ -262,7 +270,7 @@ export default function ChatInputBar({
     // Show setup prompt if no provider is configured
     if (!chat.isCheckingProvider && !chat.hasProvider) {
         return (
-            <div className="llm-chat-no-provider">
+            <div className="llm-chat-no-provider composer-card">
                 <div className="llm-chat-no-provider-content">
                     <span className="bx bx-bot llm-chat-no-provider-icon" />
                     <p>{t("llm_chat.no_provider_message")}</p>
@@ -287,7 +295,8 @@ export default function ChatInputBar({
     return (
         <>
             <form
-                className="llm-chat-input-form"
+                ref={keyboardBarRef}
+                className="llm-chat-input-form composer-card"
                 onSubmit={handleSubmit}
                 onDrop={attachments.handleDrop}
                 onDragOver={attachments.handleDragOver}
@@ -404,21 +413,21 @@ export default function ChatInputBar({
                 <div className="llm-chat-options">
                     <div className="llm-chat-model-selector">
                         <Dropdown
-                            // The provider's mark stands in for the vendor word `shortModelName`
-                            // removes — the same information in a glyph's worth of width instead
-                            // of a word's, and the only provider signal the collapsed button has.
-                            text={currentModel
-                                ? <>
-                                    <Icon icon={providerIcon(currentModel.provider)} className="llm-chat-model-icon" />
-                                    <span className="llm-chat-model-select-name">{shortModelName(currentModel.name, currentModel.provider)}</span>
-                                </>
-                                : <span className="llm-chat-model-select-name llm-chat-model-placeholder">{t("llm_chat.no_model_selected")}</span>}
+                            // The provider's mark stands in for the vendor word `shortModelName()`
+                            // removes. The title keeps the full name reachable, as the selector is
+                            // the only item in the row that shrinks.
+                            {...getComposerToggleProps(currentModel
+                                ? {
+                                    icon: providerIcon(currentModel.provider),
+                                    iconClassName: "llm-chat-model-icon",
+                                    label: shortModelName(currentModel.name, currentModel.provider),
+                                    title: currentModel.name
+                                }
+                                : {
+                                    label: t("llm_chat.no_model_selected"),
+                                    labelClassName: "llm-chat-model-placeholder"
+                                })}
                             disabled={chat.isStreaming}
-                            // The selector is the only item in the row that shrinks, so a long
-                            // model name may ellipsize to very little — keep the full one reachable.
-                            title={currentModel?.name}
-                            titlePosition="top"
-                            buttonClassName="llm-chat-model-select"
                             className="llm-chat-model-dropdown"
                             mobileBottomSheet
                         >
@@ -515,8 +524,8 @@ export default function ChatInputBar({
                             disabled={chat.isStreaming || !chat.chatNoteId}
                             className="llm-chat-attach-btn"
                         />
-                        <ActionButton
-                            icon={chat.isStreaming ? "bx bx-stop" : "bx bx-up-arrow-alt"}
+                        <ComposerSubmitButton
+                            isStop={chat.isStreaming}
                             text={chat.isStreaming
                                 ? t("llm_chat.stop")
                                 : !currentModel ? t("llm_chat.no_model_selected")
@@ -524,7 +533,6 @@ export default function ChatInputBar({
                                         : t("llm_chat.send")}
                             onClick={chat.isStreaming ? chat.stopStreaming : handleSubmit}
                             disabled={!chat.isStreaming && (!currentModel || unreadableReasons.size > 0 || (!chat.hasInputText && chat.pendingAttachments.length === 0))}
-                            className={`llm-chat-send-btn ${chat.isStreaming ? "llm-chat-stop-btn" : ""}`}
                         />
                     </div>
                 </div>

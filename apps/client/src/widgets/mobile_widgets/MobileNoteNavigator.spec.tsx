@@ -1,18 +1,31 @@
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import appContext from "../../components/app_context";
 import type Component from "../../components/component";
+import type NoteContext from "../../components/note_context";
 import FBranch from "../../entities/fbranch";
 import type FNote from "../../entities/fnote";
+import contextMenu from "../../menus/context_menu";
 import content_renderer from "../../services/content_renderer";
 import froca from "../../services/froca";
+import hoisted_note from "../../services/hoisted_note";
 import type LoadResults from "../../services/load_results";
+import note_create from "../../services/note_create";
+import options from "../../services/options";
 import search from "../../services/search";
+import server from "../../services/server";
+import { handleSystemBack } from "../../services/system_back";
+import { STACKED_TREE_LAYOUT } from "../../services/utils";
 import { buildNote, buildNotes } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
-import { BookmarkList, ForwardToNoteButton, getChevronIcon, getListedChildCount, getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton, WorkspaceCards } from "./MobileNoteNavigator";
+import MobileNoteNavigator, {
+    BookmarkList, CurrentNoteActions, ForwardToNoteButton, getChevronIcon, getListedChildCount,
+    getPreviewNoteIds, OpenNoteFooter, PreviewSlot, TitleWithIndicators, UnhoistButton,
+    WorkspaceCards
+} from "./MobileNoteNavigator";
+import { forgetTabs, getTabNavigation } from "./tab_navigation";
 
 const treeContextMenu = vi.hoisted(() => ({ loaded: false }));
 vi.mock("../../menus/tree_context_menu", async (importOriginal) => {
@@ -214,6 +227,32 @@ describe("WorkspaceCards", () => {
         (cards[0] as HTMLElement | undefined)?.click();
         expect(onEnter).toHaveBeenCalledWith(workspace.noteId);
     });
+
+    it("searches again only when a workspace label changes", async () => {
+        const first = buildNote({ title: "First", "#workspace": "" });
+        const second = buildNote({ title: "Second", "#workspace": "" });
+        const searchForNotes = vi.spyOn(search, "searchForNotes").mockResolvedValue([ first ]);
+        const { parent, reload } = reloadingParent();
+        const container = renderInto(
+            <ParentComponent.Provider value={parent}>
+                <WorkspaceCards onEnter={() => {}} />
+            </ParentComponent.Provider>
+        );
+        const titles = () => [ ...container.querySelectorAll(".mobile-navigator-workspace") ]
+            .map((card) => card.textContent);
+        await vi.waitFor(() => expect(titles()).toEqual([ "First" ]));
+
+        searchForNotes.mockResolvedValue([ first, second ]);
+        const changed = (name: string) => ({
+            getAttributeRows: () => [ { name } ], getBranchRows: () => [], getNoteIds: () => [],
+            isNoteReloaded: () => false
+        });
+        reload(changed("workspaceIconClass"));
+        expect(searchForNotes).toHaveBeenCalledTimes(1);
+        reload(changed("workspace"));
+        await vi.waitFor(() => expect(titles()).toEqual([ "First", "Second" ]));
+        searchForNotes.mockRestore();
+    });
 });
 
 describe("UnhoistButton", () => {
@@ -281,6 +320,26 @@ describe("ForwardToNoteButton", () => {
 
         button?.click();
         expect(triggerCommand).toHaveBeenCalledWith("setActiveScreen", { screen: "detail" });
+    });
+});
+
+describe("CurrentNoteActions", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("adds a protected child to a protected note, and an unprotected one elsewhere", () => {
+        const createNote = vi.spyOn(note_create, "createNote").mockResolvedValue({ note: null, branch: undefined });
+        const locked = buildNote({ title: "Locked" });
+        locked.isProtected = true;
+        const plain = buildNote({ title: "Plain" });
+        for (const note of [ locked, plain ]) {
+            const notePath = `root/${note.noteId}`;
+            const add = renderInto(<CurrentNoteActions notePath={notePath} onMoreActions={() => {}} />)
+                .querySelector<HTMLButtonElement>("button.bx-plus");
+            expect(add).toBeInstanceOf(HTMLButtonElement);
+            add?.click();
+            expect(createNote).toHaveBeenLastCalledWith(notePath, { isProtected: note.isProtected });
+        }
+        expect(createNote).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -421,5 +480,454 @@ describe("PreviewSlot", () => {
         await act(async () => finishRender());
         await vi.waitFor(() => expect(shownText()).toEqual([ "Version 2" ]));
         expect(onReady).toHaveBeenLastCalledWith(note.noteId, true);
+    });
+
+    it("is not ready with a preview whose note changed while it was rendering", async () => {
+        const note = buildNote({ title: "Previewed" });
+        const finish: (() => void)[] = [];
+        vi.spyOn(content_renderer, "getRenderedContent").mockImplementation(() => {
+            const version = finish.length + 1;
+            return new Promise((resolve) => {
+                finish.push(() => resolve({
+                    $renderedContent: $("<div>").text(`Version ${version}`), type: "text"
+                }));
+            });
+        });
+        const onReady = vi.fn();
+        const { parent, reload } = reloadingParent();
+        renderInto(
+            <ParentComponent.Provider value={parent}>
+                <PreviewSlot note={note} shown hideArchived onReady={onReady} />
+            </ParentComponent.Provider>
+        );
+        await vi.waitFor(() => expect(finish).toHaveLength(1));
+        reload({ isNoteContentReloaded: () => true });
+        await vi.waitFor(() => expect(finish).toHaveLength(2));
+
+        await act(async () => finish[0]());
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve)); });
+        expect(onReady).not.toHaveBeenCalledWith(note.noteId, true);
+        await act(async () => finish[1]());
+        await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(note.noteId, true));
+    });
+});
+
+describe("the navigator's columns", () => {
+    const { tabManager } = appContext;
+    const { device } = glob;
+
+    beforeEach(() => {
+        buildNote({ id: "root", title: "root", children: [
+            { id: "navFolder", title: "Folder", children: [
+                { id: "navSub", title: "Sub", children: [ { id: "navDeep", title: "Deep" } ] },
+                { id: "navLeaf", title: "Leaf" },
+                { id: "navOptions", title: "Options", "#subtreeHidden": "", children: [
+                    { id: "navOption", title: "Option" }, { id: "navOther", title: "Other" }
+                ] },
+                { id: "navOld", title: "Old", "#archived": "" }
+            ] },
+            { id: "navEmpty", title: "Empty" }
+        ] });
+        buildNote({ id: "_lbBookmarks", title: "Bookmarks" });
+        vi.spyOn(froca, "loadSubTree").mockImplementation(async (id) => froca.notes[id]);
+        vi.spyOn(search, "searchForNotes").mockResolvedValue([]);
+        vi.spyOn(content_renderer, "getRenderedContent").mockImplementation(async () => ({
+            $renderedContent: $("<div>").text("Preview"), type: "text"
+        }));
+        HTMLElement.prototype.animate ??= () => ({}) as Animation;
+        vi.spyOn(HTMLElement.prototype, "animate").mockReturnValue({} as Animation);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        appContext.tabManager = tabManager;
+        glob.device = device;
+        forgetTabs([ "nav" ]);
+        options.set("hideArchivedNotes_main", "false");
+    });
+
+    async function mount(notePath: string, { isPhone = true, hoistedNoteId = "root" } = {}) {
+        vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+            matches: isPhone && query === STACKED_TREE_LAYOUT,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }) as unknown as MediaQueryList);
+
+        const handlers = new Map<string, Set<(data: unknown) => void>>();
+        const triggerCommand = vi.fn();
+        const parent = {
+            componentId: "cid",
+            registerHandler: (name: string, callback: (data: unknown) => void) => {
+                handlers.set(name, (handlers.get(name) ?? new Set()).add(callback));
+            },
+            removeHandler: (name: string, callback: (data: unknown) => void) => {
+                handlers.get(name)?.delete(callback);
+            },
+            triggerCommand
+        } as unknown as Component;
+        const fire = (name: string, data: unknown = {}) => act(async () => {
+            for (const handler of [ ...handlers.get(name) ?? [] ]) handler(data);
+        });
+
+        const state = { notePath, note: froca.notes[notePath.split("/").at(-1) ?? ""] };
+        const setNote = vi.fn(async (newPath: string) => {
+            state.notePath = newPath;
+            state.note = froca.notes[newPath.split("/").at(-1) ?? ""];
+            await fire("noteSwitched");
+        });
+        const noteContext = {
+            ntxId: "nav",
+            hoistedNoteId,
+            get note() { return state.note; },
+            get notePath() { return state.notePath; },
+            getMainContext: () => noteContext,
+            setNote
+        } as unknown as NoteContext;
+        appContext.tabManager = {
+            getActiveContext: () => noteContext,
+            getActiveContextNotePath: () => state.notePath
+        } as unknown as typeof tabManager;
+
+        let container = document.body;
+        await act(async () => {
+            container = renderInto(
+                <ParentComponent.Provider value={parent}>
+                    <MobileNoteNavigator />
+                </ParentComponent.Provider>
+            );
+        });
+        const rows = () => [ ...container.querySelectorAll<HTMLElement>(".mobile-navigator-row") ];
+        const titleOf = (row: HTMLElement) =>
+            row.querySelector(".mobile-navigator-row-title")?.textContent;
+        const titles = () => rows().map(titleOf);
+        const row = (title: string) => {
+            const found = rows().find((r) => titleOf(r) === title);
+            if (!found) throw new Error(`No row "${title}" among ${titles().join(", ")}`);
+            return found;
+        };
+        const click = (el: HTMLElement | null) => {
+            if (!el) throw new Error("Nothing to click");
+            return act(async () => el.click());
+        };
+        const back = () => container.querySelector<HTMLButtonElement>(".mobile-navigator-back");
+        return { container, fire, rows, titles, row, click, back, setNote, triggerCommand };
+    }
+
+    it("steps through the columns on a phone without opening the folders", async () => {
+        const { container, fire, titles, row, click, back, setNote, triggerCommand } =
+            await mount("root/navFolder/navLeaf");
+        await vi.waitFor(() => expect(titles()).toEqual([ "Sub", "Leaf", "Options", "Old" ]));
+        expect(row("Leaf").classList.contains("is-active")).toBe(true);
+        expect(row("Sub").classList.contains("has-children")).toBe(true);
+        expect(row("Old").classList.contains("is-archived")).toBe(true);
+        expect(back()?.textContent).toBe("root");
+        expect(container.querySelector(".mobile-navigator-current-title")?.textContent)
+            .toBe("Folder");
+        expect(container.querySelector(".mobile-navigator-forward")?.textContent).toBe("Leaf");
+        await vi.waitFor(() =>
+            expect(container.querySelector(".mobile-navigator-placeholder")).toBeNull());
+
+        await fire("activeScreenChanged", { activeScreen: "tree" });
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        const scroller = container.querySelector(".mobile-navigator-scroll");
+        if (scroller) scroller.scrollTop = 50;
+        await click(row("Sub"));
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        expect(scroller?.scrollTop).toBe(0);
+        expect(back()?.textContent).toBe("Folder");
+        expect(getTabNavigation("nav")?.tree?.stack)
+            .toEqual([ "root", "root/navFolder", "root/navFolder/navSub" ]);
+        expect(HTMLElement.prototype.animate).toHaveBeenLastCalledWith(
+            [ expect.objectContaining({ transform: "translateX(60%)" }), expect.anything() ],
+            expect.anything()
+        );
+
+        await click(back());
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        expect(HTMLElement.prototype.animate).toHaveBeenLastCalledWith(
+            [ expect.objectContaining({ transform: "translateX(-60%)" }), expect.anything() ],
+            expect.anything()
+        );
+        expect(setNote).not.toHaveBeenCalled();
+        expect(triggerCommand).not.toHaveBeenCalled();
+
+        // A leaf opens, and so does the column's own tile. The note shows once it is set.
+        let finishSetting = () => {};
+        setNote.mockImplementationOnce(() => new Promise<void>((resolve) => {
+            finishSetting = resolve;
+        }));
+        await click(row("Leaf"));
+        expect(setNote).toHaveBeenLastCalledWith("root/navFolder/navLeaf");
+        expect(triggerCommand).not.toHaveBeenCalled();
+        await act(async () => finishSetting());
+        await vi.waitFor(() => expect(triggerCommand)
+            .toHaveBeenLastCalledWith("setActiveScreen", { screen: "detail" }));
+        await click(container.querySelector(".mobile-navigator-current-tile"));
+        expect(setNote).toHaveBeenLastCalledWith("root/navFolder");
+        await vi.waitFor(() => expect(triggerCommand).toHaveBeenCalledTimes(2));
+    });
+
+    it("swaps the columns without a slide where motion is disabled", async () => {
+        const { titles, row, click } = await mount("root/navFolder", { isPhone: false });
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        document.body.classList.add("motion-disabled");
+        onTestFinished(() => document.body.classList.remove("motion-disabled"));
+        await click(row("Sub"));
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        expect(HTMLElement.prototype.animate).not.toHaveBeenCalled();
+    });
+
+    it("answers the system back only while a phone shows the tree, up to the root", async () => {
+        const { fire, titles } = await mount("root/navFolder/navLeaf");
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        expect(handleSystemBack()).toBe(false);
+
+        await fire("activeScreenChanged", { activeScreen: "tree" });
+        let isAnswered = false;
+        await act(async () => { isAnswered = handleSystemBack(); });
+        expect(isAnswered).toBe(true);
+        await vi.waitFor(() => expect(titles()).toEqual([ "Folder", "Empty" ]));
+        expect(handleSystemBack()).toBe(false);
+    });
+
+    it("goes back one column for two system backs before the first one shows", async () => {
+        const { back, fire, titles } = await mount("root/navFolder/navSub/navDeep");
+        await fire("activeScreenChanged", { activeScreen: "tree" });
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        let finishPreview = () => {};
+        vi.mocked(content_renderer.getRenderedContent).mockImplementationOnce(
+            () => new Promise((resolve) => {
+                finishPreview = () => resolve({ $renderedContent: $("<div>"), type: "text" });
+            }));
+        const answers: boolean[] = [];
+        for (let i = 0; i < 2; i++) {
+            await act(async () => { answers.push(handleSystemBack()); });
+        }
+        expect(answers).toEqual([ true, false ]);
+        expect(titles()).toEqual([ "Deep" ]);
+        expect(back()?.disabled).toBe(true);
+        await act(async () => finishPreview());
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        expect(back()?.disabled).toBe(false);
+    });
+
+    it("opens the folders it moves through beside the docked tree", async () => {
+        const { container, titles, row, click, back, setNote } =
+            await mount("root/navFolder", { isPhone: false });
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        expect(container.querySelector(".mobile-navigator-current-tile")).toBeNull();
+        expect(container.querySelector(".mobile-navigator-forward")).toBeNull();
+        expect(container.querySelector(".mobile-navigator-toolbar-actions")).not.toBeNull();
+
+        await click(row("Sub"));
+        expect(setNote).toHaveBeenLastCalledWith("root/navFolder/navSub");
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        await click(back());
+        expect(setNote).toHaveBeenLastCalledWith("root/navFolder");
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+
+        // With a child of the column open, back opens the column's note and stays on the column.
+        await click(row("Leaf"));
+        await vi.waitFor(() => expect(row("Leaf").classList.contains("is-active")).toBe(true));
+        expect(back()?.textContent).toBe("Folder");
+        await click(back());
+        expect(setNote).toHaveBeenLastCalledWith("root/navFolder");
+        expect(titles()).toHaveLength(4);
+    });
+
+    it("keeps the current column with a spinner on the row while the next one loads", async () => {
+        const { titles, row, click, back } = await mount("root/navFolder", { isPhone: false });
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        let finishLoading = () => {};
+        vi.mocked(froca.loadSubTree).mockImplementation((id) => new Promise((resolve) => {
+            finishLoading = () => resolve(froca.notes[id]);
+        }));
+
+        await click(row("Sub"));
+        expect(titles()).toHaveLength(4);
+        expect(row("Sub").classList.contains("is-pending")).toBe(true);
+        expect(row("Sub").querySelector(".bx-loader")).not.toBeNull();
+        expect(row("Leaf").classList.contains("is-pending")).toBe(false);
+
+        await act(async () => finishLoading());
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        expect(back()?.disabled).toBe(false);
+    });
+
+    it("treats a folder that hides its children as a leaf, and lists only the open one inside it",
+        async () => {
+        options.set("hideArchivedNotes_main", "true");
+        const outside = await mount("root/navFolder", { isPhone: false });
+        await vi.waitFor(() => expect(outside.titles()).toEqual([ "Sub", "Leaf", "Options" ]));
+        const optionsRow = outside.row("Options");
+        expect(optionsRow.classList.contains("has-children")).toBe(false);
+        expect(optionsRow.querySelector(".mobile-navigator-row-hidden-badge")?.textContent)
+            .toBe("2");
+        expect(outside.row("Sub").querySelector(".mobile-navigator-row-hidden-badge")).toBeNull();
+        await outside.click(optionsRow);
+        expect(outside.setNote).toHaveBeenLastCalledWith("root/navFolder/navOptions");
+        await vi.waitFor(() => expect(outside.triggerCommand)
+            .toHaveBeenLastCalledWith("setActiveScreen", { screen: "detail" }));
+
+        forgetTabs([ "nav" ]);
+        const inside = await mount("root/navFolder/navOptions/navOption", { isPhone: false });
+        await vi.waitFor(() => expect(inside.titles()).toEqual([ "Option" ]));
+        expect(inside.row("Option").classList.contains("is-spotlighted")).toBe(true);
+        expect(inside.container.querySelector(".mobile-navigator-children-label")?.textContent)
+            .toBe("mobile_note_navigator.children_hidden");
+    });
+
+    it("leaves the hoisted note from the top of its tree, and enters a workspace from the root",
+        async () => {
+        const unhoist = vi.spyOn(hoisted_note, "unhoist").mockResolvedValue(undefined);
+        const hoisted = await mount("root/navFolder/navLeaf", { hoistedNoteId: "navFolder" });
+        await vi.waitFor(() => expect(hoisted.titles()).toHaveLength(4));
+        expect(hoisted.back()).toBeNull();
+        await hoisted.click(hoisted.container.querySelector(".mobile-navigator-unhoist"));
+        expect(unhoist).toHaveBeenCalledTimes(1);
+        expect(getTabNavigation("nav")?.tree)
+            .toEqual({
+                notePath: "root/navFolder/navLeaf", hoistedNoteId: "root", stack: [ "root" ]
+            });
+
+        vi.mocked(search.searchForNotes).mockResolvedValue([ froca.notes["navFolder"] ]);
+        const root = await mount("root/navEmpty");
+        await vi.waitFor(() =>
+            expect(root.container.querySelector(".mobile-navigator-workspace")).not.toBeNull());
+        expect(root.container.querySelector(".mobile-navigator-unhoist")).toBeNull();
+        await root.click(root.container.querySelector(".mobile-navigator-workspace"));
+        expect(root.triggerCommand).toHaveBeenLastCalledWith("hoistNote", { noteId: "navFolder" });
+        expect(getTabNavigation("nav")?.tree)
+            .toEqual({
+                notePath: "root/navEmpty", hoistedNoteId: "navFolder", stack: [ "navFolder" ]
+            });
+    });
+
+    it("lists the bookmarks at the root and a notice in an empty column", async () => {
+        const bookmarks = buildNote({ id: "_lbBookmarks", title: "Bookmarks" });
+        const branchId = "_lbBookmarks_navLeaf";
+        froca.branches[branchId] = new FBranch(froca, {
+            branchId, noteId: "navLeaf", parentNoteId: "_lbBookmarks", notePosition: 0,
+            fromSearchNote: false
+        });
+        bookmarks.addChild("navLeaf", branchId, false);
+        froca.notes["navLeaf"].addParent("_lbBookmarks", branchId, false);
+
+        const root = await mount("root/navEmpty");
+        await vi.waitFor(() => expect(root.titles()).toEqual([ "Leaf", "Folder", "Empty" ]));
+        await root.click(root.row("Leaf"));
+        expect(root.setNote).toHaveBeenLastCalledWith("root/navFolder/navLeaf");
+
+        const empty = await mount("navEmpty", { isPhone: false, hoistedNoteId: "navEmpty" });
+        await vi.waitFor(() => expect(empty.container.querySelector(".no-items")).not.toBeNull());
+        expect(empty.rows()).toHaveLength(0);
+        expect(root.container.querySelector(".no-items")).toBeNull();
+    });
+
+    it("follows a child added to the shown column", async () => {
+        const { fire, titles } = await mount("root/navFolder/navSub/navDeep");
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep" ]));
+        const added = buildNote({ id: "navAdded", title: "Added" });
+        const branchId = "navSub_navAdded";
+        froca.branches[branchId] = new FBranch(froca, {
+            branchId, noteId: "navAdded", parentNoteId: "navSub", notePosition: 10,
+            fromSearchNote: false
+        });
+        froca.notes["navSub"].addChild("navAdded", branchId, false);
+        added.addParent("navSub", branchId, false);
+        const loadResults = {
+            getBranchRows: () => [ { noteId: "navAdded", parentNoteId: "navSub" } ],
+            getAttributeRows: () => [], getOptionNames: () => [], getNoteIds: () => [],
+            isNoteReloaded: () => false, isNoteContentReloaded: () => false
+        };
+        await fire("entitiesReloaded", { loadResults });
+        await vi.waitFor(() => expect(titles()).toEqual([ "Deep", "Added" ]));
+    });
+
+    it("opens the tree's menu for the pressed row, and for a hoisted column under its parent",
+        async () => {
+        buildNote({ id: "_templates", title: "Templates" });
+        vi.spyOn(server, "get").mockImplementation(async (url) => (
+            url === "search-templates" ? { templateNoteIds: [], newTemplateNoteIds: [] } : {}
+        ) as never);
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const { row, titles } = await mount("root/navFolder/navLeaf");
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+        row("Sub").dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+        const commands = show.mock.calls[0][0].items
+            .flatMap((item) => (item && "command" in item ? [ item.command ] : []));
+        expect(commands).toContain("openInTab");
+
+        const hoisted = await mount("root/navFolder/navLeaf", { hoistedNoteId: "navFolder" });
+        await vi.waitFor(() => expect(hoisted.titles()).toHaveLength(4));
+        await hoisted.click(hoisted.container.querySelector(
+            ".mobile-navigator-current-tile .bx-dots-horizontal-rounded"));
+        await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+        expect(hoisted.setNote).not.toHaveBeenCalled();
+    });
+
+    it("reveals the child a menu command adds on a phone, not a tab opened behind", async () => {
+        buildNote({ id: "_templates", title: "Templates" });
+        vi.spyOn(server, "get").mockImplementation(async (url) => (
+            url === "search-templates" ? { templateNoteIds: [], newTemplateNoteIds: [] } : {}
+        ) as never);
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
+        const { row, titles, triggerCommand } = await mount("root/navFolder/navLeaf");
+        await vi.waitFor(() => expect(titles()).toHaveLength(4));
+        const openTab = vi.fn();
+        const createNote = vi.spyOn(note_create, "createNote")
+            .mockResolvedValue({ note: null, branch: undefined });
+        Object.assign(appContext.tabManager, { openTabWithNoteWithHoisting: openTab });
+        row("Sub").dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }));
+        await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+        const press = async (command: string) => {
+            triggerCommand.mockClear();
+            await show.mock.calls[0][0].selectMenuItemHandler(
+                { title: "", command } as never, {} as never);
+        };
+        const reveal = [ "setActiveScreen", { screen: "detail" } ];
+
+        glob.device = "mobile";
+        await press("insertChildNote");
+        expect(createNote.mock.lastCall?.[0]).toBe("root/navFolder/navSub");
+        expect(triggerCommand.mock.calls).toEqual([ reveal ]);
+        await press("openInTab");
+        expect(openTab.mock.lastCall?.[0]).toBe("root/navFolder/navSub");
+        expect(triggerCommand).not.toHaveBeenCalled();
+
+        glob.device = "desktop";
+        await press("insertChildNote");
+        expect(createNote).toHaveBeenCalledTimes(2);
+        expect(triggerCommand).not.toHaveBeenCalled();
+    });
+
+    it("counts the children of a folder on iOS, and shows neither the hidden tree nor a "
+        + "protected note without its mark", async () => {
+        vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone)");
+        const hidden = buildNote({ id: "_hidden", title: "Hidden" });
+        const branchId = "root__hidden";
+        froca.branches[branchId] = new FBranch(froca, {
+            branchId, noteId: "_hidden", parentNoteId: "root", notePosition: 0,
+            fromSearchNote: false
+        });
+        froca.notes["root"].addChild("_hidden", branchId, false);
+        hidden.addParent("root", branchId, false);
+        froca.notes["navEmpty"].isProtected = true;
+
+        const { row, titles } = await mount("root/navEmpty");
+        const locked = "protected_session.locked_note_title";
+        await vi.waitFor(() => expect(titles()).toEqual([ "Folder", locked ]));
+        const count = (title: string) =>
+            row(title).querySelector(".mobile-navigator-row-count")?.textContent;
+        expect(count("Folder")).toBe("4");
+        expect(count(locked)).toBeUndefined();
+        const isMarked = (title: string) => row(title)
+            .querySelector(".mobile-navigator-row-icon")?.classList.contains("is-protected");
+        expect(isMarked(locked)).toBe(true);
+        expect(isMarked("Folder")).toBe(false);
     });
 });
