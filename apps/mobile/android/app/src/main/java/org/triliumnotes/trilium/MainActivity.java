@@ -1,9 +1,7 @@
 package org.triliumnotes.trilium;
 
-import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
@@ -11,8 +9,6 @@ import android.view.ViewGroup;
 import android.view.Window;
 
 import androidx.activity.OnBackPressedCallback;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -26,14 +22,12 @@ import org.triliumnotes.trilium.boox.OnyxDevice;
 
 public class MainActivity extends BridgeActivity {
 
-    private static final String PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
-    private static final int REQUEST_CODE_LOCAL_NETWORK = 1001;
-
     private final boolean isOnyx = OnyxDevice.isOnyx();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         BooxInkPlugin.register(this);
+        registerPlugin(LocalNetworkPlugin.class);
         super.onCreate(savedInstanceState);
         // Local API requests answered by the page's SQLite worker (see TriliumRequestBridge),
         // and the streaming HTTP proxy for the sync worker (see TriliumWebViewClient).
@@ -45,22 +39,6 @@ public class MainActivity extends BridgeActivity {
         forwardInsetsToWebView();
         applySystemBarsAppearance();
         handleBackInPage();
-        requestLocalNetworkPermissionIfNeeded();
-    }
-
-    /**
-     * Android 17 (API 37+) gates LAN connections behind the runtime ACCESS_LOCAL_NETWORK
-     * permission for apps targeting API 37+. Request it up front so self-hosted LAN sync works.
-     */
-    private void requestLocalNetworkPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 37
-                && ContextCompat.checkSelfPermission(this, PERMISSION_ACCESS_LOCAL_NETWORK)
-                        != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(
-                    this,
-                    new String[]{PERMISSION_ACCESS_LOCAL_NETWORK},
-                    REQUEST_CODE_LOCAL_NETWORK);
-        }
     }
 
     /** On a Boox tablet, the page-turn buttons turn pages instead of changing the volume. */

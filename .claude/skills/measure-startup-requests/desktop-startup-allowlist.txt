@@ -154,6 +154,7 @@
 /src/services/keyboard_shortcut_display.ts
 /src/services/link.ts
 /src/services/load_results.ts
+/src/services/local_network.ts
 /src/services/navigation_state.ts
 /src/services/note_attribute_cache.ts
 /src/services/note_autocomplete.ts

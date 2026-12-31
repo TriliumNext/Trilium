@@ -87,6 +87,7 @@ afterEach(() => {
     container.remove();
     vi.useRealTimers();
     vi.clearAllMocks();
+    delete window.Capacitor;
 });
 
 describe("the unlock screen, as the wizard renders it", () => {
@@ -472,6 +473,18 @@ describe("SyncInProgress", () => {
     });
 });
 
+/** Puts the plugin of the Android app in place, which answers the permission prompt with `state`. */
+function stubLocalNetwork(state: string) {
+    const plugin = {
+        requestPermissions: vi.fn(async () => ({ localNetwork: state })),
+        openSettings: vi.fn(async () => {})
+    };
+    window.Capacitor = {
+        isNativePlatform: () => true, isPluginAvailable: () => true, Plugins: { LocalNetwork: plugin }
+    };
+    return plugin;
+}
+
 describe("SyncFailed", () => {
     it("shows the recorded error and a hint, and renderState wires the syncFailed case", async () => {
         stats = { ...stats, lastSyncError: "Request to PUT https://[redacted]/api/sync/update failed" };
@@ -498,6 +511,22 @@ describe("SyncFailed", () => {
         stats = { ...stats, lastSyncError: null };
         await nextPoll();
         expect(setState).toHaveBeenCalledWith("syncFromServerInProgress");
+    });
+
+    it("asks for the local network before it retries a sync that Android blocked", async () => {
+        const plugin = stubLocalNetwork("granted");
+        stats = { ...stats, lastSyncError: LOCAL_NETWORK_BLOCKED_ERROR };
+        const c = renderInto(<SyncFailed setState={vi.fn()} />);
+        await flushEffects();
+        expect(c.querySelector("pre")).toBeNull();
+        expect(c.querySelector(".admonition")?.textContent).toContain("setup.local-network-blocked");
+        expect(plugin.requestPermissions).not.toHaveBeenCalled();
+
+        c.querySelector<HTMLElement>("footer button")?.click();
+        expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+        expect(serverMock.post).not.toHaveBeenCalledWith("sync/now");
+        await flushEffects();
+        expect(serverMock.post).toHaveBeenCalledWith("sync/now");
     });
 
     it("finishes setup directly when the retry converges before the next transition", async () => {
@@ -659,14 +688,29 @@ describe("SyncFromServer", () => {
     it("explains that Android blocks the local network instead of showing the raw error", async () => {
         mockRoutes({ "setup/status": {} });
         serverMock.post.mockResolvedValue({ result: "failure", error: LOCAL_NETWORK_BLOCKED_ERROR });
-        const c = renderInto(<SyncFromServer setState={vi.fn()} />);
+        const plugin = stubLocalNetwork("denied");
+        const setState = vi.fn();
+        const c = renderInto(<SyncFromServer setState={setState} />);
         await flushEffects();
         fillSyncForm(c);
         await flushEffects();
 
-        c.querySelector<HTMLElement>("footer button")?.click();
+        const finish = c.querySelector<HTMLElement>("footer button");
+        finish?.click();
         await flushEffects();
-        expect(c.querySelector(".page-error-message")?.textContent).toBe("setup.local-network-blocked");
+        expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
+        expect(c.querySelector(".page-error-message p")?.textContent).toBe("setup.local-network-blocked");
+        c.querySelector<HTMLElement>(".page-error-message button")?.click();
+        expect(plugin.openSettings).toHaveBeenCalledTimes(1);
+
+        // Allowed this time, the setup goes on without another press.
+        plugin.requestPermissions.mockResolvedValue({ localNetwork: "granted" });
+        serverMock.post.mockResolvedValueOnce({ result: "failure", error: LOCAL_NETWORK_BLOCKED_ERROR })
+            .mockResolvedValueOnce({ result: "success" });
+        finish?.click();
+        await flushEffects();
+        expect(setState).toHaveBeenCalledWith("syncFromServerInProgress");
+        expect(c.querySelector(".page-error")).toBeNull();
     });
 
     it("spins and disables the button while the server is contacted, until it can be tried again", async () => {
