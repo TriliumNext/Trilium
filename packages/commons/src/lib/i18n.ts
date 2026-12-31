@@ -173,6 +173,14 @@ export function toLanguageTag(localeId: string) {
 }
 
 /**
+ * Turns the locale id of a display language into a canonical BCP 47 tag. Trilium's `pt` is the
+ * Portuguese of Portugal, but `Intl` takes `pt` for the one of Brazil.
+ */
+export function toDisplayLanguageTag(localeId: string) {
+    return localeId === "pt" ? "pt-PT" : toLanguageTag(localeId);
+}
+
+/**
  * Returns the language of a note's content: its `#language` label, otherwise the
  * `defaultContentLanguage` option, otherwise the display language (the `locale` option).
  */

@@ -228,6 +228,18 @@ The `api` global available inside **backend** script notes (`application/javascr
             <td><pre><code class="language-application-typescript">getAppInfo(): AppInfo</code></pre><p>Application info (version, build date, etc.).</p></td>
         </tr>
         <tr>
+            <td><code>useCustomTranslations</code></td>
+            <td><pre><code class="language-application-typescript">useCustomTranslations(files: Record&lt;string, string | TranslationTexts&gt;, fallbackLanguage?: string): Translate</code></pre><p>Loads the translations of the script. Returns a function, usually called <code>t()</code>, that gives the text of a key in the language that Trilium is displayed in. A text that this language lacks comes from the same language without its region, such as <code>pt</code> for <code>pt-BR</code>, and then from the fallback language.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>files</code></td><td><code>Record&lt;string, string</code> | <a href="#type-TranslationTexts"><code>TranslationTexts</code></a><code>&gt;</code><br>the JSON file of each language: the title of an attachment of the script note, or <code>rel:</code> and the name of a relation of the script note to a note with the JSON. The texts themselves work too, as an object. A language is a code such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</td></tr><tr><td><code>fallbackLanguage</code><br><em>optional</em></td><td><code>string</code><br>the language for all other languages and for missing texts, <code>en</code> by default</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getAppTranslation</code></td>
+            <td><pre><code class="language-application-typescript">getAppTranslation(key: string, options?: TranslationOptions): string</code></pre><p>Returns one of the texts of Trilium's backend in the language that Trilium is displayed in, such as <code>weekdays.monday</code>. The texts of the app are only available to frontend scripts. The keys can change with each version of Trilium, so give a <code>defaultValue</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>key</code></td><td><code>string</code><br>the key of the text</td></tr><tr><td><code>options</code><br><em>optional</em></td><td><a href="#type-TranslationOptions"><code>TranslationOptions</code></a><br>the values of the placeholders, and <code>defaultValue</code></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getCurrentLanguage</code></td>
+            <td><pre><code class="language-application-typescript">getCurrentLanguage(): string</code></pre><p>Returns the language that Trilium is displayed in, as a code that <code>Intl</code> and <code>toLocaleString()</code> accept, such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</p></td>
+        </tr>
+        <tr>
             <td><code>createOrUpdateLauncher</code></td>
             <td><pre><code class="language-application-typescript">createOrUpdateLauncher(opts: { id: string; type: "note" | "script" | "customWidget"; title: string; isVisible: boolean; icon: string; keyboardShortcut: string; targetNoteId?: string; scriptNoteId?: string; widgetNoteId?: string }): { note: BNote }</code></pre><p>Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.</p></td>
         </tr>
@@ -1555,6 +1567,28 @@ Information about the running Trilium, as `api.getAppInfo()` returns it.
 | `dataDirectory`  <br>_optional_ | `string`  <br>The directory that holds the database and the other data; absent in the standalone and mobile apps. |
 | `clipperProtocolVersion` | `string`  <br>The version of the protocol the web clipper speaks with Trilium. |
 | `utcDateTime` | `string`  <br>The date and time, in UTC, that Trilium started, in ISO 8601 form. |
+
+### <a id="type-TranslationTexts"></a>`TranslationTexts`
+
+The texts of a language by their keys. A key can have an object with more keys, which are joined with a dot: `dialog.title`.
+
+### <a id="type-Translate"></a>`Translate`
+
+Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them if the text becomes HTML.
+
+```typescript
+type Translate = (key: string, options?: TranslationOptions) => string
+```
+
+### <a id="type-TranslationOptions"></a>`TranslationOptions`
+
+The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below have a special meaning.
+
+| Property | Description |
+| --- | --- |
+| `count`  <br>_optional_ | `number`  <br>A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. Some languages have more forms, such as `items_few`. |
+| `context`  <br>_optional_ | `string`  <br>Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. |
+| `defaultValue`  <br>_optional_ | `string`  <br>The text to return if no language has the key. Without it, the key itself is returned. |
 
 ### <a id="type-ChannelPayload"></a>`ChannelPayload`
 

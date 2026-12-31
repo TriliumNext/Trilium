@@ -34,7 +34,7 @@ In the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/
 
 ## Translations
 
-The value of a label can have a translation for each language in which Trilium can be displayed. This is meant for texts that a script shows. For more information, see _Translated texts_ in <a class="reference-link" href="../../Scripting.md">Scripting</a>.
+The value of a label can have a translation for each language in which Trilium can be displayed. This is meant for texts that a script shows. For more information, see <a class="reference-link" href="../../Scripting/Translations%20in%20scripts.md">Translations in scripts</a>.
 
 A translation can be added in two ways:
 
@@ -46,7 +46,7 @@ The label without a language is the default. Trilium uses it for all the languag
 Most of the [predefined labels](#predefined-labels) are settings, so they cannot be translated. The exceptions are `executeTitle`, `executeDescription` and `snippetDescription`.
 
 > [!NOTE]
-> Sorting, <a class="reference-link" href="../../Collections.md">Collections</a>, <a class="reference-link" href="Promoted%20Attributes.md">Promoted Attributes</a>, [title templates](../Default%20Note%20Title.md) and [shared pages](../Sharing.md) always use the default, so they are the same in every language. In a <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a>, `#greeting=Hello` also refers to the default.
+> Sorting, <a class="reference-link" href="../../Collections.md">Collections</a>, <a class="reference-link" href="Promoted%20Attributes.md">Promoted Attributes</a>, [title templates](../Default%20Note%20Title.md) and [shared pages](../Sharing.md) always use the default, so they are the same in every language. In a <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a>, `#greeting=Hello` also refers to the default. On a shared page, only the script of a <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a> uses the translations, in the language in which Trilium is displayed.
 
 ### Language codes
 

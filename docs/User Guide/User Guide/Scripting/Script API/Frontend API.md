@@ -136,6 +136,18 @@ The `api` global available inside **frontend** script notes (`application/javasc
             <td><pre><code class="language-application-typescript">getInstanceName(): string | null</code></pre><p>Instance name identifies particular Trilium instance. It can be useful for scripts if some action needs to happen on only one specific instance.</p></td>
         </tr>
         <tr>
+            <td><code>useCustomTranslations</code></td>
+            <td><pre><code class="language-application-typescript">useCustomTranslations(files: Record&lt;string, string | TranslationTexts&gt;, fallbackLanguage?: string): Translate</code></pre><p>Loads the translations of the script. Returns a function, usually called <code>t()</code>, that gives the text of a key in the language that Trilium is displayed in. A text that this language lacks comes from the same language without its region, such as <code>pt</code> for <code>pt-BR</code>, and then from the fallback language.</p><p>Write out the name of each file in the script, as in the example. The list can also be in a variable of the same note.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>files</code></td><td><code>Record&lt;string, string</code> | <a href="#type-TranslationTexts"><code>TranslationTexts</code></a><code>&gt;</code><br>the JSON file of each language: the title of an attachment of the script note, or <code>rel:</code> and the name of a relation of the script note to a note with the JSON. The texts themselves work too, as an object. A language is a code such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</td></tr><tr><td><code>fallbackLanguage</code><br><em>optional</em></td><td><code>string</code><br>the language for all other languages and for missing texts, <code>en</code> by default</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getAppTranslation</code></td>
+            <td><pre><code class="language-application-typescript">getAppTranslation(key: string, options?: TranslationOptions): string</code></pre><p>Returns one of Trilium's own texts in the language that Trilium is displayed in, such as <code>common.save</code>. The keys can change with each version of Trilium, so give a <code>defaultValue</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>key</code></td><td><code>string</code><br>the key of the text</td></tr><tr><td><code>options</code><br><em>optional</em></td><td><a href="#type-TranslationOptions"><code>TranslationOptions</code></a><br>the values of the placeholders, and <code>defaultValue</code></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getCurrentLanguage</code></td>
+            <td><pre><code class="language-application-typescript">getCurrentLanguage(): string</code></pre><p>Returns the language that Trilium is displayed in, as a code that <code>Intl</code> and <code>toLocaleString()</code> accept, such as <code>de</code>, <code>pt-BR</code> or <code>zh-CN</code>.</p></td>
+        </tr>
+        <tr>
             <td><code>addTextToActiveContextEditor</code></td>
             <td><pre><code class="language-application-typescript">addTextToActiveContextEditor(text: string): void</code></pre><p>Adds given text to the editor cursor</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>text</code></td><td><code>string</code><br>this must be clear text, HTML is not supported.</td></tr></tbody></table></figure></td>
         </tr>
@@ -1356,6 +1368,28 @@ Options accepted by [`FrontendApi.createNote`](#type-FrontendApi).
 | `target`  <br>_optional_ | `string`  <br>Where to place the note relative to the parent/target: "into" (default) or "after". |
 | `targetBranchId`  <br>_optional_ | `string`  <br>Branch ID used together with `target: "after"`. |
 | `attributes`  <br>_optional_ | [`CreateAttribute`](#type-CreateAttribute)`[]`  <br>Attributes to set atomically on creation. |
+
+### <a id="type-TranslationTexts"></a>`TranslationTexts`
+
+The texts of a language by their keys. A key can have an object with more keys, which are joined with a dot: `dialog.title`.
+
+### <a id="type-Translate"></a>`Translate`
+
+Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them if the text becomes HTML.
+
+```typescript
+type Translate = (key: string, options?: TranslationOptions) => string
+```
+
+### <a id="type-TranslationOptions"></a>`TranslationOptions`
+
+The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below have a special meaning.
+
+| Property | Description |
+| --- | --- |
+| `count`  <br>_optional_ | `number`  <br>A number that fills `{{count}}` and selects the plural form of the text: for the key `items`, `items_one` or `items_other`. Some languages have more forms, such as `items_few`. |
+| `context`  <br>_optional_ | `string`  <br>Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. |
+| `defaultValue`  <br>_optional_ | `string`  <br>The text to return if no language has the key. Without it, the key itself is returned. |
 
 ### <a id="type-TextEditor"></a>`TextEditor`
 

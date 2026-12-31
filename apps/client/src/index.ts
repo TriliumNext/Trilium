@@ -269,7 +269,8 @@ async function loadScripts(timer: StepTimer) {
 
 /**
  * Starts fetching the catalogues of the page {@link importEntry} loads, in its language, so they
- * download while its modules do. Printing translates nothing.
+ * download while its modules do. The print page only loads them for a script, in
+ * `ensurePrintLocale()`.
  */
 function requestStartupCatalogues() {
     const locale = glob.currentLocale?.id ?? "en";

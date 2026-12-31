@@ -1302,6 +1302,9 @@ importers:
       exceljs:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=608c2aabb16393f2cc7f10e1e34a3b8b0f1b346e11be78dea365a09e40bb165f)
+      i18next:
+        specifier: 27.2.13
+        version: 27.2.13(typescript@6.0.3)
       jszip:
         specifier: 3.10.2
         version: 3.10.2

@@ -1,5 +1,5 @@
 import BUILTIN_ATTRIBUTES from "./builtin_attributes.js";
-import { LOCALES, normalizeLocale } from "./i18n.js";
+import { LOCALES, toDisplayLanguageTag } from "./i18n.js";
 
 /** The start of the name of a translation: `locale:ro:greeting` is the Romanian `greeting`. */
 const TRANSLATION_PREFIX = "locale:";
@@ -79,10 +79,8 @@ export function isLabelOrTranslation(attributeName: string, name: string) {
 export function findDisplayLocaleId(text: string) {
     const segment = toNameSegment(text).toLowerCase();
     for (const [ candidate, localeId ] of LOCALE_IDS_BY_SEGMENT) {
-        // Trilium's `pt` is the Portuguese of Portugal.
-        const standardCode = localeId === "pt" ? "pt-PT" : normalizeLocale(localeId);
-        if (candidate.toLowerCase() === segment
-                || toNameSegment(standardCode).toLowerCase() === segment) {
+        const standardCode = toNameSegment(toDisplayLanguageTag(localeId));
+        if (candidate.toLowerCase() === segment || standardCode.toLowerCase() === segment) {
             return localeId;
         }
     }

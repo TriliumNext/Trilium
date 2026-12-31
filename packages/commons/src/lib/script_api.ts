@@ -1371,6 +1371,37 @@ export interface ScriptFrontendNotificationApi extends ScriptNotificationApi {
 }
 
 /**
+ * The texts of a language by their keys. A key can have an object with more keys, which are joined
+ * with a dot: `dialog.title`.
+ */
+export interface ScriptTranslationTexts {
+    [key: string]: string | ScriptTranslationTexts;
+}
+
+/**
+ * The values of the placeholders of a text by their names: `name` fills `{{name}}`. The names below
+ * have a special meaning.
+ */
+export interface ScriptTranslationOptions {
+    /**
+     * A number that fills `{{count}}` and selects the plural form of the text: for the key `items`,
+     * `items_one` or `items_other`. Some languages have more forms, such as `items_few`.
+     */
+    count?: number;
+    /** Selects a variant of the text: for the key `greet`, `"evening"` reads `greet_evening`. */
+    context?: string;
+    /** The text to return if no language has the key. Without it, the key itself is returned. */
+    defaultValue?: string;
+    [name: string]: unknown;
+}
+
+/**
+ * Returns the text of a key. The values of the placeholders are inserted unchanged, so escape them
+ * if the text becomes HTML.
+ */
+export type ScriptTranslate = (key: string, options?: ScriptTranslationOptions) => string;
+
+/**
  * The `api` global available inside **frontend** script notes
  * (`application/javascript;env=frontend`).
  */
@@ -1626,6 +1657,48 @@ export interface FrontendApi {
      * if some action needs to happen on only one specific instance.
      */
     getInstanceName(): string | null;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * Write out the name of each file in the script, as in the example. The list can also be in a
+     * variable of the same note.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.showMessage(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of Trilium's own texts in the language that Trilium is displayed in, such as
+     * `common.save`. The keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Adds given text to the editor cursor
@@ -3741,6 +3814,46 @@ export interface BackendApi {
     sql: ScriptSql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): ScriptAppInfo;
+    /**
+     * Loads the translations of the script. Returns a function, usually called `t()`, that gives
+     * the text of a key in the language that Trilium is displayed in. A text that this language
+     * lacks comes from the same language without its region, such as `pt` for `pt-BR`, and then
+     * from the fallback language.
+     *
+     * @example
+     * const t = api.useCustomTranslations({
+     *     en: "translation.json",
+     *     de: "translation-de.json",
+     *     es: "rel:spanishTexts"
+     * }, "en");
+     * api.log(t("greet", { name: "Ada" }));
+     * @param files the JSON file of each language: the title of an attachment of the script note,
+     *              or `rel:` and the name of a relation of the script note to a note with the JSON.
+     *              The texts themselves work too, as an object. A language is a code such as
+     *              `de`, `pt-BR` or `zh-CN`.
+     * @param fallbackLanguage the language for all other languages and for missing texts, `en` by
+     *              default
+     * @throws Error if the texts of the fallback language cannot be read, or if a language code is
+     *         wrong
+     */
+    useCustomTranslations(
+        files: Record<string, string | ScriptTranslationTexts>,
+        fallbackLanguage?: string
+    ): ScriptTranslate;
+    /**
+     * Returns one of the texts of Trilium's backend in the language that Trilium is displayed in,
+     * such as `weekdays.monday`. The texts of the app are only available to frontend scripts. The
+     * keys can change with each version of Trilium, so give a `defaultValue`.
+     *
+     * @param key the key of the text
+     * @param options the values of the placeholders, and `defaultValue`
+     */
+    getAppTranslation(key: string, options?: ScriptTranslationOptions): string;
+    /**
+     * Returns the language that Trilium is displayed in, as a code that `Intl` and
+     * `toLocaleString()` accept, such as `de`, `pt-BR` or `zh-CN`.
+     */
+    getCurrentLanguage(): string;
 
     /**
      * Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.
