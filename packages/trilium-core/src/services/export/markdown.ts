@@ -78,10 +78,14 @@ const fencedCodeBlockFilter: Rule = {
  * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
  * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
  * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
+ * Turnish also escapes `1.`, `+` and `#` only when a space follows, but a line that ends right
+ * after one (`2024.`, `+`, `#`) is still an empty list item or heading.
  */
 const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
     [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
-    [ /^(\d+)\) /g, "$1\\) " ],
+    [ /^(\d+)\)(?= |$)/g, "$1\\)" ],
+    [ /^(\d+)\.$/g, "$1\\." ],
+    [ /^(#{1,6}|\+)$/g, "\\$1" ],
     [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
     [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
 ];

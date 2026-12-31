@@ -214,7 +214,10 @@ function getNormalizedMimeFromMarkdownLanguage(language: string | undefined): st
     return MIME_TYPE_AUTO;
 }
 
-/** Decodes HTML entities in heading text; supplied by each {@link demoteHeadings} caller. */
+/**
+ * Decodes HTML entities in the first `<h1>` for the title comparison.
+ * Each {@link demoteHeadings} caller supplies its decoder.
+ */
 export type EntityDecoder = (str: string) => string;
 
 /**
@@ -228,8 +231,10 @@ export type EntityDecoder = (str: string) => string;
  * structure is preserved.
  *
  * The entity decoder is injected so each call-site keeps its own `unescapeHtml`
- * semantics: the markdown renderer (here) decodes numeric/hex/named entities, while
- * the HTML importer decodes only the five basic ones (matching `api.unescapeHtml`).
+ * semantics for the title comparison: the markdown renderer (here) decodes
+ * numeric/hex/named entities, while the HTML importer decodes only the five basic ones
+ * (matching `api.unescapeHtml`). Demoted headings keep their entities, so an escaped
+ * `&lt;` stays text.
  */
 export function demoteHeadings(
     content: string,
@@ -242,7 +247,7 @@ export function demoteHeadings(
     // heading down one level (clamping at <h6>) so nesting is preserved instead of
     // collapsing distinct <h1>/<h2> levels onto the same <h2>.
     if (H1.test(content)) {
-        content = shiftHeadingsDown(content, unescapeHtml);
+        content = shiftHeadingsDown(content);
     }
 
     return content;
@@ -266,16 +271,16 @@ function stripDuplicateTitleHeading(
 
 /**
  * Shifts `<h2>`–`<h5>` to `<h3>`–`<h6>` and the remaining `<h1>` to `<h2>`
- * (preserving attributes and decoding text). `<h6>` stays put — there is no `<h7>`.
+ * (preserving attributes and text). `<h6>` stays put — there is no `<h7>`.
  */
-function shiftHeadingsDown(content: string, unescapeHtml: EntityDecoder): string {
+function shiftHeadingsDown(content: string): string {
     // Shift the sub-headings first so the <h1>→<h2> demotion below isn't re-shifted.
     // The captured attributes are carried over to the demoted <h2>.
     return content
         .replace(/<(\/?)h([2-5])\b([^>]*)>/gi, (_match, slash, level, rest) =>
             `<${slash}h${Number(level) + 1}${rest}>`)
         .replace(ALL_H1, (_match, attrs, text) =>
-            `<h2${attrs}>${unescapeHtml(text)}</h2>`);
+            `<h2${attrs}>${text}</h2>`);
 }
 
 /**
@@ -552,8 +557,8 @@ export class CustomMarkdownRenderer extends Renderer {
     override heading(data: Tokens.Heading): string {
         const attributes = getBlockAttributes(data);
         if (data.depth === 1) {
-            // An H1 is written from its raw text, so its markers are taken out here.
-            return `<h1${attributes}>${stripBlockMarkers(data.text)}</h1>`;
+            // `heading` renders H1 from raw text after removing block markers and Markdown escapes.
+            return `<h1${attributes}>${unescapeMarkdown(stripBlockMarkers(data.text))}</h1>`;
         }
         return withAttributes(super.heading(data).trimEnd(), attributes);
     }
@@ -789,6 +794,24 @@ export class CustomMarkdownRenderer extends Renderer {
     }
 
 }
+
+/**
+ * Removes Markdown backslash escapes (`2024\\.` -> `2024.`) from raw text, leaving backtick code
+ * spans and `<code>` raw HTML unchanged, since backslash escapes don't apply inside them. An
+ * escaped `<`, `>` or `&` becomes its entity, so it stays text in the HTML.
+ */
+function unescapeMarkdown(text: string): string {
+    return text
+        .split(/(`+[^`]*`+|<code>[\s\S]*?<\/code>)/)
+        .map((part, index) => (index % 2 === 1
+            ? part
+            : part.replace(/\\([!-/:-@[-`{-~])/g, (_match, char: string) =>
+                ESCAPED_HTML_CHARS[char] ?? char)))
+        .join("");
+}
+
+/** The entity that an escaped character becomes in the HTML of a heading rendered from raw text. */
+const ESCAPED_HTML_CHARS: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;" };
 
 /**
  * Render markdown to CKEditor-compatible HTML. Produces the same output the
