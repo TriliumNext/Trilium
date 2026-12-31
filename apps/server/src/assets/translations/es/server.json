@@ -2,7 +2,7 @@
   "keyboard_actions": {
     "back-in-note-history": "Navegar a la nota previa en el historial",
     "forward-in-note-history": "Navegar a la nota siguiente en el historial",
-    "open-jump-to-note-dialog": "Abrir cuadro de diálogo \"Saltar a nota\"",
+    "open-jump-to-note-dialog": "Abrir cuadro de diálogo «Saltar a nota»",
     "scroll-to-active-note": "Desplazar el árbol de notas a la nota activa",
     "quick-search": "Activar barra de búsqueda rápida",
     "search-in-subtree": "Buscar notas en el subárbol de la nota activa",
@@ -80,7 +80,10 @@
     "focus-formatting-toolbar": "Mover el foco entre la barra de formato fija y el editor",
     "peek-left-pane": "Mostrar el árbol de notas como panel temporal que flota sobre el contenido",
     "move-tab-left": "Mover la pestaña activa una posición a la izquierda",
-    "move-tab-right": "Mover la pestaña activa una posición a la derecha"
+    "move-tab-right": "Mover la pestaña activa una posición a la derecha",
+    "copy-note-link": "Copiar un enlace a la nota activa que otras aplicaciones puedan abrir",
+    "show-reminder-list": "Abrir la página «Recordatorios»",
+    "toggle-notification-panel": "Abrir o cerrar el panel de notificaciones"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -227,7 +230,8 @@
     "handwriting-title": "Escritura a mano",
     "notifications-title": "Notificaciones",
     "resources-folder-title": "Recursos",
-    "notification-sound-title": "Sonido de notificación"
+    "notification-sound-title": "Sonido de notificación",
+    "reminder-list-title": "Recordatorios"
   },
   "notes": {
     "new-note": "Nueva nota",
@@ -236,8 +240,8 @@
     "delete-notes-failed": "Error al eliminar notas: {{- message}}"
   },
   "backend_log": {
-    "log-does-not-exist": "El archivo de registro del servidor '{{ fileName }}' todavía no existe.",
-    "reading-log-failed": "No se ha podido leer el archivo de registro del servidor '{{ fileName }}'.",
+    "log-does-not-exist": "El archivo de registro del servidor «{{ fileName }}» todavía no existe.",
+    "reading-log-failed": "No se ha podido leer el archivo de registro del servidor «{{ fileName }}».",
     "log-file-unavailable": "No se ha podido abrir el archivo de registro, por lo que solo se muestran las entradas más recientes conservadas en memoria. Trilium sigue intentando abrirlo y escribirá estas entradas en él cuando pueda.",
     "earlier-entries-omitted": "Este registro es demasiado largo para mostrarlo completo, por lo que se omiten sus primeros {{size}} MiB. El registro completo está en el archivo {{fileName}}."
   },
@@ -419,7 +423,10 @@
     "toggle-similar-notes": "Mostrar/ocultar notas similares",
     "peek-left-pane": "Vista rápida del panel del árbol",
     "move-tab-left": "Mover pestaña a la izquierda",
-    "move-tab-right": "Mover pestaña a la derecha"
+    "move-tab-right": "Mover pestaña a la derecha",
+    "copy-note-link": "Copiar enlace a la nota",
+    "toggle-notification-panel": "Mostrar/ocultar panel de notificaciones",
+    "show-reminder-list": "Mostrar recordatorios"
   },
   "hidden_subtree_templates": {
     "board_note_first": "Primera nota",
@@ -450,7 +457,8 @@
     "markdown-snippet": "Fragmento Markdown",
     "code-snippet": "Fragmento de código",
     "dashboard": "Panel de control",
-    "ai-quick-action": "Acción rápida de IA"
+    "ai-quick-action": "Acción rápida de IA",
+    "tasks": "Lista de tareas"
   },
   "sql_init": {
     "db_not_initialized_desktop": "La base de datos no está inicializada. Siga las instrucciones que aparecen en pantalla.",
@@ -463,23 +471,28 @@
     "session-data-key-unreadable": "La contraseña es correcta, pero no se puede leer la clave de las notas protegidas."
   },
   "script": {
-    "wrong-environment": "No se puede ejecutar la nota \"{{- noteTitle}}\" ({{- noteId}}). Este es un script de {{- actualEnv}}, pero la ejecución se intentó en {{- expectedEnv}}."
+    "wrong-environment": "No se puede ejecutar la nota «{{- noteTitle}}» ({{- noteId}}). Este es un script de {{- actualEnv}}, pero la ejecución se intentó en {{- expectedEnv}}."
   },
   "search": {
     "error": {
       "in-context": "Error en {{- context}}: {{- message}}",
-      "reserved-keyword": "\"{{- token}}\" es una palabra clave reservada. Para buscar un valor literal, utilice comillas: \"{{- token}}\"",
-      "cannot-compare-with": "no se puede comparar con \"{{- token}}\". Para buscar un valor literal, utilice comillas: \"{{- token}}\"",
-      "misplaced-expression": "Expresión errónea o incompleta \"{{- token}}\"",
-      "fulltext-after-expression": "\"{{- token}}\" no es una expresión válida. Para buscar texto, colóquelo antes de los filtros de atributos (por ejemplo, \"{{- token}} #label\" en lugar de \"#label {{- token}}\").",
-      "unrecognized-expression": "Expresión no reconocida \"{{- token}}\"",
+      "reserved-keyword": "«{{- token}}» es una palabra clave reservada. Para buscar un valor literal, utilice comillas: \"{{- token}}\"",
+      "cannot-compare-with": "no se puede comparar con «{{- token}}». Para buscar un valor literal, utilice comillas: \"{{- token}}\"",
+      "misplaced-expression": "Expresión errónea o incompleta «{{- token}}»",
+      "fulltext-after-expression": "«{{- token}}» no es una expresión válida. Para buscar texto, colóquelo antes de los filtros de atributos (por ejemplo, \"{{- token}} #label\" en lugar de \"#label {{- token}}\").",
+      "unrecognized-expression": "Expresión no reconocida «{{- token}}»",
       "regex-not-allowed": "El operador de expresión regular \"%=\" no está disponible aquí.",
-      "reminder-operator": "\"note.reminder\" solo se puede comparar con \"=\". Ejemplo: note.reminder = TODAY",
-      "reminder-date-missing": "Añada una fecha o un intervalo de fechas después de \"note.reminder =\". Ejemplo: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: note.reminder = 2026-12-01 -> 2026-12-09",
-      "reminder-end-before-start": "El intervalo \"{{- value}}\" termina antes de empezar.",
+      "reminder-end-before-start": "El intervalo «{{- value}}» termina antes de empezar.",
       "reminder-not-available": "Aquí no se pueden buscar recordatorios.",
-      "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)"
+      "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)",
+      "function-unknown": "«{{- name}}» no es una función de búsqueda. Las funciones de búsqueda son: {{- functions}}.",
+      "function-compared": "Una función de búsqueda no se compara con un valor. Elimine «{{- token}}» después de \"{{- name}}(...)\".",
+      "function-not-called": "«{{- name}}» es una función de búsqueda, por lo que su valor va entre paréntesis. Ejemplo: {{- example}}",
+      "function-parentheses": "El valor de «{{- name}}» no puede contener paréntesis.",
+      "function-date-missing": "Añada una fecha o un intervalo de fechas entre los paréntesis de «{{- name}}». Ejemplo: {{- example}}",
+      "function-one-date": "«{{- name}}» admite un solo valor. Para buscar un intervalo de fechas, escriba una flecha entre ellas. Ejemplo: {{- example}}",
+      "function-dates": "«{{- value}}» no es una fecha ni un intervalo de fechas. Ejemplo: {{- example}}",
+      "due-date-not-available": "Aquí no se pueden buscar fechas de vencimiento."
     }
   },
   "note_conversion": {
@@ -766,9 +779,20 @@
     "starts-at": "Comienza a las {{- start}}.",
     "starts-on": "Comienza el {{- start}}.",
     "ends-at": "Termina a las {{- end}}.",
-    "ends-on": "Termina el {{- end}}."
+    "ends-on": "Termina el {{- end}}.",
+    "due-text": "Vence el {{- start}}.",
+    "mark-as": "Marcar como..."
   },
   "samsung_notes_import": {
     "not-a-note": "Este archivo no es una nota de Samsung Notes. Exporte la nota desde Samsung Notes como «Archivo de Samsung Notes» (.sdocx) e importe ese archivo."
+  },
+  "note_shortcuts": {
+    "untitled": "Nota",
+    "description": "Abre la nota en Trilium Notes.",
+    "approve_title": "Crear acceso directo en el escritorio",
+    "approve_message": "¿Desea crear el acceso directo «{{- name}}» en el escritorio?",
+    "approve_detail": "Si no esperaba esta pregunta, cancele: es posible que la haya solicitado una nota o un script.",
+    "approve_cancel": "Cancelar",
+    "approve_create": "Crear"
   }
 }
